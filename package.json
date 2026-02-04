@@ -1,0 +1,12 @@
+{
+  "name": "nyxs-quest-tracker",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "archiver": "^6.0.2",
+    "glob": "^10.4.5"
+  },
+  "scripts": {
+    "bundle": "node build.mjs"
+  }
+}

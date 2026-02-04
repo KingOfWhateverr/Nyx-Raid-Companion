@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+        <!-- SPT loads this assembly; it is NOT a standalone web host -->
+    <OutputType>Library</OutputType>
+    <!-- Not a standalone host. SPT loads this assembly. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+<TargetFramework>net9.0</TargetFramework>
+    <!-- Prevent implicit inclusion of static web assets (wwwroot). -->
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <RootNamespace>NyxsQuestTracker</RootNamespace>
+    <AssemblyName>NyxsQuestTracker-Server</AssemblyName>
+    <AssemblyVersion>0.0.1</AssemblyVersion>
+    <Version>$(AssemblyVersion)</Version>
+    <Title>Nyx's Quest Tracker</Title>
+    <Authors>KingofWhateverr</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NyxsQuestTracker.Core\NyxsQuestTracker.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\quest-zones.master.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Assets\event-quests.master.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Assets\lightkeeper-dialogue-prereqs.master.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- Files from the old DynamicRouter-based HTTP path (no longer used). -->
+  <ItemGroup>
+    <Compile Remove="Routing\NyxsQuestTrackerRouter.cs" />
+    <Compile Remove="Http\HttpOutputUtil.cs" />
+    <Compile Remove="Http\QueryStringUtil.cs" />
+    <Compile Remove="Maps/SptLocationDbMapCatalogProvider.cs" />
+  </ItemGroup>
+
+  <!-- Use ASP.NET Core types without treating this project as a web host. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SPTarkov.Common" Version="4.0.10" />
+    <PackageReference Include="SPTarkov.DI" Version="4.0.10" />
+    <PackageReference Include="SPTarkov.Server.Core" Version="4.0.10" />
+    <PackageReference Include="SPTarkov.Server.Web" Version="4.0.10" />
+    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+  </ItemGroup>
+
+  <!--
+    IMPORTANT:
+    Do not ship *.js/*.ts anywhere under the deployed mod folder.
+    SPT's ModValidator rejects mods containing those extensions.
+
+    The Milestone 3 UI is served as server-rendered HTML/CSS (CSS is embedded in code).
+  -->
+</Project>
+

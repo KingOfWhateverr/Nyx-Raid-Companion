@@ -1,0 +1,64 @@
+using System;
+using NyxsQuestTracker.Core.Localization;
+using NyxsQuestTracker.Core.Maps;
+using SPTarkov.DI.Annotations;
+
+namespace NyxsQuestTracker.Server.Localization;
+
+/// <summary>
+/// Locale-backed map display-name resolver.
+/// </summary>
+[Injectable]
+public sealed class MapLocaleResolver
+{
+    private readonly IGlobalLocaleCatalog _locale;
+
+    public MapLocaleResolver(IGlobalLocaleCatalog locale)
+    {
+        _locale = locale;
+    }
+
+    public string GetDisplayName(string? mapIdOrAlias)
+    {
+        if (string.IsNullOrWhiteSpace(mapIdOrAlias))
+        {
+            return "Unresolved";
+        }
+
+        var token = mapIdOrAlias.Trim();
+
+        // Synthetic buckets.
+        if (string.Equals(token, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.AnyLocationName;
+        if (string.Equals(token, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.NoMapName;
+        if (string.Equals(token, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.HideoutName;
+        if (string.Equals(token, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.ArenaName;
+        if (string.Equals(token, "__unresolved__", StringComparison.OrdinalIgnoreCase))
+            return "Unresolved";
+
+        var canonical = MapIdentityRegistry.TryResolveCanonicalId(token) ?? token;
+        var localeKey = MapIdentityRegistry.TryGetLocaleKey(canonical) ?? canonical;
+
+        if (_locale.TryGet(localeKey, out var localized) && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized;
+        }
+
+        // Some maps have locale entries keyed by MongoId. Try that as a last-resort.
+        if (_locale.TryGet(token, out localized) && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized;
+        }
+
+        // Final fallback: English hardcoded names for canonical ids.
+        if (EnglishFallbacks.TryGetMapName(canonical, out var english))
+        {
+            return english;
+        }
+
+        return canonical;
+    }
+}

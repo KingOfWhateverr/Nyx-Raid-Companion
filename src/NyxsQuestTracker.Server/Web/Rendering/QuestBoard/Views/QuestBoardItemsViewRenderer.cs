@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using NyxsQuestTracker.Server.Web;
+
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
+
+internal sealed class QuestBoardItemsViewRenderer
+{
+    internal static void Render(StringBuilder sb, RenderContext ctx)
+        => RenderCore(sb, ctx.Rows, ctx.Html);
+
+    internal static void Render(StringBuilder sb, List<Row> rows)
+        => RenderCore(sb, rows, static v => NyxsQuestTracker.Server.Web.Rendering.HtmlEscaper.Encode(v));
+
+    private static void RenderCore(StringBuilder sb, IReadOnlyList<Row> rows, Func<string?, string> html)
+    {
+            // Flatten objective-linked item requirements, then group them into totals.
+            var entries = rows
+                .SelectMany(r =>
+                {
+                    var reqs = r.Objective.RequiredItems;
+                    if (reqs is null || reqs.Count == 0)
+                        return Enumerable.Empty<ItemReqEntry>();
+
+                    return reqs
+                        .Where(req => req is not null && req.TargetItemTpls.Count > 0 && req.Quantity > 0)
+                        .Select(req => new ItemReqEntry(
+                            TraderName: r.Trader.Name ?? "(Unknown trader)",
+                            QuestTitle: r.Quest.Title ?? "(Unknown quest)",
+                            ObjectiveId: r.Objective.ObjectiveId ?? "",
+                        
+                            ObjectiveType: r.Objective.QuestType ?? "",
+                            ConditionText: r.Objective.ConditionText ?? "",
+                            FoundInRaid: req.FoundInRaid,
+                            Quantity: req.Quantity,
+                            TargetMatch: req.TargetMatch ?? "",
+                            TargetItemTpls: req.TargetItemTpls,
+                            TargetItemLabels: req.TargetItemLabels
+                        ));
+                })
+                .ToList();
+
+            static string DedupEntryKey(ItemReqEntry e)
+            {
+                var tpls = e.TargetItemTpls
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(x => x.Trim())
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
+
+                return $"{e.TraderName}|{e.QuestTitle}|{e.ObjectiveType}|{e.ConditionText}|{e.Quantity}|{(e.FoundInRaid ? '1' : '0')}|{e.TargetMatch}|{string.Join(',', tpls)}";
+            }
+
+            // Defensive de-duplication: some quest/objective shapes can surface the same requirement twice
+            // (e.g., wrapper/leaf pairing). Collapse identical entries before totals/grouping.
+            entries = entries
+                .DistinctBy(DedupEntryKey, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+
+            if (entries.Count == 0)
+            {
+                sb.Append("<p class=\"dim\">No required-item objectives matched the current filters.</p>");
+                return;
+            }
+
+            static string KeyFor(ItemReqEntry e)
+            {
+                // Preserve “choose one” requirements as a single key.
+                var tpls = e.TargetItemTpls
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(x => x.Trim())
+                    .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
+
+                return $"{(e.FoundInRaid ? '1' : '0')}|{e.TargetMatch}|{string.Join(',', tpls)}";
+            }
+
+            var groups = entries
+                .GroupBy(KeyFor, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new ItemReqGroup(
+                    Key: g.Key,
+                    FoundInRaid: g.First().FoundInRaid,
+                    TargetMatch: g.First().TargetMatch,
+                    TargetItemTpls: g.First().TargetItemTpls,
+                    TargetItemLabels: g.First().TargetItemLabels,
+                    TotalQuantity: SumQuantitiesWithoutDoubleCountingFindVsHandover(g),
+                    Entries: g.ToList()
+                ))
+                .OrderByDescending(g => g.TotalQuantity)
+                .ThenBy(g => g.FoundInRaid)
+                .ThenBy(g => GroupTitleFor(g), StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            sb.Append("<section class=\"map\">");
+            sb.Append("<div class=\"maphdr\"><div class=\"name\">Required Items</div><div class=\"count\">")
+              .Append(groups.Count)
+              .Append(" groups</div></div>");
+
+            sb.Append("<table><thead><tr>");
+            sb.Append("<th>Item</th>");
+            sb.Append("</tr></thead><tbody>");
+
+            foreach (var g in groups)
+            {
+                var firLabel = g.FoundInRaid ? "Yes" : "No";
+                var groupHasHandIn = g.Entries.Any(e => IsHandInConditionType(e.ObjectiveType));
+
+                var options = ItemOptionsFor(g);
+                var isAnyOf = options.Count > 1;
+                var title = isAnyOf ? $"Any of ({options.Count})" : options[0];
+
+                sb.Append("<tr>");
+                sb.Append("<td>");
+
+                sb.Append("<div class=\"itemhdr\">");
+                sb.Append("<span class=\"itemname\">").Append(html(title)).Append("</span>");
+                sb.Append("<span class=\"sep\">•</span>");
+                sb.Append("<span class=\"badge\">FIR: ").Append(html(firLabel)).Append("</span>");
+                sb.Append("<span class=\"sep\">•</span>");
+                sb.Append("<span class=\"badge\">Total: ").Append(g.TotalQuantity).Append("</span>");
+                sb.Append("</div>");
+
+                if (isAnyOf)
+                {
+                    sb.Append("<div class=\"anyof-list\">");
+                    foreach (var opt in options)
+                    {
+                        sb.Append("<div class=\"anyof-item\">").Append(html(opt)).Append("</div>");
+                    }
+                    sb.Append("</div>");
+                }
+
+                sb.Append("</td>");
+                sb.Append("</tr>");
+                sb.Append("<tr class=\"subrow\">");
+                sb.Append("<td colspan=\"1\">");
+                sb.Append("<table><thead><tr><th>Quest</th><th>Trader</th><th>Quantity</th><th>Description</th></tr></thead><tbody>");
+
+                foreach (var e in g.Entries
+                             .OrderBy(x => x.QuestTitle, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(x => x.TraderName, StringComparer.OrdinalIgnoreCase)
+                             .ThenBy(x => x.ObjectiveId, StringComparer.OrdinalIgnoreCase))
+                {
+                    var isCounted = !groupHasHandIn || IsHandInConditionType(e.ObjectiveType);
+                    sb.Append("<tr>");
+                    sb.Append("<td>").Append(html(e.QuestTitle)).Append("</td>");
+                    sb.Append("<td>").Append(html(e.TraderName)).Append("</td>");
+                    sb.Append("<td><span class=\"mono\">").Append(isCounted ? e.Quantity.ToString() : "-").Append("</span></td>");
+                    sb.Append("<td>").Append(html(e.ConditionText)).Append("</td>");
+                    sb.Append("</tr>");
+                }
+
+                sb.Append("</tbody></table>");
+                sb.Append("</td>");
+                sb.Append("</tr>");
+            }
+
+            sb.Append("</tbody></table>");
+            sb.Append("</section>");
+
+            static IReadOnlyList<string> ItemOptionsFor(ItemReqGroup g)
+            {
+                if (g.TargetItemTpls.Count == 0)
+                {
+                    return new[] { "(Unknown item)" };
+                }
+
+                var labels = g.TargetItemLabels;
+                if (labels is not null && labels.Count == g.TargetItemTpls.Count)
+                {
+                    return labels;
+                }
+
+                return g.TargetItemTpls;
+            }
+
+            static string GroupTitleFor(ItemReqGroup g)
+            {
+                var opts = ItemOptionsFor(g);
+                return opts.Count > 1 ? $"Any of ({opts.Count})" : opts[0];
+            }
+            static int SumQuantitiesWithoutDoubleCountingFindVsHandover(IGrouping<string, ItemReqEntry> g)
+            {
+                // Some quests model “bring X” as two conditions:
+                // - FindItem (FIR gate / discovery)
+                // - HandoverItem (consumes the item)
+                // Counting both inflates totals (e.g. 10 Find + 10 Handover should still mean 10 items needed).
+                //
+                // Heuristic:
+                // - If any hand-in condition exists within this group, count ONLY hand-in quantities.
+                // - Otherwise count all quantities.
+                var hasHandIn = g.Any(e => IsHandInConditionType(e.ObjectiveType));
+                return hasHandIn
+                    ? g.Where(e => IsHandInConditionType(e.ObjectiveType)).Sum(e => e.Quantity)
+                    : g.Sum(e => e.Quantity);
+            }
+
+            static bool IsHandInConditionType(string? t)
+            {
+                if (string.IsNullOrWhiteSpace(t))
+                    return false;
+
+                return t.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+                       || t.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
+                       || t.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+}

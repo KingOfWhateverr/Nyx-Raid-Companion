@@ -1,0 +1,18 @@
+{
+  "info": {
+    "name": "nyxsquesttracker",
+    "version": "0.0.1",
+    "spt": "4.0.10"
+  },
+  "dest": {
+    "server": "SPT/user/mods/NyxsQuestTracker/"
+  },
+  "files": {
+    "src/NyxsQuestTracker.Server/bin/Release/net9.0/NyxsQuestTracker-Server.dll": "server",
+    "src/NyxsQuestTracker.Server/bin/Release/net9.0/NyxsQuestTracker-Core.dll": "server",
+    "src/NyxsQuestTracker.Server/bin/Release/net9.0/Assets": "server"
+  },
+  "ignore": [
+    "**/*.md"
+  ]
+}

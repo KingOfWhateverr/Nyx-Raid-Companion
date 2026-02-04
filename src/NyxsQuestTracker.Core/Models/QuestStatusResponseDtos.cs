@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace NyxsQuestTracker.Core.Models;
+
+#pragma warning disable CS1591
+
+public sealed record QuestStatusResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("statusVersion")] string StatusVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("stats")] QuestStatusStatsDto Stats,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
+    [property: JsonPropertyName("quests")] IReadOnlyList<QuestStatusQuestDto> Quests
+);
+
+public sealed record QuestStatusStatsDto(
+    [property: JsonPropertyName("questCount")] int QuestCount,
+    [property: JsonPropertyName("objectiveCount")] int ObjectiveCount,
+    [property: JsonPropertyName("completeObjectiveCount")] int CompleteObjectiveCount,
+    [property: JsonPropertyName("inProgressObjectiveCount")] int InProgressObjectiveCount,
+    [property: JsonPropertyName("unknownObjectiveCount")] int UnknownObjectiveCount
+);
+
+public sealed record QuestStatusProfileDto(
+    [property: JsonPropertyName("profileId")] string ProfileId,
+    [property: JsonPropertyName("nickname")] string Nickname,
+    [property: JsonPropertyName("side")] string Side,
+    [property: JsonPropertyName("level")] int Level
+);
+
+public sealed record QuestStatusQuestDto(
+    [property: JsonPropertyName("questId")] string QuestId,
+    [property: JsonPropertyName("status")] QuestStatus Status,
+    [property: JsonPropertyName("completedConditionIds")] IReadOnlyList<string> CompletedConditionIds,
+    [property: JsonPropertyName("objectives")] IReadOnlyList<QuestStatusObjectiveDto> Objectives
+);
+
+public sealed record QuestStatusObjectiveDto(
+    [property: JsonPropertyName("objectiveId")] string ObjectiveId,
+    [property: JsonPropertyName("conditionId")] string ConditionId,
+    [property: JsonPropertyName("state")] ObjectiveProgressState State
+);
+
+#pragma warning restore CS1591

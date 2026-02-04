@@ -1,0 +1,35 @@
+namespace NyxsQuestTracker.Core.Maps;
+
+/// <summary>
+/// Well-known synthetic map identifiers and display names used by the QuestBoard UI.
+/// </summary>
+/// <remarks>
+/// These identifiers are emitted by the server for objectives that do not resolve to a concrete EFT location.
+/// The UI treats these as first-class filter values.
+/// </remarks>
+public static class MapConstants
+{
+    /// <summary>Objective can be completed on any location (map context is irrelevant).</summary>
+    public const string AnyLocationId = "any_location";
+
+    /// <summary>Objective has no meaningful map (skill, loyalty, weapon assembly, etc.).</summary>
+    public const string NoMapId = "no_map";
+
+    /// <summary>Objective is tied to the player's hideout.</summary>
+    public const string HideoutId = "hideout";
+
+    /// <summary>Objective is tied to Escape from Tarkov: Arena content.</summary>
+    public const string ArenaId = "arena";
+
+    /// <summary>Display name for <see cref="AnyLocationId"/>.</summary>
+    public const string AnyLocationName = "Any Location";
+
+    /// <summary>Display name for <see cref="NoMapId"/>.</summary>
+    public const string NoMapName = "No Location";
+
+    /// <summary>Display name for <see cref="HideoutId"/>.</summary>
+    public const string HideoutName = "Hideout";
+
+    /// <summary>Display name for <see cref="ArenaId"/>.</summary>
+    public const string ArenaName = "Arena";
+}

@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using NyxsQuestTracker.Core.Maps;
+using NyxsQuestTracker.Core.Traders;
+using NyxsQuestTracker.Server.Web.Rendering;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+
+/// <summary>
+/// Shared helpers for QuestBoard HTML rendering.
+/// Kept here so multiple renderers can share stable behavior without duplicating logic.
+/// </summary>
+internal static class QuestBoardRenderHelpers
+{
+    // NOTE: Keep behavior identical to the existing renderer; do not "improve" escaping rules here.
+    internal static string Html(string? value) => HtmlEscaper.Encode(value);
+
+    internal static string CssSlug(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "none";
+        }
+
+        Span<char> buf = stackalloc char[value.Length];
+        var n = 0;
+
+        foreach (var ch in value)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                buf[n++] = char.ToLowerInvariant(ch);
+                continue;
+            }
+
+            if (ch is ' ' or '_' or '-')
+            {
+                if (n == 0 || buf[n - 1] == '-')
+                {
+                    continue;
+                }
+
+                buf[n++] = '-';
+                continue;
+            }
+
+            // ignore everything else
+        }
+
+        if (n == 0)
+        {
+            return "none";
+        }
+
+        if (buf[n - 1] == '-')
+        {
+            n--;
+        }
+
+        return new string(buf[..n]);
+    }
+
+    internal static int TraderUiOrderIndex(string? traderIdOrAlias)
+        => TraderIdentityRegistry.GetUiOrderIndex(traderIdOrAlias);
+
+    internal static string MapDisplayName(string key)
+    {
+        if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Unresolved";
+        }
+
+        var canonical = MapIdentityRegistry.TryResolveCanonicalId(key) ?? key;
+        var display = MapDisplayNameResolver.TryGetDisplayName(canonical);
+
+        return display ?? canonical;
+    }
+
+    internal static string MapSortKey(string key)
+    {
+        if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
+        {
+            return "99___unresolved__";
+        }
+
+        var order = MapIdentityRegistry.GetUiOrderIndex(key);
+        var canonical = MapIdentityRegistry.TryResolveCanonicalId(key) ?? key;
+
+        if (order != int.MaxValue)
+        {
+            // The prefix provides stable ordering even when additional maps are appended later.
+            return $"{order:D2}_{canonical}";
+        }
+
+        return $"50_{canonical}";
+    }
+
+    internal static int LeafCount(IEnumerable<Row> rows)
+        => rows.Select(r => r.Objective.ObjectiveId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+    internal static string? FormatStartDelay(int? minSeconds, int? maxSeconds)
+    {
+        if (!minSeconds.HasValue || !maxSeconds.HasValue)
+        {
+            return null;
+        }
+
+        static int RoundToNearestMinute(int seconds)
+        {
+            if (seconds <= 0)
+            {
+                return 0;
+            }
+
+            return (int)Math.Round(seconds / 60.0, MidpointRounding.AwayFromZero);
+        }
+
+        static string? FmtMinutes(int minutes)
+        {
+            if (minutes <= 0)
+            {
+                return null;
+            }
+
+            var h = minutes / 60;
+            var m = minutes % 60;
+
+            if (h > 0 && m > 0)
+            {
+                return $"{h}h{m}m";
+            }
+
+            if (h > 0)
+            {
+                return $"{h}h";
+            }
+
+            return $"{m}m";
+        }
+
+        var minMins = RoundToNearestMinute(minSeconds.Value);
+        var maxMins = RoundToNearestMinute(maxSeconds.Value);
+
+        var minTxt = FmtMinutes(minMins);
+        var maxTxt = FmtMinutes(maxMins);
+
+        // If the delay rounds to 0 minutes, treat it as "no meaningful delay".
+        if (minTxt is null && maxTxt is null)
+        {
+            return null;
+        }
+
+        // If one side rounds to 0 but the other does not, treat the result as a single value.
+        if (minTxt is null)
+        {
+            return maxTxt;
+        }
+
+        if (maxTxt is null)
+        {
+            return minTxt;
+        }
+
+        if (minMins == maxMins)
+        {
+            return minTxt;
+        }
+
+        return $"{minTxt}-{maxTxt}";
+    }
+
+    internal static void AppendSectionHeader(StringBuilder sb, Func<string?, string> html, string title, int leafCount)
+    {
+        sb.Append("<section class=\"map\">");
+        sb.Append("<div class=\"maphdr\"><div class=\"name\">")
+            .Append(html(title))
+            .Append("</div><div class=\"count\">")
+            .Append(leafCount)
+            .Append(" leaves</div></div>");
+    }
+
+    internal static void AppendTableStart(StringBuilder sb, params string[] headers)
+    {
+        sb.Append("<table><thead><tr>");
+        foreach (var h in headers)
+        {
+            sb.Append("<th>").Append(h).Append("</th>");
+        }
+        sb.Append("</tr></thead><tbody>");
+    }
+
+    internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, int depth, string? objectiveId, string? conditionText)
+    {
+        var indentPx = depth <= 0 ? 0 : depth * 18;
+        sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
+            .Append(html(objectiveId ?? ""))
+            .Append("\">·</span> ")
+            .Append("<span style=\"display:inline-block;margin-left:")
+            .Append(indentPx)
+            .Append("px\">")
+            .Append(html(conditionText ?? "(No description)"))
+            .Append("</span>")
+            .Append("</td>");
+    }
+
+    internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, Row r)
+    {
+        var indentPx = r.Depth <= 0 ? 0 : r.Depth * 18;
+
+	        sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
+            .Append(html(r.Objective.ObjectiveId ?? ""))
+            .Append("\">·</span> ")
+            .Append("<span style=\"display:inline-block;margin-left:")
+            .Append(indentPx)
+	            .Append("px\">")
+	            .Append("<span class=\"dim\">")
+	            .Append(r.ObjectiveNumber)
+	            .Append(".</span> ")
+	            .Append(html(r.Objective.ConditionText ?? "(No description)"))
+            .Append("</span>");
+
+        // Derived tags
+	        if (r.IsOptional)
+	        {
+	            sb.Append(" <span class=\"badge\">Optional</span>");
+	        }
+
+        // Intentionally not rendering a "Locked" badge yet; gating is still exposed via ordering
+        // and (optional) unlock counts, but the UI does not currently present lock-state tags.
+
+        if (r.UnlocksCount > 0)
+        {
+            sb.Append(" <span class=\"badge\">Unlocks ")
+                .Append(r.UnlocksCount)
+                .Append("</span>");
+        }
+
+        sb.Append("</td>");
+    }
+
+    internal static void AppendTableEndAndSectionEnd(StringBuilder sb)
+    {
+        sb.Append("</tbody></table>");
+        sb.Append("</section>");
+    }
+}

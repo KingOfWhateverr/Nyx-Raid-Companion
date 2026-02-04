@@ -1,0 +1,105 @@
+<Project>
+  <PropertyGroup>
+    <!--
+      Auto-deploy the built server/core DLL (+ PDBs if present) into the local SPT mods folder.
+
+      Standard path (SPT v4+):
+        <installRoot>\SPT\user\mods\<modFolder>
+
+      Usage (recommended):
+        In the current PowerShell session:
+          $env:NYX_SPT_ROOT = "C:\SPT-Dev"
+          $env:NYX_SPT_MODFOLDER = "NyxsQuestTracker"
+        Then:
+          dotnet build -c Release
+
+      Persist env vars (requires opening a new terminal afterwards):
+        [Environment]::SetEnvironmentVariable("NYX_SPT_ROOT","C:\SPT-Dev","User")
+        [Environment]::SetEnvironmentVariable("NYX_SPT_MODFOLDER","NyxsQuestTracker","User")
+
+      Disable per build:
+        dotnet build -p:NyxAutoDeploy=false
+
+      Notes:
+      - This target only runs for the NyxsQuestTracker.Server project.
+      - Deployment runs after Build and copies DLL/PDB files + Web UI assets (wwwroot) when present.
+      - If SPT.Server is running, DLLs will be locked and the copy will fail. Stop the server before building to deploy.
+    -->
+    <NyxAutoDeploy Condition="'$(NyxAutoDeploy)' == ''">true</NyxAutoDeploy>
+
+    <!-- Pick up environment variables as MSBuild properties when present. -->
+    <!--
+      NYX_SPT_ROOT can be either:
+        - Install root (e.g. C:\SPT-Dev) where the server lives in <root>\SPT\...
+        - Server root  (e.g. C:\SPT-Dev\SPT) where user\mods lives directly under it
+
+      We tolerate either to reduce footguns when launching SPT via a desktop shortcut
+      (where env var provenance tends to be inconsistent).
+    -->
+    <NyxSptInstallRoot Condition="'$(NyxSptInstallRoot)' == ''">$(NYX_SPT_ROOT)</NyxSptInstallRoot>
+    <NyxModFolder Condition="'$(NyxModFolder)' == ''">$(NYX_SPT_MODFOLDER)</NyxModFolder>
+
+    <!-- Reasonable default for local dev; override via env var/property. -->
+    <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxsQuestTracker</NyxModFolder>
+
+    <!--
+      Resolve server root:
+      - If NYX_SPT_ROOT already points at a folder that contains user\mods, treat it as server root.
+      - Otherwise treat NYX_SPT_ROOT as install root and append \SPT.
+    -->
+    <NyxSptServerRoot Condition="'$(NyxSptInstallRoot)' != '' AND Exists('$(NyxSptInstallRoot)\user\mods')">$(NyxSptInstallRoot)</NyxSptServerRoot>
+    <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND '$(NyxSptInstallRoot)' != ''">$(NyxSptInstallRoot)\SPT</NyxSptServerRoot>
+    <NyxModsRoot Condition="'$(NyxSptServerRoot)' != ''">$(NyxSptServerRoot)\user\mods</NyxModsRoot>
+    <NyxDeployDir Condition="'$(NyxModsRoot)' != ''">$(NyxModsRoot)\$(NyxModFolder)</NyxDeployDir>
+  </PropertyGroup>
+
+  <Target Name="NyxDeployToSpt"
+          AfterTargets="Build"
+          Condition="'$(MSBuildProjectName)' == 'NyxsQuestTracker.Server'
+                 AND '$(NyxAutoDeploy)' == 'true'
+                 AND '$(NyxSptInstallRoot)' != ''
+                 AND Exists('$(NyxModsRoot)')">
+
+    <Message Importance="high"
+             Text="[Nyx's Quest Tracker] Auto-deploy enabled. InstallRoot=$(NyxSptInstallRoot) ModFolder=$(NyxModFolder)" />
+
+    <MakeDir Directories="$(NyxDeployDir)" />
+    <!--
+      IMPORTANT:
+      Do not deploy wwwroot assets. The SPT server ModValidator rejects mods that contain
+      any *.js/*.ts files anywhere under the mod folder.
+
+      The current UI is served as server-rendered HTML with embedded CSS.
+    -->
+
+    <ItemGroup>
+      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Server.dll" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Server.pdb"
+                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Server.pdb')" />
+
+      <!-- Core is a project reference; it should be copy-local into the server output. -->
+      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Core.dll"
+                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Core.dll')" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Core.pdb"
+                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Core.pdb')" />
+
+      <!-- No web UI static assets are deployed. -->
+
+      <!-- Shipped master catalogs (required at runtime). -->
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\**\*.*" Condition="Exists('$(TargetDir)Assets')" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_NyxDeployFiles)"
+          DestinationFolder="$(NyxDeployDir)"
+          SkipUnchangedFiles="true" />
+
+    <MakeDir Directories="$(NyxDeployDir)\Assets" Condition="'@(_NyxDeployAssetFiles)' != ''" />
+
+    <Copy SourceFiles="@(_NyxDeployAssetFiles)"
+          DestinationFiles="@(_NyxDeployAssetFiles->'$(NyxDeployDir)\Assets\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+
+    <Message Importance="high"
+             Text="[Nyx's Quest Tracker] Auto-deployed: @(_NyxDeployFiles->'%(Filename)%(Extension)', ', ') -> $(NyxDeployDir)" />
+  </Target>
+</Project>

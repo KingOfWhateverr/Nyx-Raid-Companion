@@ -1,0 +1,128 @@
+using NyxsQuestTracker.Server.Web.Rendering;
+
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+
+internal sealed class QuestBoardScriptsRenderer
+{
+    internal static void Render(HtmlWriter w)
+    {
+        // Keep table headers aligned below the sticky page header, even when the header height changes.
+        w.Append("<script>(function(){function set(){var h=document.querySelector('header');if(!h)return;document.documentElement.style.setProperty('--qbhdr',h.getBoundingClientRect().height+'px');}set();window.addEventListener('resize',set);}());</script>");
+
+        // Milestone 4: lightweight polling to map profile progress onto rendered rows.
+        w.Append("<script>(function(){\n" +
+                 "var root='/questboard';\n" +
+                 "var lastStatusVersion='';\n" +
+                 "var lastQuestStatusById=null;\n" +
+                 "var delayMs=5000;\n" +
+                 "var timer=null;\n" +
+                 "var header={ 'Accept':'application/json', 'responsecompressed':'0' };\n" +
+                 "var view=(document.body.getAttribute('data-qb-view')||'').toString().toLowerCase();\n" +
+                 "var progressTab=(document.body.getAttribute('data-qb-progress-tab')||'').toString().toLowerCase();\n" +
+                 "var isProgress=(view==='progress') || (progressTab && progressTab.length>0);\n" +
+                 "var isTableView=(view==='trader'||view==='map'||view==='name');\n" +
+                 "var revealed=false; function reveal(){ if(revealed) return; revealed=true; document.body.classList.remove('qb-prehide'); }\n" +
+                 "if(!isTableView){ reveal(); } else { setTimeout(reveal, 1500); }\n" +
+                 "function pkey(id){return 'qb:cb:'+id;}\nfunction restoreCb(id){var el=document.getElementById(id); if(!el) return null; var v=null; try{v=sessionStorage.getItem(pkey(id));}catch(e){} if(v==='1') el.checked=true; else if(v==='0') el.checked=false; return el; }\nfunction bindPersist(id,onChange){var el=restoreCb(id); if(!el) return; el.addEventListener('change',function(){ try{sessionStorage.setItem(pkey(id), el.checked?'1':'0');}catch(e){} if(onChange) onChange(); });}\n" +
+                 "function glyph(s){return s===0?'✓':(s===1?'~':'·');}\n" +
+                 "function cls(s){return s===0?'is-complete':(s===1?'is-inprogress':'is-unknown');}\n" +
+                 "function schedule(nextMs){ if(timer) clearTimeout(timer); timer=setTimeout(tick,nextMs); }\n" +
+                 "function backoff(unchanged){ if(!unchanged){ delayMs=5000; return; } if(delayMs===5000) delayMs=15000; else if(delayMs===15000) delayMs=30000; else delayMs=60000; }\n" +
+                 "function setProfileLabel(p){ var n=document.getElementById('qbProfileName'); var m=document.getElementById('qbProfileMeta'); if(!n||!m) return; if(!p){ n.textContent='—'; m.textContent='—'; return; } var nick=(p.nickname||'').toString(); var side=(p.side||'').toString(); var lvl=(typeof p.level==='number'?p.level:(parseInt(p.level)||0)); n.textContent=nick||'—'; var sideTxt=side?side.toUpperCase():'Unknown'; m.textContent=sideTxt + ' Level ' + lvl; }\n" +
+                 "function uiFlag(id, def){ var el=document.getElementById(id); if(!el) return def; return !!el.checked; }\n" +
+                 "function shouldHideQuest(status){\n" +
+                 "  var hideCompleted = uiFlag('qbHideCompleted', true);\n" +
+                 "  var hideLocked = uiFlag('qbHideLocked', true);\n" +
+                 "  if(hideCompleted && status===4) return true;\n" +
+                 "  if(hideLocked && (status===0 || status===1 || status===9)) return true;\n" +
+                 "  return false;\n" +
+                 "}\n" +
+                 "function applyQuestVisibility(){\n" +
+                 "  if(isProgress || !isTableView) return;\n" +
+                 "  if(!lastQuestStatusById) return;\n" +
+                 "  var rows=document.querySelectorAll('tr[data-quest-id]');\n" +
+                 "  for(var i=0;i<rows.length;i++){\n" +
+                 "    var tr=rows[i];\n" +
+                 "    var qid=tr.getAttribute('data-quest-id');\n" +
+                 "    if(!qid){ tr.classList.remove('qbHidden'); continue; }\n" +
+                 "    var st=lastQuestStatusById[qid];\n" +
+                 "    if(typeof st!=='number') st=0;\n" +
+                 "    if(shouldHideQuest(st)) tr.classList.add('qbHidden'); else tr.classList.remove('qbHidden');\n" +
+                 "  }\n" +
+                 "  var tables=document.querySelectorAll('table');\n" +
+                 "  for(var t=0;t<tables.length;t++){\n" +
+                 "    var rs=tables[t].querySelectorAll('tbody tr');\n" +
+                 "    for(var j=0;j<rs.length;j++){\n" +
+                 "      var r=rs[j];\n" +
+                 "      if(!r.classList.contains('qbQuestHdr')) continue;\n" +
+                 "      var anyVisible=false;\n" +
+                 "      for(var k=j+1;k<rs.length;k++){\n" +
+                 "        var rr=rs[k];\n" +
+                 "        if(rr.classList.contains('qbQuestHdr')) break;\n" +
+                 "        if(!rr.classList.contains('qbHidden')){ anyVisible=true; break; }\n" +
+                 "      }\n" +
+                 "      if(anyVisible) r.classList.remove('qbHidden'); else r.classList.add('qbHidden');\n" +
+                 "    }\n" +
+                 "  }\n" +
+                "  var sections=document.querySelectorAll('section.map');\n" +
+                "  for(var s=0;s<sections.length;s++){\n" +
+                "    var sec=sections[s];\n" +
+                "    var any=false;\n" +
+                "    var rs=sec.querySelectorAll('tbody tr[data-quest-id]');\n" +
+                "    for(var i2=0;i2<rs.length;i2++){ if(!rs[i2].classList.contains('qbHidden')){ any=true; break; } }\n" +
+                "    sec.style.display = any ? '' : 'none';\n" +
+                "  }\n" +
+                 "}\n" +
+                 "function bindToggle(id){ bindPersist(id, applyQuestVisibility); }\n" +
+                 "bindToggle('qbHideCompleted'); bindToggle('qbHideLocked');\n" +
+                 "async function tick(){\n" +
+                 "  try{\n" +
+                 "    if(document.visibilityState==='hidden'){ schedule(15000); return; }\n" +
+                 "    var r=await fetch(root+'/api/status',{cache:'no-store',headers:header});\n" +
+                 "    if(!r.ok){ schedule(delayMs); return; }\n" +
+                 "    var d=await r.json();\n" +
+                 "    setProfileLabel((d&&d.profile)||null);\n" +
+                 "    var sv=(d&&d.statusVersion)||'';\n" +
+                 "    var unchanged = (sv && lastStatusVersion && sv===lastStatusVersion);\n" +
+                 "    if(!sv){ schedule(delayMs); return; }\n" +
+                 "    if(!unchanged){\n" +
+                 "      lastStatusVersion = sv;\n" +
+                 "      var obj={};\n" +
+                 "      var qs=(d&&d.quests)||[];\n" +
+                 "      var qst={};\n" +
+                 "      for(var i=0;i<qs.length;i++){\n" +
+                 "        var q=qs[i]||{};\n" +
+                 "        if(q.questId) qst[q.questId]=q.status;\n" +
+                 "        var os=q.objectives||[];\n" +
+                 "        for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId) obj[o.objectiveId]=o.state; }\n" +
+                 "      }\n" +
+                 "      lastQuestStatusById = qst;\n" +
+                 "      var els=document.querySelectorAll('.qbObjState');\n" +
+                 "      for(var k=0;k<els.length;k++){\n" +
+                 "        var el=els[k];\n" +
+                 "        var id=el.getAttribute('data-objective-id');\n" +
+                 "        if(!id) continue;\n" +
+                 "        var st=obj[id];\n" +
+                 "        if(typeof st!=='number') st=2;\n" +
+                 "        el.textContent=glyph(st);\n" +
+                 "        el.classList.remove('is-complete','is-inprogress','is-unknown');\n" +
+                 "        el.classList.add(cls(st));\n" +
+                 "      }\n" +
+                 "      applyQuestVisibility();\n" +
+                 "      reveal();\n" +
+                 "    }\n" +
+                 "    backoff(unchanged);\n" +
+                 "    schedule(delayMs);\n" +
+                 "  }catch(e){ schedule(delayMs); }\n" +
+                 "}\n" +
+                 "document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ schedule(0); } });\n" +
+                 "schedule(0);\n" +
+                 "}());</script>");
+
+        // (Milestone 4) The status poller above is the single source of truth.
+    }
+
+    internal static void Render(HtmlWriter w, RenderContext ctx)
+        => Render(w);
+
+}

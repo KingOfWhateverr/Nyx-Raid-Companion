@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using NyxsQuestTracker.Server.Web.Rendering;
+
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+
+internal sealed class QuestBoardHeaderRenderer
+{
+    internal static void Render(HtmlWriter w, RenderContext ctx)
+        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.MapIds, ctx.MapDisplayName);
+
+
+    internal static void Render(
+        HtmlWriter w,
+        string view,
+        string? trader,
+        string? map,
+        string? progressTab,
+        bool hideCompleted,
+        bool hideLocked,
+        IReadOnlyList<string> traderIds,
+        IReadOnlyDictionary<string, string> traderNameById,
+        IReadOnlyList<string> mapIds,
+        Func<string, string> mapDisplayName)
+    {
+        w.Append("<header>");
+
+        w.Append("<div class=\"qbTitle\">Nyx&#39;s Quest Tracker</div>");
+
+        w.Append("<div class=\"qbProfileBlock\">");
+        w.Append("<div id=\"qbProfileName\" class=\"qbProfileName\">—</div>");
+        w.Append("<div id=\"qbProfileMeta\" class=\"qbProfileMeta\">—</div>");
+        w.Append("</div>");
+
+        w.Append("<form class=\"filters\" method=\"get\" action=\"/questboard/\">");
+        w.Append("<input type=\"hidden\" name=\"view\" value=\"").AppendEscaped(view).Append("\"/>");
+
+        w.Append("<div class=\"viewbar\">");
+        w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"View\">");
+
+        RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "trader", "By Trader");
+        RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "map", "By Map");
+        RenderViewLink(w, view, null, null, null, hideCompleted, hideLocked, "globalgraph", "Quest Tree");
+        // Progress is a container for sub-tabs (Items/Traders/Quests/Hideout).
+        RenderViewLink(w, view, null, null, progressTab, hideCompleted, hideLocked, "progress", "Progress");
+
+        w.Append("</div>");
+
+        var settingsActive = string.Equals(view, "settings", StringComparison.OrdinalIgnoreCase);
+        w.Append("<a class=\"viewbtn");
+        if (settingsActive) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildViewHref("settings", null, null, null, hideCompleted, hideLocked))
+            .Append("\">Settings</a>");
+        w.Append("</div>");
+
+        // Progress sub-tabs (shown only within the Progress view).
+        if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase))
+        {
+            RenderProgressTabs(w, progressTab, hideCompleted, hideLocked);
+        }
+
+        // View-specific filter UI.
+        if (string.Equals(view, "trader", StringComparison.OrdinalIgnoreCase))
+        {
+            RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
+            RenderTraderPicker(w, trader, hideCompleted, hideLocked, traderIds, traderNameById);
+        }
+        else if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase))
+        {
+            RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
+            RenderMapPicker(w, map, hideCompleted, hideLocked, mapIds, mapDisplayName);
+        }
+
+        w.Append("</form>");
+        w.Append("</header>");
+    }
+
+    private static string BuildViewHref(string view, string? trader, string? map, string? progressTab, bool hideCompleted, bool hideLocked)
+    {
+        var parts = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(view)) parts.Add("view=" + Uri.EscapeDataString(view));
+        if (!string.IsNullOrWhiteSpace(trader)) parts.Add("trader=" + Uri.EscapeDataString(trader));
+        if (!string.IsNullOrWhiteSpace(map)) parts.Add("map=" + Uri.EscapeDataString(map));
+        if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(progressTab)) parts.Add("progress=" + Uri.EscapeDataString(progressTab));
+        parts.Add("hideCompleted=" + (hideCompleted ? "1" : "0"));
+        parts.Add("hideLocked=" + (hideLocked ? "1" : "0"));
+        return "/questboard/" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+    }
+
+    private static void RenderViewLink(HtmlWriter w, string view, string? trader, string? map, string? progressTab, bool hideCompleted, bool hideLocked, string viewKey, string label)
+    {
+        var active = string.Equals(view, viewKey, StringComparison.OrdinalIgnoreCase);
+        w.Append("<a class=\"viewbtn");
+        if (active) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildViewHref(viewKey, trader, map, viewKey.Equals("progress", StringComparison.OrdinalIgnoreCase) ? (progressTab ?? "items") : null, hideCompleted, hideLocked))
+            .Append("\">")
+            .AppendEscaped(label)
+            .Append("</a>");
+    }
+
+    private static void RenderQuestVisibilityToggles(HtmlWriter w, bool hideCompleted, bool hideLocked)
+    {
+        w.Append("<div class=\"qbToggles\">");
+
+        // Ensure an explicit 0/1 value is always posted (unchecked checkboxes are omitted by default).
+        w.Append("<input type=\"hidden\" name=\"hideCompleted\" value=\"0\"/>");
+        w.Append("<label class=\"qbToggle\"><input id=\"qbHideCompleted\" type=\"checkbox\" name=\"hideCompleted\" value=\"1\"");
+        if (hideCompleted) w.Append(" checked");
+        w.Append("/> Hide completed</label>");
+
+        w.Append("<input type=\"hidden\" name=\"hideLocked\" value=\"0\"/>");
+        w.Append("<label class=\"qbToggle\"><input id=\"qbHideLocked\" type=\"checkbox\" name=\"hideLocked\" value=\"1\"");
+        if (hideLocked) w.Append(" checked");
+        w.Append("/> Hide locked/not-started</label>");
+
+        w.Append("</div>");
+    }
+
+    private static void RenderProgressTabs(HtmlWriter w, string? progressTab, bool hideCompleted, bool hideLocked)
+    {
+        // Default to Items when unspecified.
+        var tab = string.IsNullOrWhiteSpace(progressTab) ? "items" : progressTab;
+
+        w.Append("<div class=\"viewbar\">");
+        w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"Progress\">");
+
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "items", "Items");
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "traders", "Traders");
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Quests");
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "hideout", "Hideout");
+
+        w.Append("</div>");
+        w.Append("</div>");
+    }
+
+    private static void RenderProgressTabLink(HtmlWriter w, string activeTab, bool hideCompleted, bool hideLocked, string tabKey, string label)
+    {
+        var active = string.Equals(activeTab, tabKey, StringComparison.OrdinalIgnoreCase);
+        var href = "/questboard/?view=progress&progress=" + Uri.EscapeDataString(tabKey) +
+                   "&hideCompleted=" + (hideCompleted ? "1" : "0") +
+                   "&hideLocked=" + (hideLocked ? "1" : "0");
+
+        w.Append("<a class=\"viewbtn");
+        if (active) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(href)
+            .Append("\">")
+            .AppendEscaped(label)
+            .Append("</a>");
+    }
+
+
+    private static void RenderTraderPicker(
+        HtmlWriter w,
+        string? selectedTrader,
+        bool hideCompleted,
+        bool hideLocked,
+        IReadOnlyList<string> traderIds,
+        IReadOnlyDictionary<string, string> traderNameById)
+    {
+        w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Trader filter\">");
+
+        RenderPickLink(w, view: "trader", idKey: "trader", idValue: null, selected: string.IsNullOrWhiteSpace(selectedTrader),
+            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked);
+
+        foreach (var id in traderIds)
+        {
+            var label = traderNameById.TryGetValue(id, out var n) ? n : "(Unknown trader)";
+            var active = string.Equals(id, selectedTrader, StringComparison.OrdinalIgnoreCase);
+            RenderPickLink(w, view: "trader", idKey: "trader", idValue: id, selected: active,
+                label: label, color: TraderColor(label), hideCompleted: hideCompleted, hideLocked: hideLocked);
+        }
+
+        w.Append("</div>");
+    }
+
+    private static void RenderMapPicker(
+        HtmlWriter w,
+        string? selectedMap,
+        bool hideCompleted,
+        bool hideLocked,
+        IReadOnlyList<string> mapIds,
+        Func<string, string> mapDisplayName)
+    {
+        w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Map filter\">");
+
+        RenderPickLink(w, view: "map", idKey: "map", idValue: null, selected: string.IsNullOrWhiteSpace(selectedMap),
+            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked);
+
+        // (Unresolved)
+        RenderPickLink(w, view: "map", idKey: "map", idValue: "__unresolved__", selected: string.Equals(selectedMap, "__unresolved__", StringComparison.OrdinalIgnoreCase),
+            label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked);
+
+        foreach (var id in mapIds)
+        {
+            var label = mapDisplayName(id);
+            var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
+            RenderPickLink(w, view: "map", idKey: "map", idValue: id, selected: active,
+                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked);
+        }
+
+        w.Append("</div>");
+    }
+
+    private static void RenderPickLink(
+        HtmlWriter w,
+        string view,
+        string idKey,
+        string? idValue,
+        bool selected,
+        string label,
+        string color,
+        bool hideCompleted,
+        bool hideLocked)
+    {
+        var hrefParts = new List<string>(6)
+        {
+            "view=" + Uri.EscapeDataString(view),
+            "hideCompleted=" + (hideCompleted ? "1" : "0"),
+            "hideLocked=" + (hideLocked ? "1" : "0"),
+        };
+
+        if (!string.IsNullOrWhiteSpace(idValue))
+        {
+            hrefParts.Add(idKey + "=" + Uri.EscapeDataString(idValue));
+        }
+
+        var href = "/questboard/?" + string.Join("&", hrefParts);
+
+        w.Append("<a class=\"qbPick");
+        if (selected) w.Append(" active");
+        w.Append("\" role=\"option\" aria-selected=\"").Append(selected ? "true" : "false").Append("\" href=\"")
+            .AppendEscaped(href)
+            .Append("\">");
+
+        var img = SvgAvatarDataUri(label, color);
+        w.Append("<img class=\"qbPickImg\" alt=\"").AppendEscaped(label).Append("\" src=\"").AppendEscaped(img).Append("\"/>");
+        w.Append("<div class=\"qbPickLbl\">").AppendEscaped(label).Append("</div>");
+        w.Append("</a>");
+    }
+
+    private static string TraderColor(string traderName)
+    {
+        // Matches graph edge colors in QuestBoardPageRenderer.css.
+        if (string.Equals(traderName, "Prapor", StringComparison.OrdinalIgnoreCase)) return "#f97316";
+        if (string.Equals(traderName, "Therapist", StringComparison.OrdinalIgnoreCase)) return "#22c55e";
+        if (string.Equals(traderName, "Skier", StringComparison.OrdinalIgnoreCase)) return "#06b6d4";
+        if (string.Equals(traderName, "Peacekeeper", StringComparison.OrdinalIgnoreCase)) return "#3b82f6";
+        if (string.Equals(traderName, "Mechanic", StringComparison.OrdinalIgnoreCase)) return "#a855f7";
+        if (string.Equals(traderName, "Ragman", StringComparison.OrdinalIgnoreCase)) return "#ec4899";
+        if (string.Equals(traderName, "Jaeger", StringComparison.OrdinalIgnoreCase)) return "#eab308";
+        if (string.Equals(traderName, "Fence", StringComparison.OrdinalIgnoreCase)) return "#9ca3af";
+        if (string.Equals(traderName, "Lightkeeper", StringComparison.OrdinalIgnoreCase)) return "#14b8a6";
+        if (string.Equals(traderName, "BTR Driver", StringComparison.OrdinalIgnoreCase)) return "#ef4444";
+        if (string.Equals(traderName, "Ref", StringComparison.OrdinalIgnoreCase)) return "#84cc16";
+        return "#64748b";
+    }
+
+    private static string SvgAvatarDataUri(string label, string color)
+    {
+        var text = Initials(label);
+
+        // NOTE: Use a URL-escaped SVG (utf8) so we don't need base64.
+        var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>" +
+                  $"<rect x='2' y='2' width='60' height='60' rx='14' ry='14' fill='#0f1115' stroke='{color}' stroke-width='3'/>" +
+                  $"<text x='32' y='38' text-anchor='middle' font-family='system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif' font-size='18' fill='#e6e6e6'>{HtmlEscaper.Encode(text)}</text>" +
+                  "</svg>";
+
+        return "data:image/svg+xml;utf8," + Uri.EscapeDataString(svg);
+    }
+
+    private static string Initials(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return "?";
+
+        var parts = label.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "?";
+        if (parts.Length == 1)
+        {
+            var s = parts[0];
+            return s.Length <= 2 ? s.ToUpperInvariant() : s.Substring(0, 2).ToUpperInvariant();
+        }
+
+        return (parts[0].Substring(0, 1) + parts[^1].Substring(0, 1)).ToUpperInvariant();
+    }
+}
