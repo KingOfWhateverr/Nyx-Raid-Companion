@@ -99,6 +99,28 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(countEl) countEl.textContent=done+'/'+total;\n" +
                  "  }\n" +
                  "}\n" +
+                 "function applyProgressLockedState(){\n" +
+                 "  if(!isProgress || progressTab!=='quests') return;\n" +
+                 "  var cards=document.querySelectorAll('[data-qb-progress-quest]');\n" +
+                 "  for(var i=0;i<cards.length;i++){\n" +
+                 "    var c=cards[i];\n" +
+                 "    var tid=(c.getAttribute('data-trader-id')||'').toString();\n" +
+                 "    var unlocked=undefined;\n" +
+                 "    if(c.getAttribute('data-qb-unlock-quest')==='1'){\n" +
+                 "      var complete=c.getAttribute('data-qb-unlock-complete');\n" +
+                 "      if(complete==='1') unlocked=true; else if(complete==='0') unlocked=false;\n" +
+                 "    }\n" +
+                 "    if(unlocked===undefined && lastTraderInfoById){\n" +
+                 "      var inf=lastTraderInfoById[tid];\n" +
+                 "      var rawUnlock=(inf ? (inf.unlocked!==undefined ? inf.unlocked : inf.Unlocked) : undefined);\n" +
+                 "      if(rawUnlock===true || rawUnlock===false) unlocked=rawUnlock;\n" +
+                 "      else if(typeof rawUnlock==='number') unlocked=(rawUnlock!==0);\n" +
+                 "      else if(typeof rawUnlock==='string'){ var v=rawUnlock.toLowerCase(); if(v==='true' || v==='1') unlocked=true; else if(v==='false' || v==='0') unlocked=false; }\n" +
+                 "    }\n" +
+                 "    var locked=(unlocked===false);\n" +
+                 "    c.classList.toggle('qbProgressLocked', locked);\n" +
+                 "  }\n" +
+                 "}\n" +
                  "function applyProgressUnlockStats(){\n" +
                  "  if(!isProgress || progressTab!=='quests') return;\n" +
                  "  if(!lastQuestStatusById) return;\n" +
@@ -113,6 +135,8 @@ internal sealed class QuestBoardScriptsRenderer
                  "      var st=lastQuestStatusById[ids[j]];\n" +
                  "      if(st===4) done++;\n" +
                  "    }\n" +
+                 "    var complete=(total>0 && done>=total);\n" +
+                 "    card.setAttribute('data-qb-unlock-complete', complete ? '1' : '0');\n" +
                  "    var pct=total>0?Math.round((done/total)*100):0;\n" +
                  "    var fill=card.querySelector('.qbProgressUnlockFill');\n" +
                  "    if(fill) fill.style.width=pct+'%';\n" +
@@ -123,6 +147,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var countEl=card.querySelector('[data-qb-unlock-count]');\n" +
                  "    if(countEl) countEl.textContent=done+'/'+total;\n" +
                  "  }\n" +
+                 "  applyProgressLockedState();\n" +
                  "}\n" +
                  "function applyTraderInfo(traders){\n" +
                  "  if(!traders) return;\n" +
@@ -141,19 +166,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var lvl=(info&&(info.loyaltyLevel||info.LoyaltyLevel));\n" +
                  "    el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';\n" +
                  "  }\n" +
-                 "  var cards=document.querySelectorAll('[data-qb-progress-quest]');\n" +
-                 "  for(var k=0;k<cards.length;k++){\n" +
-                 "    var c=cards[k];\n" +
-                 "    var tid=(c.getAttribute('data-trader-id')||'').toString();\n" +
-                 "    var inf=map[tid];\n" +
-                 "    var rawUnlock=(inf ? (inf.unlocked!==undefined ? inf.unlocked : inf.Unlocked) : undefined);\n" +
-                 "    var unlocked=undefined;\n" +
-                 "    if(rawUnlock===true || rawUnlock===false) unlocked=rawUnlock;\n" +
-                 "    else if(typeof rawUnlock==='number') unlocked=(rawUnlock!==0);\n" +
-                 "    else if(typeof rawUnlock==='string'){ var v=rawUnlock.toLowerCase(); if(v==='true' || v==='1') unlocked=true; else if(v==='false' || v==='0') unlocked=false; }\n" +
-                 "    var locked=(unlocked===false);\n" +
-                 "    c.classList.toggle('qbProgressLocked', locked);\n" +
-                 "  }\n" +
+                 "  applyProgressLockedState();\n" +
                  "}\n" +
                  "function bindToggle(id){ bindPersist(id, applyQuestVisibility); }\n" +
                  "bindToggle('qbHideCompleted'); bindToggle('qbHideLocked');\n" +

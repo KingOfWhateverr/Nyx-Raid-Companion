@@ -148,6 +148,7 @@ td { font-size: 15px; }
 .qbProgressBarRow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; }
 .qbProgressBarLabel { font-size: 14px; color: #a9b1c1; }
 .qbProgressBar { height: 14px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbProgressUnlockBar { width: 25%; min-width: 140px; max-width: 220px; justify-self: start; }
 .qbProgressBarFill { height: 100%; background: linear-gradient(90deg, #1f7a1f, #22c55e); width: 0; transition: width 0.3s ease; }
 .qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
