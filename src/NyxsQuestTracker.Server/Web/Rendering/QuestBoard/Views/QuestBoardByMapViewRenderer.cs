@@ -51,19 +51,75 @@ internal sealed class QuestBoardByMapViewRenderer
             var mapName = ResolveMapName(g.Key, g, mapDisplayName ?? QuestBoardRenderHelpers.MapDisplayName);
             QuestBoardRenderHelpers.AppendSectionHeader(sb, html, mapName, QuestBoardRenderHelpers.LeafCount(g));
             // Keep table headers 1:1 aligned with the actual column grid.
-            QuestBoardRenderHelpers.AppendTableStart(sb, "Trader", "Quest", "Type", "Description");
+            // Column 1 is an intentional spacer used to indent objective rows under quest headers.
+            QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Trader", "Type", "Description");
+
+            var orderedRows = g.OrderBy(r => r.Order).ToList();
+            var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var order = 0;
+            foreach (var r in orderedRows)
+            {
+                var id = r.Quest.QuestId ?? "";
+                if (id.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!questOrder.ContainsKey(id))
+                {
+                    questOrder[id] = order++;
+                }
+            }
+
+            var questGroups = orderedRows
+                .GroupBy(r => r.Quest.QuestId ?? "", StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => questOrder.TryGetValue(g.Key, out var i) ? i : int.MaxValue)
+                .ToList();
 
             // Preserve upstream quest + objective ordering.
-            foreach (var r in g.OrderBy(r => r.Order))
+            foreach (var qg in questGroups)
             {
-                sb.Append("<tr data-quest-id=\"")
-                  .Append(html(r.Quest.QuestId))
-                  .Append("\">");
-                sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
-                sb.Append("<td>").Append(html(r.Quest.Title ?? "(Unknown quest)")).Append("</td>");
-                sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
-                QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
-                sb.Append("</tr>");
+                var first = qg.FirstOrDefault();
+                var hasOptional = qg.Any(r => r.IsOptional);
+                var questId = first?.Quest.QuestId ?? string.Empty;
+                var questTitle = first?.Quest.Title ?? "(Unknown quest)";
+                var minLevel = first?.Quest.MinLevel;
+                var side = first?.Quest.RequiredSide;
+
+                sb.Append("<tr class=\"qbQuestHdr\" data-quest-id=\"")
+                  .Append(html(questId))
+                  .Append("\"><td colspan=\"5\">");
+
+                if (minLevel.HasValue)
+                {
+                    sb.Append("<span class=\"badge\">Lv ").Append(minLevel.Value).Append("+</span> ");
+                }
+
+                if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
+                {
+                    sb.Append("<span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span> ");
+                }
+
+                if (hasOptional)
+                {
+                    sb.Append("<span class=\"badge\">Optional</span> ");
+                }
+
+                sb.Append(html(questTitle))
+                  .Append("</td></tr>");
+
+                foreach (var r in qg.OrderBy(r => r.Order))
+                {
+                    sb.Append("<tr data-quest-id=\"")
+                      .Append(html(questId))
+                      .Append("\">");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
+                    sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
+                    QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
+                    sb.Append("</tr>");
+                }
             }
 
             QuestBoardRenderHelpers.AppendTableEndAndSectionEnd(sb);
