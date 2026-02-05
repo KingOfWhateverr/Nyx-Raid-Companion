@@ -50,15 +50,20 @@ public sealed class QuestBoardRendererSmokeTests
         return (new MapLocaleResolver(catalog), new TraderLocaleResolver(catalog));
     }
 
+    private static TraderAvatarResolver CreateAvatarResolver()
+        => new();
+
     [Fact]
     public void QuestBoard_Default_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard",
             snapshot: SnapshotFixtures.EmptySnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_default", html);
     }
@@ -67,11 +72,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_Default_DenseMode_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?dense=1",
             snapshot: SnapshotFixtures.EmptySnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_default_dense", html);
     }
@@ -80,11 +87,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_Items_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=items",
             snapshot: SnapshotFixtures.EmptySnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_items", html);
     }
@@ -93,11 +102,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_GlobalGraph_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=globalgraph",
             snapshot: SnapshotFixtures.EmptySnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_globalgraph", html);
     }
@@ -116,11 +127,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_TinySnapshot_Default_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard",
             snapshot: SnapshotFixtures.TinySnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_default_tiny", html);
     }
@@ -130,11 +143,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_ByTrader_MultiTraderOrdering_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=bytrader",
             snapshot: SnapshotFixtures.MultiTraderOrderingSnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_bytrader_multi", html);
     }
@@ -143,11 +158,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_ByMap_MapEdgeCases_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=bymap",
             snapshot: SnapshotFixtures.MapEdgeCasesSnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_bymap_edgecases", html);
     }
@@ -156,11 +173,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_Items_AnyOfGroups_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=items",
             snapshot: SnapshotFixtures.ItemsAnyOfSnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_items_anyof", html);
     }
@@ -169,11 +188,13 @@ public sealed class QuestBoardRendererSmokeTests
     public void QuestBoard_GlobalGraph_DeepAndCollector_MatchesSnapshot()
     {
         var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
         var html = QuestBoardPageRenderer.Render(
             url: "https://127.0.0.1:6969/questboard?view=globalgraph",
             snapshot: SnapshotFixtures.GlobalGraphDeepSnapshot(),
             mapLocale: mapLocale,
-            traderLocale: traderLocale);
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
 
         SnapshotAssert.Match("questboard_globalgraph_deep", html);
     }

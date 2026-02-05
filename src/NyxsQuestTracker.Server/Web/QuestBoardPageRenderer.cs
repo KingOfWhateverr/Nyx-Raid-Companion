@@ -66,7 +66,7 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbPick { flex: 0 0 auto; width: 92px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; }
+.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
@@ -185,6 +185,7 @@ td { font-size: 15px; }
         QuestTreeIndexResponseDto snapshot,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
+        TraderAvatarResolver traderAvatars,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
         IReadOnlySet<string>? visibleQuestIds = null)
     {
@@ -503,6 +504,15 @@ td { font-size: 15px; }
                 g => traderLocale.GetNickname(g.Key),
                 StringComparer.OrdinalIgnoreCase);
 
+        var traderAvatarById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in traderNameById.Keys)
+        {
+            if (traderAvatars.TryGetAvatarDataUri(id, out var dataUri) && !string.IsNullOrWhiteSpace(dataUri))
+            {
+                traderAvatarById[id] = dataUri;
+            }
+        }
+
         var traderIds = traderNameById.Keys
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .OrderBy(id => TraderUiOrderIndex(id))
@@ -540,6 +550,7 @@ td { font-size: 15px; }
             traderNameById: traderNameById,
             mapIds: mapIds,
             mapDisplayName: mapLocale.GetDisplayName,
+            traderAvatarById: traderAvatarById,
             indexState: indexState);
 
         return ((IQuestBoardPageRenderer)new QuestBoardPageRenderer()).Render(ctx);

@@ -106,10 +106,11 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
                 }
 
                 var snapshot = provider.GetOrBuildTree(forceRebuild);
+                var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
 
                 context.Response.ContentType = "text/html; charset=utf-8";
                 context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsync(QuestBoardPageRenderer.Render(url, snapshot, mapLocale, traderLocale, indexState: indexState));
+                await context.Response.WriteAsync(QuestBoardPageRenderer.Render(url, snapshot, mapLocale, traderLocale, traderAvatars, indexState: indexState));
             }
             catch (Exception ex)
             {
@@ -1372,7 +1373,6 @@ var unresolvedQuestIds = unresolvedObjectives
         }
         return null;
     }
-
 
     private static readonly JsonSerializerOptions DumpJsonOptions = new()
     {

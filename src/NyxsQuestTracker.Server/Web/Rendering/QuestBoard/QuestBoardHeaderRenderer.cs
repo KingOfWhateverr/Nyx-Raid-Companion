@@ -7,7 +7,7 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 internal sealed class QuestBoardHeaderRenderer
 {
     internal static void Render(HtmlWriter w, RenderContext ctx)
-        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.MapIds, ctx.MapDisplayName);
+        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.MapDisplayName);
 
 
     internal static void Render(
@@ -20,6 +20,7 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideLocked,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
+        IReadOnlyDictionary<string, string> traderAvatarById,
         IReadOnlyList<string> mapIds,
         Func<string, string> mapDisplayName)
     {
@@ -64,7 +65,7 @@ internal sealed class QuestBoardHeaderRenderer
         if (string.Equals(view, "trader", StringComparison.OrdinalIgnoreCase))
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
-            RenderTraderPicker(w, trader, hideCompleted, hideLocked, traderIds, traderNameById);
+            RenderTraderPicker(w, trader, hideCompleted, hideLocked, traderIds, traderNameById, traderAvatarById);
         }
         else if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase))
         {
@@ -158,19 +159,22 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideCompleted,
         bool hideLocked,
         IReadOnlyList<string> traderIds,
-        IReadOnlyDictionary<string, string> traderNameById)
+        IReadOnlyDictionary<string, string> traderNameById,
+        IReadOnlyDictionary<string, string> traderAvatarById)
     {
         w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Trader filter\">");
 
         RenderPickLink(w, view: "trader", idKey: "trader", idValue: null, selected: string.IsNullOrWhiteSpace(selectedTrader),
-            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked);
+            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
 
         foreach (var id in traderIds)
         {
             var label = traderNameById.TryGetValue(id, out var n) ? n : "(Unknown trader)";
             var active = string.Equals(id, selectedTrader, StringComparison.OrdinalIgnoreCase);
+            var color = TraderColor(label);
+            traderAvatarById.TryGetValue(id, out var imageUrl);
             RenderPickLink(w, view: "trader", idKey: "trader", idValue: id, selected: active,
-                label: label, color: TraderColor(label), hideCompleted: hideCompleted, hideLocked: hideLocked);
+                label: label, color: color, hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: imageUrl);
         }
 
         w.Append("</div>");
@@ -187,18 +191,18 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Map filter\">");
 
         RenderPickLink(w, view: "map", idKey: "map", idValue: null, selected: string.IsNullOrWhiteSpace(selectedMap),
-            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked);
+            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
 
         // (Unresolved)
         RenderPickLink(w, view: "map", idKey: "map", idValue: "__unresolved__", selected: string.Equals(selectedMap, "__unresolved__", StringComparison.OrdinalIgnoreCase),
-            label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked);
+            label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
 
         foreach (var id in mapIds)
         {
             var label = mapDisplayName(id);
             var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
             RenderPickLink(w, view: "map", idKey: "map", idValue: id, selected: active,
-                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked);
+                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
         }
 
         w.Append("</div>");
@@ -213,7 +217,8 @@ internal sealed class QuestBoardHeaderRenderer
         string label,
         string color,
         bool hideCompleted,
-        bool hideLocked)
+        bool hideLocked,
+        string? imageUrl)
     {
         var hrefParts = new List<string>(6)
         {
@@ -235,7 +240,7 @@ internal sealed class QuestBoardHeaderRenderer
             .AppendEscaped(href)
             .Append("\">");
 
-        var img = SvgAvatarDataUri(label, color);
+        var img = string.IsNullOrWhiteSpace(imageUrl) ? SvgAvatarDataUri(label, color) : imageUrl;
         w.Append("<img class=\"qbPickImg\" alt=\"").AppendEscaped(label).Append("\" src=\"").AppendEscaped(img).Append("\"/>");
         w.Append("<div class=\"qbPickLbl\">").AppendEscaped(label).Append("</div>");
         w.Append("</a>");

@@ -37,6 +37,7 @@ internal sealed class RenderContext
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
         Func<string, string> mapDisplayName,
+        IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState)
     {
         Url = url;
@@ -59,6 +60,7 @@ internal sealed class RenderContext
         TraderNameById = traderNameById;
         MapIds = mapIds;
         MapDisplayName = mapDisplayName;
+        TraderAvatarById = traderAvatarById;
 
         IndexState = indexState;
     }
@@ -135,6 +137,8 @@ internal sealed class RenderContext
 
     public Func<string, string> MapDisplayName { get; }
 
+    public IReadOnlyDictionary<string, string> TraderAvatarById { get; }
+
     /// <summary>
     /// Index build state snapshot used by the Settings page.
     /// </summary>
@@ -157,6 +161,7 @@ internal sealed class RenderContext
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
         Func<string, string> mapDisplayName,
+        IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
     {
         var flags = RenderFlags.FromUrl(url);
@@ -180,6 +185,7 @@ internal sealed class RenderContext
             traderNameById: traderNameById,
             mapIds: mapIds,
             mapDisplayName: mapDisplayName,
+            traderAvatarById: traderAvatarById,
             indexState: indexState);
     }
 
@@ -208,6 +214,7 @@ internal sealed class RenderContext
             traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             mapIds: Array.Empty<string>(),
             mapDisplayName: UnknownMapDisplayName,
+            traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             indexState: state);
     }
 
