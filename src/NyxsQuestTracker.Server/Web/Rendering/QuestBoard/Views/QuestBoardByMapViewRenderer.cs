@@ -87,7 +87,9 @@ internal sealed class QuestBoardByMapViewRenderer
 
                 sb.Append("<tr class=\"qbQuestHdr\" data-quest-id=\"")
                   .Append(html(questId))
-                  .Append("\"><td colspan=\"5\">");
+                  .Append("\">");
+
+                sb.Append("<td class=\"dim\"></td><td>");
 
                 if (minLevel.HasValue)
                 {
@@ -100,7 +102,11 @@ internal sealed class QuestBoardByMapViewRenderer
                 }
 
                 sb.Append(html(questTitle))
-                  .Append("</td></tr>");
+                  .Append("</td>");
+
+                var traderName = first?.Trader.Name ?? "(Unknown trader)";
+                sb.Append("<td>").Append(html(traderName)).Append("</td>");
+                sb.Append("<td class=\"dim\"></td><td class=\"dim\"></td></tr>");
 
                 foreach (var r in qg.OrderBy(r => r.Order))
                 {
@@ -109,7 +115,7 @@ internal sealed class QuestBoardByMapViewRenderer
                       .Append("\">");
                     sb.Append("<td class=\"dim\"></td>");
                     sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
+                    sb.Append("<td class=\"dim\"></td>");
                     sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
                     QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
                     sb.Append("</tr>");
@@ -120,7 +126,7 @@ internal sealed class QuestBoardByMapViewRenderer
         }
     }
 
-private static string ResolveMapName(string key, IGrouping<string, Row> group, Func<string, string> mapDisplayName)
+    private static string ResolveMapName(string key, IGrouping<string, Row> group, Func<string, string> mapDisplayName)
     {
         if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
         {
