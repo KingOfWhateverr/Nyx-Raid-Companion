@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "archiver": "^6.0.2",
-    "glob": "^10.4.5"
+    "archiver": "^7.0.1",
+    "glob": "^13.0.1"
   },
   "scripts": {
     "bundle": "node build.mjs"
