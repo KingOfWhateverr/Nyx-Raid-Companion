@@ -78,6 +78,10 @@ section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 
 table { width: 100%; border-collapse: collapse; }
 .qbTable { table-layout: fixed; }
+.qbItemSubTable { table-layout: fixed; }
+.qbItemCol-qty { width: 12%; }
+.qbItemCol-quest { width: 58%; }
+.qbItemCol-trader { width: 30%; }
 .qbCol-spacer { width: 28px; }
 .qbCol-quest { width: 28%; }
 .qbCol-map { width: 14%; }
