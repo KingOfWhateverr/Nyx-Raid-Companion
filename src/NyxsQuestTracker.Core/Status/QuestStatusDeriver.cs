@@ -21,6 +21,7 @@ public sealed class QuestStatusDeriver
     /// <param name="profileNickname">Selected profile nickname.</param>
     /// <param name="profileSide">Selected profile side string.</param>
     /// <param name="profileLevel">Selected profile level.</param>
+    /// <param name="traderInfos">Trader loyalty info for the selected profile.</param>
     /// <param name="questStatusById">Quest status mapping keyed by quest id.</param>
     /// <param name="completedConditionIdsByQuestId">Completed condition ids keyed by quest id.</param>
     public QuestStatusResponseDto Derive(
@@ -32,6 +33,7 @@ public sealed class QuestStatusDeriver
         string profileNickname,
         string profileSide,
         int profileLevel,
+        IReadOnlyList<QuestStatusTraderInfoDto> traderInfos,
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId)
     {
@@ -41,6 +43,7 @@ public sealed class QuestStatusDeriver
         if (profileId is null) throw new ArgumentNullException(nameof(profileId));
         if (profileNickname is null) throw new ArgumentNullException(nameof(profileNickname));
         if (profileSide is null) throw new ArgumentNullException(nameof(profileSide));
+        if (traderInfos is null) throw new ArgumentNullException(nameof(traderInfos));
         if (questStatusById is null) throw new ArgumentNullException(nameof(questStatusById));
         if (completedConditionIdsByQuestId is null) throw new ArgumentNullException(nameof(completedConditionIdsByQuestId));
 
@@ -157,6 +160,7 @@ foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
                 Nickname: profileNickname,
                 Side: profileSide,
                 Level: profileLevel),
+            Traders: traderInfos,
             Quests: quests);
     }
 

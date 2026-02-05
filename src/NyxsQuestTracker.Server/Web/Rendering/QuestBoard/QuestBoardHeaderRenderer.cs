@@ -42,7 +42,7 @@ internal sealed class QuestBoardHeaderRenderer
         RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "trader", "By Trader");
         RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "map", "By Map");
         RenderViewLink(w, view, null, null, null, hideCompleted, hideLocked, "globalgraph", "Quest Tree");
-        // Progress is a container for sub-tabs (Items/Traders/Quests/Hideout).
+        // Progress is a container for sub-tabs (Items/Quests/Hideout).
         RenderViewLink(w, view, null, null, progressTab, hideCompleted, hideLocked, "progress", "Progress");
 
         w.Append("</div>");
@@ -128,7 +128,6 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"Progress\">");
 
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "items", "Items");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "traders", "Traders");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Quests");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "hideout", "Hideout");
 

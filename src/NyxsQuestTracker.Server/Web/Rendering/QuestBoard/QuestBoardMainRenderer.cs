@@ -40,15 +40,9 @@ internal sealed class QuestBoardMainRenderer
             {
                 QuestBoardItemsViewRenderer.Render(sb, ctx);
             }
-            else if (string.Equals(tab, "traders", StringComparison.OrdinalIgnoreCase))
-            {
-                sb.Append("<h2>Traders</h2>");
-                sb.Append("<p class=\"dim\">Coming soon.</p>");
-            }
             else if (string.Equals(tab, "quests", StringComparison.OrdinalIgnoreCase))
             {
-                sb.Append("<h2>Quests</h2>");
-                sb.Append("<p class=\"dim\">Coming soon.</p>");
+                QuestBoardProgressQuestsViewRenderer.Render(sb, ctx);
             }
             else if (string.Equals(tab, "hideout", StringComparison.OrdinalIgnoreCase))
             {

@@ -14,6 +14,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "var root='/questboard';\n" +
                  "var lastStatusVersion='';\n" +
                  "var lastQuestStatusById=null;\n" +
+                 "var lastTraderInfoById=null;\n" +
                  "var delayMs=5000;\n" +
                  "var timer=null;\n" +
                  "var header={ 'Accept':'application/json', 'responsecompressed':'0' };\n" +
@@ -73,6 +74,57 @@ internal sealed class QuestBoardScriptsRenderer
                 "    sec.style.display = any ? '' : 'none';\n" +
                 "  }\n" +
                  "}\n" +
+                 "function applyProgressQuestStats(){\n" +
+                 "  if(!isProgress || progressTab!=='quests') return;\n" +
+                 "  if(!lastQuestStatusById) return;\n" +
+                 "  var cards=document.querySelectorAll('[data-qb-progress-quest]');\n" +
+                 "  for(var i=0;i<cards.length;i++){\n" +
+                 "    var card=cards[i];\n" +
+                 "    var idsRaw=(card.getAttribute('data-quest-ids')||'').toString();\n" +
+                 "    var ids=idsRaw?idsRaw.split(',').filter(function(x){return x; }):[];\n" +
+                 "    var total=parseInt(card.getAttribute('data-quest-count')||ids.length||0,10)||0;\n" +
+                 "    var done=0;\n" +
+                 "    for(var j=0;j<ids.length;j++){\n" +
+                 "      var st=lastQuestStatusById[ids[j]];\n" +
+                 "      if(st===4) done++;\n" +
+                 "    }\n" +
+                 "    var pct=total>0?Math.round((done/total)*100):0;\n" +
+                 "    var fill=card.querySelector('.qbProgressBarFill');\n" +
+                 "    if(fill) fill.style.width=pct+'%';\n" +
+                 "    var bar=card.querySelector('.qbProgressBar');\n" +
+                 "    if(bar) bar.setAttribute('aria-valuenow', pct.toString());\n" +
+                 "    var pctEl=card.querySelector('[data-qb-progress-percent]');\n" +
+                 "    if(pctEl) pctEl.textContent=pct+'%';\n" +
+                 "    var countEl=card.querySelector('[data-qb-progress-count]');\n" +
+                 "    if(countEl) countEl.textContent=done+'/'+total;\n" +
+                 "  }\n" +
+                 "}\n" +
+                 "function applyTraderInfo(traders){\n" +
+                 "  if(!traders) return;\n" +
+                 "  var map={};\n" +
+                 "  for(var i=0;i<traders.length;i++){\n" +
+                 "    var t=traders[i]||{};\n" +
+                 "    var id=(t.traderId||t.TraderId||'').toString();\n" +
+                 "    if(id) map[id]=t;\n" +
+                 "  }\n" +
+                 "  lastTraderInfoById=map;\n" +
+                 "  var labels=document.querySelectorAll('[data-qb-trader-loyalty]');\n" +
+                 "  for(var j=0;j<labels.length;j++){\n" +
+                 "    var el=labels[j];\n" +
+                 "    var id2=(el.getAttribute('data-trader-id')||'').toString();\n" +
+                 "    var info=map[id2];\n" +
+                 "    var lvl=(info&&(info.loyaltyLevel||info.LoyaltyLevel));\n" +
+                 "    el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';\n" +
+                 "  }\n" +
+                 "  var cards=document.querySelectorAll('[data-qb-progress-quest]');\n" +
+                 "  for(var k=0;k<cards.length;k++){\n" +
+                 "    var c=cards[k];\n" +
+                 "    var tid=(c.getAttribute('data-trader-id')||'').toString();\n" +
+                 "    var inf=map[tid];\n" +
+                 "    var locked=!!(inf && ((inf.unlocked===false || inf.Unlocked===false) || (inf.disabled===true || inf.Disabled===true)));\n" +
+                 "    c.classList.toggle('qbProgressLocked', locked);\n" +
+                 "  }\n" +
+                 "}\n" +
                  "function bindToggle(id){ bindPersist(id, applyQuestVisibility); }\n" +
                  "bindToggle('qbHideCompleted'); bindToggle('qbHideLocked');\n" +
                  "async function tick(){\n" +
@@ -82,6 +134,8 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(!r.ok){ schedule(delayMs); return; }\n" +
                  "    var d=await r.json();\n" +
                  "    setProfileLabel((d&&d.profile)||null);\n" +
+                 "    var traderData=(d&&d.traders)||[];\n" +
+                 "    applyTraderInfo(traderData);\n" +
                  "    var sv=(d&&d.statusVersion)||'';\n" +
                  "    var unchanged = (sv && lastStatusVersion && sv===lastStatusVersion);\n" +
                  "    if(!sv){ schedule(delayMs); return; }\n" +
@@ -109,6 +163,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "        el.classList.add(cls(st));\n" +
                  "      }\n" +
                  "      applyQuestVisibility();\n" +
+                 "      applyProgressQuestStats();\n" +
                  "      reveal();\n" +
                  "    }\n" +
                  "    backoff(unchanged);\n" +

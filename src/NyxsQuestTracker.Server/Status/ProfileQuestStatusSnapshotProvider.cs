@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,7 +38,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
-        var (profileId, nickname, side, level, pmcQuests) = SelectProfileAndGetPmcQuests(requestedProfileId);
+        var (profileId, nickname, side, level, pmcQuests, traderInfos) = SelectProfileAndGetPmcQuests(requestedProfileId);
 
         var questStatusById = new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase);
         var completedByQuestId = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
@@ -74,17 +76,18 @@ public sealed class ProfileQuestStatusSnapshotProvider
             profileNickname: nickname,
             profileSide: side,
             profileLevel: level,
+            traderInfos: traderInfos,
             questStatusById: questStatusById,
             completedConditionIdsByQuestId: completedByQuestId);
     }
 
-    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests)
+    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos)
         SelectProfileAndGetPmcQuests(string? requestedProfileId)
     {
         var profiles = _profileHelper.GetProfiles()!;
         if (profiles.Count == 0)
         {
-            return ("", "", "", 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>());
+            return ("", "", "", 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>());
         }
 
         var preferredId = !string.IsNullOrWhiteSpace(requestedProfileId)
@@ -108,7 +111,8 @@ public sealed class ProfileQuestStatusSnapshotProvider
                     info?.Nickname ?? "",
                     info is null ? "" : info.Side.ToString(),
                     info?.Level ?? 0,
-                    pmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>());
+                    pmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
+                    ExtractTraderInfos(pmc));
             }
         }
 
@@ -124,7 +128,8 @@ public sealed class ProfileQuestStatusSnapshotProvider
             selectedInfo?.Nickname ?? "",
             selectedInfo is null ? "" : selectedInfo.Side.ToString(),
             selectedInfo?.Level ?? 0,
-            selectedPmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>());
+            selectedPmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
+            ExtractTraderInfos(selectedPmc));
     }
 
     private static string ComputeStatusVersion(
@@ -174,6 +179,122 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
         return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+    }
+
+    private static IReadOnlyList<QuestStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
+    {
+        if (pmcData is null)
+        {
+            return Array.Empty<QuestStatusTraderInfoDto>();
+        }
+
+        var tradersInfo = GetPropertyValue(pmcData, "TradersInfo");
+        if (tradersInfo is null)
+        {
+            return Array.Empty<QuestStatusTraderInfoDto>();
+        }
+
+        if (tradersInfo is not IEnumerable enumerable)
+        {
+            return Array.Empty<QuestStatusTraderInfoDto>();
+        }
+
+        var results = new List<QuestStatusTraderInfoDto>();
+
+        foreach (var entry in enumerable)
+        {
+            string? traderId = null;
+            object? info = null;
+
+            if (entry is DictionaryEntry dictEntry)
+            {
+                traderId = dictEntry.Key?.ToString();
+                info = dictEntry.Value;
+            }
+            else
+            {
+                traderId = GetPropertyValue(entry, "Key")?.ToString();
+                info = GetPropertyValue(entry, "Value");
+            }
+
+            if (string.IsNullOrWhiteSpace(traderId) || info is null)
+            {
+                continue;
+            }
+
+            results.Add(new QuestStatusTraderInfoDto(
+                TraderId: traderId,
+                LoyaltyLevel: GetInt(info, "LoyaltyLevel"),
+                SalesSum: GetDouble(info, "SalesSum"),
+                Standing: GetDouble(info, "Standing"),
+                NextResupply: GetLong(info, "NextResupply"),
+                Unlocked: GetBool(info, "Unlocked"),
+                Disabled: GetBool(info, "Disabled")));
+        }
+
+        return results
+            .OrderBy(x => x.TraderId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static object? GetPropertyValue(object? target, string propertyName)
+    {
+        if (target is null || string.IsNullOrWhiteSpace(propertyName))
+        {
+            return null;
+        }
+
+        var type = target.GetType();
+        var prop = type.GetProperty(propertyName);
+        if (prop is null)
+        {
+            prop = type.GetProperty(propertyName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.IgnoreCase);
+        }
+        return prop?.GetValue(target);
+    }
+
+    private static int GetInt(object target, string propertyName)
+    {
+        var value = GetPropertyValue(target, propertyName);
+        if (value is null)
+        {
+            return 0;
+        }
+
+        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+    }
+
+    private static long GetLong(object target, string propertyName)
+    {
+        var value = GetPropertyValue(target, propertyName);
+        if (value is null)
+        {
+            return 0;
+        }
+
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    }
+
+    private static double GetDouble(object target, string propertyName)
+    {
+        var value = GetPropertyValue(target, propertyName);
+        if (value is null)
+        {
+            return 0;
+        }
+
+        return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+    }
+
+    private static bool GetBool(object target, string propertyName)
+    {
+        var value = GetPropertyValue(target, propertyName);
+        if (value is null)
+        {
+            return false;
+        }
+
+        return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
     }
 }
 
