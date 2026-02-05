@@ -146,6 +146,7 @@ td { font-size: 15px; }
 .qbProgressBarLabel { font-size: 14px; color: #a9b1c1; }
 .qbProgressBar { height: 14px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
 .qbProgressBarFill { height: 100%; background: linear-gradient(90deg, #1f7a1f, #22c55e); width: 0; transition: width 0.3s ease; }
+.qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
 .qbProgressCount { font-size: 12px; color: #a9b1c1; }
 @media (max-width: 900px) {

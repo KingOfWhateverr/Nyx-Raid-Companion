@@ -9,6 +9,17 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 internal sealed class QuestBoardProgressQuestsViewRenderer
 {
+    private sealed record UnlockRequirement(string TraderName, string QuestId);
+
+    private static readonly UnlockRequirement[] UnlockRequirements =
+    {
+        new("Peacekeeper", "5a27d2af86f7744e1115b323"),
+        new("Lightkeeper", "625d700cc48e6c62a440fab5"),
+        new("Jaeger", "5d2495a886f77425cd51e403"),
+        new("BTR Driver", "6752f6d83038f7df520c83e8"),
+        new("Ref", "6834145ebc1f443d7603c8a7")
+    };
+
     internal static void Render(StringBuilder sb, RenderContext ctx)
     {
         if (ctx.Snapshot is null)
@@ -29,6 +40,12 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
             .ThenBy(t => t.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var prereqLookup = BuildPrerequisiteLookup(traders);
+        var unlockQuestByTrader = UnlockRequirements.ToDictionary(
+            req => req.TraderName,
+            req => req.QuestId,
+            StringComparer.OrdinalIgnoreCase);
+
         sb.Append("<section class=\"qbProgressSection\">");
         sb.Append("<div class=\"qbProgressGrid\">");
 
@@ -46,6 +63,9 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
             var name = ResolveTraderName(ctx, trader) ?? "(Unknown trader)";
             var avatar = ResolveTraderAvatar(ctx, name, traderId);
             var questIdCsv = string.Join(',', questIds);
+            var unlockQuestIds = ResolveUnlockQuestIds(name, prereqLookup, unlockQuestByTrader);
+            var unlockQuestCsv = unlockQuestIds.Count > 0 ? string.Join(',', unlockQuestIds) : string.Empty;
+            var unlockQuestCount = unlockQuestIds.Count;
 
             sb.Append("<article class=\"qbProgressCard\" data-qb-progress-quest=\"1\" data-trader-id=\"")
                 .Append(ctx.Html(traderId))
@@ -53,7 +73,18 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
                 .Append(questCount)
                 .Append("\" data-quest-ids=\"")
                 .Append(ctx.Html(questIdCsv))
-                .Append("\">");
+                .Append("\"");
+
+            if (unlockQuestCount > 0)
+            {
+                sb.Append(" data-qb-unlock-quest=\"1\" data-unlock-count=\"")
+                    .Append(unlockQuestCount)
+                    .Append("\" data-unlock-quest-ids=\"")
+                    .Append(ctx.Html(unlockQuestCsv))
+                    .Append("\"");
+            }
+
+            sb.Append(">");
 
             sb.Append("<div class=\"qbProgressMedia\">");
             sb.Append("<img class=\"qbProgressAvatar\" alt=\"")
@@ -84,6 +115,20 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
                 .Append("</div>");
             sb.Append("</div>");
 
+            if (unlockQuestCount > 0)
+            {
+                sb.Append("<div class=\"qbProgressBarRow\">");
+                sb.Append("<div class=\"qbProgressBarLabel\">Unlock:</div>");
+                sb.Append("<div class=\"qbProgressBar qbProgressUnlockBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\">");
+                sb.Append("<div class=\"qbProgressBarFill qbProgressUnlockFill\" style=\"width:0%\"></div>");
+                sb.Append("</div>");
+                sb.Append("<div class=\"qbProgressPercent\" data-qb-unlock-percent=\"1\">0%</div>");
+                sb.Append("<div class=\"qbProgressCount\" data-qb-unlock-count=\"1\">0/")
+                    .Append(unlockQuestCount)
+                    .Append("</div>");
+                sb.Append("</div>");
+            }
+
             sb.Append("</div>");
             sb.Append("</article>");
         }
@@ -110,6 +155,72 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
         }
 
         return SvgAvatarDataUri(label, TraderColor(label));
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildPrerequisiteLookup(IReadOnlyList<QuestTreeTraderDto> traders)
+    {
+        var prereqs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trader in traders)
+        {
+            foreach (var quest in trader.Quests)
+            {
+                if (string.IsNullOrWhiteSpace(quest.QuestId))
+                {
+                    continue;
+                }
+
+                var questId = quest.QuestId.Trim();
+                prereqs[questId] = quest.PrerequisiteQuestIds ?? Array.Empty<string>();
+            }
+        }
+
+        return prereqs;
+    }
+
+    private static IReadOnlyList<string> ResolveUnlockQuestIds(
+        string traderName,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> prereqLookup,
+        IReadOnlyDictionary<string, string> unlockQuestByTrader)
+    {
+        if (!unlockQuestByTrader.TryGetValue(traderName, out var unlockQuestId))
+        {
+            return Array.Empty<string>();
+        }
+
+        if (string.IsNullOrWhiteSpace(unlockQuestId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var ordered = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Visit(string questId)
+        {
+            if (string.IsNullOrWhiteSpace(questId))
+            {
+                return;
+            }
+
+            var normalized = questId.Trim();
+            if (!seen.Add(normalized))
+            {
+                return;
+            }
+
+            if (prereqLookup.TryGetValue(normalized, out var prereqs))
+            {
+                foreach (var prereq in prereqs)
+                {
+                    Visit(prereq);
+                }
+            }
+
+            ordered.Add(normalized);
+        }
+
+        Visit(unlockQuestId);
+        return ordered;
     }
 
     private static string TraderColor(string traderName)

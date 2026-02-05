@@ -99,6 +99,31 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(countEl) countEl.textContent=done+'/'+total;\n" +
                  "  }\n" +
                  "}\n" +
+                 "function applyProgressUnlockStats(){\n" +
+                 "  if(!isProgress || progressTab!=='quests') return;\n" +
+                 "  if(!lastQuestStatusById) return;\n" +
+                 "  var cards=document.querySelectorAll('[data-qb-unlock-quest]');\n" +
+                 "  for(var i=0;i<cards.length;i++){\n" +
+                 "    var card=cards[i];\n" +
+                 "    var idsRaw=(card.getAttribute('data-unlock-quest-ids')||'').toString();\n" +
+                 "    var ids=idsRaw?idsRaw.split(',').filter(function(x){return x; }):[];\n" +
+                 "    var total=parseInt(card.getAttribute('data-unlock-count')||ids.length||0,10)||0;\n" +
+                 "    var done=0;\n" +
+                 "    for(var j=0;j<ids.length;j++){\n" +
+                 "      var st=lastQuestStatusById[ids[j]];\n" +
+                 "      if(st===4) done++;\n" +
+                 "    }\n" +
+                 "    var pct=total>0?Math.round((done/total)*100):0;\n" +
+                 "    var fill=card.querySelector('.qbProgressUnlockFill');\n" +
+                 "    if(fill) fill.style.width=pct+'%';\n" +
+                 "    var bar=card.querySelector('.qbProgressUnlockBar');\n" +
+                 "    if(bar) bar.setAttribute('aria-valuenow', pct.toString());\n" +
+                 "    var pctEl=card.querySelector('[data-qb-unlock-percent]');\n" +
+                 "    if(pctEl) pctEl.textContent=pct+'%';\n" +
+                 "    var countEl=card.querySelector('[data-qb-unlock-count]');\n" +
+                 "    if(countEl) countEl.textContent=done+'/'+total;\n" +
+                 "  }\n" +
+                 "}\n" +
                  "function applyTraderInfo(traders){\n" +
                  "  if(!traders) return;\n" +
                  "  var map={};\n" +
@@ -164,6 +189,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "      }\n" +
                  "      applyQuestVisibility();\n" +
                  "      applyProgressQuestStats();\n" +
+                 "      applyProgressUnlockStats();\n" +
                  "      reveal();\n" +
                  "    }\n" +
                  "    backoff(unchanged);\n" +
