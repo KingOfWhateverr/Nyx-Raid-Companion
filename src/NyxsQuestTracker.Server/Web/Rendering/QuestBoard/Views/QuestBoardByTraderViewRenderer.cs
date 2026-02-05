@@ -121,7 +121,6 @@ internal sealed class QuestBoardByTraderViewRenderer
                 foreach (var qg in questGroups)
                 {
                     var first = qg.FirstOrDefault();
-                    var hasOptional = qg.Any(r => r.IsOptional);
                     var questId = first?.Quest.QuestId ?? string.Empty;
                     var questTitle = first?.Quest.Title ?? "(Unknown quest)";
                     var minLevel = first?.Quest.MinLevel;
@@ -140,11 +139,6 @@ internal sealed class QuestBoardByTraderViewRenderer
                     if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
                     {
                         sb.Append("<span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span> " );
-                    }
-
-                    if (hasOptional)
-                    {
-                        sb.Append("<span class=\"badge\">Optional</span> ");
                     }
 
                     sb.Append("<button type=\"button\" class=\"qbQuestLink\" data-quest-id=\"")
