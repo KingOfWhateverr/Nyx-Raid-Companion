@@ -1968,13 +1968,6 @@ if (newZoneCount > 0)
 
         var finalized = new List<QuestIndexObjectiveDto>(objectives.Count);
 
-        
-        // Locale-based quest-zone suggestions: build a pretty-name -> mapId(s) index.
-        // This is intentionally allowed to be ambiguous (e.g. Factory day/night share the same pretty-name).
-        // Suggestions are best-effort only and are not used as ground truth.
-        var mapCatalog = catalog;
-        var prettyNameCandidatesIndex = BuildPrettyNameCandidatesIndex(mapCatalog);
-
 // Preserve the DB array order for objective roots (AvailableForFinish order).
         foreach (var objective in objectives)
         {
@@ -2075,14 +2068,11 @@ if (newZoneCount > 0)
                 counters.Observe(updated);
                 updatedLeaves.Add(updated);
             }
-
-            // After maps + locale texts are finalized, observe quest zone tokens and record bounded map suggestions.
-            ObserveQuestZonesWithSuggestions(
-                questId: questId,
-                objective: objective,
-                leaves: updatedLeaves,
-                mapCatalog: mapCatalog,
-                prettyNameCandidatesIndex: prettyNameCandidatesIndex);
+            // After maps + locale texts are finalized, observe quest zone tokens (no inference).
+            foreach (var leaf in updatedLeaves)
+            {
+                ObserveQuestZones(questId: questId, leaf: leaf);
+            }
 
             // Preserve flattener traversal order for leaves (fixed schema container traversal).
             finalized.Add(objective with { Leaves = updatedLeaves });

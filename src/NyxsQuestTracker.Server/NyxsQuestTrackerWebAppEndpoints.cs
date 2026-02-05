@@ -778,6 +778,53 @@ var unresolvedQuestIds = unresolvedObjectives
         });
 
 
+        // Debug: locale-based guesses for UNASSIGNED quest zone tokens (does not mutate the catalog)
+        app.MapGet($"{UiRoot}/api/v1/debug/unassigned-zone-locale-guesses", async context =>
+        {
+            try
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+
+                var maxEvidence = 3;
+                if (int.TryParse(context.Request.Query["maxEvidence"], out var parsed) && parsed > 0)
+                {
+                    maxEvidence = Math.Min(parsed, 25);
+                }
+
+                var writeFile = false;
+                if (bool.TryParse(context.Request.Query["writeFile"], out var wf))
+                {
+                    writeFile = wf;
+                }
+
+                var svc = context.RequestServices.GetRequiredService<UnassignedZoneLocaleGuessService>();
+                var report = svc.BuildReport(maxEvidencePerZone: maxEvidence);
+
+                string? filePath = null;
+
+                if (writeFile)
+                {
+                    filePath = await DebugDumpWriter.WriteJsonAsync("unassigned-zone-locale-guesses", report, DumpJsonOptions);
+                }
+
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    ok = true,
+                    wroteFile = writeFile,
+                    filePath,
+                    report
+                }, DumpJsonOptions);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Nyx''s Quest Tracker] /api/v1/debug/unassigned-zone-locale-guesses GET failed: {ex}");
+                context.Response.StatusCode = 500;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "unassigned_zone_locale_guesses_failed" }, DumpJsonOptions);
+            }
+        });
+
+
         // Debug: quest locales dump
         app.MapMethods($"{UiRoot}/api/debug/quest-locales", new[] { "GET", "POST" }, async context =>
         {

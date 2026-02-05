@@ -19,12 +19,17 @@ public sealed class ObjectiveMapTables
 {
     private readonly QuestZoneCatalogService _questZones;
     private readonly MapLocaleResolver _mapLocale;
+    private readonly SptLocationDbExtractCatalogProvider _extractCatalogProvider;
 
     /// <summary>Creates the objective map lookup tables.</summary>
-    public ObjectiveMapTables(QuestZoneCatalogService questZones, MapLocaleResolver mapLocale)
+    public ObjectiveMapTables(
+        QuestZoneCatalogService questZones,
+        MapLocaleResolver mapLocale,
+        SptLocationDbExtractCatalogProvider extractCatalogProvider)
     {
         _questZones = questZones;
         _mapLocale = mapLocale;
+        _extractCatalogProvider = extractCatalogProvider;
     }
 
     /// <summary>Resolves a zone id used by place/beacon conditions to a map reference.</summary>
@@ -58,7 +63,26 @@ public sealed class ObjectiveMapTables
     /// <summary>Resolves an exfil identifier to a map reference.</summary>
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
     {
-        return AnyLocation();
+        if (string.IsNullOrWhiteSpace(exfilIdOrName))
+        {
+            return Unresolved();
+        }
+
+        var catalog = _extractCatalogProvider.GetOrLoad();
+        if (catalog is null)
+        {
+            return new MapRefDto(Id: null, Name: null, Source: MapSource.CatalogUnavailable);
+        }
+
+        if (!catalog.TryResolve(exfilIdOrName.Trim(), out var mapId) || string.IsNullOrWhiteSpace(mapId))
+        {
+            return Unresolved();
+        }
+
+        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
+        return string.IsNullOrWhiteSpace(canonical)
+            ? Unresolved()
+            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ExitName);
     }
     /// <summary>Resolves a zone id used by in-zone conditions to a map reference.</summary>
     public MapRefDto ResolveInZoneZoneId(string? zoneId)
@@ -69,48 +93,37 @@ public sealed class ObjectiveMapTables
         }
 
         // ConditionFlattener tokenizes zoneIds into a comma-delimited string.
-        // If any token resolves, we return the first resolved map deterministically by token order.
-        foreach (var raw in zoneId.Split(',', System.StringSplitOptions.RemoveEmptyEntries))
+        // Only resolve when a single zoneId is present (deterministic).
+        var token = zoneId.Trim();
+        if (token.Length == 0)
         {
-            var token = raw.Trim();
-            if (token.Length == 0)
-            {
-                continue;
-            }
-
-            var mapId = _questZones.TryResolveMapId(token);
-            if (!string.IsNullOrWhiteSpace(mapId))
-            {
-                var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-                return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
-            }
+            return Unresolved();
         }
 
-        return Unresolved();
+        if (token.Contains(","))
+        {
+            return Unresolved();
+        }
+
+        var mapId = _questZones.TryResolveMapId(token);
+        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
+        return string.IsNullOrWhiteSpace(canonical)
+            ? Unresolved()
+            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
     }
-    /// <summary>
-    /// Synthetic bucket used when an objective can occur on multiple maps or no specific map is required.
-    /// </summary>
-    public static MapRefDto AnyLocation()
-        => new(Id: MapConstants.AnyLocationId, Name: MapConstants.AnyLocationName, Source: MapSource.RuleBased);
-    /// <summary>
-    /// Synthetic bucket used when an objective is explicitly not associated with a raid location (e.g. menus/turn-ins).
-    /// </summary>
-    public static MapRefDto NoMap()
-        => new(Id: MapConstants.NoMapId, Name: MapConstants.NoMapName, Source: MapSource.RuleBased);
-    /// <summary>
-    /// Synthetic bucket used for hideout-only objectives.
-    /// </summary>
-    public static MapRefDto Hideout()
-        => new(Id: MapConstants.HideoutId, Name: MapConstants.HideoutName, Source: MapSource.RuleBased);
-    /// <summary>
-    /// Synthetic bucket used for Arena-only objectives.
-    /// </summary>
-    public static MapRefDto Arena()
-        => new(Id: MapConstants.ArenaId, Name: MapConstants.ArenaName, Source: MapSource.RuleBased);
-    /// <summary>
-    /// Synthetic bucket used when map resolution failed but a map might exist.
-    /// </summary>
-    public static MapRefDto Unresolved()
-        => new(Id: null, Name: null, Source: MapSource.Unresolved);
+
+    /// <summary>Creates an Unresolved map reference.</summary>
+    public static MapRefDto Unresolved() => new(Id: null, Name: null, Source: MapSource.Unresolved);
+
+    /// <summary>Creates an Any Location synthetic map reference.</summary>
+    public static MapRefDto AnyLocation() => new(Id: MapConstants.AnyLocationId, Name: "Any Location", Source: MapSource.RuleBased);
+
+    /// <summary>Creates a No Map synthetic map reference.</summary>
+    public static MapRefDto NoMap() => new(Id: MapConstants.NoMapId, Name: "No Location", Source: MapSource.RuleBased);
+
+    /// <summary>Creates a Hideout synthetic map reference.</summary>
+    public static MapRefDto Hideout() => new(Id: MapConstants.HideoutId, Name: "Hideout", Source: MapSource.RuleBased);
+
+    /// <summary>Creates an Arena synthetic map reference.</summary>
+    public static MapRefDto Arena() => new(Id: MapConstants.ArenaId, Name: "Arena", Source: MapSource.RuleBased);
 }
