@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Maps;
@@ -77,7 +78,7 @@ section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 
 table { width: 100%; border-collapse: collapse; }
 td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; }
-th { text-align: center; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
+th { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
 td { font-size: 15px; }
 .badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
@@ -278,6 +279,10 @@ td { font-size: 15px; }
             {
                 var flat = FlattenObjectiveTree(q.Objectives).ToList();
                 var objectiveNumber = 1;
+                var objectiveNumbers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var optionalCounters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var parentAtDepth = new Dictionary<int, string>();
+                var maxDepth = -1;
 
                 // Build a per-quest gating graph from visibilityConditions (CompleteCondition.target).
                 // If node B lists A in visibilityConditionTargets, then B is gated by A, and A is gating.
@@ -375,6 +380,24 @@ td { font-size: 15px; }
 
                 foreach (var (node, depth) in flat)
                 {
+                    if (maxDepth >= depth)
+                    {
+                        for (var d = depth + 1; d <= maxDepth; d++)
+                        {
+                            parentAtDepth.Remove(d);
+                        }
+                    }
+
+                    maxDepth = Math.Max(maxDepth, depth);
+
+                    string? parentId = null;
+                    if (depth > 0 && parentAtDepth.TryGetValue(depth - 1, out var parentAtDepthId))
+                    {
+                        parentId = parentAtDepthId;
+                    }
+
+                    parentAtDepth[depth] = node.ConditionId;
+
                     var gatedBy = node.VisibilityConditionTargets ?? Array.Empty<string>();
                     var isGated = gatedBy.Count > 0;
 
@@ -391,6 +414,35 @@ td { font-size: 15px; }
                     //
                     // isNecessary is intentionally ignored (non-authoritative).
                     var isOptional = depth > 0 && !required.Contains(node.ConditionId);
+                    string objectiveNumberLabel;
+
+                    if (isOptional)
+                    {
+                        var parentKey = !string.IsNullOrWhiteSpace(parentId) ? parentId : node.ParentId;
+                        var parentNumber = objectiveNumber.ToString(CultureInfo.InvariantCulture);
+
+                        if (!string.IsNullOrWhiteSpace(parentKey) && objectiveNumbers.TryGetValue(parentKey, out var value))
+                        {
+                            parentNumber = value;
+                        }
+
+                        var optionalIndex = 1;
+                        var counterKey = parentKey ?? string.Empty;
+                        if (optionalCounters.TryGetValue(counterKey, out var count))
+                        {
+                            optionalIndex = count + 1;
+                        }
+
+                        optionalCounters[counterKey] = optionalIndex;
+                        objectiveNumberLabel = string.Concat(parentNumber, ".", optionalIndex.ToString(CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        objectiveNumberLabel = objectiveNumber.ToString(CultureInfo.InvariantCulture);
+                        objectiveNumber++;
+                    }
+
+                    objectiveNumbers[node.ConditionId] = objectiveNumberLabel;
 
                     allRows.Add(new Row(
                         Trader: t,
@@ -398,7 +450,7 @@ td { font-size: 15px; }
                         Objective: node,
                         Order: order++,
                         Depth: depth,
-                        ObjectiveNumber: objectiveNumber++,
+                        ObjectiveNumber: objectiveNumberLabel,
                         IsOptional: isOptional,
                         IsGated: isGated,
                         IsGating: isGating,

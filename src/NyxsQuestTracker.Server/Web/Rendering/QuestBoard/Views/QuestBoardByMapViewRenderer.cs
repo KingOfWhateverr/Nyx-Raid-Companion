@@ -51,8 +51,7 @@ internal sealed class QuestBoardByMapViewRenderer
             var mapName = ResolveMapName(g.Key, g, mapDisplayName ?? QuestBoardRenderHelpers.MapDisplayName);
             QuestBoardRenderHelpers.AppendSectionHeader(sb, html, mapName, QuestBoardRenderHelpers.LeafCount(g));
             // Keep table headers 1:1 aligned with the actual column grid.
-            // Column 1 is an intentional spacer used to indent objective/condition rows.
-            QuestBoardRenderHelpers.AppendTableStart(sb, "", "Trader", "Quest", "Type", "Description");
+            QuestBoardRenderHelpers.AppendTableStart(sb, "Trader", "Quest", "Type", "Description");
 
             // Preserve upstream quest + objective ordering.
             foreach (var r in g.OrderBy(r => r.Order))

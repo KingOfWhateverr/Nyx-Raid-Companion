@@ -12,7 +12,7 @@ internal sealed record Row(
     QuestConditionNodeDto Objective,
     int Order,
     int Depth,
-    int ObjectiveNumber,
+    string ObjectiveNumber,
     bool IsOptional,
     bool IsGated,
     bool IsGating,

@@ -234,13 +234,6 @@ internal static class QuestBoardRenderHelpers
         // Intentionally not rendering a "Locked" badge yet; gating is still exposed via ordering
         // and (optional) unlock counts, but the UI does not currently present lock-state tags.
 
-        if (r.UnlocksCount > 0)
-        {
-            sb.Append(" <span class=\"badge\">Unlocks ")
-                .Append(r.UnlocksCount)
-                .Append("</span>");
-        }
-
         sb.Append("</td>");
     }
 
