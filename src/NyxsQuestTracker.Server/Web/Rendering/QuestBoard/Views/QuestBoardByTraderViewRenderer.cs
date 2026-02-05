@@ -131,21 +131,23 @@ internal sealed class QuestBoardByTraderViewRenderer
                       .Append(html(questId))
                       .Append("\"><td colspan=\"5\">");
 
-                    if (minLevel.HasValue)
-                    {
-                        sb.Append("<span class=\"badge\">Lv " ).Append(minLevel.Value).Append("+</span> " );
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
-                    {
-                        sb.Append("<span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span> " );
-                    }
-
                     sb.Append("<button type=\"button\" class=\"qbQuestLink\" data-quest-id=\"")
                       .Append(html(questId))
                       .Append("\">")
                       .Append(html(questTitle))
-                      .Append("</button></td></tr>");
+                      .Append("</button>");
+
+                    if (minLevel.HasValue)
+                    {
+                        sb.Append(" <span class=\"badge\">Lv ").Append(minLevel.Value).Append("+</span>");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.Append(" <span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span>");
+                    }
+
+                    sb.Append("</td></tr>");
 
                     foreach (var r in qg.OrderBy(r => r.Order))
                     {

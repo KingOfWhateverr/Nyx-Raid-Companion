@@ -91,18 +91,19 @@ internal sealed class QuestBoardByMapViewRenderer
 
                 sb.Append("<td class=\"dim\"></td><td>");
 
+                sb.Append(html(questTitle));
+
                 if (minLevel.HasValue)
                 {
-                    sb.Append("<span class=\"badge\">Lv ").Append(minLevel.Value).Append("+</span> ");
+                    sb.Append(" <span class=\"badge\">Lv ").Append(minLevel.Value).Append("+</span>");
                 }
 
                 if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
                 {
-                    sb.Append("<span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span> ");
+                    sb.Append(" <span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span>");
                 }
 
-                sb.Append(html(questTitle))
-                  .Append("</td>");
+                sb.Append("</td>");
 
                 var traderName = first?.Trader.Name ?? "(Unknown trader)";
                 sb.Append("<td>").Append(html(traderName)).Append("</td>");

@@ -187,12 +187,39 @@ internal static class QuestBoardRenderHelpers
 
     internal static void AppendTableStart(StringBuilder sb, params string[] headers)
     {
-        sb.Append("<table><thead><tr>");
+        sb.Append("<table class=\"qbTable qbTable-cols").Append(headers.Length).Append("\">");
+        AppendColumnGroup(sb, headers.Length);
+        sb.Append("<thead><tr>");
         foreach (var h in headers)
         {
             sb.Append("<th>").Append(h).Append("</th>");
         }
         sb.Append("</tr></thead><tbody>");
+    }
+
+    private static void AppendColumnGroup(StringBuilder sb, int columnCount)
+    {
+        if (columnCount == 5)
+        {
+            sb.Append("<colgroup>");
+            sb.Append("<col class=\"qbCol-spacer\">");
+            sb.Append("<col class=\"qbCol-quest\">");
+            sb.Append("<col class=\"qbCol-trader\">");
+            sb.Append("<col class=\"qbCol-type\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("</colgroup>");
+            return;
+        }
+
+        if (columnCount == 4)
+        {
+            sb.Append("<colgroup>");
+            sb.Append("<col class=\"qbCol-map\">");
+            sb.Append("<col class=\"qbCol-trader\">");
+            sb.Append("<col class=\"qbCol-type\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("</colgroup>");
+        }
     }
 
     internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, int depth, string? objectiveId, string? conditionText)

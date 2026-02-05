@@ -77,8 +77,15 @@ section.map > .maphdr .name { font-weight: 600; font-size: 16px; }
 section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 
 table { width: 100%; border-collapse: collapse; }
-td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; }
-th { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
+.qbTable { table-layout: fixed; }
+.qbCol-spacer { width: 28px; }
+.qbCol-quest { width: 28%; }
+.qbCol-map { width: 14%; }
+.qbCol-trader { width: 12%; }
+.qbCol-type { width: 10%; }
+.qbCol-desc { width: auto; }
+td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; }
+th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
 td { font-size: 15px; }
 .badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
