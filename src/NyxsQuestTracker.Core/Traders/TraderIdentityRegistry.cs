@@ -38,17 +38,15 @@ public static class TraderIdentityRegistry
     {
         Prapor,
         Therapist,
-        Fence,
         Skier,
         Peacekeeper,
         Mechanic,
         Ragman,
         Jaeger,
-
-        // Late-game / special.
-        Lightkeeper,
         BtrDriver,
         Ref,
+        Lightkeeper,
+        Fence,
     };
 
     private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
