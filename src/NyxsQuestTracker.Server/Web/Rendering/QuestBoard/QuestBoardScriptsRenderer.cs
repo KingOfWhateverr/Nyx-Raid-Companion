@@ -146,7 +146,12 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var c=cards[k];\n" +
                  "    var tid=(c.getAttribute('data-trader-id')||'').toString();\n" +
                  "    var inf=map[tid];\n" +
-                 "    var locked=!!(inf && ((inf.unlocked===false || inf.Unlocked===false) || (inf.disabled===true || inf.Disabled===true)));\n" +
+                 "    var rawUnlock=(inf ? (inf.unlocked!==undefined ? inf.unlocked : inf.Unlocked) : undefined);\n" +
+                 "    var unlocked=undefined;\n" +
+                 "    if(rawUnlock===true || rawUnlock===false) unlocked=rawUnlock;\n" +
+                 "    else if(typeof rawUnlock==='number') unlocked=(rawUnlock!==0);\n" +
+                 "    else if(typeof rawUnlock==='string'){ var v=rawUnlock.toLowerCase(); if(v==='true' || v==='1') unlocked=true; else if(v==='false' || v==='0') unlocked=false; }\n" +
+                 "    var locked=(unlocked===false);\n" +
                  "    c.classList.toggle('qbProgressLocked', locked);\n" +
                  "  }\n" +
                  "}\n" +

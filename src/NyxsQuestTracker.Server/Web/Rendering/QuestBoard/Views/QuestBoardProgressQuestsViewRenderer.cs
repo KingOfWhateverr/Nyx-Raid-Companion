@@ -86,16 +86,8 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
 
             sb.Append(">");
 
-            sb.Append("<div class=\"qbProgressMedia\">");
-            sb.Append("<img class=\"qbProgressAvatar\" alt=\"")
-                .Append(ctx.Html(name))
-                .Append("\" src=\"")
-                .Append(ctx.Html(avatar))
-                .Append("\"/>");
-            sb.Append("</div>");
-
-            sb.Append("<div class=\"qbProgressContent\">");
             sb.Append("<div class=\"qbProgressHeader\">");
+            sb.Append("<div class=\"qbProgressTitle\">");
             sb.Append("<div class=\"qbProgressName\">")
                 .Append(ctx.Html(name))
                 .Append("</div>");
@@ -104,20 +96,9 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
                 .Append("\">—</span></div>");
             sb.Append("</div>");
 
-            sb.Append("<div class=\"qbProgressBarRow\">");
-            sb.Append("<div class=\"qbProgressBarLabel\">Quests:</div>");
-            sb.Append("<div class=\"qbProgressBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\">");
-            sb.Append("<div class=\"qbProgressBarFill\" style=\"width:0%\"></div>");
-            sb.Append("</div>");
-            sb.Append("<div class=\"qbProgressPercent\" data-qb-progress-percent=\"1\">0%</div>");
-            sb.Append("<div class=\"qbProgressCount\" data-qb-progress-count=\"1\">0/")
-                .Append(questCount)
-                .Append("</div>");
-            sb.Append("</div>");
-
             if (unlockQuestCount > 0)
             {
-                sb.Append("<div class=\"qbProgressBarRow\">");
+                sb.Append("<div class=\"qbProgressUnlockRow\">");
                 sb.Append("<div class=\"qbProgressBarLabel\">Unlock:</div>");
                 sb.Append("<div class=\"qbProgressBar qbProgressUnlockBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\">");
                 sb.Append("<div class=\"qbProgressBarFill qbProgressUnlockFill\" style=\"width:0%\"></div>");
@@ -129,6 +110,30 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
                 sb.Append("</div>");
             }
 
+            sb.Append("</div>");
+
+            sb.Append("<div class=\"qbProgressBody\">");
+            sb.Append("<div class=\"qbProgressMedia\">");
+            sb.Append("<img class=\"qbProgressAvatar\" alt=\"")
+                .Append(ctx.Html(name))
+                .Append("\" src=\"")
+                .Append(ctx.Html(avatar))
+                .Append("\"/>");
+            sb.Append("</div>");
+
+            sb.Append("<div class=\"qbProgressContent\">");
+            sb.Append("<div class=\"qbProgressBarRow\">");
+            sb.Append("<div class=\"qbProgressBarLabel\">Quests:</div>");
+            sb.Append("<div class=\"qbProgressBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\">");
+            sb.Append("<div class=\"qbProgressBarFill\" style=\"width:0%\"></div>");
+            sb.Append("</div>");
+            sb.Append("<div class=\"qbProgressPercent\" data-qb-progress-percent=\"1\">0%</div>");
+            sb.Append("<div class=\"qbProgressCount\" data-qb-progress-count=\"1\">0/")
+                .Append(questCount)
+                .Append("</div>");
+            sb.Append("</div>");
+
+            sb.Append("</div>");
             sb.Append("</div>");
             sb.Append("</article>");
         }

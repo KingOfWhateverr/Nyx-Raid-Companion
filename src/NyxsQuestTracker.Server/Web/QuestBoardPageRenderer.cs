@@ -134,12 +134,15 @@ td { font-size: 15px; }
 /* Progress view (Quests) */
 .qbProgressSection { margin-top: 16px; }
 .qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }
-.qbProgressCard { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: center; padding: 16px; border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; }
+.qbProgressCard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; }
 .qbProgressCard.qbProgressLocked { opacity: 0.55; }
+.qbProgressHeader { display: grid; grid-template-columns: 140px 1fr; column-gap: 18px; row-gap: 10px; align-items: center; }
+.qbProgressTitle { display: flex; flex-direction: column; gap: 4px; }
+.qbProgressUnlockRow { display: grid; grid-template-columns: auto minmax(140px, 1fr) auto auto; gap: 10px; align-items: center; min-width: 260px; }
+.qbProgressBody { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: center; }
 .qbProgressMedia { display: flex; align-items: center; justify-content: center; }
 .qbProgressAvatar { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; background: #0f1115; border: 1px solid #2a2f3a; }
 .qbProgressContent { display: flex; flex-direction: column; gap: 10px; }
-.qbProgressHeader { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 20px; }
 .qbProgressName { font-size: 18px; font-weight: 600; }
 .qbProgressMeta { font-size: 14px; color: #a9b1c1; }
 .qbProgressBarRow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; }
@@ -150,7 +153,9 @@ td { font-size: 15px; }
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
 .qbProgressCount { font-size: 12px; color: #a9b1c1; }
 @media (max-width: 900px) {
-  .qbProgressCard { grid-template-columns: 1fr; }
+  .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
+  .qbProgressUnlockRow { width: 100%; min-width: 0; }
+  .qbProgressBody { grid-template-columns: 1fr; }
   .qbProgressMedia { justify-content: flex-start; }
   .qbProgressBarRow { grid-template-columns: auto 1fr; }
   .qbProgressPercent, .qbProgressCount { justify-self: end; }
