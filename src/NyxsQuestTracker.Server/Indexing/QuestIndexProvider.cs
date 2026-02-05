@@ -14,7 +14,6 @@ using NyxsQuestTracker.Server.Maps;
 
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
-using NyxsQuestTracker.Server.Status.Lightkeeper;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
 using SPTarkov.Server.Core.Models.Utils;
@@ -45,7 +44,6 @@ public sealed partial class QuestIndexProvider
     private readonly ObjectiveMapAssigner _objectiveMapAssigner;
     private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
     private readonly EventQuestCatalogFileService _eventQuestCatalogFile;
-    private readonly LightkeeperDialoguePrereqCatalogFileService _lightkeeperDialoguePrereqCatalogFile;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly SptDisplayNameResolver _displayNameResolver;
     private readonly ProfileHelper _profileHelper;
@@ -196,7 +194,6 @@ public sealed partial class QuestIndexProvider
         _eventQuestCatalogFile = eventQuestCatalogFile;
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
-        _lightkeeperDialoguePrereqCatalogFile = new LightkeeperDialoguePrereqCatalogFileService(logger);
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -429,11 +426,6 @@ public sealed partial class QuestIndexProvider
                 {
                     // q depends on target, so target leads to q.
                     AddEdge(prereqEdgesBySource, prereqEdgesByTarget, link.TargetQuestId, q.QuestId, "Prerequisite", link.TargetStatuses);
-                }
-                else if (string.Equals(link.Kind, "DialoguePrerequisite", StringComparison.OrdinalIgnoreCase))
-                {
-                    // q is dialogue-gated by target, so target leads to q (soft/implicit).
-                    AddEdge(prereqEdgesBySource, prereqEdgesByTarget, link.TargetQuestId, q.QuestId, "DialoguePrerequisite", link.TargetStatuses);
                 }
                 else if (string.Equals(link.Kind, "FailsWhenTargetStatus", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1352,10 +1344,6 @@ private static void WalkConditionNode(
             // Step 1 uses SPT's quest.json (eventQuests) only to seed the runtime file when missing.
             _eventQuestCatalogFile.LoadOrCreate();
 
-            // Ensure the shipped/runtime Lightkeeper dialogue prerequisite catalog exists and is loaded for this build.
-            // This catalog is "soft" metadata derived from dialogue.json and is kept separate from quest DB prerequisites.
-            _lightkeeperDialoguePrereqCatalogFile.LoadOrCreate();
-
             // Map buckets are derived from a fixed, hardcoded canonical list.
             // This avoids startup variability caused by unused location folders that exist in the DB.
             _questZoneCatalogFile.EnsureMapBuckets(MapIdentityRegistry.CanonicalIdsInUiOrder);
@@ -1479,10 +1467,6 @@ private static void WalkConditionNode(
                 // Extract start/unlock accept-delay (availableAfter + optional dispersion) from start conditions.
                 // This is purely descriptive metadata for UI; no live countdown is tracked.
                 var (acceptDelayMinSeconds, acceptDelayMaxSeconds) = ExtractAcceptDelaySecondsRange(questId, startConditions, unknownConditionTypes);
-
-                // Merge Lightkeeper dialogue-derived prerequisite edges (soft/implicit).
-                // These do not change DB truth; they are surfaced as metadata for UI/tooling.
-                links = MergeDialoguePrereqLinks(questId, links);
 
                 // Derive a UI-friendly quest location.
                 // Vanilla uses "any" for mixed-map and map-less quests; we emulate that by deriving from resolved objective maps.
@@ -2807,49 +2791,6 @@ private MapRefDto NormalizeMapRef(MapRefDto map)
     var pretty = _mapLocale.GetDisplayName(canonicalId);
 
     return map with { Id = canonicalId, Name = pretty };
-}
-
-
-private List<QuestLinkDto> MergeDialoguePrereqLinks(string questId, IReadOnlyList<QuestLinkDto> links)
-{
-    // Dialogue-derived prerequisites are "soft" metadata for Lightkeeper quests.
-    // The catalog returns an empty set for non-Lightkeeper quests (or when not present).
-    var dialogueLinks = _lightkeeperDialoguePrereqCatalogFile.GetDialoguePrereqLinks(questId);
-    if (dialogueLinks.Count == 0)
-    {
-        return links as List<QuestLinkDto> ?? links.ToList();
-    }
-
-    var merged = new List<QuestLinkDto>(links.Count + dialogueLinks.Count);
-    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-    static string KeyOf(QuestLinkDto l)
-    {
-        var statuses = l.TargetStatuses is null || l.TargetStatuses.Count == 0
-            ? ""
-            : string.Join(",", l.TargetStatuses.OrderBy(x => x));
-        return $"{l.Kind}|{l.TargetQuestId}|{statuses}";
-    }
-
-    foreach (var l in links)
-    {
-        var key = KeyOf(l);
-        if (seen.Add(key))
-        {
-            merged.Add(l);
-        }
-    }
-
-    foreach (var l in dialogueLinks)
-    {
-        var key = KeyOf(l);
-        if (seen.Add(key))
-        {
-            merged.Add(l);
-        }
-    }
-
-    return merged;
 }
 
 

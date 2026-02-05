@@ -27,9 +27,6 @@
     <None Include="Assets\event-quests.master.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="Assets\lightkeeper-dialogue-prereqs.master.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
   <!-- Files from the old DynamicRouter-based HTTP path (no longer used). -->

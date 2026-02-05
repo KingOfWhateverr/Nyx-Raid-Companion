@@ -17,9 +17,4 @@ public static class QuestLinkKinds
     /// </summary>
     public const string FailsWhenTargetStatus = "FailsWhenTargetStatus";
 
-    /// <summary>
-    /// Link derived from Lightkeeper dialogue.json triggers/actions.
-    /// Interpreted as: this quest is implicitly gated by the target quest via dialogue visibility.
-    /// </summary>
-    public const string DialoguePrerequisite = "DialoguePrerequisite";
 }
