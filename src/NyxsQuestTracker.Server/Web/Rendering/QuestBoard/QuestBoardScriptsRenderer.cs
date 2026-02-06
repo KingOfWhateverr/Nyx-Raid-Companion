@@ -17,7 +17,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "var lastTraderInfoById=null;\n" +
                  "var delayMs=5000;\n" +
                  "var timer=null;\n" +
-                 "var header={ 'Accept':'application/json', 'responsecompressed':'0' };\n" +
+                 "var header={ 'Accept':'application/json' };\n" +
                  "var view=(document.body.getAttribute('data-qb-view')||'').toString().toLowerCase();\n" +
                  "var progressTab=(document.body.getAttribute('data-qb-progress-tab')||'').toString().toLowerCase();\n" +
                  "var isProgress=(view==='progress') || (progressTab && progressTab.length>0);\n" +
@@ -112,7 +112,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    }\n" +
                  "    if(unlocked===undefined && lastTraderInfoById){\n" +
                  "      var inf=lastTraderInfoById[tid];\n" +
-                 "      var rawUnlock=(inf ? (inf.unlocked!==undefined ? inf.unlocked : inf.Unlocked) : undefined);\n" +
+                 "      var rawUnlock=(inf ? inf.unlocked : undefined);\n" +
                  "      if(rawUnlock===true || rawUnlock===false) unlocked=rawUnlock;\n" +
                  "      else if(typeof rawUnlock==='number') unlocked=(rawUnlock!==0);\n" +
                  "      else if(typeof rawUnlock==='string'){ var v=rawUnlock.toLowerCase(); if(v==='true' || v==='1') unlocked=true; else if(v==='false' || v==='0') unlocked=false; }\n" +
@@ -154,7 +154,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "  var map={};\n" +
                  "  for(var i=0;i<traders.length;i++){\n" +
                  "    var t=traders[i]||{};\n" +
-                 "    var id=(t.traderId||t.TraderId||'').toString();\n" +
+                 "    var id=(t.traderId||'').toString();\n" +
                  "    if(id) map[id]=t;\n" +
                  "  }\n" +
                  "  lastTraderInfoById=map;\n" +
@@ -163,7 +163,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var el=labels[j];\n" +
                  "    var id2=(el.getAttribute('data-trader-id')||'').toString();\n" +
                  "    var info=map[id2];\n" +
-                 "    var lvl=(info&&(info.loyaltyLevel||info.LoyaltyLevel));\n" +
+                 "    var lvl=(info&&info.loyaltyLevel);\n" +
                  "    el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';\n" +
                  "  }\n" +
                  "  applyProgressLockedState();\n" +

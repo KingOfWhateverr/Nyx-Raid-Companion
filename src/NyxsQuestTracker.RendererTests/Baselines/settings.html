@@ -130,9 +130,9 @@ td { font-size: 15px; }
       var r = await fetch('/questboard/api/settings/locale', { cache:'no-store', headers: hdr });
       if(!r.ok) return;
       var j = await r.json();
-      var available = (j && (j.availableLocaleCodes || j.AvailableLocaleCodes)) || [];
-      var enabled = (j && (j.enabledLocaleCodes || j.EnabledLocaleCodes)) || [];
-      var current = (j && (j.currentLocaleCode || j.CurrentLocaleCode)) || 'en';
+      var available = (j && j.availableLocaleCodes) || [];
+      var enabled = (j && j.enabledLocaleCodes) || [];
+      var current = (j && j.currentLocaleCode) || 'en';
 
       while(localeSel.firstChild){ localeSel.removeChild(localeSel.firstChild); }
 
@@ -181,13 +181,13 @@ td { font-size: 15px; }
   var lblHall = document.getElementById('qbLblShowHalloweenEvents');
   var lblMortar = document.getElementById('qbLblShowMortarStrikesEvents');
 
-  var hdr = { 'responsecompressed': '0', 'Accept': 'application/json' };
+  var hdr = { 'Accept': 'application/json' };
 
   function profileLabel(p){
     if(!p) return '';
-    var side = (p.side || p.Side || '').toString();
-    var lvl = (p.level || p.Level || '').toString();
-    var nick = (p.nickname || p.Nickname || '').toString();
+    var side = (p.side || '').toString();
+    var lvl = (p.level || '').toString();
+    var nick = (p.nickname || '').toString();
     var bits = [];
     if(nick) bits.push(nick);
     if(side) bits.push(side.toUpperCase());
@@ -205,9 +205,9 @@ td { font-size: 15px; }
     var m = document.getElementById('qbProfileMeta');
     if(!n || !m) return;
     if(!p){ n.textContent='—'; m.textContent='—'; return; }
-    var nick = (p.nickname || p.Nickname || '').toString();
-    var side = (p.side || p.Side || '').toString();
-    var lvl = (p.level || p.Level || '').toString();
+    var nick = (p.nickname || '').toString();
+    var side = (p.side || '').toString();
+    var lvl = (p.level || '').toString();
     n.textContent = nick || '—';
     var sidePart = side ? (side.toUpperCase() + ' ') : '';
     m.textContent = sidePart + 'Level ' + (lvl || '0');
@@ -225,14 +225,14 @@ td { font-size: 15px; }
         return;
       }
       var j = await r.json();
-      var ps = (j && (j.profiles || j.Profiles)) || [];
+      var ps = (j && j.profiles) || [];
 
       // Get current selection from status (includes resolved profile info).
       var sr = await fetch('/questboard/api/status', { cache:'no-store', headers: hdr });
       var sj = sr.ok ? await sr.json() : null;
-      var cur = (sj && sj.profile) || (sj && sj.Profile) || null;
+      var cur = (sj && sj.profile) || null;
       setHeaderProfile(cur);
-      var curId = (cur && (cur.profileId || cur.ProfileId)) ? (cur.profileId || cur.ProfileId) : '';
+      var curId = (cur && cur.profileId) ? cur.profileId : '';
 
       // Build options via DOM APIs to avoid quoting/escaping issues inside a C# verbatim string.
       while(profSel.firstChild){ profSel.removeChild(profSel.firstChild); }
@@ -240,7 +240,7 @@ td { font-size: 15px; }
       var found = false;
       for(var i=0;i<ps.length;i++){
         var p = ps[i] || {};
-        var id = (p.profileId || p.ProfileId || '').toString();
+        var id = (p.profileId || '').toString();
         if(!id) continue;
         var lbl = profileLabel(p) || id;
 
@@ -259,7 +259,7 @@ td { font-size: 15px; }
       }
 
       if(curId){ profSel.value = curId; }
-      setProfilePreview(curId ? (ps.find(function(x){return (x.profileId||x.ProfileId)==curId;}) || cur) : cur);
+      setProfilePreview(curId ? (ps.find(function(x){return x.profileId==curId;}) || cur) : cur);
 
 	    } catch(_){
 	      try {
@@ -307,10 +307,10 @@ td { font-size: 15px; }
   }
 
   function setState(o){
-    s.textContent = o.state || o.State || '';
-    st.textContent = o.startedUtc || o.StartedUtc || '';
-    c.textContent = o.completedUtc || o.CompletedUtc || '';
-    e.textContent = o.lastError || o.LastError || '';
+    s.textContent = o.state || '';
+    st.textContent = o.startedUtc || '';
+    c.textContent = o.completedUtc || '';
+    e.textContent = o.lastError || '';
   }
 
   async function get(){
@@ -319,7 +319,7 @@ td { font-size: 15px; }
     var j = await r.json();
     if(j && j.state){ setState(j.state); }
     else { setState(j); }
-    return (j && j.state ? (j.state.state || j.state.State) : (j.state || j.State));
+    return (j && j.state ? j.state.state : j.state);
   }
 
   async function poll(){
@@ -336,7 +336,7 @@ td { font-size: 15px; }
     btn.disabled = true;
     try {
       var rr = await fetch('/questboard/api/admin/rebuild', { method: 'POST', headers: hdr });
-      try { var jj = await rr.json(); if(jj && (jj.state || jj.State)) { setState(jj.state || jj.State); } } catch(_){ }
+      try { var jj = await rr.json(); if(jj && jj.state) { setState(jj.state); } } catch(_){ }
       if(!rr.ok) { try { e.textContent = 'Rebuild request failed (HTTP ' + rr.status + ')'; } catch(_){} }
     } finally {
       btn.disabled = false;
@@ -353,7 +353,7 @@ td { font-size: 15px; }
       if(r.ok) {
         try {
           var j = await r.json();
-          var p = (j && (j.profile || j.Profile)) || null;
+          var p = (j && j.profile) || null;
           setProfilePreview(p);
         } catch(_){ setProfilePreview({ nickname: id }); }
       }

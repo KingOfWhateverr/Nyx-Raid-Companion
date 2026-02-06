@@ -41,7 +41,6 @@ Expected output (after build):
 
 For JSON endpoints, add:
 
-- `responsecompressed: 0`
 - `Accept: application/json`
 
 Examples are in `docs/DEV_TESTING.md`.

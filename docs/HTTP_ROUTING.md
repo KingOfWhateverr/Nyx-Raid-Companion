@@ -29,17 +29,6 @@ See: `src/NyxsQuestTracker.Server/Patching/SptWebApplicationCapturePatch.cs` and
 - The capture patch uses a `[ModuleInitializer]` so the Harmony patch is installed as early as possible in the mod load lifecycle.
 - Registration is idempotent (safe if multiple builds/instances occur).
 
-## Client compatibility contract
-
-Browser/dev-tool clients must send (for JSON endpoints):
-
-- `responsecompressed: 0`
-- `Accept: application/json`
-
-HTML UI routes do not require these headers.
-
-When `responsecompressed: 0` is present, the server returns **plain JSON** (no zlib, no `Content-Encoding`).
-
 ## Endpoint base URLs
 
 - UI: `https://127.0.0.1:6969/questboard/`

@@ -13,7 +13,7 @@ Establish a clean, deterministic foundation before any gameplay data is processe
 - GitHub repository created with structure:
   - `/src/QuestBoard.Server` (net9.0)
   - `/src/QuestBoard.Core` (net9.0 or netstandard2.1; **no SPT references**)
-  - `/ui` (legacy/experimental; not shipped in SPT runtime — SPT ModValidator blocks `.js/.ts`)
+  - `/ui` (not shipped in SPT runtime — SPT ModValidator blocks `.js/.ts`)
   - `/docs` (Architecture, API, ADRs)
 - Shared build tooling (`build.json` / `build.mjs`) adapted from AQC
 - `.editorconfig`, analyzers enabled, nullable reference types enabled
@@ -87,10 +87,10 @@ Lock down the data contract before UI work to prevent churn and enable safe diff
 
 ---
 
-## Milestone 3 — Web UI MVP and HTTP Compatibility Contract (In Progress)
+## Milestone 3 — Web UI MVP (In Progress)
 
 ### Purpose
-Deliver a usable UI without fighting SPT’s zlib‑first HTTP stack, while complying with SPT ModValidator constraints.
+Deliver a usable UI while complying with SPT ModValidator constraints.
 
 ### Constraints
 - SPT 4.x rejects server mod folders that contain `*.js` or `*.ts`.
@@ -101,9 +101,6 @@ Deliver a usable UI without fighting SPT’s zlib‑first HTTP stack, while comp
   - `GET /questboard`
   - `GET /questboard/settings`
   - `GET /questboard/css/site.css`
-- Explicit HTTP contract for JSON endpoints:
-  - browser/dev tooling sends `responsecompressed: 0` and `Accept: application/json`
-  - server returns plain JSON for those requests
 - UI features:
   - views: By Trader / By Map / By Name / Items / Global graph
   - filters via querystring (rendering only; determinism preserved)
@@ -111,7 +108,7 @@ Deliver a usable UI without fighting SPT’s zlib‑first HTTP stack, while comp
 
 ### Acceptance Criteria
 - UI loads in a browser without manual decompression
-- `/questboard/api/index` returns readable JSON when `responsecompressed: 0` is set
+- `/questboard/api/index` returns readable JSON for standard clients
 - No new endpoints beyond the stable `/questboard` UI + `/questboard/api/...` APIs
 
 ---

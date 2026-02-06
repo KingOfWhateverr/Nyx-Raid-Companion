@@ -4,21 +4,7 @@ Base path:
 
 - `/questboard...`
 
-## Client compatibility (SPT zlib-first stack)
-
-SPT may return zlib-compressed JSON without a `Content-Encoding` header. For browser/curl-friendly **plain JSON**, send:
-
-- `responsecompressed: 0`
-- `Accept: application/json`
-
-Notes:
-
-- The **HTML UI routes** do not require `responsecompressed: 0`.
-- All **JSON API routes** should be called with `responsecompressed: 0` from tooling.
-
 Routing model and endpoint registration is documented in `docs/HTTP_ROUTING.md`.
-
----
 
 ## Web UI (server-rendered HTML)
 
@@ -46,7 +32,7 @@ Returns a simple JSON payload for smoke testing.
 Example:
 
 ```bash
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/ping
+curl -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/ping
 ```
 
 ---
@@ -75,9 +61,9 @@ Supported boolean params (querystring or JSON body):
 Examples:
 
 ```bash
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/index
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?rebuild=1"
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?includeUnresolved=1&writeFile=1"
+curl -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/index
+curl -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?rebuild=1"
+curl -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?includeUnresolved=1&writeFile=1"
 ```
 
 ### `GET|POST /questboard/api/v1/index` (v1 DTO)
@@ -85,8 +71,8 @@ curl -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.
 Examples:
 
 ```bash
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/v1/index
-curl -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/v1/index?rebuild=1"
+curl -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/v1/index
+curl -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/v1/index?rebuild=1"
 ```
 
 ---

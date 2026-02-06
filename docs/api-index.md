@@ -7,7 +7,7 @@ QuestBoard exposes two index shapes:
 
 Notes:
 
-- For browser/curl-friendly **plain JSON**, send headers: `responsecompressed: 0` and `Accept: application/json`.
+- For browser/curl-friendly **plain JSON**, send header `Accept: application/json`.
 - Both endpoints are cached server-side. Use `rebuild=1` (querystring or JSON body) during development to force a rebuild.
 
 The rest of this document describes the **v1 DTO** contract returned by `/questboard/api/v1/index`.

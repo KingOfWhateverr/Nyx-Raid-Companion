@@ -33,9 +33,8 @@ QuestBoard uses ASP.NET endpoint routing on SPT’s C# web host. See `docs/HTTP_
 
 ### JSON tooling headers (required)
 
-For **JSON** endpoints, always send:
+For **JSON** endpoints, send:
 
-- `responsecompressed: 0`
 - `Accept: application/json`
 
 ### Smoke script
@@ -49,34 +48,34 @@ For **JSON** endpoints, always send:
 Index (tree):
 
 ```powershell
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/index
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?rebuild=1"
+curl.exe -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/index
+curl.exe -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/index?rebuild=1"
 ```
 
 Index (v1 DTO):
 
 ```powershell
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/v1/index
+curl.exe -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/v1/index
 ```
 
 Operational:
 
 ```powershell
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/ping
+curl.exe -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/ping
 ```
 
 Status overlay:
 
 ```powershell
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/profiles
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/status?profileId=<id>"
+curl.exe -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/profiles
+curl.exe -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/status?profileId=<id>"
 ```
 
 Diagnostics:
 
 ```powershell
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/debug/conditions
-curl.exe -k -H "responsecompressed: 0" -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/debug/quest-locales?questId=<questId>"
+curl.exe -k -H "Accept: application/json" https://127.0.0.1:6969/questboard/api/debug/conditions
+curl.exe -k -H "Accept: application/json" "https://127.0.0.1:6969/questboard/api/debug/quest-locales?questId=<questId>"
 ```
 
 If map resolution is unexpectedly unavailable, inspect `/questboard/api/debug/conditions` → `mapCatalog.probedLocationsDirectories` to see which directories were searched. You can force a re-scan using `rebuild=1` on the index endpoints.

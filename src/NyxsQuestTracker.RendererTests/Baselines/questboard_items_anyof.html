@@ -100,7 +100,7 @@ var lastStatusVersion='';
 var lastQuestStatusById=null;
 var delayMs=5000;
 var timer=null;
-var header={ 'Accept':'application/json', 'responsecompressed':'0' };
+var header={ 'Accept':'application/json' };
 function pkey(id){return 'qb:cb:'+id;}
 function restoreCb(id){var el=document.getElementById(id); if(!el) return null; var v=null; try{v=sessionStorage.getItem(pkey(id));}catch(e){} if(v==='1') el.checked=true; else if(v==='0') el.checked=false; return el; }
 function bindPersist(id,onChange){var el=restoreCb(id); if(!el) return; el.addEventListener('change',function(){ try{sessionStorage.setItem(pkey(id), el.checked?'1':'0');}catch(e){} if(onChange) onChange(); });}

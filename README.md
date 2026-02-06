@@ -10,7 +10,7 @@ Nyx’s Quest Tracker focuses on extracting, normalizing, and exposing quest and
 
 - `src/NyxsQuestTracker.Server/` — SPT server mod (.NET 9)
 - `src/NyxsQuestTracker.Core/` — pure logic/types (netstandard2.1 or .NET 9; **no SPT runtime references**)
-- `ui/` — legacy/experimental UI sources (not shipped in SPT runtime; SPT ModValidator blocks `.js/.ts`)
+- `ui/` — UI sources (not shipped in SPT runtime; SPT ModValidator blocks `.js/.ts`)
 - `docs/` — architecture, API docs, ADRs
 - `scripts/` — local dev/build helpers
 
@@ -93,29 +93,23 @@ Lock down the data contract before UI work begins. Prevents UI churn, enables di
 
 ---
 
-### **Milestone 3 — Web UI MVP + HTTP compatibility contract**
+### **Milestone 3 — Web UI MVP**
 
 **Purpose**  
-Deliver a working UI and JSON APIs without fighting SPT’s zlib-first HTTP stack.
+Deliver a working UI and JSON APIs.
 
 **Deliverables**
 - Server-rendered HTML UI (no external JS/TS bundles; SPT ModValidator blocks `.js/.ts`):
   - `GET /questboard`
   - `GET /questboard/settings`
   - `GET /questboard/css/site.css`
-- Explicit HTTP client contract for JSON endpoints:
-  - `responsecompressed: 0`
-  - `Accept: application/json`
-- API behavior:
-  - browser/dev tooling with `responsecompressed: 0` → plain JSON
-  - SPT native clients (no header) → default SPT response behavior
 - UI features:
   - Views: By Trader / By Map / By Name / Items / Global graph
   - Basic filters via querystring (deterministic; rendering only)
 
 **Acceptance**
 - UI loads in Firefox at `https://127.0.0.1:6969/questboard`
-- JSON APIs return readable JSON when `responsecompressed: 0` is set
+- JSON APIs return readable JSON for standard clients
 - No new endpoints beyond the stable `/questboard` UI + `/questboard/api/...` APIs
 
 ---
