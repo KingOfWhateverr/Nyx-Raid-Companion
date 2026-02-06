@@ -15,6 +15,7 @@ public sealed class QuestStatusDeriver
     /// </summary>
     /// <param name="tree">Quest tree index snapshot.</param>
     /// <param name="apiVersion">API contract version string.</param>
+    /// <param name="indexVersion">Stable version identifier for the index snapshot.</param>
     /// <param name="statusVersion">Stable version identifier for the status snapshot.</param>
     /// <param name="generatedAtUtc">Timestamp used for <c>generatedAtUtc</c>.</param>
     /// <param name="profileId">Selected profile identifier.</param>
@@ -27,6 +28,7 @@ public sealed class QuestStatusDeriver
     public QuestStatusResponseDto Derive(
         QuestTreeIndexResponseDto tree,
         string apiVersion,
+        string indexVersion,
         string statusVersion,
         DateTimeOffset generatedAtUtc,
         string profileId,
@@ -39,6 +41,7 @@ public sealed class QuestStatusDeriver
     {
         if (tree is null) throw new ArgumentNullException(nameof(tree));
         if (apiVersion is null) throw new ArgumentNullException(nameof(apiVersion));
+        if (indexVersion is null) throw new ArgumentNullException(nameof(indexVersion));
         if (statusVersion is null) throw new ArgumentNullException(nameof(statusVersion));
         if (profileId is null) throw new ArgumentNullException(nameof(profileId));
         if (profileNickname is null) throw new ArgumentNullException(nameof(profileNickname));
@@ -152,6 +155,7 @@ foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
 
         return new QuestStatusResponseDto(
             ApiVersion: apiVersion,
+            IndexVersion: indexVersion,
             StatusVersion: statusVersion,
             GeneratedAtUtc: generatedAtUtc.UtcDateTime.ToString("O"),
             Stats: stats,

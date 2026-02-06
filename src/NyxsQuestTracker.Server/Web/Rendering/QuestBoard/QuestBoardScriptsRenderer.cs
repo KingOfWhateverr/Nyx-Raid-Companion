@@ -13,8 +13,10 @@ internal sealed class QuestBoardScriptsRenderer
         w.Append("<script>(function(){\n" +
                  "var root='/questboard';\n" +
                  "var lastStatusVersion='';\n" +
+                 "var lastIndexVersion='';\n" +
                  "var lastQuestStatusById=null;\n" +
                  "var lastTraderInfoById=null;\n" +
+                 "var lastObjectiveStateById=null;\n" +
                  "var delayMs=5000;\n" +
                  "var timer=null;\n" +
                  "var header={ 'Accept':'application/json' };\n" +
@@ -28,6 +30,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "function glyph(s){return s===0?'✓':(s===1?'~':'·');}\n" +
                  "function cls(s){return s===0?'is-complete':(s===1?'is-inprogress':'is-unknown');}\n" +
                  "function schedule(nextMs){ if(timer) clearTimeout(timer); timer=setTimeout(tick,nextMs); }\n" +
+                 "function mapsEqual(a,b){ if(!a||!b) return false; var ka=Object.keys(a); var kb=Object.keys(b); if(ka.length!==kb.length) return false; for(var i=0;i<ka.length;i++){ var k=ka[i]; if(a[k]!==b[k]) return false; } return true; }\n" +
                  "function backoff(unchanged){ if(!unchanged){ delayMs=5000; return; } if(delayMs===5000) delayMs=15000; else if(delayMs===15000) delayMs=30000; else delayMs=60000; }\n" +
                  "function setProfileLabel(p){ var n=document.getElementById('qbProfileName'); var m=document.getElementById('qbProfileMeta'); if(!n||!m) return; if(!p){ n.textContent='—'; m.textContent='—'; return; } var nick=(p.nickname||'').toString(); var side=(p.side||'').toString(); var lvl=(typeof p.level==='number'?p.level:(parseInt(p.level)||0)); n.textContent=nick||'—'; var sideTxt=side?side.toUpperCase():'Unknown'; m.textContent=sideTxt + ' Level ' + lvl; }\n" +
                  "function uiFlag(id, def){ var el=document.getElementById(id); if(!el) return def; return !!el.checked; }\n" +
@@ -179,21 +182,25 @@ internal sealed class QuestBoardScriptsRenderer
                  "    setProfileLabel((d&&d.profile)||null);\n" +
                  "    var traderData=(d&&d.traders)||[];\n" +
                  "    applyTraderInfo(traderData);\n" +
+                 "    var iv=(d&&d.indexVersion)||'';\n" +
+                 "    if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }\n" +
                  "    var sv=(d&&d.statusVersion)||'';\n" +
-                 "    var unchanged = (sv && lastStatusVersion && sv===lastStatusVersion);\n" +
                  "    if(!sv){ schedule(delayMs); return; }\n" +
-                 "    if(!unchanged){\n" +
+                 "    var obj={};\n" +
+                 "    var qs=(d&&d.quests)||[];\n" +
+                 "    var qst={};\n" +
+                 "    for(var i=0;i<qs.length;i++){\n" +
+                 "      var q=qs[i]||{};\n" +
+                 "      if(q.questId) qst[q.questId]=q.status;\n" +
+                 "      var os=q.objectives||[];\n" +
+                 "      for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId) obj[o.objectiveId]=o.state; }\n" +
+                 "    }\n" +
+                 "    var changed = (!lastStatusVersion || sv!==lastStatusVersion);\n" +
+                 "    if(!changed){ if(!mapsEqual(lastQuestStatusById, qst) || !mapsEqual(lastObjectiveStateById, obj)) changed=true; }\n" +
+                 "    if(changed){\n" +
                  "      lastStatusVersion = sv;\n" +
-                 "      var obj={};\n" +
-                 "      var qs=(d&&d.quests)||[];\n" +
-                 "      var qst={};\n" +
-                 "      for(var i=0;i<qs.length;i++){\n" +
-                 "        var q=qs[i]||{};\n" +
-                 "        if(q.questId) qst[q.questId]=q.status;\n" +
-                 "        var os=q.objectives||[];\n" +
-                 "        for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId) obj[o.objectiveId]=o.state; }\n" +
-                 "      }\n" +
                  "      lastQuestStatusById = qst;\n" +
+                 "      lastObjectiveStateById = obj;\n" +
                  "      var els=document.querySelectorAll('.qbObjState');\n" +
                  "      for(var k=0;k<els.length;k++){\n" +
                  "        var el=els[k];\n" +
@@ -210,7 +217,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "      applyProgressUnlockStats();\n" +
                  "      reveal();\n" +
                  "    }\n" +
-                 "    backoff(unchanged);\n" +
+                 "    backoff(!changed);\n" +
                  "    schedule(delayMs);\n" +
                  "  }catch(e){ schedule(delayMs); }\n" +
                  "}\n" +

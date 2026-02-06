@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -341,11 +342,12 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 
                 context.Response.Headers["Cache-Control"] = "no-store";
                 context.Response.StatusCode = 202;
+                var state = ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
                 await context.Response.WriteAsJsonAsync(new
                 {
                     ok = true,
                     started,
-                    state = provider.GetIndexBuildStateSnapshot()
+                    state
                 }, DumpJsonOptions);
             }
             catch (Exception ex)
@@ -363,10 +365,11 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
             {
                 var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
                 context.Response.Headers["Cache-Control"] = "no-store";
+                var state = ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
                 await context.Response.WriteAsJsonAsync(new
                 {
                     ok = true,
-                    state = provider.GetIndexBuildStateSnapshot()
+                    state
                 }, DumpJsonOptions);
             }
             catch (Exception ex)
@@ -1345,4 +1348,17 @@ var unresolvedQuestIds = unresolvedObjectives
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip
     };
+
+    private static IndexBuildStateSnapshotDto ToIndexBuildStateSnapshot(QuestIndexProvider.IndexBuildStateSnapshot snapshot)
+        => new(
+            State: snapshot.State,
+            StartedUtc: snapshot.StartedUtc,
+            CompletedUtc: snapshot.CompletedUtc,
+            LastError: snapshot.LastError);
+
+    private sealed record IndexBuildStateSnapshotDto(
+        [property: JsonPropertyName("state")] string State,
+        [property: JsonPropertyName("startedUtc")] string? StartedUtc,
+        [property: JsonPropertyName("completedUtc")] string? CompletedUtc,
+        [property: JsonPropertyName("lastError")] string? LastError);
 }

@@ -267,20 +267,34 @@ internal sealed class QuestBoardSettingsViewRenderer
     }
   }
 
+  function normalizeState(o){
+    if(!o) return { state:'', startedUtc:'', completedUtc:'', lastError:'' };
+    return {
+      state: o.state || '',
+      startedUtc: o.startedUtc || '',
+      completedUtc: o.completedUtc || '',
+      lastError: o.lastError || ''
+    };
+  }
+
   function setState(o){
-    s.textContent = o.state || '';
-    st.textContent = o.startedUtc || '';
-    c.textContent = o.completedUtc || '';
-    e.textContent = o.lastError || '';
+    var n = normalizeState(o);
+    s.textContent = n.state;
+    st.textContent = n.startedUtc;
+    c.textContent = n.completedUtc;
+    e.textContent = n.lastError;
   }
 
   async function get(){
     var r = await fetch('/questboard/api/admin/rebuild/status', { cache: 'no-store', headers: hdr });
     if(!r.ok){ try{ e.textContent = 'Status request failed (HTTP ' + r.status + ')'; } catch(_){} }
     var j = await r.json();
-    if(j && j.state){ setState(j.state); }
-    else { setState(j); }
-    return (j && j.state ? j.state.state : j.state);
+    var state = (j && j.state) ? j.state : j;
+    setState(state);
+    if(state && typeof state === 'object'){
+      return state.state || '';
+    }
+    return state;
   }
 
   async function poll(){

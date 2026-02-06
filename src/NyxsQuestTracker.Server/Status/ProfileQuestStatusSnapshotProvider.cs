@@ -65,11 +65,13 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
         // Build the tree snapshot first, then hash only the quest ids/conditions relevant to our index.
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId);
+        var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
+        var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId, indexState.CompletedUtc);
 
         return _deriver.Derive(
             tree: tree,
             apiVersion: ApiVersion,
+            indexVersion: tree.IndexVersion,
             statusVersion: statusVersion,
             generatedAtUtc: DateTimeOffset.UtcNow,
             profileId: profileId,
@@ -135,7 +137,8 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private static string ComputeStatusVersion(
         NyxsQuestTracker.Core.Models.QuestTreeIndexResponseDto tree,
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId)
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId,
+        string? indexCompletedUtc)
     {
         using var sha = SHA256.Create();
 
@@ -144,6 +147,10 @@ public sealed class ProfileQuestStatusSnapshotProvider
             var bytes = Encoding.UTF8.GetBytes(s);
             sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
         }
+
+        Add("IDX|");
+        Add(indexCompletedUtc ?? string.Empty);
+        Add("|");
 
         // Hash only quests that appear in the current index snapshot (deterministic ordering).
         foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())

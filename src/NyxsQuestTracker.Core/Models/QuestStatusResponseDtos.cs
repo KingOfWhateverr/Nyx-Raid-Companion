@@ -7,6 +7,7 @@ namespace NyxsQuestTracker.Core.Models;
 
 public sealed record QuestStatusResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
     [property: JsonPropertyName("statusVersion")] string StatusVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("stats")] QuestStatusStatsDto Stats,
