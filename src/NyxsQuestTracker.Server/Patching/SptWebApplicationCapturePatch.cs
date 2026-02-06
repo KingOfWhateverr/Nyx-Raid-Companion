@@ -71,7 +71,7 @@ internal static class SptWebApplicationCapturePatch
         if (__result is WebApplication app)
         {
             SptWebApplicationHolder.TrySet(app);
-            QuestBoardWebAppRegistrar.TryRegister(app);
+            QuestBoardWebAppRegistrar.EnsureRegistered(app);
         }
     }
 
@@ -81,7 +81,7 @@ internal static class SptWebApplicationCapturePatch
         if (__result is WebApplication app)
         {
             SptWebApplicationHolder.TrySet(app);
-            QuestBoardWebAppRegistrar.TryRegister(app);
+            QuestBoardWebAppRegistrar.EnsureRegistered(app);
         }
     }
 }

@@ -195,7 +195,6 @@ public sealed class QuestZoneCatalogFileService
         string zoneType,
         string questId,
         string objectiveId,
-        string? legacyObjectiveId = null,
         IReadOnlyCollection<string>? suggestedMaps = null)
     {
         if (string.IsNullOrWhiteSpace(zoneId) || string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(objectiveId))
@@ -236,12 +235,6 @@ public sealed class QuestZoneCatalogFileService
 
                 var changed = MergeZone(existing, type, q, o, suggestedMaps: null);
 
-                existing.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-                if (ApplyLegacyMigrationAndCleanup(existing.Occurrences, q, o, legacyObjectiveId))
-                {
-                    changed = true;
-                }
-
                 return changed ? PersistUnsafe() : false;
             }
 
@@ -255,8 +248,7 @@ public sealed class QuestZoneCatalogFileService
             var updated = MergeUnassigned(unassigned, type, q, o, suggestedMaps);
 
             unassigned.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-            var legacyChanged = ApplyLegacyMigrationAndCleanup(unassigned.Occurrences, q, o, legacyObjectiveId);
-            if (!updated && !legacyChanged)
+            if (!updated)
             {
                 return false;
             }
@@ -327,196 +319,7 @@ public sealed class QuestZoneCatalogFileService
         };
     }
 
-    
-private static bool IsMongoObjectId(string? s)
-{
-    if (string.IsNullOrWhiteSpace(s) || s!.Length != 24)
-    {
-        return false;
-    }
-
-    for (var i = 0; i < s.Length; i++)
-    {
-        var c = s[i];
-        var isHex =
-            (c >= '0' && c <= '9') ||
-            (c >= 'a' && c <= 'f') ||
-            (c >= 'A' && c <= 'F');
-        if (!isHex)
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-private static (string QuestId, string ConditionId)? TrySplitObjectiveId(string objectiveId)
-{
-    if (string.IsNullOrWhiteSpace(objectiveId))
-    {
-        return null;
-    }
-
-    var idx = objectiveId.IndexOf(':');
-    if (idx <= 0 || idx >= objectiveId.Length - 1)
-    {
-        return null;
-    }
-
-    var q = objectiveId.Substring(0, idx);
-    var c = objectiveId.Substring(idx + 1);
-    if (string.IsNullOrWhiteSpace(q) || string.IsNullOrWhiteSpace(c))
-    {
-        return null;
-    }
-
-    return (q, c);
-}
-private static bool ApplyLegacyMigrationAndCleanup(
-    IDictionary<string, QuestZoneCatalogFileOccurrenceDto> occurrences,
-    string questId,
-    string canonicalObjectiveId,
-    string? legacyObjectiveId)
-{
-    if (occurrences is null)
-    {
-        return false;
-    }
-
-    var changed = false;
-    changed |= MigrateLegacyObjectiveId(occurrences, questId, canonicalObjectiveId, legacyObjectiveId);
-    changed |= CleanupLegacyGuidObjectiveIds(occurrences, questId);
-    return changed;
-}
-
-
-private static bool MigrateLegacyObjectiveId(
-    IDictionary<string, QuestZoneCatalogFileOccurrenceDto> occurrences,
-    string questId,
-    string canonicalObjectiveId,
-    string? legacyObjectiveId)
-{
-    if (occurrences.Count == 0 || string.IsNullOrWhiteSpace(legacyObjectiveId))
-    {
-        return false;
-    }
-
-    var legacy = legacyObjectiveId!.Trim();
-    if (legacy.Length == 0 || !occurrences.TryGetValue(legacy, out var legacyOcc))
-    {
-        return false;
-    }
-
-    // If canonical doesn't exist, move legacy -> canonical.
-    if (!occurrences.TryGetValue(canonicalObjectiveId, out var canonicalOcc))
-    {
-        occurrences.Remove(legacy);
-
-        legacyOcc.ObjectiveId = canonicalObjectiveId;
-        legacyOcc.QuestId = questId;
-
-        occurrences[canonicalObjectiveId] = legacyOcc;
-        return true;
-    }
-
-    // Canonical exists: merge minimal fields and drop legacy.
-    var changed = false;
-
-    if (canonicalOcc.SuggestedMaps is null && legacyOcc.SuggestedMaps is not null)
-    {
-        canonicalOcc.SuggestedMaps = legacyOcc.SuggestedMaps;
-        changed = true;
-    }
-    else if (canonicalOcc.SuggestedMaps is not null && legacyOcc.SuggestedMaps is not null)
-    {
-        var set = new HashSet<string>(canonicalOcc.SuggestedMaps, StringComparer.OrdinalIgnoreCase);
-        var before = set.Count;
-        foreach (var m in legacyOcc.SuggestedMaps)
-        {
-            set.Add(m);
-        }
-
-        if (set.Count != before)
-        {
-            canonicalOcc.SuggestedMaps = set.ToList();
-            changed = true;
-        }
-    }
-
-    occurrences.Remove(legacy);
-    // Legacy key removed (and canonical already exists). Regardless of whether we merged any metadata,
-    // the catalog changed by dropping the legacy objective id.
-    return true;
-}
-
-private static bool CleanupLegacyGuidObjectiveIds(
-    IDictionary<string, QuestZoneCatalogFileOccurrenceDto> occurrences,
-    string questId)
-{
-    if (occurrences.Count == 0)
-    {
-        return false;
-    }
-
-    // Only clean GUID-suffixed keys if we see at least one canonical mongo/objectid key for the same quest.
-    var hasMongo = false;
-    foreach (var key in occurrences.Keys)
-    {
-        var split = TrySplitObjectiveId(key);
-        if (split is null)
-        {
-            continue;
-        }
-
-        if (!string.Equals(split.Value.QuestId, questId, StringComparison.OrdinalIgnoreCase))
-        {
-            continue;
-        }
-
-        if (IsMongoObjectId(split.Value.ConditionId))
-        {
-            hasMongo = true;
-            break;
-        }
-    }
-
-    if (!hasMongo)
-    {
-        return false;
-    }
-
-    var removedAny = false;
-    var toRemove = new List<string>();
-    foreach (var key in occurrences.Keys)
-    {
-        var split = TrySplitObjectiveId(key);
-        if (split is null)
-        {
-            continue;
-        }
-
-        if (!string.Equals(split.Value.QuestId, questId, StringComparison.OrdinalIgnoreCase))
-        {
-            continue;
-        }
-
-        if (Guid.TryParse(split.Value.ConditionId, out _))
-        {
-            toRemove.Add(key);
-        }
-    }
-
-    foreach (var k in toRemove)
-    {
-        occurrences.Remove(k);
-        removedAny = true;
-    }
-
-    return removedAny;
-}
-
-private static bool MergeZone(
+    private static bool MergeZone(
         QuestZoneCatalogFileZoneDto zone,
         string zoneType,
         string questId,
@@ -545,7 +348,7 @@ private static bool MergeZone(
         }
         else
         {
-            // Keep quest id consistent if it was empty/legacy.
+            // Keep quest id consistent if it was empty.
             if (string.IsNullOrWhiteSpace(occ.QuestId))
             {
                 occ.QuestId = questId;
@@ -592,7 +395,7 @@ private static bool MergeZone(
         {
             if (!string.Equals(occ.QuestId, questId, StringComparison.OrdinalIgnoreCase))
             {
-                // Objective ids are stable (<QuestId>:<ConditionId>), so mismatches indicate legacy data.
+                // Objective ids are stable (<QuestId>:<ConditionId>), so mismatches indicate stale data.
                 // Keep the first-seen quest id unless it was empty.
                 if (string.IsNullOrWhiteSpace(occ.QuestId))
                 {
@@ -841,13 +644,6 @@ private static bool MergeZone(
                 return dto;
             }
 
-            // Attempt legacy v1/v2.
-            var legacy = JsonSerializer.Deserialize<LegacyQuestZoneCatalogFileDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            if (legacy is not null)
-            {
-                return ConvertLegacyToV3(legacy);
-            }
-
             return new QuestZoneCatalogFileDto();
         }
         catch
@@ -1063,120 +859,4 @@ private static bool MergeZone(
         return dst;
     }
 
-    // Legacy conversion
-    private sealed class LegacyQuestZoneCatalogFileDto
-    {
-        public int Version { get; set; } = 1;
-        public Dictionary<string, LegacyMapDto> Maps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, LegacyEntryDto> UnassignedZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private sealed class LegacyMapDto
-    {
-        public Dictionary<string, LegacyEntryDto> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private sealed class LegacyEntryDto
-    {
-        public string Type { get; set; } = "unknown";
-        public List<string> Quests { get; set; } = new();
-        public LegacySuggestionsDto? Suggestions { get; set; }
-    }
-
-    private sealed class LegacySuggestionsDto
-    {
-        public Dictionary<string, object> Maps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static QuestZoneCatalogFileDto ConvertLegacyToV3(LegacyQuestZoneCatalogFileDto legacy)
-    {
-        var v3 = new QuestZoneCatalogFileDto
-        {
-            Version = 3,
-            Maps = new Dictionary<string, QuestZoneCatalogFileMapDto>(StringComparer.OrdinalIgnoreCase),
-            UnassignedZones = new Dictionary<string, QuestZoneCatalogFileUnassignedZoneDto>(StringComparer.OrdinalIgnoreCase)
-        };
-
-        foreach (var mapKv in legacy.Maps)
-        {
-            var mapDto = new QuestZoneCatalogFileMapDto
-            {
-                Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase)
-            };
-
-            foreach (var zoneKv in (mapKv.Value?.Zones ?? new Dictionary<string, LegacyEntryDto>(StringComparer.OrdinalIgnoreCase)))
-            {
-                var legacyEntry = zoneKv.Value ?? new LegacyEntryDto();
-                var zoneDto = new QuestZoneCatalogFileZoneDto
-                {
-                    Type = legacyEntry.Type ?? "unknown",
-                    Occurrences = new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase)
-                };
-
-                foreach (var q in (legacyEntry.Quests ?? new List<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
-                {
-                    var key = $"legacy:{q}";
-                    zoneDto.Occurrences[key] = new QuestZoneCatalogFileOccurrenceDto
-                    {
-                        QuestId = q,
-                        ObjectiveId = key,
-                        SuggestedMaps = null
-                    };
-                }
-
-                if (zoneDto.Occurrences.Count == 0)
-                {
-                    zoneDto.Occurrences = null;
-                }
-
-                mapDto.Zones[zoneKv.Key] = zoneDto;
-            }
-
-            v3.Maps[mapKv.Key] = mapDto;
-        }
-
-        foreach (var zoneKv in legacy.UnassignedZones)
-        {
-            var legacyEntry = zoneKv.Value ?? new LegacyEntryDto();
-            var un = new QuestZoneCatalogFileUnassignedZoneDto
-            {
-                Type = legacyEntry.Type ?? "unknown",
-                Occurrences = new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase)
-            };
-
-            var legacySuggestedMaps = (legacyEntry.Suggestions?.Maps?.Keys ?? Enumerable.Empty<string>())
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Select(x => x.Trim())
-                .Where(x => x.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            foreach (var q in (legacyEntry.Quests ?? new List<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                var key = $"legacy:{q}";
-                un.Occurrences[key] = new QuestZoneCatalogFileOccurrenceDto
-                {
-                    QuestId = q,
-                    ObjectiveId = key,
-                    SuggestedMaps = legacySuggestedMaps.Count == 0 ? null : new List<string>(legacySuggestedMaps)
-                };
-            }
-
-            if (un.Occurrences.Count == 0)
-            {
-                // Preserve at least one empty legacy occurrence if we have no quest ids.
-                un.Occurrences["legacy:unknown"] = new QuestZoneCatalogFileOccurrenceDto
-                {
-                    QuestId = string.Empty,
-                    ObjectiveId = "legacy:unknown",
-                    SuggestedMaps = legacySuggestedMaps.Count == 0 ? null : new List<string>(legacySuggestedMaps)
-                };
-            }
-
-            v3.UnassignedZones[zoneKv.Key] = un;
-        }
-
-        return v3;
-    }
 }

@@ -75,11 +75,11 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("<section class=\"card\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Index status</h2>");
         w.Append("<div class=\"row\">");
-        w.Append("<div><label>State</label><div class=\"mono\" id=\"qbState\">").AppendSettingsLegacyEscaped(state.State).Append("</div></div>");
-        w.Append("<div><label>StartedUtc</label><div class=\"mono\" id=\"qbStarted\">").AppendSettingsLegacyEscaped(state.StartedUtc ?? "").Append("</div></div>");
-        w.Append("<div><label>CompletedUtc</label><div class=\"mono\" id=\"qbCompleted\">").AppendSettingsLegacyEscaped(state.CompletedUtc ?? "").Append("</div></div>");
+        w.Append("<div><label>State</label><div class=\"mono\" id=\"qbState\">").AppendEscaped(state.State).Append("</div></div>");
+        w.Append("<div><label>StartedUtc</label><div class=\"mono\" id=\"qbStarted\">").AppendEscaped(state.StartedUtc ?? "").Append("</div></div>");
+        w.Append("<div><label>CompletedUtc</label><div class=\"mono\" id=\"qbCompleted\">").AppendEscaped(state.CompletedUtc ?? "").Append("</div></div>");
         w.Append("</div>");
-        w.Append("<div style=\"margin-top:10px;\"><label>LastError</label><div class=\"mono\" id=\"qbError\">").AppendSettingsLegacyEscaped(state.LastError ?? "").Append("</div></div>");
+        w.Append("<div style=\"margin-top:10px;\"><label>LastError</label><div class=\"mono\" id=\"qbError\">").AppendEscaped(state.LastError ?? "").Append("</div></div>");
 
         w.Append("<div style=\"margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;\">\n");
         w.Append("<button type=\"button\" id=\"qbRebuild\">Rebuild index</button>\n");

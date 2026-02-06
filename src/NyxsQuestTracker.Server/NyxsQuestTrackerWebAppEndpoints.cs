@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -56,29 +55,9 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
         RegisterEndpoints(endpoints);
     }
 
-    // Back-compat overload
-    /// <summary>
-    /// Registers QuestBoard endpoints onto a <see cref="WebApplication"/>.
-    /// </summary>
-    /// <param name="app">The host web application instance.</param>
-    public void Register(WebApplication app)
-    {
-        RegisterEndpoints(app);
-    }
-
     /// <inheritdoc />
     public Task OnWebAppBuildAsync()
     {
-        // Primary registration mechanism is the WebApplication capture patch.
-        // This hook is kept as a backstop for server versions where the capture patch
-        // does not trigger (or triggers later than expected).
-        var app = SptWebApplicationHolder.Instance;
-        if (app is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        QuestBoardWebAppRegistrar.TryRegister(app, msg => _logger.Info(msg));
         return Task.CompletedTask;
     }
 
@@ -120,21 +99,6 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
                 await context.Response.WriteAsJsonAsync(new { ok = false, error = "ui_render_failed" });
             }
         });
-
-        // Back-compat alias
-        app.MapGet($"{UiRoot}/app", async context =>
-        {
-            context.Response.Redirect(UiRoot);
-            await Task.CompletedTask;
-        });
-
-        // Settings (combined view). Back-compat route kept for existing bookmarks.
-        app.MapGet($"{UiRoot}/settings", async context =>
-        {
-            context.Response.Redirect($"{UiRoot}/?view=settings");
-            await Task.CompletedTask;
-        });
-
 
         // Settings API: quest visibility (event quests)
         app.MapGet($"{UiRoot}/api/settings/quest-visibility", async context =>

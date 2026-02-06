@@ -653,13 +653,6 @@ td { font-size: 15px; }
             view = string.IsNullOrWhiteSpace(view) ? null : view;
             progress = string.IsNullOrWhiteSpace(progress) ? null : progress;
 
-            // Back-compat: old Items view becomes Progress → Items.
-            if (string.Equals(view, "items", StringComparison.OrdinalIgnoreCase))
-            {
-                view = "progress";
-                progress ??= "items";
-            }
-
             if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(progress))
             {
                 progress = "items";

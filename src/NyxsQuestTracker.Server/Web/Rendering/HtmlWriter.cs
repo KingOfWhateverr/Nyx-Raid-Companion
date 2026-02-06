@@ -74,12 +74,6 @@ internal sealed class HtmlWriter
         return this;
     }
 
-    internal HtmlWriter AppendSettingsLegacyEscaped(string? value)
-    {
-        _sb.Append(HtmlEscaper.EncodeSettingsLegacy(value));
-        return this;
-    }
-
     public override string ToString()
         => _sb.ToString();
 }

@@ -10,7 +10,7 @@ namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
 /// Debug-only helper: produces locale-based map guesses for zone tokens that are currently unassigned in the
-/// runtime quest-zone catalog file. This does not mutate the catalog; it only reports what the legacy
+/// runtime quest-zone catalog file. This does not mutate the catalog; it only reports what the
 /// "pretty-name in objective text" matching would suggest.
 /// </summary>
 [Injectable]

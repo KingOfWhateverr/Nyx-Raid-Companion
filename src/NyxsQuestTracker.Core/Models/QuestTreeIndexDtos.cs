@@ -37,15 +37,6 @@ public sealed record QuestTreeIndexStatsDto
     [JsonPropertyName("unresolvedLeafCount")]
     public int UnresolvedLeafCount { get; init; }
 
-    // Back-compat aliases (renderer/server code historically used "objective" naming).
-    /// <summary>Alias for <see cref="LeafCount"/>.</summary>
-    [JsonIgnore]
-    public int ObjectiveCount => LeafCount;
-
-    /// <summary>Alias for <see cref="UnresolvedLeafCount"/>.</summary>
-    [JsonIgnore]
-    public int UnresolvedObjectiveCount => UnresolvedLeafCount;
-
     /// <summary>Creates a stats DTO.</summary>
     [JsonConstructor]
     public QuestTreeIndexStatsDto(int traderCount, int questCount, int leafCount, int unresolvedLeafCount)

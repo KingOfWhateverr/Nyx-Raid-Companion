@@ -9,13 +9,6 @@ internal static class QuestBoardWebAppRegistrar
 {
     private static int s_registered;
 
-    // Back-compat shim for capture patch. Safe to call multiple times.
-    public static void TryRegister(WebApplication app, Action<string>? log = null)
-    {
-        EnsureRegistered(app, log);
-    }
-
-
     public static void EnsureRegistered(WebApplication app, Action<string>? log = null)
     {
         if (System.Threading.Interlocked.CompareExchange(ref s_registered, 1, 1) == 1)
