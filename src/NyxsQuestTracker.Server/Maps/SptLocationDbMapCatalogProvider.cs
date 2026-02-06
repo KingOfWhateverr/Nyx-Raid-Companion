@@ -123,19 +123,6 @@ public sealed class SptLocationDbMapCatalogProvider
 				TryParseLocationFile(candidate, folderMapId, locationsDir, mapsById, aliasToMapId, ref canonicalResolvedCount, ref canonicalUnresolvedCount);
             }
 
-            // Legacy layouts: locations/*.json
-            foreach (var file in Directory.EnumerateFiles(locationsDir, "*.json", SearchOption.TopDirectoryOnly))
-            {
-                var fileMapId = Path.GetFileNameWithoutExtension(file);
-                if (string.IsNullOrWhiteSpace(fileMapId))
-                {
-                    continue;
-                }
-
-				locationFileCount++;
-				TryParseLocationFile(file, fileMapId, locationsDir, mapsById, aliasToMapId, ref canonicalResolvedCount, ref canonicalUnresolvedCount);
-            }
-
             // Ensure known canonical maps exist even if missing on disk (e.g. Terminal).
             // The canonical UI ordering and baseline vocabulary live in NyxsQuestTracker.Core.
             foreach (var canonicalId in MapIdentityRegistry.CanonicalIdsInUiOrder)
