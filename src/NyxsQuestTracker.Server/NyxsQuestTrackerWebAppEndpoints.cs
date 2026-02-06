@@ -18,6 +18,7 @@ using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 namespace NyxsQuestTracker.Server;
 
@@ -329,7 +330,7 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
         {
             context.Response.ContentType = "text/css; charset=utf-8";
             context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
-            await context.Response.WriteAsync(QuestBoardPageRenderer.Css);
+            await context.Response.WriteAsync(QuestBoardPageCss.Css);
         });
 
         // API: manual rebuild controls (used by Settings page)

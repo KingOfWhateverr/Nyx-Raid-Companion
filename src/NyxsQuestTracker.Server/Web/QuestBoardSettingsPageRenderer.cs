@@ -19,7 +19,7 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
     {
         var ctx = RenderContext.ForSettingsPage(
             url: url,
-            css: QuestBoardPageRenderer.Css,
+            css: QuestBoardPageCss.Css,
             state: state);
 
         return ((IQuestBoardPageRenderer)new QuestBoardSettingsPageRenderer()).Render(ctx);

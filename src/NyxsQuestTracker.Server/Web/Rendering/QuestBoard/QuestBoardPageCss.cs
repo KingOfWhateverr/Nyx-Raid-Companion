@@ -1,0 +1,154 @@
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+
+internal static class QuestBoardPageCss
+{
+    internal static string Css => @"
+:root { color-scheme: dark; }
+body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #0f1115; color: #e6e6e6; }
+a { color: #9ecbff; text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { padding: 16px 20px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; }
+
+/* Unified header */
+.qbTitle { margin: 0; font-size: 30px; text-align: center; text-decoration: underline; }
+.qbProfileBlock { margin-top: 10px; text-align: center; }
+.qbProfileName { font-size: 18px; font-weight: 600; }
+.qbProfileMeta { margin-top: 2px; font-size: 16px; color: #a9b1c1; }
+
+main { padding: 14px 20px 40px 20px; }
+/* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
+body.qb-prehide main { visibility: hidden; }
+
+form.filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin-top: 12px; }
+/* Settings button is intentionally right-aligned in the header bar. */
+.viewbar { width: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.viewgroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qbProgressTabs { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.viewbtn { display: inline-block; padding: 10px 13px; border-radius: 10px; border: 1px solid #2a2f3a; background: #0f1115; color: #e6e6e6; font-size: 15px; cursor: pointer; user-select: none; text-decoration: none; }
+.viewbtn:hover { text-decoration: none; border-color: #3b4252; }
+.viewbtn.active { background: #1d4ed8; border-color: #1d4ed8; color: white; }
+
+.sub { font-size: 14px; color: #a9b1c1; }
+label { display: block; font-size: 14px; color: #a9b1c1; margin-bottom: 4px; }
+input, select { background: #0f1115; color: #e6e6e6; border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px 12px; min-width: 220px; font-size: 15px; }
+button { background: #1d4ed8; border: 0; color: white; border-radius: 10px; padding: 10px 13px; cursor: pointer; font-size: 15px; }
+button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e6e6e6; }
+
+/* View filter controls (trader/map) */
+.qbToggles { width: 100%; display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 6px; }
+.qbToggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #a9b1c1; margin: 0; }
+.qbToggle input[type=checkbox] { min-width:auto; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
+
+.qbPickBar { width: 100%; display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 2px 0; }
+.qbPick { flex: 0 0 auto; width: 92px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.qbPick:hover { border-color: #3b4252; text-decoration: none; }
+.qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
+.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
+.qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
+
+.qbHidden { display: none !important; }
+
+section.map { margin-top: 18px; border: 1px solid #2a2f3a; border-radius: 12px; overflow: hidden; }
+section.map > .maphdr { padding: 10px 12px; background: #121622; border-bottom: 1px solid #2a2f3a; display:flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+section.map > .maphdr .name { font-weight: 600; font-size: 16px; }
+section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
+
+table { width: 100%; border-collapse: collapse; }
+.qbTable { table-layout: fixed; }
+.qbItemSubTable { table-layout: fixed; }
+.qbItemCol-qty { width: 12%; }
+.qbItemCol-quest { width: 58%; }
+.qbItemCol-trader { width: 30%; }
+.qbCol-spacer { width: 28px; }
+.qbCol-quest { width: 28%; }
+.qbCol-map { width: 14%; }
+.qbCol-trader { width: 12%; }
+.qbCol-type { width: 10%; }
+.qbCol-desc { width: auto; }
+td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; }
+th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
+td { font-size: 15px; }
+.badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
+.dim { color:#a9b1c1; }
+
+.qbObjState { display:inline-block; width: 1.2em; text-align: center; font-weight: 700; }
+.qbObjState.is-complete { color: #22c55e; }
+.qbObjState.is-inprogress { color: #eab308; }
+.qbObjState.is-unknown { color: #9ca3af; }
+
+.graphwrap { border: 1px solid #2a2f3a; border-radius: 12px; overflow: auto; background: #0b0d12; }
+.graphnote { font-size: 14px; color: #a9b1c1; margin: 10px 0 10px 0; }
+
+.graphcontrols { display:flex; flex-wrap:wrap; gap: 10px 16px; align-items: center; margin: 0 0 12px 0; }
+.graphcontrols label { display:flex; align-items: center; gap: 8px; font-size: 14px; color: #a9b1c1; margin: 0; }
+.graphcontrols input[type=checkbox] { min-width:auto; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
+.graphsvg { display:block; }
+.graphnode { fill: #121622; stroke: #2a2f3a; stroke-width: 1; }
+.graphedge { stroke: var(--edge-default, #6b7280); stroke-width: 1.2; fill: none; opacity: 0.9; }
+.graphedge.trader-prapor, .graphdivider.trader-prapor { stroke: #f97316; }
+.graphedge.trader-therapist, .graphdivider.trader-therapist { stroke: #22c55e; }
+.graphedge.trader-skier, .graphdivider.trader-skier { stroke: #06b6d4; }
+.graphedge.trader-peacekeeper, .graphdivider.trader-peacekeeper { stroke: #3b82f6; }
+.graphedge.trader-mechanic, .graphdivider.trader-mechanic { stroke: #a855f7; }
+.graphedge.trader-ragman, .graphdivider.trader-ragman { stroke: #ec4899; }
+.graphedge.trader-jaeger, .graphdivider.trader-jaeger { stroke: #eab308; }
+.graphedge.trader-fence, .graphdivider.trader-fence { stroke: #9ca3af; }
+.graphedge.trader-lightkeeper, .graphdivider.trader-lightkeeper { stroke: #14b8a6; }
+.graphedge.trader-btr-driver, .graphdivider.trader-btr-driver { stroke: #ef4444; }
+.graphedge.trader-ref, .graphdivider.trader-ref { stroke: #84cc16; }
+.graphlabel { fill: #e6e6e6; font-size: 12px; }
+.graphmeta { fill: #a9b1c1; font-size: 11px; }
+.graphtrader { fill: #c7d2fe; font-size: 16px; font-weight: 600; text-anchor: middle; }
+
+.itemhdr { display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; }
+.itemhdr .itemname { font-weight: 600; }
+.itemhdr .sep { color: #2a2f3a; }
+
+.anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.anyof-item { color: #a9b1c1; }
+
+/* Progress view (Quests) */
+.qbProgressSection { margin-top: 16px; }
+.qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }
+.qbProgressCard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; }
+.qbProgressCard.qbProgressLocked { opacity: 0.55; }
+.qbProgressHeader { display: grid; grid-template-columns: 140px 1fr; column-gap: 18px; row-gap: 10px; align-items: center; }
+.qbProgressTitle { display: flex; flex-direction: column; gap: 4px; }
+.qbProgressUnlockRow { display: grid; grid-template-columns: auto minmax(140px, 1fr) auto auto; gap: 10px; align-items: center; min-width: 260px; }
+.qbProgressBody { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: center; }
+.qbProgressMedia { display: flex; align-items: center; justify-content: center; }
+.qbProgressAvatar { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; background: #0f1115; border: 1px solid #2a2f3a; }
+.qbProgressContent { display: flex; flex-direction: column; gap: 10px; }
+.qbProgressName { font-size: 18px; font-weight: 600; }
+.qbProgressMeta { font-size: 14px; color: #a9b1c1; }
+.qbProgressBarRow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; }
+.qbProgressBarLabel { font-size: 14px; color: #a9b1c1; }
+.qbProgressBar { height: 14px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbProgressUnlockBar { width: 25%; min-width: 140px; max-width: 220px; justify-self: start; }
+.qbProgressBarFill { height: 100%; background: linear-gradient(90deg, #1f7a1f, #22c55e); width: 0; transition: width 0.3s ease; }
+.qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.qbProgressPercent { font-weight: 600; font-size: 14px; }
+.qbProgressCount { font-size: 12px; color: #a9b1c1; }
+@media (max-width: 900px) {
+  .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
+  .qbProgressUnlockRow { width: 100%; min-width: 0; }
+  .qbProgressBody { grid-template-columns: 1fr; }
+  .qbProgressMedia { justify-content: flex-start; }
+  .qbProgressBarRow { grid-template-columns: auto 1fr; }
+  .qbProgressPercent, .qbProgressCount { justify-self: end; }
+}
+
+/* Settings view */
+.card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; background: #0f1115; }
+.row { display:flex; flex-wrap:wrap; gap: 10px 18px; align-items: baseline; }
+.row > div { min-width: 220px; }
+.ok { color: #86efac; }
+.warn { color: #fde68a; }
+.err { color: #fca5a5; }
+.qb-disabled { opacity: 0.45; }
+/* Ensure labels also look disabled (Firefox does not always gray label text automatically). */
+.qb-disabled input { opacity: 0.9; }
+
+";
+}
