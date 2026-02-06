@@ -1,16 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.Json;
-using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Loads and caches extract (exit) names from each location's <c>allExtracts</c> file in the SPT location database.
+/// Loads and caches extract (exit) names from the disk-backed extract catalog.
 /// </summary>
 /// <remarks>
 /// This is used to infer a map for ExitStatus objectives when paired with an ExitName condition.
@@ -19,7 +16,7 @@ namespace NyxsQuestTracker.Server.Maps;
 public sealed class SptLocationDbExtractCatalogProvider
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly ISptDatabasePathResolver _pathResolver;
+    private readonly ExtractCatalogFileService _extractCatalogFile;
 
     private readonly object _gate = new();
     private bool _attemptedLoad;
@@ -29,10 +26,10 @@ public sealed class SptLocationDbExtractCatalogProvider
     /// <param name="logger">SPT logger.</param>
     public SptLocationDbExtractCatalogProvider(
         ISptLogger<NyxsQuestTrackerMod> logger,
-        ISptDatabasePathResolver pathResolver)
+        ExtractCatalogFileService extractCatalogFile)
     {
         _logger = logger;
-        _pathResolver = pathResolver;
+        _extractCatalogFile = extractCatalogFile;
     }
 
     /// <summary>Gets the cached extract catalog, loading it from disk on first use.</summary>
@@ -65,32 +62,20 @@ public sealed class SptLocationDbExtractCatalogProvider
     {
         try
         {
-            var locationsDir = _pathResolver.FindLocationsDirectory(out var probed);
-            if (locationsDir is null)
-            {
-                _logger.Warning($"[Nyx''s Quest Tracker] Could not locate locations directory for extract catalog. Probed: {string.Join(" | ", probed)}");
-                return null;
-            }
+            _extractCatalogFile.LoadOrCreate();
+            var snapshot = _extractCatalogFile.GetSnapshot();
 
             var exitToMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var ambiguous = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var locDir in Directory.EnumerateDirectories(locationsDir))
+            foreach (var (mapId, map) in snapshot.Maps)
             {
-                var mapId = new DirectoryInfo(locDir).Name;
-
-                var file = Path.Combine(locDir, "allExtracts.json");
-                if (!File.Exists(file))
+                if (map?.Extracts is null)
                 {
-                    // Some packs may use different casing.
-                    file = Path.Combine(locDir, "allExtracts.JSON");
-                    if (!File.Exists(file))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
-                foreach (var exitName in ReadExtractNames(file))
+                foreach (var exitName in map.Extracts)
                 {
                     if (string.IsNullOrWhiteSpace(exitName))
                     {
@@ -124,50 +109,6 @@ public sealed class SptLocationDbExtractCatalogProvider
         {
             _logger.Error($"[Nyx''s Quest Tracker] Failed to load extract catalog: {ex}");
             return null;
-        }
-    }
-
-    private static IEnumerable<string> ReadExtractNames(string filePath)
-    {
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(filePath), new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
-
-        // Expected shape: array of objects with "name" or "Name".
-        // Some packs may wrap in an object; handle common variants.
-        JsonElement root = doc.RootElement;
-        if (root.ValueKind == JsonValueKind.Object)
-        {
-            if (root.TryGetPropertyIgnoreCase("allExtracts", out var arr) && arr.ValueKind == JsonValueKind.Array)
-            {
-                root = arr;
-            }
-        }
-
-        if (root.ValueKind != JsonValueKind.Array)
-        {
-            yield break;
-        }
-
-        foreach (var el in root.EnumerateArray())
-        {
-            if (el.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            if (el.TryGetPropertyIgnoreCase("name", out var n) && n.ValueKind == JsonValueKind.String)
-            {
-                yield return n.GetString() ?? string.Empty;
-                continue;
-            }
-
-            if (el.TryGetPropertyIgnoreCase("Name", out var n2) && n2.ValueKind == JsonValueKind.String)
-            {
-                yield return n2.GetString() ?? string.Empty;
-            }
         }
     }
 
