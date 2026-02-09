@@ -12,6 +12,8 @@ header { padding: 16px 20px; border-bottom: 1px solid #2a2f3a; background: #1216
 .qbProfileMeta { margin-top: 2px; font-size: 16px; color: #a9b1c1; }
 
 main { padding: 14px 20px 40px 20px; }
+/* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
+body.qb-prehide main { visibility: hidden; }
 
 form.filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin-top: 12px; }
 /* Settings button is intentionally right-aligned in the header bar. */
@@ -37,7 +39,7 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbPick { flex: 0 0 auto; width: 92px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; }
+.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
@@ -48,12 +50,21 @@ section.map > .maphdr .name { font-weight: 600; font-size: 16px; }
 section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 
 table { width: 100%; border-collapse: collapse; }
+.qbTable { table-layout: fixed; }
 .qbItemSubTable { table-layout: fixed; }
 .qbItemCol-qty { width: 12%; }
 .qbItemCol-quest { width: 58%; }
 .qbItemCol-trader { width: 30%; }
-th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; }
-th { font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
+.qbCol-spacer { width: 28px; }
+.qbCol-quest { width: 28%; }
+.qbCol-map { width: 14%; }
+.qbCol-trader { width: 12%; }
+.qbCol-type { width: 10%; }
+.qbCol-questid { width: 16%; }
+.qbCol-objid { width: 16%; }
+.qbCol-desc { width: auto; }
+td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; }
+th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
 td { font-size: 15px; }
 .badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
@@ -94,7 +105,64 @@ td { font-size: 15px; }
 
 .anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .anyof-item { color: #a9b1c1; }
-</style></head><body class="view-progress"><header><div class="qbTitle">Nyx&#39;s Quest Tracker</div><div class="qbProfileBlock"><div id="qbProfileName" class="qbProfileName">—</div><div id="qbProfileMeta" class="qbProfileMeta">—</div></div><form class="filters" method="get" action="/questboard/"><input type="hidden" name="view" value="progress"/><div class="viewbar"><div class="viewgroup" role="navigation" aria-label="View"><a class="viewbtn" href="/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=1">By Trader</a><a class="viewbtn" href="/questboard/?view=map&amp;hideCompleted=1&amp;hideLocked=1">By Map</a><a class="viewbtn" href="/questboard/?view=globalgraph&amp;hideCompleted=1&amp;hideLocked=1">Quest Tree</a><a class="viewbtn active" href="/questboard/?view=progress&amp;progress=items&amp;hideCompleted=1&amp;hideLocked=1">Progress</a></div><a class="viewbtn" href="/questboard/settings">Settings</a></div><div class="viewbar"><div class="viewgroup" role="navigation" aria-label="Progress"><a class="viewbtn active" href="/questboard/?view=progress&amp;progress=items&amp;hideCompleted=1&amp;hideLocked=1">Items</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=traders&amp;hideCompleted=1&amp;hideLocked=1">Traders</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=quests&amp;hideCompleted=1&amp;hideLocked=1">Quests</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=hideout&amp;hideCompleted=1&amp;hideLocked=1">Hideout</a></div></div></form></header><main><main><section class="map"><div class="maphdr"><div class="name">Required Items</div><div class="count">2 groups</div></div><table><thead><tr><th>Item</th></tr></thead><tbody><tr><td><div class="itemhdr"><span class="itemname">Any of (3)</span><span class="sep">•</span><span class="badge">FIR: Yes</span><span class="sep">•</span><span class="badge">Total: 2</span></div><div class="anyof-list"><div class="anyof-item">Analgin painkillers</div><div class="anyof-item">Ibuprofen painkillers</div><div class="anyof-item">AFAK tactical individual first aid kit</div></div></td></tr><tr class="subrow"><td colspan="1"><table class="qbItemSubTable"><colgroup><col class="qbItemCol-qty"/><col class="qbItemCol-quest"/><col class="qbItemCol-trader"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th></tr></thead><tbody><tr><td><span class="mono">2</span></td><td>Supply Plans</td><td>Therapist</td></tr></tbody></table></td></tr><tr><td><div class="itemhdr"><span class="itemname">Car battery</span><span class="sep">•</span><span class="badge">FIR: No</span><span class="sep">•</span><span class="badge">Total: 1</span></div></td></tr><tr class="subrow"><td colspan="1"><table class="qbItemSubTable"><colgroup><col class="qbItemCol-qty"/><col class="qbItemCol-quest"/><col class="qbItemCol-trader"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th></tr></thead><tbody><tr><td><span class="mono">1</span></td><td>Supply Plans</td><td>Therapist</td></tr></tbody></table></td></tr></tbody></table></section></main></main><script>(function(){function set(){var h=document.querySelector('header');if(!h)return;document.documentElement.style.setProperty('--qbhdr',h.getBoundingClientRect().height+'px');}set();window.addEventListener('resize',set);}());</script><script>(function(){
+
+.qbTable-cols7 col:nth-child(3),
+.qbTable-cols7 col:nth-child(6),
+.qbTable-cols7 th:nth-child(3),
+.qbTable-cols7 th:nth-child(6),
+.qbTable-cols7 td:nth-child(3),
+.qbTable-cols7 td:nth-child(6) { display: none; }
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(6),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(6) { display: table-cell; }
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(6) { display: table-column; }
+
+/* Progress view (Quests) */
+.qbProgressSection { margin-top: 16px; }
+.qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }
+.qbProgressCard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; }
+.qbProgressCard.qbProgressLocked { opacity: 0.55; }
+.qbProgressHeader { display: grid; grid-template-columns: 140px 1fr; column-gap: 18px; row-gap: 10px; align-items: center; }
+.qbProgressTitle { display: flex; flex-direction: column; gap: 4px; }
+.qbProgressUnlockRow { display: grid; grid-template-columns: auto minmax(140px, 1fr) auto auto; gap: 10px; align-items: center; min-width: 260px; }
+.qbProgressBody { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: center; }
+.qbProgressMedia { display: flex; align-items: center; justify-content: center; }
+.qbProgressAvatar { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; background: #0f1115; border: 1px solid #2a2f3a; }
+.qbProgressContent { display: flex; flex-direction: column; gap: 10px; }
+.qbProgressName { font-size: 18px; font-weight: 600; }
+.qbProgressMeta { font-size: 14px; color: #a9b1c1; }
+.qbProgressBarRow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; }
+.qbProgressBarLabel { font-size: 14px; color: #a9b1c1; }
+.qbProgressBar { height: 14px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbProgressUnlockBar { width: 25%; min-width: 140px; max-width: 220px; justify-self: start; }
+.qbProgressBarFill { height: 100%; background: linear-gradient(90deg, #1f7a1f, #22c55e); width: 0; transition: width 0.3s ease; }
+.qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.qbProgressPercent { font-weight: 600; font-size: 14px; }
+.qbProgressCount { font-size: 12px; color: #a9b1c1; }
+@media (max-width: 900px) {
+  .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
+  .qbProgressUnlockRow { width: 100%; min-width: 0; }
+  .qbProgressBody { grid-template-columns: 1fr; }
+  .qbProgressMedia { justify-content: flex-start; }
+  .qbProgressBarRow { grid-template-columns: auto 1fr; }
+  .qbProgressPercent, .qbProgressCount { justify-self: end; }
+}
+
+/* Settings view */
+.card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; background: #0f1115; }
+.row { display:flex; flex-wrap:wrap; gap: 10px 18px; align-items: baseline; }
+.row > div { min-width: 220px; }
+.ok { color: #86efac; }
+.warn { color: #fde68a; }
+.err { color: #fca5a5; }
+.qb-disabled { opacity: 0.45; }
+/* Ensure labels also look disabled (Firefox does not always gray label text automatically). */
+.qb-disabled input { opacity: 0.9; }
+.qbAdvancedBox { margin-top: 10px; padding: 10px; border: 1px dashed #2a2f3a; border-radius: 10px; background: #0b0d12; display: none; }
+.qbAdvancedBox.qb-advanced-open { display: block; }
+</style></head><body class="view-progress"><header><div class="qbTitle">Nyx&#39;s Quest Tracker</div><div class="qbProfileBlock"><div id="qbProfileName" class="qbProfileName">—</div><div id="qbProfileMeta" class="qbProfileMeta">—</div></div><form class="filters" method="get" action="/questboard/"><input type="hidden" name="view" value="progress"/><div class="viewbar"><div class="viewgroup" role="navigation" aria-label="View"><a class="viewbtn" href="/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=1">By Trader</a><a class="viewbtn" href="/questboard/?view=map&amp;hideCompleted=1&amp;hideLocked=1">By Map</a><a class="viewbtn" href="/questboard/?view=globalgraph&amp;hideCompleted=1&amp;hideLocked=1">Quest Tree</a><a class="viewbtn active" href="/questboard/?view=progress&amp;progress=items&amp;hideCompleted=1&amp;hideLocked=1">Progress</a></div><a class="viewbtn" href="/questboard/settings">Settings</a></div><div class="viewbar"><div class="viewgroup" role="navigation" aria-label="Progress"><a class="viewbtn active" href="/questboard/?view=progress&amp;progress=items&amp;hideCompleted=1&amp;hideLocked=1">Items</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=traders&amp;hideCompleted=1&amp;hideLocked=1">Traders</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=quests&amp;hideCompleted=1&amp;hideLocked=1">Quests</a><a class="viewbtn" href="/questboard/?view=progress&amp;progress=hideout&amp;hideCompleted=1&amp;hideLocked=1">Hideout</a></div></div></form></header><main><main><section class="map"><div class="maphdr"><div class="name">Required Items</div><div class="count">2 groups</div></div><table><thead><tr><th>Item</th></tr></thead><tbody><tr><td><div class="itemhdr"><span class="itemname">Any of (3)</span><span class="sep">•</span><span class="badge">FIR: Yes</span><span class="sep">•</span><span class="badge">Total: 2</span></div><div class="anyof-list"><div class="anyof-item">Analgin painkillers</div><div class="anyof-item">Ibuprofen painkillers</div><div class="anyof-item">AFAK tactical individual first aid kit</div></div></td></tr><tr class="subrow"><td colspan="1"><table class="qbItemSubTable"><colgroup><col class="qbItemCol-qty"/><col class="qbItemCol-quest"/><col class="qbItemCol-trader"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th></tr></thead><tbody><tr><td><span class="mono">2</span></td><td>Supply Plans</td><td>Therapist</td></tr></tbody></table></td></tr><tr><td><div class="itemhdr"><span class="itemname">Car battery</span><span class="sep">•</span><span class="badge">FIR: No</span><span class="sep">•</span><span class="badge">Total: 1</span></div></td></tr><tr class="subrow"><td colspan="1"><table class="qbItemSubTable"><colgroup><col class="qbItemCol-qty"/><col class="qbItemCol-quest"/><col class="qbItemCol-trader"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th></tr></thead><tbody><tr><td><span class="mono">1</span></td><td>Supply Plans</td><td>Therapist</td></tr></tbody></table></td></tr></tbody></table></section></main></main><script>(function(){var key='qb:showQuestIds';var cls='qb-show-quest-ids';function apply(v){if(v){document.body.classList.add(cls);}else{document.body.classList.remove(cls);} }var val=null; try{val=localStorage.getItem(key);}catch(e){} apply(val==='1'); window.addEventListener('storage', function(e){ if(e && e.key===key){ apply(e.newValue==='1'); } });}());</script><script>(function(){function set(){var h=document.querySelector('header');if(!h)return;document.documentElement.style.setProperty('--qbhdr',h.getBoundingClientRect().height+'px');}set();window.addEventListener('resize',set);}());</script><script>(function(){
 var root='/questboard';
 var lastStatusVersion='';
 var lastQuestStatusById=null;

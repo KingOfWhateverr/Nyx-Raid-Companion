@@ -220,6 +220,19 @@ internal static class QuestBoardRenderHelpers
             sb.Append("<col class=\"qbCol-desc\">");
             sb.Append("</colgroup>");
         }
+
+        if (columnCount == 7)
+        {
+            sb.Append("<colgroup>");
+            sb.Append("<col class=\"qbCol-spacer\">");
+            sb.Append("<col class=\"qbCol-quest\">");
+            sb.Append("<col class=\"qbCol-questid\">");
+            sb.Append("<col class=\"qbCol-map\">");
+            sb.Append("<col class=\"qbCol-type\">");
+            sb.Append("<col class=\"qbCol-objid\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("</colgroup>");
+        }
     }
 
     internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, int depth, string? objectiveId, string? conditionText)

@@ -12,6 +12,8 @@ header { padding: 16px 20px; border-bottom: 1px solid #2a2f3a; background: #1216
 .qbProfileMeta { margin-top: 2px; font-size: 16px; color: #a9b1c1; }
 
 main { padding: 14px 20px 40px 20px; }
+/* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
+body.qb-prehide main { visibility: hidden; }
 
 form.filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin-top: 12px; }
 /* Settings button is intentionally right-aligned in the header bar. */
@@ -37,7 +39,7 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbPick { flex: 0 0 auto; width: 92px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; }
+.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
@@ -48,8 +50,21 @@ section.map > .maphdr .name { font-weight: 600; font-size: 16px; }
 section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1f2430; vertical-align: top; }
-th { font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
+.qbTable { table-layout: fixed; }
+.qbItemSubTable { table-layout: fixed; }
+.qbItemCol-qty { width: 12%; }
+.qbItemCol-quest { width: 58%; }
+.qbItemCol-trader { width: 30%; }
+.qbCol-spacer { width: 28px; }
+.qbCol-quest { width: 28%; }
+.qbCol-map { width: 14%; }
+.qbCol-trader { width: 12%; }
+.qbCol-type { width: 10%; }
+.qbCol-questid { width: 16%; }
+.qbCol-objid { width: 16%; }
+.qbCol-desc { width: auto; }
+td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; }
+th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
 td { font-size: 15px; }
 .badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
@@ -91,6 +106,63 @@ td { font-size: 15px; }
 .anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .anyof-item { color: #a9b1c1; }
 
+.qbTable-cols7 col:nth-child(3),
+.qbTable-cols7 col:nth-child(6),
+.qbTable-cols7 th:nth-child(3),
+.qbTable-cols7 th:nth-child(6),
+.qbTable-cols7 td:nth-child(3),
+.qbTable-cols7 td:nth-child(6) { display: none; }
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(6),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(6) { display: table-cell; }
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(6) { display: table-column; }
+
+/* Progress view (Quests) */
+.qbProgressSection { margin-top: 16px; }
+.qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }
+.qbProgressCard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; }
+.qbProgressCard.qbProgressLocked { opacity: 0.55; }
+.qbProgressHeader { display: grid; grid-template-columns: 140px 1fr; column-gap: 18px; row-gap: 10px; align-items: center; }
+.qbProgressTitle { display: flex; flex-direction: column; gap: 4px; }
+.qbProgressUnlockRow { display: grid; grid-template-columns: auto minmax(140px, 1fr) auto auto; gap: 10px; align-items: center; min-width: 260px; }
+.qbProgressBody { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: center; }
+.qbProgressMedia { display: flex; align-items: center; justify-content: center; }
+.qbProgressAvatar { width: 120px; height: 120px; border-radius: 16px; object-fit: cover; background: #0f1115; border: 1px solid #2a2f3a; }
+.qbProgressContent { display: flex; flex-direction: column; gap: 10px; }
+.qbProgressName { font-size: 18px; font-weight: 600; }
+.qbProgressMeta { font-size: 14px; color: #a9b1c1; }
+.qbProgressBarRow { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; }
+.qbProgressBarLabel { font-size: 14px; color: #a9b1c1; }
+.qbProgressBar { height: 14px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbProgressUnlockBar { width: 25%; min-width: 140px; max-width: 220px; justify-self: start; }
+.qbProgressBarFill { height: 100%; background: linear-gradient(90deg, #1f7a1f, #22c55e); width: 0; transition: width 0.3s ease; }
+.qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.qbProgressPercent { font-weight: 600; font-size: 14px; }
+.qbProgressCount { font-size: 12px; color: #a9b1c1; }
+@media (max-width: 900px) {
+  .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
+  .qbProgressUnlockRow { width: 100%; min-width: 0; }
+  .qbProgressBody { grid-template-columns: 1fr; }
+  .qbProgressMedia { justify-content: flex-start; }
+  .qbProgressBarRow { grid-template-columns: auto 1fr; }
+  .qbProgressPercent, .qbProgressCount { justify-self: end; }
+}
+
+/* Settings view */
+.card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; background: #0f1115; }
+.row { display:flex; flex-wrap:wrap; gap: 10px 18px; align-items: baseline; }
+.row > div { min-width: 220px; }
+.ok { color: #86efac; }
+.warn { color: #fde68a; }
+.err { color: #fca5a5; }
+.qb-disabled { opacity: 0.45; }
+/* Ensure labels also look disabled (Firefox does not always gray label text automatically). */
+.qb-disabled input { opacity: 0.9; }
+.qbAdvancedBox { margin-top: 10px; padding: 10px; border: 1px dashed #2a2f3a; border-radius: 10px; background: #0b0d12; display: none; }
+.qbAdvancedBox.qb-advanced-open { display: block; }
+
 
 .card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; background: #0f1115; }
 .row { display:flex; flex-wrap:wrap; gap: 10px 18px; align-items: baseline; }
@@ -110,6 +182,8 @@ td { font-size: 15px; }
 <h2 style="margin:0 0 10px 0; font-size:16px;">Active profile</h2><div class="row"><div><label for="qbProfile">Profile</label><select id="qbProfile" style="width:100%;"><option value="">Loading…</option></select></div><div><label>Preview</label><div class="mono" id="qbProfilePreview">—</div></div></div><p class="sub" style="margin-top:10px;">Selecting a profile persists for the server and is used by <span class="mono">/questboard/api/status</span>.</p></section><section class="card" style="margin-top:12px;">
 <h2 style="margin:0 0 10px 0; font-size:16px;">Language</h2><div class="row"><div><label for="qbLocale">Locale</label><select id="qbLocale" style="width:100%;"><option value="">Loading…</option></select></div><div><label>Note</label><div class="sub">Only <span class="mono">en</span> is selectable for now. Other locales are detected but disabled.</div></div></div><p class="sub" style="margin-top:10px;">Locale selection will control map/trader display names once additional language packs are enabled.</p></section><section class="card" style="margin-top:12px;">
 <h2 style="margin:0 0 10px 0; font-size:16px;">Quest visibility</h2><div class="row"><div><label id="qbLblShowAllEvents"><input type="checkbox" id="qbShowAllEvents"/> Show event quests</label></div><div><label id="qbLblShowChristmasEvents"><input type="checkbox" id="qbShowChristmasEvents"/> Show Christmas event quests</label></div><div><label id="qbLblShowHalloweenEvents"><input type="checkbox" id="qbShowHalloweenEvents"/> Show Halloween event quests</label></div><div><label id="qbLblShowMortarStrikesEvents"><input type="checkbox" id="qbShowMortarStrikesEvents"/> Show Mortar Strikes event quests</label></div></div><p class="sub" style="margin-top:10px;">Changing these options triggers an index rebuild and the quest tree will reflow.</p></section>
+<section class="card" style="margin-top:12px;">
+<h2 style="margin:0 0 10px 0; font-size:16px;">Advanced settings</h2><div class="row"><div><label><input type="checkbox" id="qbToggleAdvanced"/> Show advanced settings</label></div></div><div id="qbAdvancedBox" class="qbAdvancedBox"><div class="row"><div><label><input type="checkbox" id="qbShowQuestIds"/> Display quest IDs</label></div></div><p class="sub" style="margin-top:6px;">Shows quest and objective/condition IDs in the By Trader and By Map views.</p></div></section>
 <script>
 (function(){
   var btn = document.getElementById('qbRebuild');
@@ -182,6 +256,31 @@ td { font-size: 15px; }
   var lblMortar = document.getElementById('qbLblShowMortarStrikesEvents');
 
   var hdr = { 'Accept': 'application/json' };
+
+  var advToggle = document.getElementById('qbToggleAdvanced');
+  var advBox = document.getElementById('qbAdvancedBox');
+  var questIdToggle = document.getElementById('qbShowQuestIds');
+
+  var advKey = 'qb:showAdvancedSettings';
+  var questIdKey = 'qb:showQuestIds';
+
+  function safeGet(key){
+    try { return localStorage.getItem(key); } catch(_) { return null; }
+  }
+
+  function safeSet(key, value){
+    try { localStorage.setItem(key, value); } catch(_){ }
+  }
+
+  function applyAdvanced(open){
+    if(!advBox) return;
+    advBox.classList.toggle('qb-advanced-open', !!open);
+  }
+
+  function applyQuestIds(show){
+    document.body.classList.toggle('qb-show-quest-ids', !!show);
+  }
+
 
   function profileLabel(p){
     if(!p) return '';
@@ -398,6 +497,31 @@ td { font-size: 15px; }
   chkHall.addEventListener('change', onVisibilityChanged);
   chkMortar.addEventListener('change', onVisibilityChanged);
 ;
+
+
+  if(advToggle){
+    var advStored = safeGet(advKey);
+    var advOpen = advStored === '1';
+    advToggle.checked = advOpen;
+    applyAdvanced(advOpen);
+    advToggle.addEventListener('change', function(){
+      var open = !!advToggle.checked;
+      safeSet(advKey, open ? '1' : '0');
+      applyAdvanced(open);
+    });
+  }
+
+  if(questIdToggle){
+    var questStored = safeGet(questIdKey);
+    var questOpen = questStored === '1';
+    questIdToggle.checked = questOpen;
+    applyQuestIds(questOpen);
+    questIdToggle.addEventListener('change', function(){
+      var open = !!questIdToggle.checked;
+      safeSet(questIdKey, open ? '1' : '0');
+      applyQuestIds(open);
+    });
+  }
 
   loadLocaleSettings();
 

@@ -64,6 +64,8 @@ table { width: 100%; border-collapse: collapse; }
 .qbCol-map { width: 14%; }
 .qbCol-trader { width: 12%; }
 .qbCol-type { width: 10%; }
+.qbCol-questid { width: 16%; }
+.qbCol-objid { width: 16%; }
 .qbCol-desc { width: auto; }
 td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; }
 th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
@@ -108,6 +110,19 @@ td { font-size: 15px; }
 .anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .anyof-item { color: #a9b1c1; }
 
+.qbTable-cols7 col:nth-child(3),
+.qbTable-cols7 col:nth-child(6),
+.qbTable-cols7 th:nth-child(3),
+.qbTable-cols7 th:nth-child(6),
+.qbTable-cols7 td:nth-child(3),
+.qbTable-cols7 td:nth-child(6) { display: none; }
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 th:nth-child(6),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 td:nth-child(6) { display: table-cell; }
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(3),
+body.qb-show-quest-ids .qbTable-cols7 col:nth-child(6) { display: table-column; }
+
 /* Progress view (Quests) */
 .qbProgressSection { margin-top: 16px; }
 .qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }
@@ -149,6 +164,8 @@ td { font-size: 15px; }
 .qb-disabled { opacity: 0.45; }
 /* Ensure labels also look disabled (Firefox does not always gray label text automatically). */
 .qb-disabled input { opacity: 0.9; }
+.qbAdvancedBox { margin-top: 10px; padding: 10px; border: 1px dashed #2a2f3a; border-radius: 10px; background: #0b0d12; display: none; }
+.qbAdvancedBox.qb-advanced-open { display: block; }
 
 ";
 }

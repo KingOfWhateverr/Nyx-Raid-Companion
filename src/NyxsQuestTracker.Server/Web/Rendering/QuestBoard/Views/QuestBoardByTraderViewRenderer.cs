@@ -95,7 +95,7 @@ internal sealed class QuestBoardByTraderViewRenderer
                 QuestBoardRenderHelpers.AppendSectionHeader(sb, html, traderName, QuestBoardRenderHelpers.LeafCount(tg));
                 // Keep table headers 1:1 aligned with the actual column grid.
                 // Column 1 is an intentional spacer used to indent objective/condition rows.
-                QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Map", "Type", "Description");
+                QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Quest ID", "Map", "Type", "Objective/Condition IDs", "Description");
 
                 var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var order = 0;
@@ -129,8 +129,10 @@ internal sealed class QuestBoardByTraderViewRenderer
                     // group header row
                     sb.Append("<tr class=\"qbQuestHdr\" data-quest-id=\"")
                       .Append(html(questId))
-                      .Append("\"><td colspan=\"5\">");
+                      .Append("\">");
 
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td>");
                     sb.Append("<button type=\"button\" class=\"qbQuestLink\" data-quest-id=\"")
                       .Append(html(questId))
                       .Append("\">")
@@ -147,7 +149,13 @@ internal sealed class QuestBoardByTraderViewRenderer
                         sb.Append(" <span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span>");
                     }
 
-                    sb.Append("</td></tr>");
+                    sb.Append("</td>");
+                    sb.Append("<td class=\"mono\">").Append(html(questId)).Append("</td>");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("<td class=\"dim\"></td>");
+                    sb.Append("</tr>");
 
                     foreach (var r in qg.OrderBy(r => r.Order))
                     {
@@ -168,8 +176,22 @@ internal sealed class QuestBoardByTraderViewRenderer
                         // Spacer + quest-name columns are intentionally blank on objective rows.
                         sb.Append("<td class=\"dim\"></td>");
                         sb.Append("<td class=\"dim\"></td>");
+                        sb.Append("<td class=\"dim\"></td>");
                         sb.Append("<td>").Append(html(mapName)).Append("</td>");
                         sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
+                        sb.Append("<td class=\"mono\">");
+                        var objectiveId = r.Objective.ObjectiveId ?? string.Empty;
+                        var conditionId = r.Objective.ConditionId ?? string.Empty;
+                        if (!string.IsNullOrWhiteSpace(objectiveId))
+                        {
+                            sb.Append("<div>").Append(html(objectiveId)).Append("</div>");
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(conditionId))
+                        {
+                            sb.Append("<div class=\"dim\">").Append(html(conditionId)).Append("</div>");
+                        }
+                        sb.Append("</td>");
                         QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
                         sb.Append("</tr>");
                     }

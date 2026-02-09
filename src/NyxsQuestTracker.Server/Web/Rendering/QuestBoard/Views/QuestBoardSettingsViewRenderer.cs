@@ -69,6 +69,20 @@ internal sealed class QuestBoardSettingsViewRenderer
         w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Changing these options triggers an index rebuild and the quest tree will reflow.</p>");
         w.Append("</section>");
 
+        // Advanced settings
+        w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
+        w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Advanced settings</h2>");
+        w.Append("<div class=\"row\">");
+        w.Append("<div><label><input type=\"checkbox\" id=\"qbToggleAdvanced\"/> Show advanced settings</label></div>");
+        w.Append("</div>");
+        w.Append("<div id=\"qbAdvancedBox\" class=\"qbAdvancedBox\">");
+        w.Append("<div class=\"row\">");
+        w.Append("<div><label><input type=\"checkbox\" id=\"qbShowQuestIds\"/> Display quest IDs</label></div>");
+        w.Append("</div>");
+        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Shows quest and objective/condition IDs in the By Trader and By Map views.</p>");
+        w.Append("</div>");
+        w.Append("</section>");
+
         // Inline script (kept minimal; no external JS files).
         w.Append(@"
 <script>
@@ -143,6 +157,30 @@ internal sealed class QuestBoardSettingsViewRenderer
   var lblMortar = document.getElementById('qbLblShowMortarStrikesEvents');
 
   var hdr = { 'Accept': 'application/json' };
+
+  var advToggle = document.getElementById('qbToggleAdvanced');
+  var advBox = document.getElementById('qbAdvancedBox');
+  var questIdToggle = document.getElementById('qbShowQuestIds');
+
+  var advKey = 'qb:showAdvancedSettings';
+  var questIdKey = 'qb:showQuestIds';
+
+  function safeGet(key){
+    try { return localStorage.getItem(key); } catch(_) { return null; }
+  }
+
+  function safeSet(key, value){
+    try { localStorage.setItem(key, value); } catch(_){ }
+  }
+
+  function applyAdvanced(open){
+    if(!advBox) return;
+    advBox.classList.toggle('qb-advanced-open', !!open);
+  }
+
+  function applyQuestIds(show){
+    document.body.classList.toggle('qb-show-quest-ids', !!show);
+  }
 
   function profileLabel(p){
     if(!p) return '';
@@ -359,6 +397,30 @@ internal sealed class QuestBoardSettingsViewRenderer
   chkHall.addEventListener('change', onVisibilityChanged);
   chkMortar.addEventListener('change', onVisibilityChanged);
 ;
+
+  if(advToggle){
+    var advStored = safeGet(advKey);
+    var advOpen = advStored === '1';
+    advToggle.checked = advOpen;
+    applyAdvanced(advOpen);
+    advToggle.addEventListener('change', function(){
+      var open = !!advToggle.checked;
+      safeSet(advKey, open ? '1' : '0');
+      applyAdvanced(open);
+    });
+  }
+
+  if(questIdToggle){
+    var questStored = safeGet(questIdKey);
+    var questOpen = questStored === '1';
+    questIdToggle.checked = questOpen;
+    applyQuestIds(questOpen);
+    questIdToggle.addEventListener('change', function(){
+      var open = !!questIdToggle.checked;
+      safeSet(questIdKey, open ? '1' : '0');
+      applyQuestIds(open);
+    });
+  }
 
   loadLocaleSettings();
 

@@ -6,6 +6,8 @@ internal sealed class QuestBoardScriptsRenderer
 {
     internal static void Render(HtmlWriter w)
     {
+        w.Append("<script>(function(){var key='qb:showQuestIds';var cls='qb-show-quest-ids';function apply(v){if(v){document.body.classList.add(cls);}else{document.body.classList.remove(cls);} }var val=null; try{val=localStorage.getItem(key);}catch(e){} apply(val==='1'); window.addEventListener('storage', function(e){ if(e && e.key===key){ apply(e.newValue==='1'); } });}());</script>");
+
         // Keep table headers aligned below the sticky page header, even when the header height changes.
         w.Append("<script>(function(){function set(){var h=document.querySelector('header');if(!h)return;document.documentElement.style.setProperty('--qbhdr',h.getBoundingClientRect().height+'px');}set();window.addEventListener('resize',set);}());</script>");
 
