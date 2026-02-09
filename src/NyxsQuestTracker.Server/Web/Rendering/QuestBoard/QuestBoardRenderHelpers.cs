@@ -192,9 +192,33 @@ internal static class QuestBoardRenderHelpers
         sb.Append("<thead><tr>");
         foreach (var h in headers)
         {
-            sb.Append("<th>").Append(h).Append("</th>");
+            var headerClass = ResolveHeaderClass(h);
+            if (headerClass is null)
+            {
+                sb.Append("<th>");
+            }
+            else
+            {
+                sb.Append("<th class=\"").Append(headerClass).Append("\">");
+            }
+            sb.Append(h).Append("</th>");
         }
         sb.Append("</tr></thead><tbody>");
+    }
+
+    private static string? ResolveHeaderClass(string header)
+    {
+        if (string.Equals(header, "Quest ID", StringComparison.OrdinalIgnoreCase))
+        {
+            return "qbQuestIdCell";
+        }
+
+        if (string.Equals(header, "Objective/Condition IDs", StringComparison.OrdinalIgnoreCase))
+        {
+            return "qbObjectiveIdCell";
+        }
+
+        return null;
     }
 
     private static void AppendColumnGroup(StringBuilder sb, int columnCount)

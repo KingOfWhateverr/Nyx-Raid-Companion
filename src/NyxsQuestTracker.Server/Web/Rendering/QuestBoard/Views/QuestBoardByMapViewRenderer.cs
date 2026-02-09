@@ -109,8 +109,8 @@ internal sealed class QuestBoardByMapViewRenderer
                 sb.Append("<td>").Append(html(traderName)).Append("</td>");
                 sb.Append("<td class=\"dim\"></td>");
                 sb.Append("<td class=\"dim\"></td>");
-                sb.Append("<td class=\"mono\">").Append(html(questId)).Append("</td>");
-                sb.Append("<td class=\"dim\"></td></tr>");
+                sb.Append("<td class=\"mono qbQuestIdCell\">").Append(html(questId)).Append("</td>");
+                sb.Append("<td class=\"dim qbObjectiveIdCell\"></td></tr>");
 
                 foreach (var r in qg.OrderBy(r => r.Order))
                 {
@@ -122,8 +122,8 @@ internal sealed class QuestBoardByMapViewRenderer
                     sb.Append("<td class=\"dim\"></td>");
                     sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
                     QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
-                    sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td class=\"mono\">");
+                    sb.Append("<td class=\"dim qbQuestIdCell\"></td>");
+                    sb.Append("<td class=\"mono qbObjectiveIdCell\">");
                     var objectiveId = r.Objective.ObjectiveId ?? string.Empty;
                     var conditionId = r.Objective.ConditionId ?? string.Empty;
                     if (!string.IsNullOrWhiteSpace(objectiveId))
