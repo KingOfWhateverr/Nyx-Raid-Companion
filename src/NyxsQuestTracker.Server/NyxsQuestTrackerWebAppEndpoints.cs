@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.External;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Utils;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
@@ -793,6 +794,149 @@ var unresolvedQuestIds = unresolvedObjectives
             }
         });
 
+        // Debug: raw quest DB payloads (JsonUtil serialization to preserve MongoId/ObjectId strings).
+        app.MapMethods($"{UiRoot}/api/debug/raw-quest-db", new[] { "GET", "POST" }, async context =>
+        {
+            try
+            {
+                using var body = await TryParseJsonBodyAsync(context);
+
+                var idParam = GetStringParam(context, body, "ids", "questIds", "questId", "id");
+                var questIds = ParseCommaSeparatedIds(idParam);
+                var writeFile =
+                    GetBoolParam(context, body, "file", defaultValue: false) ||
+                    GetBoolParam(context, body, "writeFile", defaultValue: false);
+                if (questIds.Count == 0)
+                {
+                    context.Response.StatusCode = 400;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        ok = false,
+                        error = "missing_quest_ids",
+                        hint = "use ?ids=<id1,id2> (also accepts POST JSON body)"
+                    }, DumpJsonOptions);
+                    return;
+                }
+
+                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+                var jsonUtil = context.RequestServices.GetRequiredService<JsonUtil>();
+                var rawDb = provider.GetRawQuestsFromDb();
+
+                var questIndex = rawDb
+                    .Select(q => new { Quest = q, Id = q.Id.ToString() ?? string.Empty })
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Id))
+                    .ToDictionary(x => x.Id, x => x.Quest, StringComparer.OrdinalIgnoreCase);
+
+                var found = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                var missing = new List<string>();
+
+                foreach (var id in questIds)
+                {
+                    if (!questIndex.TryGetValue(id, out var quest))
+                    {
+                        missing.Add(id);
+                        continue;
+                    }
+
+                    var json = jsonUtil.Serialize(quest) ?? "null";
+                    using var doc = JsonDocument.Parse(json);
+                    found[id] = doc.RootElement.Clone();
+                }
+
+                if (writeFile)
+                {
+                    var filePath = await DebugDumpWriter.WriteJsonAsync("raw-quest-db", new
+                    {
+                        ok = true,
+                        requestedCount = questIds.Count,
+                        foundCount = found.Count,
+                        missing,
+                        quests = found
+                    }, DumpJsonOptions);
+
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        ok = true,
+                        wroteFile = true,
+                        filePath,
+                        requestedCount = questIds.Count,
+                        foundCount = found.Count,
+                        missingCount = missing.Count
+                    }, DumpJsonOptions);
+                    return;
+                }
+
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    ok = true,
+                    requestedCount = questIds.Count,
+                    foundCount = found.Count,
+                    missing,
+                    quests = found
+                }, DumpJsonOptions);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Nyx''s Quest Tracker] /debug/raw-quest-db failed: {ex}");
+                context.Response.StatusCode = 500;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_raw_quest_db_failed" }, DumpJsonOptions);
+            }
+        });
+
+        // Debug: quest payload (System.Text.Json serialization; may null MongoId/ObjectId fields).
+        app.MapMethods($"{UiRoot}/api/debug/quest", new[] { "GET", "POST" }, async context =>
+        {
+            try
+            {
+                using var body = await TryParseJsonBodyAsync(context);
+
+                var questId = GetStringParam(context, body, "questId", "id");
+                if (string.IsNullOrWhiteSpace(questId))
+                {
+                    context.Response.StatusCode = 400;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        ok = false,
+                        error = "missing_quest_id",
+                        hint = "use ?questId=<questId> (also accepts POST JSON body)"
+                    }, DumpJsonOptions);
+                    return;
+                }
+
+                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+                var rawDb = provider.GetRawQuestsFromDb();
+                var quest = rawDb.FirstOrDefault(q => q.Id.ToString().Equals(questId, StringComparison.OrdinalIgnoreCase));
+                if (quest is null)
+                {
+                    context.Response.StatusCode = 404;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = true, found = false, questId }, DumpJsonOptions);
+                    return;
+                }
+
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    ok = true,
+                    found = true,
+                    questId,
+                    quest
+                }, DumpJsonOptions);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Nyx''s Quest Tracker] /debug/quest failed: {ex}");
+                context.Response.StatusCode = 500;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_quest_failed" }, DumpJsonOptions);
+            }
+        });
+
 
         // Debug: quest locales dump
         app.MapMethods($"{UiRoot}/api/debug/quest-locales", new[] { "GET", "POST" }, async context =>
@@ -1297,6 +1441,22 @@ var unresolvedQuestIds = unresolvedObjectives
             _ => defaultValue
         };
     }
+
+    private static IReadOnlyList<string> ParseCommaSeparatedIds(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return Array.Empty<string>();
+        }
+
+        return value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(id => id.Trim())
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     private static object? TryFilterRawQuestDb(object? raw, string questId)
     {
         if (raw is null)
