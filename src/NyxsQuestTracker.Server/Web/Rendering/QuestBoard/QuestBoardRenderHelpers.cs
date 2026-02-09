@@ -226,11 +226,11 @@ internal static class QuestBoardRenderHelpers
             sb.Append("<colgroup>");
             sb.Append("<col class=\"qbCol-spacer\">");
             sb.Append("<col class=\"qbCol-quest\">");
-            sb.Append("<col class=\"qbCol-questid\">");
             sb.Append("<col class=\"qbCol-map\">");
             sb.Append("<col class=\"qbCol-type\">");
-            sb.Append("<col class=\"qbCol-objid\">");
             sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-questid\">");
+            sb.Append("<col class=\"qbCol-objid\">");
             sb.Append("</colgroup>");
         }
     }
