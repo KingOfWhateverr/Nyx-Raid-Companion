@@ -212,6 +212,37 @@ public static class ConditionFlattener
                 }
             }
 
+            // CounterCreator child conditions often include ExitName/InZone siblings that carry the
+            // real location hints for an ExitStatus primary condition. Preserve those hints on the
+            // CounterCreator leaf so downstream map resolution can remain deterministic.
+            var siblingChildHintFill = LocationHints.Empty;
+            for (var c = 0; c < children.Count; c++)
+            {
+                var ct = TryGetString(children[c], "conditionType");
+                if (ct is not null && ct.Equals("Location", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var (z, _, _, ex) = ExtractLocationHints(children[c]);
+
+                if (string.IsNullOrWhiteSpace(siblingChildHintFill.ZoneId) && !string.IsNullOrWhiteSpace(z))
+                {
+                    siblingChildHintFill = siblingChildHintFill with { ZoneId = z.Trim() };
+                }
+
+                if (string.IsNullOrWhiteSpace(siblingChildHintFill.ExitName) && !string.IsNullOrWhiteSpace(ex))
+                {
+                    siblingChildHintFill = siblingChildHintFill with { ExitName = ex.Trim() };
+                }
+
+                if (!string.IsNullOrWhiteSpace(siblingChildHintFill.ZoneId) && !string.IsNullOrWhiteSpace(siblingChildHintFill.ExitName))
+                {
+                    break;
+                }
+            }
+
+
             var childHintFill = LocationHints.Empty;
             string? primaryChildType = null;
             for (var c = 0; c < children.Count; c++)
@@ -230,6 +261,7 @@ public static class ConditionFlattener
 var requiredItems = ExtractItemRequirements(node, nodeType);
             var effectiveHintsForLeaf = effectiveHints
                 .MergeFillOnly(siblingLocationFill)
+                .MergeFillOnly(siblingChildHintFill)
                 .MergeFillOnly(childHintFill);
 
             leaves.Add(new QuestIndexObjectiveLeafDto(

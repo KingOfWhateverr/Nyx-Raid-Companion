@@ -106,6 +106,21 @@ public sealed class ObjectiveMapAssigner
 
                 case "ExitStatus":
                     // Do not infer from objective text.
+                    // ExitStatus is frequently paired with other CounterCreator siblings that provide a deterministic
+                    // location scope (ExitName, InZone/VisitPlace, Location).
+                    // Prefer those explicit hints when present.
+                    if (!string.IsNullOrWhiteSpace(leaf.ExitName))
+                    {
+                        resolved = _tables.ResolveExfilId(leaf.ExitName);
+                        break;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
+                    {
+                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId);
+                        break;
+                    }
+
                     // If the condition carries a location target, use it. Otherwise, map should come from
                     // CounterCreator Location (leaf.LocationId inheritance), or (second-pass) ExitName pairing / sibling inference.
                     resolved = ResolveFromLocationIdHint(leaf.Target) ?? ObjectiveMapTables.Unresolved();
