@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NyxsQuestTracker.Core.Maps;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -70,6 +71,7 @@ public sealed class SptLocationDbExtractCatalogProvider
 
             foreach (var (mapId, map) in snapshot.Maps)
             {
+                var canonicalMapId = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
                 if (map?.Extracts is null)
                 {
                     continue;
@@ -84,22 +86,22 @@ public sealed class SptLocationDbExtractCatalogProvider
 
                     if (ambiguous.TryGetValue(exitName, out var set))
                     {
-                        set.Add(mapId);
+                        set.Add(canonicalMapId);
                         continue;
                     }
 
                     if (exitToMap.TryGetValue(exitName, out var existing))
                     {
-                        if (!string.Equals(existing, mapId, StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(existing, canonicalMapId, StringComparison.OrdinalIgnoreCase))
                         {
                             exitToMap.Remove(exitName);
-                            ambiguous[exitName] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { existing, mapId };
+                            ambiguous[exitName] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { existing, canonicalMapId };
                         }
 
                         continue;
                     }
 
-                    exitToMap[exitName] = mapId;
+                    exitToMap[exitName] = canonicalMapId;
                 }
             }
 
@@ -137,6 +139,60 @@ public sealed class SptLocationDbExtractCatalogProvider
             }
 
             return ExitNameToMapId.TryGetValue(exitName, out mapId);
+        }
+        /// <summary>
+        /// Attempts to resolve an extract name to a single map id, using a preferred canonical map id
+        /// to break ties when the exit name is known to appear on multiple maps.
+        /// </summary>
+        /// <param name="exitName">Extract/exit identifier or display name.</param>
+        /// <param name="preferredCanonicalMapId">Preferred canonical map id (e.g. from quest/location scope).</param>
+        /// <param name="mapId">Resolved map id when successful.</param>
+        /// <returns>True when resolved deterministically.</returns>
+        public bool TryResolve(string? exitName, string? preferredCanonicalMapId, out string? mapId)
+        {
+            mapId = null;
+
+            if (string.IsNullOrWhiteSpace(exitName))
+            {
+                return false;
+            }
+
+            if (ExitNameToMapId.TryGetValue(exitName, out var direct) && !string.IsNullOrWhiteSpace(direct))
+            {
+                mapId = direct;
+                return true;
+            }
+
+            if (!AmbiguousExitNames.TryGetValue(exitName, out var candidates) || candidates is null || candidates.Count == 0)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(preferredCanonicalMapId))
+            {
+                // Prefer an exact candidate match.
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    if (string.Equals(candidates[i], preferredCanonicalMapId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mapId = candidates[i];
+                        return true;
+                    }
+                }
+
+                // Also allow collapse of the preferred id (in case callers pass an alias).
+                var preferredCanonical = MapIdentityRegistry.TryResolveCanonicalId(preferredCanonicalMapId) ?? preferredCanonicalMapId;
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    if (string.Equals(candidates[i], preferredCanonical, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mapId = candidates[i];
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

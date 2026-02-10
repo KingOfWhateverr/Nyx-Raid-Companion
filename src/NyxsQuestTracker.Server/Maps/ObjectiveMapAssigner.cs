@@ -101,8 +101,11 @@ public sealed class ObjectiveMapAssigner
                     break;
 
                 case "ExitName":
-                    resolved = _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target);
-                    break;
+                    {
+                        var preferred = ResolveFromLocationIdHint(leaf.LocationId)?.Id;
+                        resolved = _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferred);
+                        break;
+                    }
 
                 case "ExitStatus":
                     // Do not infer from objective text.
@@ -111,7 +114,8 @@ public sealed class ObjectiveMapAssigner
                     // Prefer those explicit hints when present.
                     if (!string.IsNullOrWhiteSpace(leaf.ExitName))
                     {
-                        resolved = _tables.ResolveExfilId(leaf.ExitName);
+                        var preferred = ResolveFromLocationIdHint(leaf.LocationId)?.Id;
+                        resolved = _tables.ResolveExfilId(leaf.ExitName, preferred);
                         break;
                     }
 
@@ -168,12 +172,46 @@ public sealed class ObjectiveMapAssigner
             return null;
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(token);
-        if (string.IsNullOrWhiteSpace(canonical))
+        // Comma-delimited hints (e.g. Location.target: ["Sandbox_high","Sandbox"]).
+        // Only resolve when all tokens collapse to the same canonical id (deterministic).
+        if (token.Contains(","))
+        {
+            string? canonical = null;
+
+            foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
+                if (string.IsNullOrWhiteSpace(c))
+                {
+                    return null;
+                }
+
+                if (canonical is null)
+                {
+                    canonical = c;
+                    continue;
+                }
+
+                if (!string.Equals(canonical, c, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(canonical))
+            {
+                return null;
+            }
+
+            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.Alias);
+        }
+
+        var canonicalSingle = MapIdentityRegistry.TryResolveCanonicalId(token);
+        if (string.IsNullOrWhiteSpace(canonicalSingle))
         {
             return null;
         }
 
-        return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.Alias);
+        return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: MapSource.Alias);
     }
 }

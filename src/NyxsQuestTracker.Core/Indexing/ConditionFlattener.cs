@@ -387,11 +387,17 @@ var requiredItems = ExtractItemRequirements(node, nodeType);
             // Some condition types use alternate keys.
             TryGetString(obj, "targetLocation") ??
             TryGetString(obj, "targetMap") ??
-            TryGetString(obj, "mapTarget");
-
-        
-
-        var exitName =
+            TryGetString(obj, "mapTarget") ??
+            // List-valued variants.
+            TryGetStringList(obj, "target") ??
+            TryGetStringList(obj, "targets") ??
+            TryGetStringList(obj, "targetLocation") ??
+            TryGetStringList(obj, "targetLocations") ??
+            TryGetStringList(obj, "targetMap") ??
+            TryGetStringList(obj, "targetMaps") ??
+            TryGetStringList(obj, "mapTarget") ??
+            TryGetStringList(obj, "mapTargets");
+var exitName =
             TryGetString(obj, "exitName") ??
             TryGetString(obj, "ExitName");
 

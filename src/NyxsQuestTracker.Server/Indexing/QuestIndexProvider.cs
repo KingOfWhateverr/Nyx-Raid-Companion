@@ -1458,7 +1458,7 @@ private static void WalkConditionNode(
                 // Resolve maps and finalize stable IDs + resolution state (Milestone 2, pre-Milestone 3 hardening).
                 // NOTE: we do this after PopulateObjectiveTexts so MapResolver can use objective text to disambiguate
                 // duplicate zone names (e.g. "ZoneGasStation" on both Customs and Shoreline).
-                objectives = FinalizeObjectives(questId, objectives, mapCatalog, mapResolutionCounters);
+                objectives = FinalizeObjectives(questId, dbLocation, objectives, mapCatalog, mapResolutionCounters);
 
                 // Extract quest-to-quest links (prereqs, fail conditions) from the DB condition trees.
                 // This is best-effort and designed to tolerate modded condition shapes.
@@ -1941,6 +1941,7 @@ if (newZoneCount > 0)
 
     private IReadOnlyList<QuestIndexObjectiveDto> FinalizeObjectives(
         string questId,
+        string? dbLocation,
         IReadOnlyList<QuestIndexObjectiveDto> objectives,
         MapCatalog? catalog,
         MapResolutionCounters counters)
@@ -1952,6 +1953,49 @@ if (newZoneCount > 0)
 
         var finalized = new List<QuestIndexObjectiveDto>(objectives.Count);
 
+        static string? TryResolvePreferredCanonicalMapId(string? locationHint)
+        {
+            if (string.IsNullOrWhiteSpace(locationHint))
+            {
+                return null;
+            }
+
+            var token = locationHint.Trim();
+            if (token.Length == 0)
+            {
+                return null;
+            }
+
+            if (token.Contains(","))
+            {
+                string? canonical = null;
+
+                foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
+                    if (string.IsNullOrWhiteSpace(c))
+                    {
+                        return null;
+                    }
+
+                    if (canonical is null)
+                    {
+                        canonical = c;
+                        continue;
+                    }
+
+                    if (!string.Equals(canonical, c, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return null;
+                    }
+                }
+
+                return canonical;
+            }
+
+            return MapIdentityRegistry.TryResolveCanonicalId(token);
+        }
+
 // Preserve the DB array order for objective roots (AvailableForFinish order).
         foreach (var objective in objectives)
         {
@@ -1960,8 +2004,19 @@ if (newZoneCount > 0)
             // First pass: resolve each leaf independently.
             foreach (var leaf in objective.Leaves)
             {
-                var map = _objectiveMapAssigner.ResolveMap(leaf);
-                var objectiveId = $"{questId}:{leaf.ConditionId}";
+                // Propagate quest-level location scope into leaves that do not already carry a location hint.
+                // Some quests use MongoId-style location values; MapIdentityRegistry will canonicalize later.
+                var leafForResolution = leaf;
+
+                if (string.IsNullOrWhiteSpace(leafForResolution.LocationId) &&
+                    !string.IsNullOrWhiteSpace(dbLocation) &&
+                    !dbLocation.Equals("any", StringComparison.OrdinalIgnoreCase))
+                {
+                    leafForResolution = leafForResolution with { LocationId = dbLocation };
+                }
+
+                var map = _objectiveMapAssigner.ResolveMap(leafForResolution);
+                var objectiveId = $"{questId}:{leafForResolution.ConditionId}";
 
                 map = NormalizeMapRef(map);
                 var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
@@ -1971,7 +2026,7 @@ if (newZoneCount > 0)
                         ? ObjectiveResolutionState.Resolved
                         : ObjectiveResolutionState.Unresolved);
 
-                provisional.Add(leaf with
+                provisional.Add(leafForResolution with
                 {
                     ObjectiveId = objectiveId,
                     Map = map,
@@ -2022,7 +2077,9 @@ if (newZoneCount > 0)
 
                 MapRefDto? inferred = null;
 
-                if (!string.IsNullOrWhiteSpace(exitName) && extractCatalog is not null && extractCatalog.TryResolve(exitName, out var mapIdFromExit))
+                var preferredCanonicalMapId = TryResolvePreferredCanonicalMapId(leaf.LocationId);
+
+                if (!string.IsNullOrWhiteSpace(exitName) && extractCatalog is not null && extractCatalog.TryResolve(exitName, preferredCanonicalMapId, out var mapIdFromExit))
                 {
                     inferred = NormalizeMapRef(new MapRefDto(mapIdFromExit, null, MapSource.ExitName));
                 }

@@ -63,6 +63,12 @@ public sealed class ObjectiveMapTables
     /// <summary>Resolves an exfil identifier to a map reference.</summary>
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
     {
+        return ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null);
+    }
+
+    /// <summary>Resolves an exfil identifier to a map reference, using a preferred canonical map id to break ties.</summary>
+    public MapRefDto ResolveExfilId(string? exfilIdOrName, string? preferredCanonicalMapId)
+    {
         if (string.IsNullOrWhiteSpace(exfilIdOrName))
         {
             return Unresolved();
@@ -74,7 +80,7 @@ public sealed class ObjectiveMapTables
             return new MapRefDto(Id: null, Name: null, Source: MapSource.CatalogUnavailable);
         }
 
-        if (!catalog.TryResolve(exfilIdOrName.Trim(), out var mapId) || string.IsNullOrWhiteSpace(mapId))
+        if (!catalog.TryResolve(exfilIdOrName.Trim(), preferredCanonicalMapId, out var mapId) || string.IsNullOrWhiteSpace(mapId))
         {
             return Unresolved();
         }
