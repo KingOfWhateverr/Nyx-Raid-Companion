@@ -78,8 +78,10 @@ internal sealed class QuestBoardSettingsViewRenderer
         w.Append("<div id=\"qbAdvancedBox\" class=\"qbAdvancedBox\">");
         w.Append("<div class=\"row\">");
         w.Append("<div><label><input type=\"checkbox\" id=\"qbShowQuestIds\"/> Display quest IDs</label></div>");
+        w.Append("<div><label><input type=\"checkbox\" id=\"qbShowOppositeSideQuests\"/> Show opposite-side quests</label></div>");
         w.Append("</div>");
         w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Shows quest and objective/condition IDs in the By Trader and By Map views.</p>");
+        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Opposite-side quest visibility is a saved UI preference and will be wired into filtering in a future milestone.</p>");
         w.Append("</div>");
         w.Append("</section>");
 
@@ -161,9 +163,11 @@ internal sealed class QuestBoardSettingsViewRenderer
   var advToggle = document.getElementById('qbToggleAdvanced');
   var advBox = document.getElementById('qbAdvancedBox');
   var questIdToggle = document.getElementById('qbShowQuestIds');
+  var oppositeSideToggle = document.getElementById('qbShowOppositeSideQuests');
 
   var advKey = 'qb:showAdvancedSettings';
   var questIdKey = 'qb:showQuestIds';
+  var oppositeSideKey = 'qb:showOppositeSideQuests';
 
   function safeGet(key){
     try { return localStorage.getItem(key); } catch(_) { return null; }
@@ -419,6 +423,16 @@ internal sealed class QuestBoardSettingsViewRenderer
       var open = !!questIdToggle.checked;
       safeSet(questIdKey, open ? '1' : '0');
       applyQuestIds(open);
+    });
+  }
+
+  if(oppositeSideToggle){
+    var oppositeStored = safeGet(oppositeSideKey);
+    var oppositeOpen = oppositeStored === '1';
+    oppositeSideToggle.checked = oppositeOpen;
+    oppositeSideToggle.addEventListener('change', function(){
+      var open = !!oppositeSideToggle.checked;
+      safeSet(oppositeSideKey, open ? '1' : '0');
     });
   }
 

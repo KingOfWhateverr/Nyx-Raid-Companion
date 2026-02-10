@@ -85,6 +85,7 @@ td { font-size: 15px; }
 .qbQuestStatusBadge.is-status-complete { color: #86efac; border-color: #166534; background: #052e16; }
 .qbQuestStatusBadge.is-status-active { color: #fef08a; border-color: #a16207; background: #422006; }
 .qbQuestStatusBadge.is-status-inactive { color: #d1d5db; border-color: #4b5563; background: #111827; }
+.qbQuestStatusBadge.is-status-failed { color: #fecaca; border-color: #991b1b; background: #450a0a; }
 
 .graphwrap { border: 1px solid #2a2f3a; border-radius: 12px; overflow: auto; background: #0b0d12; }
 .graphnote { font-size: 14px; color: #a9b1c1; margin: 10px 0 10px 0; }
@@ -117,6 +118,8 @@ td { font-size: 15px; }
 .graphStatusBadge.is-status-active .graphStatusBadgeText { fill: #fef08a; }
 .graphStatusBadge.is-status-inactive .graphStatusBadgeRect { fill: #111827; stroke: #4b5563; }
 .graphStatusBadge.is-status-inactive .graphStatusBadgeText { fill: #d1d5db; }
+.graphStatusBadge.is-status-failed .graphStatusBadgeRect { fill: #450a0a; stroke: #991b1b; }
+.graphStatusBadge.is-status-failed .graphStatusBadgeText { fill: #fecaca; }
 .graphEventBadgeRect { fill:#2e1065; stroke:#7c3aed; stroke-width:1; }
 .graphEventBadgeText { fill:#ddd6fe; font-size:10px; font-weight:700; text-anchor:middle; dominant-baseline:central; }
 
@@ -126,6 +129,15 @@ td { font-size: 15px; }
 
 .anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .anyof-item { color: #a9b1c1; }
+
+.qbItemProgressRow { margin-top: 8px; display: grid; grid-template-columns: minmax(120px, 1fr) auto; gap: 8px; align-items: center; }
+.qbItemObjectiveProgress { margin-top: 6px; }
+.qbItemProgressBar { height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbItemProgressFill { height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.3s ease; }
+.qbItemProgressMeta { display: flex; gap: 8px; align-items: center; }
+.qbItemProgressPercent { font-size: 12px; font-weight: 600; color: #a9b1c1; }
+.qbItemProgressCount { font-size: 12px; color: #a9b1c1; }
+
 
 .qbCol-questid,
 .qbCol-objid,

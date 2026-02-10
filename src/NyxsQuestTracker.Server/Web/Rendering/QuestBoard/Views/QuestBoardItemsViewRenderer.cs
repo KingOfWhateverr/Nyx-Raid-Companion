@@ -113,6 +113,13 @@ internal sealed class QuestBoardItemsViewRenderer
                 var options = ItemOptionsFor(g);
                 var isAnyOf = options.Count > 1;
                 var title = isAnyOf ? $"Any of ({options.Count})" : options[0];
+                var objectiveIds = g.Entries
+                    .Select(e => e.ObjectiveId)
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Select(id => id.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var objectiveIdCsv = string.Join(',', objectiveIds);
 
                 sb.Append("<tr>");
                 sb.Append("<td>");
@@ -123,6 +130,17 @@ internal sealed class QuestBoardItemsViewRenderer
                 sb.Append("<span class=\"badge\">FIR: ").Append(html(firLabel)).Append("</span>");
                 sb.Append("<span class=\"sep\">•</span>");
                 sb.Append("<span class=\"badge\">Total: ").Append(g.TotalQuantity).Append("</span>");
+                sb.Append("</div>");
+
+                sb.Append("<div class=\"qbItemProgressRow\" data-qb-item-group-progress=\"1\" data-objective-count=\"")
+                    .Append(objectiveIds.Count)
+                    .Append("\" data-objective-ids=\"")
+                    .Append(html(objectiveIdCsv))
+                    .Append("\">");
+                sb.Append("<div class=\"qbItemProgressBar qbItemProgressBarGroup\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div>");
+                sb.Append("<div class=\"qbItemProgressMeta\"><span class=\"qbItemProgressPercent\" data-qb-item-group-percent=\"1\">0%</span><span class=\"qbItemProgressCount\" data-qb-item-group-count=\"1\">0/")
+                    .Append(objectiveIds.Count)
+                    .Append("</span></div>");
                 sb.Append("</div>");
 
                 if (isAnyOf)
@@ -151,7 +169,9 @@ internal sealed class QuestBoardItemsViewRenderer
                     sb.Append("<td><span class=\"mono\">").Append(isCounted ? e.Quantity.ToString() : "-").Append("</span></td>");
                     sb.Append("<td>").Append(html(e.QuestTitle)).Append("</td>");
                     sb.Append("<td>").Append(html(e.TraderName)).Append("</td>");
-                    sb.Append("<td>").Append(html(e.ConditionText)).Append("</td>");
+                    sb.Append("<td><div>").Append(html(e.ConditionText)).Append("</div><div class=\"qbItemProgressRow qbItemObjectiveProgress\" data-qb-item-objective-progress=\"1\" data-objective-id=\"")
+                        .Append(html(e.ObjectiveId))
+                        .Append("\"><div class=\"qbItemProgressBar qbItemProgressBarObjective\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div><span class=\"qbItemProgressPercent\" data-qb-item-objective-percent=\"1\">0%</span></div></td>");
                     sb.Append("</tr>");
                 }
 

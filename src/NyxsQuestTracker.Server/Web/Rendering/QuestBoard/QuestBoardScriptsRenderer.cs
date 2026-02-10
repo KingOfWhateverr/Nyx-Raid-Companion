@@ -40,7 +40,8 @@ internal sealed class QuestBoardScriptsRenderer
                  "  switch(status){\n" +
                  "    case 2: case 3: return 'is-status-active';\n" +
                  "    case 4: return 'is-status-complete';\n" +
-                 "    case 0: case 1: case 5: case 6: case 7: case 8: case 9: return 'is-status-inactive';\n" +
+                 "    case 5: case 6: case 7: case 8: return 'is-status-failed';\n" +
+                 "    case 0: case 1: case 9: return 'is-status-inactive';\n" +
                  "    default: return 'is-status-inactive';\n" +
                  "  }\n" +
                  "}\n" +
@@ -84,7 +85,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var qid2=l.getAttribute('data-quest-id')||'';\n" +
                  "    var st2=lastQuestStatusById[qid2];\n" +
                  "    if(typeof st2!=='number') st2=0;\n" +
-                 "    l.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    l.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
                  "    l.classList.add(questStatusClass(st2));\n" +
                  "  }\n" +
                  "  var statusBadges=document.querySelectorAll('.qbQuestStatusBadge[data-quest-id]');\n" +
@@ -93,7 +94,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var qidB=badge.getAttribute('data-quest-id')||'';\n" +
                  "    var stB=lastQuestStatusById[qidB];\n" +
                  "    if(typeof stB!=='number') stB=0;\n" +
-                 "    badge.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    badge.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
                  "    badge.classList.add(questStatusClass(stB));\n" +
                  "    badge.textContent=questStatusText(stB);\n" +
                  "  }\n" +
@@ -104,7 +105,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var qid3=(wrap&&wrap.getAttribute)?(wrap.getAttribute('data-questid')||''):'';\n" +
                  "    var st3=lastQuestStatusById[qid3];\n" +
                  "    if(typeof st3!=='number') st3=0;\n" +
-                 "    node.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
                  "    node.classList.add(questStatusClass(st3));\n" +
                  "  }\n" +
                  "  var graphBadges=document.querySelectorAll('.graphStatusBadge[data-quest-id]');\n" +
@@ -113,7 +114,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var qidG=gBadge.getAttribute('data-quest-id')||'';\n" +
                  "    var stG=lastQuestStatusById[qidG];\n" +
                  "    if(typeof stG!=='number') stG=0;\n" +
-                 "    gBadge.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    gBadge.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
                  "    gBadge.classList.add(questStatusClass(stG));\n" +
                  "    var txt=gBadge.querySelector('.graphStatusBadgeText');\n" +
                  "    if(txt){ txt.textContent=questStatusText(stG); }\n" +
@@ -142,6 +143,48 @@ internal sealed class QuestBoardScriptsRenderer
                 "    for(var i2=0;i2<rs.length;i2++){ if(!rs[i2].classList.contains('qbHidden')){ any=true; break; } }\n" +
                 "    sec.style.display = any ? '' : 'none';\n" +
                 "  }\n" +
+                 "}\n" +
+                 "function applyProgressItemStats(){\n" +
+                 "  if(!isProgress || progressTab!=='items') return;\n" +
+                 "  if(!lastObjectiveStateById) return;\n" +
+                 "  var rows=document.querySelectorAll('[data-qb-item-objective-progress]');\n" +
+                 "  for(var i=0;i<rows.length;i++){\n" +
+                 "    var row=rows[i];\n" +
+                 "    var oid=(row.getAttribute('data-objective-id')||'').toString();\n" +
+                 "    var st=lastObjectiveStateById[oid];\n" +
+                 "    if(typeof st!=='number') st=2;\n" +
+                 "    var pct=(st===0)?100:((st===1)?50:0);\n" +
+                 "    var fill=row.querySelector('.qbItemProgressFill');\n" +
+                 "    if(fill) fill.style.width=pct+'%';\n" +
+                 "    var bar=row.querySelector('.qbItemProgressBar');\n" +
+                 "    if(bar) bar.setAttribute('aria-valuenow', pct.toString());\n" +
+                 "    var pctEl=row.querySelector('[data-qb-item-objective-percent]');\n" +
+                 "    if(pctEl) pctEl.textContent=pct+'%';\n" +
+                 "  }\n" +
+                 "  var groups=document.querySelectorAll('[data-qb-item-group-progress]');\n" +
+                 "  for(var g=0;g<groups.length;g++){\n" +
+                 "    var grp=groups[g];\n" +
+                 "    var idsRaw=(grp.getAttribute('data-objective-ids')||'').toString();\n" +
+                 "    var ids=idsRaw?idsRaw.split(',').filter(function(x){return x; }):[];\n" +
+                 "    var total=parseInt(grp.getAttribute('data-objective-count')||ids.length||0,10)||0;\n" +
+                 "    var weighted=0;\n" +
+                 "    var done=0;\n" +
+                 "    for(var j=0;j<ids.length;j++){\n" +
+                 "      var st2=lastObjectiveStateById[ids[j]];\n" +
+                 "      if(typeof st2!=='number') st2=2;\n" +
+                 "      if(st2===0){ weighted+=1; done++; }\n" +
+                 "      else if(st2===1){ weighted+=0.5; }\n" +
+                 "    }\n" +
+                 "    var pct=total>0?Math.round((weighted/total)*100):0;\n" +
+                 "    var fill2=grp.querySelector('.qbItemProgressFill');\n" +
+                 "    if(fill2) fill2.style.width=pct+'%';\n" +
+                 "    var bar2=grp.querySelector('.qbItemProgressBar');\n" +
+                 "    if(bar2) bar2.setAttribute('aria-valuenow', pct.toString());\n" +
+                 "    var pctEl2=grp.querySelector('[data-qb-item-group-percent]');\n" +
+                 "    if(pctEl2) pctEl2.textContent=pct+'%';\n" +
+                 "    var countEl=grp.querySelector('[data-qb-item-group-count]');\n" +
+                 "    if(countEl) countEl.textContent=done+'/'+total;\n" +
+                 "  }\n" +
                  "}\n" +
                  "function applyProgressQuestStats(){\n" +
                  "  if(!isProgress || progressTab!=='quests') return;\n" +
@@ -281,6 +324,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "      applyQuestVisibility();\n" +
                  "      applyProgressQuestStats();\n" +
                  "      applyProgressUnlockStats();\n" +
+                 "      applyProgressItemStats();\n" +
                  "      reveal();\n" +
                  "    }\n" +
                  "    backoff(!changed);\n" +

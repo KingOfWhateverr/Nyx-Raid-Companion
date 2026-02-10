@@ -49,6 +49,11 @@ internal sealed class QuestBoardMainRenderer
                 sb.Append("<h2>Hideout</h2>");
                 sb.Append("<p class=\"dim\">Coming soon.</p>");
             }
+            else if (string.Equals(tab, "skills", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append("<h2>Skills</h2>");
+                sb.Append("<p class=\"dim\">Coming soon.</p>");
+            }
             else
             {
                 sb.Append("<p class=\"dim\">Unknown progress tab.</p>");
