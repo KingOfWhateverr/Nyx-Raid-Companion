@@ -36,6 +36,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         var (trader, map, progress, view, hideCompleted, hideLocked) = QuestBoardPageFilters.Parse(url);
 
         view = string.IsNullOrWhiteSpace(view) ? "map" : view;
+        map = QuestBoardRenderHelpers.NormalizeMapBucketId(map);
 
         // Ensure that all UI views render from the same filtered quest set.
         // The QuestIndexProvider applies visibility filtering (event categories, profile-side constraints, etc.)
@@ -65,7 +66,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             }
 
             // Collapse known aliases (e.g. sandbox_high) into a single logical key.
-            return MapIdentityRegistry.TryResolveCanonicalId(id!) ?? id!;
+            return QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!;
         }
 
         if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(map))
@@ -100,7 +101,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         var mapIds = allRows
             .Select(r => r.Objective.Map?.Id)
             .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => MapIdentityRegistry.TryResolveCanonicalId(id!) ?? id!)
+            .Select(id => QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(id => MapIdentityRegistry.GetUiOrderIndex(id))
             .ThenBy(id => mapLocale.GetDisplayName(id), StringComparer.OrdinalIgnoreCase)

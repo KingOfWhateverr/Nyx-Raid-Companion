@@ -15,6 +15,9 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 /// </summary>
 internal static class QuestBoardRenderHelpers
 {
+    internal const string FactoryDayMapId = "factory4_day";
+    internal const string FactoryNightMapId = "factory4_night";
+
     // NOTE: Keep behavior identical to the existing renderer; do not "improve" escaping rules here.
     internal static string Html(string? value) => HtmlEscaper.Encode(value);
 
@@ -80,6 +83,62 @@ internal static class QuestBoardRenderHelpers
         var display = MapDisplayNameResolver.TryGetDisplayName(canonical);
 
         return display ?? canonical;
+    }
+
+    internal static bool IsFactoryNightMapId(string? mapId)
+        => string.Equals(NormalizeMapId(mapId), FactoryNightMapId, StringComparison.OrdinalIgnoreCase);
+
+    internal static string? NormalizeMapId(string? mapId)
+    {
+        if (string.IsNullOrWhiteSpace(mapId))
+        {
+            return null;
+        }
+
+        return MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
+    }
+
+    internal static string? NormalizeMapBucketId(string? mapId)
+    {
+        var canonical = NormalizeMapId(mapId);
+        if (canonical is null)
+        {
+            return null;
+        }
+
+        if (string.Equals(canonical, FactoryNightMapId, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(canonical, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
+        {
+            return FactoryDayMapId;
+        }
+
+        return canonical;
+    }
+
+    internal static string GetMapBucketLabel(string mapBucketId, Func<string, string> mapDisplayName)
+    {
+        if (string.Equals(mapBucketId, FactoryDayMapId, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Factory";
+        }
+
+        return mapDisplayName(mapBucketId);
+    }
+
+    internal static string GetObjectiveMapLabel(string? mapId, Func<string, string> mapDisplayName)
+    {
+        if (IsFactoryNightMapId(mapId))
+        {
+            return "Factory(Night)";
+        }
+
+        var normalized = NormalizeMapBucketId(mapId);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return "Unresolved";
+        }
+
+        return GetMapBucketLabel(normalized, mapDisplayName);
     }
 
     internal static string MapSortKey(string key)
@@ -282,7 +341,14 @@ internal static class QuestBoardRenderHelpers
 
 	    sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
             .Append(html(r.Objective.ObjectiveId ?? ""))
-            .Append("\">·</span> ")
+            .Append("\">·</span>");
+
+        if (r.IsOptional)
+        {
+            sb.Append(" <span class=\"badge\">Optional</span>");
+        }
+
+        sb.Append(' ')
             .Append("<span style=\"display:inline-block;margin-left:")
             .Append(indentPx)
 	            .Append("px\">");
@@ -296,13 +362,6 @@ internal static class QuestBoardRenderHelpers
 
 	        sb.Append(html(r.Objective.ConditionText ?? "(No description)"))
             .Append("</span>");
-
-        // Derived tags
-	        if (r.IsOptional)
-	        {
-	            sb.Append(" <span class=\"badge\">Optional</span>");
-	        }
-
         // Intentionally not rendering a "Locked" badge yet; gating is still exposed via ordering
         // and (optional) unlock counts, but the UI does not currently present lock-state tags.
 

@@ -44,8 +44,7 @@ internal sealed class QuestBoardByNameViewRenderer
                 // Preserve upstream objective ordering.
                 foreach (var r in qg.OrderBy(r => r.Order))
                 {
-                    var mapKey = r.Objective.Map?.Id;
-                    var mapName = string.IsNullOrWhiteSpace(mapKey) ? "Unresolved" : mapDisplayName(mapKey!);
+                    var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map?.Id, mapDisplayName);
 
                     sb.Append("<tr>");
                     sb.Append("<td>").Append(html(mapName)).Append("</td>");

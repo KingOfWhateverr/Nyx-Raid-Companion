@@ -60,9 +60,9 @@ table { width: 100%; border-collapse: collapse; }
 .qbItemCol-quest { width: 58%; }
 .qbItemCol-trader { width: 30%; }
 .qbCol-spacer { width: 28px; }
-.qbCol-quest { width: 28%; }
-.qbCol-map { width: 14%; }
-.qbCol-trader { width: 12%; }
+.qbCol-quest { width: 22%; }
+.qbCol-map { width: 10%; }
+.qbCol-trader { width: 9%; }
 .qbCol-type { width: 10%; }
 .qbCol-questid { width: 16%; }
 .qbCol-objid { width: 16%; }

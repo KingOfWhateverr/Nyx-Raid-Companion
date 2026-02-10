@@ -198,7 +198,7 @@ internal sealed class QuestBoardHeaderRenderer
 
         foreach (var id in mapIds)
         {
-            var label = mapDisplayName(id);
+            var label = QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName);
             var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
             RenderPickLink(w, view: "map", idKey: "map", idValue: id, selected: active,
                 label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);

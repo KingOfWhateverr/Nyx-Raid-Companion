@@ -110,7 +110,7 @@ internal sealed class QuestBoardByMapViewRenderer
                         continue;
                     }
 
-                    var canonical = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
+                    var canonical = QuestBoardRenderHelpers.NormalizeMapBucketId(raw) ?? raw;
                     AddToBucket(canonical, r);
                 }
 
@@ -124,7 +124,7 @@ internal sealed class QuestBoardByMapViewRenderer
                 continue;
             }
 
-            var singleCanonical = MapIdentityRegistry.TryResolveCanonicalId(single) ?? single;
+            var singleCanonical = QuestBoardRenderHelpers.NormalizeMapBucketId(single) ?? single;
             AddToBucket(singleCanonical, r);
         }
 
@@ -376,7 +376,7 @@ internal sealed class QuestBoardByMapViewRenderer
 
         // Prefer curated pretty names (including synthetic buckets) when available.
         // This prevents the UI from collapsing canonical ids into raw DB tokens like "sandbox".
-        var fromMapTable = mapDisplayName(key);
+        var fromMapTable = QuestBoardRenderHelpers.GetMapBucketLabel(key, mapDisplayName);
         if (!string.IsNullOrWhiteSpace(fromMapTable) &&
             !string.Equals(fromMapTable, "Unknown", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(fromMapTable, key, StringComparison.OrdinalIgnoreCase))

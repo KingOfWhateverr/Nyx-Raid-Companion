@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web;
 
@@ -159,16 +158,7 @@ internal sealed class QuestBoardByTraderViewRenderer
 
                     foreach (var r in qg.OrderBy(r => r.Order))
                     {
-                        var mapId = r.Objective.Map?.Id;
-                        var canonicalMapId = string.IsNullOrWhiteSpace(mapId)
-                            ? null
-                            : (MapIdentityRegistry.TryResolveCanonicalId(mapId!) ?? mapId);
-
-                        var mapName = !string.IsNullOrWhiteSpace(canonicalMapId)
-                            ? mapDisplayName(canonicalMapId!)
-                            : "Unresolved";
-
-                        mapName ??= string.IsNullOrWhiteSpace(mapId) ? "Unresolved" : QuestBoardRenderHelpers.MapDisplayName(mapId!);
+                        var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map?.Id, mapDisplayName);
 
                         sb.Append("<tr data-quest-id=\"")
                           .Append(html(questId))
