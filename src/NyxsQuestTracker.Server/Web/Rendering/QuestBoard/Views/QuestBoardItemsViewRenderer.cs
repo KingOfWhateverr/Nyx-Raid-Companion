@@ -139,7 +139,7 @@ internal sealed class QuestBoardItemsViewRenderer
                 sb.Append("</tr>");
                 sb.Append("<tr class=\"subrow\">");
                 sb.Append("<td colspan=\"1\">");
-                sb.Append("<table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th></tr></thead><tbody>");
+                sb.Append("<table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-desc\"/></colgroup><thead><tr><th>Quantity</th><th>Quest</th><th>Trader</th><th>Description</th></tr></thead><tbody>");
 
                 foreach (var e in g.Entries
                              .OrderBy(x => x.QuestTitle, StringComparer.OrdinalIgnoreCase)
@@ -151,6 +151,7 @@ internal sealed class QuestBoardItemsViewRenderer
                     sb.Append("<td><span class=\"mono\">").Append(isCounted ? e.Quantity.ToString() : "-").Append("</span></td>");
                     sb.Append("<td>").Append(html(e.QuestTitle)).Append("</td>");
                     sb.Append("<td>").Append(html(e.TraderName)).Append("</td>");
+                    sb.Append("<td>").Append(html(e.ConditionText)).Append("</td>");
                     sb.Append("</tr>");
                 }
 

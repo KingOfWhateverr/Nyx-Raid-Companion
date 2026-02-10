@@ -36,6 +36,29 @@ internal sealed class QuestBoardScriptsRenderer
                  "function backoff(unchanged){ if(!unchanged){ delayMs=5000; return; } if(delayMs===5000) delayMs=15000; else if(delayMs===15000) delayMs=30000; else delayMs=60000; }\n" +
                  "function setProfileLabel(p){ var n=document.getElementById('qbProfileName'); var m=document.getElementById('qbProfileMeta'); if(!n||!m) return; if(!p){ n.textContent='—'; m.textContent='—'; return; } var nick=(p.nickname||'').toString(); var side=(p.side||'').toString(); var lvl=(typeof p.level==='number'?p.level:(parseInt(p.level)||0)); n.textContent=nick||'—'; var sideTxt=side?side.toUpperCase():'Unknown'; m.textContent=sideTxt + ' Level ' + lvl; }\n" +
                  "function uiFlag(id, def){ var el=document.getElementById(id); if(!el) return def; return !!el.checked; }\n" +
+                 "function questStatusClass(status){\n" +
+                 "  switch(status){\n" +
+                 "    case 2: case 3: return 'is-status-active';\n" +
+                 "    case 4: return 'is-status-complete';\n" +
+                 "    case 0: case 1: case 5: case 6: case 7: case 8: case 9: return 'is-status-inactive';\n" +
+                 "    default: return 'is-status-inactive';\n" +
+                 "  }\n" +
+                 "}\n" +
+                 "function questStatusText(status){\n" +
+                 "  switch(status){\n" +
+                 "    case 0: return 'Locked';\n" +
+                 "    case 1: return 'AvailableForStart';\n" +
+                 "    case 2: return 'Started';\n" +
+                 "    case 3: return 'AvailableForFinish';\n" +
+                 "    case 4: return 'Success';\n" +
+                 "    case 5: return 'Fail';\n" +
+                 "    case 6: return 'FailRestartable';\n" +
+                 "    case 7: return 'MarkedAsFailed';\n" +
+                 "    case 8: return 'Expired';\n" +
+                 "    case 9: return 'AvailableAfter';\n" +
+                 "    default: return 'Locked';\n" +
+                 "  }\n" +
+                 "}\n" +
                  "function shouldHideQuest(status){\n" +
                  "  var hideCompleted = uiFlag('qbHideCompleted', true);\n" +
                  "  var hideLocked = uiFlag('qbHideLocked', true);\n" +
@@ -44,7 +67,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "  return false;\n" +
                  "}\n" +
                  "function applyQuestVisibility(){\n" +
-                 "  if(isProgress || !isTableView) return;\n" +
+                 "  if(isProgress) return;\n" +
                  "  if(!lastQuestStatusById) return;\n" +
                  "  var rows=document.querySelectorAll('tr[data-quest-id]');\n" +
                  "  for(var i=0;i<rows.length;i++){\n" +
@@ -55,6 +78,47 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(typeof st!=='number') st=0;\n" +
                  "    if(shouldHideQuest(st)) tr.classList.add('qbHidden'); else tr.classList.remove('qbHidden');\n" +
                  "  }\n" +
+                 "  var links=document.querySelectorAll('.qbQuestLink[data-quest-id]');\n" +
+                 "  for(var q=0;q<links.length;q++){\n" +
+                 "    var l=links[q];\n" +
+                 "    var qid2=l.getAttribute('data-quest-id')||'';\n" +
+                 "    var st2=lastQuestStatusById[qid2];\n" +
+                 "    if(typeof st2!=='number') st2=0;\n" +
+                 "    l.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    l.classList.add(questStatusClass(st2));\n" +
+                 "  }\n" +
+                 "  var statusBadges=document.querySelectorAll('.qbQuestStatusBadge[data-quest-id]');\n" +
+                 "  for(var b=0;b<statusBadges.length;b++){\n" +
+                 "    var badge=statusBadges[b];\n" +
+                 "    var qidB=badge.getAttribute('data-quest-id')||'';\n" +
+                 "    var stB=lastQuestStatusById[qidB];\n" +
+                 "    if(typeof stB!=='number') stB=0;\n" +
+                 "    badge.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    badge.classList.add(questStatusClass(stB));\n" +
+                 "    badge.textContent=questStatusText(stB);\n" +
+                 "  }\n" +
+                 "  var nodes=document.querySelectorAll('.graphnodewrap[data-questid] .graphnode');\n" +
+                 "  for(var gn=0;gn<nodes.length;gn++){\n" +
+                 "    var node=nodes[gn];\n" +
+                 "    var wrap=node.parentNode;\n" +
+                 "    var qid3=(wrap&&wrap.getAttribute)?(wrap.getAttribute('data-questid')||''):'';\n" +
+                 "    var st3=lastQuestStatusById[qid3];\n" +
+                 "    if(typeof st3!=='number') st3=0;\n" +
+                 "    node.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    node.classList.add(questStatusClass(st3));\n" +
+                 "  }\n" +
+                 "  var graphBadges=document.querySelectorAll('.graphStatusBadge[data-quest-id]');\n" +
+                 "  for(var gb=0;gb<graphBadges.length;gb++){\n" +
+                 "    var gBadge=graphBadges[gb];\n" +
+                 "    var qidG=gBadge.getAttribute('data-quest-id')||'';\n" +
+                 "    var stG=lastQuestStatusById[qidG];\n" +
+                 "    if(typeof stG!=='number') stG=0;\n" +
+                 "    gBadge.classList.remove('is-status-complete','is-status-active','is-status-inactive');\n" +
+                 "    gBadge.classList.add(questStatusClass(stG));\n" +
+                 "    var txt=gBadge.querySelector('.graphStatusBadgeText');\n" +
+                 "    if(txt){ txt.textContent=questStatusText(stG); }\n" +
+                 "  }\n" +
+                 "  if(!isTableView) return;\n" +
                  "  var tables=document.querySelectorAll('table');\n" +
                  "  for(var t=0;t<tables.length;t++){\n" +
                  "    var rs=tables[t].querySelectorAll('tbody tr');\n" +

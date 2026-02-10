@@ -182,6 +182,14 @@ internal sealed class QuestBoardByMapViewRenderer
                     .Append("\">")
                     .Append(html(questTitle))
                     .Append("</button>");
+                sb.Append(" <span class=\"badge qbQuestStatusBadge is-status-inactive\" data-quest-id=\"")
+                    .Append(html(questId))
+                    .Append("\">Locked</span>");
+
+                if (QuestBoardRenderHelpers.IsEventQuest(questId))
+                {
+                    sb.Append(" <span class=\"qbEventTag\">Event</span>");
+                }
 
                 if (minLevel.HasValue)
                 {
@@ -234,11 +242,12 @@ internal sealed class QuestBoardByMapViewRenderer
         }
 
         sb.Append("<style>");
-        sb.Append(".qbQuestLink{border:0;background:transparent;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}");
+        sb.Append(".qbQuestLink{background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}");
         sb.Append(".qbQuestLink:hover{text-decoration:underline}");
         sb.Append(".qbOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.55);z-index:9999}");
         sb.Append(".qbOverlayCard{background:#111;border:1px solid #333;border-radius:12px;max-width:1280px;width:96vw;max-height:86vh;overflow:auto;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,0.6)}");
         sb.Append(".qbOverlayHdr{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}");
+        sb.Append(".qbOverlayTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}");
         sb.Append(".qbOverlayTitle{font-size:18px;font-weight:700}");
         sb.Append(".qbOverlaySub{opacity:0.8;font-size:12px;margin-top:2px}");
         sb.Append(".qbOverlayClose{border:1px solid #444;background:#1a1a1a;color:#ddd;border-radius:8px;padding:6px 10px;cursor:pointer}");
@@ -255,7 +264,7 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("<div id=\"qbMapOverlay\" class=\"qbOverlay\">");
         sb.Append("<div class=\"qbOverlayCard\">");
         sb.Append("<div class=\"qbOverlayHdr\">");
-        sb.Append("<div><div id=\"qbMapOverlayTitle\" class=\"qbOverlayTitle\"></div><div id=\"qbMapOverlayDelay\" class=\"qbOverlaySub\"></div></div>");
+        sb.Append("<div><div class=\"qbOverlayTitleRow\"><div id=\"qbMapOverlayTitle\" class=\"qbOverlayTitle\"></div><span id=\"qbMapOverlayEventBadge\" class=\"qbEventTag\" style=\"display:none\">Event</span></div><div id=\"qbMapOverlayDelay\" class=\"qbOverlaySub\"></div></div>");
         sb.Append("<button type=\"button\" id=\"qbMapOverlayClose\" class=\"qbOverlayClose\">Close</button>");
         sb.Append("</div>");
         sb.Append("<div class=\"qbOverlayCols\">");
@@ -293,6 +302,7 @@ internal sealed class QuestBoardByMapViewRenderer
             sb.Append("'").Append(JsString(qid)).Append("':{");
             sb.Append("t:'").Append(JsString(q.Title ?? "(Unknown quest)")).Append("',");
             sb.Append("a:'").Append(JsString(startDelay ?? string.Empty)).Append("',");
+            sb.Append("e:").Append(QuestBoardRenderHelpers.IsEventQuest(qid) ? "1" : "0").Append(',');
             sb.Append("o:[");
             var objs = FlattenObjectives(q.Objectives).ToList();
             for (var i = 0; i < objs.Count; i++)
@@ -303,7 +313,9 @@ internal sealed class QuestBoardByMapViewRenderer
                     ? o.Map!.Name!
                     : (!string.IsNullOrWhiteSpace(o.Map?.Id) ? o.Map!.Id! : "No Location");
 
-                sb.Append("{m:'").Append(JsString(objMapName)).Append("',k:'").Append(JsString(o.QuestType ?? string.Empty)).Append("',d:'").Append(JsString(o.ConditionText ?? string.Empty)).Append("',s:'").Append(JsString(o.CompletionState ?? string.Empty)).Append("'}");
+                var num = rows.FirstOrDefault(r => string.Equals(r.Quest.QuestId, qid, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.Objective.ConditionId, o.ConditionId, StringComparison.OrdinalIgnoreCase))?.ObjectiveNumber ?? string.Empty;
+                sb.Append("{n:'").Append(JsString(num)).Append("',m:'").Append(JsString(objMapName)).Append("',k:'").Append(JsString(o.QuestType ?? string.Empty)).Append("',d:'").Append(JsString(o.ConditionText ?? string.Empty)).Append("',s:'").Append(JsString(o.CompletionState ?? string.Empty)).Append("'}");
             }
             sb.Append("],p:[");
             for (var i = 0; i < prereqs.Count; i++)
@@ -323,15 +335,16 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("};");
         sb.Append("var overlay=document.getElementById('qbMapOverlay');");
         sb.Append("var titleEl=document.getElementById('qbMapOverlayTitle');");
+        sb.Append("var eventBadgeEl=document.getElementById('qbMapOverlayEventBadge');");
         sb.Append("var delayEl=document.getElementById('qbMapOverlayDelay');");
         sb.Append("var preEl=document.getElementById('qbMapPrereqList');");
         sb.Append("var depEl=document.getElementById('qbMapDependentList');");
         sb.Append("var objEl=document.getElementById('qbMapObjectiveList');");
         sb.Append("var closeBtn=document.getElementById('qbMapOverlayClose');");
         sb.Append("function renderList(el, ids){var html=''; if(!ids||!ids.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)'; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
-        sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
-        sb.Append("function openQuest(qid){var m=metaById[qid]; if(!m){return;} titleEl.textContent=m.t; delayEl.textContent=(m.a?('Start Delay: '+m.a):''); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); renderObjectives(objEl, m.o||[]); overlay.style.display='flex';}");
-        sb.Append("function close(){overlay.style.display='none'; preEl.innerHTML=''; depEl.innerHTML=''; objEl.innerHTML='';}");
+        sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+numHtml+'<span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
+        sb.Append("function openQuest(qid){var m=metaById[qid]; if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); renderObjectives(objEl, m.o||[]); overlay.style.display='flex';}");
+        sb.Append("function close(){overlay.style.display='none'; if(eventBadgeEl){eventBadgeEl.style.display='none';} preEl.innerHTML=''; depEl.innerHTML=''; objEl.innerHTML='';}");
         sb.Append("if(closeBtn){closeBtn.addEventListener('click',close);} overlay.addEventListener('click',function(e){if(e.target===overlay)close();}); document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});");
         sb.Append("var links=document.querySelectorAll('.qbQuestLink'); for(var i=0;i<links.length;i++){links[i].addEventListener('click',function(){var id=this.getAttribute('data-quest-id'); if(id) openQuest(id);});}");
         sb.Append("})();</script>");

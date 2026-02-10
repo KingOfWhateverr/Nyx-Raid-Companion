@@ -40,10 +40,10 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbToggle input[type=checkbox] { min-width:auto; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
 
 .qbPickBar { width: 100%; display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 2px 0; }
-.qbPick { flex: 0 0 auto; width: 92px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.qbPick { flex: 0 0 auto; width: 106px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 9px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbPickImg { width: 48px; height: 48px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
+.qbPickImg { width: 55px; height: 55px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
@@ -57,9 +57,10 @@ table { width: 100%; border-collapse: collapse; }
 .qbTable { table-layout: fixed; }
 .qbItemSubTable { table-layout: fixed; }
 .qbItemCol-qty { width: 12%; }
-.qbItemCol-quest { width: 58%; }
-.qbItemCol-trader { width: 30%; }
-.qbCol-spacer { width: 28px; }
+.qbItemCol-quest { width: 46%; }
+.qbItemCol-trader { width: 18%; }
+.qbItemCol-desc { width: 24%; }
+.qbCol-spacer { width: 14px; }
 .qbCol-quest { width: 22%; }
 .qbCol-map { width: 10%; }
 .qbCol-trader { width: 9%; }
@@ -78,6 +79,12 @@ td { font-size: 15px; }
 .qbObjState.is-complete { color: #22c55e; }
 .qbObjState.is-inprogress { color: #eab308; }
 .qbObjState.is-unknown { color: #9ca3af; }
+.qbQuestLink { border: 1px solid #2a2f3a; border-radius: 8px; padding: 2px 8px; }
+.qbEventTag { display:inline-block; margin-left:6px; font-size:11px; padding: 1px 7px; border-radius:999px; border:1px solid #7c3aed; color:#ddd6fe; background:#2e1065; }
+.qbQuestStatusBadge { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius:999px; border: 1px solid #2a2f3a; }
+.qbQuestStatusBadge.is-status-complete { color: #86efac; border-color: #166534; background: #052e16; }
+.qbQuestStatusBadge.is-status-active { color: #fef08a; border-color: #a16207; background: #422006; }
+.qbQuestStatusBadge.is-status-inactive { color: #d1d5db; border-color: #4b5563; background: #111827; }
 
 .graphwrap { border: 1px solid #2a2f3a; border-radius: 12px; overflow: auto; background: #0b0d12; }
 .graphnote { font-size: 14px; color: #a9b1c1; margin: 10px 0 10px 0; }
@@ -86,7 +93,7 @@ td { font-size: 15px; }
 .graphcontrols label { display:flex; align-items: center; gap: 8px; font-size: 14px; color: #a9b1c1; margin: 0; }
 .graphcontrols input[type=checkbox] { min-width:auto; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
 .graphsvg { display:block; }
-.graphnode { fill: #121622; stroke: #2a2f3a; stroke-width: 1; }
+.graphnode { fill: #121622; stroke: #2a2f3a; stroke-width: 2; }
 .graphedge { stroke: var(--edge-default, #6b7280); stroke-width: 1.2; fill: none; opacity: 0.9; }
 .graphedge.trader-prapor, .graphdivider.trader-prapor { stroke: #f97316; }
 .graphedge.trader-therapist, .graphdivider.trader-therapist { stroke: #22c55e; }
@@ -102,6 +109,16 @@ td { font-size: 15px; }
 .graphlabel { fill: #e6e6e6; font-size: 12px; }
 .graphmeta { fill: #a9b1c1; font-size: 11px; }
 .graphtrader { fill: #c7d2fe; font-size: 16px; font-weight: 600; text-anchor: middle; }
+.graphStatusBadgeRect { stroke-width: 1; }
+.graphStatusBadgeText { font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.graphStatusBadge.is-status-complete .graphStatusBadgeRect { fill: #052e16; stroke: #166534; }
+.graphStatusBadge.is-status-complete .graphStatusBadgeText { fill: #86efac; }
+.graphStatusBadge.is-status-active .graphStatusBadgeRect { fill: #422006; stroke: #a16207; }
+.graphStatusBadge.is-status-active .graphStatusBadgeText { fill: #fef08a; }
+.graphStatusBadge.is-status-inactive .graphStatusBadgeRect { fill: #111827; stroke: #4b5563; }
+.graphStatusBadge.is-status-inactive .graphStatusBadgeText { fill: #d1d5db; }
+.graphEventBadgeRect { fill:#2e1065; stroke:#7c3aed; stroke-width:1; }
+.graphEventBadgeText { fill:#ddd6fe; font-size:10px; font-weight:700; text-anchor:middle; dominant-baseline:central; }
 
 .itemhdr { display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; }
 .itemhdr .itemname { font-weight: 600; }

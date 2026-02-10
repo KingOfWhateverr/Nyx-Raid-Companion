@@ -745,6 +745,29 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                   .Append(html(meta))
                   .Append("</text>");
 
+                sb.Append("<g class=\"graphStatusBadge is-status-inactive\" data-quest-id=\"")
+                  .Append(html(q.QuestId))
+                  .Append("\" transform=\"translate(")
+                  .Append(p.x + 92)
+                  .Append(",")
+                  .Append(p.y + 46)
+                  .Append(")\">");
+                sb.Append("<rect class=\"graphStatusBadgeRect\" x=\"0\" y=\"0\" width=\"118\" height=\"16\" rx=\"6\" ry=\"6\"></rect>");
+                sb.Append("<text class=\"graphStatusBadgeText\" x=\"59\" y=\"8\">Locked</text>");
+                sb.Append("</g>");
+
+                if (QuestBoardRenderHelpers.IsEventQuest(q.QuestId))
+                {
+                    sb.Append("<g class=\"graphEventBadge\" transform=\"translate(")
+                      .Append(p.x + nodeW - 62)
+                      .Append(",")
+                      .Append(p.y + 6)
+                      .Append(")\">");
+                    sb.Append("<rect class=\"graphEventBadgeRect\" x=\"0\" y=\"0\" width=\"56\" height=\"16\" rx=\"6\" ry=\"6\"></rect>");
+                    sb.Append("<text class=\"graphEventBadgeText\" x=\"28\" y=\"8\">Event</text>");
+                    sb.Append("</g>");
+                }
+
                 sb.Append("</g>");
             }
 
@@ -759,6 +782,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append(".qbOverlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.55);z-index:9999}");
             sb.Append(".qbOverlayCard{background:#111;border:1px solid #333;border-radius:12px;max-width:1280px;width:96vw;max-height:86vh;overflow:auto;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,0.6)}");
             sb.Append(".qbOverlayHdr{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}");
+            sb.Append(".qbOverlayTitleRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}");
             sb.Append(".qbOverlayTitle{font-size:18px;font-weight:700}");
             sb.Append(".qbOverlaySub{opacity:0.8;font-size:12px;margin-top:2px}");
             sb.Append(".qbOverlayClose{border:1px solid #444;background:#1a1a1a;color:#ddd;border-radius:8px;padding:6px 10px;cursor:pointer}");
@@ -775,7 +799,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append("<div id=\"qbGraphOverlay\" class=\"qbOverlay\">");
             sb.Append("<div class=\"qbOverlayCard\">");
             sb.Append("<div class=\"qbOverlayHdr\">");
-            sb.Append("<div><div id=\"qbOverlayTitle\" class=\"qbOverlayTitle\"></div><div id=\"qbOverlayDelay\" class=\"qbOverlaySub\"></div><div id=\"qbOverlaySub\" class=\"qbOverlaySub\"></div></div>");
+            sb.Append("<div><div class=\"qbOverlayTitleRow\"><div id=\"qbOverlayTitle\" class=\"qbOverlayTitle\"></div><span id=\"qbOverlayEventBadge\" class=\"qbEventTag\" style=\"display:none\">Event</span></div><div id=\"qbOverlayDelay\" class=\"qbOverlaySub\"></div><div id=\"qbOverlaySub\" class=\"qbOverlaySub\"></div></div>");
             sb.Append("<button type=\"button\" id=\"qbOverlayClose\" class=\"qbOverlayClose\">Close</button>");
             sb.Append("</div>");
             sb.Append("<div class=\"qbOverlayCols\">");
@@ -833,12 +857,13 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                 sb.Append("t:'").Append(JsString(qv.Title ?? "(Unknown quest)")).Append("',");
                 var startDelay = QuestBoardRenderHelpers.FormatStartDelay(qv.AcceptDelaySecondsMin, qv.AcceptDelaySecondsMax);
                 sb.Append("a:'").Append(JsString(startDelay ?? string.Empty)).Append("',");
+                sb.Append("e:").Append(QuestBoardRenderHelpers.IsEventQuest(qid) ? "1" : "0").Append(',');
                 sb.Append("o:[");
                 for (var i = 0; i < qv.Objectives.Count; i++)
                 {
                     if (i > 0) sb.Append(",");
                     var o = qv.Objectives[i];
-                    sb.Append("{m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
+                    sb.Append("{n:'").Append((i + 1).ToString()).Append("',m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
                 }
                 sb.Append("],");
                 sb.Append("p:[");
@@ -863,10 +888,11 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append("applyEdgeToggles();");
 
             sb.Append("function glyph(s){if(s==='completed')return '\u2713';if(s==='in_progress')return '~';return 'X';}");
-    	        // NOTE: keep C# string escaping minimal by using /\"/ in source, which becomes /"/ in JS.
-    	        sb.Append("function escHtml(v){return (v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');}");
+                // NOTE: keep C# string escaping minimal by using /\"/ in source, which becomes /"/ in JS.
+                sb.Append("function escHtml(v){return (v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');}");
             sb.Append("var overlay=document.getElementById('qbGraphOverlay');");
             sb.Append("var titleEl=document.getElementById('qbOverlayTitle');");
+            sb.Append("var eventBadgeEl=document.getElementById('qbOverlayEventBadge');");
             sb.Append("var delayEl=document.getElementById('qbOverlayDelay');");
             sb.Append("var subEl=document.getElementById('qbOverlaySub');");
             sb.Append("var preEl=document.getElementById('qbPrereqList');");
@@ -875,11 +901,11 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append("var closeBtn=document.getElementById('qbOverlayClose');");
             sb.Append("var selected=null;");
             sb.Append("function clearSelected(){if(selected){selected.classList.remove('selected');selected=null;}}");
-            sb.Append("function close(){overlay.style.display='none';preEl.innerHTML='';depEl.innerHTML='';objEl.innerHTML='';clearSelected();}");
-    	        // Use unquoted class attributes to avoid needing \" in C# string literals.
-    	        sb.Append("function renderList(el, ids){var html='';for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)';var st=statusById[id]||'not_started';html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
-    	        sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var st=o.s||'not_started'; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span><span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
-            sb.Append("function openQuest(qid, node){var m=metaById[qid];if(!m){return;} titleEl.textContent=m.t; delayEl.textContent=(m.a?('Start Delay: '+m.a):''); subEl.textContent=(qid===COLLECTOR ? 'Collector (connections can be toggled above)' : (qid===NETPROV ? 'Network Provider Pt.1 (connections can be toggled above)' : '')); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); renderObjectives(objEl, m.o||[]); overlay.style.display='flex'; clearSelected(); selected=node; if(selected){selected.classList.add('selected');}}" );
+            sb.Append("function close(){overlay.style.display='none';if(eventBadgeEl){eventBadgeEl.style.display='none';}preEl.innerHTML='';depEl.innerHTML='';objEl.innerHTML='';clearSelected();}");
+                // Use unquoted class attributes to avoid needing \" in C# string literals.
+                sb.Append("function renderList(el, ids){var html='';for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)';var st=statusById[id]||'not_started';html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
+                sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var st=o.s||'not_started'; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span>'+numHtml+'<span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
+            sb.Append("function openQuest(qid, node){var m=metaById[qid];if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); subEl.textContent=(qid===COLLECTOR ? 'Collector (connections can be toggled above)' : (qid===NETPROV ? 'Network Provider Pt.1 (connections can be toggled above)' : '')); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); renderObjectives(objEl, m.o||[]); overlay.style.display='flex'; clearSelected(); selected=node; if(selected){selected.classList.add('selected');}}" );
             sb.Append("if(closeBtn){closeBtn.addEventListener('click',close);}");
             sb.Append("overlay.addEventListener('click',function(e){if(e.target===overlay)close();});");
             sb.Append("document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});");
