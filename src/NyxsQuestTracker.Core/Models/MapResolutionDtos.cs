@@ -67,6 +67,11 @@ public enum MapSource
     /// Map inferred from sibling conditions within the same objective.
     /// </summary>
     SiblingInference = 11,
+
+    /// <summary>
+    /// Multiple concrete maps were deterministically identified for the same leaf.
+    /// </summary>
+    MultipleMaps = 12,
 }
 
 /// <summary>
@@ -75,5 +80,7 @@ public enum MapSource
 public sealed record MapRefDto(
     [property: JsonPropertyName("id")] string? Id,
     [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("source")] MapSource Source
+    [property: JsonPropertyName("source")] MapSource Source,
+    [property: JsonPropertyName("ids")] IReadOnlyList<string>? Ids = null,
+    [property: JsonPropertyName("names")] IReadOnlyList<string>? Names = null
 );

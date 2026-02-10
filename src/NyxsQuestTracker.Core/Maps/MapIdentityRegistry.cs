@@ -49,7 +49,9 @@ public static class MapIdentityRegistry
             ["reserve"] = "rezervbase",
             ["reservebase"] = "rezervbase",
             ["streets"] = "tarkovstreets",
+            ["streets of tarkov"] = "tarkovstreets",
             ["groundzero"] = "sandbox",
+            ["ground zero"] = "sandbox",
             ["labs"] = "laboratory",
             ["lab"] = "laboratory",
 

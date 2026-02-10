@@ -18,6 +18,9 @@ internal static class QuestBoardRenderHelpers
     // NOTE: Keep behavior identical to the existing renderer; do not "improve" escaping rules here.
     internal static string Html(string? value) => HtmlEscaper.Encode(value);
 
+    internal static string HtmlWithLineBreaks(string? value)
+        => HtmlEscaper.Encode(value).Replace("\n", "<br/>");
+
     internal static string CssSlug(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

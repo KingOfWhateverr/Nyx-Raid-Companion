@@ -29,32 +29,65 @@ internal sealed class QuestBoardByMapViewRenderer
         Func<string?, string> html,
         Func<string, string>? mapDisplayName = null)
     {
-        string KeyFor(Row r)
+        // A single leaf can legitimately apply to multiple maps (e.g. multi-map Location constraints).
+        // In the "By Map" view, those leaves should appear under every applicable map.
+        var buckets = new Dictionary<string, List<Row>>(StringComparer.OrdinalIgnoreCase);
+
+        void AddToBucket(string key, Row r)
         {
-            var id = r.Objective.Map?.Id;
-            if (string.IsNullOrWhiteSpace(id))
+            if (!buckets.TryGetValue(key, out var list))
             {
-                return "__unresolved__";
+                list = new List<Row>();
+                buckets[key] = list;
             }
 
-            // Collapse known aliases (e.g. sandbox_high) into a single logical key.
-            return MapIdentityRegistry.TryResolveCanonicalId(id!) ?? id!;
+            list.Add(r);
         }
 
-        var groups = rows
-            .GroupBy(KeyFor, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => QuestBoardRenderHelpers.MapSortKey(g.Key), StringComparer.OrdinalIgnoreCase)
+        foreach (var r in rows)
+        {
+            var ids = r.Objective.Map?.Ids;
+            if (ids is not null && ids.Count > 0)
+            {
+                foreach (var raw in ids)
+                {
+                    if (string.IsNullOrWhiteSpace(raw))
+                    {
+                        continue;
+                    }
+
+                    var canonical = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
+                    AddToBucket(canonical, r);
+                }
+
+                continue;
+            }
+
+            var single = r.Objective.Map?.Id;
+            if (string.IsNullOrWhiteSpace(single))
+            {
+                AddToBucket("__unresolved__", r);
+                continue;
+            }
+
+            var singleCanonical = MapIdentityRegistry.TryResolveCanonicalId(single) ?? single;
+            AddToBucket(singleCanonical, r);
+        }
+
+        var groups = buckets
+            .OrderBy(kvp => QuestBoardRenderHelpers.MapSortKey(kvp.Key), StringComparer.OrdinalIgnoreCase)
+            .Select(kvp => (Key: kvp.Key, Rows: (IReadOnlyList<Row>)kvp.Value))
             .ToList();
 
         foreach (var g in groups)
         {
-            var mapName = ResolveMapName(g.Key, g, mapDisplayName ?? QuestBoardRenderHelpers.MapDisplayName);
-            QuestBoardRenderHelpers.AppendSectionHeader(sb, html, mapName, QuestBoardRenderHelpers.LeafCount(g));
+            var mapName = ResolveMapName(g.Key, g.Rows, mapDisplayName ?? QuestBoardRenderHelpers.MapDisplayName);
+            QuestBoardRenderHelpers.AppendSectionHeader(sb, html, mapName, QuestBoardRenderHelpers.LeafCount(g.Rows));
             // Keep table headers 1:1 aligned with the actual column grid.
             // Column 1 is an intentional spacer used to indent objective rows under quest headers.
             QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Trader", "Type", "Description", "Quest ID", "Objective/Condition IDs");
 
-            var orderedRows = g.OrderBy(r => r.Order).ToList();
+            var orderedRows = g.Rows.OrderBy(r => r.Order).ToList();
             var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var order = 0;
             foreach (var r in orderedRows)
@@ -144,7 +177,7 @@ internal sealed class QuestBoardByMapViewRenderer
         }
     }
 
-    private static string ResolveMapName(string key, IGrouping<string, Row> group, Func<string, string> mapDisplayName)
+    private static string ResolveMapName(string key, IReadOnlyList<Row> rows, Func<string, string> mapDisplayName)
     {
         if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
         {
@@ -162,7 +195,7 @@ internal sealed class QuestBoardByMapViewRenderer
         }
 
         // Fallback: server-provided map name when curated mapping is unknown.
-        var fromDto = group.Select(r => r.Objective.Map?.Name)
+        var fromDto = rows.Select(r => r.Objective.Map?.Name)
             .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
         if (!string.IsNullOrWhiteSpace(fromDto))
         {

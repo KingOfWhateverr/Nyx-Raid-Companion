@@ -102,19 +102,20 @@ public sealed class ObjectiveMapAssigner
 
                 case "ExitName":
                     {
-                        var preferred = ResolveFromLocationIdHint(leaf.LocationId)?.Id;
+                        var preferred = ResolveFromLocationIdHint(leaf, leaf.LocationId)?.Id;
                         resolved = _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferred);
                         break;
                     }
 
                 case "ExitStatus":
-                    // Do not infer from objective text.
+                    // Do not infer from objective text for general extract objectives.
+                    // Transit objectives are an exception: they should be grouped under the originating map.
                     // ExitStatus is frequently paired with other CounterCreator siblings that provide a deterministic
                     // location scope (ExitName, InZone/VisitPlace, Location).
                     // Prefer those explicit hints when present.
                     if (!string.IsNullOrWhiteSpace(leaf.ExitName))
                     {
-                        var preferred = ResolveFromLocationIdHint(leaf.LocationId)?.Id;
+                        var preferred = ResolveFromLocationIdHint(leaf, leaf.LocationId)?.Id;
                         resolved = _tables.ResolveExfilId(leaf.ExitName, preferred);
                         break;
                     }
@@ -125,14 +126,21 @@ public sealed class ObjectiveMapAssigner
                         break;
                     }
 
+                    // Transit objectives should map to their originating map.
+                    if (IsTransitObjective(leaf) && TryGetTransitFromMap(leaf.ObjectiveText, out var fromCanonical))
+                    {
+                        resolved = new MapRefDto(Id: fromCanonical, Name: _mapLocale.GetDisplayName(fromCanonical), Source: MapSource.LocaleHint);
+                        break;
+                    }
+
                     // If the condition carries a location target, use it. Otherwise, map should come from
                     // CounterCreator Location (leaf.LocationId inheritance), or (second-pass) ExitName pairing / sibling inference.
-                    resolved = ResolveFromLocationIdHint(leaf.Target) ?? ObjectiveMapTables.Unresolved();
+                    resolved = ResolveFromLocationIdHint(leaf, leaf.Target) ?? ObjectiveMapTables.Unresolved();
                     break;
 
                 case "Location":
                     // target contains short location name (e.g. factory4_night)
-                    resolved = ResolveFromLocationIdHint(leaf.Target) ?? ObjectiveMapTables.Unresolved();
+                    resolved = ResolveFromLocationIdHint(leaf, leaf.Target) ?? ObjectiveMapTables.Unresolved();
                     break;
 
                 case "Kills":
@@ -149,17 +157,19 @@ public sealed class ObjectiveMapAssigner
              string.Equals(resolved.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) &&
             !string.IsNullOrWhiteSpace(leaf.LocationId))
         {
-            var inherited = ResolveFromLocationIdHint(leaf.LocationId);
+            var inherited = ResolveFromLocationIdHint(leaf, leaf.LocationId);
             if (inherited is not null)
             {
-                resolved = inherited with { Source = MapSource.LocationId };
+                resolved = inherited.Source == MapSource.MultipleMaps
+                    ? inherited
+                    : inherited with { Source = MapSource.LocationId };
             }
         }
 
         return resolved;
     }
 
-    private MapRefDto? ResolveFromLocationIdHint(string? locationIdOrAlias)
+    private MapRefDto? ResolveFromLocationIdHint(QuestIndexObjectiveLeafDto leaf, string? locationIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(locationIdOrAlias))
         {
@@ -173,10 +183,12 @@ public sealed class ObjectiveMapAssigner
         }
 
         // Comma-delimited hints (e.g. Location.target: ["Sandbox_high","Sandbox"]).
-        // Only resolve when all tokens collapse to the same canonical id (deterministic).
+        // If all tokens collapse to the same canonical id, return that single map.
+        // If multiple canonical maps are present, return MultipleMaps (unless this is a transit objective,
+        // in which case we prefer to map to the originating map).
         if (token.Contains(","))
         {
-            string? canonical = null;
+            var canonicalIds = new System.Collections.Generic.List<string>();
 
             foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -186,24 +198,49 @@ public sealed class ObjectiveMapAssigner
                     return null;
                 }
 
-                if (canonical is null)
+                if (canonicalIds.Count == 0)
                 {
-                    canonical = c;
+                    canonicalIds.Add(c);
                     continue;
                 }
 
-                if (!string.Equals(canonical, c, StringComparison.OrdinalIgnoreCase))
+                if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
                 {
-                    return null;
+                    canonicalIds.Add(c);
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(canonical))
+            if (canonicalIds.Count == 0)
             {
                 return null;
             }
 
-            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.Alias);
+            if (canonicalIds.Count == 1)
+            {
+                var only = canonicalIds[0];
+                return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: MapSource.Alias);
+            }
+
+            // Transit objectives should map to the originating map.
+            // Prefer parsing "from <map> to <map>" from objective text when available.
+            if (IsTransitObjective(leaf) && TryGetTransitFromMap(leaf.ObjectiveText, out var fromCanonical))
+            {
+                return new MapRefDto(Id: fromCanonical, Name: _mapLocale.GetDisplayName(fromCanonical), Source: MapSource.LocaleHint);
+            }
+
+            // Multiple maps: return a synthetic marker with the full list.
+            var names = canonicalIds
+                .Select(id => _mapLocale.GetDisplayName(id) ?? id)
+                .ToList();
+
+            var label = "Multiple maps\n" + string.Join("\n", names);
+
+            return new MapRefDto(
+                Id: null,
+                Name: label,
+                Source: MapSource.MultipleMaps,
+                Ids: canonicalIds,
+                Names: names);
         }
 
         var canonicalSingle = MapIdentityRegistry.TryResolveCanonicalId(token);
@@ -213,5 +250,54 @@ public sealed class ObjectiveMapAssigner
         }
 
         return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: MapSource.Alias);
+    }
+
+    private static bool IsTransitObjective(QuestIndexObjectiveLeafDto leaf)
+    {
+        if (!string.Equals(leaf.ConditionType, "ExitStatus", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !string.IsNullOrWhiteSpace(leaf.ObjectiveText) &&
+               leaf.ObjectiveText.Contains("transit", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetTransitFromMap(string? objectiveText, out string canonical)
+    {
+        canonical = string.Empty;
+        if (string.IsNullOrWhiteSpace(objectiveText))
+        {
+            return false;
+        }
+
+        var text = objectiveText;
+        var fromIdx = text.IndexOf("from ", StringComparison.OrdinalIgnoreCase);
+        if (fromIdx < 0)
+        {
+            return false;
+        }
+
+        fromIdx += "from ".Length;
+        var toIdx = text.IndexOf(" to ", fromIdx, StringComparison.OrdinalIgnoreCase);
+        if (toIdx < 0)
+        {
+            return false;
+        }
+
+        var from = text.Substring(fromIdx, toIdx - fromIdx).Trim();
+        if (from.Length == 0)
+        {
+            return false;
+        }
+
+        var c = MapIdentityRegistry.TryResolveCanonicalId(from);
+        if (string.IsNullOrWhiteSpace(c))
+        {
+            return false;
+        }
+
+        canonical = c;
+        return true;
     }
 }
