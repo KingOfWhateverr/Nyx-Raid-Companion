@@ -18,11 +18,13 @@ internal static class QuestBoardRowBuilder
             foreach (var q in t.Quests)
             {
                 var flat = FlattenObjectiveTree(q.Objectives).ToList();
+                var effectiveParentByConditionId = BuildFindAndHandInParentOverrides(flat);
                 var objectiveNumber = 1;
                 var objectiveNumbers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var optionalCounters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var handInDecimalCounters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var parentAtDepth = new Dictionary<int, string>();
                 var maxDepth = -1;
+                var effectiveDepthByConditionId = ComputeEffectiveDepths(flat, effectiveParentByConditionId);
 
                 // Build a per-quest gating graph from visibilityConditions (CompleteCondition.target).
                 // If node B lists A in visibilityConditionTargets, then B is gated by A, and A is gating.
@@ -107,23 +109,33 @@ internal static class QuestBoardRowBuilder
 
                 foreach (var (node, depth) in flat)
                 {
-                    if (maxDepth >= depth)
+                    var effectiveDepth = effectiveDepthByConditionId.TryGetValue(node.ConditionId, out var computedDepth)
+                        ? computedDepth
+                        : depth;
+
+                    if (maxDepth >= effectiveDepth)
                     {
-                        for (var d = depth + 1; d <= maxDepth; d++)
+                        for (var d = effectiveDepth + 1; d <= maxDepth; d++)
                         {
                             parentAtDepth.Remove(d);
                         }
                     }
 
-                    maxDepth = Math.Max(maxDepth, depth);
+                    maxDepth = Math.Max(maxDepth, effectiveDepth);
 
                     string? parentId = null;
-                    if (depth > 0 && parentAtDepth.TryGetValue(depth - 1, out var parentAtDepthId))
+                    if (!string.IsNullOrWhiteSpace(node.ConditionId)
+                        && effectiveParentByConditionId.TryGetValue(node.ConditionId, out var syntheticParentId)
+                        && !string.IsNullOrWhiteSpace(syntheticParentId))
+                    {
+                        parentId = syntheticParentId;
+                    }
+                    else if (effectiveDepth > 0 && parentAtDepth.TryGetValue(effectiveDepth - 1, out var parentAtDepthId))
                     {
                         parentId = parentAtDepthId;
                     }
 
-                    parentAtDepth[depth] = node.ConditionId;
+                    parentAtDepth[effectiveDepth] = node.ConditionId;
 
                     var gatedBy = node.VisibilityConditionTargets ?? Array.Empty<string>();
                     var isGated = gatedBy.Count > 0;
@@ -140,28 +152,41 @@ internal static class QuestBoardRowBuilder
                     //   a node is a child objective.
                     //
                     // isNecessary is intentionally ignored (non-authoritative).
-                    var isOptional = depth > 0 && !required.Contains(node.ConditionId);
+                    var isOptional = effectiveDepth > 0 && !required.Contains(node.ConditionId);
+                    var isHandIn = IsHandInObjective(node.QuestType);
                     string objectiveNumberLabel;
 
-                    if (isOptional)
+                    var parentKey = !string.IsNullOrWhiteSpace(parentId) ? parentId : node.ParentId;
+                    var parentNumber = objectiveNumber.ToString(CultureInfo.InvariantCulture);
+
+                    if (!string.IsNullOrWhiteSpace(parentKey) && objectiveNumbers.TryGetValue(parentKey, out var existingParentNumber))
                     {
-                        var parentKey = !string.IsNullOrWhiteSpace(parentId) ? parentId : node.ParentId;
-                        var parentNumber = objectiveNumber.ToString(CultureInfo.InvariantCulture);
+                        parentNumber = existingParentNumber;
+                    }
 
-                        if (!string.IsNullOrWhiteSpace(parentKey) && objectiveNumbers.TryGetValue(parentKey, out var value))
-                        {
-                            parentNumber = value;
-                        }
-
-                        var optionalIndex = 1;
+                    if (effectiveDepth > 0 && isHandIn)
+                    {
                         var counterKey = parentKey ?? string.Empty;
-                        if (optionalCounters.TryGetValue(counterKey, out var count))
-                        {
-                            optionalIndex = count + 1;
-                        }
 
-                        optionalCounters[counterKey] = optionalIndex;
-                        objectiveNumberLabel = string.Concat(parentNumber, ".", optionalIndex.ToString(CultureInfo.InvariantCulture));
+                        if (isOptional)
+                        {
+                            objectiveNumberLabel = string.Empty;
+                        }
+                        else
+                        {
+                            var handInIndex = 1;
+                            if (handInDecimalCounters.TryGetValue(counterKey, out var count))
+                            {
+                                handInIndex = count + 1;
+                            }
+
+                            handInDecimalCounters[counterKey] = handInIndex;
+                            objectiveNumberLabel = string.Concat(parentNumber, ".", handInIndex.ToString(CultureInfo.InvariantCulture));
+                        }
+                    }
+                    else if (isOptional)
+                    {
+                        objectiveNumberLabel = string.Empty;
                     }
                     else
                     {
@@ -176,7 +201,7 @@ internal static class QuestBoardRowBuilder
                         Quest: q,
                         Objective: node,
                         Order: order++,
-                        Depth: depth,
+                        Depth: effectiveDepth,
                         ObjectiveNumber: objectiveNumberLabel,
                         IsOptional: isOptional,
                         IsGated: isGated,
@@ -190,6 +215,171 @@ internal static class QuestBoardRowBuilder
         }
 
         return allRows;
+    }
+    private static Dictionary<string, string> BuildFindAndHandInParentOverrides(
+        IReadOnlyList<(QuestConditionNodeDto Node, int Depth)> flat)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var findCandidates = new List<(QuestConditionNodeDto Node, int Depth, int Index)>();
+        var handInCandidates = new List<(QuestConditionNodeDto Node, int Depth, int Index)>();
+
+        for (var i = 0; i < flat.Count; i++)
+        {
+            var (node, depth) = flat[i];
+            if (IsFindObjective(node.QuestType))
+            {
+                findCandidates.Add((node, depth, i));
+            }
+
+            if (IsHandInObjective(node.QuestType))
+            {
+                handInCandidates.Add((node, depth, i));
+            }
+        }
+
+        foreach (var (handInNode, handInDepth, handInIndex) in handInCandidates)
+        {
+            if (handInDepth > 0 || string.IsNullOrWhiteSpace(handInNode.ConditionId))
+            {
+                continue;
+            }
+
+            var bestParent = findCandidates
+                .Where(x => x.Depth == 0)
+                .Where(x => x.Index <= handInIndex)
+                .Where(x => string.Equals(x.Node.RootConditionId, handInNode.RootConditionId, StringComparison.OrdinalIgnoreCase)
+                            || SharesRequiredItemTemplate(x.Node, handInNode))
+                .OrderByDescending(x => x.Index)
+                .Select(x => x.Node.ConditionId)
+                .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
+
+            if (!string.IsNullOrWhiteSpace(bestParent))
+            {
+                result[handInNode.ConditionId] = bestParent;
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, int> ComputeEffectiveDepths(
+        IReadOnlyList<(QuestConditionNodeDto Node, int Depth)> flat,
+        IReadOnlyDictionary<string, string> syntheticParentByConditionId)
+    {
+        var originalDepthById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (node, depth) in flat)
+        {
+            if (!string.IsNullOrWhiteSpace(node.ConditionId) && !originalDepthById.ContainsKey(node.ConditionId))
+            {
+                originalDepthById[node.ConditionId] = depth;
+            }
+        }
+
+        var memo = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        int Resolve(string conditionId, HashSet<string> visiting)
+        {
+            if (memo.TryGetValue(conditionId, out var cached))
+            {
+                return cached;
+            }
+
+            if (!visiting.Add(conditionId))
+            {
+                return originalDepthById.TryGetValue(conditionId, out var originalCycleDepth) ? originalCycleDepth : 0;
+            }
+
+            var depth = originalDepthById.TryGetValue(conditionId, out var originalDepth) ? originalDepth : 0;
+
+            if (syntheticParentByConditionId.TryGetValue(conditionId, out var parentId)
+                && !string.IsNullOrWhiteSpace(parentId)
+                && originalDepthById.ContainsKey(parentId))
+            {
+                depth = Resolve(parentId, visiting) + 1;
+            }
+
+            visiting.Remove(conditionId);
+            memo[conditionId] = depth;
+            return depth;
+        }
+
+        foreach (var id in originalDepthById.Keys)
+        {
+            Resolve(id, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        }
+
+        return memo;
+    }
+
+    private static bool SharesRequiredItemTemplate(QuestConditionNodeDto a, QuestConditionNodeDto b)
+    {
+        var templatesA = GetItemTemplates(a);
+        var templatesB = GetItemTemplates(b);
+        if (templatesA.Count == 0 || templatesB.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var tpl in templatesA)
+        {
+            if (templatesB.Contains(tpl))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> GetItemTemplates(QuestConditionNodeDto node)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (node.RequiredItems is null)
+        {
+            return set;
+        }
+
+        foreach (var req in node.RequiredItems)
+        {
+            if (req.TargetItemTpls is null)
+            {
+                continue;
+            }
+
+            foreach (var tpl in req.TargetItemTpls)
+            {
+                if (!string.IsNullOrWhiteSpace(tpl))
+                {
+                    set.Add(tpl);
+                }
+            }
+        }
+
+        return set;
+    }
+
+    private static bool IsFindObjective(string? questType)
+    {
+        if (string.IsNullOrWhiteSpace(questType))
+        {
+            return false;
+        }
+
+        return questType.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+               || questType.Equals("FindInRaid", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsHandInObjective(string? questType)
+    {
+        if (string.IsNullOrWhiteSpace(questType))
+        {
+            return false;
+        }
+
+        return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+               || questType.Equals("HandOverItem", StringComparison.OrdinalIgnoreCase)
+               || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase);
     }
 
     // Flatten objectives with quest + trader context.
