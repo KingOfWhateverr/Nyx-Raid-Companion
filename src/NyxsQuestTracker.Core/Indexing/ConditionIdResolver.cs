@@ -7,10 +7,10 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// Resolves stable condition identifiers from raw quest condition JSON.
 /// </summary>
 /// <remarks>
-/// EFT quest condition objects usually contain a GUID under the <c>id</c> field.
-/// Some content (especially nested/derived shapes) may omit <c>id</c> or use alternative
-/// fields such as <c>_id</c> or typed sub-objects. When no parseable GUID exists, this
-/// resolver synthesizes a deterministic GUID to keep objective identity stable and sortable.
+/// EFT quest condition objects contain a stable identifier under the <c>id</c> field.
+/// Some debug/derived shapes may also expose <c>_id</c> or typed sub-object ids.
+/// Nyx's Quest Tracker treats the raw quest DB as authoritative and therefore does not
+/// synthesize identifiers when missing.
 /// </remarks>
 public static class ConditionIdResolver
 {
@@ -27,8 +27,6 @@ public static class ConditionIdResolver
         TypedSubId,
         /// <summary>Identifier was parsed from a <c>counter.id</c> field under a <c>CounterCreator</c> container.</summary>
         CounterId,
-        /// <summary>Identifier was synthesized deterministically when no parseable GUID existed.</summary>
-        Synthesized
     }
 
     /// <summary>
@@ -64,7 +62,7 @@ public static class ConditionIdResolver
     /// Resolves the condition identifier for the given condition JSON node.
     /// </summary>
     /// <param name="node">Raw condition JSON object.</param>
-    /// <param name="conditionType">Condition type string (used for typed sub-id lookup and synthesis).</param>
+    /// <param name="conditionType">Condition type string (used for typed sub-id lookup).</param>
     /// <returns>A resolved identifier plus diagnostics about its origin.</returns>
     public static Resolved Resolve(JsonElement node, string conditionType)
     {
@@ -106,17 +104,11 @@ public static class ConditionIdResolver
             }
         }
 
-        // 4) Fallback: synthesize a deterministic GUID so every leaf has a unique stable identifier.
-        // This prevents ObjectiveId collisions while still allowing us to flag/diagnose the synthetic origin.
-        // Use the best available raw token first; then fall back to the node raw JSON.
-        var fallbackToken =
-            TryGetScalarString(node, "id") ??
-            TryGetScalarString(node, "_id") ??
-            (node.TryGetProperty("counter", out var c) && c.ValueKind == JsonValueKind.Object ? TryGetScalarString(c, "id") : null) ??
-            node.GetRawText();
-
-        var synthesized = CreateDeterministicGuid($"{conditionType}|{fallbackToken}");
-        return new Resolved(conditionId: synthesized, raw: fallbackToken, source: IdSource.Synthesized, isSynthetic: true);
+        throw new QuestDataBoundsException(
+            message: $"Quest condition is missing required 'id' (conditionType='{conditionType}').",
+            conditionType: conditionType,
+            path: null,
+            rawJsonExcerpt: node.ValueKind == JsonValueKind.Object ? node.GetRawText() : node.GetRawText());
     }
 
     private static string NormalizeId(string raw)
@@ -127,30 +119,8 @@ public static class ConditionIdResolver
         return Guid.TryParse(t, out var g) ? g.ToString("D") : t;
     }
 
-    private static string CreateDeterministicGuid(string input)
-    {
-        // Use a deterministic hash (MD5) mapped into GUID bytes. Determinism is the goal here, not cryptographic strength.
-        using var md5 = System.Security.Cryptography.MD5.Create();
-        var bytes = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes($"NyxsQuestTracker|{input}"));
-        return new Guid(bytes).ToString("D");
-    }
-
-    private static bool TryParseGuid(string? s, out string normalized)
-    {
-        normalized = string.Empty;
-        if (string.IsNullOrWhiteSpace(s))
-        {
-            return false;
-        }
-
-        if (!Guid.TryParse(s, out var g))
-        {
-            return false;
-        }
-
-        normalized = g.ToString("D");
-        return true;
-    }
+    // NOTE: No synthetic ID creation. If the DB violates the invariant "every condition has an id",
+    // we fail fast.
 
     private static string ToCamelCase(string s)
     {

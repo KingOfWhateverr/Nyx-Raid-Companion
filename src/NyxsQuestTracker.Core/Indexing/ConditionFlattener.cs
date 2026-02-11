@@ -7,10 +7,11 @@ using NyxsQuestTracker.Core.Models;
 namespace NyxsQuestTracker.Core.Indexing;
 
 /// <summary>
-/// Flattens quest condition trees into leaf rows, while tracking unknown condition types.
+/// Flattens quest condition trees into leaf rows.
 /// <para>
-/// This code is intentionally best-effort: it must not throw if it encounters an unknown condition
-/// schema. Unknowns are tracked for diagnostics instead.
+/// The quest DB is treated as authoritative. If required invariants are violated (e.g., missing
+/// condition id / conditionType, or an objective root that cannot be traversed into leaves), this
+/// flattener throws a <see cref="QuestDataBoundsException"/>.
 /// </para>
 /// </summary>
 public static class ConditionFlattener
@@ -78,11 +79,28 @@ public static class ConditionFlattener
         for (var i = 0; i < availableForFinishRoots.Count; i++)
         {
             var root = availableForFinishRoots[i];
-            // Prefer the canonical quest JSON key "id", but tolerate "_id" (Mongo) and other shapes.
-            var rootId = TryGetString(root, "id")
-                         ?? TryGetString(root, "_id")
-                         ?? $"<missing-root-id:{i}>";
-            var rootType = TryGetString(root, "conditionType") ?? "<missing-conditionType>";
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new QuestDataBoundsException(
+                    message: "Quest objective root is not a JSON object.",
+                    conditionType: null,
+                    path: i.ToString(),
+                    rawJsonExcerpt: root.GetRawText());
+            }
+
+            var rootType = TryGetString(root, "conditionType");
+            if (string.IsNullOrWhiteSpace(rootType))
+            {
+                throw new QuestDataBoundsException(
+                    message: "Quest objective root is missing required 'conditionType'.",
+                    conditionType: null,
+                    path: i.ToString(),
+                    rawJsonExcerpt: root.GetRawText());
+            }
+
+            // Root condition id must exist (no placeholders/synthesis).
+            var rootResolved = ConditionIdResolver.Resolve(root, rootType);
+            var rootId = rootResolved.ConditionId;
 
             // Track unknown at the root level too (useful for wrapper nodes like CounterCreator).
             TrackUnknown(rootType, unknownConditionTypesOut);
@@ -92,34 +110,13 @@ public static class ConditionFlattener
             var leaves = new List<QuestIndexObjectiveLeafDto>();
             Walk(root, rootId, path: i.ToString(), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut, diagnosticsSink);
 
-            // If we failed to find any leaves due to unexpected shape, emit a synthetic leaf row.
             if (leaves.Count == 0)
             {
-                var (zoneId, locationId, target, exitName) = ExtractLocationHints(root);
-                var requiredItems = ExtractItemRequirements(root, rootType);
-                var conditionIndex = TryGetInt(root, "index");
-                var parentId = TryGetString(root, "parentId");
-                var visibilityConditionTargets = ExtractVisibilityConditionTargets(root);
-
-                leaves.Add(new QuestIndexObjectiveLeafDto(
-                    ObjectiveId: rootId,
-                    ConditionId: rootId,
-                    ConditionGuid: null,
-                    MissingConditionGuid: true,
-                    ConditionType: rootType,
-                    ObjectiveLocaleKey: null,
-                    Depth: 0,
-                    Path: i.ToString(),
-                    ZoneId: zoneId,
-                    LocationId: locationId,
-                    Target: target,
-                    ExitName: exitName,
-                    RequiredItems: requiredItems,
-                    Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
-                    ConditionIndex: conditionIndex,
-                    ParentId: parentId,
-                    VisibilityConditionTargets: visibilityConditionTargets
-                ));
+                throw new QuestDataBoundsException(
+                    message: $"Quest objective root '{rootId}' (conditionType='{rootType}') produced zero leaves.",
+                    conditionType: rootType,
+                    path: i.ToString(),
+                    rawJsonExcerpt: root.GetRawText());
             }
 
             objectives.Add(new QuestIndexObjectiveDto(
@@ -144,10 +141,22 @@ public static class ConditionFlattener
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
-            return;
+            throw new QuestDataBoundsException(
+                message: "Quest condition node is not a JSON object.",
+                conditionType: null,
+                path: path,
+                rawJsonExcerpt: node.GetRawText());
         }
 
-        var nodeType = TryGetString(node, "conditionType") ?? "<missing-conditionType>";
+        var nodeType = TryGetString(node, "conditionType");
+        if (string.IsNullOrWhiteSpace(nodeType))
+        {
+            throw new QuestDataBoundsException(
+                message: "Quest condition node is missing required 'conditionType'.",
+                conditionType: null,
+                path: path,
+                rawJsonExcerpt: node.GetRawText());
+        }
         var resolved = ConditionIdResolver.Resolve(node, nodeType);
         var nodeId = resolved.ConditionId;
 

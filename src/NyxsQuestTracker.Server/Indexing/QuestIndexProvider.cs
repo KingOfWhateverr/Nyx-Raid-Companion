@@ -1723,6 +1723,8 @@ if (newZoneCount > 0)
         string questId,
         string category)
     {
+        _ = unknownConditionTypes; // retained for signature compatibility; serialization is now fail-fast.
+
         if (conditions.Count == 0)
         {
             return Array.Empty<JsonElement>();
@@ -1734,8 +1736,10 @@ if (newZoneCount > 0)
         {
             if (cond is null)
             {
-                unknownConditionTypes["null"] = unknownConditionTypes.TryGetValue("null", out var n0) ? n0 + 1 : 1;
-                continue;
+                throw new QuestDataBoundsException(
+                    message: $"Quest {questId} has null {category} condition root.",
+                    questId: questId,
+                    category: category);
             }
 
             try
@@ -1744,9 +1748,12 @@ if (newZoneCount > 0)
             }
             catch (Exception ex)
             {
-                var typeName = cond?.GetType().FullName ?? "null";
-                unknownConditionTypes[typeName] = unknownConditionTypes.TryGetValue(typeName, out var n) ? n + 1 : 1;
-                _logger.Error($"[Nyx''s Quest Tracker] Failed to serialize {category} condition ({typeName}) for quest {questId}: {ex}");
+                var typeName = cond.GetType().FullName ?? "<unknown>";
+                throw new QuestDataBoundsException(
+                    message: $"Failed to serialize {category} condition ({typeName}) for quest {questId}.",
+                    questId: questId,
+                    category: category,
+                    innerException: ex);
             }
         }
 

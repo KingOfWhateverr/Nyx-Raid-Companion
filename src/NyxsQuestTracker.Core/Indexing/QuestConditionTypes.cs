@@ -80,6 +80,10 @@ public static class QuestConditionTypes
         "GlobalVariableValue",
         "TraderStanding",
         "HealthBuff",
+
+        // Seen in quest DB exports
+        "CompleteCondition",
+        "Time",
     };
 
     /// <summary>
