@@ -74,14 +74,60 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
+        var token = exfilIdOrName.Trim();
+        if (token.Length == 0)
+        {
+            return Unresolved();
+        }
+
         var catalog = _extractCatalogProvider.GetOrLoad();
         if (catalog is null)
         {
             return new MapRefDto(Id: null, Name: null, Source: MapSource.CatalogUnavailable);
         }
 
-        if (!catalog.TryResolve(exfilIdOrName.Trim(), preferredCanonicalMapId, out var mapId) || string.IsNullOrWhiteSpace(mapId))
+        if (!catalog.TryResolve(token, preferredCanonicalMapId, out var mapId) || string.IsNullOrWhiteSpace(mapId))
         {
+            // If the exit name is known but ambiguous across multiple maps, surface a deterministic MultipleMaps result
+            // rather than Unresolved so the UI can display all candidates.
+            if (catalog.AmbiguousExitNames.TryGetValue(token, out var candidates) && candidates is not null && candidates.Count > 0)
+            {
+                var ids = new List<string>(candidates.Count);
+                var names = new List<string>(candidates.Count);
+
+                for (var i = 0; i < candidates.Count; i++)
+                {
+                    var candidate = candidates[i];
+                    if (string.IsNullOrWhiteSpace(candidate))
+                    {
+                        continue;
+                    }
+
+					var candidateCanonical = MapIdentityRegistry.TryResolveCanonicalId(candidate) ?? candidate;
+					if (string.IsNullOrWhiteSpace(candidateCanonical))
+                    {
+                        continue;
+                    }
+
+					if (!ids.Contains(candidateCanonical, System.StringComparer.OrdinalIgnoreCase))
+                    {
+						ids.Add(candidateCanonical);
+						names.Add(_mapLocale.GetDisplayName(candidateCanonical) ?? candidateCanonical);
+                    }
+                }
+
+                if (ids.Count > 0)
+                {
+                    var label = "Multiple maps\n" + string.Join("\n", names);
+                    return new MapRefDto(
+                        Id: null,
+                        Name: label,
+                        Source: MapSource.MultipleMaps,
+                        Ids: ids,
+                        Names: names);
+                }
+            }
+
             return Unresolved();
         }
 
