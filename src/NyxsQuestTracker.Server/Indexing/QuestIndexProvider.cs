@@ -598,57 +598,63 @@ public sealed partial class QuestIndexProvider
 
                         var mapFallback = q.DisplayLocation.Map;
 
-                        // Build a nested condition tree from flattened leaves.
-                        var flatLeaves = q.Objectives
-                            .SelectMany(o => o.Leaves.Select(l => (Leaf: l, RootConditionId: o.RootConditionId)))
-                            .ToList();
-
-                        var nodeByConditionId = new Dictionary<string, QuestConditionNodeDto>(StringComparer.OrdinalIgnoreCase);
-
-                        foreach (var x in flatLeaves)
+                        // Build nested condition trees from flattened leaves.
+                        List<QuestConditionNodeDto> BuildRoots(IReadOnlyList<QuestIndexObjectiveDto> objectiveDtos)
                         {
-                            // ConditionId is the primary stable identifier for structural relationships (parentId + visibilityConditions).
-                            var key = x.Leaf.ConditionId;
-                            if (string.IsNullOrWhiteSpace(key))
+                            var flatLeaves = objectiveDtos
+                                .SelectMany(o => o.Leaves.Select(l => (Leaf: l, RootConditionId: o.RootConditionId)))
+                                .ToList();
+
+                            var nodeByConditionId = new Dictionary<string, QuestConditionNodeDto>(StringComparer.OrdinalIgnoreCase);
+
+                            foreach (var x in flatLeaves)
                             {
-                                continue;
+                                // ConditionId is the primary stable identifier for structural relationships (parentId + visibilityConditions).
+                                var key = x.Leaf.ConditionId;
+                                if (string.IsNullOrWhiteSpace(key))
+                                {
+                                    continue;
+                                }
+
+                                if (nodeByConditionId.ContainsKey(key))
+                                {
+                                    continue;
+                                }
+
+                                nodeByConditionId[key] = new QuestConditionNodeDto(
+                                    ObjectiveId: x.Leaf.ObjectiveId,
+                                    ConditionId: x.Leaf.ConditionId,
+                                    RootConditionId: x.RootConditionId,
+                                    QuestId: q.QuestId,
+                                    Map: x.Leaf.Map ?? mapFallback,
+                                    QuestType: x.Leaf.ConditionType,
+                                    ConditionText: x.Leaf.ObjectiveText,
+                                    RequiredItems: x.Leaf.RequiredItems,
+                                    CompletionState: "Unknown",
+                                    ConditionIndex: x.Leaf.ConditionIndex,
+                                    ParentId: x.Leaf.ParentId,
+                                    VisibilityConditionTargets: x.Leaf.VisibilityConditionTargets ?? Array.Empty<string>(),
+                                    Children: new List<QuestConditionNodeDto>()
+                                );
                             }
 
-                            if (nodeByConditionId.ContainsKey(key))
+                            // Attach nodes to their parents using parentId. Missing/unknown parents become roots.
+                            var roots = new List<QuestConditionNodeDto>();
+                            foreach (var node in nodeByConditionId.Values)
                             {
-                                continue;
+                                var parentId = node.ParentId;
+                                if (!string.IsNullOrWhiteSpace(parentId) && nodeByConditionId.TryGetValue(parentId, out var parent))
+                                {
+                                    parent.Children.Add(node);
+                                }
+                                else
+                                {
+                                    roots.Add(node);
+                                }
                             }
 
-                            nodeByConditionId[key] = new QuestConditionNodeDto(
-                                ObjectiveId: x.Leaf.ObjectiveId,
-                                ConditionId: x.Leaf.ConditionId,
-                                RootConditionId: x.RootConditionId,
-                                QuestId: q.QuestId,
-                                Map: x.Leaf.Map ?? mapFallback,
-                                QuestType: x.Leaf.ConditionType,
-                                ConditionText: x.Leaf.ObjectiveText,
-                                RequiredItems: x.Leaf.RequiredItems,
-                                CompletionState: "Unknown",
-                                ConditionIndex: x.Leaf.ConditionIndex,
-                                ParentId: x.Leaf.ParentId,
-                                VisibilityConditionTargets: x.Leaf.VisibilityConditionTargets ?? Array.Empty<string>(),
-                                Children: new List<QuestConditionNodeDto>()
-                            );
-                        }
-
-                        // Attach nodes to their parents using parentId. Missing/unknown parents become roots.
-                        var roots = new List<QuestConditionNodeDto>();
-                        foreach (var node in nodeByConditionId.Values)
-                        {
-                            var parentId = node.ParentId;
-                            if (!string.IsNullOrWhiteSpace(parentId) && nodeByConditionId.TryGetValue(parentId, out var parent))
-                            {
-                                parent.Children.Add(node);
-                            }
-                            else
-                            {
-                                roots.Add(node);
-                            }
+                            SortRecursive(roots);
+                            return roots;
                         }
 
                         static int CompareNode(QuestConditionNodeDto a, QuestConditionNodeDto b)
@@ -671,10 +677,10 @@ public sealed partial class QuestIndexProvider
                             }
                         }
 
-                        SortRecursive(roots);
+                        var objectives = BuildRoots(q.Objectives);
+                        var failConditions = BuildRoots(q.FailObjectives);
 
-                        var objectives = roots;
-var leadsTo = GetEdges(prereqEdgesBySource, q.QuestId);
+                        var leadsTo = GetEdges(prereqEdgesBySource, q.QuestId);
                         var unlockedBy = GetEdges(prereqEdgesByTarget, q.QuestId);
 
                         // Cross-trader links + fail-based links.
@@ -717,7 +723,8 @@ var leadsTo = GetEdges(prereqEdgesBySource, q.QuestId);
                             LeadsTo: leadsTo,
                             UnlockedBy: unlockedBy,
                             LinkedOtherTraderQuests: linked,
-                            Objectives: objectives
+                            Objectives: objectives,
+                            FailConditions: failConditions
                         );
                     })
                     .ToList();
@@ -1330,6 +1337,9 @@ private static void WalkConditionNode(
         {
             var sw = Stopwatch.StartNew();
             var unknownConditionTypes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var buildErrors = new List<string>(64);
+            var serializationFailures = 0;
+            var emptyLeafRootWarnings = 0;
             var conditionDiagnostics = new ConditionDiagnosticsCollector();
             var minLevelAnomalies = new List<MinLevelAnomalyDto>(16);
             MapCatalog? mapCatalog = null;
@@ -1368,6 +1378,10 @@ private static void WalkConditionNode(
                 _logger.Error($"[Nyx''s Quest Tracker] Failed to read quests from DB: {ex}");
                 questsFromDb = [];
             }
+
+            var questNameHintsById = questsFromDb
+                .Where(q => q is not null)
+                .ToDictionary(q => q.Id.ToString(), q => q.Name ?? q.QuestName, StringComparer.OrdinalIgnoreCase);
 
             var quests = new List<QuestIndexQuestDto>(questsFromDb.Count);
             var profileSide = GetSelectedProfileSideToken();
@@ -1430,27 +1444,92 @@ private static void WalkConditionNode(
                 var minLevel = ExtractMinLevel(questId, displayQuestName, startConditions, minLevelAnomalies);
 
                 // Serialize each condition safely; never let one bad condition break the whole index.
-                var roots = new List<JsonElement>(finishConditions.Count);
+                // Serialization failures are treated as build errors (but do not abort the build).
+                var finishRoots = new List<JsonElement>(finishConditions.Count);
                 foreach (var cond in finishConditions)
                 {
                     try
                     {
-                        roots.Add(SerializeToJsonElement(cond));
+                        finishRoots.Add(SerializeToJsonElement(cond));
                     }
                     catch (Exception ex)
                     {
+                        serializationFailures++;
                         var typeName = cond?.GetType().FullName ?? "null";
-                        unknownConditionTypes[typeName] = unknownConditionTypes.TryGetValue(typeName, out var n) ? n + 1 : 1;
-                        _logger.Error($"[Nyx''s Quest Tracker] Failed to serialize finish condition ({typeName}) for quest {questId}: {ex}");
+                        var msg = $"Failed to serialize finish condition ({typeName}) for quest {questId}: {ex.Message}";
+                        buildErrors.Add(msg);
+                        _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
                     }
                 }
 
-                // Flatten the condition trees (Milestone 1/2).
-                var objectives = ConditionFlattener.BuildObjectives(roots, unknownConditionTypes, conditionDiagnostics);
+                var failRoots = new List<JsonElement>(failConditions.Count);
+                foreach (var cond in failConditions)
+                {
+                    try
+                    {
+                        failRoots.Add(SerializeToJsonElement(cond));
+                    }
+                    catch (Exception ex)
+                    {
+                        serializationFailures++;
+                        var typeName = cond?.GetType().FullName ?? "null";
+                        var msg = $"Failed to serialize fail condition ({typeName}) for quest {questId}: {ex.Message}";
+                        buildErrors.Add(msg);
+                        _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
+                    }
+                }
+
+                IReadOnlyList<QuestIndexObjectiveDto> objectives;
+                IReadOnlyList<QuestIndexObjectiveDto> failObjectives;
+
+                try
+                {
+                    // Flatten the condition trees (Milestone 1/2).
+                    objectives = ConditionFlattener.BuildObjectives(finishRoots, unknownConditionTypes, conditionDiagnostics);
+                }
+                catch (QuestDataBoundsException ex)
+                {
+                    var msg = $"Finish condition bounds error for quest {questId}: {ex.Message} (path={ex.Path}, conditionType={ex.ConditionType})";
+                    buildErrors.Add(msg);
+                    _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
+                    objectives = Array.Empty<QuestIndexObjectiveDto>();
+                }
+
+                try
+                {
+                    // Flatten fail conditions too; these are stored for UI display.
+                    failObjectives = ConditionFlattener.BuildObjectives(failRoots, unknownConditionTypes, conditionDiagnostics);
+                }
+                catch (QuestDataBoundsException ex)
+                {
+                    var msg = $"Fail condition bounds error for quest {questId}: {ex.Message} (path={ex.Path}, conditionType={ex.ConditionType})";
+                    buildErrors.Add(msg);
+                    _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
+                    failObjectives = Array.Empty<QuestIndexObjectiveDto>();
+                }
+
+                // Warn for empty-leaf roots (but still emit them).
+                for (var i = 0; i < objectives.Count; i++)
+                {
+                    if (objectives[i].Leaves.Count == 0)
+                    {
+                        emptyLeafRootWarnings++;
+                        _logger.Warning($"[Nyx''s Quest Tracker] Empty objective root emitted (questId={questId}, rootConditionId={objectives[i].RootConditionId}, rootConditionType={objectives[i].RootConditionType}).");
+                    }
+                }
+                for (var i = 0; i < failObjectives.Count; i++)
+                {
+                    if (failObjectives[i].Leaves.Count == 0)
+                    {
+                        emptyLeafRootWarnings++;
+                        _logger.Warning($"[Nyx''s Quest Tracker] Empty fail objective root emitted (questId={questId}, rootConditionId={failObjectives[i].RootConditionId}, rootConditionType={failObjectives[i].RootConditionType}).");
+                    }
+                }
 
                 // Best-effort locale text for objective leaves (Milestone 3).
                 // If a leaf cannot be resolved, the UI will fall back to displaying the ObjectiveId.
-                objectives = PopulateObjectiveTexts(questId, objectives);
+                objectives = PopulateObjectiveTexts(questId, objectives, questNameHintsById);
+                failObjectives = PopulateObjectiveTexts(questId, failObjectives, questNameHintsById);
 
                 // Best-effort item labels for item requirements. Defaults to ShortName when present.
                 objectives = PopulateObjectiveItemLabels(objectives);
@@ -1459,6 +1538,7 @@ private static void WalkConditionNode(
                 // NOTE: we do this after PopulateObjectiveTexts so MapResolver can use objective text to disambiguate
                 // duplicate zone names (e.g. "ZoneGasStation" on both Customs and Shoreline).
                 objectives = FinalizeObjectives(questId, dbLocation, objectives, mapCatalog, mapResolutionCounters);
+                failObjectives = FinalizeObjectives(questId, dbLocation, failObjectives, mapCatalog, mapResolutionCounters);
 
                 // Extract quest-to-quest links (prereqs, fail conditions) from the DB condition trees.
                 // This is best-effort and designed to tolerate modded condition shapes.
@@ -1494,7 +1574,8 @@ private static void WalkConditionNode(
                     ObjectiveRootCount: rootCount,
                     ObjectiveLeafCount: leafCount,
                     Status: 0,
-                    Objectives: objectives
+                    Objectives: objectives,
+                    FailObjectives: failObjectives
                 ));
             }
 
@@ -1575,9 +1656,26 @@ if (newZoneCount > 0)
                     .ToList()
             );
 
-            // Consider a "successful" build to be one where we actually read quests.
-            // This prevents caching an empty index if the DB wasn't ready yet.
-            var success = questsFromDb.Count > 0;
+            // Consider a "successful" build to be one where we actually read quests and
+            // stayed within defined bounds (serialization + bounds errors are build-failing).
+            // Unknown condition types are *warnings only* and never fail the build.
+            var success = questsFromDb.Count > 0 && buildErrors.Count == 0;
+
+            if (buildErrors.Count > 0)
+            {
+                var top = string.Join(" | ", buildErrors.Take(8));
+                _logger.Error($"[Nyx''s Quest Tracker] Quest index build encountered {buildErrors.Count} error(s). Top: {top}");
+            }
+
+            if (unknownConditionTypes.Count > 0)
+            {
+                var unknownTop = string.Join(", ", unknownConditionTypes
+                    .OrderByDescending(kv => kv.Value)
+                    .Take(10)
+                    .Select(kv => $"{kv.Key}={kv.Value}"));
+                _logger.Warning($"[Nyx''s Quest Tracker] Unknown condition types observed (count={unknownConditionTypes.Count}). Top: {unknownTop}");
+            }
+
             return (dto, unknownConditionTypes, success, contentHash);
         }
         catch (Exception ex)
@@ -2319,7 +2417,8 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
 
     private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveTexts(
         string questId,
-        IReadOnlyList<QuestIndexObjectiveDto> objectives)
+        IReadOnlyList<QuestIndexObjectiveDto> objectives,
+        IReadOnlyDictionary<string, string?> questNameHintsById)
     {
         if (objectives.Count == 0)
             return objectives;
@@ -2349,6 +2448,21 @@ if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(obj.RootCondit
     {
         localeKey = rootKey;
         text = rootText;
+    }
+}
+
+if (string.IsNullOrWhiteSpace(text) &&
+    string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase) &&
+    !string.IsNullOrWhiteSpace(leaf.Target))
+{
+    var targetQuestId = leaf.Target.Trim();
+    if (questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
+    {
+        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
+        if (!string.IsNullOrWhiteSpace(targetTitle))
+        {
+            text = targetTitle;
+        }
     }
 }
 

@@ -10,8 +10,7 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// Flattens quest condition trees into leaf rows.
 /// <para>
 /// The quest DB is treated as authoritative. If required invariants are violated (e.g., missing
-/// condition id / conditionType, or an objective root that cannot be traversed into leaves), this
-/// flattener throws a <see cref="QuestDataBoundsException"/>.
+/// condition id / conditionType), this flattener throws a <see cref="QuestDataBoundsException"/>.
 /// </para>
 /// </summary>
 public static class ConditionFlattener
@@ -112,11 +111,16 @@ public static class ConditionFlattener
 
             if (leaves.Count == 0)
             {
-                throw new QuestDataBoundsException(
-                    message: $"Quest objective root '{rootId}' (conditionType='{rootType}') produced zero leaves.",
-                    conditionType: rootType,
-                    path: i.ToString(),
-                    rawJsonExcerpt: root.GetRawText());
+                // Some modded/root-only condition shapes can legitimately produce no completion leaves.
+                // We still emit an empty objective so downstream indexing and UI remain stable.
+                // The index builder is responsible for warning about these empty roots.
+                objectives.Add(new QuestIndexObjectiveDto(
+                    RootConditionId: rootId,
+                    RootConditionType: rootType,
+                    Leaves: Array.Empty<QuestIndexObjectiveLeafDto>()
+                ));
+
+                continue;
             }
 
             objectives.Add(new QuestIndexObjectiveDto(

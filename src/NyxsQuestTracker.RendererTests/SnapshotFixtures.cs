@@ -62,7 +62,8 @@ internal static class SnapshotFixtures
             LeadsTo: Array.Empty<QuestLinkDtoV2>(),
             UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
             LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
-            Objectives: new[] { objective });
+            Objectives: new[] { objective },
+            FailConditions: Array.Empty<QuestConditionNodeDto>());
 
         var trader = new QuestTreeTraderDto(
             TraderId: traderId,
@@ -102,7 +103,8 @@ internal static class SnapshotFixtures
                 LeadsTo: Array.Empty<QuestLinkDtoV2>(),
                 UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
                 LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
-                Objectives: objectives);
+                Objectives: objectives,
+                FailConditions: Array.Empty<QuestConditionNodeDto>());
         }
 
         QuestConditionNodeDto Obj(string questId, string objectiveId, string text, MapRefDto? map)
@@ -225,7 +227,8 @@ internal static class SnapshotFixtures
                 LeadsTo: Array.Empty<QuestLinkDtoV2>(),
                 UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
                 LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
-                Objectives: objectives);
+                Objectives: objectives,
+                FailConditions: Array.Empty<QuestConditionNodeDto>());
         }
 
         var mechanicId = "trader_mechanic";
@@ -317,7 +320,8 @@ internal static class SnapshotFixtures
                 LeadsTo: Array.Empty<QuestLinkDtoV2>(),
                 UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
                 LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
-                Objectives: objectives);
+                Objectives: objectives,
+                FailConditions: Array.Empty<QuestConditionNodeDto>());
         }
 
         var therapistId = "trader_therapist";
@@ -406,7 +410,8 @@ internal static class SnapshotFixtures
                 LeadsTo: Array.Empty<QuestLinkDtoV2>(),
                 UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
                 LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
-                Objectives: objectives);
+                Objectives: objectives,
+                FailConditions: Array.Empty<QuestConditionNodeDto>());
         }
 
         var praporId = "trader_prapor";

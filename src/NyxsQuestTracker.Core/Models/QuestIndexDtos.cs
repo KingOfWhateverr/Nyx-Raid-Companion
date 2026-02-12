@@ -72,7 +72,8 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("status")] int Status,
     [property: JsonPropertyName("objectiveRootCount")] int ObjectiveRootCount,
     [property: JsonPropertyName("objectiveLeafCount")] int ObjectiveLeafCount,
-    [property: JsonPropertyName("objectives")] IReadOnlyList<QuestIndexObjectiveDto> Objectives
+    [property: JsonPropertyName("objectives")] IReadOnlyList<QuestIndexObjectiveDto> Objectives,
+    [property: JsonPropertyName("failObjectives")] IReadOnlyList<QuestIndexObjectiveDto> FailObjectives
 );
 
 

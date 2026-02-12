@@ -118,10 +118,9 @@ public sealed class ObjectiveMapTables
 
                 if (ids.Count > 0)
                 {
-                    var label = "Multiple maps\n" + string.Join("\n", names);
                     return new MapRefDto(
                         Id: null,
-                        Name: label,
+                        Name: null,
                         Source: MapSource.MultipleMaps,
                         Ids: ids,
                         Names: names);

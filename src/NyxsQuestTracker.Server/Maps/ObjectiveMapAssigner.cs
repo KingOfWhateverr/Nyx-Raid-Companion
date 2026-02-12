@@ -182,6 +182,13 @@ public sealed class ObjectiveMapAssigner
             return null;
         }
 
+        // EFT uses the literal token "any" for map-less / mixed-map conditions.
+        // Treat it as a first-class "Any Location" marker, not an unresolved alias.
+        if (string.Equals(token, "any", StringComparison.OrdinalIgnoreCase))
+        {
+            return ObjectiveMapTables.AnyLocation();
+        }
+
         // Comma-delimited hints (e.g. Location.target: ["Sandbox_high","Sandbox"]).
         // If all tokens collapse to the same canonical id, return that single map.
         // If multiple canonical maps are present, return MultipleMaps (unless this is a transit objective,
@@ -228,16 +235,14 @@ public sealed class ObjectiveMapAssigner
                 return new MapRefDto(Id: fromCanonical, Name: _mapLocale.GetDisplayName(fromCanonical), Source: MapSource.LocaleHint);
             }
 
-            // Multiple maps: return a synthetic marker with the full list.
+            // Multiple maps: return a deterministic list of candidates.
             var names = canonicalIds
                 .Select(id => _mapLocale.GetDisplayName(id) ?? id)
                 .ToList();
 
-            var label = "Multiple maps\n" + string.Join("\n", names);
-
             return new MapRefDto(
                 Id: null,
-                Name: label,
+                Name: null,
                 Source: MapSource.MultipleMaps,
                 Ids: canonicalIds,
                 Names: names);
