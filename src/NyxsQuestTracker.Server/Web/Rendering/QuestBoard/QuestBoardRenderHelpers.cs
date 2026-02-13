@@ -389,8 +389,8 @@ internal static class QuestBoardRenderHelpers
             sb.Append("<col class=\"qbCol-spacer\">");
             sb.Append("<col class=\"qbCol-quest\">");
             sb.Append("<col class=\"qbCol-trader\">");
-            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("</colgroup>");
             return;
         }
@@ -400,8 +400,8 @@ internal static class QuestBoardRenderHelpers
             sb.Append("<colgroup>");
             sb.Append("<col class=\"qbCol-map\">");
             sb.Append("<col class=\"qbCol-trader\">");
-            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("</colgroup>");
         }
 
@@ -411,8 +411,8 @@ internal static class QuestBoardRenderHelpers
             sb.Append("<col class=\"qbCol-spacer\">");
             sb.Append("<col class=\"qbCol-quest\">");
             sb.Append("<col class=\"qbCol-map\">");
-            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("<col class=\"qbCol-questid\">");
             sb.Append("<col class=\"qbCol-objid\">");
             sb.Append("</colgroup>");
@@ -441,11 +441,6 @@ internal static class QuestBoardRenderHelpers
             .Append(html(r.Objective.ObjectiveId ?? ""))
             .Append("\">·</span>");
 
-        if (r.IsOptional)
-        {
-            sb.Append(" <span class=\"badge\">Optional</span>");
-        }
-
         sb.Append(' ')
             .Append("<span style=\"display:inline-block;margin-left:")
             .Append(indentPx)
@@ -458,8 +453,14 @@ internal static class QuestBoardRenderHelpers
 	                .Append(".</span> ");
         }
 
-	        sb.Append(html(r.Objective.ConditionText ?? "(No description)"))
-            .Append("</span>");
+	        sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
+
+        if (r.IsOptional)
+        {
+            sb.Append(" <span class=\"badge\">Optional</span>");
+        }
+
+        sb.Append("</span>");
         // Intentionally not rendering a "Locked" badge yet; gating is still exposed via ordering
         // and (optional) unlock counts, but the UI does not currently present lock-state tags.
 

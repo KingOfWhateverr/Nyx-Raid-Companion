@@ -39,7 +39,7 @@ internal sealed class QuestBoardByNameViewRenderer
             {
                 var questTitle = qg.FirstOrDefault()?.Quest.Title ?? "(Unknown quest)";
                 QuestBoardRenderHelpers.AppendSectionHeader(sb, html, questTitle, QuestBoardRenderHelpers.LeafCount(qg));
-                QuestBoardRenderHelpers.AppendTableStart(sb, "Map", "Trader", "Type", "Description");
+                QuestBoardRenderHelpers.AppendTableStart(sb, "Map", "Trader", "Description", "Type");
 
                 // Preserve upstream objective ordering.
                 foreach (var r in qg.OrderBy(r => r.Order))
@@ -49,8 +49,8 @@ internal sealed class QuestBoardByNameViewRenderer
                     sb.Append("<tr>");
                     sb.Append("<td>").Append(html(mapName)).Append("</td>");
                     sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
-                    sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
                     QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
+                    sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
                     sb.Append("</tr>");
                 }
 
