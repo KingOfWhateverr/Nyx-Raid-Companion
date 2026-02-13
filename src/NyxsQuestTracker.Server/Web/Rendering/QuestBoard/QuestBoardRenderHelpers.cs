@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Maps;
+using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Traders;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
@@ -142,6 +143,35 @@ internal static class QuestBoardRenderHelpers
         }
 
         return GetMapBucketLabel(normalized, mapDisplayName);
+    }
+
+    internal static string GetObjectiveMapLabel(MapRefDto? map, Func<string, string> mapDisplayName)
+    {
+        if (map is null)
+        {
+            return "Unresolved";
+        }
+
+        if (!string.IsNullOrWhiteSpace(map.Id))
+        {
+            return GetObjectiveMapLabel(map.Id, mapDisplayName);
+        }
+
+        if (map.Ids is not null && map.Ids.Count > 0)
+        {
+            var labels = map.Ids
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => GetMapBucketLabel(NormalizeMapBucketId(id) ?? id, mapDisplayName))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (labels.Count > 0)
+            {
+                return string.Join(" / ", labels);
+            }
+        }
+
+        return "Unresolved";
     }
 
     internal static string MapSortKey(string key)

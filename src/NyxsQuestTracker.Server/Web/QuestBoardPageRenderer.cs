@@ -56,22 +56,39 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             rows = rows.Where(r => string.Equals(r.Trader.TraderId, trader, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        // Group by resolved map id (or unresolved bucket)
-        string KeyFor(Row r)
+        // Group by resolved map id (or unresolved bucket).
+        // Some objectives expose multiple map candidates via Map.Ids and leave Map.Id unset;
+        // map filtering must treat those as resolved rather than unresolved.
+        IReadOnlyList<string> KeysFor(Row r)
         {
-            var id = r.Objective.Map?.Id;
-            if (string.IsNullOrWhiteSpace(id))
+            var ids = r.Objective.Map?.Ids;
+            if (ids is not null && ids.Count > 0)
             {
-                return "__unresolved__";
+                var keys = ids
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Select(id => QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (keys.Count > 0)
+                {
+                    return keys;
+                }
             }
 
-            // Collapse known aliases (e.g. sandbox_high) into a single logical key.
-            return QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!;
+            var id = r.Objective.Map?.Id;
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                // Collapse known aliases (e.g. sandbox_high) into a single logical key.
+                return new[] { QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id! };
+            }
+
+            return new[] { "__unresolved__" };
         }
 
         if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(map))
         {
-            rows = rows.Where(r => string.Equals(KeyFor(r), map, StringComparison.OrdinalIgnoreCase)).ToList();
+            rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         // Build filter lists from snapshot
         var traderNameById = snapshot.Traders
@@ -99,9 +116,8 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
 
         // IMPORTANT: map options should be stable and not collapse when filtering by (Unresolved).
         var mapIds = allRows
-            .Select(r => r.Objective.Map?.Id)
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!)
+            .SelectMany(KeysFor)
+            .Where(id => !string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(id => MapIdentityRegistry.GetUiOrderIndex(id))
             .ThenBy(id => mapLocale.GetDisplayName(id), StringComparer.OrdinalIgnoreCase)

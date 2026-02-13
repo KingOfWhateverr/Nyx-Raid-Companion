@@ -166,7 +166,7 @@ internal sealed class QuestBoardByTraderViewRenderer
 
                     foreach (var r in qg.OrderBy(r => r.Order))
                     {
-                        var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map?.Id, mapDisplayName);
+                        var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
 
                         sb.Append("<tr data-quest-id=\"")
                           .Append(html(questId))

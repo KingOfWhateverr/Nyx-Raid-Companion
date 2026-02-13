@@ -184,6 +184,135 @@ public sealed class QuestBoardRendererSmokeTests
         SnapshotAssert.Match("questboard_items_anyof", html);
     }
 
+
+    [Fact]
+    public void QuestBoard_MapFilter_Unresolved_DoesNotIncludeIdsOnlyMappedObjectives()
+    {
+        var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
+
+        var mapFromIdsOnly = new MapRefDto(
+            Id: null,
+            Name: null,
+            Source: MapSource.MultipleMaps,
+            Ids: new[] { "bigmap", "woods" },
+            Names: new[] { "Customs", "Woods" });
+
+        var objective = new QuestConditionNodeDto(
+            ObjectiveId: "obj_ids_only",
+            ConditionId: "obj_ids_only_cond",
+            RootConditionId: "obj_ids_only_root",
+            QuestId: "q_ids_only",
+            Map: mapFromIdsOnly,
+            QuestType: "Visit",
+            ConditionText: "Visit either Customs or Woods",
+            RequiredItems: null,
+            CompletionState: "NotStarted",
+            ConditionIndex: null,
+            ParentId: null,
+            VisibilityConditionTargets: Array.Empty<string>(),
+            Children: new List<QuestConditionNodeDto>());
+
+        var quest = new QuestBranchDto(
+            QuestId: "q_ids_only",
+            Title: "IDs Only Mapping",
+            TraderId: "trader_mechanic",
+            MinLevel: 1,
+            RequiredSide: "Any",
+            PrerequisiteQuestIds: Array.Empty<string>(),
+            Rewards: Array.Empty<QuestRewardDto>(),
+            CompletionState: "NotStarted",
+            AcceptDelaySecondsMin: null,
+            AcceptDelaySecondsMax: null,
+            LeadsTo: Array.Empty<QuestLinkDtoV2>(),
+            UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
+            LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
+            Objectives: new[] { objective },
+            FailConditions: Array.Empty<QuestConditionNodeDto>());
+
+        var snapshot = new QuestTreeIndexResponseDto(
+            ApiVersion: "test",
+            IndexVersion: "test",
+            GeneratedAtUtc: "2000-01-01T00:00:00Z",
+            BuildDurationMs: 0,
+            Stats: new QuestTreeIndexStatsDto(1, 1, 1, 0),
+            Traders: new[] { new QuestTreeTraderDto("trader_mechanic", "Mechanic", new[] { quest }) });
+
+        var unresolvedHtml = QuestBoardPageRenderer.Render(
+            url: "https://127.0.0.1:6969/questboard?view=map&map=__unresolved__",
+            snapshot: snapshot,
+            mapLocale: mapLocale,
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
+
+        Assert.DoesNotContain("IDs Only Mapping", unresolvedHtml, StringComparison.Ordinal);
+    }
+
+
+    [Fact]
+    public void QuestBoard_TraderView_IdsOnlyMap_DoesNotRenderUnresolvedLabel()
+    {
+        var (mapLocale, traderLocale) = CreateLocaleResolvers();
+        var traderAvatars = CreateAvatarResolver();
+
+        var mapFromIdsOnly = new MapRefDto(
+            Id: null,
+            Name: null,
+            Source: MapSource.MultipleMaps,
+            Ids: new[] { "bigmap", "woods" },
+            Names: new[] { "Customs", "Woods" });
+
+        var objective = new QuestConditionNodeDto(
+            ObjectiveId: "obj_ids_only_trader",
+            ConditionId: "obj_ids_only_trader_cond",
+            RootConditionId: "obj_ids_only_trader_root",
+            QuestId: "q_ids_only_trader",
+            Map: mapFromIdsOnly,
+            QuestType: "Visit",
+            ConditionText: "Visit either Customs or Woods",
+            RequiredItems: null,
+            CompletionState: "NotStarted",
+            ConditionIndex: null,
+            ParentId: null,
+            VisibilityConditionTargets: Array.Empty<string>(),
+            Children: new List<QuestConditionNodeDto>());
+
+        var quest = new QuestBranchDto(
+            QuestId: "q_ids_only_trader",
+            Title: "IDs Only Trader Mapping",
+            TraderId: "trader_mechanic",
+            MinLevel: 1,
+            RequiredSide: "Any",
+            PrerequisiteQuestIds: Array.Empty<string>(),
+            Rewards: Array.Empty<QuestRewardDto>(),
+            CompletionState: "NotStarted",
+            AcceptDelaySecondsMin: null,
+            AcceptDelaySecondsMax: null,
+            LeadsTo: Array.Empty<QuestLinkDtoV2>(),
+            UnlockedBy: Array.Empty<QuestLinkDtoV2>(),
+            LinkedOtherTraderQuests: Array.Empty<QuestLinkDtoV2>(),
+            Objectives: new[] { objective },
+            FailConditions: Array.Empty<QuestConditionNodeDto>());
+
+        var snapshot = new QuestTreeIndexResponseDto(
+            ApiVersion: "test",
+            IndexVersion: "test",
+            GeneratedAtUtc: "2000-01-01T00:00:00Z",
+            BuildDurationMs: 0,
+            Stats: new QuestTreeIndexStatsDto(1, 1, 1, 0),
+            Traders: new[] { new QuestTreeTraderDto("trader_mechanic", "Mechanic", new[] { quest }) });
+
+        var traderHtml = QuestBoardPageRenderer.Render(
+            url: "https://127.0.0.1:6969/questboard?view=trader",
+            snapshot: snapshot,
+            mapLocale: mapLocale,
+            traderLocale: traderLocale,
+            traderAvatars: traderAvatars);
+
+        Assert.Contains("Customs / Woods", traderHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Unresolved</td>", traderHtml, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void QuestBoard_GlobalGraph_DeepAndCollector_MatchesSnapshot()
     {

@@ -83,6 +83,49 @@ internal sealed class QuestBoardByMapViewRenderer
             }
         }
 
+        // Track concrete map buckets per quest so unresolved objectives from mixed-map quests
+        // can be shown under their quest's resolved maps instead of creating noisy Unresolved duplicates.
+        var resolvedBucketsByQuestId = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var r in rows)
+        {
+            var questId = r.Quest.QuestId;
+            if (string.IsNullOrWhiteSpace(questId))
+            {
+                continue;
+            }
+
+            if (!resolvedBucketsByQuestId.TryGetValue(questId, out var resolved))
+            {
+                resolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                resolvedBucketsByQuestId[questId] = resolved;
+            }
+
+            var ids = r.Objective.Map?.Ids;
+            if (ids is not null && ids.Count > 0)
+            {
+                foreach (var raw in ids)
+                {
+                    if (string.IsNullOrWhiteSpace(raw))
+                    {
+                        continue;
+                    }
+
+                    var canonical = QuestBoardRenderHelpers.NormalizeMapBucketId(raw) ?? raw;
+                    resolved.Add(canonical);
+                }
+
+                continue;
+            }
+
+            var single = r.Objective.Map?.Id;
+            if (!string.IsNullOrWhiteSpace(single))
+            {
+                var canonical = QuestBoardRenderHelpers.NormalizeMapBucketId(single) ?? single;
+                resolved.Add(canonical);
+            }
+        }
+
         // A single leaf can legitimately apply to multiple maps (e.g. multi-map Location constraints).
         // In the "By Map" view, those leaves should appear under every applicable map.
         var buckets = new Dictionary<string, List<Row>>(StringComparer.OrdinalIgnoreCase);
@@ -120,7 +163,21 @@ internal sealed class QuestBoardByMapViewRenderer
             var single = r.Objective.Map?.Id;
             if (string.IsNullOrWhiteSpace(single))
             {
-                AddToBucket("__unresolved__", r);
+                var questId = r.Quest.QuestId;
+                if (!string.IsNullOrWhiteSpace(questId) &&
+                    resolvedBucketsByQuestId.TryGetValue(questId, out var resolvedBuckets) &&
+                    resolvedBuckets.Count > 0)
+                {
+                    foreach (var resolvedBucket in resolvedBuckets)
+                    {
+                        AddToBucket(resolvedBucket, r);
+                    }
+                }
+                else
+                {
+                    AddToBucket("__unresolved__", r);
+                }
+
                 continue;
             }
 
