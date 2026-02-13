@@ -2101,12 +2101,15 @@ if (newZoneCount > 0)
             return MapIdentityRegistry.TryResolveCanonicalId(token);
         }
 
-// Preserve the DB array order for objective roots (AvailableForFinish order).
+        // Preserve the DB array order for objective roots (AvailableForFinish order).
+        // We do this in two phases so ExitStatus can infer map scope from prerequisite gating.
+        var provisionalObjectives = new List<(QuestIndexObjectiveDto Objective, List<QuestIndexObjectiveLeafDto> Leaves)>(objectives.Count);
+
+        // Phase 1: resolve each leaf independently.
         foreach (var objective in objectives)
         {
             var provisional = new List<QuestIndexObjectiveLeafDto>(objective.Leaves.Count);
 
-            // First pass: resolve each leaf independently.
             foreach (var leaf in objective.Leaves)
             {
                 // Propagate quest-level location scope into leaves that do not already carry a location hint.
@@ -2139,10 +2142,152 @@ if (newZoneCount > 0)
                 });
             }
 
-            // Second pass: ExitStatus needs special location inference when used inside CounterCreator.
-            // 1) If paired with ExitName, resolve the ExitName against location allExtracts.
-            // 2) Otherwise, infer from the (unique) resolved map of other sibling leaves in the same objective.
-            var extractCatalog = _extractCatalogProvider.GetOrLoad();
+            provisionalObjectives.Add((objective, provisional));
+        }
+
+        // Build a prerequisite lookup for this quest: conditionId -> resolved map.
+        // This lets ExitStatus inherit location scope from its CompleteCondition gating.
+        var mapByConditionId = new Dictionary<string, MapRefDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (objective, leaves) in provisionalObjectives)
+        {
+            foreach (var leaf in leaves)
+            {
+                if (string.IsNullOrWhiteSpace(leaf.ConditionId) || leaf.Map is null)
+                {
+                    continue;
+                }
+
+                // First-come wins deterministically (flattener traversal + root ordering).
+                if (!mapByConditionId.ContainsKey(leaf.ConditionId))
+                {
+                    mapByConditionId[leaf.ConditionId] = leaf.Map;
+                }
+            }
+        }
+
+        // Build a quest-level eligible map set from any explicit multi-map hints.
+        // The quest DB frequently expresses "eligible maps" as a Location.target list under one CounterCreator
+        // objective (often paired with HealthEffect), while other objectives in the same quest omit a location hint.
+        // ConditionFlattener collapses list-valued targets into comma-delimited strings and stores them in LocationId
+        // for CounterCreator leaves; therefore, we must harvest eligible maps from both:
+        //  1) explicit Location leaves (when present), and
+        //  2) any comma-delimited LocationId hints that expand to multiple concrete maps.
+        var eligibleMapIds = new List<string>();
+
+        static void AddEligibleMapsFromCommaList(string commaList, List<string> sink)
+        {
+            if (string.IsNullOrWhiteSpace(commaList))
+            {
+                return;
+            }
+
+            var canonicalIds = new List<string>();
+            foreach (var raw in commaList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
+                if (string.IsNullOrWhiteSpace(c))
+                {
+                    continue;
+                }
+
+                if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
+                {
+                    canonicalIds.Add(c);
+                }
+            }
+
+            if (canonicalIds.Count < 3)
+            {
+                return;
+            }
+
+            foreach (var id in canonicalIds)
+            {
+                if (!sink.Contains(id, StringComparer.OrdinalIgnoreCase))
+                {
+                    sink.Add(id);
+                }
+            }
+        }
+
+        foreach (var (_, leaves) in provisionalObjectives)
+        {
+            foreach (var leaf in leaves)
+            {
+                if (leaf.Map is not null &&
+                    string.Equals(leaf.ConditionType, "Location", StringComparison.OrdinalIgnoreCase) &&
+                    leaf.Map.Source == MapSource.MultipleMaps &&
+                    leaf.Map.Ids is not null &&
+                    leaf.Map.Ids.Count >= 3)
+                {
+                    foreach (var id in leaf.Map.Ids)
+                    {
+                        if (string.IsNullOrWhiteSpace(id))
+                        {
+                            continue;
+                        }
+
+                        if (!eligibleMapIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+                        {
+                            eligibleMapIds.Add(id);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(leaf.LocationId) && leaf.LocationId.Contains(",", StringComparison.Ordinal))
+                {
+                    AddEligibleMapsFromCommaList(leaf.LocationId, eligibleMapIds);
+                }
+            }
+        }
+
+        MapRefDto? eligibleMapRef = null;
+        if (eligibleMapIds.Count >= 3)
+        {
+            var names = eligibleMapIds
+                .Select(id => _mapLocale.GetDisplayName(id) ?? id)
+                .ToList();
+
+            eligibleMapRef = new MapRefDto(
+                Id: null,
+                Name: null,
+                Source: MapSource.MultipleMaps,
+                Ids: eligibleMapIds,
+                Names: names);
+        }
+
+        // Pre-compute a simple per-objective "scope" for sequence inference.
+        // If an objective has exactly one concrete map id across its leaves (excluding unresolved and synthetic ids), use it.
+        // Otherwise, it does not contribute a deterministic scope.
+        var objectiveScopeIds = new List<string?>(provisionalObjectives.Count);
+        foreach (var (_, leaves) in provisionalObjectives)
+        {
+            var ids = leaves
+                .Select(l => l.Map?.Id)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Where(id => !string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
+                .Where(id => !string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
+                .Where(id => !string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
+                .Where(id => !string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            objectiveScopeIds.Add(ids.Count == 1 ? ids[0] : null);
+        }
+
+        // Phase 2: ExitStatus needs special location inference.
+        // 1) If paired with ExitName, resolve the ExitName against location allExtracts.
+        // 2) Otherwise, infer from the (unique) resolved map of other sibling leaves in the same objective.
+        // 3) Otherwise, if ExitStatus is gated by CompleteCondition(target), infer from the (unique) resolved map
+        //    of its prerequisite targets.
+        var extractCatalog = _extractCatalogProvider.GetOrLoad();
+
+        for (var objectiveIndex = 0; objectiveIndex < provisionalObjectives.Count; objectiveIndex++)
+        {
+            var (objective, provisional) = provisionalObjectives[objectiveIndex];
+
             var exitNameCandidates = provisional
                 .Where(l => string.Equals(l.ConditionType, "ExitName", StringComparison.OrdinalIgnoreCase))
                 .Select(l => l.ExitName)
@@ -2192,6 +2337,128 @@ if (newZoneCount > 0)
                 {
                     inferred = NormalizeMapRef(new MapRefDto(siblingResolvedMapIds[0], null, MapSource.SiblingInference));
                 }
+                else
+                {
+                    // Prerequisite inference: if gated by CompleteCondition(target), inherit the unique prerequisite map.
+                    var gatedBy = leaf.VisibilityConditionTargets ?? Array.Empty<string>();
+                    if (gatedBy.Count > 0)
+                    {
+                        MapRefDto? candidate = null;
+
+                        foreach (var targetId in gatedBy)
+                        {
+                            if (string.IsNullOrWhiteSpace(targetId))
+                            {
+                                continue;
+                            }
+
+                            if (!mapByConditionId.TryGetValue(targetId, out var targetMap))
+                            {
+                                continue;
+                            }
+
+                            if (targetMap.Source == MapSource.Unresolved || targetMap.Source == MapSource.CatalogUnavailable)
+                            {
+                                continue;
+                            }
+
+                            if (candidate is null)
+                            {
+                                candidate = targetMap;
+                                continue;
+                            }
+
+                            // Require the prerequisite maps to collapse to a single deterministic candidate.
+                            var sameSingle = !string.IsNullOrWhiteSpace(candidate.Id) &&
+                                             !string.IsNullOrWhiteSpace(targetMap.Id) &&
+                                             string.Equals(candidate.Id, targetMap.Id, StringComparison.OrdinalIgnoreCase);
+
+                            var sameMultiple = candidate.Source == MapSource.MultipleMaps &&
+                                               targetMap.Source == MapSource.MultipleMaps &&
+                                               candidate.Ids is not null && targetMap.Ids is not null &&
+                                               candidate.Ids.SequenceEqual(targetMap.Ids, StringComparer.OrdinalIgnoreCase);
+
+                            if (sameSingle || sameMultiple)
+                            {
+                                continue;
+                            }
+
+                            candidate = null;
+                            break;
+                        }
+
+                        if (candidate is not null)
+                        {
+                            inferred = candidate.Source == MapSource.MultipleMaps
+                                ? candidate with { Source = MapSource.SiblingInference }
+                                : NormalizeMapRef(new MapRefDto(candidate.Id, null, MapSource.SiblingInference));
+                        }
+                    }
+
+                    // Sequence inference: if an ExitStatus objective is surrounded by location-scoped objectives,
+                    // inherit the nearest (prefer forward) concrete map scope.
+                    if (inferred is null)
+                    {
+                        for (var d = 1; d < objectiveScopeIds.Count; d++)
+                        {
+                            var forward = objectiveIndex + d;
+                            if (forward < objectiveScopeIds.Count && objectiveScopeIds[forward] is not null)
+                            {
+                                inferred = NormalizeMapRef(new MapRefDto(objectiveScopeIds[forward], null, MapSource.SiblingInference));
+                                break;
+                            }
+
+                            var back = objectiveIndex - d;
+                            if (back >= 0 && objectiveScopeIds[back] is not null)
+                            {
+                                inferred = NormalizeMapRef(new MapRefDto(objectiveScopeIds[back], null, MapSource.SiblingInference));
+                                break;
+                            }
+                        }
+                    }
+
+                    // Eligible map allow-list inference: apply a quest-level location allow-list when present.
+                    if (inferred is null && eligibleMapRef is not null)
+                    {
+                        inferred = eligibleMapRef with { Source = MapSource.RuleBased };
+                    }
+                }
+
+                // Sequence inference: if no other deterministic hints exist, infer from the nearest objective
+                // in this quest that resolved to exactly one concrete map.
+                // Prefer the closest objective by index distance, scanning outward.
+                if (inferred is null)
+                {
+                    for (var distance = 1; distance < provisionalObjectives.Count; distance++)
+                    {
+                        var prior = objectiveIndex - distance;
+                        var next = objectiveIndex + distance;
+
+                        string? scope = null;
+                        if (next < objectiveScopeIds.Count)
+                        {
+                            scope = objectiveScopeIds[next];
+                        }
+
+                        if (scope is null && prior >= 0)
+                        {
+                            scope = objectiveScopeIds[prior];
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(scope))
+                        {
+                            inferred = NormalizeMapRef(new MapRefDto(scope, null, MapSource.SiblingInference));
+                            break;
+                        }
+                    }
+                }
+
+                // Eligible-map inference: if the quest provides an explicit multi-map allow-list and the
+                // ExitStatus objective has no map hint, scope it to that allow-list.
+                if (inferred is null && eligibleMapRef is not null)
+                {
+                    inferred = eligibleMapRef with { Source = MapSource.RuleBased };
+                }
 
                 if (inferred is null)
                 {
@@ -2214,6 +2481,7 @@ if (newZoneCount > 0)
                 counters.Observe(updated);
                 updatedLeaves.Add(updated);
             }
+
             // After maps + locale texts are finalized, observe quest zone tokens (no inference).
             foreach (var leaf in updatedLeaves)
             {

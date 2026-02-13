@@ -72,6 +72,11 @@ public enum MapSource
     /// Multiple concrete maps were deterministically identified for the same leaf.
     /// </summary>
     MultipleMaps = 12,
+
+    /// <summary>
+    /// Map inferred from the nearest prior objective in the same quest that resolved to a single concrete map.
+    /// </summary>
+    ObjectiveSequenceInference = 13,
 }
 
 /// <summary>

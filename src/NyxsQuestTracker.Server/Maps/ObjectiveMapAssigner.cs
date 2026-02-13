@@ -109,7 +109,6 @@ public sealed class ObjectiveMapAssigner
 
                 case "ExitStatus":
                     // Do not infer from objective text for general extract objectives.
-                    // Transit objectives are an exception: they should be grouped under the originating map.
                     // ExitStatus is frequently paired with other CounterCreator siblings that provide a deterministic
                     // location scope (ExitName, InZone/VisitPlace, Location).
                     // Prefer those explicit hints when present.
@@ -123,13 +122,6 @@ public sealed class ObjectiveMapAssigner
                     if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
                     {
                         resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId);
-                        break;
-                    }
-
-                    // Transit objectives should map to their originating map.
-                    if (IsTransitObjective(leaf) && TryGetTransitFromMap(leaf.ObjectiveText, out var fromCanonical))
-                    {
-                        resolved = new MapRefDto(Id: fromCanonical, Name: _mapLocale.GetDisplayName(fromCanonical), Source: MapSource.LocaleHint);
                         break;
                     }
 
@@ -228,13 +220,6 @@ public sealed class ObjectiveMapAssigner
                 return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: MapSource.Alias);
             }
 
-            // Transit objectives should map to the originating map.
-            // Prefer parsing "from <map> to <map>" from objective text when available.
-            if (IsTransitObjective(leaf) && TryGetTransitFromMap(leaf.ObjectiveText, out var fromCanonical))
-            {
-                return new MapRefDto(Id: fromCanonical, Name: _mapLocale.GetDisplayName(fromCanonical), Source: MapSource.LocaleHint);
-            }
-
             // Multiple maps: return a deterministic list of candidates.
             var names = canonicalIds
                 .Select(id => _mapLocale.GetDisplayName(id) ?? id)
@@ -257,52 +242,5 @@ public sealed class ObjectiveMapAssigner
         return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: MapSource.Alias);
     }
 
-    private static bool IsTransitObjective(QuestIndexObjectiveLeafDto leaf)
-    {
-        if (!string.Equals(leaf.ConditionType, "ExitStatus", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return !string.IsNullOrWhiteSpace(leaf.ObjectiveText) &&
-               leaf.ObjectiveText.Contains("transit", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool TryGetTransitFromMap(string? objectiveText, out string canonical)
-    {
-        canonical = string.Empty;
-        if (string.IsNullOrWhiteSpace(objectiveText))
-        {
-            return false;
-        }
-
-        var text = objectiveText;
-        var fromIdx = text.IndexOf("from ", StringComparison.OrdinalIgnoreCase);
-        if (fromIdx < 0)
-        {
-            return false;
-        }
-
-        fromIdx += "from ".Length;
-        var toIdx = text.IndexOf(" to ", fromIdx, StringComparison.OrdinalIgnoreCase);
-        if (toIdx < 0)
-        {
-            return false;
-        }
-
-        var from = text.Substring(fromIdx, toIdx - fromIdx).Trim();
-        if (from.Length == 0)
-        {
-            return false;
-        }
-
-        var c = MapIdentityRegistry.TryResolveCanonicalId(from);
-        if (string.IsNullOrWhiteSpace(c))
-        {
-            return false;
-        }
-
-        canonical = c;
-        return true;
-    }
+    // No locale/objective-text based resolution.
 }
