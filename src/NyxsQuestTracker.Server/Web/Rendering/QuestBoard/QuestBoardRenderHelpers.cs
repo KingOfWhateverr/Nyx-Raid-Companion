@@ -425,7 +425,7 @@ internal static class QuestBoardRenderHelpers
         sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
             .Append(html(objectiveId ?? ""))
             .Append("\">·</span> ")
-            .Append("<span style=\"display:inline-block;margin-left:")
+            .Append("<span style=\"margin-left:")
             .Append(indentPx)
             .Append("px\">")
             .Append(html(conditionText ?? "(No description)"))
@@ -442,7 +442,7 @@ internal static class QuestBoardRenderHelpers
             .Append("\">·</span>");
 
         sb.Append(' ')
-            .Append("<span style=\"display:inline-block;margin-left:")
+            .Append("<span style=\"margin-left:")
             .Append(indentPx)
 	            .Append("px\">");
 
