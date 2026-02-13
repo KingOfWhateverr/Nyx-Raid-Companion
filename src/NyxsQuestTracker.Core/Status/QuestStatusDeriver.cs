@@ -110,7 +110,7 @@ public sealed class QuestStatusDeriver
                     ? null
                     : new HashSet<string>(completed, StringComparer.OrdinalIgnoreCase);
 
-                var objectiveDtos = new List<QuestStatusObjectiveDto>(quest.Objectives?.Count ?? 0);
+                var tmpObjectives = new List<TempObjective>(quest.Objectives?.Count ?? 0);
 
                 foreach (var obj in FlattenObjectives(quest.Objectives))
                 {
@@ -121,20 +121,7 @@ public sealed class QuestStatusDeriver
 
                     var state = DeriveObjectiveState(status, conditionId, completedSet);
 
-                    switch (state)
-                    {
-                        case ObjectiveProgressState.Complete:
-                            completeObjectives++;
-                            break;
-                        case ObjectiveProgressState.InProgress:
-                            inProgressObjectives++;
-                            break;
-                        default:
-                            unknownObjectives++;
-                            break;
-                    }
-
-                                        QuestStatusObjectiveProgressDto? progress = null;
+                    QuestStatusObjectiveProgressDto? progress = null;
 
                     if (IsHandInObjective(obj.QuestType))
                     {
@@ -162,14 +149,49 @@ public sealed class QuestStatusDeriver
                                 Current: current,
                                 Required: required,
                                 Percent: percent);
+
+                            // Treat satisfied hand-in counters as complete even if the quest does not persist
+                            // the condition id in completedConditions.
+                            if (state != ObjectiveProgressState.Unknown && current >= required)
+                            {
+                                state = ObjectiveProgressState.Complete;
+                            }
                         }
                     }
 
-                    objectiveDtos.Add(new QuestStatusObjectiveDto(
+                    tmpObjectives.Add(new TempObjective(
                         ObjectiveId: objectiveId,
                         ConditionId: conditionId,
+                        QuestType: obj.QuestType,
                         State: state,
                         Progress: progress));
+                }
+
+                // Pair FindItem conditions to their related hand-in objectives so we can avoid inventory scanning.
+                // Prefer explicit numbering relationships (e.g., 1 -> 1.1), then fall back to nearest preceding FindItem.
+                ApplyFindItemStateOverrides(tmpObjectives);
+
+                var objectiveDtos = new List<QuestStatusObjectiveDto>(tmpObjectives.Count);
+                foreach (var t in tmpObjectives)
+                {
+                    switch (t.State)
+                    {
+                        case ObjectiveProgressState.Complete:
+                            completeObjectives++;
+                            break;
+                        case ObjectiveProgressState.InProgress:
+                            inProgressObjectives++;
+                            break;
+                        default:
+                            unknownObjectives++;
+                            break;
+                    }
+
+                    objectiveDtos.Add(new QuestStatusObjectiveDto(
+                        ObjectiveId: t.ObjectiveId,
+                        ConditionId: t.ConditionId,
+                        State: t.State,
+                        Progress: t.Progress));
                 }
 
                 quests.Add(new QuestStatusQuestDto(
@@ -207,7 +229,7 @@ public sealed class QuestStatusDeriver
         string conditionId,
         HashSet<string>? completedConditionIds)
     {
-        if (questStatus == QuestStatus.Success)
+        if (questStatus is QuestStatus.Success or QuestStatus.AvailableForFinish)
         {
             return ObjectiveProgressState.Complete;
         }
@@ -217,7 +239,7 @@ public sealed class QuestStatusDeriver
             return ObjectiveProgressState.Complete;
         }
 
-        if (questStatus is QuestStatus.Started or QuestStatus.AvailableForFinish)
+        if (questStatus == QuestStatus.Started)
         {
             return ObjectiveProgressState.InProgress;
         }
@@ -237,4 +259,106 @@ public sealed class QuestStatusDeriver
 	           || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
 	           || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
 	}
+
+    private static bool IsFindObjective(string? questType)
+    {
+        if (string.IsNullOrWhiteSpace(questType))
+        {
+            return false;
+        }
+
+        return questType.Equals("FindItem", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ApplyFindItemStateOverrides(List<TempObjective> objectives)
+    {
+        if (objectives.Count == 0)
+        {
+            return;
+        }
+
+        var byObjectiveId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < objectives.Count; i++)
+        {
+            var id = objectives[i].ObjectiveId;
+            if (!string.IsNullOrWhiteSpace(id) && !byObjectiveId.ContainsKey(id))
+            {
+                byObjectiveId.Add(id, i);
+            }
+        }
+
+        var pairedFindIndexes = new HashSet<int>();
+
+        for (var handIndex = 0; handIndex < objectives.Count; handIndex++)
+        {
+            var hand = objectives[handIndex];
+            if (!IsHandInObjective(hand.QuestType))
+            {
+                continue;
+            }
+
+            int? findIndex = null;
+
+            // Preferred: 1 -> 1.1 style numbering.
+            var handId = hand.ObjectiveId;
+            if (!string.IsNullOrWhiteSpace(handId))
+            {
+                var dot = handId.LastIndexOf(".", StringComparison.Ordinal);
+                if (dot > 0)
+                {
+                    var parentId = handId.Substring(0, dot);
+                    if (byObjectiveId.TryGetValue(parentId, out var parentIndex))
+                    {
+                        if (IsFindObjective(objectives[parentIndex].QuestType))
+                        {
+                            findIndex = parentIndex;
+                        }
+                    }
+                }
+            }
+
+            // Fallback: nearest preceding unpaired FindItem.
+            if (findIndex is null)
+            {
+                for (var j = handIndex - 1; j >= 0; j--)
+                {
+                    if (!IsFindObjective(objectives[j].QuestType))
+                    {
+                        continue;
+                    }
+
+                    if (pairedFindIndexes.Contains(j))
+                    {
+                        continue;
+                    }
+
+                    findIndex = j;
+                    break;
+                }
+            }
+
+            if (findIndex is null)
+            {
+                continue;
+            }
+
+            var fi = findIndex.Value;
+            pairedFindIndexes.Add(fi);
+
+            // Mirror the hand-in state onto the FindItem objective.
+            var find = objectives[fi];
+            objectives[fi] = find with
+            {
+                State = hand.State,
+                Progress = null
+            };
+        }
+    }
+
+    private sealed record TempObjective(
+        string ObjectiveId,
+        string ConditionId,
+        string? QuestType,
+        ObjectiveProgressState State,
+        QuestStatusObjectiveProgressDto? Progress);
 }
