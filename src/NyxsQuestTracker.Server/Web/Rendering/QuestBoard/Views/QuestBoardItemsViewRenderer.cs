@@ -171,7 +171,7 @@ internal sealed class QuestBoardItemsViewRenderer
                     sb.Append("<td>").Append(html(e.TraderName)).Append("</td>");
                     sb.Append("<td><div>").Append(html(e.ConditionText)).Append("</div><div class=\"qbItemProgressRow qbItemObjectiveProgress\" data-qb-item-objective-progress=\"1\" data-objective-id=\"")
                         .Append(html(e.ObjectiveId))
-                        .Append("\"><div class=\"qbItemProgressBar qbItemProgressBarObjective\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div><span class=\"qbItemProgressPercent\" data-qb-item-objective-percent=\"1\">0%</span></div></td>");
+                        .Append("\"><div class=\"qbItemProgressBar qbItemProgressBarObjective\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div><span class=\"qbItemProgressPercent\" data-qb-item-objective-percent=\"1\">0%</span><span class=\"qbItemProgressCount\" data-qb-item-objective-count=\"1\">0/0</span></div></td>");
                     sb.Append("</tr>");
                 }
 

@@ -37,7 +37,8 @@ public sealed class QuestStatusDeriver
         int profileLevel,
         IReadOnlyList<QuestStatusTraderInfoDto> traderInfos,
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId)
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId,
+        IReadOnlyDictionary<string, int> taskConditionCounterByConditionId)
     {
         if (tree is null) throw new ArgumentNullException(nameof(tree));
         if (apiVersion is null) throw new ArgumentNullException(nameof(apiVersion));
@@ -49,6 +50,7 @@ public sealed class QuestStatusDeriver
         if (traderInfos is null) throw new ArgumentNullException(nameof(traderInfos));
         if (questStatusById is null) throw new ArgumentNullException(nameof(questStatusById));
         if (completedConditionIdsByQuestId is null) throw new ArgumentNullException(nameof(completedConditionIdsByQuestId));
+        if (taskConditionCounterByConditionId is null) throw new ArgumentNullException(nameof(taskConditionCounterByConditionId));
 
         var quests = new List<QuestStatusQuestDto>(tree.Stats.QuestCount);
 
@@ -57,7 +59,7 @@ public sealed class QuestStatusDeriver
         var inProgressObjectives = 0;
         var unknownObjectives = 0;
 
-                static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
+        static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
         {
             if (roots is null || roots.Count == 0)
             {
@@ -88,7 +90,7 @@ public sealed class QuestStatusDeriver
             }
         }
 
-foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
+        foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
         {
             foreach (var quest in trader.Quests ?? Array.Empty<QuestBranchDto>())
             {
@@ -132,10 +134,42 @@ foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
                             break;
                     }
 
+                                        QuestStatusObjectiveProgressDto? progress = null;
+
+                    if (IsHandInObjective(obj.QuestType))
+                    {
+                        var required = 0;
+                        if (obj.RequiredItems is not null && obj.RequiredItems.Count > 0)
+                        {
+                            foreach (var req in obj.RequiredItems)
+                            {
+                                if (req is null) continue;
+                                if (req.Quantity > 0) required += req.Quantity;
+                            }
+                        }
+
+                        if (required > 0)
+                        {
+                            var current = taskConditionCounterByConditionId.TryGetValue(conditionId, out var c) ? c : 0;
+                            if (current < 0) current = 0;
+                            if (current > required) current = required;
+
+                            var percent = (int)Math.Floor(((double)current / required) * 100.0);
+                            if (percent < 0) percent = 0;
+                            if (percent > 100) percent = 100;
+
+                            progress = new QuestStatusObjectiveProgressDto(
+                                Current: current,
+                                Required: required,
+                                Percent: percent);
+                        }
+                    }
+
                     objectiveDtos.Add(new QuestStatusObjectiveDto(
                         ObjectiveId: objectiveId,
                         ConditionId: conditionId,
-                        State: state));
+                        State: state,
+                        Progress: progress));
                 }
 
                 quests.Add(new QuestStatusQuestDto(
@@ -190,4 +224,17 @@ foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
 
         return ObjectiveProgressState.Unknown;
     }
+
+	private static bool IsHandInObjective(string? questType)
+	{
+	    if (string.IsNullOrWhiteSpace(questType))
+	    {
+	        return false;
+	    }
+
+	    // Keep this tolerant: the quest DB / docs are inconsistent across versions.
+	    return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+	           || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
+	           || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
+	}
 }

@@ -51,7 +51,14 @@ public sealed record QuestStatusQuestDto(
 public sealed record QuestStatusObjectiveDto(
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("conditionId")] string ConditionId,
-    [property: JsonPropertyName("state")] ObjectiveProgressState State
+    [property: JsonPropertyName("state")] ObjectiveProgressState State,
+    [property: JsonPropertyName("progress")] QuestStatusObjectiveProgressDto? Progress
+);
+
+public sealed record QuestStatusObjectiveProgressDto(
+    [property: JsonPropertyName("current")] int Current,
+    [property: JsonPropertyName("required")] int Required,
+    [property: JsonPropertyName("percent")] int Percent
 );
 
 #pragma warning restore CS1591

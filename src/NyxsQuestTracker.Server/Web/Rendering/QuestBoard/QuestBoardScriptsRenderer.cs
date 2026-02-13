@@ -19,6 +19,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "var lastQuestStatusById=null;\n" +
                  "var lastTraderInfoById=null;\n" +
                  "var lastObjectiveStateById=null;\n" +
+                 "var lastObjectiveProgressById=null;\n" +
                  "var delayMs=5000;\n" +
                  "var timer=null;\n" +
                  "var header={ 'Accept':'application/json' };\n" +
@@ -146,20 +147,23 @@ internal sealed class QuestBoardScriptsRenderer
                  "}\n" +
                  "function applyProgressItemStats(){\n" +
                  "  if(!isProgress || progressTab!=='items') return;\n" +
-                 "  if(!lastObjectiveStateById) return;\n" +
+                 "  if(!lastObjectiveStateById && !lastObjectiveProgressById) return;\n" +
                  "  var rows=document.querySelectorAll('[data-qb-item-objective-progress]');\n" +
                  "  for(var i=0;i<rows.length;i++){\n" +
                  "    var row=rows[i];\n" +
                  "    var oid=(row.getAttribute('data-objective-id')||'').toString();\n" +
-                 "    var st=lastObjectiveStateById[oid];\n" +
-                 "    if(typeof st!=='number') st=2;\n" +
-                 "    var pct=(st===0)?100:((st===1)?50:0);\n" +
+                 "    var pr=lastObjectiveProgressById?lastObjectiveProgressById[oid]:null;\n" +
+                 "    var pct=0; var cur=0; var req=0;\n" +
+                 "    if(pr){ var parts=pr.split('/'); if(parts.length>=3){ cur=parseInt(parts[0]||'0',10)||0; req=parseInt(parts[1]||'0',10)||0; pct=parseInt(parts[2]||'0',10)||0; } }\n" +
+                 "    else { var st=lastObjectiveStateById?lastObjectiveStateById[oid]:2; if(typeof st!=='number') st=2; pct=(st===0)?100:((st===1)?50:0); }\n" +
                  "    var fill=row.querySelector('.qbItemProgressFill');\n" +
                  "    if(fill) fill.style.width=pct+'%';\n" +
                  "    var bar=row.querySelector('.qbItemProgressBar');\n" +
                  "    if(bar) bar.setAttribute('aria-valuenow', pct.toString());\n" +
                  "    var pctEl=row.querySelector('[data-qb-item-objective-percent]');\n" +
                  "    if(pctEl) pctEl.textContent=pct+'%';\n" +
+                 "    var cntEl=row.querySelector('[data-qb-item-objective-count]');\n" +
+                 "    if(cntEl){ if(req>0) cntEl.textContent=cur+'/'+req; else cntEl.textContent='—'; }\n" +
                  "  }\n" +
                  "  var groups=document.querySelectorAll('[data-qb-item-group-progress]');\n" +
                  "  for(var g=0;g<groups.length;g++){\n" +
@@ -167,15 +171,16 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var idsRaw=(grp.getAttribute('data-objective-ids')||'').toString();\n" +
                  "    var ids=idsRaw?idsRaw.split(',').filter(function(x){return x; }):[];\n" +
                  "    var total=parseInt(grp.getAttribute('data-objective-count')||ids.length||0,10)||0;\n" +
-                 "    var weighted=0;\n" +
-                 "    var done=0;\n" +
+                 "    var curSum=0; var reqSum=0; var weighted=0; var done=0;\n" +
                  "    for(var j=0;j<ids.length;j++){\n" +
-                 "      var st2=lastObjectiveStateById[ids[j]];\n" +
-                 "      if(typeof st2!=='number') st2=2;\n" +
-                 "      if(st2===0){ weighted+=1; done++; }\n" +
-                 "      else if(st2===1){ weighted+=0.5; }\n" +
+                 "      var id=ids[j];\n" +
+                 "      var pr2=lastObjectiveProgressById?lastObjectiveProgressById[id]:null;\n" +
+                 "      if(pr2){ var parts2=pr2.split('/'); if(parts2.length>=3){ var c=parseInt(parts2[0]||'0',10)||0; var r=parseInt(parts2[1]||'0',10)||0; if(c<0)c=0; if(r<0)r=0; curSum+=c; reqSum+=r; if(r>0 && c>=r) done++; } }\n" +
+                 "      else { var st2=lastObjectiveStateById?lastObjectiveStateById[id]:2; if(typeof st2!=='number') st2=2; if(st2===0){ weighted+=1; done++; } else if(st2===1){ weighted+=0.5; } }\n" +
                  "    }\n" +
-                 "    var pct=total>0?Math.round((weighted/total)*100):0;\n" +
+                 "    var pct=0;\n" +
+                 "    if(reqSum>0){ pct=Math.round((curSum/reqSum)*100); }\n" +
+                 "    else { pct=total>0?Math.round((weighted/total)*100):0; }\n" +
                  "    var fill2=grp.querySelector('.qbItemProgressFill');\n" +
                  "    if(fill2) fill2.style.width=pct+'%';\n" +
                  "    var bar2=grp.querySelector('.qbItemProgressBar');\n" +
@@ -183,7 +188,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var pctEl2=grp.querySelector('[data-qb-item-group-percent]');\n" +
                  "    if(pctEl2) pctEl2.textContent=pct+'%';\n" +
                  "    var countEl=grp.querySelector('[data-qb-item-group-count]');\n" +
-                 "    if(countEl) countEl.textContent=done+'/'+total;\n" +
+                 "    if(countEl){ if(reqSum>0) countEl.textContent=curSum+'/'+reqSum; else countEl.textContent=done+'/'+total; }\n" +
                  "  }\n" +
                  "}\n" +
                  "function applyProgressQuestStats(){\n" +
@@ -296,20 +301,22 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var sv=(d&&d.statusVersion)||'';\n" +
                  "    if(!sv){ schedule(delayMs); return; }\n" +
                  "    var obj={};\n" +
+                 "    var objp={};\n" +
                  "    var qs=(d&&d.quests)||[];\n" +
                  "    var qst={};\n" +
                  "    for(var i=0;i<qs.length;i++){\n" +
                  "      var q=qs[i]||{};\n" +
                  "      if(q.questId) qst[q.questId]=q.status;\n" +
                  "      var os=q.objectives||[];\n" +
-                 "      for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId) obj[o.objectiveId]=o.state; }\n" +
+                 "      for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId){ obj[o.objectiveId]=o.state; var p=o.progress; if(p && (typeof p.current!=='undefined') && (typeof p.required!=='undefined') && (typeof p.percent!=='undefined')){ objp[o.objectiveId]=p.current+'/'+p.required+'/'+p.percent; } } }\n" +
                  "    }\n" +
                  "    var changed = (!lastStatusVersion || sv!==lastStatusVersion);\n" +
-                 "    if(!changed){ if(!mapsEqual(lastQuestStatusById, qst) || !mapsEqual(lastObjectiveStateById, obj)) changed=true; }\n" +
+                 "    if(!changed){ if(!mapsEqual(lastQuestStatusById, qst) || !mapsEqual(lastObjectiveStateById, obj) || !mapsEqual(lastObjectiveProgressById, objp)) changed=true; }\n" +
                  "    if(changed){\n" +
                  "      lastStatusVersion = sv;\n" +
                  "      lastQuestStatusById = qst;\n" +
                  "      lastObjectiveStateById = obj;\n" +
+                 "      lastObjectiveProgressById = objp;\n" +
                  "      var els=document.querySelectorAll('.qbObjState');\n" +
                  "      for(var k=0;k<els.length;k++){\n" +
                  "        var el=els[k];\n" +
