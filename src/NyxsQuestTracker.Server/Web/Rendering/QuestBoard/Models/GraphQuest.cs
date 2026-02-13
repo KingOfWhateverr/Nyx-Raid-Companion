@@ -12,5 +12,6 @@ internal sealed record GraphQuest(
     IReadOnlyList<string> PrereqIds,
     int? AcceptDelaySecondsMin,
     int? AcceptDelaySecondsMax,
-    IReadOnlyList<GraphObjective> Objectives
+    IReadOnlyList<GraphObjective> Objectives,
+    IReadOnlyList<GraphObjective> FailObjectives
 );

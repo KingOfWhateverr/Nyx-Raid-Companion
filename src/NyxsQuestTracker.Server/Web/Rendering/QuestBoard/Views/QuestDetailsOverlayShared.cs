@@ -1,0 +1,29 @@
+using System.Text;
+
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
+
+internal static class QuestDetailsOverlayShared
+{
+    internal static void AppendSharedClientRenderers(StringBuilder sb, bool includeStatusGlyph)
+    {
+        sb.Append("function escHtml(v){return (v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\\"/g,'&quot;').replace(/'/g,'&#39;');}");
+
+        if (includeStatusGlyph)
+        {
+            sb.Append("function qbGlyph(s){if(s==='completed')return '\\u2713';if(s==='in_progress')return '~';return 'X';}");
+            sb.Append("function qbRenderList(el, ids, metaById, statusById){var html=''; if(!ids||!ids.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)'; var st=(statusById&&statusById[id])||'not_started'; html += '<li class=qbReqItem><span class=qbReqGlyph>'+qbGlyph(st)+'</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
+        }
+        else
+        {
+            sb.Append("function qbRenderList(el, ids, metaById){var html=''; if(!ids||!ids.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)'; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
+        }
+
+        sb.Append("function qbRenderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+numHtml+'<span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
+        sb.Append("function qbRenderFailObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; var mapHtml=''; if(kind!=='Quest'){mapHtml='<span class=qbObjMap>'+escHtml(map)+'</span>';} html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+numHtml+mapHtml+'<span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
+    }
+
+    internal static void AppendFailConditionsColumn(StringBuilder sb, string columnId, string listId)
+    {
+        sb.Append("<div id=\"").Append(columnId).Append("\" style=\"display:none\"><div class=\"qbOverlayColTitle\">Fail Conditions</div><ul id=\"").Append(listId).Append("\" class=\"qbReqList\"></ul></div>");
+    }
+}

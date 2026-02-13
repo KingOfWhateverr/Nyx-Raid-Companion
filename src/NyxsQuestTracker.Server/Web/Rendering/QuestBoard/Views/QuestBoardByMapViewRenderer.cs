@@ -271,14 +271,14 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("<div id=\"qbMapOverlayCols\" class=\"qbOverlayCols\">");
         sb.Append("<div><div class=\"qbOverlayColTitle\">Prerequisites</div><ul id=\"qbMapPrereqList\" class=\"qbReqList\"></ul></div>");
         sb.Append("<div><div class=\"qbOverlayColTitle\">Unlocks</div><ul id=\"qbMapDependentList\" class=\"qbReqList\"></ul></div>");
-        sb.Append("<div id=\"qbMapFailCol\" style=\"display:none\"><div class=\"qbOverlayColTitle\">Fail Conditions</div><ul id=\"qbMapFailList\" class=\"qbReqList\"></ul></div>");
+        QuestDetailsOverlayShared.AppendFailConditionsColumn(sb, "qbMapFailCol", "qbMapFailList");
         sb.Append("<div><div class=\"qbOverlayColTitle\">Objectives</div><ul id=\"qbMapObjectiveList\" class=\"qbReqList\"></ul></div>");
         sb.Append("</div>");
         sb.Append("</div>");
         sb.Append("</div>");
 
         sb.Append("<script>(function(){");
-        sb.Append("function escHtml(v){return (v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\\\"/g,'&quot;').replace(/'/g,'&#39;');}");
+        QuestDetailsOverlayShared.AppendSharedClientRenderers(sb, includeStatusGlyph: false);
         sb.Append("var metaById={");
 
         foreach (var kvp in questById.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
@@ -354,10 +354,7 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("var failEl=document.getElementById('qbMapFailList');");
         sb.Append("var objEl=document.getElementById('qbMapObjectiveList');");
         sb.Append("var closeBtn=document.getElementById('qbMapOverlayClose');");
-        sb.Append("function renderList(el, ids){var html=''; if(!ids||!ids.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)'; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
-        sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+numHtml+'<span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
-        sb.Append("function renderFailObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(None)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; var mapHtml=''; if(kind!=='Quest'){mapHtml='<span class=qbObjMap>'+escHtml(map)+'</span>';} html += '<li class=qbReqItem><span class=qbReqGlyph>·</span>'+numHtml+mapHtml+'<span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
-        sb.Append("function openQuest(qid){var m=metaById[qid]; if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); var hasFail=!!(m.f&&m.f.length); if(failCol&&failEl&&colsEl){failCol.style.display=hasFail?'block':'none'; if(hasFail){colsEl.classList.add('hasFail'); renderFailObjectives(failEl, m.f||[]);} else {colsEl.classList.remove('hasFail'); failEl.innerHTML='';}} renderObjectives(objEl, m.o||[]); overlay.style.display='flex';}");
+        sb.Append("function openQuest(qid){var m=metaById[qid]; if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); qbRenderList(preEl, m.p||[], metaById); qbRenderList(depEl, m.d||[], metaById); var hasFail=!!(m.f&&m.f.length); if(failCol&&failEl&&colsEl){failCol.style.display=hasFail?'block':'none'; if(hasFail){colsEl.classList.add('hasFail'); qbRenderFailObjectives(failEl, m.f||[]);} else {colsEl.classList.remove('hasFail'); failEl.innerHTML='';}} qbRenderObjectives(objEl, m.o||[]); overlay.style.display='flex';}");
         sb.Append("function close(){overlay.style.display='none'; if(eventBadgeEl){eventBadgeEl.style.display='none';} if(colsEl){colsEl.classList.remove('hasFail');} if(failCol){failCol.style.display='none';} preEl.innerHTML=''; depEl.innerHTML=''; if(failEl){failEl.innerHTML='';} objEl.innerHTML='';}");
         sb.Append("if(closeBtn){closeBtn.addEventListener('click',close);} overlay.addEventListener('click',function(e){if(e.target===overlay)close();}); document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});");
         sb.Append("var links=document.querySelectorAll('.qbQuestLink'); for(var i=0;i<links.length;i++){links[i].addEventListener('click',function(){var id=this.getAttribute('data-quest-id'); if(id) openQuest(id);});}");

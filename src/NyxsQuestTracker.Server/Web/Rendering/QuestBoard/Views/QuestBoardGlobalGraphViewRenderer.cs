@@ -57,11 +57,33 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
 
                     if (!questById.ContainsKey(q.QuestId))
                     {
+                        static string ResolveMapName(MapRefDto? map)
+                        {
+                            if (!string.IsNullOrWhiteSpace(map?.Name))
+                            {
+                                return map!.Name!;
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(map?.Id))
+                            {
+                                return map!.Id!;
+                            }
+
+                            return "No Location";
+                        }
+
                         var objectives = FlattenObjectives(q.Objectives)
                             .Select(o => new GraphObjective(
-                                MapName: !string.IsNullOrWhiteSpace(o.Map?.Name)
-                                    ? o.Map!.Name!
-                                    : (!string.IsNullOrWhiteSpace(o.Map?.Id) ? o.Map!.Id! : "No Location"),
+                                MapName: ResolveMapName(o.Map),
+                                QuestType: o.QuestType,
+                                ConditionText: o.ConditionText,
+                                CompletionState: o.CompletionState
+                            ))
+                            .ToList();
+
+                        var failObjectives = FlattenObjectives(q.FailConditions)
+                            .Select(o => new GraphObjective(
+                                MapName: ResolveMapName(o.Map),
                                 QuestType: o.QuestType,
                                 ConditionText: o.ConditionText,
                                 CompletionState: o.CompletionState
@@ -77,7 +99,8 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                             q.PrerequisiteQuestIds ?? Array.Empty<string>(),
                             q.AcceptDelaySecondsMin,
                             q.AcceptDelaySecondsMax,
-                            objectives
+                            objectives,
+                            failObjectives
                         );
                     }
                 }
@@ -787,6 +810,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append(".qbOverlaySub{opacity:0.8;font-size:12px;margin-top:2px}");
             sb.Append(".qbOverlayClose{border:1px solid #444;background:#1a1a1a;color:#ddd;border-radius:8px;padding:6px 10px;cursor:pointer}");
             sb.Append(".qbOverlayCols{display:grid;grid-template-columns:1fr 1fr 2fr;gap:16px;margin-top:14px}");
+            sb.Append(".qbOverlayCols.hasFail{grid-template-columns:1fr 1fr 1fr 2fr}");
             sb.Append(".qbOverlayColTitle{font-size:13px;font-weight:700;margin:0 0 8px 0;opacity:0.9}");
             sb.Append(".qbReqList{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}");
             sb.Append(".qbReqItem{display:flex;align-items:baseline;gap:10px;padding:6px 8px;border:1px solid #2a2a2a;border-radius:8px;background:#151515}");
@@ -802,9 +826,10 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append("<div><div class=\"qbOverlayTitleRow\"><div id=\"qbOverlayTitle\" class=\"qbOverlayTitle\"></div><span id=\"qbOverlayEventBadge\" class=\"qbEventTag\" style=\"display:none\">Event</span></div><div id=\"qbOverlayDelay\" class=\"qbOverlaySub\"></div><div id=\"qbOverlaySub\" class=\"qbOverlaySub\"></div></div>");
             sb.Append("<button type=\"button\" id=\"qbOverlayClose\" class=\"qbOverlayClose\">Close</button>");
             sb.Append("</div>");
-            sb.Append("<div class=\"qbOverlayCols\">");
+            sb.Append("<div id=\"qbGraphOverlayCols\" class=\"qbOverlayCols\">");
             sb.Append("<div><div class=\"qbOverlayColTitle\">Prerequisites</div><ul id=\"qbPrereqList\" class=\"qbReqList\"></ul></div>");
             sb.Append("<div><div class=\"qbOverlayColTitle\">Unlocks</div><ul id=\"qbDependentList\" class=\"qbReqList\"></ul></div>");
+            QuestDetailsOverlayShared.AppendFailConditionsColumn(sb, "qbGraphFailCol", "qbGraphFailList");
             sb.Append("<div><div class=\"qbOverlayColTitle\">Objectives</div><ul id=\"qbObjectiveList\" class=\"qbReqList\"></ul></div>");
             sb.Append("</div>");
             sb.Append("</div>");
@@ -865,6 +890,13 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                     var o = qv.Objectives[i];
                     sb.Append("{n:'").Append((i + 1).ToString()).Append("',m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
                 }
+                sb.Append("],f:[");
+                for (var i = 0; i < qv.FailObjectives.Count; i++)
+                {
+                    if (i > 0) sb.Append(",");
+                    var o = qv.FailObjectives[i];
+                    sb.Append("{n:'',m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
+                }
                 sb.Append("],");
                 sb.Append("p:[");
                 for (var i = 0; i < prereqs.Count; i++)
@@ -887,25 +919,23 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             sb.Append("bindPersist('qbToggleCrossTraderEdges',applyEdgeToggles);");
             sb.Append("applyEdgeToggles();");
 
-            sb.Append("function glyph(s){if(s==='completed')return '\u2713';if(s==='in_progress')return '~';return 'X';}");
-                // NOTE: keep C# string escaping minimal by using /\"/ in source, which becomes /"/ in JS.
-                sb.Append("function escHtml(v){return (v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');}");
+            QuestDetailsOverlayShared.AppendSharedClientRenderers(sb, includeStatusGlyph: true);
             sb.Append("var overlay=document.getElementById('qbGraphOverlay');");
+            sb.Append("var colsEl=document.getElementById('qbGraphOverlayCols');");
             sb.Append("var titleEl=document.getElementById('qbOverlayTitle');");
             sb.Append("var eventBadgeEl=document.getElementById('qbOverlayEventBadge');");
             sb.Append("var delayEl=document.getElementById('qbOverlayDelay');");
             sb.Append("var subEl=document.getElementById('qbOverlaySub');");
             sb.Append("var preEl=document.getElementById('qbPrereqList');");
             sb.Append("var depEl=document.getElementById('qbDependentList');");
+            sb.Append("var failCol=document.getElementById('qbGraphFailCol');");
+            sb.Append("var failEl=document.getElementById('qbGraphFailList');");
             sb.Append("var objEl=document.getElementById('qbObjectiveList');");
             sb.Append("var closeBtn=document.getElementById('qbOverlayClose');");
             sb.Append("var selected=null;");
             sb.Append("function clearSelected(){if(selected){selected.classList.remove('selected');selected=null;}}");
-            sb.Append("function close(){overlay.style.display='none';if(eventBadgeEl){eventBadgeEl.style.display='none';}preEl.innerHTML='';depEl.innerHTML='';objEl.innerHTML='';clearSelected();}");
-                // Use unquoted class attributes to avoid needing \" in C# string literals.
-                sb.Append("function renderList(el, ids){var html='';for(var i=0;i<ids.length;i++){var id=ids[i];var m=metaById[id];var t=m?m.t:'(Unknown quest)';var st=statusById[id]||'not_started';html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span>'+escHtml(t)+'</li>';} el.innerHTML=html;}");
-                sb.Append("function renderObjectives(el, objs){var html=''; if(!objs||!objs.length){el.innerHTML='<li class=qbReqItem><span class=qbReqGlyph>·</span><span class=mono>(No objectives)</span></li>';return;} for(var i=0;i<objs.length;i++){var o=objs[i]||{}; var st=o.s||'not_started'; var map=o.m||''; var kind=o.k||''; var desc=o.d||'(No description)'; var num=o.n||''; var numHtml=num?('<span class=qbObjMap>'+escHtml(num)+'.</span>'):''; html += '<li class=qbReqItem><span class=qbReqGlyph>'+glyph(st)+'</span>'+numHtml+'<span class=qbObjMap>'+escHtml(map)+'</span><span>'+escHtml(kind)+'</span><span class=mono>'+escHtml(desc)+'</span></li>'; } el.innerHTML=html;}");
-            sb.Append("function openQuest(qid, node){var m=metaById[qid];if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); subEl.textContent=(qid===COLLECTOR ? 'Collector (connections can be toggled above)' : (qid===NETPROV ? 'Network Provider Pt.1 (connections can be toggled above)' : '')); renderList(preEl, m.p||[]); renderList(depEl, m.d||[]); renderObjectives(objEl, m.o||[]); overlay.style.display='flex'; clearSelected(); selected=node; if(selected){selected.classList.add('selected');}}" );
+            sb.Append("function close(){overlay.style.display='none';if(eventBadgeEl){eventBadgeEl.style.display='none';}if(colsEl){colsEl.classList.remove('hasFail');}if(failCol){failCol.style.display='none';}preEl.innerHTML='';depEl.innerHTML='';if(failEl){failEl.innerHTML='';}objEl.innerHTML='';clearSelected();}");
+            sb.Append("function openQuest(qid, node){var m=metaById[qid];if(!m){return;} titleEl.textContent=m.t; if(eventBadgeEl){eventBadgeEl.style.display=m.e?'inline-block':'none';} delayEl.textContent=(m.a?('Start Delay: '+m.a):''); subEl.textContent=(qid===COLLECTOR ? 'Collector (connections can be toggled above)' : (qid===NETPROV ? 'Network Provider Pt.1 (connections can be toggled above)' : '')); qbRenderList(preEl, m.p||[], metaById, statusById); qbRenderList(depEl, m.d||[], metaById, statusById); var hasFail=!!(m.f&&m.f.length); if(failCol&&failEl&&colsEl){failCol.style.display=hasFail?'block':'none'; if(hasFail){colsEl.classList.add('hasFail'); qbRenderFailObjectives(failEl, m.f||[]);} else {colsEl.classList.remove('hasFail'); failEl.innerHTML='';}} qbRenderObjectives(objEl, m.o||[]); overlay.style.display='flex'; clearSelected(); selected=node; if(selected){selected.classList.add('selected');}}" );
             sb.Append("if(closeBtn){closeBtn.addEventListener('click',close);}");
             sb.Append("overlay.addEventListener('click',function(e){if(e.target===overlay)close();});");
             sb.Append("document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});");
