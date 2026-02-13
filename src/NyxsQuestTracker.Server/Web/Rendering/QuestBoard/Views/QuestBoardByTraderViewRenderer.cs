@@ -94,7 +94,7 @@ internal sealed class QuestBoardByTraderViewRenderer
                 QuestBoardRenderHelpers.AppendSectionHeader(sb, html, traderName, QuestBoardRenderHelpers.LeafCount(tg));
                 // Keep table headers 1:1 aligned with the actual column grid.
                 // Column 1 is an intentional spacer used to indent objective/condition rows.
-                QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Map", "Type", "Description", "Quest ID", "Objective/Condition IDs");
+                QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Map", "Type", "Description", "Quest ID", "Condition ID");
 
                 var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 var order = 0;
@@ -179,16 +179,10 @@ internal sealed class QuestBoardByTraderViewRenderer
                         QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
                         sb.Append("<td class=\"dim qbQuestIdCell\"></td>");
                         sb.Append("<td class=\"mono qbObjectiveIdCell\">");
-                        var objectiveId = r.Objective.ObjectiveId ?? string.Empty;
                         var conditionId = r.Objective.ConditionId ?? string.Empty;
-                        if (!string.IsNullOrWhiteSpace(objectiveId))
-                        {
-                            sb.Append("<div>").Append(html(objectiveId)).Append("</div>");
-                        }
-
                         if (!string.IsNullOrWhiteSpace(conditionId))
                         {
-                            sb.Append("<div class=\"dim\">").Append(html(conditionId)).Append("</div>");
+                            sb.Append(html(conditionId));
                         }
                         sb.Append("</td>");
                         sb.Append("</tr>");

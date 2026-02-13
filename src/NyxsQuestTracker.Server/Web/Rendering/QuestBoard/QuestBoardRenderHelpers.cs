@@ -343,7 +343,7 @@ internal static class QuestBoardRenderHelpers
             return "qbQuestIdCell";
         }
 
-        if (string.Equals(header, "Objective/Condition IDs", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(header, "Condition ID", StringComparison.OrdinalIgnoreCase))
         {
             return "qbObjectiveIdCell";
         }
