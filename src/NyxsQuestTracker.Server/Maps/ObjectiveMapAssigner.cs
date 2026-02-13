@@ -45,6 +45,7 @@ public sealed class ObjectiveMapAssigner
             case "UnderArtilleryFire":
             case "GlobalVariableValue":
             case "HealthBuff":
+            case "HealthEffect":
                 resolved = ObjectiveMapTables.AnyLocation();
                 break;
 
@@ -53,7 +54,6 @@ public sealed class ObjectiveMapAssigner
             case "TraderLoyalty":
             case "SellItemToTrader":
             case "Equipment":
-            case "HealthEffect":
             case "Quest":
             case "TraderStanding":
             case "HandoverItem":

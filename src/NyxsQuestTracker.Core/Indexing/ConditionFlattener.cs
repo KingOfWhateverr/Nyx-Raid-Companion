@@ -394,14 +394,12 @@ var requiredItems = ExtractItemRequirements(node, nodeType);
             TryGetString(obj, "location") ??
             TryGetString(obj, "locationName");
 
+        // NOTE: For some condition types (notably Location), the canonical EFT schema uses a *multi-value*
+        // array in "target" (e.g. ["laboratory","bigmap",...]).
+        // TryGetString() would incorrectly collapse arrays to the *first* element (via ExtractScalarString).
+        // Therefore, prefer list extraction for "target" and other list-capable keys before scalar extraction.
         var target =
-            TryGetString(obj, "target") ??
-            TryGetString(obj, "Target") ??
-            // Some condition types use alternate keys.
-            TryGetString(obj, "targetLocation") ??
-            TryGetString(obj, "targetMap") ??
-            TryGetString(obj, "mapTarget") ??
-            // List-valued variants.
+            // List-valued variants (preferred for multi-map allow-lists).
             TryGetStringList(obj, "target") ??
             TryGetStringList(obj, "targets") ??
             TryGetStringList(obj, "targetLocation") ??
@@ -409,8 +407,16 @@ var requiredItems = ExtractItemRequirements(node, nodeType);
             TryGetStringList(obj, "targetMap") ??
             TryGetStringList(obj, "targetMaps") ??
             TryGetStringList(obj, "mapTarget") ??
-            TryGetStringList(obj, "mapTargets");
-var exitName =
+            TryGetStringList(obj, "mapTargets") ??
+            // Scalar fallbacks.
+            TryGetString(obj, "target") ??
+            TryGetString(obj, "Target") ??
+            // Some condition types use alternate keys.
+            TryGetString(obj, "targetLocation") ??
+            TryGetString(obj, "targetMap") ??
+            TryGetString(obj, "mapTarget");
+
+        var exitName =
             TryGetString(obj, "exitName") ??
             TryGetString(obj, "ExitName");
 
