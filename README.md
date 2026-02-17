@@ -188,38 +188,38 @@ Improve responsiveness without coupling the UI to heavy polling.
 
 ---
 
-### **Milestone 6 — Core test harness + fixtures (revised)**
+### **Milestone 6 — Core reliability hardening + fixtures (revised)**
 
 **Purpose**  
-Make CI feasible and meaningful before wiring it up.
+Improve core robustness and deterministic behavior before wiring in CI.
 
 **Deliverables**
 - Core decoupled from SPT runtime types via interfaces
-- Test fixtures:
+- Validation fixtures:
   - quest DB snapshots
   - location DB subset
   - profile quest-status samples
-- Unit tests for:
-  - condition flattening
+- Deterministic validation coverage for:
+  - condition flattening behavior
   - map resolution rules
   - unknown / custom condition handling
   - objective completion derivation logic
 
 **Acceptance**
-- Core tests run without SPT present
-- Tests cover both happy-path and unknown cases
+- Core validation runs without SPT present
+- Validation covers both happy-path and unknown cases
 
 ---
 
 ### **Milestone 7 — CI + bundled artifacts**
 
 **Purpose**  
-Automate validation once the test surface is real.
+Automate build and validation once the reliability surface is ready.
 
 **Deliverables**
 - GitHub Actions:
   - build Core + Server
-  - run Core tests
+  - run core validation checks
   - bundle mod artifact ZIP
 - Artifact naming and versioning tied to commit or tag
 
@@ -269,7 +269,7 @@ Debug:
 - `GET /questboard/api/v1/debug/quest-zones`
 - `GET|POST /questboard/api/v1/client/zones`
 
-See `docs/API.md`, `docs/api-index.md`, and `docs/DEV_TESTING.md` for contracts and testing helpers.
+See `docs/API.md`, `docs/api-index.md`, and `docs/DEV_TESTING.md` for contracts and manual API validation.
 
 ---
 

@@ -43,7 +43,7 @@ For JSON endpoints, add:
 
 - `Accept: application/json`
 
-Examples are in `docs/DEV_TESTING.md`.
+Examples are in `docs/DEV_TESTING.md` (manual API validation).
 
 ## Install notes (SPT 4.0+)
 

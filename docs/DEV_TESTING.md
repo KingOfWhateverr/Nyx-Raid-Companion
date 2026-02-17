@@ -1,4 +1,4 @@
-# Dev testing (Nyx’s Quest Tracker)
+# Developer API validation (Nyx’s Quest Tracker)
 
 ## Important paths
 
@@ -27,7 +27,7 @@ The locations DB is discovered using a small set of candidate paths, with the pr
 
 ---
 
-## Endpoint testing
+## Endpoint validation
 
 QuestBoard uses ASP.NET endpoint routing on SPT’s C# web host. See `docs/HTTP_ROUTING.md` for the capture + registrar model.
 
@@ -37,13 +37,13 @@ For **JSON** endpoints, send:
 
 - `Accept: application/json`
 
-### Smoke script
+### Validation smoke script
 
 ```powershell
 ./scripts/smoke-api.ps1
 ```
 
-### Manual calls
+### Manual API calls
 
 Index (tree):
 

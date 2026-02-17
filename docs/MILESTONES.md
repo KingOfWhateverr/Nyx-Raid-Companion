@@ -82,12 +82,12 @@ No speculative hooks until explicitly required.
 
 ---
 
-# M7 — Test Harness, CI & Bundled Artifacts (Planned)
+# M7 — Validation Workflow, CI & Bundled Artifacts (Planned)
 
-- Renderer baseline enforcement
-- Snapshot regression testing
+- Manual/API validation workflow alignment
 - Release packaging automation
 - CI-ready build script alignment
+- Deterministic build and validation execution
 
 ---
 
