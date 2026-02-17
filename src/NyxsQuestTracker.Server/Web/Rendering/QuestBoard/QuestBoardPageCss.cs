@@ -57,9 +57,10 @@ table { width: 100%; border-collapse: collapse; }
 .qbTable { table-layout: fixed; }
 .qbItemSubTable { table-layout: fixed; }
 .qbItemCol-qty { width: 12%; }
-.qbItemCol-quest { width: 46%; }
-.qbItemCol-trader { width: 18%; }
-.qbItemCol-desc { width: 24%; }
+.qbItemCol-quest { width: 30%; }
+.qbItemCol-trader { width: 16%; }
+.qbItemCol-fir { width: 8%; }
+.qbItemCol-progress { width: 34%; }
 .qbCol-spacer { width: 14px; }
 .qbCol-quest { width: 22%; }
 .qbCol-map { width: 10%; }
@@ -72,7 +73,7 @@ td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; verti
 th { text-align: left; padding: 8px 8px; border-bottom: 1px solid #1f2430; vertical-align: top; font-size: 14px; color: #a9b1c1; font-weight: 600; background: #0f1115; }
 td { font-size: 15px; }
 .badge { display:inline-block; font-size:13px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color:#a9b1c1; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #c7d2fe; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; color: #c7d2fe; }
 .dim { color:#a9b1c1; }
 
 .qbObjState { display:inline-block; width: 1.2em; text-align: center; font-weight: 700; }
@@ -135,8 +136,32 @@ td { font-size: 15px; }
 .qbItemProgressBar { height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
 .qbItemProgressFill { height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.3s ease; }
 .qbItemProgressMeta { display: flex; gap: 8px; align-items: center; }
-.qbItemProgressPercent { font-size: 12px; font-weight: 600; color: #a9b1c1; }
-.qbItemProgressCount { font-size: 12px; color: #a9b1c1; }
+.qbItemProgressPercent { font-size: 15px; font-weight: 600; color: #a9b1c1; }
+.qbItemProgressCount { font-size: 15px; color: #a9b1c1; }
+
+.qbItemsLayout { margin-top: 12px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100vh - var(--qbhdr, 70px) - 172px); min-height: 420px; }
+.qbItemsList, .qbItemsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
+.qbItemsGroups { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.qbItemsGroupRow { padding: 10px 12px; border-bottom: 1px solid #1f2430; cursor: pointer; }
+.qbItemsGroupRow:hover { background: #0f1115; }
+.qbItemsGroupRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
+.qbItemsGroupTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; align-items: baseline; }
+.qbItemsGroupName { font-weight: 600; }
+.qbItemsGroupMeta { font-size: 15px; color: #a9b1c1; }
+.qbItemsGroupCount, .qbItemsDetailCount { font-size: 15px; color: #a9b1c1; }
+.qbItemsInfoInner { padding: 14px; overflow-y: auto; min-height: 0; }
+.qbItemsDetail { display: none; }
+.qbItemsDetail.active { display: block; }
+.qbItemsDetailTitle { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.qbItemsDetailTitle .name { font-size: 18px; font-weight: 700; }
+.qbItemsDetailTopProgress { margin-bottom: 10px; }
+.qbItemsDetailProgress { margin-top: 0; grid-template-columns: minmax(220px, 1fr) auto; }
+.qbItemsDetailProgress .qbItemProgressBar { height: 14px; }
+.qbItemsDetailProgress .qbItemProgressPercent { font-size: 16px; }
+.qbItemsGroupRow .qbItemProgressRow { grid-template-columns: minmax(200px, 1fr) auto; }
+.qbItemFirHead, .qbItemFirCell { text-align: center; }
+.qbItemFirCell { color: #a9b1c1; }
 
 
 .qbCol-questid,
@@ -171,6 +196,9 @@ body.qb-show-quest-ids .qbObjectiveIdCell { display: table-cell; }
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
 .qbProgressCount { font-size: 12px; color: #a9b1c1; }
 @media (max-width: 900px) {
+  .qbItemsLayout { grid-template-columns: 1fr; height: auto; }
+  .qbItemsList, .qbItemsInfo { max-height: none; }
+  .qbItemsGroups, .qbItemsInfoInner { overflow: visible; }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
   .qbProgressUnlockRow { width: 100%; min-width: 0; }
   .qbProgressBody { grid-template-columns: 1fr; }

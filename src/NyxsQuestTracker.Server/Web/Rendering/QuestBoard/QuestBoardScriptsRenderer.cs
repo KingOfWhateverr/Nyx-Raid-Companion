@@ -188,6 +188,10 @@ internal sealed class QuestBoardScriptsRenderer
                  "    var pctEl2=grp.querySelector('[data-qb-item-group-percent]');\n" +
                  "    if(pctEl2) pctEl2.textContent=pct+'%';\n" +
                  "    var countEl=grp.querySelector('[data-qb-item-group-count]');\n" +
+                 "    if(!countEl){\n" +
+                 "      var host=grp.closest('[data-qb-item-group], [data-qb-item-detail]');\n" +
+                 "      if(host) countEl=host.querySelector('[data-qb-item-group-count]');\n" +
+                 "    }\n" +
                  "    if(countEl){ if(reqSum>0) countEl.textContent=curSum+'/'+reqSum; else countEl.textContent=done+'/'+total; }\n" +
                  "  }\n" +
                  "}\n" +
@@ -265,6 +269,32 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(countEl) countEl.textContent=done+'/'+total;\n" +
                  "  }\n" +
                  "  applyProgressLockedState();\n" +
+                 "}\n" +
+                 "function initItemsLayout(){\n" +
+                 "  if(!isProgress || progressTab!=='items') return;\n" +
+                 "  var rows=document.querySelectorAll('[data-qb-item-group]');\n" +
+                 "  var details=document.querySelectorAll('[data-qb-item-detail]');\n" +
+                 "  if(!rows.length || !details.length) return;\n" +
+                 "  function setActive(index){\n" +
+                 "    var key=index.toString();\n" +
+                 "    for(var i=0;i<rows.length;i++){\n" +
+                 "      var row=rows[i];\n" +
+                 "      var active=(row.getAttribute('data-qb-item-group')||'')===key;\n" +
+                 "      row.classList.toggle('active', active);\n" +
+                 "    }\n" +
+                 "    for(var j=0;j<details.length;j++){\n" +
+                 "      var detail=details[j];\n" +
+                 "      var activeDetail=(detail.getAttribute('data-qb-item-detail')||'')===key;\n" +
+                 "      detail.classList.toggle('active', activeDetail);\n" +
+                 "    }\n" +
+                 "  }\n" +
+                 "  for(var r=0;r<rows.length;r++){\n" +
+                 "    rows[r].addEventListener('click', function(){\n" +
+                 "      var idx=parseInt(this.getAttribute('data-qb-item-group')||'0',10)||0;\n" +
+                 "      setActive(idx);\n" +
+                 "    });\n" +
+                 "  }\n" +
+                 "  setActive(0);\n" +
                  "}\n" +
                  "function applyTraderInfo(traders){\n" +
                  "  if(!traders) return;\n" +
@@ -425,6 +455,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    renderInfo();\n" +
                  "  }catch(e){ listEl.innerHTML='<div class=\"dim\">Failed to load.</div>'; }\n" +
                  "}\n" +
+                 "initItemsLayout();\n" +
                  "initHideout();\n" +
                  "document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ schedule(0); } });\n" +
                  "schedule(0);\n" +
