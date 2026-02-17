@@ -27,6 +27,9 @@ public sealed class TraderQuestAssortUnlockIndex
     private readonly object _gate = new();
     private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
 
+    private Dictionary<string, string>? _cachedAssortUnlockLabelByAssortId;
+    private Dictionary<string, string>? _cachedCustomizationLabelById;
+
     public TraderQuestAssortUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
         TraderLocaleResolver traderLocale,
@@ -53,6 +56,32 @@ public sealed class TraderQuestAssortUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
+    public bool TryGetAssortmentUnlockLabel(string assortId, out string label)
+    {
+        label = string.Empty;
+        if (string.IsNullOrWhiteSpace(assortId))
+        {
+            return false;
+        }
+
+        EnsureBuilt();
+        return _cachedAssortUnlockLabelByAssortId is not null
+               && _cachedAssortUnlockLabelByAssortId.TryGetValue(assortId, out label);
+    }
+
+    public bool TryGetCustomizationUnlockLabel(string customizationId, out string label)
+    {
+        label = string.Empty;
+        if (string.IsNullOrWhiteSpace(customizationId))
+        {
+            return false;
+        }
+
+        EnsureBuilt();
+        return _cachedCustomizationLabelById is not null
+               && _cachedCustomizationLabelById.TryGetValue(customizationId, out label);
+    }
+
     private void EnsureBuilt()
     {
         if (_cachedByQuestId is not null)
@@ -69,7 +98,7 @@ public sealed class TraderQuestAssortUnlockIndex
 
             try
             {
-                _cachedByQuestId = BuildIndex();
+                _cachedByQuestId = BuildIndex(out _cachedAssortUnlockLabelByAssortId, out _cachedCustomizationLabelById);
             }
             catch (Exception ex)
             {
@@ -79,8 +108,14 @@ public sealed class TraderQuestAssortUnlockIndex
         }
     }
 
-    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex()
+    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex(
+        out Dictionary<string, string> assortUnlockLabelByAssortId,
+        out Dictionary<string, string> customizationLabelById
+    )
     {
+        assortUnlockLabelByAssortId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        customizationLabelById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         var tradersRoot = ResolveTradersRootOrNull();
         if (tradersRoot is null)
         {
@@ -105,11 +140,11 @@ public sealed class TraderQuestAssortUnlockIndex
             var questAssortPath = Path.Combine(traderDir, "questassort.json");
             if (File.Exists(assortPath) && File.Exists(questAssortPath))
             {
-                TryIndexQuestAssortUnlocks(byQuest, traderId, assortPath, questAssortPath);
+                TryIndexQuestAssortUnlocks(byQuest, assortUnlockLabelByAssortId, traderId, assortPath, questAssortPath);
             }
 
             // 2) suits*.json unlocks (cosmetics / clothing) gated by quest completion
-            TryIndexSuitUnlocks(byQuest, traderId, traderDir, customizationById);
+            TryIndexSuitUnlocks(byQuest, customizationLabelById, traderId, traderDir, customizationById);
         }
 
         // Stabilize for renderer snapshots + deterministic API output.
@@ -129,6 +164,7 @@ public sealed class TraderQuestAssortUnlockIndex
 
     private void TryIndexQuestAssortUnlocks(
         Dictionary<string, List<QuestRewardDto>> byQuest,
+        Dictionary<string, string> assortUnlockLabelByAssortId,
         string traderId,
         string assortPath,
         string questAssortPath)
@@ -180,6 +216,8 @@ public sealed class TraderQuestAssortUnlockIndex
                     var suffix = ll > 0 ? $" LL{ll}" : string.Empty;
                     var label = $"Unlock purchase of {itemName} at {traderName}{suffix}";
 
+                    assortUnlockLabelByAssortId[itemId] = label;
+
                     var dto = new QuestRewardDto("AssortmentUnlock", label, null);
 
                     if (!byQuest.TryGetValue(questId, out var list))
@@ -200,6 +238,7 @@ public sealed class TraderQuestAssortUnlockIndex
 
     private void TryIndexSuitUnlocks(
         Dictionary<string, List<QuestRewardDto>> byQuest,
+        Dictionary<string, string> customizationLabelById,
         string traderId,
         string traderDir,
         IReadOnlyDictionary<string, CustomizationTemplate> customizationById)
@@ -283,6 +322,8 @@ public sealed class TraderQuestAssortUnlockIndex
                             // Overlay filtering uses this prefix convention.
                             label = $"[{suitSide}] {label}";
                         }
+
+                        customizationLabelById[suiteId] = label;
 
                         var dto = new QuestRewardDto("CustomizationUnlock", label, null);
 

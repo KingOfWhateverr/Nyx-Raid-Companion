@@ -51,6 +51,7 @@ public sealed record QuestIndexStatsDto(
 /// <param name="DisplayLocation">Derived quest location for UI display.</param>
 /// <param name="MinLevel">Minimum player level required to start the quest when known; otherwise null.</param>
 /// <param name="RequiredSide">Required PMC side (e.g., "Bear", "Usec", "Any").</param>
+/// <param name="Rewards">Quest success rewards (best-effort, includes derived unlock rewards where possible).</param>
 /// <param name="Links">Quest-to-quest relationship edges.</param>
 /// <param name="Status">Quest status (0-9). Defaults to 0 during index build until profile sync is implemented.</param>
 /// <param name="ObjectiveRootCount">Number of objective roots.</param>
@@ -68,6 +69,7 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("requiredSide")] string RequiredSide,
     [property: JsonPropertyName("acceptDelaySecondsMin")] int? AcceptDelaySecondsMin,
     [property: JsonPropertyName("acceptDelaySecondsMax")] int? AcceptDelaySecondsMax,
+    [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards,
     [property: JsonPropertyName("links")] IReadOnlyList<QuestLinkDto> Links,
     [property: JsonPropertyName("status")] int Status,
     [property: JsonPropertyName("objectiveRootCount")] int ObjectiveRootCount,

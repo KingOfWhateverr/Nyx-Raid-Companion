@@ -8,6 +8,7 @@ using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
+using NyxsQuestTracker.Server.Status;
 
 namespace NyxsQuestTracker.Server.Localization;
 
@@ -18,11 +19,14 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable]
 public sealed class SptDisplayNameResolver
 {
-    private const string DefaultLanguage = "en";
+    private const string FallbackLanguage = "en";
 
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
 
+    private readonly LocaleSettingsStore _localeSettings;
+
     private bool _loaded;
+    private string _loadedLanguage = string.Empty;
 
     // If the first load attempt happens before the DB is ready, we must not permanently cache an empty result.
     // We allow retries when the previous attempt did not resolve any locale/trader entries.
@@ -43,9 +47,10 @@ public sealed class SptDisplayNameResolver
     /// Condition keys are usually the raw condition node id (optionally with suffixes like " description").
     /// </summary>
     /// <param name="logger">SPT logger.</param>
-    public SptDisplayNameResolver(ISptLogger<NyxsQuestTrackerMod> logger)
+    public SptDisplayNameResolver(ISptLogger<NyxsQuestTrackerMod> logger, LocaleSettingsStore localeSettings)
     {
         _logger = logger;
+        _localeSettings = localeSettings;
     }
 
     /// <summary>
@@ -417,6 +422,26 @@ public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string
     }
 
 
+
+
+private string GetSelectedLanguage()
+{
+    try
+    {
+        var code = _localeSettings.Get().LocaleCode;
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            return code.Trim();
+        }
+    }
+    catch
+    {
+        // Ignore and fall back.
+    }
+
+    return FallbackLanguage;
+}
+
     private void EnsureLoaded()
     {
         if (_loaded)
@@ -437,15 +462,25 @@ public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string
 
         try
         {
+            var language = GetSelectedLanguage();
+
+            // If the locale setting changed since last load, force a reload.
+            if (!string.IsNullOrWhiteSpace(_loadedLanguage) && !string.Equals(_loadedLanguage, language, StringComparison.OrdinalIgnoreCase))
+            {
+                _loaded = false;
+                _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                _itemTemplates = new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+            }
+
             _globalLocale = LoadGlobalLocale(
-                DefaultLanguage,
+                language,
                 out resolvedDbRoot,
                 out resolvedFilePath,
                 out resolvedEntryCount);
         }
         catch (Exception ex)
         {
-            _logger.Error($"[QuestBoard] Failed to load global locale '{DefaultLanguage}': {ex}");
+            _logger.Error($"[QuestBoard] Failed to load global locale '{GetSelectedLanguage()}': {ex}");
             _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             resolvedDbRoot = null;
             resolvedFilePath = null;
@@ -473,6 +508,7 @@ public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string
         // entire lifetime of the server process.
         if (success)
         {
+            _loadedLanguage = GetSelectedLanguage();
             _loaded = true;
             return;
         }
