@@ -19,7 +19,8 @@ public sealed record HideoutAreaProgressDto(
     double Progress01,
     bool IsConstructing,
     string CurrentStageDescription,
-    HideoutNextStageDto? NextStage);
+    HideoutNextStageDto? NextStage,
+    IReadOnlyList<HideoutNextStageDto> UpcomingStages);
 
 /// <summary>
 /// Next upgrade stage details.
@@ -37,4 +38,5 @@ public sealed record HideoutRequirementDto(
     string Display,
     int? Required,
     int? Current,
-    bool IsMet);
+    bool IsMet,
+    bool RequiresFoundInRaid);

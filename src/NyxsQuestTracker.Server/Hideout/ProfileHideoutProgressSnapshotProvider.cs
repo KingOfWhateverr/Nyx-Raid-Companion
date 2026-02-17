@@ -65,22 +65,28 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             var currentDesc = _hideoutLocale.GetStageDescription(type, currentLevel);
 
-            HideoutNextStageDto? next = null;
-            var nextLevel = currentLevel + 1;
-            if (nextLevel <= maxLevel && def.Stages.TryGetValue(nextLevel, out var nextStage))
+            var upcomingStages = new List<HideoutNextStageDto>();
+            for (var stageLevel = currentLevel + 1; stageLevel <= maxLevel; stageLevel++)
             {
-                var nextDesc = _hideoutLocale.GetStageDescription(type, nextLevel);
+                if (!def.Stages.TryGetValue(stageLevel, out var stage))
+                {
+                    continue;
+                }
+
+                var stageDesc = _hideoutLocale.GetStageDescription(type, stageLevel);
                 var reqs = EvaluateRequirements(
-                    nextStage.Requirements,
+                    stage.Requirements,
                     areaStateByType,
                     pmc,
                     firByTpl);
 
-                next = new HideoutNextStageDto(
-                    Level: nextLevel,
-                    Description: nextDesc,
-                    Requirements: reqs);
+                upcomingStages.Add(new HideoutNextStageDto(
+                    Level: stageLevel,
+                    Description: stageDesc,
+                    Requirements: reqs));
             }
+
+            var next = upcomingStages.FirstOrDefault();
 
             areas.Add(new HideoutAreaProgressDto(
                 Type: type,
@@ -90,7 +96,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 Progress01: progress01,
                 IsConstructing: isConstructing,
                 CurrentStageDescription: currentDesc,
-                NextStage: next));
+                NextStage: next,
+                UpcomingStages: upcomingStages));
         }
 
         return new HideoutProgressResponseDto(areas);
@@ -191,14 +198,14 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var requiredLevel = TryGetInt(raw.Payload, "requiredLevel");
                 if (areaType is null || requiredLevel is null)
                 {
-                    list.Add(new HideoutRequirementDto("Area", "Area", null, null, false));
+                    list.Add(new HideoutRequirementDto("Area", "Area", null, null, false, false));
                     continue;
                 }
 
                 var current = areaStateByType.TryGetValue(areaType.Value, out var st) ? st.Level : 0;
                 var isMet = current >= requiredLevel.Value;
                 var display = $"{_hideoutLocale.GetAreaName(areaType.Value)}: Level {requiredLevel.Value}";
-                list.Add(new HideoutRequirementDto("Area", display, requiredLevel.Value, current, isMet));
+                list.Add(new HideoutRequirementDto("Area", display, requiredLevel.Value, current, isMet, false));
                 continue;
             }
 
@@ -211,8 +218,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var isMet = current >= required;
 
                 var name = string.IsNullOrWhiteSpace(tpl) ? "Item" : _display.ItemShortNameOrTpl(tpl);
-                var display = $"{name} (FIR): {required}";
-                list.Add(new HideoutRequirementDto("Item", display, required, current, isMet));
+                var requiresFoundInRaid = TryGetBool(raw.Payload, "onlyFoundInRaid") ?? true;
+                var display = $"{name}: {required}";
+                list.Add(new HideoutRequirementDto("Item", display, required, current, isMet, requiresFoundInRaid));
                 continue;
             }
 
@@ -223,7 +231,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var current = TryGetTraderLoyaltyLevel(pmc, traderId, out var lvl) ? lvl : 0;
                 var isMet = current >= required;
                 var display = $"Trader loyalty: {required}";
-                list.Add(new HideoutRequirementDto("TraderLoyalty", display, required, current, isMet));
+                list.Add(new HideoutRequirementDto("TraderLoyalty", display, required, current, isMet, false));
                 continue;
             }
 
@@ -234,12 +242,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var current = TryGetSkillLevel(pmc, skillName, out var sl) ? sl : 0;
                 var isMet = current >= required;
                 var display = $"Skill {skillName}: Level {required}";
-                list.Add(new HideoutRequirementDto("Skill", display, required, current, isMet));
+                list.Add(new HideoutRequirementDto("Skill", display, required, current, isMet, false));
                 continue;
             }
 
             // Unknown requirement type: keep visible but mark unmet.
-            list.Add(new HideoutRequirementDto(kind, kind, null, null, false));
+            list.Add(new HideoutRequirementDto(kind, kind, null, null, false, false));
         }
 
         return list;
@@ -347,6 +355,41 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out i))
         {
             return i;
+        }
+
+        return null;
+    }
+
+    private static bool? TryGetBool(JsonElement el, string prop)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (!el.TryGetProperty(prop, out var v))
+        {
+            return null;
+        }
+
+        if (v.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        if (v.ValueKind == JsonValueKind.False)
+        {
+            return false;
+        }
+
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i))
+        {
+            return i != 0;
+        }
+
+        if (v.ValueKind == JsonValueKind.String && bool.TryParse(v.GetString(), out var parsed))
+        {
+            return parsed;
         }
 
         return null;

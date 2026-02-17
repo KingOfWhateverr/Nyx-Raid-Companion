@@ -22,7 +22,9 @@ internal static class QuestBoardProgressHideoutViewRenderer
         // Right: info
         sb.Append("<div class=\"qbHideoutInfo\">");
         sb.Append("<div id=\"qbHideoutInfo\" class=\"qbHideoutInfoInner\">");
+        sb.Append("<section class=\"qbHideoutDetail active\">");
         sb.Append("<div class=\"dim\">Select an area.</div>");
+        sb.Append("</section>");
         sb.Append("</div>");
         sb.Append("</div>");
 

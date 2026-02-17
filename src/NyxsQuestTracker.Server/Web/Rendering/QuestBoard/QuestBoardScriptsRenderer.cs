@@ -397,7 +397,10 @@ internal sealed class QuestBoardScriptsRenderer
                  "        html+='<div class=\"qbHideoutAreaName\">'+esc(a.name||('Area '+t))+'</div>';\n" +
                  "        html+='<div class=\"qbHideoutAreaMeta\">Lv '+lvl+'/'+max+(constructing?' • constructing':'')+'</div>';\n" +
                  "        html+='</div>';\n" +
+                 "        html+='<div class=\"qbHideoutProgressRow\">';\n" +
                  "        html+='<div class=\"qbHideoutBar\"><div class=\"qbHideoutFill\" style=\"width:'+p+'%\"></div></div>';\n" +
+                 "        html+='<div class=\"qbHideoutProgressPercent\">'+p+'%</div>';\n" +
+                 "        html+='</div>';\n" +
                  "        html+='</div>';\n" +
                  "      }\n" +
                  "      listEl.innerHTML=html;\n" +
@@ -418,37 +421,59 @@ internal sealed class QuestBoardScriptsRenderer
                  "      var lvl=(typeof a.currentLevel==='number')?a.currentLevel:0;\n" +
                  "      var max=(typeof a.maxLevel==='number')?a.maxLevel:0;\n" +
                  "      var constructing=!!a.isConstructing;\n" +
+                 "      var p=Math.round(pct01(a.progress01)*100);\n" +
+                 "      var stages=(a.upcomingStages&&a.upcomingStages.length)?a.upcomingStages:(a.nextStage?[a.nextStage]:[]);\n" +
                  "      var html='';\n" +
+                 "      html+='<section class=\"qbHideoutDetail active\">';\n" +
                  "      html+='<div class=\"qbHideoutInfoTitle\">';\n" +
                  "      html+='<div class=\"name\">'+esc(a.name||'')+'</div>';\n" +
                  "      html+='<span class=\"qbHideoutChip\">Level '+lvl+' / '+max+'</span>';\n" +
                  "      if(constructing) html+='<span class=\"qbHideoutChip is-constructing\">Currently constructing</span>';\n" +
                  "      html+='</div>';\n" +
+                 "      html+='<div class=\"qbHideoutDetailProgress\"><div class=\"qbHideoutBar\"><div class=\"qbHideoutFill\" style=\"width:'+p+'%\"></div></div><div class=\"qbHideoutProgressPercent\">'+p+'%</div></div>';\n" +
                  "      if(a.currentStageDescription){ html+='<div class=\"sub\">'+esc(a.currentStageDescription)+'</div>'; }\n" +
-                 "      if(a.nextStage){\n" +
-                 "        var ns=a.nextStage;\n" +
-                 "        html+='<div><div class=\"qbHideoutChip\">Next: Level '+(ns.level||0)+'</div></div>';\n" +
-                 "        if(ns.description){ html+='<div class=\"sub\">'+esc(ns.description)+'</div>'; }\n" +
-                 "        var reqs=(ns.requirements)||[];\n" +
-                 "        if(reqs.length){\n" +
-                 "          html+='<div class=\"qbHideoutReqs\">';\n" +
-                 "          for(var rj=0;rj<reqs.length;rj++){\n" +
-                 "            var rq=reqs[rj]||{};\n" +
-                 "            var met=!!rq.isMet;\n" +
-                 "            var cur=(typeof rq.current==='number')?rq.current:null;\n" +
-                 "            var req=(typeof rq.required==='number')?rq.required:null;\n" +
-                 "            var rhs='';\n" +
-                 "            if(cur!==null && req!==null) rhs=cur+'/'+req;\n" +
-                 "            html+='<div class=\"qbHideoutReq'+(met?' is-met':'')+'\">';\n" +
-                 "            html+='<div class=\"lhs\"><div class=\"kind\">'+esc(rq.kind||'')+'</div><div class=\"text\">'+esc(rq.display||'')+'</div></div>';\n" +
-                 "            html+='<div class=\"rhs\">'+esc(rhs)+'</div>';\n" +
-                 "            html+='</div>';\n" +
+                 "      if(stages.length){\n" +
+                 "        html+='<div class=\"qbHideoutStageList\">';\n" +
+                 "        for(var si=0;si<stages.length;si++){\n" +
+                 "          var st=stages[si]||{};\n" +
+                 "          var reqs=(st.requirements)||[];\n" +
+                 "          html+='<div class=\"qbHideoutStage\">';\n" +
+                 "          html+='<div class=\"qbHideoutStageHdr\"><div class=\"qbHideoutStageTitle\">Upgrade: Level '+(st.level||0)+'</div><span class=\"qbHideoutChip\">'+reqs.length+' requirement'+(reqs.length===1?'':'s')+'</span></div>';\n" +
+                 "          if(st.description){ html+='<div class=\"sub\">'+esc(st.description)+'</div>'; }\n" +
+                 "          var groups=[{ key:'Area', label:'Upgrades' },{ key:'Item', label:'Items' },{ key:'Other', label:'Other' }];\n" +
+                 "          for(var gi=0;gi<groups.length;gi++){\n" +
+                 "            var g=groups[gi];\n" +
+                 "            var items=[];\n" +
+                 "            for(var rj=0;rj<reqs.length;rj++){\n" +
+                 "              var rq=reqs[rj]||{};\n" +
+                 "              var k=(rq.kind||'').toString();\n" +
+                 "              var match=(g.key==='Other') ? (k!=='Area'&&k!=='Item') : (k===g.key);\n" +
+                 "              if(match) items.push(rq);\n" +
+                 "            }\n" +
+                 "            if(!items.length) continue;\n" +
+                 "            html+='<div class=\"qbHideoutStageSection\"><div class=\"qbHideoutSectionTitle\">'+g.label+'</div><div class=\"qbHideoutReqs\">';\n" +
+                 "            for(var ii=0;ii<items.length;ii++){\n" +
+                 "              var rq2=items[ii]||{};\n" +
+                 "              var met=!!rq2.isMet;\n" +
+                 "              var cur=(typeof rq2.current==='number')?rq2.current:null;\n" +
+                 "              var req=(typeof rq2.required==='number')?rq2.required:null;\n" +
+                 "              var rhs='';\n" +
+                 "              if(cur!==null && req!==null) rhs=cur+'/'+req;\n" +
+                 "              var fir=!!rq2.requiresFoundInRaid;\n" +
+                 "              html+='<div class=\"qbHideoutReq'+(met?' is-met':'')+'\">';\n" +
+                 "              html+='<div class=\"lhs\"><div class=\"kind\">'+esc(rq2.kind||'')+'</div><div class=\"text qbHideoutReqText\">'+esc(rq2.display||'')+(fir?'<span class=\"qbHideoutFirCheck\" title=\"Found in raid required\">✓</span>':'')+'</div></div>';\n" +
+                 "              html+='<div class=\"rhs\">'+esc(rhs)+'</div>';\n" +
+                 "              html+='</div>';\n" +
+                 "            }\n" +
+                 "            html+='</div></div>';\n" +
                  "          }\n" +
                  "          html+='</div>';\n" +
                  "        }\n" +
+                 "        html+='</div>';\n" +
                  "      } else {\n" +
                  "        html+='<div class=\"dim\">Max level reached.</div>';\n" +
                  "      }\n" +
+                 "      html+='</section>';\n" +
                  "      infoEl.innerHTML=html;\n" +
                  "    }\n" +
                  "    renderList();\n" +
