@@ -128,7 +128,7 @@ td { font-size: 15px; }
 .itemhdr .itemname { font-weight: 600; }
 .itemhdr .sep { color: #2a2f3a; }
 
-.anyof-list { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.anyof-list { margin-top: 6px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: minmax(260px, max-content); gap: 2px 20px; align-content: start; }
 .anyof-item { color: #a9b1c1; }
 
 .qbItemProgressRow { margin-top: 8px; display: grid; grid-template-columns: minmax(120px, 1fr) auto; gap: 8px; align-items: center; }
@@ -161,7 +161,7 @@ td { font-size: 15px; }
 .qbItemsDetailProgress .qbItemProgressPercent { font-size: 16px; }
 .qbItemsGroupRow .qbItemProgressRow { grid-template-columns: minmax(200px, 1fr) auto; }
 .qbItemFirHead, .qbItemFirCell { text-align: center; }
-.qbItemFirCell { color: #a9b1c1; }
+.qbItemFirCell { color: #fbbf24; font-weight: 700; }
 
 
 .qbCol-questid,

@@ -105,8 +105,8 @@ internal sealed class QuestBoardItemsViewRenderer
         {
             var g = groups[i];
             var options = ItemOptionsFor(g);
+            var title = GroupTitleFor(g);
             var isAnyOf = options.Count > 1;
-            var title = isAnyOf ? $"Any of ({options.Count})" : options[0];
             var objectiveIds = g.Entries
                 .Select(e => e.ObjectiveId)
                 .Where(id => !string.IsNullOrWhiteSpace(id))
@@ -243,7 +243,50 @@ internal sealed class QuestBoardItemsViewRenderer
         static string GroupTitleFor(ItemReqGroup g)
         {
             var opts = ItemOptionsFor(g);
-            return opts.Count > 1 ? $"Any of ({opts.Count})" : opts[0];
+            if (opts.Count <= 1)
+                return opts[0];
+
+            var conditionText = g.Entries
+                .Select(e => e.ConditionText)
+                .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
+
+            if (string.IsNullOrWhiteSpace(conditionText))
+                return $"Any of ({opts.Count})";
+
+            return SimplifyConditionTitle(conditionText);
+        }
+
+        static string SimplifyConditionTitle(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return text;
+
+            var value = text.Trim();
+            static bool TrimLeading(ref string source, string prefix)
+            {
+                if (!source.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                source = source[prefix.Length..].TrimStart();
+                return true;
+            }
+
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                changed |= TrimLeading(ref value, "Hand over ");
+                changed |= TrimLeading(ref value, "Turn in ");
+                changed |= TrimLeading(ref value, "Find ");
+                changed |= TrimLeading(ref value, "Obtain ");
+                changed |= TrimLeading(ref value, "Get ");
+                changed |= TrimLeading(ref value, "the ");
+                changed |= TrimLeading(ref value, "any ");
+                changed |= TrimLeading(ref value, "found in raid ");
+                changed |= TrimLeading(ref value, "item: ");
+            }
+
+            return string.IsNullOrWhiteSpace(value) ? text.Trim() : value;
         }
 
         static int SumQuantitiesWithoutDoubleCountingFindVsHandover(IGrouping<string, ItemReqEntry> g)
