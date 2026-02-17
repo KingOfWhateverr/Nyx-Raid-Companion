@@ -179,6 +179,35 @@ body.qb-show-quest-ids .qbObjectiveIdCell { display: table-cell; }
   .qbProgressPercent, .qbProgressCount { justify-self: end; }
 }
 
+/* Progress view (Hideout) */
+.qbHideoutLayout { margin-top: 12px; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr); gap: 16px; align-items: start; }
+.qbHideoutList, .qbHideoutInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; }
+.qbHideoutListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; }
+.qbHideoutAreas { display: flex; flex-direction: column; }
+.qbHideoutAreaRow { padding: 10px 12px; border-bottom: 1px solid #1f2430; cursor: pointer; }
+.qbHideoutAreaRow:hover { background: #0f1115; }
+.qbHideoutAreaRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
+.qbHideoutAreaTop { display:flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.qbHideoutAreaName { font-weight: 600; }
+.qbHideoutAreaMeta { font-size: 12px; color: #a9b1c1; }
+.qbHideoutBar { margin-top: 8px; height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbHideoutFill { height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.2s ease; }
+.qbHideoutInfoInner { padding: 14px; display:flex; flex-direction: column; gap: 12px; }
+.qbHideoutInfoTitle { display:flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.qbHideoutInfoTitle .name { font-size: 18px; font-weight: 700; }
+.qbHideoutChip { display:inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a2f3a; color: #a9b1c1; }
+.qbHideoutChip.is-constructing { border-color: #a16207; color: #fef08a; background: #422006; }
+.qbHideoutReqs { display:flex; flex-direction: column; gap: 6px; }
+.qbHideoutReq { display:flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 8px 10px; border: 1px solid #2a2f3a; border-radius: 10px; background: #0f1115; }
+.qbHideoutReq.is-met { border-color: #166534; background: #052e16; }
+.qbHideoutReq .lhs { display:flex; flex-direction: column; gap: 2px; }
+.qbHideoutReq .kind { font-size: 11px; color: #a9b1c1; }
+.qbHideoutReq .text { font-size: 14px; }
+.qbHideoutReq .rhs { font-size: 12px; color: #a9b1c1; white-space: nowrap; }
+@media (max-width: 900px) {
+  .qbHideoutLayout { grid-template-columns: 1fr; }
+}
+
 /* Settings view */
 .card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; background: #0f1115; }
 .row { display:flex; flex-wrap:wrap; gap: 10px 18px; align-items: baseline; }

@@ -338,6 +338,94 @@ internal sealed class QuestBoardScriptsRenderer
                  "    schedule(delayMs);\n" +
                  "  }catch(e){ schedule(delayMs); }\n" +
                  "}\n" +
+                 "async function initHideout(){\n" +
+                 "  if(!isProgress || progressTab!=='hideout') return;\n" +
+                 "  var listEl=document.getElementById('qbHideoutAreas');\n" +
+                 "  var infoEl=document.getElementById('qbHideoutInfo');\n" +
+                 "  if(!listEl || !infoEl) return;\n" +
+                 "  try{\n" +
+                 "    var r=await fetch(root+'/api/hideout',{cache:'no-store',headers:header});\n" +
+                 "    if(!r.ok){ listEl.innerHTML='<div class=\"dim\">Failed to load.</div>'; return; }\n" +
+                 "    var d=await r.json();\n" +
+                 "    var areas=(d&&d.areas)||[];\n" +
+                 "    if(!areas.length){ listEl.innerHTML='<div class=\"dim\">No hideout data.</div>'; return; }\n" +
+                 "    var selected=(areas[0]&&areas[0].type)||0;\n" +
+                 "    function pct01(x){ if(typeof x!=='number') return 0; if(x<0) return 0; if(x>1) return 1; return x; }\n" +
+                 "    function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;'); }\n" +
+                 "    function renderList(){\n" +
+                 "      var html='';\n" +
+                 "      for(var i=0;i<areas.length;i++){\n" +
+                 "        var a=areas[i]||{};\n" +
+                 "        var t=(a.type||0);\n" +
+                 "        var active=(t===selected);\n" +
+                 "        var lvl=(typeof a.currentLevel==='number')?a.currentLevel:0;\n" +
+                 "        var max=(typeof a.maxLevel==='number')?a.maxLevel:0;\n" +
+                 "        var p=Math.round(pct01(a.progress01)*100);\n" +
+                 "        var constructing=!!a.isConstructing;\n" +
+                 "        html+='<div class=\"qbHideoutAreaRow'+(active?' active':'')+'\" data-area-type=\"'+t+'\">';\n" +
+                 "        html+='<div class=\"qbHideoutAreaTop\">';\n" +
+                 "        html+='<div class=\"qbHideoutAreaName\">'+esc(a.name||('Area '+t))+'</div>';\n" +
+                 "        html+='<div class=\"qbHideoutAreaMeta\">Lv '+lvl+'/'+max+(constructing?' • constructing':'')+'</div>';\n" +
+                 "        html+='</div>';\n" +
+                 "        html+='<div class=\"qbHideoutBar\"><div class=\"qbHideoutFill\" style=\"width:'+p+'%\"></div></div>';\n" +
+                 "        html+='</div>';\n" +
+                 "      }\n" +
+                 "      listEl.innerHTML=html;\n" +
+                 "      var rows=listEl.querySelectorAll('[data-area-type]');\n" +
+                 "      for(var j=0;j<rows.length;j++){\n" +
+                 "        rows[j].addEventListener('click',function(){\n" +
+                 "          var t2=parseInt(this.getAttribute('data-area-type')||'0',10)||0;\n" +
+                 "          selected=t2;\n" +
+                 "          renderList();\n" +
+                 "          renderInfo();\n" +
+                 "        });\n" +
+                 "      }\n" +
+                 "    }\n" +
+                 "    function renderInfo(){\n" +
+                 "      var a=null;\n" +
+                 "      for(var i=0;i<areas.length;i++){ if((areas[i]||{}).type===selected){ a=areas[i]; break; } }\n" +
+                 "      if(!a){ infoEl.innerHTML='<div class=\"dim\">Select an area.</div>'; return; }\n" +
+                 "      var lvl=(typeof a.currentLevel==='number')?a.currentLevel:0;\n" +
+                 "      var max=(typeof a.maxLevel==='number')?a.maxLevel:0;\n" +
+                 "      var constructing=!!a.isConstructing;\n" +
+                 "      var html='';\n" +
+                 "      html+='<div class=\"qbHideoutInfoTitle\">';\n" +
+                 "      html+='<div class=\"name\">'+esc(a.name||'')+'</div>';\n" +
+                 "      html+='<span class=\"qbHideoutChip\">Level '+lvl+' / '+max+'</span>';\n" +
+                 "      if(constructing) html+='<span class=\"qbHideoutChip is-constructing\">Currently constructing</span>';\n" +
+                 "      html+='</div>';\n" +
+                 "      if(a.currentStageDescription){ html+='<div class=\"sub\">'+esc(a.currentStageDescription)+'</div>'; }\n" +
+                 "      if(a.nextStage){\n" +
+                 "        var ns=a.nextStage;\n" +
+                 "        html+='<div><div class=\"qbHideoutChip\">Next: Level '+(ns.level||0)+'</div></div>';\n" +
+                 "        if(ns.description){ html+='<div class=\"sub\">'+esc(ns.description)+'</div>'; }\n" +
+                 "        var reqs=(ns.requirements)||[];\n" +
+                 "        if(reqs.length){\n" +
+                 "          html+='<div class=\"qbHideoutReqs\">';\n" +
+                 "          for(var rj=0;rj<reqs.length;rj++){\n" +
+                 "            var rq=reqs[rj]||{};\n" +
+                 "            var met=!!rq.isMet;\n" +
+                 "            var cur=(typeof rq.current==='number')?rq.current:null;\n" +
+                 "            var req=(typeof rq.required==='number')?rq.required:null;\n" +
+                 "            var rhs='';\n" +
+                 "            if(cur!==null && req!==null) rhs=cur+'/'+req;\n" +
+                 "            html+='<div class=\"qbHideoutReq'+(met?' is-met':'')+'\">';\n" +
+                 "            html+='<div class=\"lhs\"><div class=\"kind\">'+esc(rq.kind||'')+'</div><div class=\"text\">'+esc(rq.display||'')+'</div></div>';\n" +
+                 "            html+='<div class=\"rhs\">'+esc(rhs)+'</div>';\n" +
+                 "            html+='</div>';\n" +
+                 "          }\n" +
+                 "          html+='</div>';\n" +
+                 "        }\n" +
+                 "      } else {\n" +
+                 "        html+='<div class=\"dim\">Max level reached.</div>';\n" +
+                 "      }\n" +
+                 "      infoEl.innerHTML=html;\n" +
+                 "    }\n" +
+                 "    renderList();\n" +
+                 "    renderInfo();\n" +
+                 "  }catch(e){ listEl.innerHTML='<div class=\"dim\">Failed to load.</div>'; }\n" +
+                 "}\n" +
+                 "initHideout();\n" +
                  "document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ schedule(0); } });\n" +
                  "schedule(0);\n" +
                  "}());</script>");

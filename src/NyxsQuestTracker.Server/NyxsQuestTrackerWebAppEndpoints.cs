@@ -531,6 +531,27 @@ var unresolvedQuestIds = unresolvedObjectives
             }
         });
 
+        app.MapGet($"{UiRoot}/api/hideout", async context =>
+        {
+            try
+            {
+                var profileId = context.Request.Query["profileId"].FirstOrDefault();
+
+                var provider = context.RequestServices.GetRequiredService<NyxsQuestTracker.Server.Hideout.ProfileHideoutProgressSnapshotProvider>();
+                var dto = provider.Build(profileId);
+
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(dto);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Nyx''s Quest Tracker] Hideout endpoint failed: {ex}");
+                context.Response.StatusCode = 500;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "hideout_endpoint_failed" }, DumpJsonOptions);
+            }
+        });
+
         app.MapMethods($"{UiRoot}/api/v1/index", new[] { "GET", "POST" }, async context =>
         {
             try

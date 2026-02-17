@@ -46,8 +46,7 @@ internal sealed class QuestBoardMainRenderer
             }
             else if (string.Equals(tab, "hideout", StringComparison.OrdinalIgnoreCase))
             {
-                sb.Append("<h2>Hideout</h2>");
-                sb.Append("<p class=\"dim\">Coming soon.</p>");
+                QuestBoardProgressHideoutViewRenderer.Render(sb, ctx);
             }
             else if (string.Equals(tab, "skills", StringComparison.OrdinalIgnoreCase))
             {
