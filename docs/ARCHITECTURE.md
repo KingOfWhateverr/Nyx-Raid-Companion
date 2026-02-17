@@ -19,11 +19,6 @@
   - Map resolution logic that operates on a simple `MapCatalog`.
   - Unit-testable.
 
-- **Renderer snapshot tests** (`NyxsQuestTracker.RendererTests`)
-  - Snapshot-based regression tests for server-rendered HTML.
-  - Baseline update mode via `NYX_QUESTBOARD_UPDATE_BASELINES=1`.
-  - See: `docs/RENDERER_TESTS.md`.
-
 ---
 
 ## Data flow

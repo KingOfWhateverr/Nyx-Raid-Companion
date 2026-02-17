@@ -45,24 +45,6 @@ For JSON endpoints, add:
 
 Examples are in `docs/DEV_TESTING.md`.
 
-## Renderer regression tests (HTML snapshots)
-
-```powershell
-dotnet test -c Release
-```
-
-Baseline update mode:
-
-```powershell
-./scripts/update-baselines.ps1
-# or:
-$env:NYX_QUESTBOARD_UPDATE_BASELINES = "1"
-dotnet test -c Release
-Remove-Item Env:NYX_QUESTBOARD_UPDATE_BASELINES
-```
-
-See: `docs/RENDERER_TESTS.md`.
-
 ## Install notes (SPT 4.0+)
 
 - Server mods live in `SPT\user\mods\`.
