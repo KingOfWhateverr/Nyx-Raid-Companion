@@ -124,6 +124,41 @@ public sealed class SptDisplayNameResolver
 
         return tpl;
     }
+
+    /// <summary>
+    /// Resolve a customization/clothing display label from the global locale.
+    /// Falls back to <paramref name="customizationId"/> when unresolved.
+    /// </summary>
+    public string CustomizationNameOrId(string customizationId)
+    {
+        EnsureLoaded();
+
+        if (string.IsNullOrWhiteSpace(customizationId))
+        {
+            return customizationId;
+        }
+
+        var id = customizationId.Trim();
+
+        // Locale convention: "<id> Name" / "<id> ShortName".
+        if (_globalLocale.TryGetValue($"{id} Name", out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        if (_globalLocale.TryGetValue($"{id} ShortName", out var shortName) && !string.IsNullOrWhiteSpace(shortName))
+        {
+            return shortName;
+        }
+
+        // Some locales may key customizations directly by id.
+        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
+        {
+            return direct;
+        }
+
+        return id;
+    }
 /// <summary>
     /// Resolve a quest display name from a locale key or raw name; falls back to <paramref name="questId"/> when unresolved.
     /// </summary>

@@ -14,6 +14,7 @@ using NyxsQuestTracker.Server.Maps;
 
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Traders;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
 using SPTarkov.Server.Core.Models.Utils;
@@ -52,6 +53,7 @@ public sealed partial class QuestIndexProvider
     private readonly SptQuestConfigProvider _questConfig;
     private readonly MapLocaleResolver _mapLocale;
     private readonly TraderLocaleResolver _traderLocale;
+    private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     private readonly JsonUtil _jsonUtil;
@@ -179,6 +181,7 @@ public sealed partial class QuestIndexProvider
         EventQuestCatalogFileService eventQuestCatalogFile,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
+        TraderQuestAssortUnlockIndex questAssortUnlockIndex,
         ISptLogger<NyxsQuestTrackerMod> logger,
         SptDisplayNameResolver displayNameResolver)
     {
@@ -194,6 +197,7 @@ public sealed partial class QuestIndexProvider
         _eventQuestCatalogFile = eventQuestCatalogFile;
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
+        _questAssortUnlockIndex = questAssortUnlockIndex;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -709,6 +713,10 @@ public sealed partial class QuestIndexProvider
                             .Select(x => x.First())
                             .ToList();
 
+                        // Trader assort unlocks are encoded outside quest rewards in SPT.
+                        // We derive them from trader questassort.json at runtime.
+                        var derivedRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+
                         return new QuestBranchDto(
                             QuestId: q.QuestId,
                             Title: q.Name,
@@ -716,7 +724,7 @@ public sealed partial class QuestIndexProvider
                             MinLevel: q.MinLevel,
                             RequiredSide: q.RequiredSide,
                             PrerequisiteQuestIds: prereqs,
-                            Rewards: Array.Empty<QuestRewardDto>(),
+                            Rewards: derivedRewards,
                             CompletionState: "Unknown",
                             AcceptDelaySecondsMin: q.AcceptDelaySecondsMin,
                             AcceptDelaySecondsMax: q.AcceptDelaySecondsMax,
