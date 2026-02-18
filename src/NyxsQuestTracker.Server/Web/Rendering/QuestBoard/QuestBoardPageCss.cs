@@ -7,19 +7,25 @@ internal static class QuestBoardPageCss
 body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #0f1115; color: #e6e6e6; }
 a { color: #9ecbff; text-decoration: none; }
 a:hover { text-decoration: underline; }
-header { padding: 16px 20px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; }
+header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; }
 
 /* Unified header */
-.qbTitle { margin: 0; font-size: 30px; text-align: center; text-decoration: underline; }
-.qbProfileBlock { margin-top: 10px; text-align: center; }
-.qbProfileName { font-size: 18px; font-weight: 600; }
-.qbProfileMeta { margin-top: 2px; font-size: 16px; color: #a9b1c1; }
+.qbHeaderTop { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
+.qbBrand { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.qbTitle { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; }
+.qbSubtitle { font-size: 12px; color: #8f99ad; line-height: 1.2; }
 
-main { padding: 14px 20px 40px 20px; }
+.qbProfileCard { margin-left: auto; min-width: 220px; padding: 8px 10px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; display: flex; flex-direction: column; gap: 4px; }
+.qbProfileIdentity { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.qbProfileName { font-size: 15px; font-weight: 700; line-height: 1.2; }
+.qbProfileChip { display: inline-flex; align-items: center; border: 1px solid #334155; border-radius: 999px; padding: 1px 8px; font-size: 11px; color: #cbd5e1; background: #111827; }
+.qbProfileMeta { font-size: 12px; color: #8f99ad; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+main { padding: 12px 20px 12px 20px; }
 /* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
 body.qb-prehide main { visibility: hidden; }
 
-form.filters { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin-top: 12px; }
+form.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-top: 10px; }
 /* Settings button is intentionally right-aligned in the header bar. */
 .viewbar { width: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .viewgroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -81,6 +87,7 @@ td { font-size: 15px; }
 .qbObjState.is-inprogress { color: #eab308; }
 .qbObjState.is-unknown { color: #9ca3af; }
 .qbQuestLink { border: 1px solid #2a2f3a; border-radius: 8px; padding: 2px 8px; }
+.qbQuestPaneRowTitle .qbQuestLink { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qbEventTag { display:inline-block; margin-left:6px; font-size:11px; padding: 1px 7px; border-radius:999px; border:1px solid #7c3aed; color:#ddd6fe; background:#2e1065; }
 .qbQuestStatusBadge { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius:999px; border: 1px solid #2a2f3a; }
 .qbQuestStatusBadge.is-status-complete { color: #86efac; border-color: #166534; background: #052e16; }
@@ -139,10 +146,10 @@ td { font-size: 15px; }
 .qbItemProgressPercent { font-size: 15px; font-weight: 600; color: #a9b1c1; }
 .qbItemProgressCount { font-size: 15px; color: #a9b1c1; }
 
-.qbItemsLayout { margin-top: 12px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100vh - var(--qbhdr, 70px) - 172px); min-height: 420px; }
+.qbItemsLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
 .qbItemsList, .qbItemsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
-.qbItemsGroups { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.qbItemsGroups { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .qbItemsGroupRow { padding: 10px 12px; border-bottom: 1px solid #1f2430; cursor: pointer; }
 .qbItemsGroupRow:hover { background: #0f1115; }
 .qbItemsGroupRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
@@ -164,16 +171,16 @@ td { font-size: 15px; }
 .qbItemFirCell { color: #fbbf24; font-weight: 700; }
 
 /* Trader/Map quest pane layout */
-.qbQuestPane { margin-top: 12px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100vh - var(--qbhdr, 70px) - 172px); min-height: 420px; }
+.qbQuestPane { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
 .qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbQuestPaneListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; flex: 0 0 auto; }
-.qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .qbQuestPaneRow { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #1f2430; background: transparent; color: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
 .qbQuestPaneRow:hover { background: #0f1115; }
 .qbQuestPaneRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
 .qbQuestPaneRowTop { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.qbQuestPaneRowMain { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
-.qbQuestPaneRowTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.qbQuestPaneRowMain { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.qbQuestPaneRowTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
 .qbQuestPaneMinLevel { font-size: 13px; color: #a9b1c1; }
 .qbQuestPaneRowStatus { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; flex: 0 0 auto; }
 .qbQuestPaneRowStatus .qbQuestStatusBadge { margin-left: 0; font-size: 12px; border: 0; background: transparent; padding: 0; }
@@ -253,11 +260,15 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
 .qbProgressCount { font-size: 12px; color: #a9b1c1; }
 @media (max-width: 900px) {
+  header { padding: 10px 12px 12px 12px; }
+  .qbHeaderTop { align-items: stretch; }
+  .qbBrand { width: 100%; }
+  .qbProfileCard { margin-left: 0; width: 100%; min-width: 0; }
   .qbItemsLayout { grid-template-columns: 1fr; height: auto; }
   .qbItemsList, .qbItemsInfo { max-height: none; }
   .qbItemsGroups, .qbItemsInfoInner { overflow: visible; }
   .qbQuestPane { grid-template-columns: 1fr; height: auto; }
-  .qbQuestPaneRows, .qbQuestPaneInfoInner { overflow: visible; }
+  .qbQuestPaneRows, .qbQuestPaneInfoInner { overflow-y: visible; overflow-x: hidden; }
   .qbQuestPaneMetaObjectives { margin-right: 0; }
   .qbQuestPaneObjectiveLine { grid-template-columns: 1fr; gap: 4px; }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
@@ -269,7 +280,7 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 }
 
 /* Progress view (Hideout) */
-.qbHideoutLayout { margin-top: 12px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100vh - var(--qbhdr, 70px) - 172px); min-height: 420px; }
+.qbHideoutLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
 .qbHideoutList, .qbHideoutInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbHideoutListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; flex: 0 0 auto; }
 .qbHideoutAreas { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }

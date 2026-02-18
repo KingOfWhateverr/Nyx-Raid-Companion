@@ -26,11 +26,20 @@ internal sealed class QuestBoardHeaderRenderer
     {
         w.Append("<header>");
 
+        w.Append("<div class=\"qbHeaderTop\">");
+        w.Append("<div class=\"qbBrand\">");
         w.Append("<div class=\"qbTitle\">Nyx&#39;s Quest Tracker</div>");
+        w.Append("<div class=\"qbSubtitle\">Quest status at a glance</div>");
+        w.Append("</div>");
 
-        w.Append("<div class=\"qbProfileBlock\">");
+        w.Append("<div class=\"qbProfileCard\" aria-live=\"polite\">");
+        w.Append("<div class=\"qbProfileIdentity\">");
         w.Append("<div id=\"qbProfileName\" class=\"qbProfileName\">—</div>");
-        w.Append("<div id=\"qbProfileMeta\" class=\"qbProfileMeta\">—</div>");
+        w.Append("<span id=\"qbProfileSide\" class=\"qbProfileChip\">—</span>");
+        w.Append("<span id=\"qbProfileLevel\" class=\"qbProfileChip\">Lvl —</span>");
+        w.Append("</div>");
+        w.Append("<div id=\"qbProfileMeta\" class=\"qbProfileMeta\">Profile —</div>");
+        w.Append("</div>");
         w.Append("</div>");
 
         w.Append("<form class=\"filters\" method=\"get\" action=\"/questboard/\">");
