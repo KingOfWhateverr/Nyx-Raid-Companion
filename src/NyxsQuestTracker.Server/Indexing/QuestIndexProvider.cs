@@ -1415,22 +1415,15 @@ private static void WalkConditionNode(
                 var eventCategory = _eventQuestCatalogFile.GetCategory(questId);
                 if (eventCategory != EventQuestCategory.None)
                 {
-                    if (!visibility.ShowAllEventQuests)
+                    var showCategory = eventCategory switch
                     {
-                        continue;
-                    }
+                        EventQuestCategory.Christmas => visibility.ShowChristmasEventQuests,
+                        EventQuestCategory.Halloween => visibility.ShowHalloweenEventQuests,
+                        EventQuestCategory.MortarStrikes => visibility.ShowMortarStrikesEventQuests,
+                        _ => visibility.ShowAllEventQuests,
+                    };
 
-                    if (eventCategory == EventQuestCategory.Christmas && !visibility.ShowChristmasEventQuests)
-                    {
-                        continue;
-                    }
-
-                    if (eventCategory == EventQuestCategory.Halloween && !visibility.ShowHalloweenEventQuests)
-                    {
-                        continue;
-                    }
-
-                    if (eventCategory == EventQuestCategory.MortarStrikes && !visibility.ShowMortarStrikesEventQuests)
+                    if (!showCategory)
                     {
                         continue;
                     }

@@ -85,7 +85,6 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("<button type=\"button\" id=\"qbRebuild\">Rebuild index</button>\n");
         w.Append("<button type=\"button\" class=\"secondary\" id=\"qbRefresh\">Refresh status</button>\n");
         w.Append("</div>\n");
-        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Rebuild runs asynchronously. While building, APIs may return 503 until the index is ready.</p>");
         w.Append("</section>");
 
         // Milestone 4: Profile selection (server-side profiles; no client-side mod required).
@@ -93,9 +92,8 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Active profile</h2>");
         w.Append("<div class=\"row\">");
         w.Append("<div><label for=\"qbProfile\">Profile</label><select id=\"qbProfile\" style=\"width:100%;\"><option value=\"\">Loading…</option></select></div>");
-        w.Append("<div><label>Preview</label><div class=\"mono\" id=\"qbProfilePreview\">—</div></div>");
+        w.Append("<div><div class=\"mono\" id=\"qbProfilePreview\">—</div></div>");
         w.Append("</div>");
-        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Selecting a profile persists for the server and is used by <span class=\"mono\">/questboard/api/status</span>.</p>");
         w.Append("</section>");
 
 
@@ -104,23 +102,19 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Language</h2>");
         w.Append("<div class=\"row\">");
         w.Append("<div><label for=\"qbLocale\">Locale</label><select id=\"qbLocale\" style=\"width:100%;\"><option value=\"\">Loading…</option></select></div>");
-        w.Append("<div><label>Note</label><div class=\"sub\">Only <span class=\"mono\">en</span> is selectable for now. Other locales are detected but disabled.</div></div>");
         w.Append("</div>");
-        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Locale selection will control map/trader display names once additional language packs are enabled.</p>");
         w.Append("</section>");
 
         // Quest visibility
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Quest visibility</h2>");
         w.Append("<div class=\"row\">");
-        w.Append("<div><label id=\"qbLblShowAllEvents\"><input type=\"checkbox\" id=\"qbShowAllEvents\"/> Show event quests</label></div>");
         w.Append("<div><label id=\"qbLblShowChristmasEvents\"><input type=\"checkbox\" id=\"qbShowChristmasEvents\"/> Show Christmas event quests</label></div>");
         w.Append("<div><label id=\"qbLblShowHalloweenEvents\"><input type=\"checkbox\" id=\"qbShowHalloweenEvents\"/> Show Halloween event quests</label></div>");
         w.Append("<div><label id=\"qbLblShowMortarStrikesEvents\"><input type=\"checkbox\" id=\"qbShowMortarStrikesEvents\"/> Show Mortar Strikes event quests</label></div>");
+        w.Append("<div><label id=\"qbLblShowAllEvents\"><input type=\"checkbox\" id=\"qbShowAllEvents\"/> Misc Event Quests</label></div>");
         w.Append("</div>");
-        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Changing these options triggers an index rebuild and the quest tree will reflow.</p>");
         w.Append("</section>");
-
         // Advanced settings
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Advanced settings</h2>");
@@ -132,8 +126,6 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("<div><label><input type=\"checkbox\" id=\"qbShowQuestIds\"/> Display quest IDs</label></div>");
         w.Append("<div><label><input type=\"checkbox\" id=\"qbShowOppositeSideQuests\"/> Show opposite-side quests</label></div>");
         w.Append("</div>");
-        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Shows quest and objective/condition IDs in the By Trader and By Map views.</p>");
-        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Opposite-side quest visibility is a saved UI preference and will be wired into filtering in a future milestone.</p>");
         w.Append("</div>");
         w.Append("</section>");
 
@@ -205,10 +197,6 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
   var chkHall = document.getElementById('qbShowHalloweenEvents');
   var chkMortar = document.getElementById('qbShowMortarStrikesEvents');
 
-  var lblAll = document.getElementById('qbLblShowAllEvents');
-  var lblXmas = document.getElementById('qbLblShowChristmasEvents');
-  var lblHall = document.getElementById('qbLblShowHalloweenEvents');
-  var lblMortar = document.getElementById('qbLblShowMortarStrikesEvents');
 
   var hdr = { 'Accept': 'application/json' };
 
@@ -431,20 +419,7 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
 
   if(localeSel){ localeSel.addEventListener('change', function(){ saveLocaleSettings(); }); }
 
-  function setEventSubTogglesDisabled(isDisabled){
-    chkXmas.disabled = !!isDisabled;
-    chkHall.disabled = !!isDisabled;
-    chkMortar.disabled = !!isDisabled;
-
-    // Apply explicit styling so the UI grays immediately (not just after a reload).
-    if(lblXmas) lblXmas.classList.toggle('qb-disabled', !!isDisabled);
-    if(lblHall) lblHall.classList.toggle('qb-disabled', !!isDisabled);
-    if(lblMortar) lblMortar.classList.toggle('qb-disabled', !!isDisabled);
-  }
-
   function onVisibilityChanged(){
-    // Seasonal toggles only apply when event quests are enabled.
-    setEventSubTogglesDisabled(!chkAll.checked);
     saveQuestVisibility();
   }
 
@@ -491,9 +466,7 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
   loadLocaleSettings();
 
   loadProfiles();
-  loadQuestVisibility().then(function(){
-    setEventSubTogglesDisabled(!chkAll.checked);
-  });
+  loadQuestVisibility();
 })();
 </script>
 ");
