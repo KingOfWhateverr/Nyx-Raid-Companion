@@ -86,8 +86,7 @@ td { font-size: 15px; }
 .qbObjState.is-complete { color: #22c55e; }
 .qbObjState.is-inprogress { color: #eab308; }
 .qbObjState.is-unknown { color: #9ca3af; }
-.qbQuestLink { border: 1px solid #2a2f3a; border-radius: 8px; padding: 2px 8px; }
-.qbQuestPaneRowTitle .qbQuestLink { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qbQuestPaneTitleText { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .qbEventTag { display:inline-block; margin-left:6px; font-size:11px; padding: 1px 7px; border-radius:999px; border:1px solid #7c3aed; color:#ddd6fe; background:#2e1065; }
 .qbQuestStatusBadge { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius:999px; border: 1px solid #2a2f3a; }
 .qbQuestStatusBadge.is-status-complete { color: #86efac; border-color: #166534; background: #052e16; }
@@ -207,7 +206,15 @@ td { font-size: 15px; }
 .qbQuestPaneDetailMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #a9b1c1; }
 .qbQuestPaneDetailMeta .qbQuestStatusBadge { margin-left: 0; padding: 0; border: 0; background: transparent; font-size: 13px; }
 .qbQuestPaneDetailQuestId { opacity: 0.8; }
+.qbQuestPaneDetailDelay { color: #a9b1c1; }
+.qbQuestPaneDetailColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.qbQuestPaneInfoSection { border: 1px solid #2a2f3a; border-radius: 10px; background: #0f1115; padding: 9px 10px; }
+.qbQuestPaneInfoSectionTitle { margin: 0 0 8px 0; font-size: 13px; font-weight: 700; color: #c7d2fe; }
+.qbQuestPaneInfoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.qbQuestPaneInfoBadge { display: inline-block; padding: 2px 6px; border: 1px solid #2f2f2f; border-radius: 999px; background: #111827; color: #d1d5db; font-size: 11px; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
+.qbQuestPaneRewardsWrap { margin-top: 12px; }
 .qbQuestPaneObjective { border: 1px solid #2a2f3a; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
 .qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 120px 160px 1fr; gap: 10px; align-items: baseline; font-size: 14px; }
 .qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; }
