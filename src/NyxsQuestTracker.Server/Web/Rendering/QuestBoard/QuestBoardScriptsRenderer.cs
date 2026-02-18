@@ -30,7 +30,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "var revealed=false; function reveal(){ if(revealed) return; revealed=true; document.body.classList.remove('qb-prehide'); }\n" +
                  "if(!isTableView){ reveal(); } else { setTimeout(reveal, 1500); }\n" +
                  "function pkey(id){return 'qb:cb:'+id;}\nfunction restoreCb(id){var el=document.getElementById(id); if(!el) return null; var v=null; try{v=sessionStorage.getItem(pkey(id));}catch(e){} if(v==='1') el.checked=true; else if(v==='0') el.checked=false; return el; }\nfunction bindPersist(id,onChange){var el=restoreCb(id); if(!el) return; el.addEventListener('change',function(){ try{sessionStorage.setItem(pkey(id), el.checked?'1':'0');}catch(e){} if(onChange) onChange(); });}\n" +
-                 "function glyph(s){return s===0?'✓':(s===1?'~':'·');}\n" +
+                 "function glyph(s){return s===0?'✓':'✕';}\n" +
                  "function cls(s){return s===0?'is-complete':(s===1?'is-inprogress':'is-unknown');}\n" +
                  "function schedule(nextMs){ if(timer) clearTimeout(timer); timer=setTimeout(tick,nextMs); }\n" +
                  "function mapsEqual(a,b){ if(!a||!b) return false; var ka=Object.keys(a); var kb=Object.keys(b); if(ka.length!==kb.length) return false; for(var i=0;i<ka.length;i++){ var k=ka[i]; if(a[k]!==b[k]) return false; } return true; }\n" +

@@ -174,6 +174,100 @@ internal static class QuestBoardRenderHelpers
         return "Unresolved";
     }
 
+    internal static string GetQuestMapSummaryLabel(IEnumerable<QuestConditionNodeDto> objectives, Func<string, string> mapDisplayName)
+    {
+        var concreteMapIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hasAnyLocation = false;
+
+        foreach (var objective in objectives)
+        {
+            var map = objective.Map;
+            if (map is null)
+            {
+                continue;
+            }
+
+            if (map.Source == MapSource.Unresolved ||
+                map.Source == MapSource.CatalogUnavailable ||
+                map.Source == MapSource.Unknown)
+            {
+                continue;
+            }
+
+            var rawIds = new List<string>();
+            if (!string.IsNullOrWhiteSpace(map.Id))
+            {
+                rawIds.Add(map.Id);
+            }
+
+            if (map.Ids is not null)
+            {
+                foreach (var id in map.Ids)
+                {
+                    if (!string.IsNullOrWhiteSpace(id))
+                    {
+                        rawIds.Add(id);
+                    }
+                }
+            }
+
+            if (rawIds.Count == 0)
+            {
+                continue;
+            }
+
+            var normalizedIds = rawIds
+                .Select(id => NormalizeMapBucketId(id) ?? id)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (normalizedIds.Count == 0)
+            {
+                continue;
+            }
+
+            if (normalizedIds.Any(id => string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)))
+            {
+                hasAnyLocation = true;
+                continue;
+            }
+
+            if (map.Source == MapSource.MultipleMaps && normalizedIds.Count >= 3)
+            {
+                hasAnyLocation = true;
+                continue;
+            }
+
+            foreach (var normalizedId in normalizedIds)
+            {
+                if (string.Equals(normalizedId, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                concreteMapIds.Add(normalizedId);
+            }
+        }
+
+        if (concreteMapIds.Count > 1)
+        {
+            return "Multiple Locations";
+        }
+
+        if (concreteMapIds.Count == 1)
+        {
+            return GetMapBucketLabel(concreteMapIds.First(), mapDisplayName);
+        }
+
+        if (hasAnyLocation)
+        {
+            return MapConstants.AnyLocationName;
+        }
+
+        return MapConstants.NoMapName;
+    }
+
     internal static string MapSortKey(string key)
     {
         if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
