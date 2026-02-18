@@ -71,7 +71,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "function applyQuestVisibility(){\n" +
                  "  if(isProgress) return;\n" +
                  "  if(!lastQuestStatusById) return;\n" +
-                 "  var rows=document.querySelectorAll('tr[data-quest-id]');\n" +
+                 "  var rows=document.querySelectorAll('tr[data-quest-id], .qbQuestPaneRow[data-quest-id], .qbQuestPaneDetail[data-quest-id]');\n" +
                  "  for(var i=0;i<rows.length;i++){\n" +
                  "    var tr=rows[i];\n" +
                  "    var qid=tr.getAttribute('data-quest-id');\n" +
@@ -98,6 +98,16 @@ internal sealed class QuestBoardScriptsRenderer
                  "    badge.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
                  "    badge.classList.add(questStatusClass(stB));\n" +
                  "    badge.textContent=questStatusText(stB);\n" +
+                 "  }\n" +
+                 "  var statusDots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id]');\n" +
+                 "  for(var bd=0;bd<statusDots.length;bd++){\n" +
+                 "    var dot=statusDots[bd];\n" +
+                 "    var qidD=dot.getAttribute('data-quest-id')||'';\n" +
+                 "    var stD=lastQuestStatusById[qidD];\n" +
+                 "    if(typeof stD!=='number') stD=0;\n" +
+                 "    dot.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');\n" +
+                 "    dot.classList.add(questStatusClass(stD));\n" +
+                 "    dot.setAttribute('title', questStatusText(stD));\n" +
                  "  }\n" +
                  "  var nodes=document.querySelectorAll('.graphnodewrap[data-questid] .graphnode');\n" +
                  "  for(var gn=0;gn<nodes.length;gn++){\n" +
@@ -140,10 +150,11 @@ internal sealed class QuestBoardScriptsRenderer
                 "  for(var s=0;s<sections.length;s++){\n" +
                 "    var sec=sections[s];\n" +
                 "    var any=false;\n" +
-                "    var rs=sec.querySelectorAll('tbody tr[data-quest-id]');\n" +
+                "    var rs=sec.querySelectorAll('[data-qb-quest-row][data-quest-id], tbody tr[data-quest-id]');\n" +
                 "    for(var i2=0;i2<rs.length;i2++){ if(!rs[i2].classList.contains('qbHidden')){ any=true; break; } }\n" +
                 "    sec.style.display = any ? '' : 'none';\n" +
                 "  }\n" +
+                 "  if(window.__qbEnsureQuestPane){ window.__qbEnsureQuestPane(); }\n" +
                  "}\n" +
                  "function applyProgressItemStats(){\n" +
                  "  if(!isProgress || progressTab!=='items') return;\n" +
@@ -270,7 +281,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "  }\n" +
                  "  applyProgressLockedState();\n" +
                  "}\n" +
-                 "function initItemsLayout(){\n" +
+                 "function initQuestPaneLayout(){\n  if(!(view==='trader' || view==='map')) return;\n  var panes=document.querySelectorAll('[data-qb-quest-pane]');\n  if(!panes.length) return;\n  function activate(pane,qid){\n    if(!pane || !qid) return;\n    var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id]');\n    var details=pane.querySelectorAll('.qbQuestPaneDetail[data-quest-id]');\n    for(var i=0;i<rows.length;i++){\n      var r=rows[i];\n      r.classList.toggle('active', (r.getAttribute('data-quest-id')||'')===qid);\n    }\n    for(var j=0;j<details.length;j++){\n      var d=details[j];\n      d.classList.toggle('active', (d.getAttribute('data-quest-id')||'')===qid);\n    }\n    pane.setAttribute('data-qb-active-quest-id', qid);\n  }\n  function ensure(pane){\n    var activeId=(pane.getAttribute('data-qb-active-quest-id')||'').toString();\n    var activeRow=activeId ? pane.querySelector('.qbQuestPaneRow[data-quest-id=\"'+activeId+'\"]') : null;\n    if(activeRow && !activeRow.classList.contains('qbHidden')){ activate(pane, activeId); return; }\n    var first=pane.querySelector('.qbQuestPaneRow[data-quest-id]:not(.qbHidden)');\n    if(first){ activate(pane, first.getAttribute('data-quest-id')||''); return; }\n    var details=pane.querySelectorAll('.qbQuestPaneDetail[data-quest-id]');\n    for(var i=0;i<details.length;i++){ details[i].classList.remove('active'); }\n    pane.setAttribute('data-qb-active-quest-id','');\n  }\n  for(var p=0;p<panes.length;p++){\n    (function(pane){\n      var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id]');\n      for(var i=0;i<rows.length;i++){\n        (function(row){\n          row.addEventListener('click', function(ev){\n            if(ev && ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;\n            var id=row.getAttribute('data-quest-id')||'';\n            if(id) activate(pane, id);\n          });\n          row.addEventListener('keydown', function(ev){\n            if(!ev) return;\n            if(ev.key==='Enter' || ev.key===' '){\n              ev.preventDefault();\n              var id=row.getAttribute('data-quest-id')||'';\n              if(id) activate(pane, id);\n            }\n          });\n        })(rows[i]);\n      }\n      ensure(pane);\n    })(panes[p]);\n  }\n  window.__qbEnsureQuestPane=function(){\n    for(var i=0;i<panes.length;i++){ ensure(panes[i]); }\n  };\n}\nfunction initItemsLayout(){\n" +
                  "  if(!isProgress || progressTab!=='items') return;\n" +
                  "  var rows=document.querySelectorAll('[data-qb-item-group]');\n" +
                  "  var details=document.querySelectorAll('[data-qb-item-detail]');\n" +
@@ -480,6 +491,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "    renderInfo();\n" +
                  "  }catch(e){ listEl.innerHTML='<div class=\"dim\">Failed to load.</div>'; }\n" +
                  "}\n" +
+                 "initQuestPaneLayout();\n" +
                  "initItemsLayout();\n" +
                  "initHideout();\n" +
                  "document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ schedule(0); } });\n" +

@@ -163,6 +163,43 @@ td { font-size: 15px; }
 .qbItemFirHead, .qbItemFirCell { text-align: center; }
 .qbItemFirCell { color: #fbbf24; font-weight: 700; }
 
+/* Trader/Map quest pane layout */
+.qbQuestPane { margin-top: 12px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100vh - var(--qbhdr, 70px) - 172px); min-height: 420px; }
+.qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.qbQuestPaneListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; flex: 0 0 auto; }
+.qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.qbQuestPaneRow { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #1f2430; background: transparent; color: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
+.qbQuestPaneRow:hover { background: #0f1115; }
+.qbQuestPaneRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
+.qbQuestPaneRowTop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.qbQuestPaneRowTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.qbQuestPaneRowStatus { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.qbQuestPaneRowStatus .qbQuestStatusBadge { margin-left: 0; font-size: 12px; border: 0; background: transparent; padding: 0; }
+.qbQuestPaneRowStatus .qbQuestStatusBadge.is-status-complete { color: #86efac; border: 0; background: transparent; }
+.qbQuestPaneRowStatus .qbQuestStatusBadge.is-status-active { color: #fef08a; border: 0; background: transparent; }
+.qbQuestPaneRowStatus .qbQuestStatusBadge.is-status-inactive { color: #d1d5db; border: 0; background: transparent; }
+.qbQuestPaneRowStatus .qbQuestStatusBadge.is-status-failed { color: #fca5a5; border: 0; background: transparent; }
+.qbQuestStatusDot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; background: #6b7280; }
+.qbQuestStatusDot.is-status-complete { background: #22c55e; }
+.qbQuestStatusDot.is-status-active { background: #eab308; }
+.qbQuestStatusDot.is-status-inactive { background: #9ca3af; }
+.qbQuestStatusDot.is-status-failed { background: #ef4444; }
+.qbQuestPaneRowMeta { margin-top: 8px; font-size: 13px; color: #a9b1c1; }
+.qbQuestPaneInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+.qbQuestPaneDetail { display: none; }
+.qbQuestPaneDetail.active { display: block; }
+.qbQuestPaneDetailTitle { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 6px; }
+.qbQuestPaneDetailTitle .name { font-size: 18px; font-weight: 700; margin-right: 6px; }
+.qbQuestPaneDetailMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #a9b1c1; }
+.qbQuestPaneDetailMeta .qbQuestStatusBadge { margin-left: 0; padding: 0; border: 0; background: transparent; font-size: 13px; }
+.qbQuestPaneDetailQuestId { opacity: 0.8; }
+.qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
+.qbQuestPaneObjective { border: 1px solid #2a2f3a; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
+.qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 120px 160px 1fr; gap: 10px; align-items: baseline; font-size: 14px; }
+.qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; }
+.qbQuestConditionMap { color: #a9b1c1; font-size: 13px; }
+.qbQuestConditionDesc { font-size: 15px; }
+
 
 .qbCol-questid,
 .qbCol-objid,
@@ -170,8 +207,12 @@ td { font-size: 15px; }
 .qbObjectiveIdCell { display: none; }
 body.qb-show-quest-ids .qbCol-questid,
 body.qb-show-quest-ids .qbCol-objid { display: table-column; }
-body.qb-show-quest-ids .qbQuestIdCell,
-body.qb-show-quest-ids .qbObjectiveIdCell { display: table-cell; }
+body.qb-show-quest-ids td.qbQuestIdCell,
+body.qb-show-quest-ids th.qbQuestIdCell,
+body.qb-show-quest-ids td.qbObjectiveIdCell,
+body.qb-show-quest-ids th.qbObjectiveIdCell { display: table-cell; }
+body.qb-show-quest-ids .qbQuestPaneDetailQuestId.qbQuestIdCell,
+body.qb-show-quest-ids .qbQuestPaneObjectiveMeta .qbObjectiveIdCell { display: inline-block; }
 
 body.qb-hide-quest-type[data-qb-view='map'] .qbCol-type,
 body.qb-hide-quest-type[data-qb-view='trader'] .qbCol-type { display: none; }
@@ -179,6 +220,8 @@ body.qb-hide-quest-type[data-qb-view='map'] .qbTable-cols7 th:nth-child(5),
 body.qb-hide-quest-type[data-qb-view='map'] .qbTable-cols7 td:nth-child(5),
 body.qb-hide-quest-type[data-qb-view='trader'] .qbTable-cols7 th:nth-child(5),
 body.qb-hide-quest-type[data-qb-view='trader'] .qbTable-cols7 td:nth-child(5) { display: none; }
+body.qb-hide-quest-type[data-qb-view='map'] .qbQuestPaneObjective .qbQuestTypeCell,
+body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTypeCell { display: none; }
 
 /* Progress view (Quests) */
 .qbProgressSection { margin-top: 16px; }
@@ -206,6 +249,9 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbTable-cols7 td:nth-child(5) { 
   .qbItemsLayout { grid-template-columns: 1fr; height: auto; }
   .qbItemsList, .qbItemsInfo { max-height: none; }
   .qbItemsGroups, .qbItemsInfoInner { overflow: visible; }
+  .qbQuestPane { grid-template-columns: 1fr; height: auto; }
+  .qbQuestPaneRows, .qbQuestPaneInfoInner { overflow: visible; }
+  .qbQuestPaneObjectiveLine { grid-template-columns: 1fr; gap: 4px; }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
   .qbProgressUnlockRow { width: 100%; min-width: 0; }
   .qbProgressBody { grid-template-columns: 1fr; }

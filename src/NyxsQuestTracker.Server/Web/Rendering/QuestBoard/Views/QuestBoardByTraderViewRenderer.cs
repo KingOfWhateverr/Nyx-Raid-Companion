@@ -82,115 +82,173 @@ internal sealed class QuestBoardByTraderViewRenderer
                 }
             }
 
-            var traderGroups = rows
-                .GroupBy(r => r.Trader.TraderId ?? "", StringComparer.OrdinalIgnoreCase)
-                .OrderBy(g => QuestBoardRenderHelpers.TraderUiOrderIndex(g.Key))
-                .ThenBy(g => g.FirstOrDefault()?.Trader.Name ?? "", StringComparer.OrdinalIgnoreCase)
+            var orderedRows = rows.OrderBy(r => r.Order).ToList();
+            var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var order = 0;
+            foreach (var r in orderedRows)
+            {
+                var id = r.Quest.QuestId ?? string.Empty;
+                if (id.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!questOrder.ContainsKey(id))
+                {
+                    questOrder[id] = order++;
+                }
+            }
+
+            var questGroups = orderedRows
+                .GroupBy(r => r.Quest.QuestId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => questOrder.TryGetValue(g.Key, out var i) ? i : int.MaxValue)
                 .ToList();
 
-            foreach (var tg in traderGroups)
+                        sb.Append("<div class='qbQuestPane' data-qb-quest-pane='1'>");
+            sb.Append("<div class='qbQuestPaneList'>");
+            sb.Append("<div class='qbQuestPaneListHeader'>Quests</div>");
+            sb.Append("<div class='qbQuestPaneRows'>");
+
+            var questIndex = 0;
+            foreach (var qg in questGroups)
             {
-                var traderName = tg.FirstOrDefault()?.Trader.Name ?? "(Unknown trader)";
-                QuestBoardRenderHelpers.AppendSectionHeader(sb, html, traderName, QuestBoardRenderHelpers.LeafCount(tg));
-                // Keep table headers 1:1 aligned with the actual column grid.
-                // Column 1 is an intentional spacer used to indent objective/condition rows.
-                QuestBoardRenderHelpers.AppendTableStart(sb, "", "Quest Name", "Map", "Description", "Type", "Quest ID", "Condition ID");
+                var first = qg.FirstOrDefault();
+                var questId = first?.Quest.QuestId ?? string.Empty;
+                var questTitle = first?.Quest.Title ?? "(Unknown quest)";
+                var minLevel = first?.Quest.MinLevel;
+                var side = first?.Quest.RequiredSide;
+                var traderName = first?.Trader.Name ?? "(Unknown trader)";
+                var objectiveCount = qg.Count();
 
-                var questOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                var order = 0;
-                foreach (var r in tg)
+                sb.Append("<div class='qbQuestPaneRow")
+                  .Append(questIndex == 0 ? " active" : string.Empty)
+                  .Append("' data-qb-quest-row='1' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("' role='button' tabindex='0'>");
+                sb.Append("<div class='qbQuestPaneRowTop'>");
+                sb.Append("<div class='qbQuestPaneRowTitle'>");
+                sb.Append("<button type='button' class='qbQuestLink' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("'>")
+                  .Append(html(questTitle))
+                  .Append("</button>");
+
+                if (QuestBoardRenderHelpers.IsEventQuest(questId))
                 {
-                    var id = r.Quest.QuestId ?? "";
-                    if (id.Length == 0)
-                    {
-                        continue;
-                    }
-
-                    if (!questOrder.ContainsKey(id))
-                    {
-                        questOrder[id] = order++;
-                    }
+                    sb.Append(" <span class='qbEventTag'>Event</span>");
                 }
 
-                var questGroups = tg
-                    .GroupBy(r => r.Quest.QuestId ?? "", StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(g => questOrder.TryGetValue(g.Key, out var i) ? i : int.MaxValue)
-                    .ToList();
-
-                foreach (var qg in questGroups)
+                if (minLevel.HasValue)
                 {
-                    var first = qg.FirstOrDefault();
-                    var questId = first?.Quest.QuestId ?? string.Empty;
-                    var questTitle = first?.Quest.Title ?? "(Unknown quest)";
-                    var minLevel = first?.Quest.MinLevel;
-                    var side = first?.Quest.RequiredSide;
-
-                    // group header row
-                    sb.Append("<tr class=\"qbQuestHdr\" data-quest-id=\"")
-                      .Append(html(questId))
-                      .Append("\">");
-
-                    sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td>");
-                    sb.Append("<button type=\"button\" class=\"qbQuestLink\" data-quest-id=\"")
-                      .Append(html(questId))
-                      .Append("\">")
-                      .Append(html(questTitle))
-                      .Append("</button>");
-                    sb.Append(" <span class=\"badge qbQuestStatusBadge is-status-inactive\" data-quest-id=\"")
-                      .Append(html(questId))
-                      .Append("\">Locked</span>");
-
-                    if (QuestBoardRenderHelpers.IsEventQuest(questId))
-                    {
-                        sb.Append(" <span class=\"qbEventTag\">Event</span>");
-                    }
-
-                    if (minLevel.HasValue)
-                    {
-                        sb.Append(" <span class=\"badge\">Lv ").Append(minLevel.Value).Append("+</span>");
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
-                    {
-                        sb.Append(" <span class=\"badge\">").Append(html(side.ToUpperInvariant())).Append("</span>");
-                    }
-
-                    sb.Append("</td>");
-                    sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td class=\"dim\"></td>");
-                    sb.Append("<td class=\"mono qbQuestIdCell\">").Append(html(questId)).Append("</td>");
-                    sb.Append("<td class=\"dim qbObjectiveIdCell\"></td>");
-                    sb.Append("</tr>");
-
-                    foreach (var r in qg.OrderBy(r => r.Order))
-                    {
-                        var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
-
-                        sb.Append("<tr data-quest-id=\"")
-                          .Append(html(questId))
-                          .Append("\">");
-                        // Spacer + quest-name columns are intentionally blank on objective rows.
-                        sb.Append("<td class=\"dim\"></td>");
-                        sb.Append("<td class=\"dim\"></td>");
-                        sb.Append("<td>").Append(html(mapName)).Append("</td>");
-                        QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
-                        sb.Append("<td class=\"qbQuestTypeCell\">").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
-                        sb.Append("<td class=\"dim qbQuestIdCell\"></td>");
-                        sb.Append("<td class=\"mono qbObjectiveIdCell\">");
-                        var conditionId = r.Objective.ConditionId ?? string.Empty;
-                        if (!string.IsNullOrWhiteSpace(conditionId))
-                        {
-                            sb.Append(html(conditionId));
-                        }
-                        sb.Append("</td>");
-                        sb.Append("</tr>");
-                    }
+                    sb.Append(" <span class='badge'>Lv ").Append(minLevel.Value).Append("+</span>");
                 }
 
-                QuestBoardRenderHelpers.AppendTableEndAndSectionEnd(sb);
+                if (!string.IsNullOrWhiteSpace(side) && !string.Equals(side, "any", StringComparison.OrdinalIgnoreCase))
+                {
+                    sb.Append(" <span class='badge'>").Append(html(side.ToUpperInvariant())).Append("</span>");
+                }
+                sb.Append("</div>");
+                sb.Append("<div class='qbQuestPaneRowStatus'><span class='qbQuestStatusBadge qbQuestStatusLabel is-status-inactive' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("'></span></div>");
+                sb.Append("</div>");
+                sb.Append("<div class='qbQuestPaneRowMeta'>")
+                  .Append(html(traderName))
+                  .Append(" • ")
+                  .Append(objectiveCount)
+                  .Append(" objective")
+                  .Append(objectiveCount == 1 ? string.Empty : "s")
+                  .Append("</div>");
+                sb.Append("</div>");
+                questIndex++;
             }
+
+            sb.Append("</div>");
+            sb.Append("</div>");
+            sb.Append("<div class='qbQuestPaneInfo'><div class='qbQuestPaneInfoInner'>");
+
+            questIndex = 0;
+            foreach (var qg in questGroups)
+            {
+                var first = qg.FirstOrDefault();
+                var questId = first?.Quest.QuestId ?? string.Empty;
+                var questTitle = first?.Quest.Title ?? "(Unknown quest)";
+                var minLevel = first?.Quest.MinLevel;
+                var side = first?.Quest.RequiredSide;
+                var traderName = first?.Trader.Name ?? "(Unknown trader)";
+
+                sb.Append("<section class='qbQuestPaneDetail")
+                  .Append(questIndex == 0 ? " active" : string.Empty)
+                  .Append("' data-qb-quest-detail='1' data-qb-quest-row='1' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("'>");
+                sb.Append("<div class='qbQuestPaneDetailTitle'><div class='name'>")
+                  .Append(html(questTitle))
+                  .Append("</div></div>");
+                sb.Append("<div class='qbQuestPaneDetailMeta'>");
+                sb.Append("<span class='qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive' data-quest-id='")
+                  .Append(html(questId))
+                  .Append("'>Locked</span>");
+                sb.Append("<span class='qbQuestPaneDetailTrader'>Trader: ").Append(html(traderName)).Append("</span>");
+                sb.Append("<span class='qbQuestPaneDetailLevel'>Level: ")
+                  .Append(minLevel.HasValue ? minLevel.Value.ToString() : "—")
+                  .Append("+</span>");
+                sb.Append("<span class='mono qbQuestPaneDetailQuestId qbQuestIdCell'>")
+                  .Append(html(questId))
+                  .Append("</span>");
+                if (QuestBoardRenderHelpers.IsEventQuest(questId))
+                {
+                    sb.Append("<span class='qbEventTag'>Event</span>");
+                }
+                sb.Append("</div>");
+                sb.Append("<div class='qbQuestPaneObjectiveList'>");
+
+                foreach (var r in qg.OrderBy(r => r.Order))
+                {
+                    var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
+                    var objectiveId = r.Objective.ObjectiveId ?? string.Empty;
+                    var conditionId = r.Objective.ConditionId ?? string.Empty;
+
+                    sb.Append("<div class='qbQuestPaneObjective'>");
+                    sb.Append("<div class='qbQuestPaneObjectiveLine'>");
+                    sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
+                      .Append(html(objectiveId))
+                      .Append("'>·</span></span>");
+                    sb.Append("<span class='qbQuestConditionMap'>").Append(html(mapName)).Append("</span>");
+                    sb.Append("<span class='qbQuestConditionDesc'>");
+
+                    if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
+                    {
+                        sb.Append("<span class='dim'>")
+                          .Append(r.ObjectiveNumber)
+                          .Append(".</span> ");
+                    }
+
+                    sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
+                    if (r.IsOptional)
+                    {
+                        sb.Append(" <span class='dim'>(Optional)</span>");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(conditionId))
+                    {
+                        sb.Append(" <span class='mono qbObjectiveIdCell'>").Append(html(conditionId)).Append("</span>");
+                    }
+
+                    sb.Append("</span>");
+                    sb.Append("</div>");
+                    sb.Append("</div>");
+                }
+
+                sb.Append("</div>");
+                sb.Append("</section>");
+                questIndex++;
+            }
+
+            sb.Append("</div></div>");
+            sb.Append("</div>");
 
             // Reuse the graph-style quest overlay for quest titles in this view.
             sb.Append("<style>");
