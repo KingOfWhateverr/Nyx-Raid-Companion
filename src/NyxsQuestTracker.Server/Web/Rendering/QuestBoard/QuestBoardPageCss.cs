@@ -173,6 +173,13 @@ body.qb-show-quest-ids .qbCol-objid { display: table-column; }
 body.qb-show-quest-ids .qbQuestIdCell,
 body.qb-show-quest-ids .qbObjectiveIdCell { display: table-cell; }
 
+body.qb-hide-quest-type[data-qb-view='map'] .qbCol-type,
+body.qb-hide-quest-type[data-qb-view='trader'] .qbCol-type { display: none; }
+body.qb-hide-quest-type[data-qb-view='map'] .qbTable-cols7 th:nth-child(5),
+body.qb-hide-quest-type[data-qb-view='map'] .qbTable-cols7 td:nth-child(5),
+body.qb-hide-quest-type[data-qb-view='trader'] .qbTable-cols7 th:nth-child(5),
+body.qb-hide-quest-type[data-qb-view='trader'] .qbTable-cols7 td:nth-child(5) { display: none; }
+
 /* Progress view (Quests) */
 .qbProgressSection { margin-top: 16px; }
 .qbProgressGrid { display: flex; flex-direction: column; gap: 14px; }

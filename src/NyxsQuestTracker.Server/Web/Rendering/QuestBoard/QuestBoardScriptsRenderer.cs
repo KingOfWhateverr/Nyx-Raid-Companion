@@ -6,7 +6,7 @@ internal sealed class QuestBoardScriptsRenderer
 {
     internal static void Render(HtmlWriter w)
     {
-        w.Append("<script>(function(){var key='qb:showQuestIds';var cls='qb-show-quest-ids';function apply(v){if(v){document.body.classList.add(cls);}else{document.body.classList.remove(cls);} }var val=null; try{val=localStorage.getItem(key);}catch(e){} apply(val==='1'); window.addEventListener('storage', function(e){ if(e && e.key===key){ apply(e.newValue==='1'); } });}());</script>");
+        w.Append("<script>(function(){var questIdKey='qb:showQuestIds';var questIdCls='qb-show-quest-ids';var questTypeKey='qb:showQuestType';var hideQuestTypeCls='qb-hide-quest-type';function applyQuestIds(v){if(v){document.body.classList.add(questIdCls);}else{document.body.classList.remove(questIdCls);}}function applyQuestType(v){if(v){document.body.classList.remove(hideQuestTypeCls);}else{document.body.classList.add(hideQuestTypeCls);}}var questIdsVal=null; var questTypeVal=null; try{questIdsVal=localStorage.getItem(questIdKey); questTypeVal=localStorage.getItem(questTypeKey);}catch(e){} applyQuestIds(questIdsVal==='1'); applyQuestType(questTypeVal!=='0'); window.addEventListener('storage', function(e){ if(!e) return; if(e.key===questIdKey){ applyQuestIds(e.newValue==='1'); } if(e.key===questTypeKey){ applyQuestType(e.newValue!=='0'); } });}());</script>");
 
         // Keep table headers aligned below the sticky page header, even when the header height changes.
         w.Append("<script>(function(){function set(){var h=document.querySelector('header');if(!h)return;document.documentElement.style.setProperty('--qbhdr',h.getBoundingClientRect().height+'px');}set();window.addEventListener('resize',set);}());</script>");

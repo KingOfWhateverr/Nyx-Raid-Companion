@@ -337,12 +337,11 @@ internal static class QuestBoardRenderHelpers
 
     internal static void AppendSectionHeader(StringBuilder sb, Func<string?, string> html, string title, int leafCount)
     {
+        _ = leafCount;
         sb.Append("<section class=\"map\">");
         sb.Append("<div class=\"maphdr\"><div class=\"name\">")
             .Append(html(title))
-            .Append("</div><div class=\"count\">")
-            .Append(leafCount)
-            .Append(" leaves</div></div>");
+            .Append("</div></div>");
     }
 
     internal static void AppendTableStart(StringBuilder sb, params string[] headers)

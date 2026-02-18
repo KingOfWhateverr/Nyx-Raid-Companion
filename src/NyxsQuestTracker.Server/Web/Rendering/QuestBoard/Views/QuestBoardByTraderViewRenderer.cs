@@ -176,7 +176,7 @@ internal sealed class QuestBoardByTraderViewRenderer
                         sb.Append("<td class=\"dim\"></td>");
                         sb.Append("<td>").Append(html(mapName)).Append("</td>");
                         QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
-                        sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
+                        sb.Append("<td class=\"qbQuestTypeCell\">").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
                         sb.Append("<td class=\"dim qbQuestIdCell\"></td>");
                         sb.Append("<td class=\"mono qbObjectiveIdCell\">");
                         var conditionId = r.Objective.ConditionId ?? string.Empty;

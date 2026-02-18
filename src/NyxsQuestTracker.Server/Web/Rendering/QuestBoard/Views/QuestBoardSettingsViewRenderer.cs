@@ -21,22 +21,6 @@ internal sealed class QuestBoardSettingsViewRenderer
 
         var w = new HtmlWriter(sb);
 
-        w.Append("<section class=\"card\">\n");
-        w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Index status</h2>");
-        w.Append("<div class=\"row\">");
-        w.Append("<div><label>State</label><div class=\"mono\" id=\"qbState\">").AppendEscaped(state.State).Append("</div></div>");
-        w.Append("<div><label>StartedUtc</label><div class=\"mono\" id=\"qbStarted\">").AppendEscaped(state.StartedUtc ?? "").Append("</div></div>");
-        w.Append("<div><label>CompletedUtc</label><div class=\"mono\" id=\"qbCompleted\">").AppendEscaped(state.CompletedUtc ?? "").Append("</div></div>");
-        w.Append("</div>");
-        w.Append("<div style=\"margin-top:10px;\"><label>LastError</label><div class=\"mono\" id=\"qbError\">").AppendEscaped(state.LastError ?? "").Append("</div></div>");
-
-        w.Append("<div style=\"margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;\">\n");
-        w.Append("<button type=\"button\" id=\"qbRebuild\">Rebuild index</button>\n");
-        w.Append("<button type=\"button\" class=\"secondary\" id=\"qbRefresh\">Refresh status</button>\n");
-        w.Append("</div>\n");
-        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Rebuild runs asynchronously. While building, APIs may return 503 until the index is ready.</p>");
-        w.Append("</section>");
-
         // Profile selection (server-side profiles; no client-side mod required).
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Active profile</h2>");
@@ -61,10 +45,10 @@ internal sealed class QuestBoardSettingsViewRenderer
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Quest visibility</h2>");
         w.Append("<div class=\"row\">");
-        w.Append("<div><label id=\"qbLblShowAllEvents\"><input type=\"checkbox\" id=\"qbShowAllEvents\"/> Show event quests</label></div>");
-        w.Append("<div><label id=\"qbLblShowChristmasEvents\"><input type=\"checkbox\" id=\"qbShowChristmasEvents\"/> Show Christmas event quests</label></div>");
-        w.Append("<div><label id=\"qbLblShowHalloweenEvents\"><input type=\"checkbox\" id=\"qbShowHalloweenEvents\"/> Show Halloween event quests</label></div>");
-        w.Append("<div><label id=\"qbLblShowMortarStrikesEvents\"><input type=\"checkbox\" id=\"qbShowMortarStrikesEvents\"/> Show Mortar Strikes event quests</label></div>");
+        w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowAllEvents\"><input type=\"checkbox\" id=\"qbShowAllEvents\"/> Show event quests</label></div>");
+        w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowChristmasEvents\"><input type=\"checkbox\" id=\"qbShowChristmasEvents\"/> Show Christmas event quests</label></div>");
+        w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowHalloweenEvents\"><input type=\"checkbox\" id=\"qbShowHalloweenEvents\"/> Show Halloween event quests</label></div>");
+        w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowMortarStrikesEvents\"><input type=\"checkbox\" id=\"qbShowMortarStrikesEvents\"/> Show Mortar Strikes event quests</label></div>");
         w.Append("</div>");
         w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Changing these options triggers an index rebuild and the quest tree will reflow.</p>");
         w.Append("</section>");
@@ -73,15 +57,30 @@ internal sealed class QuestBoardSettingsViewRenderer
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Advanced settings</h2>");
         w.Append("<div class=\"row\">");
-        w.Append("<div><label><input type=\"checkbox\" id=\"qbToggleAdvanced\"/> Show advanced settings</label></div>");
+        w.Append("<div><label class=\"qbToggle\"><input type=\"checkbox\" id=\"qbToggleAdvanced\"/> Show advanced settings</label></div>");
         w.Append("</div>");
         w.Append("<div id=\"qbAdvancedBox\" class=\"qbAdvancedBox\">");
-        w.Append("<div class=\"row\">");
-        w.Append("<div><label><input type=\"checkbox\" id=\"qbShowQuestIds\"/> Display quest IDs</label></div>");
-        w.Append("<div><label><input type=\"checkbox\" id=\"qbShowOppositeSideQuests\"/> Show opposite-side quests</label></div>");
+        w.Append("<div class=\"row\" style=\"margin-top:10px;\">");
+        w.Append("<div><label class=\"qbToggle\"><input type=\"checkbox\" id=\"qbShowQuestIds\"/> Display quest IDs</label></div>");
+        w.Append("<div><label class=\"qbToggle\"><input type=\"checkbox\" id=\"qbShowQuestType\"/> Show quest type column</label></div>");
+        w.Append("<div><label class=\"qbToggle\"><input type=\"checkbox\" id=\"qbShowOppositeSideQuests\"/> Show opposite-side quests</label></div>");
         w.Append("</div>");
-        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Shows quest and objective/condition IDs in the By Trader and By Map views.</p>");
+        w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Quest IDs and quest type visibility apply to the By Trader and By Map views.</p>");
         w.Append("<p class=\"sub\" style=\"margin-top:6px;\">Opposite-side quest visibility is a saved UI preference and will be wired into filtering in a future milestone.</p>");
+        w.Append("<section class=\"card\" style=\"margin-top:10px;\">\n");
+        w.Append("<h3 style=\"margin:0 0 10px 0; font-size:14px;\">Index status</h3>");
+        w.Append("<div class=\"row\">");
+        w.Append("<div><label>State</label><div class=\"mono\" id=\"qbState\">").AppendEscaped(state.State).Append("</div></div>");
+        w.Append("<div><label>StartedUtc</label><div class=\"mono\" id=\"qbStarted\">").AppendEscaped(state.StartedUtc ?? "").Append("</div></div>");
+        w.Append("<div><label>CompletedUtc</label><div class=\"mono\" id=\"qbCompleted\">").AppendEscaped(state.CompletedUtc ?? "").Append("</div></div>");
+        w.Append("</div>");
+        w.Append("<div style=\"margin-top:10px;\"><label>LastError</label><div class=\"mono\" id=\"qbError\">").AppendEscaped(state.LastError ?? "").Append("</div></div>");
+        w.Append("<div style=\"margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;\">\n");
+        w.Append("<button type=\"button\" id=\"qbRebuild\">Rebuild index</button>\n");
+        w.Append("<button type=\"button\" class=\"secondary\" id=\"qbRefresh\">Refresh status</button>\n");
+        w.Append("</div>\n");
+        w.Append("<p class=\"sub\" style=\"margin-top:10px;\">Rebuild runs asynchronously. While building, APIs may return 503 until the index is ready.</p>");
+        w.Append("</section>");
         w.Append("</div>");
         w.Append("</section>");
 
@@ -163,10 +162,12 @@ internal sealed class QuestBoardSettingsViewRenderer
   var advToggle = document.getElementById('qbToggleAdvanced');
   var advBox = document.getElementById('qbAdvancedBox');
   var questIdToggle = document.getElementById('qbShowQuestIds');
+  var questTypeToggle = document.getElementById('qbShowQuestType');
   var oppositeSideToggle = document.getElementById('qbShowOppositeSideQuests');
 
   var advKey = 'qb:showAdvancedSettings';
   var questIdKey = 'qb:showQuestIds';
+  var questTypeKey = 'qb:showQuestType';
   var oppositeSideKey = 'qb:showOppositeSideQuests';
 
   function safeGet(key){
@@ -184,6 +185,10 @@ internal sealed class QuestBoardSettingsViewRenderer
 
   function applyQuestIds(show){
     document.body.classList.toggle('qb-show-quest-ids', !!show);
+  }
+
+  function applyQuestType(show){
+    document.body.classList.toggle('qb-hide-quest-type', !show);
   }
 
   function profileLabel(p){
@@ -424,6 +429,20 @@ internal sealed class QuestBoardSettingsViewRenderer
       safeSet(questIdKey, open ? '1' : '0');
       applyQuestIds(open);
     });
+  }
+
+  if(questTypeToggle){
+    var questTypeStored = safeGet(questTypeKey);
+    var questTypeOpen = questTypeStored !== '0';
+    questTypeToggle.checked = questTypeOpen;
+    applyQuestType(questTypeOpen);
+    questTypeToggle.addEventListener('change', function(){
+      var open = !!questTypeToggle.checked;
+      safeSet(questTypeKey, open ? '1' : '0');
+      applyQuestType(open);
+    });
+  } else {
+    applyQuestType(true);
   }
 
   if(oppositeSideToggle){
