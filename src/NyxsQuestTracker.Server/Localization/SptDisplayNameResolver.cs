@@ -33,8 +33,8 @@ public sealed class SptDisplayNameResolver
     private DateTime _lastLoadAttemptUtc = DateTime.MinValue;
     private int _loadAttemptCount;
     private IReadOnlyDictionary<string, string> _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyDictionary<string, (string? Name, string? ShortName, string? InternalName)> _itemTemplates =
-        new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, (string? Name, string? ShortName, string? InternalName, bool QuestItem)> _itemTemplates =
+        new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
 
     // Debug/diagnostics: where the locale was loaded from.
     private string? _globalLocaleDbRoot;
@@ -128,6 +128,27 @@ public sealed class SptDisplayNameResolver
         }
 
         return tpl;
+    }
+
+    /// <summary>
+    /// Returns true when the given item template is marked as a quest item in the item templates DB.
+    /// </summary>
+    public bool IsQuestItemTpl(string? itemTpl)
+    {
+        EnsureLoaded();
+
+        if (string.IsNullOrWhiteSpace(itemTpl))
+        {
+            return false;
+        }
+
+        var tpl = itemTpl.Trim();
+        if (tpl.Length == 0)
+        {
+            return false;
+        }
+
+        return _itemTemplates.TryGetValue(tpl, out var meta) && meta.QuestItem;
     }
 
     /// <summary>
@@ -469,7 +490,7 @@ private string GetSelectedLanguage()
             {
                 _loaded = false;
                 _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                _itemTemplates = new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+                _itemTemplates = new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
             }
 
             _globalLocale = LoadGlobalLocale(
@@ -498,7 +519,7 @@ private string GetSelectedLanguage()
         catch (Exception ex)
         {
             _logger.Error($"[QuestBoard] Failed to load item templates: {ex}");
-            _itemTemplates = new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+            _itemTemplates = new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
         }
 
         var success = (_globalLocaleEntryCount > 0) || (_itemTemplates.Count > 0);
@@ -615,7 +636,7 @@ private string GetSelectedLanguage()
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static IReadOnlyDictionary<string, (string? Name, string? ShortName, string? InternalName)> LoadItemTemplates()
+    private static IReadOnlyDictionary<string, (string? Name, string? ShortName, string? InternalName, bool QuestItem)> LoadItemTemplates()
     {
         foreach (var dbRoot in EnumerateDatabaseRoots())
         {
@@ -629,7 +650,7 @@ private string GetSelectedLanguage()
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 continue;
 
-            var dict = new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+            var dict = new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var itemProp in doc.RootElement.EnumerateObject())
             {
@@ -645,6 +666,7 @@ private string GetSelectedLanguage()
                 string? name = null;
                 string? shortName = null;
                 string? internalName = null;
+                var questItem = false;
 
                 // Many item templates include a "_name" field (internal), plus "_props" metadata.
                 if (obj.TryGetProperty("_name", out var n) && n.ValueKind == JsonValueKind.String)
@@ -652,19 +674,21 @@ private string GetSelectedLanguage()
 
                 if (obj.TryGetProperty("_props", out var props) && props.ValueKind == JsonValueKind.Object)
                 {
+                    if (props.TryGetProperty("QuestItem", out var qi) && (qi.ValueKind == JsonValueKind.True || qi.ValueKind == JsonValueKind.False))
+                        questItem = qi.GetBoolean();
                     if (props.TryGetProperty("Name", out var pn) && pn.ValueKind == JsonValueKind.String)
                         name = pn.GetString();
                     if (props.TryGetProperty("ShortName", out var ps) && ps.ValueKind == JsonValueKind.String)
                         shortName = ps.GetString();
                 }
 
-                dict[tpl] = (name, shortName, internalName);
+                dict[tpl] = (name, shortName, internalName, questItem);
             }
 
             return dict;
         }
 
-        return new Dictionary<string, (string?, string?, string?)>(StringComparer.OrdinalIgnoreCase);
+        return new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> EnumerateDatabaseRoots()

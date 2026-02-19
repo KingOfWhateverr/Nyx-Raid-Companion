@@ -178,6 +178,7 @@ public sealed record QuestItemRequirementDto(
     [property: JsonPropertyName("targetItemLabels")] IReadOnlyList<string>? TargetItemLabels,
     [property: JsonPropertyName("quantity")] int Quantity,
     [property: JsonPropertyName("foundInRaid")] bool FoundInRaid,
-    [property: JsonPropertyName("targetMatch")] string TargetMatch
+    [property: JsonPropertyName("targetMatch")] string TargetMatch,
+    [property: JsonPropertyName("isQuestItem")] bool? IsQuestItem = null
 );
 

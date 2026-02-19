@@ -2374,6 +2374,88 @@ if (newZoneCount > 0)
         // We do this in two phases so ExitStatus can infer map scope from prerequisite gating.
         var provisionalObjectives = new List<(QuestIndexObjectiveDto Objective, List<QuestIndexObjectiveLeafDto> Leaves)>(objectives.Count);
 
+        QuestIndexObjectiveLeafDto ApplyQuestItemHints(QuestIndexObjectiveLeafDto l)
+        {
+            if (l.RequiredItems is null || l.RequiredItems.Count == 0)
+            {
+                return l;
+            }
+
+            // Mark item requirements that exclusively target quest items.
+            // This drives:
+            //  - zone-catalog harvesting (type=item, questItem=true),
+            //  - leaving Find/Handover map resolution unresolved until manually curated, and
+            //  - excluding quest items from the Progress → Items tab.
+            var updatedReqs = new List<QuestItemRequirementDto>(l.RequiredItems.Count);
+            var anyQuestItemReq = false;
+            string? singleQuestItemTpl = null;
+
+            foreach (var req in l.RequiredItems)
+            {
+                if (req is null || req.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
+                {
+                    continue;
+                }
+
+                var allQuestItems = true;
+                for (var i = 0; i < req.TargetItemTpls.Count; i++)
+                {
+                    var tpl = req.TargetItemTpls[i];
+                    if (!_displayNameResolver.IsQuestItemTpl(tpl))
+                    {
+                        allQuestItems = false;
+                        break;
+                    }
+                }
+
+                var updatedReq = req with { IsQuestItem = allQuestItems ? true : null };
+                updatedReqs.Add(updatedReq);
+
+                if (allQuestItems)
+                {
+                    anyQuestItemReq = true;
+
+                    // Only provide a resolution token when the requirement is unambiguous.
+                    if (req.TargetItemTpls.Count == 1)
+                    {
+                        singleQuestItemTpl ??= req.TargetItemTpls[0];
+                    }
+                    else
+                    {
+                        // Multiple quest-item candidates: do not choose a token automatically.
+                        singleQuestItemTpl = null;
+                    }
+                }
+            }
+
+            var updatedLeaf = l with { RequiredItems = updatedReqs };
+
+            if (!anyQuestItemReq || string.IsNullOrWhiteSpace(singleQuestItemTpl))
+            {
+                return updatedLeaf;
+            }
+
+            // Only use the item tpl as a "zone token" for map resolution on item requirement leaves.
+            // This intentionally keeps these objectives unresolved until the item is manually mapped in quest-zones.json.
+            var t = (updatedLeaf.ConditionType ?? string.Empty).Trim();
+            if (t.Equals("FindItem", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("handOverItem", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("HandOverItem", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("CollectItem", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase) ||
+                t.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(updatedLeaf.ZoneId))
+                {
+                    updatedLeaf = updatedLeaf with { ZoneId = singleQuestItemTpl };
+                }
+            }
+
+            return updatedLeaf;
+        }
+
+
         // Phase 1: resolve each leaf independently.
         foreach (var objective in objectives)
         {
@@ -2383,7 +2465,7 @@ if (newZoneCount > 0)
             {
                 // Propagate quest-level location scope into leaves that do not already carry a location hint.
                 // Some quests use MongoId-style location values; MapIdentityRegistry will canonicalize later.
-                var leafForResolution = leaf;
+                var leafForResolution = ApplyQuestItemHints(leaf);
 
                 if (string.IsNullOrWhiteSpace(leafForResolution.LocationId) &&
                     !string.IsNullOrWhiteSpace(dbLocation) &&
@@ -2810,6 +2892,13 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                     "PlaceItem" => leaf.ZoneId,
                     "Mark" => leaf.ZoneId,
                     "LeaveItemAtLocation" => leaf.ZoneId,
+                    "FindItem" => leaf.ZoneId,
+                    "HandoverItem" => leaf.ZoneId,
+                    "handOverItem" => leaf.ZoneId,
+                    "HandOverItem" => leaf.ZoneId,
+                    "CollectItem" => leaf.ZoneId,
+                    "ItemHandover" => leaf.ZoneId,
+                    "ItemDelivery" => leaf.ZoneId,
                     "VisitPlace" => leaf.Target,
                     _ => null
                 };
@@ -2907,6 +2996,41 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
             }
 
             _questZoneCatalogFile.ObserveDiscoveredZone(token.Trim(), zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
+        }
+
+
+        // Also observe quest-item requirement targets as zone tokens (type=item).
+        // These are keyed by item template id and manually curated into maps by the user.
+        if (leaf.RequiredItems is not null && leaf.RequiredItems.Count > 0)
+        {
+            foreach (var req in leaf.RequiredItems)
+            {
+                if (req is null || req.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
+                {
+                    continue;
+                }
+
+                if (req.IsQuestItem != true)
+                {
+                    continue;
+                }
+
+                foreach (var tpl in req.TargetItemTpls)
+                {
+                    if (string.IsNullOrWhiteSpace(tpl))
+                    {
+                        continue;
+                    }
+
+                    _questZoneCatalogFile.ObserveDiscoveredZone(
+                        zoneId: tpl.Trim(),
+                        zoneType: "item",
+                        questId: questId,
+                        objectiveId: leaf.ObjectiveId,
+                        suggestedMaps: null,
+                        questItem: true);
+                }
+            }
         }
 
         switch (conditionType)

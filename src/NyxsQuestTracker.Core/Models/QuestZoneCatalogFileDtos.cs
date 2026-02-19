@@ -11,7 +11,7 @@ public sealed class QuestZoneCatalogFileDto
 {
     /// <summary>Catalog schema version.</summary>
     /// <summary>Schema version for this file format.</summary>
-    public int Version { get; set; } = 3;
+    public int Version { get; set; } = 4;
 
     /// <summary>Per-map zone tables keyed by map id.</summary>
     /// <summary>Assigned zones keyed by EFT location id.</summary>
@@ -41,6 +41,10 @@ public sealed class QuestZoneCatalogFileZoneDto
     /// <summary>Zone type hint (e.g., item, visit, zone, exit).</summary>
     public string Type { get; set; } = "unknown";
 
+    /// <summary>True when the token represents a quest item template id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? QuestItem { get; set; }
+
     /// <summary>
     /// Optional provenance: which objectives produced this zone token.
     /// This is not used for resolution; it exists to help curate and debug.
@@ -57,6 +61,10 @@ public sealed class QuestZoneCatalogFileUnassignedZoneDto
 {
     /// <summary>Zone category (best-effort; used for diagnostics and curation).</summary>
     public string Type { get; set; } = "unknown";
+
+    /// <summary>True when the token represents a quest item template id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? QuestItem { get; set; }
 
     /// <summary>Observed occurrences keyed by objective id.</summary>
     /// <summary>Provenance keyed by objective id.</summary>

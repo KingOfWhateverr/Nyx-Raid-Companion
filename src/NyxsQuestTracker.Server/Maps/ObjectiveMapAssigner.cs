@@ -39,6 +39,13 @@ public sealed class ObjectiveMapAssigner
         switch (type)
         {
             case "FindItem":
+                // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) in ZoneId.
+                // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
+                resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
+                    : ObjectiveMapTables.AnyLocation();
+                break;
+
             case "LaunchFlare":
             case "Shots":
             case "shots":
@@ -59,10 +66,15 @@ public sealed class ObjectiveMapAssigner
             case "HandoverItem":
             case "handOverItem":
             case "HandOverItem":
-            case "HideoutArea":
-                resolved = type.Equals("HideoutArea", StringComparison.OrdinalIgnoreCase)
-                    ? ObjectiveMapTables.Hideout()
+                // Quest-item handover objectives can carry a synthetic zone token (item tpl) in ZoneId.
+                // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
+                resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
                     : ObjectiveMapTables.NoMap();
+                break;
+
+            case "HideoutArea":
+                resolved = ObjectiveMapTables.Hideout();
                 break;
 
             case "LeaveItemAtLocation":

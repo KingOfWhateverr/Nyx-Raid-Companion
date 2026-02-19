@@ -195,7 +195,8 @@ public sealed class QuestZoneCatalogFileService
         string zoneType,
         string questId,
         string objectiveId,
-        IReadOnlyCollection<string>? suggestedMaps = null)
+        IReadOnlyCollection<string>? suggestedMaps = null,
+        bool? questItem = null)
     {
         if (string.IsNullOrWhiteSpace(zoneId) || string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(objectiveId))
         {
@@ -233,7 +234,7 @@ public sealed class QuestZoneCatalogFileService
                     continue;
                 }
 
-                var changed = MergeZone(existing, type, q, o, suggestedMaps: null);
+                var changed = MergeZone(existing, type, q, o, suggestedMaps: null, questItem: questItem);
 
                 return changed ? PersistUnsafe() : false;
             }
@@ -245,7 +246,7 @@ public sealed class QuestZoneCatalogFileService
                 _catalog.UnassignedZones[z] = unassigned;
             }
 
-            var updated = MergeUnassigned(unassigned, type, q, o, suggestedMaps);
+            var updated = MergeUnassigned(unassigned, type, q, o, suggestedMaps, questItem: questItem);
 
             unassigned.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
             if (!updated)
@@ -324,7 +325,8 @@ public sealed class QuestZoneCatalogFileService
         string zoneType,
         string questId,
         string objectiveId,
-        IReadOnlyCollection<string>? suggestedMaps)
+        IReadOnlyCollection<string>? suggestedMaps,
+        bool? questItem)
     {
         var changed = false;
 
@@ -336,6 +338,13 @@ public sealed class QuestZoneCatalogFileService
                 zone.Type = zoneType;
                 changed = true;
             }
+        }
+
+        // Preserve quest-item marker once set.
+        if (questItem == true && zone.QuestItem != true)
+        {
+            zone.QuestItem = true;
+            changed = true;
         }
 
         // Occurrences are optional provenance.
@@ -371,7 +380,8 @@ public sealed class QuestZoneCatalogFileService
         string zoneType,
         string questId,
         string objectiveId,
-        IReadOnlyCollection<string>? suggestedMaps)
+        IReadOnlyCollection<string>? suggestedMaps,
+        bool? questItem)
     {
         var changed = false;
 
@@ -383,6 +393,13 @@ public sealed class QuestZoneCatalogFileService
                 unassigned.Type = zoneType;
                 changed = true;
             }
+        }
+
+        // Preserve quest-item marker once set.
+        if (questItem == true && unassigned.QuestItem != true)
+        {
+            unassigned.QuestItem = true;
+            changed = true;
         }
 
         if (!unassigned.Occurrences.TryGetValue(objectiveId, out var occ))
@@ -405,7 +422,7 @@ public sealed class QuestZoneCatalogFileService
             }
         }
 
-        var normalized = NormalizeSuggestedMaps(suggestedMaps);
+        var normalized = NormalizeSuggestedMaps(suggestedMaps, unassigned.QuestItem);
         if (normalized is null)
         {
             if (occ.SuggestedMaps is not null)
@@ -441,7 +458,8 @@ public sealed class QuestZoneCatalogFileService
         return changed;
     }
 
-    private static List<string>? NormalizeSuggestedMaps(IReadOnlyCollection<string>? suggestedMaps)
+    private static List<string>? NormalizeSuggestedMaps(IReadOnlyCollection<string>? suggestedMaps,
+        bool? questItem)
     {
         if (suggestedMaps is null || suggestedMaps.Count == 0)
         {
@@ -499,7 +517,7 @@ public sealed class QuestZoneCatalogFileService
 
                 var empty = new QuestZoneCatalogFileDto
                 {
-                    Version = 3,
+                    Version = 4,
                     Maps = new Dictionary<string, QuestZoneCatalogFileMapDto>(StringComparer.OrdinalIgnoreCase),
                     UnassignedZones = new Dictionary<string, QuestZoneCatalogFileUnassignedZoneDto>(StringComparer.OrdinalIgnoreCase)
                 };
@@ -795,7 +813,8 @@ public sealed class QuestZoneCatalogFileService
             {
                 QuestId = src.QuestId ?? string.Empty,
                 ObjectiveId = src.ObjectiveId ?? string.Empty,
-                SuggestedMaps = includeSuggestions ? NormalizeSuggestedMaps(src.SuggestedMaps) : null
+                // Occurrences do not carry zone-level metadata like QuestItem; only zone entries do.
+                SuggestedMaps = includeSuggestions ? NormalizeSuggestedMaps(src.SuggestedMaps, null) : null
             };
 
             if (dst.SuggestedMaps is not null && dst.SuggestedMaps.Count == 0)

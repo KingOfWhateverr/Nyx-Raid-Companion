@@ -29,6 +29,7 @@ internal sealed class QuestBoardItemsViewRenderer
 
                 return reqs
                     .Where(req => req is not null && req.TargetItemTpls.Count > 0 && req.Quantity > 0)
+                    .Where(req => req.IsQuestItem != true)
                     .Where(_ => !IsFindItemConditionType(r.Objective.QuestType))
                     .Select(req => new ItemReqEntry(
                         TraderName: r.Trader.Name ?? "(Unknown trader)",
