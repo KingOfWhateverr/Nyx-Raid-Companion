@@ -82,6 +82,7 @@ internal sealed class QuestBoardByTraderViewRenderer
         sb.Append("<div class='qbQuestPaneRows'>");
 
         var questIndex = 0;
+        string? activeSectionKey = null;
         foreach (var qg in questGroups)
         {
             var first = qg.FirstOrDefault();
@@ -92,10 +93,23 @@ internal sealed class QuestBoardByTraderViewRenderer
             var traderName = first?.Trader.Name ?? "(Unknown trader)";
             var objectiveRows = qg.OrderBy(r => r.Order).ToList();
             var questMapName = QuestBoardRenderHelpers.GetQuestMapSummaryLabel(objectiveRows.Select(r => r.Objective), mapDisplayName);
+            var sectionKey = first?.Trader.TraderId ?? string.Empty;
+
+            if (!string.Equals(activeSectionKey, sectionKey, StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append("<div class='qbQuestPaneSectionHeader' data-qb-quest-pane-section='1' data-section-key='")
+                    .Append(html(sectionKey))
+                    .Append("'>")
+                    .Append(html(traderName))
+                    .Append("</div>");
+                activeSectionKey = sectionKey;
+            }
 
             sb.Append("<div class='qbQuestPaneRow")
                 .Append(questIndex == 0 ? " active" : string.Empty)
-                .Append("' data-qb-quest-row='1' data-quest-id='")
+                .Append("' data-qb-quest-row='1' data-qb-pane-key='")
+                .Append(html(questId))
+                .Append("' data-quest-id='")
                 .Append(html(questId))
                 .Append("' role='button' tabindex='0'>");
             sb.Append("<div class='qbQuestPaneRowTop'>");
@@ -181,7 +195,9 @@ internal sealed class QuestBoardByTraderViewRenderer
 
             sb.Append("<section class='qbQuestPaneDetail")
                 .Append(questIndex == 0 ? " active" : string.Empty)
-                .Append("' data-qb-quest-detail='1' data-qb-quest-row='1' data-quest-id='")
+                .Append("' data-qb-quest-detail='1' data-qb-quest-row='1' data-qb-pane-key='")
+                .Append(html(questId))
+                .Append("' data-quest-id='")
                 .Append(html(questId))
                 .Append("'>");
             sb.Append("<div class='qbQuestPaneDetailTitle'><div class='name'>")

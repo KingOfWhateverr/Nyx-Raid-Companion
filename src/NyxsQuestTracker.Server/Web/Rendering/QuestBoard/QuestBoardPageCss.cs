@@ -174,6 +174,7 @@ td { font-size: 15px; }
 .qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #3b4558; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbQuestPaneListHeader { padding: 12px 14px; border-bottom: 2px solid #3b4558; font-weight: 600; flex: 0 0 auto; }
 .qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.qbQuestPaneSectionHeader { position: sticky; top: 0; z-index: 1; padding: 8px 12px; border-top: 1px solid #344055; border-bottom: 1px solid #344055; background: #1a2233; color: #c7d2fe; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .qbQuestPaneRow { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #344055; background: transparent; color: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
 .qbQuestPaneRow:hover { background: #0f1115; }
 .qbQuestPaneRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
@@ -221,6 +222,7 @@ td { font-size: 15px; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
 .qbQuestPaneRewardsWrap { margin-top: 12px; }
 .qbQuestPaneObjective { border: 1px solid #3b4558; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
+.qbQuestPaneObjective.qbQuestPaneObjectiveOffMap { opacity: 0.48; }
 .qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 170px 28px 1fr; gap: 8px; align-items: center; font-size: 14px; }
 .qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; display: inline-flex; justify-content: center; align-items: center; }
 .qbQuestConditionMap { color: #ffffff; font-size: 16px; line-height: 1.2; display: inline-flex; justify-content: center; align-items: center; text-align: center; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; }
