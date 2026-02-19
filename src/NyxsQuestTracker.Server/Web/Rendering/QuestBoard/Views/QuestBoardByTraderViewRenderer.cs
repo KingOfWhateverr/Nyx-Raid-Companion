@@ -121,7 +121,6 @@ internal sealed class QuestBoardByTraderViewRenderer
             sb.Append("<span class='qbQuestPaneMetaMap'>").Append(html(questMapName)).Append("</span>");
             sb.Append("</div>");
             sb.Append("</div>");
-            sb.Append("<div class='qbQuestPaneRowStatus'>");
             sb.Append("<span class='qbQuestPaneMetaObjectives' aria-label='Objective status'>");
             foreach (var objectiveRow in objectiveRows)
             {
@@ -136,6 +135,7 @@ internal sealed class QuestBoardByTraderViewRenderer
             }
 
             sb.Append("</span>");
+            sb.Append("<div class='qbQuestPaneRowStatus'>");
             sb.Append("<span class='qbQuestStatusBadge qbQuestStatusLabel is-status-inactive' data-quest-id='")
                 .Append(html(questId))
                 .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
@@ -222,10 +222,10 @@ internal sealed class QuestBoardByTraderViewRenderer
 
                 sb.Append("<div class='qbQuestPaneObjective'>");
                 sb.Append("<div class='qbQuestPaneObjectiveLine'>");
+                sb.Append("<span class='qbQuestConditionMap qbQuestConditionMapPane'>").Append(html(mapName)).Append("</span>");
                 sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
                     .Append(html(objectiveId))
                     .Append("'>·</span></span>");
-                sb.Append("<span class='qbQuestConditionMap'>").Append(html(mapName)).Append("</span>");
                 sb.Append("<span class='qbQuestConditionDesc'>");
 
                 if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
@@ -306,17 +306,12 @@ internal sealed class QuestBoardByTraderViewRenderer
             foreach (var reward in rewards)
             {
                 sb.Append("<li class='qbQuestPaneInfoItem'>");
-                if (!string.IsNullOrWhiteSpace(reward.Type))
+                if (reward.Amount is not null)
                 {
-                    sb.Append("<span class='qbQuestPaneInfoBadge'>").Append(html(reward.Type)).Append("</span>");
+                    sb.Append("<span class='mono'>").Append(reward.Amount.Value).Append("</span>");
                 }
 
                 sb.Append("<span>").Append(html(reward.Label ?? string.Empty)).Append("</span>");
-
-                if (reward.Amount is not null)
-                {
-                    sb.Append(" <span class='mono'>").Append(reward.Amount.Value).Append("</span>");
-                }
 
                 sb.Append("</li>");
             }
