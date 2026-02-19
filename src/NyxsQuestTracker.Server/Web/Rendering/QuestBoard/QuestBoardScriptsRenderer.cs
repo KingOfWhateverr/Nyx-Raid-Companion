@@ -49,15 +49,15 @@ internal sealed class QuestBoardScriptsRenderer
                  "function questStatusText(status){\n" +
                  "  switch(status){\n" +
                  "    case 0: return 'Locked';\n" +
-                 "    case 1: return 'AvailableForStart';\n" +
-                 "    case 2: return 'Started';\n" +
-                 "    case 3: return 'AvailableForFinish';\n" +
+                 "    case 1: return 'Ready to Start';\n" +
+                 "    case 2: return 'In Progress';\n" +
+                 "    case 3: return 'Ready to Turn In';\n" +
                  "    case 4: return 'Success';\n" +
-                 "    case 5: return 'Fail';\n" +
-                 "    case 6: return 'FailRestartable';\n" +
-                 "    case 7: return 'MarkedAsFailed';\n" +
+                 "    case 5: return 'Failed';\n" +
+                 "    case 6: return 'Failed (Restartable)';\n" +
+                 "    case 7: return 'Marked as Failed';\n" +
                  "    case 8: return 'Expired';\n" +
-                 "    case 9: return 'AvailableAfter';\n" +
+                 "    case 9: return 'Locked (Delayed)';\n" +
                  "    default: return 'Locked';\n" +
                  "  }\n" +
                  "}\n" +

@@ -144,14 +144,15 @@ internal sealed class QuestBoardByMapViewRenderer
             {
                 sb.Append(" <span class='badge'>").Append(html(side.ToUpperInvariant())).Append("</span>");
             }
-            sb.Append(" <span class='qbQuestPaneMetaTrader'>").Append(html(traderName)).Append("</span>");
-            sb.Append("<span class='qbQuestPaneMetaLevel'>")
+            sb.Append("</div>");
+            sb.Append("<div class='qbQuestPaneMetaLevelLine'><span class='qbQuestPaneMetaLevel'>")
               .Append(minLevel.HasValue ? $"Min Lv {minLevel.Value}+" : "Min Lv —")
-              .Append("</span>");
-            sb.Append("<span class='qbQuestPaneMetaMap'>").Append(html(questMapName)).Append("</span>");
+              .Append("</span></div>");
             sb.Append("</div>");
+            sb.Append("<div class='qbQuestPaneMetaPillRow'>");
+            sb.Append("<span class='qbQuestPaneMetaTrader qbQuestPaneMetaPill'>").Append(html(traderName)).Append("</span>");
+            sb.Append("<span class='qbQuestPaneMetaMap qbQuestPaneMetaPill'>").Append(html(questMapName)).Append("</span>");
             sb.Append("</div>");
-            sb.Append("<div class='qbQuestPaneRowStatus'>");
             sb.Append("<span class='qbQuestPaneMetaObjectives' aria-label='Objective status'>");
             foreach (var objectiveRow in objectiveRows)
             {
@@ -166,11 +167,13 @@ internal sealed class QuestBoardByMapViewRenderer
             }
 
             sb.Append("</span>");
+            sb.Append("<div class='qbQuestPaneRowStatus'>");
             sb.Append("<span class='qbQuestStatusBadge qbQuestStatusLabel is-status-inactive' data-quest-id='")
               .Append(html(questId))
               .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
               .Append(html(questId))
-              .Append("'></span></div>");
+              .Append("'></span>");
+            sb.Append("</div>");
             sb.Append("</div>");
             sb.Append("</div>");
             questIndex++;
@@ -224,10 +227,10 @@ internal sealed class QuestBoardByMapViewRenderer
 
                 sb.Append("<div class='qbQuestPaneObjective'>");
                 sb.Append("<div class='qbQuestPaneObjectiveLine'>");
+                sb.Append("<span class='qbQuestConditionMap'>").Append(html(objectiveMap)).Append("</span>");
                 sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
                   .Append(html(objectiveId))
                   .Append("'>·</span></span>");
-                sb.Append("<span class='qbQuestConditionMap'>").Append(html(objectiveMap)).Append("</span>");
                 sb.Append("<span class='qbQuestConditionDesc'>");
 
                 if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))

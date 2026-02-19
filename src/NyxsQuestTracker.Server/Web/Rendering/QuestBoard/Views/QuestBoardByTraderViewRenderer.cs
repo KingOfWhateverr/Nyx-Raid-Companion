@@ -114,12 +114,14 @@ internal sealed class QuestBoardByTraderViewRenderer
             {
                 sb.Append(" <span class='badge'>").Append(html(side.ToUpperInvariant())).Append("</span>");
             }
-            sb.Append(" <span class='qbQuestPaneMetaTrader'>").Append(html(traderName)).Append("</span>");
-            sb.Append("<span class='qbQuestPaneMetaLevel'>")
-                .Append(minLevel.HasValue ? $"Min Lv {minLevel.Value}+" : "Min Lv —")
-                .Append("</span>");
-            sb.Append("<span class='qbQuestPaneMetaMap'>").Append(html(questMapName)).Append("</span>");
             sb.Append("</div>");
+            sb.Append("<div class='qbQuestPaneMetaLevelLine'><span class='qbQuestPaneMetaLevel'>")
+                .Append(minLevel.HasValue ? $"Min Lv {minLevel.Value}+" : "Min Lv —")
+                .Append("</span></div>");
+            sb.Append("</div>");
+            sb.Append("<div class='qbQuestPaneMetaPillRow'>");
+            sb.Append("<span class='qbQuestPaneMetaTrader qbQuestPaneMetaPill'>").Append(html(traderName)).Append("</span>");
+            sb.Append("<span class='qbQuestPaneMetaMap qbQuestPaneMetaPill'>").Append(html(questMapName)).Append("</span>");
             sb.Append("</div>");
             sb.Append("<span class='qbQuestPaneMetaObjectives' aria-label='Objective status'>");
             foreach (var objectiveRow in objectiveRows)
@@ -140,7 +142,8 @@ internal sealed class QuestBoardByTraderViewRenderer
                 .Append(html(questId))
                 .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
                 .Append(html(questId))
-                .Append("'></span></div>");
+                .Append("'></span>");
+            sb.Append("</div>");
             sb.Append("</div>");
             sb.Append("</div>");
             questIndex++;
@@ -306,12 +309,24 @@ internal sealed class QuestBoardByTraderViewRenderer
             foreach (var reward in rewards)
             {
                 sb.Append("<li class='qbQuestPaneInfoItem'>");
-                if (reward.Amount is not null)
+                var rewardLabel = reward.Label ?? string.Empty;
+                var displayAmount = reward.Amount is not null ? reward.Amount.Value.ToString() : null;
+
+                if (string.IsNullOrWhiteSpace(displayAmount))
                 {
-                    sb.Append("<span class='mono'>").Append(reward.Amount.Value).Append("</span>");
+                    displayAmount = TryExtractTraderRepAmount(rewardLabel);
+                    if (!string.IsNullOrWhiteSpace(displayAmount))
+                    {
+                        rewardLabel = RemoveTraderRepAmount(rewardLabel);
+                    }
                 }
 
-                sb.Append("<span>").Append(html(reward.Label ?? string.Empty)).Append("</span>");
+                if (!string.IsNullOrWhiteSpace(displayAmount))
+                {
+                    sb.Append("<span class='mono'>").Append(html(displayAmount)).Append("</span>");
+                }
+
+                sb.Append("<span>").Append(html(rewardLabel)).Append("</span>");
 
                 sb.Append("</li>");
             }
@@ -319,6 +334,40 @@ internal sealed class QuestBoardByTraderViewRenderer
 
         sb.Append("</ul>");
         sb.Append("</section>");
+    }
+
+
+    private static string? TryExtractTraderRepAmount(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return null;
+        }
+
+        var markerIndex = label.IndexOf(" Rep ", StringComparison.OrdinalIgnoreCase);
+        if (markerIndex < 0)
+        {
+            return null;
+        }
+
+        var suffix = label[(markerIndex + 5)..].Trim();
+        return suffix.Length == 0 ? null : suffix;
+    }
+
+    private static string RemoveTraderRepAmount(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return string.Empty;
+        }
+
+        var markerIndex = label.IndexOf(" Rep ", StringComparison.OrdinalIgnoreCase);
+        if (markerIndex < 0)
+        {
+            return label;
+        }
+
+        return label[..(markerIndex + 4)].TrimEnd();
     }
 
     private static void AppendObjectiveColumn(
