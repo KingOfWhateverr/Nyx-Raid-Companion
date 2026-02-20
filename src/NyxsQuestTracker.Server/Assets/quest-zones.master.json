@@ -3,6 +3,270 @@
   "maps": {
     "bigmap": {
       "zones": {
+        "590c62a386f77412b0130255": {
+          "type": "item",
+          "occurrences": {
+            "597a0b2986f77426d66c0633:597a0be986f774273b74f673": {
+              "questId": "597a0b2986f77426d66c0633",
+              "objectiveId": "597a0b2986f77426d66c0633:597a0be986f774273b74f673"
+            },
+            "597a0b2986f77426d66c0633:597a0bf886f7742717106d13": {
+              "questId": "597a0b2986f77426d66c0633",
+              "objectiveId": "597a0b2986f77426d66c0633:597a0bf886f7742717106d13"
+            }
+          }
+        },
+        "590dde5786f77405e71908b2": {
+          "type": "item",
+          "occurrences": {
+            "5967725e86f774601a446662:5968981986f7740d1648df42": {
+              "questId": "5967725e86f774601a446662",
+              "objectiveId": "5967725e86f774601a446662:5968981986f7740d1648df42"
+            },
+            "5967725e86f774601a446662:5968988286f7740d14064724": {
+              "questId": "5967725e86f774601a446662",
+              "objectiveId": "5967725e86f774601a446662:5968988286f7740d14064724"
+            }
+          }
+        },
+        "5910922b86f7747d96753483": {
+          "type": "item",
+          "occurrences": {
+            "5969f9e986f7741dde183a50:5969fa4886f7741ddb481544": {
+              "questId": "5969f9e986f7741dde183a50",
+              "objectiveId": "5969f9e986f7741dde183a50:5969fa4886f7741ddb481544"
+            },
+            "5969f9e986f7741dde183a50:5969fa8986f7741ddc2d3154": {
+              "questId": "5969f9e986f7741dde183a50",
+              "objectiveId": "5969f9e986f7741dde183a50:5969fa8986f7741ddc2d3154"
+            }
+          }
+        },
+        "591092ef86f7747bb8703422": {
+          "type": "item",
+          "occurrences": {
+            "59674eb386f774539f14813a:5968929e86f7740d121082d3": {
+              "questId": "59674eb386f774539f14813a",
+              "objectiveId": "59674eb386f774539f14813a:5968929e86f7740d121082d3"
+            }
+          }
+        },
+        "5937fd0086f7742bf33fc198": {
+          "type": "item",
+          "occurrences": {
+            "5936da9e86f7742d65037edf:5967920f86f77468d219d632": {
+              "questId": "5936da9e86f7742d65037edf",
+              "objectiveId": "5936da9e86f7742d65037edf:5967920f86f77468d219d632"
+            },
+            "5936da9e86f7742d65037edf:5968ec9986f7741ddd6c1012": {
+              "questId": "5936da9e86f7742d65037edf",
+              "objectiveId": "5936da9e86f7742d65037edf:5968ec9986f7741ddd6c1012"
+            }
+          }
+        },
+        "5938188786f77474f723e87f": {
+          "type": "item",
+          "occurrences": {
+            "5967530a86f77462ba22226b:5968943f86f7740d137ebfc2": {
+              "questId": "5967530a86f77462ba22226b",
+              "objectiveId": "5967530a86f77462ba22226b:5968943f86f7740d137ebfc2"
+            },
+            "5967530a86f77462ba22226b:5968948986f7740d121082d4": {
+              "questId": "5967530a86f77462ba22226b",
+              "objectiveId": "5967530a86f77462ba22226b:5968948986f7740d121082d4"
+            }
+          }
+        },
+        "593965cf86f774087a77e1b6": {
+          "type": "item",
+          "occurrences": {
+            "596b43fb86f77457ca186186:596b44b686f77457cb50ecca": {
+              "questId": "596b43fb86f77457ca186186",
+              "objectiveId": "596b43fb86f77457ca186186:596b44b686f77457cb50ecca"
+            },
+            "596b43fb86f77457ca186186:596b450986f7745a7e510b54": {
+              "questId": "596b43fb86f77457ca186186",
+              "objectiveId": "596b43fb86f77457ca186186:596b450986f7745a7e510b54"
+            }
+          }
+        },
+        "5939a00786f7742fe8132936": {
+          "type": "item",
+          "occurrences": {
+            "5979eee086f774311955e614:5979ef4586f77431307dc513": {
+              "questId": "5979eee086f774311955e614",
+              "objectiveId": "5979eee086f774311955e614:5979ef4586f77431307dc513"
+            }
+          }
+        },
+        "5939e5a786f77461f11c0098": {
+          "type": "item",
+          "occurrences": {
+            "5979f9ba86f7740f6c3fe9f2:5979fc2686f77426d702a0f2": {
+              "questId": "5979f9ba86f7740f6c3fe9f2",
+              "objectiveId": "5979f9ba86f7740f6c3fe9f2:5979fc2686f77426d702a0f2"
+            },
+            "5979f9ba86f7740f6c3fe9f2:5979fc7e86f77426d702a0f4": {
+              "questId": "5979f9ba86f7740f6c3fe9f2",
+              "objectiveId": "5979f9ba86f7740f6c3fe9f2:5979fc7e86f77426d702a0f4"
+            },
+            "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38": {
+              "questId": "5a27bb3d86f77411ea361a21",
+              "objectiveId": "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38"
+            },
+            "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6": {
+              "questId": "5a27bb3d86f77411ea361a21",
+              "objectiveId": "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6"
+            }
+          }
+        },
+        "5939e9b286f77462a709572c": {
+          "type": "item",
+          "occurrences": {
+            "597a0b2986f77426d66c0633:597a0bb486f77426d66c0634": {
+              "questId": "597a0b2986f77426d66c0633",
+              "objectiveId": "597a0b2986f77426d66c0633:597a0bb486f77426d66c0634"
+            },
+            "597a0b2986f77426d66c0633:597a0bdb86f7742717106d12": {
+              "questId": "597a0b2986f77426d66c0633",
+              "objectiveId": "597a0b2986f77426d66c0633:597a0bdb86f7742717106d12"
+            }
+          }
+        },
+        "5c12301c86f77419522ba7e4": {
+          "type": "item",
+          "occurrences": {
+            "5c0bbaa886f7746941031d82:5c50481c86f77410650e0521": {
+              "questId": "5c0bbaa886f7746941031d82",
+              "objectiveId": "5c0bbaa886f7746941031d82:5c50481c86f77410650e0521"
+            }
+          }
+        },
+        "67499d0eeca8acb2d2061639": {
+          "type": "item",
+          "occurrences": {
+            "6744af0969a58fceba101fed:6745c8ccb4adeab3910332cc": {
+              "questId": "6744af0969a58fceba101fed",
+              "objectiveId": "6744af0969a58fceba101fed:6745c8ccb4adeab3910332cc"
+            },
+            "6745cbee909d2013670a4a55:6745cbee909d2013670a4a60": {
+              "questId": "6745cbee909d2013670a4a55",
+              "objectiveId": "6745cbee909d2013670a4a55:6745cbee909d2013670a4a60"
+            }
+          }
+        },
+        "675f7acc4076a741a3061566": {
+          "type": "item",
+          "occurrences": {
+            "675c047fa46173572a0bd878:675c04b3fc6b273a36ed294a": {
+              "questId": "675c047fa46173572a0bd878",
+              "objectiveId": "675c047fa46173572a0bd878:675c04b3fc6b273a36ed294a"
+            },
+            "675c047fa46173572a0bd878:675c04c1b68cc8180efb38c6": {
+              "questId": "675c047fa46173572a0bd878",
+              "objectiveId": "675c047fa46173572a0bd878:675c04c1b68cc8180efb38c6"
+            }
+          }
+        },
+        "675f7b168d28a25ec7007dbb": {
+          "type": "item",
+          "occurrences": {
+            "675c04f4db8807b75d0f38e8:675c04f4db8807b75d0f38eb": {
+              "questId": "675c04f4db8807b75d0f38e8",
+              "objectiveId": "675c04f4db8807b75d0f38e8:675c04f4db8807b75d0f38eb"
+            },
+            "675c04f4db8807b75d0f38e8:675c04f4db8807b75d0f38ec": {
+              "questId": "675c04f4db8807b75d0f38e8",
+              "objectiveId": "675c04f4db8807b75d0f38e8:675c04f4db8807b75d0f38ec"
+            }
+          }
+        },
+        "675f7f224076a741a3061568": {
+          "type": "item",
+          "occurrences": {
+            "675c3582f6ddc329a90f9c6d:675c37d2da4b531ba8daaadd": {
+              "questId": "675c3582f6ddc329a90f9c6d",
+              "objectiveId": "675c3582f6ddc329a90f9c6d:675c37d2da4b531ba8daaadd"
+            },
+            "675c3582f6ddc329a90f9c6d:675c37e07ac1a33fff170966": {
+              "questId": "675c3582f6ddc329a90f9c6d",
+              "objectiveId": "675c3582f6ddc329a90f9c6d:675c37e07ac1a33fff170966"
+            }
+          }
+        },
+        "675f80d4fe1b59cf490d3527": {
+          "type": "item",
+          "occurrences": {
+            "675c1570526ff496850895d9:675c15916580a378dc0f012f": {
+              "questId": "675c1570526ff496850895d9",
+              "objectiveId": "675c1570526ff496850895d9:675c15916580a378dc0f012f"
+            },
+            "675c1570526ff496850895d9:675c1595a4c063af74ee5279": {
+              "questId": "675c1570526ff496850895d9",
+              "objectiveId": "675c1570526ff496850895d9:675c1595a4c063af74ee5279"
+            }
+          }
+        },
+        "5ac620eb86f7743a8e6e0da0": {
+          "type": "item",
+          "occurrences": {
+            "5ac3462b86f7741d6118b983:5ac6248586f77416781dd3a3": {
+              "questId": "5ac3462b86f7741d6118b983",
+              "objectiveId": "5ac3462b86f7741d6118b983:5ac6248586f77416781dd3a3"
+            },
+            "5ac3462b86f7741d6118b983:5ac624b286f77416781dd3ac": {
+              "questId": "5ac3462b86f7741d6118b983",
+              "objectiveId": "5ac3462b86f7741d6118b983:5ac624b286f77416781dd3ac"
+            }
+          }
+        },
+        "664fce7a90294949fe2d81cb": {
+          "type": "item",
+          "occurrences": {
+            "6834254f2f0e2a7eb90b62ef:6834254f2f0e2a7eb90b62f1": {
+              "questId": "6834254f2f0e2a7eb90b62ef",
+              "objectiveId": "6834254f2f0e2a7eb90b62ef:6834254f2f0e2a7eb90b62f1"
+            },
+            "6834254f2f0e2a7eb90b62ef:6834254f2f0e2a7eb90b62f2": {
+              "questId": "6834254f2f0e2a7eb90b62ef",
+              "objectiveId": "6834254f2f0e2a7eb90b62ef:6834254f2f0e2a7eb90b62f2"
+            },
+            "683425dd8f5b18d29a05d9d1:683425dd8f5b18d29a05d9d6": {
+              "questId": "683425dd8f5b18d29a05d9d1",
+              "objectiveId": "683425dd8f5b18d29a05d9d1:683425dd8f5b18d29a05d9d6"
+            },
+            "683425dd8f5b18d29a05d9d1:683425dd8f5b18d29a05d9d8": {
+              "questId": "683425dd8f5b18d29a05d9d1",
+              "objectiveId": "683425dd8f5b18d29a05d9d1:683425dd8f5b18d29a05d9d8"
+            },
+            "683427418f5b18d29a05d9e3:683427418f5b18d29a05d9e7": {
+              "questId": "683427418f5b18d29a05d9e3",
+              "objectiveId": "683427418f5b18d29a05d9e3:683427418f5b18d29a05d9e7"
+            },
+            "683427418f5b18d29a05d9e3:683427418f5b18d29a05d9e9": {
+              "questId": "683427418f5b18d29a05d9e3",
+              "objectiveId": "683427418f5b18d29a05d9e3:683427418f5b18d29a05d9e9"
+            }
+          }
+        },
+        "66b22630a6b4e5ec7c02cdb7": {
+          "type": "item",
+          "occurrences": {
+            "66aa74571e5e199ecd094f18:66ab97a5c74ce045d6c32578": {
+              "questId": "66aa74571e5e199ecd094f18",
+              "objectiveId": "66aa74571e5e199ecd094f18:66ab97a5c74ce045d6c32578"
+            }
+          }
+        },
+        "683ed6c2e4b1dd7ec4069dc8": {
+          "type": "item",
+          "occurrences": {
+            "684009026ceedc792c09b2a7:684070a1a550c194cf2f833a": {
+              "questId": "684009026ceedc792c09b2a7",
+              "objectiveId": "684009026ceedc792c09b2a7:684070a1a550c194cf2f833a"
+            }
+          }
+        },
         "arena_champ_corpse": {
           "type": "visit",
           "occurrences": {
@@ -593,6 +857,101 @@
     },
     "factory4_day": {
       "zones": {
+        "591093bb86f7747caa7bb2ee": {
+          "type": "item",
+          "occurrences": {
+            "59675ea386f77414b32bded2:596895f986f7740d14064722": {
+              "questId": "59675ea386f77414b32bded2",
+              "objectiveId": "59675ea386f77414b32bded2:596895f986f7740d14064722"
+            },
+            "596760e186f7741e11214d58:5968975586f7740e7266d974": {
+              "questId": "596760e186f7741e11214d58",
+              "objectiveId": "596760e186f7741e11214d58:5968975586f7740e7266d974"
+            }
+          }
+        },
+        "593a87af86f774122f54a951": {
+          "type": "item",
+          "occurrences": {
+            "597a0e5786f77426d66c0636:597a15b386f774799e5cd152": {
+              "questId": "597a0e5786f77426d66c0636",
+              "objectiveId": "597a0e5786f77426d66c0636:597a15b386f774799e5cd152"
+            },
+            "597a0e5786f77426d66c0636:597a15c386f77405ba6887d2": {
+              "questId": "597a0e5786f77426d66c0636",
+              "objectiveId": "597a0e5786f77426d66c0636:597a15c386f77405ba6887d2"
+            }
+          }
+        },
+        "669fac549b0ce3feae01a137": {
+          "type": "item",
+          "occurrences": {
+            "657315ddab5a49b71f098853:65817bf31404f3565aef9fec": {
+              "questId": "657315ddab5a49b71f098853",
+              "objectiveId": "657315ddab5a49b71f098853:65817bf31404f3565aef9fec"
+            },
+            "669fa39ee749756c920d02c8:669fb6c859bdae826f7325d4": {
+              "questId": "669fa39ee749756c920d02c8",
+              "objectiveId": "669fa39ee749756c920d02c8:669fb6c859bdae826f7325d4"
+            },
+            "669fa39ee749756c920d02c8:66a7eebed6bac3ecc16f7d6b": {
+              "questId": "669fa39ee749756c920d02c8",
+              "objectiveId": "669fa39ee749756c920d02c8:66a7eebed6bac3ecc16f7d6b"
+            }
+          }
+        },
+        "66a0e523e749756c920d02d0": {
+          "type": "item",
+          "occurrences": {
+            "669fa3a08b4a64b332041ff7:66a0e692281e56a89b717b7d": {
+              "questId": "669fa3a08b4a64b332041ff7",
+              "objectiveId": "669fa3a08b4a64b332041ff7:66a0e692281e56a89b717b7d"
+            },
+            "669fa3a08b4a64b332041ff7:66a0e69ec03c2dad1a84993a": {
+              "questId": "669fa3a08b4a64b332041ff7",
+              "objectiveId": "669fa3a08b4a64b332041ff7:66a0e69ec03c2dad1a84993a"
+            }
+          }
+        },
+        "66a0f0926fee20fa70036da6": {
+          "type": "item",
+          "occurrences": {
+            "657315ddab5a49b71f098853:65817bf31404f3565aef9fec": {
+              "questId": "657315ddab5a49b71f098853",
+              "objectiveId": "657315ddab5a49b71f098853:65817bf31404f3565aef9fec"
+            },
+            "669fa3a3ad7f1eac2607ed48:66a0f37f04fb80a0bfdbaf60": {
+              "questId": "669fa3a3ad7f1eac2607ed48",
+              "objectiveId": "669fa3a3ad7f1eac2607ed48:66a0f37f04fb80a0bfdbaf60"
+            },
+            "669fa3a3ad7f1eac2607ed48:66a0f391676953651bd8b796": {
+              "questId": "669fa3a3ad7f1eac2607ed48",
+              "objectiveId": "669fa3a3ad7f1eac2607ed48:66a0f391676953651bd8b796"
+            }
+          }
+        },
+        "66c0b90c8398582e4b0c2e27": {
+          "type": "item",
+          "occurrences": {
+            "669fa399033a3ce9870338a8:669fb4a56e66d3d79183a5c9": {
+              "questId": "669fa399033a3ce9870338a8",
+              "objectiveId": "669fa399033a3ce9870338a8:669fb4a56e66d3d79183a5c9"
+            },
+            "669fa399033a3ce9870338a8:669fb4b21f2e5268651cc96a": {
+              "questId": "669fa399033a3ce9870338a8",
+              "objectiveId": "669fa399033a3ce9870338a8:669fb4b21f2e5268651cc96a"
+            }
+          }
+        },
+        "66c0b39ca1f68fcc1d0c0cc3": {
+          "type": "item",
+          "occurrences": {
+            "669fa38fad7f1eac2607ed46:669faeb6a6e02d00c47ad812": {
+              "questId": "669fa38fad7f1eac2607ed46",
+              "objectiveId": "669fa38fad7f1eac2607ed46:669faeb6a6e02d00c47ad812"
+            }
+          }
+        },
         "case_extraction": {
           "type": "item",
           "occurrences": {
@@ -982,25 +1341,138 @@
         }
       }
     },
-    "factory4_night": {
-      "zones": {
-        "ter_017_area_1": {
-          "type": "visit",
-          "occurrences": {
-            "5a68669a86f774255929b4d4:5a6879be86f774284429b1bb": {
-              "questId": "5a68669a86f774255929b4d4",
-              "objectiveId": "5a68669a86f774255929b4d4:5a6879be86f774284429b1bb"
-            },
-            "5a68669a86f774255929b4d4:5a687a1c86f7745f2152168c": {
-              "questId": "5a68669a86f774255929b4d4",
-              "objectiveId": "5a68669a86f774255929b4d4:5a687a1c86f7745f2152168c"
-            }
-          }
-        }
-      }
-    },
     "interchange": {
       "zones": {
+        "5ae9a0dd86f7742e5f454a05": {
+          "type": "item",
+          "occurrences": {
+            "5ae4493486f7744efa289417:5ae9b32486f7745bbc72275a": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b32486f7745bbc72275a"
+            },
+            "5ae4493486f7744efa289417:5ae9b34686f7743129512ccf": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b34686f7743129512ccf"
+            }
+          }
+        },
+        "5ae9a18586f7746e381e16a3": {
+          "type": "item",
+          "occurrences": {
+            "5ae4493486f7744efa289417:5ae9b36c86f774307c29df04": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b36c86f774307c29df04"
+            },
+            "5ae4493486f7744efa289417:5ae9b38a86f77432c81e2ce3": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b38a86f77432c81e2ce3"
+            }
+          }
+        },
+        "5ae9a1b886f77404c8537c62": {
+          "type": "item",
+          "occurrences": {
+            "5ae4493486f7744efa289417:5ae9b3b186f7745bbc722762": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b3b186f7745bbc722762"
+            },
+            "5ae4493486f7744efa289417:5ae9b3c986f77432c81e2ce6": {
+              "questId": "5ae4493486f7744efa289417",
+              "objectiveId": "5ae4493486f7744efa289417:5ae9b3c986f77432c81e2ce6"
+            }
+          }
+        },
+        "5ae9a25386f7746dd946e6d9": {
+          "type": "item",
+          "occurrences": {
+            "5ae4493d86f7744b8e15aa8f:5ae9b5bd86f774307c29df37": {
+              "questId": "5ae4493d86f7744b8e15aa8f",
+              "objectiveId": "5ae4493d86f7744b8e15aa8f:5ae9b5bd86f774307c29df37"
+            },
+            "5ae4493d86f7744b8e15aa8f:5ae9b63286f774229110402d": {
+              "questId": "5ae4493d86f7744b8e15aa8f",
+              "objectiveId": "5ae4493d86f7744b8e15aa8f:5ae9b63286f774229110402d"
+            }
+          }
+        },
+        "5ae9a3f586f7740aab00e4e6": {
+          "type": "item",
+          "occurrences": {
+            "5ae4498786f7744bde357695:5ae9c0a686f774703201f143": {
+              "questId": "5ae4498786f7744bde357695",
+              "objectiveId": "5ae4498786f7744bde357695:5ae9c0a686f774703201f143"
+            },
+            "5ae4498786f7744bde357695:5ae9c0c986f77468ab400f88": {
+              "questId": "5ae4498786f7744bde357695",
+              "objectiveId": "5ae4498786f7744bde357695:5ae9c0c986f77468ab400f88"
+            }
+          }
+        },
+        "5ae9a4fc86f7746e381e1753": {
+          "type": "item",
+          "occurrences": {
+            "5ae4498786f7744bde357695:5ae9c0e186f7746419683c5e": {
+              "questId": "5ae4498786f7744bde357695",
+              "objectiveId": "5ae4498786f7744bde357695:5ae9c0e186f7746419683c5e"
+            },
+            "5ae4498786f7744bde357695:5ae9c10686f774703201f146": {
+              "questId": "5ae4498786f7744bde357695",
+              "objectiveId": "5ae4498786f7744bde357695:5ae9c10686f774703201f146"
+            }
+          }
+        },
+        "5b4c81a086f77417d26be63f": {
+          "type": "item",
+          "occurrences": {
+            "5b478eca86f7744642012254:5b4c826b86f7743cc87bcee4": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b4c826b86f7743cc87bcee4"
+            },
+            "5b478eca86f7744642012254:5b4c832686f77419603eb8f0": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b4c832686f77419603eb8f0"
+            }
+          }
+        },
+        "5b4c81bd86f77418a75ae159": {
+          "type": "item",
+          "occurrences": {
+            "5b478eca86f7744642012254:5b4c82cd86f774170c6e4169": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b4c82cd86f774170c6e4169"
+            },
+            "5b478eca86f7744642012254:5b4c836486f77417063a09dc": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b4c836486f77417063a09dc"
+            }
+          }
+        },
+        "667a8ef464eea5fdef0db135": {
+          "type": "item",
+          "occurrences": {
+            "666314bc1d3ec95634095e77:667a958eb30fe2e2938a6387": {
+              "questId": "666314bc1d3ec95634095e77",
+              "objectiveId": "666314bc1d3ec95634095e77:667a958eb30fe2e2938a6387"
+            },
+            "666314bc1d3ec95634095e77:667a95972740eaeca1ecda21": {
+              "questId": "666314bc1d3ec95634095e77",
+              "objectiveId": "666314bc1d3ec95634095e77:667a95972740eaeca1ecda21"
+            }
+          }
+        },
+        "671a406a6d315b526708f103": {
+          "type": "item",
+          "occurrences": {
+            "671a49f77d49aea42c029b5f:671a5941cb557f8656561a12": {
+              "questId": "671a49f77d49aea42c029b5f",
+              "objectiveId": "671a49f77d49aea42c029b5f:671a5941cb557f8656561a12"
+            },
+            "671a49f77d49aea42c029b5f:671a598e596272a846fa862a": {
+              "questId": "671a49f77d49aea42c029b5f",
+              "objectiveId": "671a49f77d49aea42c029b5f:671a598e596272a846fa862a"
+            }
+          }
+        },
         "event_labyrinth_02_mech_place_02": {
           "type": "visit",
           "occurrences": {
@@ -1279,6 +1751,58 @@
     },
     "laboratory": {
       "zones": {
+        "6398a4cfb5992f573c6562b3": {
+          "type": "item",
+          "occurrences": {
+            "639670029113f06a7c3b2377:639ae49a5e3c9b787264d675": {
+              "questId": "639670029113f06a7c3b2377",
+              "objectiveId": "639670029113f06a7c3b2377:639ae49a5e3c9b787264d675"
+            },
+            "639670029113f06a7c3b2377:639ae5445b201a534f436ef3": {
+              "questId": "639670029113f06a7c3b2377",
+              "objectiveId": "639670029113f06a7c3b2377:639ae5445b201a534f436ef3"
+            }
+          }
+        },
+        "666879d498b97e3a8f09f1ae": {
+          "type": "item",
+          "occurrences": {
+            "657315ddab5a49b71f098853:65817bf31404f3565aef9fec": {
+              "questId": "657315ddab5a49b71f098853",
+              "objectiveId": "657315ddab5a49b71f098853:65817bf31404f3565aef9fec"
+            },
+            "666314b696a9349baa021bac:6672e47f25ab92726912c3e5": {
+              "questId": "666314b696a9349baa021bac",
+              "objectiveId": "666314b696a9349baa021bac:6672e47f25ab92726912c3e5"
+            },
+            "666314b696a9349baa021bac:6672e49679243c500ec02c2e": {
+              "questId": "666314b696a9349baa021bac",
+              "objectiveId": "666314b696a9349baa021bac:6672e49679243c500ec02c2e"
+            }
+          }
+        },
+        "66c0b39ca1f68fcc1d0c0cc3": {
+          "type": "item",
+          "occurrences": {
+            "669fa3910c828825de06d69f:669faef62c68a5925a36fccc": {
+              "questId": "669fa3910c828825de06d69f",
+              "objectiveId": "669fa3910c828825de06d69f:669faef62c68a5925a36fccc"
+            }
+          }
+        },
+        "5eff135be0d3331e9d282b7b": {
+          "type": "item",
+          "occurrences": {
+            "5edac63b930f5454f51e128b:5edac8483c809a44ef12b4d2": {
+              "questId": "5edac63b930f5454f51e128b",
+              "objectiveId": "5edac63b930f5454f51e128b:5edac8483c809a44ef12b4d2"
+            },
+            "5edac63b930f5454f51e128b:5eff5674befb6436ce3bbaf7": {
+              "questId": "5edac63b930f5454f51e128b",
+              "objectiveId": "5edac63b930f5454f51e128b:5eff5674befb6436ce3bbaf7"
+            }
+          }
+        },
         "Control_room": {
           "type": "visit",
           "occurrences": {
@@ -1382,6 +1906,32 @@
     },
     "labyrinth": {
       "zones": {
+        "679b9aa490622daf9708da73": {
+          "type": "item",
+          "occurrences": {
+            "67a09724972c11a3f5077324:67a0dd7a2519959b187db47f": {
+              "questId": "67a09724972c11a3f5077324",
+              "objectiveId": "67a09724972c11a3f5077324:67a0dd7a2519959b187db47f"
+            },
+            "67a09724972c11a3f5077324:67a0dda1370e2f877a6c8531": {
+              "questId": "67a09724972c11a3f5077324",
+              "objectiveId": "67a09724972c11a3f5077324:67a0dda1370e2f877a6c8531"
+            }
+          }
+        },
+        "679b998180a165f7a40b4c2c": {
+          "type": "item",
+          "occurrences": {
+            "67a0972e77dd677f600804bd:67a0de84e8e35296a13500c8": {
+              "questId": "67a0972e77dd677f600804bd",
+              "objectiveId": "67a0972e77dd677f600804bd:67a0de84e8e35296a13500c8"
+            },
+            "67a0972e77dd677f600804bd:67a0de9190545ec5612fdda5": {
+              "questId": "67a0972e77dd677f600804bd",
+              "objectiveId": "67a0972e77dd677f600804bd:67a0de9190545ec5612fdda5"
+            }
+          }
+        },
         "event_labyrinth_06_mech_place_01": {
           "type": "visit",
           "occurrences": {
@@ -1440,6 +1990,127 @@
     },
     "lighthouse": {
       "zones": {
+        "619252352be33f26043400a7": {
+          "type": "item",
+          "occurrences": {
+            "6179ad56c760af5ad2053587:617bf29a52e86c73d372a917": {
+              "questId": "6179ad56c760af5ad2053587",
+              "objectiveId": "6179ad56c760af5ad2053587:617bf29a52e86c73d372a917"
+            },
+            "6179ad56c760af5ad2053587:617bf2a6f8e6c97ec70878b7": {
+              "questId": "6179ad56c760af5ad2053587",
+              "objectiveId": "6179ad56c760af5ad2053587:617bf2a6f8e6c97ec70878b7"
+            }
+          }
+        },
+        "619268ad78f4fa33f173dbe5": {
+          "type": "item",
+          "occurrences": {
+            "6179b3bdc7560e13d23eeb8d:61951c30aa0f643f9a0ae1b7": {
+              "questId": "6179b3bdc7560e13d23eeb8d",
+              "objectiveId": "6179b3bdc7560e13d23eeb8d:61951c30aa0f643f9a0ae1b7"
+            },
+            "6179b3bdc7560e13d23eeb8d:61951c3e2e2805073c2d29db": {
+              "questId": "6179b3bdc7560e13d23eeb8d",
+              "objectiveId": "6179b3bdc7560e13d23eeb8d:61951c3e2e2805073c2d29db"
+            }
+          }
+        },
+        "619268de2be33f2604340159": {
+          "type": "item",
+          "occurrences": {
+            "6179b3bdc7560e13d23eeb8d:617bf6c70cf4a041de5b3972": {
+              "questId": "6179b3bdc7560e13d23eeb8d",
+              "objectiveId": "6179b3bdc7560e13d23eeb8d:617bf6c70cf4a041de5b3972"
+            },
+            "6179b3bdc7560e13d23eeb8d:617bf77a3de8a6689b533a2a": {
+              "questId": "6179b3bdc7560e13d23eeb8d",
+              "objectiveId": "6179b3bdc7560e13d23eeb8d:617bf77a3de8a6689b533a2a"
+            }
+          }
+        },
+        "6331bb0d1aa9f42b804997a6": {
+          "type": "item",
+          "occurrences": {
+            "625d700cc48e6c62a440fab5:6391e2f9e705511c8a4a1b85": {
+              "questId": "625d700cc48e6c62a440fab5",
+              "objectiveId": "625d700cc48e6c62a440fab5:6391e2f9e705511c8a4a1b85"
+            },
+            "625d700cc48e6c62a440fab5:6391e329c115f907b14700b1": {
+              "questId": "625d700cc48e6c62a440fab5",
+              "objectiveId": "625d700cc48e6c62a440fab5:6391e329c115f907b14700b1"
+            },
+            "6391d90f4ed9512be67647df:6391d9ba4b15ca31f76bc325": {
+              "questId": "6391d90f4ed9512be67647df",
+              "objectiveId": "6391d90f4ed9512be67647df:6391d9ba4b15ca31f76bc325"
+            },
+            "6391d90f4ed9512be67647df:6391d9fd8ba6894d155e77db": {
+              "questId": "6391d90f4ed9512be67647df",
+              "objectiveId": "6391d90f4ed9512be67647df:6391d9fd8ba6894d155e77db"
+            }
+          }
+        },
+        "6398a0861c712b1e1d4dadf1": {
+          "type": "item",
+          "occurrences": {
+            "63966fccac6f8f3c677b9d89:6399b45d98e4ed53fa4632db": {
+              "questId": "63966fccac6f8f3c677b9d89",
+              "objectiveId": "63966fccac6f8f3c677b9d89:6399b45d98e4ed53fa4632db"
+            }
+          }
+        },
+        "6399f54b0a36db13c823ad21": {
+          "type": "item",
+          "occurrences": {
+            "625d70031ed3bb5bcc5bd9e5:633d8b5dbc99da1cf0685f36": {
+              "questId": "625d70031ed3bb5bcc5bd9e5",
+              "objectiveId": "625d70031ed3bb5bcc5bd9e5:633d8b5dbc99da1cf0685f36"
+            },
+            "625d70031ed3bb5bcc5bd9e5:633d8b77f2ab4f3f095029d6": {
+              "questId": "625d70031ed3bb5bcc5bd9e5",
+              "objectiveId": "625d70031ed3bb5bcc5bd9e5:633d8b77f2ab4f3f095029d6"
+            }
+          }
+        },
+        "61904c9df62c89219a56e034": {
+          "type": "item",
+          "occurrences": {
+            "61904daa7d0d857927447b9c:61904e76f62c89219a56e04c": {
+              "questId": "61904daa7d0d857927447b9c",
+              "objectiveId": "61904daa7d0d857927447b9c:61904e76f62c89219a56e04c"
+            },
+            "61904daa7d0d857927447b9c:61904ebb22e6d82ee97ccbbe": {
+              "questId": "61904daa7d0d857927447b9c",
+              "objectiveId": "61904daa7d0d857927447b9c:61904ebb22e6d82ee97ccbbe"
+            }
+          }
+        },
+        "61a00bcb177fb945751bbe6a": {
+          "type": "item",
+          "occurrences": {
+            "6179b4f16e9dd54ac275e407:61a00eff2d708d41a34f19b4": {
+              "questId": "6179b4f16e9dd54ac275e407",
+              "objectiveId": "6179b4f16e9dd54ac275e407:61a00eff2d708d41a34f19b4"
+            },
+            "6179b4f16e9dd54ac275e407:61a00f3f177fb945751bbe92": {
+              "questId": "6179b4f16e9dd54ac275e407",
+              "objectiveId": "6179b4f16e9dd54ac275e407:61a00f3f177fb945751bbe92"
+            }
+          }
+        },
+        "628393620d8524273e7eb028": {
+          "type": "item",
+          "occurrences": {
+            "626bd75d5bef5d7d590bd415:626c30c55bef5d7d590bd41b": {
+              "questId": "626bd75d5bef5d7d590bd415",
+              "objectiveId": "626bd75d5bef5d7d590bd415:626c30c55bef5d7d590bd41b"
+            },
+            "626bd75d5bef5d7d590bd415:62863b9ae5b4f5010e0d30c8": {
+              "questId": "626bd75d5bef5d7d590bd415",
+              "objectiveId": "626bd75d5bef5d7d590bd415:62863b9ae5b4f5010e0d30c8"
+            }
+          }
+        },
         "em_quest5_1": {
           "type": "item",
           "occurrences": {
@@ -1897,6 +2568,150 @@
     },
     "rezervbase": {
       "zones": {
+        "608c22a003292f4ba43f8a1a": {
+          "type": "item",
+          "occurrences": {
+            "60896e28e4a85c72ef3fa301:6091698a30bb620b3239874c": {
+              "questId": "60896e28e4a85c72ef3fa301",
+              "objectiveId": "60896e28e4a85c72ef3fa301:6091698a30bb620b3239874c"
+            },
+            "60896e28e4a85c72ef3fa301:609169cfeca522371e5725c5": {
+              "questId": "60896e28e4a85c72ef3fa301",
+              "objectiveId": "60896e28e4a85c72ef3fa301:609169cfeca522371e5725c5"
+            }
+          }
+        },
+        "60915994c49cf53e4772cc38": {
+          "type": "item",
+          "occurrences": {
+            "60896b7bfa70fc097863b8f5:60916aeac49cf53e4772cc3c": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60916aeac49cf53e4772cc3c"
+            },
+            "60896b7bfa70fc097863b8f5:60916b41b89a3c264d7296f9": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60916b41b89a3c264d7296f9"
+            }
+          }
+        },
+        "609267a2bb3f46069c3e6c7d": {
+          "type": "item",
+          "occurrences": {
+            "60896888e4a85c72ef3fa300:60929ad46342771d851b827a": {
+              "questId": "60896888e4a85c72ef3fa300",
+              "objectiveId": "60896888e4a85c72ef3fa300:60929ad46342771d851b827a"
+            },
+            "60896888e4a85c72ef3fa300:60929afc35915c62b44fd05c": {
+              "questId": "60896888e4a85c72ef3fa300",
+              "objectiveId": "60896888e4a85c72ef3fa300:60929afc35915c62b44fd05c"
+            }
+          }
+        },
+        "60a3b5b05f84d429b732e934": {
+          "type": "item",
+          "occurrences": {
+            "60896e28e4a85c72ef3fa301:60ae12ffb809a474875907aa": {
+              "questId": "60896e28e4a85c72ef3fa301",
+              "objectiveId": "60896e28e4a85c72ef3fa301:60ae12ffb809a474875907aa"
+            },
+            "60896e28e4a85c72ef3fa301:60ae134cabb9675f0062cf6e": {
+              "questId": "60896e28e4a85c72ef3fa301",
+              "objectiveId": "60896e28e4a85c72ef3fa301:60ae134cabb9675f0062cf6e"
+            }
+          }
+        },
+        "60a3b6359c427533db36cf84": {
+          "type": "item",
+          "occurrences": {
+            "60896b7bfa70fc097863b8f5:60ae0dfe2d6a8320983d19ba": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60ae0dfe2d6a8320983d19ba"
+            },
+            "60896b7bfa70fc097863b8f5:60ae0f0586046842a754e21e": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60ae0f0586046842a754e21e"
+            }
+          }
+        },
+        "60a3b65c27adf161da7b6e14": {
+          "type": "item",
+          "occurrences": {
+            "60896b7bfa70fc097863b8f5:60ae0e2c79e83a2cf96f35ce": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60ae0e2c79e83a2cf96f35ce"
+            },
+            "60896b7bfa70fc097863b8f5:60ae0f17b809a4748759078c": {
+              "questId": "60896b7bfa70fc097863b8f5",
+              "objectiveId": "60896b7bfa70fc097863b8f5:60ae0f17b809a4748759078c"
+            }
+          }
+        },
+        "60c080eb991ac167ad1c3ad4": {
+          "type": "item",
+          "occurrences": {
+            "6089732b59b92115597ad789:6092942fb0f07c6ea1246e3a": {
+              "questId": "6089732b59b92115597ad789",
+              "objectiveId": "6089732b59b92115597ad789:6092942fb0f07c6ea1246e3a"
+            },
+            "6089732b59b92115597ad789:6092947635915c62b44fd05b": {
+              "questId": "6089732b59b92115597ad789",
+              "objectiveId": "6089732b59b92115597ad789:6092947635915c62b44fd05b"
+            }
+          }
+        },
+        "6398a072e301557ae24cec92": {
+          "type": "item",
+          "occurrences": {
+            "63966fccac6f8f3c677b9d89:6399c929d65735732c6ba766": {
+              "questId": "63966fccac6f8f3c677b9d89",
+              "objectiveId": "63966fccac6f8f3c677b9d89:6399c929d65735732c6ba766"
+            },
+            "63966fccac6f8f3c677b9d89:6399cc30b5992f573c65782b": {
+              "questId": "63966fccac6f8f3c677b9d89",
+              "objectiveId": "63966fccac6f8f3c677b9d89:6399cc30b5992f573c65782b"
+            }
+          }
+        },
+        "67499b3eeca8acb2d2061636": {
+          "type": "item",
+          "occurrences": {
+            "6745fdddd3346c216702e0bf:6745fe81eae30b9fb3bb6166": {
+              "questId": "6745fdddd3346c216702e0bf",
+              "objectiveId": "6745fdddd3346c216702e0bf:6745fe81eae30b9fb3bb6166"
+            }
+          }
+        },
+        "67499b9b909d2013670a5029": {
+          "type": "item",
+          "occurrences": {
+            "673f61a066e6a521aa04b62b:673f61d9c2bc3dc676297fde": {
+              "questId": "673f61a066e6a521aa04b62b",
+              "objectiveId": "673f61a066e6a521aa04b62b:673f61d9c2bc3dc676297fde"
+            }
+          }
+        },
+        "683ed6aed885538c4102d8c8": {
+          "type": "item",
+          "occurrences": {
+            "684009026ceedc792c09b2a7:68406fd3b614b3db64e6097d": {
+              "questId": "684009026ceedc792c09b2a7",
+              "objectiveId": "684009026ceedc792c09b2a7:68406fd3b614b3db64e6097d"
+            }
+          }
+        },
+        "687502c4660d147e2502a94f": {
+          "type": "item",
+          "occurrences": {
+            "686531bc87eb213a8e078e99:6865323a701584c5f0b986be": {
+              "questId": "686531bc87eb213a8e078e99",
+              "objectiveId": "686531bc87eb213a8e078e99:6865323a701584c5f0b986be"
+            },
+            "686531bc87eb213a8e078e99:68a75afe16fe31bcff46eea9": {
+              "questId": "686531bc87eb213a8e078e99",
+              "objectiveId": "686531bc87eb213a8e078e99:68a75afe16fe31bcff46eea9"
+            }
+          }
+        },
         "Btr_wheels": {
           "type": "item",
           "occurrences": {
@@ -2349,6 +3164,54 @@
     },
     "sandbox": {
       "zones": {
+        "679b98e429acd1f2f60985a3": {
+          "type": "item",
+          "occurrences": {
+            "67a09673972c11a3f507731d:67a0d92a6cf4a5745d0bc94f": {
+              "questId": "67a09673972c11a3f507731d",
+              "objectiveId": "67a09673972c11a3f507731d:67a0d92a6cf4a5745d0bc94f"
+            }
+          }
+        },
+        "6575a6ca8778e96ded05a802": {
+          "type": "item",
+          "occurrences": {
+            "657315e4a6af4ab4b50f3459:65817fbbb454159976c91917": {
+              "questId": "657315e4a6af4ab4b50f3459",
+              "objectiveId": "657315e4a6af4ab4b50f3459:65817fbbb454159976c91917"
+            },
+            "657315e4a6af4ab4b50f3459:65817fc99a039ed2e97896e4": {
+              "questId": "657315e4a6af4ab4b50f3459",
+              "objectiveId": "657315e4a6af4ab4b50f3459:65817fc99a039ed2e97896e4"
+            }
+          }
+        },
+        "6582bd252b50c61c565828e2": {
+          "type": "item",
+          "occurrences": {
+            "657315e1dccd301f1301416a:65817cabba2ba6ef71fc72ca": {
+              "questId": "657315e1dccd301f1301416a",
+              "objectiveId": "657315e1dccd301f1301416a:65817cabba2ba6ef71fc72ca"
+            },
+            "657315e1dccd301f1301416a:65817cd2881a7e07b3ec1249": {
+              "questId": "657315e1dccd301f1301416a",
+              "objectiveId": "657315e1dccd301f1301416a:65817cd2881a7e07b3ec1249"
+            }
+          }
+        },
+        "679b9a1a4e4ed4b3b40ae5c2": {
+          "type": "item",
+          "occurrences": {
+            "67a09636b8725511260bc421:67a0ab610345d81cb3cbb24c": {
+              "questId": "67a09636b8725511260bc421",
+              "objectiveId": "67a09636b8725511260bc421:67a0ab610345d81cb3cbb24c"
+            },
+            "67a09636b8725511260bc421:67a0ab83359e2d00cf9d6b06": {
+              "questId": "67a09636b8725511260bc421",
+              "objectiveId": "67a09636b8725511260bc421:67a0ab83359e2d00cf9d6b06"
+            }
+          }
+        },
         "event_labyrinth_01_mech_place_01": {
           "type": "visit",
           "occurrences": {
@@ -2497,6 +3360,240 @@
     },
     "shoreline": {
       "zones": {
+        "5a0448bc86f774736f14efa8": {
+          "type": "item",
+          "occurrences": {
+            "5a0449d586f77474e66227b7:5a044a6c86f7747370402d91": {
+              "questId": "5a0449d586f77474e66227b7",
+              "objectiveId": "5a0449d586f77474e66227b7:5a044a6c86f7747370402d91"
+            },
+            "5a0449d586f77474e66227b7:5a280f8d86f774141b501756": {
+              "questId": "5a0449d586f77474e66227b7",
+              "objectiveId": "5a0449d586f77474e66227b7:5a280f8d86f774141b501756"
+            }
+          }
+        },
+        "5a29276886f77435ed1b117c": {
+          "type": "item",
+          "occurrences": {
+            "5a27bc6986f7741c7358402b:5a2822de86f7740a245249ce": {
+              "questId": "5a27bc6986f7741c7358402b",
+              "objectiveId": "5a27bc6986f7741c7358402b:5a2822de86f7740a245249ce"
+            },
+            "5a27bc6986f7741c7358402b:5a2e958d86f77416be092111": {
+              "questId": "5a27bc6986f7741c7358402b",
+              "objectiveId": "5a27bc6986f7741c7358402b:5a2e958d86f77416be092111"
+            }
+          }
+        },
+        "5a29284f86f77463ef3db363": {
+          "type": "item",
+          "occurrences": {
+            "5a27bb1e86f7741f27621b7e:5a28183186f774398675d127": {
+              "questId": "5a27bb1e86f7741f27621b7e",
+              "objectiveId": "5a27bb1e86f7741f27621b7e:5a28183186f774398675d127"
+            },
+            "5a27bb1e86f7741f27621b7e:5a28184c86f774376e43772a": {
+              "questId": "5a27bb1e86f7741f27621b7e",
+              "objectiveId": "5a27bb1e86f7741f27621b7e:5a28184c86f774376e43772a"
+            }
+          }
+        },
+        "5a29357286f77409c705e025": {
+          "type": "item",
+          "occurrences": {
+            "5a27bc3686f7741c73584026:5a28221e86f7741d5b719624": {
+              "questId": "5a27bc3686f7741c73584026",
+              "objectiveId": "5a27bc3686f7741c73584026:5a28221e86f7741d5b719624"
+            },
+            "5a27bc3686f7741c73584026:5a28223786f7741c7a0b5401": {
+              "questId": "5a27bc3686f7741c73584026",
+              "objectiveId": "5a27bc3686f7741c73584026:5a28223786f7741c7a0b5401"
+            }
+          }
+        },
+        "5a6860d886f77411cd3a9e47": {
+          "type": "item",
+          "occurrences": {
+            "5a68663e86f774501078f78a:5a68760f86f7743cc55d8709": {
+              "questId": "5a68663e86f774501078f78a",
+              "objectiveId": "5a68663e86f774501078f78a:5a68760f86f7743cc55d8709"
+            },
+            "5a68663e86f774501078f78a:5a68763786f77474c33a40a1": {
+              "questId": "5a68663e86f774501078f78a",
+              "objectiveId": "5a68663e86f774501078f78a:5a68763786f77474c33a40a1"
+            }
+          }
+        },
+        "5b43237186f7742f3a4ab252": {
+          "type": "item",
+          "occurrences": {
+            "5b478eca86f7744642012254:5b478f6886f774464201225a": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b478f6886f774464201225a"
+            },
+            "5b478eca86f7744642012254:5b478f8886f7744d1b23c622": {
+              "questId": "5b478eca86f7744642012254",
+              "objectiveId": "5b478eca86f7744642012254:5b478f8886f7744d1b23c622"
+            }
+          }
+        },
+        "5b4c72b386f7745b453af9c0": {
+          "type": "item",
+          "occurrences": {
+            "5b4794cb86f774598100d5d4:5b4c742886f7745cef1d02f5": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c742886f7745cef1d02f5"
+            },
+            "5b4794cb86f774598100d5d4:5b4c769686f7746e535a5c0e": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c769686f7746e535a5c0e"
+            }
+          }
+        },
+        "5b4c72c686f77462ac37e907": {
+          "type": "item",
+          "occurrences": {
+            "5b4794cb86f774598100d5d4:5b4c75a786f7747332534b52": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c75a786f7747332534b52"
+            },
+            "5b4794cb86f774598100d5d4:5b4c76d886f77471d31735a3": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c76d886f77471d31735a3"
+            }
+          }
+        },
+        "5b4c72fb86f7745cef1cffc5": {
+          "type": "item",
+          "occurrences": {
+            "5b4794cb86f774598100d5d4:5b4c7aec86f77459732b4b08": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c7aec86f77459732b4b08"
+            },
+            "5b4794cb86f774598100d5d4:5b4c8e6586f77474396a5400": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4c8e6586f77474396a5400"
+            }
+          }
+        },
+        "5efdaf6de6a30218ed211a48": {
+          "type": "item",
+          "occurrences": {
+            "5edaba7c0c502106f869bc02:5edabbff0880da21347b382b": {
+              "questId": "5edaba7c0c502106f869bc02",
+              "objectiveId": "5edaba7c0c502106f869bc02:5edabbff0880da21347b382b"
+            },
+            "5edaba7c0c502106f869bc02:5edabc2ca0055865214cb5a6": {
+              "questId": "5edaba7c0c502106f869bc02",
+              "objectiveId": "5edaba7c0c502106f869bc02:5edabc2ca0055865214cb5a6"
+            }
+          }
+        },
+        "5efdafc1e70b5e33f86de058": {
+          "type": "item",
+          "occurrences": {
+            "5edaba7c0c502106f869bc02:5edabb0b0c502106f869bc03": {
+              "questId": "5edaba7c0c502106f869bc02",
+              "objectiveId": "5edaba7c0c502106f869bc02:5edabb0b0c502106f869bc03"
+            },
+            "5edaba7c0c502106f869bc02:5edabb950c502106f869bc04": {
+              "questId": "5edaba7c0c502106f869bc02",
+              "objectiveId": "5edaba7c0c502106f869bc02:5edabb950c502106f869bc04"
+            }
+          }
+        },
+        "66760b3deb51b08bd40c2b08": {
+          "type": "item",
+          "occurrences": {
+            "666314bf1cd52e3d040a2e78:667571ad6889d3af44af7be2": {
+              "questId": "666314bf1cd52e3d040a2e78",
+              "objectiveId": "666314bf1cd52e3d040a2e78:667571ad6889d3af44af7be2"
+            },
+            "666314bf1cd52e3d040a2e78:667571cb7620e3041bad913c": {
+              "questId": "666314bf1cd52e3d040a2e78",
+              "objectiveId": "666314bf1cd52e3d040a2e78:667571cb7620e3041bad913c"
+            }
+          }
+        },
+        "67499adbeca8acb2d2061634": {
+          "type": "item",
+          "occurrences": {
+            "6740a15566e6a521aa051b15:6740a202086cf3dbf687279a": {
+              "questId": "6740a15566e6a521aa051b15",
+              "objectiveId": "6740a15566e6a521aa051b15:6740a202086cf3dbf687279a"
+            },
+            "6740a15566e6a521aa051b15:6740a20cc6daae7f8f12a77d": {
+              "questId": "6740a15566e6a521aa051b15",
+              "objectiveId": "6740a15566e6a521aa051b15:6740a20cc6daae7f8f12a77d"
+            }
+          }
+        },
+        "68666482abad2f29b00aab57": {
+          "type": "item",
+          "occurrences": {
+            "6863d9bcd3bfdcb2bc075956:6863e054c8f163e8b4bca826": {
+              "questId": "6863d9bcd3bfdcb2bc075956",
+              "objectiveId": "6863d9bcd3bfdcb2bc075956:6863e054c8f163e8b4bca826"
+            },
+            "6863d9bcd3bfdcb2bc075956:6863e060345c735419ff5b8c": {
+              "questId": "6863d9bcd3bfdcb2bc075956",
+              "objectiveId": "6863d9bcd3bfdcb2bc075956:6863e060345c735419ff5b8c"
+            }
+          }
+        },
+        "5a294d7c86f7740651337cf9": {
+          "type": "item",
+          "occurrences": {
+            "5a27b80086f774429a5d7e20:5a27ffb186f774192932b3d5": {
+              "questId": "5a27b80086f774429a5d7e20",
+              "objectiveId": "5a27b80086f774429a5d7e20:5a27ffb186f774192932b3d5"
+            },
+            "5a27b80086f774429a5d7e20:5a27ffc786f77415ca58ae47": {
+              "questId": "5a27b80086f774429a5d7e20",
+              "objectiveId": "5a27b80086f774429a5d7e20:5a27ffc786f77415ca58ae47"
+            }
+          }
+        },
+        "5a294d8486f774068638cd93": {
+          "type": "item",
+          "occurrences": {
+            "5a27b80086f774429a5d7e20:5a294f1686f774340c7b7e4a": {
+              "questId": "5a27b80086f774429a5d7e20",
+              "objectiveId": "5a27b80086f774429a5d7e20:5a294f1686f774340c7b7e4a"
+            },
+            "5a27b80086f774429a5d7e20:5a294f3386f77433e923f9cd": {
+              "questId": "5a27b80086f774429a5d7e20",
+              "objectiveId": "5a27b80086f774429a5d7e20:5a294f3386f77433e923f9cd"
+            }
+          }
+        },
+        "5d357d6b86f7745b606e3508": {
+          "type": "item",
+          "occurrences": {
+            "5d25e4ad86f77443e625e387:5d27522686f774304e316405": {
+              "questId": "5d25e4ad86f77443e625e387",
+              "objectiveId": "5d25e4ad86f77443e625e387:5d27522686f774304e316405"
+            },
+            "5d25e4ad86f77443e625e387:5d357e8786f7745b5e66a51a": {
+              "questId": "5d25e4ad86f77443e625e387",
+              "objectiveId": "5d25e4ad86f77443e625e387:5d357e8786f7745b5e66a51a"
+            }
+          }
+        },
+        "666073159916667083033cb9": {
+          "type": "item",
+          "occurrences": {
+            "665eeca45d86b6c8aa03c79d:66607896f2ea02201517c203": {
+              "questId": "665eeca45d86b6c8aa03c79d",
+              "objectiveId": "665eeca45d86b6c8aa03c79d:66607896f2ea02201517c203"
+            },
+            "665eeca45d86b6c8aa03c79d:666078bee6ed30ab2294f593": {
+              "questId": "665eeca45d86b6c8aa03c79d",
+              "objectiveId": "665eeca45d86b6c8aa03c79d:666078bee6ed30ab2294f593"
+            }
+          }
+        },
         "1": {
           "type": "visit",
           "occurrences": {
@@ -3100,6 +4197,201 @@
     },
     "tarkovstreets": {
       "zones": {
+        "638cbb3ba63f1b49be6a300e": {
+          "type": "item",
+          "occurrences": {
+            "639135534b15ca31f76bc317:639135534b15ca31f76bc318": {
+              "questId": "639135534b15ca31f76bc317",
+              "objectiveId": "639135534b15ca31f76bc317:639135534b15ca31f76bc318"
+            },
+            "639135534b15ca31f76bc317:639135534b15ca31f76bc319": {
+              "questId": "639135534b15ca31f76bc317",
+              "objectiveId": "639135534b15ca31f76bc317:639135534b15ca31f76bc319"
+            }
+          }
+        },
+        "638cbc68a63f1b49be6a3010": {
+          "type": "item",
+          "occurrences": {
+            "6391359b9444fb141f4e6ee6:6391359b9444fb141f4e6ee7": {
+              "questId": "6391359b9444fb141f4e6ee6",
+              "objectiveId": "6391359b9444fb141f4e6ee6:6391359b9444fb141f4e6ee7"
+            },
+            "6391359b9444fb141f4e6ee6:6391359b9444fb141f4e6ee8": {
+              "questId": "6391359b9444fb141f4e6ee6",
+              "objectiveId": "6391359b9444fb141f4e6ee6:6391359b9444fb141f4e6ee8"
+            }
+          }
+        },
+        "638dfc803083a019d447768e": {
+          "type": "item",
+          "occurrences": {
+            "639135e8c115f907b14700aa:639135e8c115f907b14700ab": {
+              "questId": "639135e8c115f907b14700aa",
+              "objectiveId": "639135e8c115f907b14700aa:639135e8c115f907b14700ab"
+            },
+            "639135e8c115f907b14700aa:639135e8c115f907b14700ac": {
+              "questId": "639135e8c115f907b14700aa",
+              "objectiveId": "639135e8c115f907b14700aa:639135e8c115f907b14700ac"
+            }
+          }
+        },
+        "638e0057ab150a5f56238960": {
+          "type": "item",
+          "occurrences": {
+            "639135d89444fb141f4e6eea:639135d89444fb141f4e6eeb": {
+              "questId": "639135d89444fb141f4e6eea",
+              "objectiveId": "639135d89444fb141f4e6eea:639135d89444fb141f4e6eeb"
+            },
+            "639135d89444fb141f4e6eea:639135d89444fb141f4e6eec": {
+              "questId": "639135d89444fb141f4e6eea",
+              "objectiveId": "639135d89444fb141f4e6eea:639135d89444fb141f4e6eec"
+            }
+          }
+        },
+        "63a943cead5cc12f22161ff7": {
+          "type": "item",
+          "occurrences": {
+            "638fcd23dc65553116701d33:638fd070202cd55bee01ca11": {
+              "questId": "638fcd23dc65553116701d33",
+              "objectiveId": "638fcd23dc65553116701d33:638fd070202cd55bee01ca11"
+            },
+            "638fcd23dc65553116701d33:638fd0805e5a195d2c443754": {
+              "questId": "638fcd23dc65553116701d33",
+              "objectiveId": "638fcd23dc65553116701d33:638fd0805e5a195d2c443754"
+            }
+          }
+        },
+        "64f09c02b63b74469b6c149f": {
+          "type": "item",
+          "occurrences": {
+            "64f3176921045e77405d63b5:64f3176921045e77405d63ba": {
+              "questId": "64f3176921045e77405d63b5",
+              "objectiveId": "64f3176921045e77405d63b5:64f3176921045e77405d63ba"
+            },
+            "64f3176921045e77405d63b5:64f3176921045e77405d63bb": {
+              "questId": "64f3176921045e77405d63b5",
+              "objectiveId": "64f3176921045e77405d63b5:64f3176921045e77405d63bb"
+            }
+          }
+        },
+        "64f5b4f71a5f313cb144c06c": {
+          "type": "item",
+          "occurrences": {
+            "64f6aafd67e11a7c6206e0d0:64f6aafd67e11a7c6206e0d1": {
+              "questId": "64f6aafd67e11a7c6206e0d0",
+              "objectiveId": "64f6aafd67e11a7c6206e0d0:64f6aafd67e11a7c6206e0d1"
+            },
+            "64f6aafd67e11a7c6206e0d0:64f6aafd67e11a7c6206e0d2": {
+              "questId": "64f6aafd67e11a7c6206e0d0",
+              "objectiveId": "64f6aafd67e11a7c6206e0d0:64f6aafd67e11a7c6206e0d2"
+            }
+          }
+        },
+        "64f69b4267e11a7c6206e010": {
+          "type": "item",
+          "occurrences": {
+            "64f5e20652fc01298e2c61e3:64f6a9e6dd44b6417729b535": {
+              "questId": "64f5e20652fc01298e2c61e3",
+              "objectiveId": "64f5e20652fc01298e2c61e3:64f6a9e6dd44b6417729b535"
+            },
+            "64f5e20652fc01298e2c61e3:64f6aa6cdd44b6417729b536": {
+              "questId": "64f5e20652fc01298e2c61e3",
+              "objectiveId": "64f5e20652fc01298e2c61e3:64f6aa6cdd44b6417729b536"
+            }
+          }
+        },
+        "66687bc89111279d600b5062": {
+          "type": "item",
+          "occurrences": {
+            "666314c5a9290f9e0806cca5:6679884cef969161e3e9d64d": {
+              "questId": "666314c5a9290f9e0806cca5",
+              "objectiveId": "666314c5a9290f9e0806cca5:6679884cef969161e3e9d64d"
+            },
+            "666314c5a9290f9e0806cca5:667988545af9f7082798b67d": {
+              "questId": "666314c5a9290f9e0806cca5",
+              "objectiveId": "666314c5a9290f9e0806cca5:667988545af9f7082798b67d"
+            }
+          }
+        },
+        "638df4cc7b560b03794a18d2": {
+          "type": "item",
+          "occurrences": {
+            "639135bbc115f907b14700a6:639135bbc115f907b14700a7": {
+              "questId": "639135bbc115f907b14700a6",
+              "objectiveId": "639135bbc115f907b14700a6:639135bbc115f907b14700a7"
+            },
+            "639135bbc115f907b14700a6:639135bbc115f907b14700a8": {
+              "questId": "639135bbc115f907b14700a6",
+              "objectiveId": "639135bbc115f907b14700a6:639135bbc115f907b14700a8"
+            }
+          }
+        },
+        "638e9d5536b3b72c944e2fc7": {
+          "type": "item",
+          "occurrences": {
+            "639136fa9444fb141f4e6eee:639136fa9444fb141f4e6eef": {
+              "questId": "639136fa9444fb141f4e6eee",
+              "objectiveId": "639136fa9444fb141f4e6eee:639136fa9444fb141f4e6eef"
+            },
+            "639136fa9444fb141f4e6eee:639136fa9444fb141f4e6ef0": {
+              "questId": "639136fa9444fb141f4e6eee",
+              "objectiveId": "639136fa9444fb141f4e6eee:639136fa9444fb141f4e6ef0"
+            }
+          }
+        },
+        "63927b29c115f907b14700b9": {
+          "type": "item",
+          "occurrences": {
+            "639135e0fa894f0a866afde6:639135e0fa894f0a866afde7": {
+              "questId": "639135e0fa894f0a866afde6",
+              "objectiveId": "639135e0fa894f0a866afde6:639135e0fa894f0a866afde7"
+            },
+            "639135e0fa894f0a866afde6:639135e0fa894f0a866afde8": {
+              "questId": "639135e0fa894f0a866afde6",
+              "objectiveId": "639135e0fa894f0a866afde6:639135e0fa894f0a866afde8"
+            }
+          }
+        },
+        "63989ced706b793c7d60cfef": {
+          "type": "item",
+          "occurrences": {
+            "63966fbeea19ac7ed845db2e:63990a1ddcdd126fef1771c1": {
+              "questId": "63966fbeea19ac7ed845db2e",
+              "objectiveId": "63966fbeea19ac7ed845db2e:63990a1ddcdd126fef1771c1"
+            },
+            "63966fbeea19ac7ed845db2e:63990ae2dcdd126fef1771c2": {
+              "questId": "63966fbeea19ac7ed845db2e",
+              "objectiveId": "63966fbeea19ac7ed845db2e:63990ae2dcdd126fef1771c2"
+            }
+          }
+        },
+        "64f07f7726cfa02c506f8ac0": {
+          "type": "item",
+          "occurrences": {
+            "64f5aac4b63b74469b6c14c2:64f5b876a2a5bb727b61c5ad": {
+              "questId": "64f5aac4b63b74469b6c14c2",
+              "objectiveId": "64f5aac4b63b74469b6c14c2:64f5b876a2a5bb727b61c5ad"
+            },
+            "64f5aac4b63b74469b6c14c2:64f5bbc967e11a7c6206e00e": {
+              "questId": "64f5aac4b63b74469b6c14c2",
+              "objectiveId": "64f5aac4b63b74469b6c14c2:64f5bbc967e11a7c6206e00e"
+            }
+          }
+        },
+        "657acb2ac900be5902191ac9": {
+          "type": "item",
+          "occurrences": {
+            "6573397ef3f8344c4575cd87:6581676e7a18ff402fd23e68": {
+              "questId": "6573397ef3f8344c4575cd87",
+              "objectiveId": "6573397ef3f8344c4575cd87:6581676e7a18ff402fd23e68"
+            },
+            "6573397ef3f8344c4575cd87:658167a0e53c40116f8632fa": {
+              "questId": "6573397ef3f8344c4575cd87",
+              "objectiveId": "6573397ef3f8344c4575cd87:658167a0e53c40116f8632fa"
+            }
+          }
+        },
         "Bank_points_1": {
           "type": "visit",
           "occurrences": {
@@ -3892,11 +5184,142 @@
         }
       }
     },
-    "terminal": {
-      "zones": {}
-    },
     "woods": {
       "zones": {
+        "5938878586f7741b797c562f": {
+          "type": "item",
+          "occurrences": {
+            "596a0e1686f7741ddf17dbee:596a0e7086f7741ddf17dbef": {
+              "questId": "596a0e1686f7741ddf17dbee",
+              "objectiveId": "596a0e1686f7741ddf17dbee:596a0e7086f7741ddf17dbef"
+            },
+            "596a0e1686f7741ddf17dbee:596a0e8086f7741ddd6c104c": {
+              "questId": "596a0e1686f7741ddf17dbee",
+              "objectiveId": "596a0e1686f7741ddf17dbee:596a0e8086f7741ddd6c104c"
+            },
+            "596a101f86f7741ddb481582:596a10d886f7741ddf17dbf0": {
+              "questId": "596a101f86f7741ddb481582",
+              "objectiveId": "596a101f86f7741ddb481582:596a10d886f7741ddf17dbf0"
+            }
+          }
+        },
+        "5af04c0b86f774138708f78e": {
+          "type": "item",
+          "occurrences": {
+            "5b4794cb86f774598100d5d4:66d078aadf338e6c13578080": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:66d078aadf338e6c13578080"
+            },
+            "5b4794cb86f774598100d5d4:66d07de6c7ef9040fff0b789": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:66d07de6c7ef9040fff0b789"
+            }
+          }
+        },
+        "5af04e0a86f7743a532b79e2": {
+          "type": "item",
+          "occurrences": {
+            "5b4794cb86f774598100d5d4:5b47958e86f774598100d5e2": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b47958e86f774598100d5e2"
+            },
+            "5b4794cb86f774598100d5d4:5b4795a586f774587a39506d": {
+              "questId": "5b4794cb86f774598100d5d4",
+              "objectiveId": "5b4794cb86f774598100d5d4:5b4795a586f774587a39506d"
+            }
+          }
+        },
+        "67499a9669a58fceba104a41": {
+          "type": "item",
+          "occurrences": {
+            "673f348dd3346c21670217e7:673f34c674ec5bf80ea69eee": {
+              "questId": "673f348dd3346c21670217e7",
+              "objectiveId": "673f348dd3346c21670217e7:673f34c674ec5bf80ea69eee"
+            },
+            "6752f6d83038f7df520c83e8:6752f86d538945df8cc3fc3a": {
+              "questId": "6752f6d83038f7df520c83e8",
+              "objectiveId": "6752f6d83038f7df520c83e8:6752f86d538945df8cc3fc3a"
+            }
+          }
+        },
+        "67499d2c69a58fceba104a43": {
+          "type": "item",
+          "occurrences": {
+            "674605df60a98cad1b0ec799:6746061983996c4aa4765025": {
+              "questId": "674605df60a98cad1b0ec799",
+              "objectiveId": "674605df60a98cad1b0ec799:6746061983996c4aa4765025"
+            },
+            "674605df60a98cad1b0ec799:674606266884ca9cfc83530e": {
+              "questId": "674605df60a98cad1b0ec799",
+              "objectiveId": "674605df60a98cad1b0ec799:674606266884ca9cfc83530e"
+            }
+          }
+        },
+        "67499d4deca8acb2d206163b": {
+          "type": "item",
+          "occurrences": {
+            "6744ab1def61d56e020b5c56:6744ab1def61d56e020b5c5f": {
+              "questId": "6744ab1def61d56e020b5c56",
+              "objectiveId": "6744ab1def61d56e020b5c56:6744ab1def61d56e020b5c5f"
+            },
+            "6744ab1def61d56e020b5c56:6744ab1def61d56e020b5c60": {
+              "questId": "6744ab1def61d56e020b5c56",
+              "objectiveId": "6744ab1def61d56e020b5c56:6744ab1def61d56e020b5c60"
+            }
+          }
+        },
+        "683ed6ccd9a096739b0c9228": {
+          "type": "item",
+          "occurrences": {
+            "68400953506db3b4db0700e7:6841814c20c9a6c68800ab79": {
+              "questId": "68400953506db3b4db0700e7",
+              "objectiveId": "68400953506db3b4db0700e7:6841814c20c9a6c68800ab79"
+            }
+          }
+        },
+        "5a687e7886f7740c4a5133fb": {
+          "type": "item",
+          "occurrences": {
+            "5a68665c86f774255929b4c7:5a68776786f774759f1f55f6": {
+              "questId": "5a68665c86f774255929b4c7",
+              "objectiveId": "5a68665c86f774255929b4c7:5a68776786f774759f1f55f6"
+            },
+            "5a68665c86f774255929b4c7:5a68777586f774747d4b0d9e": {
+              "questId": "5a68665c86f774255929b4c7",
+              "objectiveId": "5a68665c86f774255929b4c7:5a68777586f774747d4b0d9e"
+            },
+            "657315ddab5a49b71f098853:65817bf31404f3565aef9fec": {
+              "questId": "657315ddab5a49b71f098853",
+              "objectiveId": "657315ddab5a49b71f098853:65817bf31404f3565aef9fec"
+            }
+          }
+        },
+        "5d3ec50586f774183a607442": {
+          "type": "item",
+          "occurrences": {
+            "5d2495a886f77425cd51e403:5d249a6e86f774791546e952": {
+              "questId": "5d2495a886f77425cd51e403",
+              "objectiveId": "5d2495a886f77425cd51e403:5d249a6e86f774791546e952"
+            },
+            "5d2495a886f77425cd51e403:5d249aa286f77475e8376399": {
+              "questId": "5d2495a886f77425cd51e403",
+              "objectiveId": "5d2495a886f77425cd51e403:5d249aa286f77475e8376399"
+            }
+          }
+        },
+        "6866663e022740fabd074ef2": {
+          "type": "item",
+          "occurrences": {
+            "6863e09a5f4d17fd3e01feee:68640359fd3146c210ee3029": {
+              "questId": "6863e09a5f4d17fd3e01feee",
+              "objectiveId": "6863e09a5f4d17fd3e01feee:68640359fd3146c210ee3029"
+            },
+            "6863e09a5f4d17fd3e01feee:686403674743ebae0e0e5441": {
+              "questId": "6863e09a5f4d17fd3e01feee",
+              "objectiveId": "6863e09a5f4d17fd3e01feee:686403674743ebae0e0e5441"
+            }
+          }
+        },
         "bar_fuel3_1": {
           "type": "item",
           "occurrences": {
@@ -4363,9 +5786,42 @@
           }
         }
       }
+    },
+    "factory4_night": {
+      "zones": {
+        "ter_017_area_1": {
+          "type": "visit",
+          "occurrences": {
+            "5a68669a86f774255929b4d4:5a6879be86f774284429b1bb": {
+              "questId": "5a68669a86f774255929b4d4",
+              "objectiveId": "5a68669a86f774255929b4d4:5a6879be86f774284429b1bb"
+            },
+            "5a68669a86f774255929b4d4:5a687a1c86f7745f2152168c": {
+              "questId": "5a68669a86f774255929b4d4",
+              "objectiveId": "5a68669a86f774255929b4d4:5a687a1c86f7745f2152168c"
+            }
+          }
+        }
+      }
+    },
+    "terminal": {
+      "zones": {}
     }
   },
   "unassignedZones": {
+    "67f3fd9bdb1fbd5add090f96": {
+      "type": "item",
+      "occurrences": {
+        "67f3ea78c54fde6cc2004855:67f45f2598742add16d22abf": {
+          "questId": "67f3ea78c54fde6cc2004855",
+          "objectiveId": "67f3ea78c54fde6cc2004855:67f45f2598742add16d22abf"
+        },
+        "67f3ea78c54fde6cc2004855:67f45f31e2662881c816ffaf": {
+          "questId": "67f3ea78c54fde6cc2004855",
+          "objectiveId": "67f3ea78c54fde6cc2004855:67f45f31e2662881c816ffaf"
+        }
+      }
+    },
     "RSHG_event_04_jaeger_r_point": {
       "type": "zone",
       "occurrences": {
