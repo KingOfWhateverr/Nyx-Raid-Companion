@@ -305,10 +305,6 @@ if (!string.IsNullOrWhiteSpace(assignedMapId))
                     ObserveToken(leaf.Target);
                     break;
 
-                case "ExitName":
-                    ObserveToken(leaf.ExitName);
-                    break;
-
                 default:
                     break;
             }
