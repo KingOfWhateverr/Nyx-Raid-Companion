@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "maps": {
+    "bigmap": {
+      "extracts": [
+        "Administration Gate",
+        "Beyond Fuel Tank",
+        "Crossroads",
+        "customs_sniper_exit",
+        "Custom_scav_pmc",
+        "Dorms V-Ex",
+        "EXFIL_ZB013",
+        "Factory Far Corner",
+        "Factory Shacks",
+        "Military Checkpoint",
+        "Old Azs Gate",
+        "Old Gas Station",
+        "Old Road Gate",
+        "Railroad To Military Base",
+        "Railroad To Port",
+        "Railroad To Tarkov",
+        "RUAF Roadblock",
+        "RUAF Roadblock_scav",
+        "Shack",
+        "Sniper Roadblock",
+        "Trailer Park",
+        "Trailer Park Workers Shack",
+        "Warehouse 17",
+        "Warehouse 4",
+        "ZB-1011"
+      ]
+    },
+    "factory4_day": {
+      "extracts": [
+        "Camera Bunker Door",
+        "Cellars",
+        "Gate 0",
+        "Gate 3",
+        "Gate m",
+        "Gate_o",
+        "Office Window"
+      ]
+    },
+    "factory4_night": {
+      "extracts": [
+        "Camera Bunker Door",
+        "Cellars",
+        "Gate 0",
+        "Gate 3",
+        "Gate m",
+        "Gate_o",
+        "Office Window"
+      ]
+    },
+    "interchange": {
+      "extracts": [
+        "Hole Exfill",
+        "Interchange Cooperation",
+        "NW Exfil",
+        "PP Exfil",
+        "Saferoom Exfil",
+        "SE Exfil"
+      ]
+    },
+    "laboratory": {
+      "extracts": [
+        "lab_Elevator_Cargo",
+        "lab_Elevator_Main",
+        "lab_Elevator_Med",
+        "lab_Hangar_Gate",
+        "lab_Parking_Gate",
+        "lab_Under_Storage_Collector",
+        "lab_Vent"
+      ]
+    },
+    "labyrinth": {
+      "extracts": [
+        "labir_exit"
+      ]
+    },
+    "lighthouse": {
+      "extracts": [
+        "Alpinist_light",
+        "Coastal_South_Road",
+        "EXFIL_Train",
+        "Nothern_Checkpoint",
+        "Scav_Coastal_South",
+        "Scav_Hideout_at_the_grotto",
+        "Scav_Industrial_zone",
+        "Scav_Underboat_Hideout",
+        "Shorl_free",
+        "Shorl_free_scav",
+        "tunnel_shared",
+        "V-Ex_light"
+      ]
+    },
+    "rezervbase": {
+      "extracts": [
+        "Alpinist",
+        "EXFIL_Bunker",
+        "EXFIL_Bunker_D2",
+        "EXFIL_ScavCooperation",
+        "EXFIL_Train",
+        "EXFIL_vent",
+        "Exit1",
+        "Exit2",
+        "Exit3",
+        "Exit4"
+      ]
+    },
+    "sandbox": {
+      "extracts": [
+        "Nakatani_stairs_free_exit",
+        "Sandbox_VExit",
+        "Scav_coop_exit",
+        "Sniper_exit",
+        "Unity_free_exit"
+      ]
+    },
+    "sandbox_high": {
+      "extracts": [
+        "Nakatani_stairs_free_exit",
+        "Sandbox_VExit",
+        "Scav_coop_exit",
+        "Sniper_exit",
+        "Unity_free_exit"
+      ]
+    },
+    "shoreline": {
+      "extracts": [
+        "Adm Basement",
+        "Lighthouse",
+        "Lighthouse_pass",
+        "Pier Boat",
+        "RedRebel_alp",
+        "Road to Customs",
+        "Road_at_railbridge",
+        "RWing Gym Entrance",
+        "Scav Road to Customs",
+        "Shorl_V-Ex",
+        "Smugglers_Trail_coop",
+        "Tunnel",
+        "Wrecked Road"
+      ]
+    },
+    "tarkovstreets": {
+      "extracts": [
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "E5",
+        "E6",
+        "E7",
+        "E7_car",
+        "E8_yard",
+        "E9_sniper",
+        "Exit_E10_coop",
+        "scav_e2",
+        "scav_e3",
+        "scav_e4",
+        "scav_e5",
+        "scav_e7",
+        "scav_e8"
+      ]
+    },
+    "woods": {
+      "extracts": [
+        "Dead Man\u0027s Place",
+        "East Gate",
+        "Factory Gate",
+        "Mountain Stash",
+        "Old Station",
+        "Outskirts",
+        "RUAF Gate",
+        "RUAF Roadblock",
+        "Scav House",
+        "South V-Ex",
+        "The Boat",
+        "UN Roadblock",
+        "un-sec",
+        "West Border",
+        "wood_sniper_exit",
+        "ZB-014",
+        "ZB-016"
+      ]
+    }
+  }
+}

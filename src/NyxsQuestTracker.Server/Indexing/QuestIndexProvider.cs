@@ -2435,16 +2435,12 @@ if (newZoneCount > 0)
                 return updatedLeaf;
             }
 
-            // Only use the item tpl as a "zone token" for map resolution on item requirement leaves.
-            // This intentionally keeps these objectives unresolved until the item is manually mapped in quest-zones.json.
+            // Only use the item tpl as a "zone token" for item-acquisition leaves.
+            // Do NOT attach quest-item tpl tokens to hand-in leaves; they would inherit the find location
+            // and incorrectly show a concrete map for turn-in objectives.
             var t = (updatedLeaf.ConditionType ?? string.Empty).Trim();
             if (t.Equals("FindItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("handOverItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("HandOverItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("CollectItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase))
+                t.Equals("CollectItem", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.IsNullOrWhiteSpace(updatedLeaf.ZoneId))
                 {

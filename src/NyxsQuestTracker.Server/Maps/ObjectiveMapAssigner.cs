@@ -26,6 +26,7 @@ public sealed class ObjectiveMapAssigner
     public MapRefDto ResolveMap(QuestIndexObjectiveLeafDto leaf)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
+        var hasQuestItemOnlyRequirement = HasQuestItemOnlyRequirement(leaf);
 
         // Arena condition types: the known ones are ArenaGameMode, ArenaMatchPlace, ArenaPlayerInTeamPlace,
         // but any condition prefixed by "Arena" should be grouped under the Arena synthetic map.
@@ -157,8 +158,13 @@ public sealed class ObjectiveMapAssigner
 
         // CounterCreator Location condition inheritance (ConditionFlattener fills LocationId on sibling leaves).
         // If a leaf is unresolved OR AnyLocation and we have a locationId hint, allow it to resolve any condition type.
+        // Exception: quest-item-only Find/Handover leaves intentionally stay unresolved when their synthetic
+        // zone token is not curated yet; inheriting quest-level locationId would incorrectly pin them to the
+        // parent quest map.
+        var isQuestItemFindOrHandIn = hasQuestItemOnlyRequirement && IsFindOrHandInConditionType(type);
         if ((resolved.Source == MapSource.Unresolved ||
              string.Equals(resolved.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) &&
+            !isQuestItemFindOrHandIn &&
             !string.IsNullOrWhiteSpace(leaf.LocationId))
         {
             var inherited = ResolveFromLocationIdHint(leaf, leaf.LocationId);
@@ -171,6 +177,35 @@ public sealed class ObjectiveMapAssigner
         }
 
         return resolved;
+    }
+
+    private static bool IsFindOrHandInConditionType(string type)
+    {
+        return type.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("handOverItem", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("HandOverItem", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasQuestItemOnlyRequirement(QuestIndexObjectiveLeafDto leaf)
+    {
+        if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < leaf.RequiredItems.Count; i++)
+        {
+            if (leaf.RequiredItems[i]?.IsQuestItem == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private MapRefDto? ResolveFromLocationIdHint(QuestIndexObjectiveLeafDto leaf, string? locationIdOrAlias)
