@@ -150,8 +150,13 @@ public sealed class ObjectiveMapAssigner
 
                 case "Kills":
                     // Do not infer from objective text.
-                    // Map should come from CounterCreator Location (leaf.LocationId inheritance).
-                    resolved = ObjectiveMapTables.AnyLocation();
+                    // CounterCreator often pairs Kills with an InZone sibling that carries the real location scope.
+                    // ConditionFlattener preserves that zone token on the CounterCreator leaf (leaf.ZoneId).
+                    // Prefer deterministic zone-based resolution when available, otherwise fall back to Any Location
+                    // and allow the LocationId inheritance pass below to refine it.
+                    resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
+                        ? _tables.ResolveInZoneZoneId(leaf.ZoneId)
+                        : ObjectiveMapTables.AnyLocation();
                     break;
             }
         }

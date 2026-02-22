@@ -2865,7 +2865,12 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
             foreach (var leaf in objective.Leaves)
             {
                 // Only recheck leaves that are still unresolved.
-                if (leaf.Map?.Id is not null)
+                // Treat "Any Location" as unresolved for this pass: CounterCreator objectives frequently
+                // collapse to a Kills leaf that is initially mapped to AnyLocation, but still carries a
+                // zone token (InZone/VisitPlace sibling) that can be deterministically resolved via the
+                // quest-zones catalog.
+                if (leaf.Map?.Id is not null &&
+                    !string.Equals(leaf.Map.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
                 {
                     updatedLeaves.Add(leaf);
                     continue;
@@ -2900,6 +2905,13 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                     "ExitStatus" => leaf.ExitName ?? leaf.Target,
                     _ => null
                 };
+
+                if (string.IsNullOrWhiteSpace(token))
+                {
+                    // Fallback: CounterCreator flattening often emits a Kills leaf while still carrying
+                    // ZoneId from an InZone sibling.
+                    token = leaf.ZoneId;
+                }
 
                 if (string.IsNullOrWhiteSpace(token))
                 {
