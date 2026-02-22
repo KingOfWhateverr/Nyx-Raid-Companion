@@ -230,13 +230,21 @@ IReadOnlyList<string>? GetLocaleMapIds()
                 if (z.Length == 0)
                     return;
 
-// If this zone token is already assigned in the runtime catalog, record the occurrence but skip suggestions/locale work.
-var assignedMapId = _questZoneCatalogFile.TryResolveMapId(z);
-if (!string.IsNullOrWhiteSpace(assignedMapId))
-{
-    _questZoneCatalogFile.ObserveDiscoveredZone(z, zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
-    return;
-}
+                // If this zone token is already assigned in the runtime catalog, record the occurrence but skip suggestions/locale work.
+                var assignedMapId = _questZoneCatalogFile.TryResolveMapId(z);
+                if (!string.IsNullOrWhiteSpace(assignedMapId))
+                {
+                    if (zoneType == "exit")
+                    {
+                        _questZoneCatalogFile.ObserveDiscoveredZoneWithoutProvenance(z, zoneType, suggestedMaps: null);
+                    }
+                    else
+                    {
+                        _questZoneCatalogFile.ObserveDiscoveredZone(z, zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
+                    }
+
+                    return;
+                }
 
 
                 // Suggestions are a simple list of possible maps (deduped + sorted). Only written for unassigned zones.
@@ -270,7 +278,14 @@ if (!string.IsNullOrWhiteSpace(assignedMapId))
                     suggestedMaps = list;
                 }
 
-                _questZoneCatalogFile.ObserveDiscoveredZone(z, zoneType, questId, leaf.ObjectiveId, suggestedMaps: suggestedMaps);
+                if (zoneType == "exit")
+                {
+                    _questZoneCatalogFile.ObserveDiscoveredZoneWithoutProvenance(z, zoneType, suggestedMaps: suggestedMaps);
+                }
+                else
+                {
+                    _questZoneCatalogFile.ObserveDiscoveredZone(z, zoneType, questId, leaf.ObjectiveId, suggestedMaps: suggestedMaps);
+                }
             }
 
             switch (conditionType)
@@ -303,6 +318,11 @@ if (!string.IsNullOrWhiteSpace(assignedMapId))
                 case "LaunchFlare":
                     ObserveToken(leaf.ZoneId);
                     ObserveToken(leaf.Target);
+                    break;
+
+                case "ExitName":
+                case "ExitStatus":
+                    ObserveToken(leaf.ExitName ?? leaf.Target);
                     break;
 
                 default:

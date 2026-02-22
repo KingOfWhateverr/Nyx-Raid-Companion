@@ -18,6 +18,7 @@ public sealed class SptLocationDbExtractCatalogProvider
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly ExtractCatalogFileService _extractCatalogFile;
+    private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
 
     private readonly object _gate = new();
     private bool _attemptedLoad;
@@ -27,10 +28,12 @@ public sealed class SptLocationDbExtractCatalogProvider
     /// <param name="logger">SPT logger.</param>
     public SptLocationDbExtractCatalogProvider(
         ISptLogger<NyxsQuestTrackerMod> logger,
-        ExtractCatalogFileService extractCatalogFile)
+        ExtractCatalogFileService extractCatalogFile,
+        QuestZoneCatalogFileService questZoneCatalogFile)
     {
         _logger = logger;
         _extractCatalogFile = extractCatalogFile;
+        _questZoneCatalogFile = questZoneCatalogFile;
     }
 
     /// <summary>Gets the cached extract catalog, loading it from disk on first use.</summary>
@@ -77,12 +80,17 @@ public sealed class SptLocationDbExtractCatalogProvider
                     continue;
                 }
 
-                foreach (var exitName in map.Extracts)
+                foreach (var exitNameRaw in map.Extracts)
                 {
-                    if (string.IsNullOrWhiteSpace(exitName))
+                    if (string.IsNullOrWhiteSpace(exitNameRaw))
                     {
                         continue;
                     }
+
+                    var exitName = exitNameRaw.Trim();
+
+                    // Keep quest-zone runtime catalog in sync with map extract catalog.
+                    _questZoneCatalogFile.EnsureMappedZone(canonicalMapId, exitName, "exit");
 
                     if (ambiguous.TryGetValue(exitName, out var set))
                     {
@@ -140,6 +148,7 @@ public sealed class SptLocationDbExtractCatalogProvider
 
             return ExitNameToMapId.TryGetValue(exitName, out mapId);
         }
+
         /// <summary>
         /// Attempts to resolve an extract name to a single map id, using a preferred canonical map id
         /// to break ties when the exit name is known to appear on multiple maps.
@@ -170,7 +179,6 @@ public sealed class SptLocationDbExtractCatalogProvider
 
             if (!string.IsNullOrWhiteSpace(preferredCanonicalMapId))
             {
-                // Prefer an exact candidate match.
                 for (var i = 0; i < candidates.Count; i++)
                 {
                     if (string.Equals(candidates[i], preferredCanonicalMapId, StringComparison.OrdinalIgnoreCase))
@@ -180,7 +188,6 @@ public sealed class SptLocationDbExtractCatalogProvider
                     }
                 }
 
-                // Also allow collapse of the preferred id (in case callers pass an alias).
                 var preferredCanonical = MapIdentityRegistry.TryResolveCanonicalId(preferredCanonicalMapId) ?? preferredCanonicalMapId;
                 for (var i = 0; i < candidates.Count; i++)
                 {

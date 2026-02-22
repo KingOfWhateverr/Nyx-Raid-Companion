@@ -198,7 +198,31 @@ public sealed class QuestZoneCatalogFileService
         IReadOnlyCollection<string>? suggestedMaps = null,
         bool? questItem = null)
     {
-        if (string.IsNullOrWhiteSpace(zoneId) || string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(objectiveId))
+        return ObserveDiscoveredZoneInternal(zoneId, zoneType, questId, objectiveId, suggestedMaps, questItem);
+    }
+
+    /// <summary>
+    /// Observes a discovered zone token without quest/objective provenance.
+    /// This is primarily used for static map-scoped tokens such as exits.
+    /// </summary>
+    public bool ObserveDiscoveredZoneWithoutProvenance(
+        string zoneId,
+        string zoneType,
+        IReadOnlyCollection<string>? suggestedMaps = null,
+        bool? questItem = null)
+    {
+        return ObserveDiscoveredZoneInternal(zoneId, zoneType, questId: null, objectiveId: null, suggestedMaps, questItem);
+    }
+
+    private bool ObserveDiscoveredZoneInternal(
+        string zoneId,
+        string zoneType,
+        string? questId,
+        string? objectiveId,
+        IReadOnlyCollection<string>? suggestedMaps,
+        bool? questItem)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
         {
             return false;
         }
@@ -209,17 +233,8 @@ public sealed class QuestZoneCatalogFileService
             return false;
         }
 
-        var q = questId.Trim();
-        if (q.Length == 0)
-        {
-            return false;
-        }
-
-        var o = objectiveId.Trim();
-        if (o.Length == 0)
-        {
-            return false;
-        }
+        var q = string.IsNullOrWhiteSpace(questId) ? null : questId.Trim();
+        var o = string.IsNullOrWhiteSpace(objectiveId) ? null : objectiveId.Trim();
 
         var type = string.IsNullOrWhiteSpace(zoneType) ? "unknown" : zoneType.Trim();
 
@@ -259,6 +274,59 @@ public sealed class QuestZoneCatalogFileService
         }
     }
 
+
+    /// <summary>
+    /// Ensures a zone token is explicitly mapped under a concrete map id.
+    /// This is used for static catalog entries (for example, map extracts) that do not carry quest/objective provenance.
+    /// </summary>
+    public bool EnsureMappedZone(string mapId, string zoneId, string zoneType)
+    {
+        if (string.IsNullOrWhiteSpace(mapId) || string.IsNullOrWhiteSpace(zoneId))
+        {
+            return false;
+        }
+
+        var mapKey = mapId.Trim();
+        var zoneKey = zoneId.Trim();
+        if (mapKey.Length == 0 || zoneKey.Length == 0)
+        {
+            return false;
+        }
+
+        var type = string.IsNullOrWhiteSpace(zoneType) ? "unknown" : zoneType.Trim();
+
+        lock (_gate)
+        {
+            if (!_catalog.Maps.TryGetValue(mapKey, out var map) || map is null)
+            {
+                map = new QuestZoneCatalogFileMapDto
+                {
+                    Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase)
+                };
+                _catalog.Maps[mapKey] = map;
+            }
+
+            if (!map.Zones.TryGetValue(zoneKey, out var zone) || zone is null)
+            {
+                map.Zones[zoneKey] = new QuestZoneCatalogFileZoneDto
+                {
+                    Type = type
+                };
+                return PersistUnsafe();
+            }
+
+            var changed = false;
+            if ((string.IsNullOrWhiteSpace(zone.Type) || zone.Type.Equals("unknown", StringComparison.OrdinalIgnoreCase)) &&
+                !string.IsNullOrWhiteSpace(type) &&
+                !type.Equals("unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                zone.Type = type;
+                changed = true;
+            }
+
+            return changed && PersistUnsafe();
+        }
+    }
     /// <summary>
     /// Ensures the catalog contains empty map buckets for every canonical EFT location id.
     /// Structural only (no guessing) and makes manual curation easier.
@@ -323,8 +391,8 @@ public sealed class QuestZoneCatalogFileService
     private static bool MergeZone(
         QuestZoneCatalogFileZoneDto zone,
         string zoneType,
-        string questId,
-        string objectiveId,
+        string? questId,
+        string? objectiveId,
         IReadOnlyCollection<string>? suggestedMaps,
         bool? questItem)
     {
@@ -348,28 +416,29 @@ public sealed class QuestZoneCatalogFileService
         }
 
         // Occurrences are optional provenance.
-        zone.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-        if (!zone.Occurrences.TryGetValue(objectiveId, out var occ))
+        if (!string.IsNullOrWhiteSpace(objectiveId))
         {
-            occ = new QuestZoneCatalogFileOccurrenceDto { QuestId = questId, ObjectiveId = objectiveId };
-            zone.Occurrences[objectiveId] = occ;
-            changed = true;
-        }
-        else
-        {
-            // Keep quest id consistent if it was empty.
-            if (string.IsNullOrWhiteSpace(occ.QuestId))
+            zone.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
+            if (!zone.Occurrences.TryGetValue(objectiveId, out var occ))
             {
+                occ = new QuestZoneCatalogFileOccurrenceDto { QuestId = questId ?? string.Empty, ObjectiveId = objectiveId };
+                zone.Occurrences[objectiveId] = occ;
+                changed = true;
+            }
+
+            else if (!string.IsNullOrWhiteSpace(questId) && string.IsNullOrWhiteSpace(occ.QuestId))
+            {
+                // Keep quest id consistent if it was empty.
                 occ.QuestId = questId;
                 changed = true;
             }
-        }
 
-        // Suggestions are not recorded for assigned zones by design.
-        if (occ.SuggestedMaps is not null)
-        {
-            occ.SuggestedMaps = null;
-            changed = true;
+            // Suggestions are not recorded for assigned zones by design.
+            if (occ.SuggestedMaps is not null)
+            {
+                occ.SuggestedMaps = null;
+                changed = true;
+            }
         }
 
         return changed;
@@ -378,8 +447,8 @@ public sealed class QuestZoneCatalogFileService
     private static bool MergeUnassigned(
         QuestZoneCatalogFileUnassignedZoneDto unassigned,
         string zoneType,
-        string questId,
-        string objectiveId,
+        string? questId,
+        string? objectiveId,
         IReadOnlyCollection<string>? suggestedMaps,
         bool? questItem)
     {
@@ -402,15 +471,16 @@ public sealed class QuestZoneCatalogFileService
             changed = true;
         }
 
-        if (!unassigned.Occurrences.TryGetValue(objectiveId, out var occ))
+        QuestZoneCatalogFileOccurrenceDto? occ = null;
+        if (!string.IsNullOrWhiteSpace(objectiveId))
         {
-            occ = new QuestZoneCatalogFileOccurrenceDto { QuestId = questId, ObjectiveId = objectiveId };
-            unassigned.Occurrences[objectiveId] = occ;
-            changed = true;
-        }
-        else
-        {
-            if (!string.Equals(occ.QuestId, questId, StringComparison.OrdinalIgnoreCase))
+            if (!unassigned.Occurrences.TryGetValue(objectiveId, out occ))
+            {
+                occ = new QuestZoneCatalogFileOccurrenceDto { QuestId = questId ?? string.Empty, ObjectiveId = objectiveId };
+                unassigned.Occurrences[objectiveId] = occ;
+                changed = true;
+            }
+            else if (!string.IsNullOrWhiteSpace(questId) && !string.Equals(occ.QuestId, questId, StringComparison.OrdinalIgnoreCase))
             {
                 // Objective ids are stable (<QuestId>:<ConditionId>), so mismatches indicate stale data.
                 // Keep the first-seen quest id unless it was empty.
@@ -431,6 +501,11 @@ public sealed class QuestZoneCatalogFileService
                 changed = true;
             }
 
+            return changed;
+        }
+
+        if (occ is null)
+        {
             return changed;
         }
 

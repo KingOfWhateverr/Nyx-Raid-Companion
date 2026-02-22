@@ -2900,6 +2900,8 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                     "ItemHandover" => leaf.ZoneId,
                     "ItemDelivery" => leaf.ZoneId,
                     "VisitPlace" => leaf.Target,
+                    "ExitName" => leaf.ExitName ?? leaf.Target,
+                    "ExitStatus" => leaf.ExitName ?? leaf.Target,
                     _ => null
                 };
 
@@ -2995,7 +2997,14 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                 return;
             }
 
-            _questZoneCatalogFile.ObserveDiscoveredZone(token.Trim(), zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
+            var normalizedToken = token.Trim();
+            if (zoneType == "exit")
+            {
+                _questZoneCatalogFile.ObserveDiscoveredZoneWithoutProvenance(normalizedToken, zoneType, suggestedMaps: null);
+                return;
+            }
+
+            _questZoneCatalogFile.ObserveDiscoveredZone(normalizedToken, zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
         }
 
 
@@ -3065,6 +3074,11 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                 // Mods vary: sometimes zoneId, sometimes target.
                 ObserveToken(leaf.ZoneId);
                 ObserveToken(leaf.Target);
+                break;
+
+            case "ExitName":
+            case "ExitStatus":
+                ObserveToken(leaf.ExitName ?? leaf.Target);
                 break;
 
             default:
@@ -3544,7 +3558,7 @@ updatedLeaves.Add(leaf with
                 {
                     var pmc = match.Value!.CharacterData?.PmcData;
                     var info = pmc?.Info;
-                    var side = info is null ? "" : info.Side.ToString();
+                    var side = info?.Side?.ToString() ?? string.Empty;
                     return NormalizeRequiredSide(side);
                 }
             }
@@ -3556,7 +3570,7 @@ updatedLeaves.Add(leaf with
 
             var selectedPmc = selected.Value!.CharacterData?.PmcData;
             var selectedInfo = selectedPmc?.Info;
-            var selectedSide = selectedInfo is null ? "" : selectedInfo.Side.ToString();
+            var selectedSide = selectedInfo?.Side?.ToString() ?? string.Empty;
             return NormalizeRequiredSide(selectedSide);
         }
         catch
