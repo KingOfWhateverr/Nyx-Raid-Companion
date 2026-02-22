@@ -109,14 +109,6 @@
             "5979f9ba86f7740f6c3fe9f2:5979fc7e86f77426d702a0f4": {
               "questId": "5979f9ba86f7740f6c3fe9f2",
               "objectiveId": "5979f9ba86f7740f6c3fe9f2:5979fc7e86f77426d702a0f4"
-            },
-            "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38": {
-              "questId": "5a27bb3d86f77411ea361a21",
-              "objectiveId": "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38"
-            },
-            "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6": {
-              "questId": "5a27bb3d86f77411ea361a21",
-              "objectiveId": "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6"
             }
           }
         },
@@ -4496,6 +4488,19 @@
               "objectiveId": "66d9cbb67b491f9d5304f6e6:66debf30802386a45d0adb60"
             }
           }
+        },
+        "5939e5a786f77461f11c0098": {
+          "type": "item",
+          "occurrences": {
+            "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38": {
+              "questId": "5a27bb3d86f77411ea361a21",
+              "objectiveId": "5a27bb3d86f77411ea361a21:5a2819c886f77460ba564f38"
+            },
+            "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6": {
+              "questId": "5a27bb3d86f77411ea361a21",
+              "objectiveId": "5a27bb3d86f77411ea361a21:5a2e966286f7742f6c4f27a6"
+            }
+          }
         }
       }
     },
@@ -5741,7 +5746,7 @@
             }
           }
         },
-        "Dead Man\u0027s Place": {
+        "Dead Man's Place": {
           "type": "exit"
         },
         "Depo_Zone_1": {
