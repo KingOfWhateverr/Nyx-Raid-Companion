@@ -2441,15 +2441,6 @@
         "Nothern_Checkpoint": {
           "type": "exit"
         },
-        "Pack_of_cartridges_2": {
-          "type": "item",
-          "occurrences": {
-            "674602307e3818d5bb069489:674da90f96d4f32d517cb770": {
-              "questId": "674602307e3818d5bb069489",
-              "objectiveId": "674602307e3818d5bb069489:674da90f96d4f32d517cb770"
-            }
-          }
-        },
         "Path_mountains_1": {
           "type": "item",
           "occurrences": {
@@ -4344,6 +4335,15 @@
             }
           }
         },
+        "q14_10_kill": {
+          "type": "zone",
+          "occurrences": {
+            "658027799634223183395339:65802779963422318339533c": {
+              "questId": "658027799634223183395339",
+              "objectiveId": "658027799634223183395339:65802779963422318339533c"
+            }
+          }
+        },
         "q14_11_jeep": {
           "type": "visit",
           "occurrences": {
@@ -4994,24 +4994,6 @@
             }
           }
         },
-        "Pack_of_cartridges_1": {
-          "type": "item",
-          "occurrences": {
-            "674602307e3818d5bb069489:674da90a45aa075a44b4d687": {
-              "questId": "674602307e3818d5bb069489",
-              "objectiveId": "674602307e3818d5bb069489:674da90a45aa075a44b4d687"
-            }
-          }
-        },
-        "Pack_of_cartridges_3": {
-          "type": "item",
-          "occurrences": {
-            "674602307e3818d5bb069489:674da9141cc05673dc69e7e7": {
-              "questId": "674602307e3818d5bb069489",
-              "objectiveId": "674602307e3818d5bb069489:674da9141cc05673dc69e7e7"
-            }
-          }
-        },
         "Pharma_1": {
           "type": "visit",
           "occurrences": {
@@ -5036,15 +5018,6 @@
             "6573387d0b26ed4fde798de3:657338ed8e8e3a05445b760d": {
               "questId": "6573387d0b26ed4fde798de3",
               "objectiveId": "6573387d0b26ed4fde798de3:657338ed8e8e3a05445b760d"
-            }
-          }
-        },
-        "q14_10_kill": {
-          "type": "zone",
-          "occurrences": {
-            "658027799634223183395339:65802779963422318339533c": {
-              "questId": "658027799634223183395339",
-              "objectiveId": "658027799634223183395339:65802779963422318339533c"
             }
           }
         },
@@ -5729,6 +5702,33 @@
             "674602307e3818d5bb069489:674602682cb1c1f5999f27aa": {
               "questId": "674602307e3818d5bb069489",
               "objectiveId": "674602307e3818d5bb069489:674602682cb1c1f5999f27aa"
+            }
+          }
+        },
+        "Pack_of_cartridges_1": {
+          "type": "item",
+          "occurrences": {
+            "674602307e3818d5bb069489:674da90a45aa075a44b4d687": {
+              "questId": "674602307e3818d5bb069489",
+              "objectiveId": "674602307e3818d5bb069489:674da90a45aa075a44b4d687"
+            }
+          }
+        },
+        "Pack_of_cartridges_2": {
+          "type": "item",
+          "occurrences": {
+            "674602307e3818d5bb069489:674da90f96d4f32d517cb770": {
+              "questId": "674602307e3818d5bb069489",
+              "objectiveId": "674602307e3818d5bb069489:674da90f96d4f32d517cb770"
+            }
+          }
+        },
+        "Pack_of_cartridges_3": {
+          "type": "item",
+          "occurrences": {
+            "674602307e3818d5bb069489:674da9141cc05673dc69e7e7": {
+              "questId": "674602307e3818d5bb069489",
+              "objectiveId": "674602307e3818d5bb069489:674da9141cc05673dc69e7e7"
             }
           }
         },
