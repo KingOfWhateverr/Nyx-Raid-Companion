@@ -2470,8 +2470,9 @@ if (newZoneCount > 0)
                     leafForResolution = leafForResolution with { LocationId = dbLocation };
                 }
 
-                var map = _objectiveMapAssigner.ResolveMap(leafForResolution);
                 var objectiveId = $"{questId}:{leafForResolution.ConditionId}";
+                var leafWithObjectiveId = leafForResolution with { ObjectiveId = objectiveId };
+                var map = _objectiveMapAssigner.ResolveMap(leafWithObjectiveId);
 
                 map = NormalizeMapRef(map);
                 var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
@@ -2481,9 +2482,8 @@ if (newZoneCount > 0)
                         ? ObjectiveResolutionState.Resolved
                         : ObjectiveResolutionState.Unresolved);
 
-                provisional.Add(leafForResolution with
+                provisional.Add(leafWithObjectiveId with
                 {
-                    ObjectiveId = objectiveId,
                     Map = map,
                     Resolution = resolution,
                 });
@@ -2889,10 +2889,11 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
                     "ConditionZone" => leaf.ZoneId,
                     "ConditionInZone" => leaf.ZoneId,
                     "InZone" => leaf.ZoneId,
-                    "PlaceBeacon" => leaf.ZoneId,
-                    "PlaceItem" => leaf.ZoneId,
+                    "PlaceBeacon" => !string.IsNullOrWhiteSpace(leaf.ZoneId) ? leaf.ZoneId : leaf.Target,
+                    "PlaceItem" => !string.IsNullOrWhiteSpace(leaf.ZoneId) ? leaf.ZoneId : leaf.Target,
                     "Mark" => leaf.ZoneId,
-                    "LeaveItemAtLocation" => leaf.ZoneId,
+                    "LeaveItemAtLocation" => !string.IsNullOrWhiteSpace(leaf.ZoneId) ? leaf.ZoneId : leaf.Target,
+                    "LeaveItemAtLocationCondition" => !string.IsNullOrWhiteSpace(leaf.ZoneId) ? leaf.ZoneId : leaf.Target,
                     "FindItem" => leaf.ZoneId,
                     "HandoverItem" => leaf.ZoneId,
                     "handOverItem" => leaf.ZoneId,
@@ -3074,8 +3075,10 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
 
             case "PlaceBeacon":
             case "LeaveItemAtLocation":
+            case "LeaveItemAtLocationCondition":
             case "PlaceItem":
                 ObserveToken(leaf.ZoneId);
+                ObserveToken(leaf.Target);
                 break;
 
             case "LaunchFlare":

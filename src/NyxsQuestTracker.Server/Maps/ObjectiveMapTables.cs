@@ -35,12 +35,24 @@ public sealed class ObjectiveMapTables
     /// <summary>Resolves a zone id used by place/beacon conditions to a map reference.</summary>
     public MapRefDto ResolvePlaceItemZoneId(string? zoneId)
     {
+        return ResolvePlaceItemZoneId(zoneId, questId: null, objectiveId: null);
+    }
+
+    /// <summary>Resolves a zone id used by place/beacon conditions to a map reference with objective provenance.</summary>
+    public MapRefDto ResolvePlaceItemZoneId(string? zoneId, string? objectiveId)
+    {
+        return ResolvePlaceItemZoneId(zoneId, TryExtractQuestIdFromObjectiveId(objectiveId), objectiveId);
+    }
+
+    /// <summary>Resolves a zone id used by place/beacon conditions to a map reference with quest/objective provenance.</summary>
+    public MapRefDto ResolvePlaceItemZoneId(string? zoneId, string? questId, string? objectiveId)
+    {
         if (string.IsNullOrWhiteSpace(zoneId))
         {
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(zoneId);
+        var mapId = _questZones.TryResolveMapId(zoneId, questId, objectiveId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
         return string.IsNullOrWhiteSpace(canonical)
             ? Unresolved()
@@ -161,6 +173,24 @@ public sealed class ObjectiveMapTables
         return string.IsNullOrWhiteSpace(canonical)
             ? Unresolved()
             : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+    }
+
+    private static string? TryExtractQuestIdFromObjectiveId(string? objectiveId)
+    {
+        if (string.IsNullOrWhiteSpace(objectiveId))
+        {
+            return null;
+        }
+
+        var token = objectiveId.Trim();
+        var sep = token.IndexOf(':');
+        if (sep <= 0)
+        {
+            return null;
+        }
+
+        var questId = token[..sep].Trim();
+        return questId.Length == 0 ? null : questId;
     }
 
     /// <summary>Creates an Unresolved map reference.</summary>

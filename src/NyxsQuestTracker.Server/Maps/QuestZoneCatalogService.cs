@@ -94,6 +94,48 @@ public sealed class QuestZoneCatalogService
     }
 
     /// <summary>
+    /// Attempts to resolve a quest zone identifier to a map id using objective/quest provenance
+    /// when needed to disambiguate duplicated zone identifiers.
+    /// Returns <c>null</c> when unknown or ambiguous.
+    /// </summary>
+    public string? TryResolveMapId(string zoneId, string? questId, string? objectiveId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return null;
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        // Prefer client-supplied mapping.
+        if (_ambiguousZones.ContainsKey(key))
+        {
+            return null;
+        }
+
+        if (_zoneToMap.TryGetValue(key, out var mapId))
+        {
+            return mapId;
+        }
+
+        // Next: shipped/runtime file-backed catalog with provenance-aware disambiguation.
+        var fileMapId = _fileCatalog.TryResolveMapId(key, questId, objectiveId);
+        if (!string.IsNullOrWhiteSpace(fileMapId))
+        {
+            return fileMapId;
+        }
+
+        // Deterministic provenance-aware path is intentionally strict:
+        // when disambiguation does not resolve uniquely, remain unresolved.
+        // Do not fall back to derived locale mappings in this overload.
+        return null;
+    }
+
+    /// <summary>
     /// Gets a stable snapshot of the currently loaded catalog.
     /// </summary>
     public QuestZoneCatalogSnapshotDto GetSnapshot()

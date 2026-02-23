@@ -187,6 +187,141 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
+    /// Attempts to resolve a zone id to an assigned map id from the disk-backed catalog,
+    /// preferring objective/quest provenance when the same zone exists on multiple maps.
+    /// </summary>
+    /// <param name="zoneId">Zone identifier token.</param>
+    /// <param name="questId">Optional quest identifier that produced this zone usage.</param>
+    /// <param name="objectiveId">Optional objective identifier that produced this zone usage.</param>
+    /// <returns>Resolved map id, or <c>null</c> when unknown or ambiguous.</returns>
+    public string? TryResolveMapId(string zoneId, string? questId, string? objectiveId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return null;
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        var questKey = string.IsNullOrWhiteSpace(questId) ? null : questId.Trim();
+        var objectiveKey = string.IsNullOrWhiteSpace(objectiveId) ? null : objectiveId.Trim();
+
+        lock (_gate)
+        {
+            var matches = new List<(string MapId, QuestZoneCatalogFileZoneDto Zone)>();
+
+            foreach (var kv in _catalog.Maps)
+            {
+                if (kv.Value?.Zones is null || !kv.Value.Zones.TryGetValue(key, out var zone) || zone is null)
+                {
+                    continue;
+                }
+
+                matches.Add((kv.Key, zone));
+            }
+
+            if (matches.Count == 0)
+            {
+                return null;
+            }
+
+            if (matches.Count == 1)
+            {
+                return matches[0].MapId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(objectiveKey))
+            {
+                var objectiveMatches = matches
+                    .Where(m => ZoneHasObjectiveOccurrence(m.Zone, objectiveKey))
+                    .Select(m => m.MapId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (objectiveMatches.Count == 1)
+                {
+                    return objectiveMatches[0];
+                }
+
+                if (objectiveMatches.Count > 1)
+                {
+                    return null;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(questKey))
+            {
+                var questMatches = matches
+                    .Where(m => ZoneHasQuestOccurrence(m.Zone, questKey))
+                    .Select(m => m.MapId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (questMatches.Count == 1)
+                {
+                    return questMatches[0];
+                }
+
+                if (questMatches.Count > 1)
+                {
+                    return null;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private static bool ZoneHasObjectiveOccurrence(QuestZoneCatalogFileZoneDto zone, string objectiveId)
+    {
+        if (zone.Occurrences is null || zone.Occurrences.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var kv in zone.Occurrences)
+        {
+            if (string.Equals(kv.Key, objectiveId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var occurrenceObjectiveId = kv.Value?.ObjectiveId;
+            if (!string.IsNullOrWhiteSpace(occurrenceObjectiveId) &&
+                string.Equals(occurrenceObjectiveId, objectiveId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ZoneHasQuestOccurrence(QuestZoneCatalogFileZoneDto zone, string questId)
+    {
+        if (zone.Occurrences is null || zone.Occurrences.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var occurrence in zone.Occurrences.Values)
+        {
+            var occurrenceQuestId = occurrence?.QuestId;
+            if (!string.IsNullOrWhiteSpace(occurrenceQuestId) &&
+                string.Equals(occurrenceQuestId, questId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Observes a discovered zone token produced by a specific objective/condition.
     /// Suggestions are only recorded for zones not already assigned under a map.
     /// </summary>

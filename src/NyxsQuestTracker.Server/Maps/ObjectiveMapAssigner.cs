@@ -27,6 +27,7 @@ public sealed class ObjectiveMapAssigner
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
         var hasQuestItemOnlyRequirement = HasQuestItemOnlyRequirement(leaf);
+        var leafQuestId = TryExtractQuestIdFromObjectiveId(leaf.ObjectiveId);
 
         // Arena condition types: the known ones are ArenaGameMode, ArenaMatchPlace, ArenaPlayerInTeamPlace,
         // but any condition prefixed by "Arena" should be grouped under the Arena synthetic map.
@@ -43,7 +44,7 @@ public sealed class ObjectiveMapAssigner
                 // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) in ZoneId.
                 // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
                 resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, leafQuestId, leaf.ObjectiveId)
                     : ObjectiveMapTables.AnyLocation();
                 break;
 
@@ -67,10 +68,13 @@ public sealed class ObjectiveMapAssigner
             case "HandoverItem":
             case "handOverItem":
             case "HandOverItem":
+            case "CollectItem":
+            case "ItemHandover":
+            case "ItemDelivery":
                 // Quest-item handover objectives can carry a synthetic zone token (item tpl) in ZoneId.
                 // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
                 resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, leafQuestId, leaf.ObjectiveId)
                     : ObjectiveMapTables.NoMap();
                 break;
 
@@ -82,8 +86,9 @@ public sealed class ObjectiveMapAssigner
             case "PlaceBeacon":
             case "PlaceItem":
             case "LeaveItemAtLocationCondition":
-                // zoneId => place-item zone table
-                resolved = _tables.ResolvePlaceItemZoneId(leaf.ZoneId);
+                // Place-style conditions may carry token in ZoneId or Target depending on source shape.
+                var placeToken = !string.IsNullOrWhiteSpace(leaf.ZoneId) ? leaf.ZoneId : leaf.Target;
+                resolved = _tables.ResolvePlaceItemZoneId(placeToken, leafQuestId, leaf.ObjectiveId);
                 break;
 
             case "CounterCreator":
@@ -182,6 +187,24 @@ public sealed class ObjectiveMapAssigner
         }
 
         return resolved;
+    }
+
+    private static string? TryExtractQuestIdFromObjectiveId(string? objectiveId)
+    {
+        if (string.IsNullOrWhiteSpace(objectiveId))
+        {
+            return null;
+        }
+
+        var token = objectiveId.Trim();
+        var sep = token.IndexOf(':');
+        if (sep <= 0)
+        {
+            return null;
+        }
+
+        var questId = token[..sep].Trim();
+        return questId.Length == 0 ? null : questId;
     }
 
     private static bool IsFindOrHandInConditionType(string type)
