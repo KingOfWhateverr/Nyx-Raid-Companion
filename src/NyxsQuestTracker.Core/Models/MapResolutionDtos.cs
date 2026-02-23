@@ -59,7 +59,7 @@ public enum MapSource
     LocaleHint = 9,
 
     /// <summary>
-    /// ExitName was mapped to a location via the location allExtracts catalog.
+    /// ExitName was mapped to a location via the quest-zones catalog.
     /// </summary>
     ExitName = 10,
 

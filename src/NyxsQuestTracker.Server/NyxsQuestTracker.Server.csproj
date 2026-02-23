@@ -21,9 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Assets\all-extracts.master.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <None Include="Assets\quest-zones.master.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

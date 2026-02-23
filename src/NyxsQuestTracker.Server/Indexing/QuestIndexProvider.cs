@@ -41,7 +41,6 @@ public sealed partial class QuestIndexProvider
     private const int MaxValidQuestLevel = 79;
 
     private readonly QuestHelper _questHelper;
-    private readonly SptLocationDbExtractCatalogProvider _extractCatalogProvider;
     private readonly ObjectiveMapAssigner _objectiveMapAssigner;
     private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
     private readonly EventQuestCatalogFileService _eventQuestCatalogFile;
@@ -175,7 +174,6 @@ public sealed partial class QuestIndexProvider
         SelectedProfileStore selection,
         QuestVisibilityStore questVisibility,
         SptQuestConfigProvider questConfig,
-        SptLocationDbExtractCatalogProvider extractCatalogProvider,
         ObjectiveMapAssigner objectiveMapAssigner,
         QuestZoneCatalogFileService questZoneCatalogFile,
         EventQuestCatalogFileService eventQuestCatalogFile,
@@ -191,7 +189,6 @@ public sealed partial class QuestIndexProvider
         _selection = selection;
         _questVisibility = questVisibility;
         _questConfig = questConfig;
-        _extractCatalogProvider = extractCatalogProvider;
         _objectiveMapAssigner = objectiveMapAssigner;
         _questZoneCatalogFile = questZoneCatalogFile;
         _eventQuestCatalogFile = eventQuestCatalogFile;
@@ -2304,48 +2301,7 @@ private static void WalkConditionNode(
 
         var finalized = new List<QuestIndexObjectiveDto>(objectives.Count);
 
-        static string? TryResolvePreferredCanonicalMapId(string? locationHint)
-        {
-            if (string.IsNullOrWhiteSpace(locationHint))
-            {
-                return null;
-            }
 
-            var token = locationHint.Trim();
-            if (token.Length == 0)
-            {
-                return null;
-            }
-
-            if (token.Contains(","))
-            {
-                string? canonical = null;
-
-                foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
-                    if (string.IsNullOrWhiteSpace(c))
-                    {
-                        return null;
-                    }
-
-                    if (canonical is null)
-                    {
-                        canonical = c;
-                        continue;
-                    }
-
-                    if (!string.Equals(canonical, c, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return null;
-                    }
-                }
-
-                return canonical;
-            }
-
-            return MapIdentityRegistry.TryResolveCanonicalId(token);
-        }
 
         // Preserve the DB array order for objective roots (AvailableForFinish order).
         // We do this in two phases so ExitStatus can infer map scope from prerequisite gating.
@@ -2602,11 +2558,10 @@ private static void WalkConditionNode(
         }
 
         // Phase 2: ExitStatus needs special location inference.
-        // 1) If paired with ExitName, resolve the ExitName against location allExtracts.
+        // 1) If paired with ExitName, resolve the ExitName via quest-zones exit entries.
         // 2) Otherwise, infer from the (unique) resolved map of other sibling leaves in the same objective.
         // 3) Otherwise, if ExitStatus is gated by CompleteCondition(target), infer from the (unique) resolved map
         //    of its prerequisite targets.
-        var extractCatalog = _extractCatalogProvider.GetOrLoad();
 
         for (var objectiveIndex = 0; objectiveIndex < provisionalObjectives.Count; objectiveIndex++)
         {
@@ -2651,13 +2606,19 @@ private static void WalkConditionNode(
 
                 MapRefDto? inferred = null;
 
-                var preferredCanonicalMapId = TryResolvePreferredCanonicalMapId(leaf.LocationId);
 
-                if (!string.IsNullOrWhiteSpace(exitName) && extractCatalog is not null && extractCatalog.TryResolve(exitName, preferredCanonicalMapId, out var mapIdFromExit))
+                if (!string.IsNullOrWhiteSpace(exitName))
                 {
-                    inferred = NormalizeMapRef(new MapRefDto(mapIdFromExit, null, MapSource.ExitName));
+                    var exfilMap = _objectiveMapAssigner.ResolveMap(
+                        leaf with { ConditionType = "ExitName", Target = exitName, ExitName = exitName });
+
+                    if (exfilMap.Source != MapSource.Unresolved && exfilMap.Source != MapSource.CatalogUnavailable)
+                    {
+                        inferred = NormalizeMapRef(exfilMap);
+                    }
                 }
-                else if (siblingResolvedMapIds.Count == 1)
+
+                if (inferred is null && siblingResolvedMapIds.Count == 1)
                 {
                     inferred = NormalizeMapRef(new MapRefDto(siblingResolvedMapIds[0], null, MapSource.SiblingInference));
                 }

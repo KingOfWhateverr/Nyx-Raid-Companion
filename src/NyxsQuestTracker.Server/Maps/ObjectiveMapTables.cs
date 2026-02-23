@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using SPTarkov.DI.Annotations;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -19,17 +18,14 @@ public sealed class ObjectiveMapTables
 {
     private readonly QuestZoneCatalogService _questZones;
     private readonly MapLocaleResolver _mapLocale;
-    private readonly SptLocationDbExtractCatalogProvider _extractCatalogProvider;
 
     /// <summary>Creates the objective map lookup tables.</summary>
     public ObjectiveMapTables(
         QuestZoneCatalogService questZones,
-        MapLocaleResolver mapLocale,
-        SptLocationDbExtractCatalogProvider extractCatalogProvider)
+        MapLocaleResolver mapLocale)
     {
         _questZones = questZones;
         _mapLocale = mapLocale;
-        _extractCatalogProvider = extractCatalogProvider;
     }
 
     /// <summary>Resolves a zone id used by place/beacon conditions to a map reference.</summary>
@@ -80,53 +76,10 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
-        var catalog = _extractCatalogProvider.GetOrLoad();
-        if (catalog is null)
+        // Exit names now resolve through quest-zones catalog entries (zone tokens with type "exit").
+        var mapId = _questZones.TryResolveMapId(token);
+        if (string.IsNullOrWhiteSpace(mapId))
         {
-            return new MapRefDto(Id: null, Name: null, Source: MapSource.CatalogUnavailable);
-        }
-
-        if (!catalog.TryResolve(token, preferredCanonicalMapId, out var mapId) || string.IsNullOrWhiteSpace(mapId))
-        {
-            // If the exit name is known but ambiguous across multiple maps, surface a deterministic MultipleMaps result
-            // rather than Unresolved so the UI can display all candidates.
-            if (catalog.AmbiguousExitNames.TryGetValue(token, out var candidates) && candidates is not null && candidates.Count > 0)
-            {
-                var ids = new List<string>(candidates.Count);
-                var names = new List<string>(candidates.Count);
-
-                for (var i = 0; i < candidates.Count; i++)
-                {
-                    var candidate = candidates[i];
-                    if (string.IsNullOrWhiteSpace(candidate))
-                    {
-                        continue;
-                    }
-
-					var candidateCanonical = MapIdentityRegistry.TryResolveCanonicalId(candidate) ?? candidate;
-					if (string.IsNullOrWhiteSpace(candidateCanonical))
-                    {
-                        continue;
-                    }
-
-					if (!ids.Contains(candidateCanonical, System.StringComparer.OrdinalIgnoreCase))
-                    {
-						ids.Add(candidateCanonical);
-						names.Add(_mapLocale.GetDisplayName(candidateCanonical) ?? candidateCanonical);
-                    }
-                }
-
-                if (ids.Count > 0)
-                {
-                    return new MapRefDto(
-                        Id: null,
-                        Name: null,
-                        Source: MapSource.MultipleMaps,
-                        Ids: ids,
-                        Names: names);
-                }
-            }
-
             return Unresolved();
         }
 
