@@ -56,24 +56,3 @@ public enum QuestStatus
     /// </summary>
     AvailableAfter = 9,
 }
-
-/// <summary>
-/// Helpers for working with <see cref="QuestStatus"/> integer values used by the profile/DB.
-/// </summary>
-public static class QuestStatusExtensions
-{
-    /// <summary>
-    /// Returns <see langword="true"/> if the integer maps to a known <see cref="QuestStatus"/> value.
-    /// </summary>
-    public static bool TryFromInt(int value, out QuestStatus status)
-    {
-        if (value is >= 0 and <= 9)
-        {
-            status = (QuestStatus)value;
-            return true;
-        }
-
-        status = default;
-        return false;
-    }
-}
