@@ -6,21 +6,18 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.IO;
-using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Manages the disk-backed quest zone catalog (<c>data/quest-zones.json</c>).
+/// Manages loading of the disk-backed quest zone catalog (<c>data/quest-zones.json</c>).
 /// <para>
-/// The catalog is shipped as <c>Assets/quest-zones.master.json</c> and copied on first run only.
-/// During index builds, newly discovered quest zones are appended into <c>unassignedZones</c>
-/// deterministically (sorted). Map suggestions (when present) are best-effort and non-authoritative.
+/// If the runtime catalog is missing, it is provisioned by copying the shipped
+/// <c>Assets/quest-zones.master.json</c> file.
 /// </para>
 /// </summary>
 [Injectable]
@@ -28,14 +25,6 @@ public sealed class QuestZoneCatalogFileService
 {
     private const string RuntimeFileName = "quest-zones.json";
     private const string MasterFileRelativePath = "Assets/quest-zones.master.json";
-
-
-    private enum RuntimeFileProvisioning
-    {
-        Existing = 0,
-        CopiedFromMaster = 1,
-        CreatedEmpty = 2
-    }
 
 
     private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web)
@@ -73,31 +62,19 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
-    /// Loads the runtime catalog (creating it from the shipped master file if missing).
+    /// Loads the runtime catalog.
     /// This method is safe to call multiple times.
     /// </summary>
     public void LoadOrCreate()
     {
         lock (_gate)
         {
-            var provisioning = EnsureRuntimeFileExists();
+            EnsureRuntimeFileExists();
 
             _catalog = LoadUnsafe();
             _lastLoadedUtc = DateTime.UtcNow;
             _lastPersistedHash = ComputeHash(SerializeDeterministic(_catalog));
             _newZonesSinceLoad = 0;
-
-            // When provisioning a new runtime file, attempt deterministic self-curation:
-            // if any unassigned zone has exactly one distinct suggested map across its occurrences,
-            // promote it to that map and strip suggestions.
-            if (provisioning != RuntimeFileProvisioning.Existing)
-            {
-                var promoted = PromoteSingleSuggestionZonesUnsafe();
-                if (promoted)
-                {
-                    PersistUnsafe();
-                }
-            }
         }
     }
 
@@ -111,17 +88,7 @@ public sealed class QuestZoneCatalogFileService
     /// </summary>
     public bool FinalizeSingleSuggestionAutoAssignments()
     {
-        lock (_gate)
-        {
-            var promoted = PromoteSingleSuggestionZonesUnsafe();
-            if (!promoted)
-            {
-                return false;
-            }
-
-            // Best-effort persistence: catalog remains correct in-memory even if write fails.
-            return PersistUnsafe();
-        }
+        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
     }
 
     /// <summary>
@@ -222,56 +189,7 @@ public sealed class QuestZoneCatalogFileService
         IReadOnlyCollection<string>? suggestedMaps,
         bool? questItem)
     {
-        if (string.IsNullOrWhiteSpace(zoneId))
-        {
-            return false;
-        }
-
-        var z = zoneId.Trim();
-        if (z.Length == 0)
-        {
-            return false;
-        }
-
-        var q = string.IsNullOrWhiteSpace(questId) ? null : questId.Trim();
-        var o = string.IsNullOrWhiteSpace(objectiveId) ? null : objectiveId.Trim();
-
-        var type = string.IsNullOrWhiteSpace(zoneType) ? "unknown" : zoneType.Trim();
-
-        lock (_gate)
-        {
-            // If the zone is already assigned under a map, record the occurrence (optional provenance)
-            // but DO NOT write suggestions.
-            foreach (var map in _catalog.Maps.Values)
-            {
-                if (!map.Zones.TryGetValue(z, out var existing) || existing is null)
-                {
-                    continue;
-                }
-
-                var changed = MergeZone(existing, type, q, o, suggestedMaps: null, questItem: questItem);
-
-                return changed ? PersistUnsafe() : false;
-            }
-
-            // Unassigned zone bucket (keyed by zone id).
-            if (!_catalog.UnassignedZones.TryGetValue(z, out var unassigned) || unassigned is null)
-            {
-                unassigned = new QuestZoneCatalogFileUnassignedZoneDto();
-                _catalog.UnassignedZones[z] = unassigned;
-            }
-
-            var updated = MergeUnassigned(unassigned, type, q, o, suggestedMaps, questItem: questItem);
-
-            unassigned.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-            if (!updated)
-            {
-                return false;
-            }
-
-            // Do not auto-promote here; promotion is a post-harvest step.
-            return PersistUnsafe();
-        }
+        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
     }
 
 
@@ -281,51 +199,7 @@ public sealed class QuestZoneCatalogFileService
     /// </summary>
     public bool EnsureMappedZone(string mapId, string zoneId, string zoneType)
     {
-        if (string.IsNullOrWhiteSpace(mapId) || string.IsNullOrWhiteSpace(zoneId))
-        {
-            return false;
-        }
-
-        var mapKey = mapId.Trim();
-        var zoneKey = zoneId.Trim();
-        if (mapKey.Length == 0 || zoneKey.Length == 0)
-        {
-            return false;
-        }
-
-        var type = string.IsNullOrWhiteSpace(zoneType) ? "unknown" : zoneType.Trim();
-
-        lock (_gate)
-        {
-            if (!_catalog.Maps.TryGetValue(mapKey, out var map) || map is null)
-            {
-                map = new QuestZoneCatalogFileMapDto
-                {
-                    Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase)
-                };
-                _catalog.Maps[mapKey] = map;
-            }
-
-            if (!map.Zones.TryGetValue(zoneKey, out var zone) || zone is null)
-            {
-                map.Zones[zoneKey] = new QuestZoneCatalogFileZoneDto
-                {
-                    Type = type
-                };
-                return PersistUnsafe();
-            }
-
-            var changed = false;
-            if ((string.IsNullOrWhiteSpace(zone.Type) || zone.Type.Equals("unknown", StringComparison.OrdinalIgnoreCase)) &&
-                !string.IsNullOrWhiteSpace(type) &&
-                !type.Equals("unknown", StringComparison.OrdinalIgnoreCase))
-            {
-                zone.Type = type;
-                changed = true;
-            }
-
-            return changed && PersistUnsafe();
-        }
+        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
     }
     /// <summary>
     /// Ensures the catalog contains empty map buckets for every canonical EFT location id.
@@ -333,37 +207,7 @@ public sealed class QuestZoneCatalogFileService
     /// </summary>
     public bool EnsureMapBuckets(IEnumerable<string> canonicalMapIds)
     {
-        if (canonicalMapIds is null)
-        {
-            return false;
-        }
-
-        lock (_gate)
-        {
-            var changed = false;
-
-            foreach (var id in canonicalMapIds)
-            {
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    continue;
-                }
-
-                var key = id.Trim();
-                if (key.Length == 0)
-                {
-                    continue;
-                }
-
-                if (!_catalog.Maps.ContainsKey(key))
-                {
-                    _catalog.Maps[key] = new QuestZoneCatalogFileMapDto { Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase) };
-                    changed = true;
-                }
-            }
-
-            return changed ? PersistUnsafe() : false;
-        }
+        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
     }
 
     /// <summary>Derives a stable zone type hint from a quest condition type.</summary>
@@ -566,254 +410,61 @@ public sealed class QuestZoneCatalogFileService
         return set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private RuntimeFileProvisioning EnsureRuntimeFileExists()
+    private void EnsureRuntimeFileExists()
     {
         var dataDir = ModPathResolver.EnsureDataDirectory();
         var runtimePath = Path.Combine(dataDir, RuntimeFileName);
         if (File.Exists(runtimePath))
         {
-            return RuntimeFileProvisioning.Existing;
+            return;
         }
 
         var assemblyDir = ModPathResolver.GetAssemblyDirectory();
         var masterPath = Path.Combine(assemblyDir, MasterFileRelativePath);
-
-        var result = CatalogFileProvisioner.EnsureRuntimeFileExists(
-            runtimePath: runtimePath,
-            masterPath: masterPath,
-            fallbackDirectory: dataDir,
-            tryGenerate: null,
-            createEmpty: p =>
-            {
-                _logger.Error(
-                    $"[Nyx''s Quest Tracker] Quest zone catalog missing. " +
-                    $"Runtime file not found at '{runtimePath}' and master file not found at '{masterPath}'. " +
-                    $"Creating an empty catalog as a last resort; zone suggestions will be unavailable until curated.");
-
-                var empty = new QuestZoneCatalogFileDto
-                {
-                    Version = 4,
-                    Maps = new Dictionary<string, QuestZoneCatalogFileMapDto>(StringComparer.OrdinalIgnoreCase),
-                    UnassignedZones = new Dictionary<string, QuestZoneCatalogFileUnassignedZoneDto>(StringComparer.OrdinalIgnoreCase)
-                };
-
-                File.WriteAllText(p, SerializeDeterministic(empty), Encoding.UTF8);
-            });
-
-        if (result == CatalogFileProvisioner.Result.CopiedFromMaster)
+        if (!File.Exists(masterPath))
         {
-            return RuntimeFileProvisioning.CopiedFromMaster;
+            var message =
+                $"[Nyx''s Quest Tracker] Quest zone catalog missing. Runtime file not found at '{runtimePath}' and master file not found at '{masterPath}'.";
+            _logger.Error(message);
+            throw new InvalidOperationException(message);
         }
 
-        if (result == CatalogFileProvisioner.Result.CreatedEmpty)
-        {
-            return RuntimeFileProvisioning.CreatedEmpty;
-        }
-
-        return RuntimeFileProvisioning.Existing;
-    }
-
-    private bool PromoteSingleSuggestionZonesUnsafe()
-    {
-        // Determine zones whose distinct suggested maps (across all occurrences) collapse to exactly one value.
-        // If so, promote to that map and remove suggestions to keep the runtime file authoritative and clean.
-        if (_catalog.UnassignedZones.Count == 0)
-        {
-            return false;
-        }
-
-        var promotions = new List<(string ZoneId, string MapId)>();
-
-        foreach (var zoneKv in _catalog.UnassignedZones)
-        {
-            var zoneId = zoneKv.Key;
-            var unassigned = zoneKv.Value;
-
-            if (unassigned?.Occurrences is null || unassigned.Occurrences.Count == 0)
-            {
-                continue;
-            }
-
-            var distinct = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var occ in unassigned.Occurrences.Values)
-            {
-                if (occ?.SuggestedMaps is null || occ.SuggestedMaps.Count == 0)
-                {
-                    continue;
-                }
-
-                foreach (var m in occ.SuggestedMaps)
-                {
-                    if (string.IsNullOrWhiteSpace(m))
-                    {
-                        continue;
-                    }
-
-                    distinct.Add(m.Trim());
-                    if (distinct.Count > 1)
-                    {
-                        break;
-                    }
-                }
-
-                if (distinct.Count > 1)
-                {
-                    break;
-                }
-            }
-
-            if (distinct.Count == 1)
-            {
-                var mapId = distinct.First();
-                if (!string.IsNullOrWhiteSpace(mapId))
-                {
-                    promotions.Add((zoneId, mapId));
-                }
-            }
-        }
-
-        if (promotions.Count == 0)
-        {
-            return false;
-        }
-
-        foreach (var (zoneId, mapId) in promotions)
-        {
-            if (!_catalog.UnassignedZones.TryGetValue(zoneId, out var unassigned) || unassigned is null)
-            {
-                continue;
-            }
-
-            if (!_catalog.Maps.TryGetValue(mapId, out var mapDto) || mapDto is null)
-            {
-                mapDto = new QuestZoneCatalogFileMapDto();
-                _catalog.Maps[mapId] = mapDto;
-            }
-
-            if (!mapDto.Zones.TryGetValue(zoneId, out var zoneDto) || zoneDto is null)
-            {
-                zoneDto = new QuestZoneCatalogFileZoneDto
-                {
-                    Type = string.IsNullOrWhiteSpace(unassigned.Type) ? "unknown" : unassigned.Type.Trim()
-                };
-            }
-
-            // Move occurrences and strip suggestions entirely.
-            if (unassigned.Occurrences is not null && unassigned.Occurrences.Count > 0)
-            {
-                foreach (var occKv in unassigned.Occurrences)
-                {
-                    if (occKv.Value is not null)
-                    {
-                        occKv.Value.SuggestedMaps = null;
-                    }
-                }
-
-                zoneDto.Occurrences = unassigned.Occurrences;
-            }
-
-            mapDto.Zones[zoneId] = zoneDto;
-
-            _catalog.UnassignedZones.Remove(zoneId);
-        }
-
-        return true;
+        File.Copy(masterPath, runtimePath, overwrite: false);
     }
 
     private QuestZoneCatalogFileDto LoadUnsafe()
     {
         var dataDir = ModPathResolver.EnsureDataDirectory();
-        var path = Path.Combine(dataDir, RuntimeFileName);
+        var runtimePath = Path.Combine(dataDir, RuntimeFileName);
+
+        var dto = TryLoadCatalog(runtimePath);
+        if (dto is not null)
+        {
+            return dto;
+        }
+
+        var message = $"[Nyx''s Quest Tracker] Failed to read quest zone catalog from '{runtimePath}'.";
+        _logger.Error(message);
+        throw new InvalidOperationException(message);
+    }
+
+    private static QuestZoneCatalogFileDto? TryLoadCatalog(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
 
         try
         {
             var json = File.ReadAllText(path, Encoding.UTF8);
-
-            // Attempt v3+ first.
             var dto = JsonSerializer.Deserialize<QuestZoneCatalogFileDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            if (dto is not null && dto.Version >= 3)
-            {
-                return dto;
-            }
-
-            return new QuestZoneCatalogFileDto();
+            return dto is not null && dto.Version >= 3 ? dto : null;
         }
         catch
         {
-            return new QuestZoneCatalogFileDto();
+            return null;
         }
-    }
-
-    private bool PersistUnsafe()
-    {
-        var json = SerializeDeterministic(_catalog);
-        var hash = ComputeHash(json);
-
-        if (_lastPersistedHash is not null && hash.SequenceEqual(_lastPersistedHash))
-        {
-            return false;
-        }
-
-        var dataDir = ModPathResolver.EnsureDataDirectory();
-        var path = Path.Combine(dataDir, RuntimeFileName);
-        var tmp = path + ".tmp";
-
-        // Best-effort persistence: external processes (AV scanners, text editors, etc.) may
-        // temporarily lock the file. Persist failures must never abort index builds.
-        //
-        // Determinism note: retries use fixed counts and fixed delays.
-        File.WriteAllText(tmp, json, Encoding.UTF8);
-
-        var attempts = 3;
-        for (var i = 0; i < attempts; i++)
-        {
-            try
-            {
-                // File.Replace requires the destination to exist. We ensured it exists on load.
-                if (File.Exists(path))
-                {
-                    File.Replace(tmp, path, destinationBackupFileName: null);
-                }
-                else
-                {
-                    File.Move(tmp, path);
-                }
-
-                _lastPersistedHash = hash;
-                return true;
-            }
-            catch (IOException ex)
-            {
-                // Retry, then fall back to a non-atomic overwrite on the last attempt.
-                if (i < attempts - 1)
-                {
-                    Thread.Sleep(25);
-                    continue;
-                }
-
-                try
-                {
-                    File.Copy(tmp, path, overwrite: true);
-                    File.Delete(tmp);
-                    _lastPersistedHash = hash;
-                    _logger.Warning($"[Nyx''s Quest Tracker] Failed to atomically persist '{RuntimeFileName}' (file locked); used overwrite fallback. {ex.Message}");
-                    return true;
-                }
-                catch (Exception ex2)
-                {
-                    _logger.Warning($"[Nyx''s Quest Tracker] Failed to persist '{RuntimeFileName}' (file locked); continuing without saving. {ex2.Message}");
-                    return false;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.Warning($"[Nyx''s Quest Tracker] Failed to persist '{RuntimeFileName}'; continuing without saving. {ex.Message}");
-                return false;
-            }
-        }
-
-        return false;
     }
 
     private static string SerializeDeterministic(QuestZoneCatalogFileDto dto)
