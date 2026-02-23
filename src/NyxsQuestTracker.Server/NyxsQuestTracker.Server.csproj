@@ -29,13 +29,6 @@
     </None>
   </ItemGroup>
 
-  <!-- Files from the old DynamicRouter-based HTTP path (no longer used). -->
-  <ItemGroup>
-    <Compile Remove="Routing\NyxsQuestTrackerRouter.cs" />
-    <Compile Remove="Http\HttpOutputUtil.cs" />
-    <Compile Remove="Http\QueryStringUtil.cs" />
-    <Compile Remove="Maps/SptLocationDbMapCatalogProvider.cs" />
-  </ItemGroup>
 
   <!-- Use ASP.NET Core types without treating this project as a web host. -->
   <ItemGroup>
