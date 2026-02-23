@@ -13,6 +13,7 @@ using SPTarkov.Server.Core.Models.External;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Maps;
@@ -717,106 +718,8 @@ var unresolvedQuestIds = unresolvedObjectives
         });
 
 
-        // Debug: derived zone catalog (locale-based)
-        app.MapGet($"{UiRoot}/api/v1/debug/derived-zones", async context =>
-        {
-            try
-            {
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                var catalog = context.RequestServices.GetRequiredService<QuestZoneCatalogService>();
-                var snapshot = catalog.GetDerivedSnapshot();
-
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    snapshot
-                }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /api/v1/debug/derived-zones GET failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "derived_zones_get_failed" }, DumpJsonOptions);
-            }
-        });
-
-        // Debug: runtime quest zone catalog (file-backed)
-        app.MapGet($"{UiRoot}/api/v1/debug/quest-zones", async context =>
-        {
-            try
-            {
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                var fileCatalog = context.RequestServices.GetRequiredService<QuestZoneCatalogFileService>();
-                fileCatalog.LoadOrCreate();
-                var snapshot = fileCatalog.GetSnapshot();
-
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    snapshot
-                }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /api/v1/debug/quest-zones GET failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "quest_zones_get_failed" }, DumpJsonOptions);
-            }
-        });
-
-
-        // Debug: locale-based guesses for UNASSIGNED quest zone tokens (does not mutate the catalog)
-        app.MapGet($"{UiRoot}/api/v1/debug/unassigned-zone-locale-guesses", async context =>
-        {
-            try
-            {
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                var maxEvidence = 3;
-                if (int.TryParse(context.Request.Query["maxEvidence"], out var parsed) && parsed > 0)
-                {
-                    maxEvidence = Math.Min(parsed, 25);
-                }
-
-                var writeFile = false;
-                if (bool.TryParse(context.Request.Query["writeFile"], out var wf))
-                {
-                    writeFile = wf;
-                }
-
-                var svc = context.RequestServices.GetRequiredService<UnassignedZoneLocaleGuessService>();
-                var report = svc.BuildReport(maxEvidencePerZone: maxEvidence);
-
-                string? filePath = null;
-
-                if (writeFile)
-                {
-                    filePath = await DebugDumpWriter.WriteJsonAsync("unassigned-zone-locale-guesses", report, DumpJsonOptions);
-                }
-
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    wroteFile = writeFile,
-                    filePath,
-                    report
-                }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /api/v1/debug/unassigned-zone-locale-guesses GET failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "unassigned_zone_locale_guesses_failed" }, DumpJsonOptions);
-            }
-        });
-
         // Debug: raw quest DB payloads (JsonUtil serialization to preserve MongoId/ObjectId strings).
-        app.MapMethods($"{UiRoot}/api/debug/raw-quest-db", new[] { "GET", "POST" }, async context =>
+        app.MapMethods($"{UiRoot}/debug/raw-quest-db", new[] { "GET", "POST" }, async context =>
         {
             try
             {
@@ -908,397 +811,217 @@ var unresolvedQuestIds = unresolvedObjectives
             }
         });
 
-        // Debug: quest payload (System.Text.Json serialization; may null MongoId/ObjectId fields).
-        app.MapMethods($"{UiRoot}/api/debug/quest", new[] { "GET", "POST" }, async context =>
+        app.MapMethods($"{UiRoot}/debug/location-hints", new[] { "GET", "POST" }, async context =>
         {
             try
             {
                 using var body = await TryParseJsonBodyAsync(context);
-
-                var questId = GetStringParam(context, body, "questId", "id");
-                if (string.IsNullOrWhiteSpace(questId))
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = false,
-                        error = "missing_quest_id",
-                        hint = "use ?questId=<questId> (also accepts POST JSON body)"
-                    }, DumpJsonOptions);
-                    return;
-                }
+                var writeFile = GetBoolParam(context, body, "file", defaultValue: false) ||
+                                GetBoolParam(context, body, "writeFile", defaultValue: false);
 
                 var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var rawDb = provider.GetRawQuestsFromDb();
-                var quest = rawDb.FirstOrDefault(q => q.Id.ToString().Equals(questId, StringComparison.OrdinalIgnoreCase));
-                if (quest is null)
-                {
-                    context.Response.StatusCode = 404;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new { ok = true, found = false, questId }, DumpJsonOptions);
-                    return;
-                }
+                var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
+                var index = provider.GetOrBuild(forceRebuild: false);
 
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    found = true,
-                    questId,
-                    quest
-                }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/quest failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_quest_failed" }, DumpJsonOptions);
-            }
-        });
-
-
-        // Debug: quest locales dump
-        app.MapMethods($"{UiRoot}/api/debug/quest-locales", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                using var body = await TryParseJsonBodyAsync(context);
-
-                var questId = GetStringParam(context, body, "questId", "id");
-                var objId = GetStringParam(context, body, "objId", "objectiveId", "conditionId");
-                var includeObjectives = GetBoolParam(context, body, "includeObjectives", defaultValue: true);
-                var forceRebuild = GetBoolParam(context, body, "rebuild", defaultValue: false);
-                var writeFile = GetBoolParam(context, body, "file", defaultValue: false);
-
-                if (string.IsNullOrWhiteSpace(questId) && string.IsNullOrWhiteSpace(objId))
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new
+                var rows = BuildLocationHintRows(index, mapLocale);
+                var groupedByMap = rows
+                    .Where(r => !string.IsNullOrWhiteSpace(r.MapId))
+                    .GroupBy(r => r.MapId!, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(g => MapIdentityRegistry.GetUiOrderIndex(g.Key))
+                    .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new
                     {
-                        ok = false,
-                        error = "missing_required_param",
-                        hint = "use ?questId=<questId> or ?objId=<objectiveId> (also accepts POST JSON body)",
-                    });
-                    return;
-                }
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-
-                if (!string.IsNullOrWhiteSpace(questId))
-                {
-                    var diagnostics = provider.TryGetQuestDiagnostics(questId!, forceRebuild);
-                    if (diagnostics == null)
-                    {
-                        context.Response.StatusCode = 404;
-                        context.Response.Headers["Cache-Control"] = "no-store";
-                        await context.Response.WriteAsJsonAsync(new { ok = true, found = false, questId });
-                        return;
-                    }
-
-                    var dump = provider.GetQuestLocalesDump(questId!, includeObjectives, forceRebuild);
-                    var payload = new
-                    {
-                        ok = true,
-                        found = true,
-                        questId = dump.QuestId,
-                        questName = diagnostics.Name,
-                        traderId = diagnostics.TraderId,
-                        entryCount = dump.Entries.Count,
-                        entries = dump.Entries
-                    };
-
-                    context.Response.Headers["Cache-Control"] = "no-store";
-
-                    if (writeFile)
-                    {
-                        var filePath = await DebugDumpWriter.WriteJsonAsync($"quest-locales_{dump.QuestId}", payload, DumpJsonOptions);
-                        await context.Response.WriteAsJsonAsync(new
-                        {
-                            ok = true,
-                            wroteFile = true,
-                            filePath,
-                            questId = dump.QuestId,
-                            entryCount = dump.Entries.Count
-                        }, DumpJsonOptions);
-                        return;
-                    }
-
-                    await context.Response.WriteAsJsonAsync(payload);
-                    return;
-                }
-
-                var objDump = provider.GetObjectiveLocalesDump(objId!, forceRebuild);
-                var found = objDump.Entries.Count > 0;
-                var objPayload = new
-                {
-                    ok = true,
-                    found,
-                    objectiveId = objId,
-                    entryCount = objDump.Entries.Count,
-                    entries = objDump.Entries
-                };
-
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync($"objective-locales_{objId}", objPayload, DumpJsonOptions);
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        objectiveId = objId,
-                        entryCount = objDump.Entries.Count
-                    }, DumpJsonOptions);
-                    return;
-                }
-
-                await context.Response.WriteAsJsonAsync(objPayload);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/quest-locales failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_quest_locales_failed" });
-            }
-        });
-
-        // Debug: trace condition locale resolution + raw condition tree presence
-        app.MapMethods($"{UiRoot}/api/debug/condition-locale-trace", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                using var body = await TryParseJsonBodyAsync(context);
-
-                var questId = GetStringParam(context, body, "questId", "id");
-                var conditionId = GetStringParam(context, body, "conditionId", "cid", "objId", "objectiveId");
-                var forceRebuild = GetBoolParam(context, body, "rebuild", defaultValue: false);
-                var writeFile = GetBoolParam(context, body, "file", defaultValue: false);
-
-                if (string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(conditionId))
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = false,
-                        error = "missing_required_param",
-                        hint = "use ?questId=<questId>&conditionId=<conditionId> (also accepts POST JSON body)",
-                    });
-                    return;
-                }
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var trace = provider.GetConditionLocaleTrace(questId!, conditionId!, forceRebuild);
-
-                var payload = new
-                {
-                    ok = true,
-                    trace
-                };
-
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync($"condition-locale-trace_{questId}_{conditionId}", payload, DumpJsonOptions);
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        questId,
-                        conditionId
-                    }, DumpJsonOptions);
-                    return;
-                }
-
-                await context.Response.WriteAsJsonAsync(payload, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/condition-locale-trace failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_condition_locale_trace_failed" });
-            }
-        });
-
-        // Debug: conditions
-        app.MapMethods($"{UiRoot}/api/debug/conditions", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                using var body = await TryParseJsonBodyAsync(context);
-                var forceRebuild = GetBoolParam(context, body, "rebuild", defaultValue: false);
-                var writeFile = GetBoolParam(context, body, "file", defaultValue: false);
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var dto = provider.GetOrBuildConditionDiagnostics(forceRebuild);
-
-                var payload = new
-                {
-                    ok = true,
-                    entryCount = dto.ConditionTypes?.Count ?? 0,
-                    data = dto
-                };
-
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync("conditions", payload, DumpJsonOptions);
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        entryCount = payload.entryCount
-                    }, DumpJsonOptions);
-                    return;
-                }
-
-                await context.Response.WriteAsJsonAsync(payload);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/conditions failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_conditions_failed" });
-            }
-        });
-
-        // Debug: quest min-level anomalies (extracted "Level" condition values outside the expected range).
-        app.MapMethods($"{UiRoot}/api/debug/min-levels", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                using var body = await TryParseJsonBodyAsync(context);
-                var forceRebuild = GetBoolParam(context, body, "rebuild", defaultValue: false);
-                var writeFile = GetBoolParam(context, body, "file", defaultValue: false);
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var dto = provider.GetOrBuildMinLevelDiagnostics(forceRebuild);
-
-                var payload = new
-                {
-                    ok = true,
-                    invalidExtractedCount = dto.InvalidExtractedCount,
-                    data = dto
-                };
-
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync("min-levels", payload, DumpJsonOptions);
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        invalidExtractedCount = payload.invalidExtractedCount
-                    }, DumpJsonOptions);
-                    return;
-                }
-
-                await context.Response.WriteAsJsonAsync(payload, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/min-levels failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_min_levels_failed" });
-            }
-        });
-
-        // Debug: map identities (canonical)
-        app.MapMethods($"{UiRoot}/api/debug/map-zones", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                var mapLocale = context.RequestServices.GetRequiredService<NyxsQuestTracker.Server.Localization.MapLocaleResolver>();
-
-                var maps = NyxsQuestTracker.Core.Maps.MapIdentityRegistry.CanonicalIdsInUiOrder
-                    .Select(id => new { mapId = id, name = mapLocale.GetDisplayName(id) })
+                        mapId = g.Key,
+                        mapName = mapLocale.GetDisplayName(g.Key),
+                        hints = g.Select(ToLocationHintDto).ToList()
+                    })
                     .ToList();
 
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = true, maps }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/map-zones failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_map_zones_failed" }, DumpJsonOptions);
-            }
-        });
-
-        // Debug: quest tree inspection
-        app.MapMethods($"{UiRoot}/api/debug/quest-tree", new[] { "GET", "POST" }, async context =>
-        {
-            try
-            {
-                using var body = await TryParseJsonBodyAsync(context);
-
-                var questId = GetStringParam(context, body, "questId", "id");
-                if (string.IsNullOrWhiteSpace(questId))
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "missing_quest_id", hint = "use ?questId=<questId> (or POST JSON body)" });
-                    return;
-                }
-
-                var includeTree = GetBoolParam(context, body, "tree", defaultValue: false);
-                var writeFile = GetBoolParam(context, body, "file", defaultValue: false);
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var dto = provider.BuildQuestTreeDebug(questId!, includeTree);
-
+                var unresolved = rows
+                    .Where(r => string.IsNullOrWhiteSpace(r.MapId))
+                    .Select(ToLocationHintDto)
+                    .ToList();
 
                 var payload = new
                 {
                     ok = true,
-                    entryCount = dto.LeafCount,
-                    data = dto
+                    generatedAtUtc = DateTime.UtcNow.ToString("O"),
+                    entryCount = rows.Count,
+                    categorizedMapCount = groupedByMap.Count,
+                    unresolvedCount = unresolved.Count,
+                    maps = groupedByMap,
+                    unresolved
                 };
 
                 context.Response.Headers["Cache-Control"] = "no-store";
 
                 if (writeFile)
                 {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync($"quest-tree_{questId}", payload, DumpJsonOptions);
+                    var filePath = await DebugDumpWriter.WriteJsonAsync("location-hints", payload, DumpJsonOptions);
                     await context.Response.WriteAsJsonAsync(new
                     {
                         ok = true,
                         wroteFile = true,
                         filePath,
-                        questId,
-                        entryCount = dto.LeafCount
+                        entryCount = rows.Count,
+                        categorizedMapCount = groupedByMap.Count,
+                        unresolvedCount = unresolved.Count
                     }, DumpJsonOptions);
                     return;
                 }
 
-                await context.Response.WriteAsJsonAsync(payload);
-	            }
+                await context.Response.WriteAsJsonAsync(payload, DumpJsonOptions);
+            }
             catch (Exception ex)
             {
-                _logger.Error($"[Nyx''s Quest Tracker] /debug/quest-tree failed: {ex}");
+                _logger.Error($"[Nyx''s Quest Tracker] /debug/location-hints failed: {ex}");
                 context.Response.StatusCode = 500;
                 context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_quest_tree_failed" });
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "location_hints_failed" }, DumpJsonOptions);
             }
         });
     }
+
+    private static List<LocationHintRow> BuildLocationHintRows(QuestIndexResponseDto index, MapLocaleResolver mapLocale)
+    {
+        var rows = new List<LocationHintRow>();
+
+        foreach (var quest in index.Quests)
+        {
+            foreach (var objective in quest.Objectives)
+            {
+                foreach (var leaf in objective.Leaves)
+                {
+                    rows.Add(ToLocationHintRow(quest.QuestId, leaf, mapLocale));
+                }
+            }
+
+            foreach (var objective in quest.FailObjectives)
+            {
+                foreach (var leaf in objective.Leaves)
+                {
+                    rows.Add(ToLocationHintRow(quest.QuestId, leaf, mapLocale));
+                }
+            }
+        }
+
+        return rows;
+    }
+
+    private static LocationHintRow ToLocationHintRow(string questId, QuestIndexObjectiveLeafDto leaf, MapLocaleResolver mapLocale)
+    {
+        var hints = ParseMapHints(leaf.ObjectiveText, mapLocale);
+
+        var questItemTpls = leaf.RequiredItems?
+            .Where(r => r.IsQuestItem == true)
+            .SelectMany(r => r.TargetItemTpls)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new LocationHintRow(
+            QuestId: questId,
+            ConditionId: leaf.ConditionId,
+            ObjectiveId: leaf.ObjectiveId,
+            ConditionType: leaf.ConditionType,
+            LocaleTextEn: leaf.ObjectiveText,
+            ZoneId: leaf.ZoneId,
+            ExitName: leaf.ExitName,
+            Target: leaf.Target,
+            QuestItemTpls: questItemTpls,
+            HintMaps: hints,
+            MapId: hints.Count == 1 ? hints[0] : null);
+    }
+
+    private static List<string> ParseMapHints(string? text, MapLocaleResolver mapLocale)
+    {
+        var matches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var source = (text ?? string.Empty).Trim();
+        if (source.Length == 0)
+        {
+            return new List<string>();
+        }
+
+        foreach (var mapId in MapIdentityRegistry.CanonicalIdsInUiOrder)
+        {
+            if (ContainsBoundedToken(source, mapId) ||
+                ContainsBoundedToken(source, mapLocale.GetDisplayName(mapId)))
+            {
+                matches.Add(mapId);
+            }
+        }
+
+        foreach (var alias in MapIdentityRegistry.AliasToCanonicalId)
+        {
+            if (ContainsBoundedToken(source, alias.Key))
+            {
+                matches.Add(alias.Value);
+            }
+        }
+
+        return matches
+            .OrderBy(id => MapIdentityRegistry.GetUiOrderIndex(id))
+            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool ContainsBoundedToken(string source, string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var idx = 0;
+        while (true)
+        {
+            idx = source.IndexOf(token, idx, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                return false;
+            }
+
+            var leftOk = idx == 0 || !char.IsLetterOrDigit(source[idx - 1]);
+            var rightIndex = idx + token.Length;
+            var rightOk = rightIndex >= source.Length || !char.IsLetterOrDigit(source[rightIndex]);
+            if (leftOk && rightOk)
+            {
+                return true;
+            }
+
+            idx++;
+        }
+    }
+
+    private static object ToLocationHintDto(LocationHintRow row) => new
+    {
+        questId = row.QuestId,
+        conditionId = row.ConditionId,
+        objectiveId = row.ObjectiveId,
+        conditionType = row.ConditionType,
+        localeTextEn = row.LocaleTextEn,
+        zoneId = row.ZoneId,
+        exitName = row.ExitName,
+        target = row.Target,
+        questItemTpls = row.QuestItemTpls,
+        hintMaps = row.HintMaps,
+        mapId = row.MapId
+    };
+
+    private sealed record LocationHintRow(
+        string QuestId,
+        string ConditionId,
+        string ObjectiveId,
+        string? ConditionType,
+        string? LocaleTextEn,
+        string? ZoneId,
+        string? ExitName,
+        string? Target,
+        IReadOnlyList<string>? QuestItemTpls,
+        IReadOnlyList<string> HintMaps,
+        string? MapId);
 
     private static async Task<JsonDocument?> TryParseJsonBodyAsync(HttpContext context)
     {

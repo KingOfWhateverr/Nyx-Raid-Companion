@@ -1364,10 +1364,6 @@ private static void WalkConditionNode(
             // Step 1 uses SPT's quest.json (eventQuests) only to seed the runtime file when missing.
             _eventQuestCatalogFile.LoadOrCreate();
 
-            // Map buckets are derived from a fixed, hardcoded canonical list.
-            // This avoids startup variability caused by unused location folders that exist in the DB.
-            _questZoneCatalogFile.EnsureMapBuckets(MapIdentityRegistry.CanonicalIdsInUiOrder);
-
             List<SptQuest> questsFromDb;
             try
             {
@@ -1589,25 +1585,6 @@ private static void WalkConditionNode(
             // Infer missing quest minLevel values from prerequisite chains (best-effort, deterministic).
             // Any quest that remains unknown after inference defaults to level 1 for UI simplicity.
             quests = ApplyInferredMinLevels(quests);
-
-
-
-
-// After harvesting zones + suggestions for this build, promote any unassigned zones that have
-// exactly one distinct suggested map across all occurrences.
-// This prevents “run twice” behavior where the first run only writes suggestions and the
-// second run picks up the promoted assignments.
-var promotedSingleSuggestionZones = _questZoneCatalogFile.FinalizeSingleSuggestionAutoAssignments();
-if (promotedSingleSuggestionZones)
-{
-    quests = ReapplyZoneAssignmentsForUnresolvedLeaves(quests, mapCatalog);
-}
-
-var newZoneCount = _questZoneCatalogFile.ConsumeNewZoneAdditionsCount();
-if (newZoneCount > 0)
-{
-    _logger.Info($"[Nyx''s Quest Tracker] New quest zones discovered and appended to catalog (count={newZoneCount}).");
-}
 
             // Deterministic ordering for UI stability.
             quests = quests
@@ -2985,114 +2962,9 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
 
     private void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
     {
-        if (string.IsNullOrWhiteSpace(questId))
-        {
-            return;
-        }
-
-        var conditionType = (leaf.ConditionType ?? string.Empty).Trim();
-        if (conditionType.Length == 0)
-        {
-            return;
-        }
-
-        var zoneType = QuestZoneCatalogFileService.DeriveZoneTypeFromConditionType(conditionType);
-
-        void ObserveToken(string? token)
-        {
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                return;
-            }
-
-            var normalizedToken = token.Trim();
-            if (zoneType == "exit")
-            {
-                _questZoneCatalogFile.ObserveDiscoveredZoneWithoutProvenance(normalizedToken, zoneType, suggestedMaps: null);
-                return;
-            }
-
-            _questZoneCatalogFile.ObserveDiscoveredZone(normalizedToken, zoneType, questId, leaf.ObjectiveId, suggestedMaps: null);
-        }
-
-
-        // Also observe quest-item requirement targets as zone tokens (type=item).
-        // These are keyed by item template id and manually curated into maps by the user.
-        if (leaf.RequiredItems is not null && leaf.RequiredItems.Count > 0)
-        {
-            foreach (var req in leaf.RequiredItems)
-            {
-                if (req is null || req.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
-                {
-                    continue;
-                }
-
-                if (req.IsQuestItem != true)
-                {
-                    continue;
-                }
-
-                foreach (var tpl in req.TargetItemTpls)
-                {
-                    if (string.IsNullOrWhiteSpace(tpl))
-                    {
-                        continue;
-                    }
-
-                    _questZoneCatalogFile.ObserveDiscoveredZone(
-                        zoneId: tpl.Trim(),
-                        zoneType: "item",
-                        questId: questId,
-                        objectiveId: leaf.ObjectiveId,
-                        suggestedMaps: null,
-                        questItem: true);
-                }
-            }
-        }
-
-        switch (conditionType)
-        {
-            case "ConditionZone":
-                ObserveToken(leaf.ZoneId);
-                break;
-
-            case "ConditionInZone":
-            case "InZone":
-                // ConditionFlattener may pack multiple zoneIds into a comma-delimited string.
-                if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
-                {
-                    foreach (var raw in leaf.ZoneId.Split(',', StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        ObserveToken(raw);
-                    }
-                }
-                break;
-
-            case "VisitPlace":
-                ObserveToken(leaf.Target);
-                break;
-
-            case "PlaceBeacon":
-            case "LeaveItemAtLocation":
-            case "PlaceItem":
-                ObserveToken(leaf.ZoneId);
-                break;
-
-            case "LaunchFlare":
-                // Mods vary: sometimes zoneId, sometimes target.
-                ObserveToken(leaf.ZoneId);
-                ObserveToken(leaf.Target);
-                break;
-
-            case "ExitName":
-            case "ExitStatus":
-                ObserveToken(leaf.ExitName ?? leaf.Target);
-                break;
-
-            default:
-                break;
-        }
+        // Runtime quest-zone catalog mutation is intentionally disabled.
     }
+
 
     private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveTexts(
         string questId,
