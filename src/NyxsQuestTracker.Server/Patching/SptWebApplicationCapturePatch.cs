@@ -1,5 +1,4 @@
 #nullable enable
-#pragma warning disable CA2255 // ModuleInitializer is used intentionally in a mod context to install Harmony patches early.
 using System;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
@@ -86,4 +85,3 @@ internal static class SptWebApplicationCapturePatch
     }
 }
 
-#pragma warning restore CA2255

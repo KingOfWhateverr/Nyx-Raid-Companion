@@ -6,7 +6,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-#pragma warning disable CS1591
 
 /// <summary>
 /// Discovers available global locale packs under the SPT database.

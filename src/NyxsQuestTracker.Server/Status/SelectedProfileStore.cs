@@ -5,7 +5,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
 [Injectable]
 public sealed class SelectedProfileStore
@@ -62,4 +61,3 @@ public sealed class SelectedProfileStore
     }
 }
 
-#pragma warning restore CS1591

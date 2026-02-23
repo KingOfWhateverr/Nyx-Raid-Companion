@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-#pragma warning disable CS1591
 
 public sealed record QuestBoardProfilesResponseDto(
     [property: JsonPropertyName("selectedProfileId")] string SelectedProfileId,
@@ -17,4 +16,3 @@ public sealed record QuestBoardProfileSummaryDto(
     [property: JsonPropertyName("level")] int Level
 );
 
-#pragma warning restore CS1591

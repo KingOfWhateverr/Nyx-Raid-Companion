@@ -4,7 +4,6 @@ using System.Text.Json;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
 /// <summary>
 /// Small helper for persisted JSON state stored under the mod data directory.
@@ -70,4 +69,3 @@ internal static class JsonFileBackedStore
     }
 }
 
-#pragma warning restore CS1591

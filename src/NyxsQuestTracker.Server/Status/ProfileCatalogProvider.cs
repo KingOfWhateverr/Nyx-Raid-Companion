@@ -7,7 +7,6 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
 [Injectable]
 public sealed class ProfileCatalogProvider
@@ -76,4 +75,3 @@ public sealed class ProfileCatalogProvider
     }
 }
 
-#pragma warning restore CS1591

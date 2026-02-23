@@ -13,7 +13,6 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
 [Injectable]
 public sealed class ProfileQuestStatusSnapshotProvider
@@ -441,4 +440,3 @@ private static int ExtractCounterValue(object? value)
     }
 }
 
-#pragma warning restore CS1591

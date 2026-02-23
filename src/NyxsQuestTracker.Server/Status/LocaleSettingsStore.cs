@@ -5,7 +5,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
 /// <summary>
 /// Persisted UI locale selection.

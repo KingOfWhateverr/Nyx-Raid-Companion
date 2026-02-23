@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-#pragma warning disable CS1591
 
 public sealed record QuestStatusResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
@@ -61,4 +60,3 @@ public sealed record QuestStatusObjectiveProgressDto(
     [property: JsonPropertyName("percent")] int Percent
 );
 
-#pragma warning restore CS1591
