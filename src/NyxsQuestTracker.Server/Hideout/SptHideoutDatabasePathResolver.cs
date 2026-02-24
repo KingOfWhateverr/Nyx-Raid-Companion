@@ -12,6 +12,10 @@ namespace NyxsQuestTracker.Server.Hideout;
 [Injectable]
 public sealed class SptHideoutDatabasePathResolver
 {
+    /// <summary>
+    /// Attempts to resolve the SPT hideout database directory.
+    /// </summary>
+    /// <param name="probedDirectories">Directories checked during resolution.</param>
     public string? FindHideoutDirectory(out IReadOnlyList<string> probedDirectories)
     {
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");

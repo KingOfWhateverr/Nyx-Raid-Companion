@@ -13,6 +13,9 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
+/// <summary>
+/// Builds hideout progress snapshots for the selected profile.
+/// </summary>
 [Injectable]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
@@ -23,6 +26,15 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private readonly SptDisplayNameResolver _display;
     private readonly FirInventoryCounter _fir;
 
+    /// <summary>
+    /// Creates a hideout progress snapshot provider.
+    /// </summary>
+    /// <param name="profileHelper">SPT profile helper.</param>
+    /// <param name="selection">Selected profile store.</param>
+    /// <param name="db">Hideout catalog loader.</param>
+    /// <param name="hideoutLocale">Hideout locale resolver.</param>
+    /// <param name="display">Display-name resolver for items.</param>
+    /// <param name="fir">FIR inventory counter.</param>
     public ProfileHideoutProgressSnapshotProvider(
         ProfileHelper profileHelper,
         NyxsQuestTracker.Server.Status.SelectedProfileStore selection,
@@ -39,6 +51,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         _fir = fir;
     }
 
+    /// <summary>
+    /// Builds a hideout progress response for a requested or selected profile.
+    /// </summary>
+    /// <param name="requestedProfileId">Optional explicit profile id to use.</param>
     public HideoutProgressResponseDto Build(string? requestedProfileId = null)
     {
         var (profileId, pmc) = SelectProfile(requestedProfileId);

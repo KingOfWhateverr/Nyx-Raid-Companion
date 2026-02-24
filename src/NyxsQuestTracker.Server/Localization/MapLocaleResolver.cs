@@ -13,11 +13,19 @@ public sealed class MapLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;
 
+    /// <summary>
+    /// Creates a map locale resolver.
+    /// </summary>
+    /// <param name="locale">Locale catalog used for lookups.</param>
     public MapLocaleResolver(IGlobalLocaleCatalog locale)
     {
         _locale = locale;
     }
 
+    /// <summary>
+    /// Resolves a localized map display name from map id or alias.
+    /// </summary>
+    /// <param name="mapIdOrAlias">Map id or alias token.</param>
     public string GetDisplayName(string? mapIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(mapIdOrAlias))

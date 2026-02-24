@@ -23,6 +23,10 @@ public sealed class ObjectiveMapAssigner
         _mapLocale = mapLocale;
     }
 
+    /// <summary>
+    /// Resolves a map reference for an objective leaf when enough hints are available.
+    /// </summary>
+    /// <param name="leaf">Objective leaf to map.</param>
     public MapRefDto ResolveMap(QuestIndexObjectiveLeafDto leaf)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();

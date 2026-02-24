@@ -14,6 +14,10 @@ namespace NyxsQuestTracker.Server.Hideout;
 [Injectable]
 public sealed class FirInventoryCounter
 {
+    /// <summary>
+    /// Counts found-in-raid stack quantities keyed by item template id.
+    /// </summary>
+    /// <param name="inventoryItems">Inventory item collection from profile PMC data.</param>
     public IReadOnlyDictionary<string, int> CountFirStacksByTpl(object? inventoryItems)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

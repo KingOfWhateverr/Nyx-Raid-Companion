@@ -204,7 +204,7 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
             }
             catch (Exception ex)
             {
-                _logger.Error("[Nyxs Quest Tracker] locale GET failed: {ex}");
+                _logger.Error($"[Nyxs Quest Tracker] locale GET failed: {ex}");
                 context.Response.StatusCode = 500;
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.WriteAsJsonAsync(new { ok = false, error = "locale_get_failed" });
@@ -235,7 +235,7 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
             }
             catch (Exception ex)
             {
-                _logger.Error("[Nyxs Quest Tracker] locale POST failed: {ex}");
+                _logger.Error($"[Nyxs Quest Tracker] locale POST failed: {ex}");
                 context.Response.StatusCode = 500;
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.WriteAsJsonAsync(new { ok = false, error = "locale_post_failed" });

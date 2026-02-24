@@ -15,6 +15,9 @@ public sealed class LocaleSettingsStore
     private static readonly object Gate = new();
     private const string FileName = "locale.json";
 
+    /// <summary>
+    /// Loads locale settings from disk.
+    /// </summary>
     public LocaleSettingsDto Get()
     {
         lock (Gate)
@@ -24,6 +27,10 @@ public sealed class LocaleSettingsStore
         }
     }
 
+    /// <summary>
+    /// Persists locale settings to disk.
+    /// </summary>
+    /// <param name="settings">Settings payload to save.</param>
     public void Save(LocaleSettingsDto settings)
     {
         lock (Gate)
@@ -55,8 +62,13 @@ public sealed class LocaleSettingsStore
         return Path.Combine(dir, FileName);
     }
 
+    /// <summary>
+    /// Locale settings payload.
+    /// </summary>
+    /// <param name="LocaleCode">Selected locale code.</param>
     public sealed record LocaleSettingsDto(string LocaleCode)
     {
+        /// <summary>Default locale settings payload.</summary>
         public static LocaleSettingsDto Default => new(LocaleCode: "en");
     }
 }

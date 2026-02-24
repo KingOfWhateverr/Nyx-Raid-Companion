@@ -47,6 +47,7 @@ public sealed class SptDisplayNameResolver
     /// Condition keys are usually the raw condition node id (optionally with suffixes like " description").
     /// </summary>
     /// <param name="logger">SPT logger.</param>
+    /// <param name="localeSettings">Locale preference store used to choose the active global locale.</param>
     public SptDisplayNameResolver(ISptLogger<NyxsQuestTrackerMod> logger, LocaleSettingsStore localeSettings)
     {
         _logger = logger;

@@ -13,6 +13,9 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable]
 public sealed class SptGlobalLocaleDiscovery
 {
+    /// <summary>
+    /// Discovers available global locale codes from the SPT locales folder.
+    /// </summary>
     public IReadOnlyList<string> DiscoverGlobalLocaleCodes()
     {
         foreach (var dbRoot in EnumerateDatabaseRoots())

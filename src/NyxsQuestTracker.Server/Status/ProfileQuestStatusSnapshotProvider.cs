@@ -14,6 +14,9 @@ using SPTarkov.Server.Core.Helpers;
 namespace NyxsQuestTracker.Server.Status;
 
 
+/// <summary>
+/// Builds quest status snapshots for selected profiles.
+/// </summary>
 [Injectable]
 public sealed class ProfileQuestStatusSnapshotProvider
 {
@@ -24,6 +27,12 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private readonly SelectedProfileStore _selection;
     private readonly QuestStatusDeriver _deriver;
 
+    /// <summary>
+    /// Creates a profile quest status snapshot provider.
+    /// </summary>
+    /// <param name="profileHelper">SPT profile helper.</param>
+    /// <param name="questIndexProvider">Quest index provider.</param>
+    /// <param name="selection">Selected profile store.</param>
     public ProfileQuestStatusSnapshotProvider(
         ProfileHelper profileHelper,
         QuestIndexProvider questIndexProvider,
@@ -35,6 +44,10 @@ public sealed class ProfileQuestStatusSnapshotProvider
         _deriver = new QuestStatusDeriver();
     }
 
+    /// <summary>
+    /// Builds a quest status snapshot for requested/selected profile.
+    /// </summary>
+    /// <param name="requestedProfileId">Optional explicit profile id.</param>
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
                 var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);
@@ -111,7 +124,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
                 return (
                     match.Key!.ToString(),
                     info?.Nickname ?? "",
-                    info is null ? "" : info.Side.ToString(),
+                    Convert.ToString(info?.Side) ?? string.Empty,
                     info?.Level ?? 0,
                     pmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
                     ExtractTraderInfos(pmc),
@@ -129,7 +142,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         return (
             selected.Key!.ToString(),
             selectedInfo?.Nickname ?? "",
-            selectedInfo is null ? "" : selectedInfo.Side.ToString(),
+            Convert.ToString(selectedInfo?.Side) ?? string.Empty,
             selectedInfo?.Level ?? 0,
             selectedPmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
             ExtractTraderInfos(selectedPmc),

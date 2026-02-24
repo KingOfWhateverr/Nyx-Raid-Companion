@@ -25,6 +25,7 @@ public sealed class QuestStatusDeriver
     /// <param name="traderInfos">Trader loyalty info for the selected profile.</param>
     /// <param name="questStatusById">Quest status mapping keyed by quest id.</param>
     /// <param name="completedConditionIdsByQuestId">Completed condition ids keyed by quest id.</param>
+    /// <param name="taskConditionCounterByConditionId">Best-effort task condition counters keyed by condition id.</param>
     public QuestStatusResponseDto Derive(
         QuestTreeIndexResponseDto tree,
         string apiVersion,

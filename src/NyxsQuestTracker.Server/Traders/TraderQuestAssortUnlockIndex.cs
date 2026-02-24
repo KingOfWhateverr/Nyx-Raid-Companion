@@ -30,6 +30,12 @@ public sealed class TraderQuestAssortUnlockIndex
     private Dictionary<string, string>? _cachedAssortUnlockLabelByAssortId;
     private Dictionary<string, string>? _cachedCustomizationLabelById;
 
+    /// <summary>
+    /// Creates a trader quest assort unlock index.
+    /// </summary>
+    /// <param name="logger">SPT logger.</param>
+    /// <param name="traderLocale">Trader locale resolver.</param>
+    /// <param name="displayNameResolver">Display name resolver for items/templates.</param>
     public TraderQuestAssortUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
         TraderLocaleResolver traderLocale,
@@ -40,6 +46,10 @@ public sealed class TraderQuestAssortUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
+    /// <summary>
+    /// Gets derived trader unlock rewards for a quest id.
+    /// </summary>
+    /// <param name="questId">Quest id.</param>
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
     {
         if (string.IsNullOrWhiteSpace(questId))
@@ -56,6 +66,11 @@ public sealed class TraderQuestAssortUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
+    /// <summary>
+    /// Tries to resolve a human-readable label for an assort unlock id.
+    /// </summary>
+    /// <param name="assortId">Assort item id.</param>
+    /// <param name="label">Resolved label when successful.</param>
     public bool TryGetAssortmentUnlockLabel(string assortId, out string label)
     {
         label = string.Empty;
@@ -65,10 +80,22 @@ public sealed class TraderQuestAssortUnlockIndex
         }
 
         EnsureBuilt();
-        return _cachedAssortUnlockLabelByAssortId is not null
-               && _cachedAssortUnlockLabelByAssortId.TryGetValue(assortId, out label);
+        if (_cachedAssortUnlockLabelByAssortId is not null
+            && _cachedAssortUnlockLabelByAssortId.TryGetValue(assortId, out var resolvedLabel)
+            && resolvedLabel is not null)
+        {
+            label = resolvedLabel;
+            return true;
+        }
+
+        return false;
     }
 
+    /// <summary>
+    /// Tries to resolve a human-readable label for a customization unlock id.
+    /// </summary>
+    /// <param name="customizationId">Customization id.</param>
+    /// <param name="label">Resolved label when successful.</param>
     public bool TryGetCustomizationUnlockLabel(string customizationId, out string label)
     {
         label = string.Empty;
@@ -78,8 +105,15 @@ public sealed class TraderQuestAssortUnlockIndex
         }
 
         EnsureBuilt();
-        return _cachedCustomizationLabelById is not null
-               && _cachedCustomizationLabelById.TryGetValue(customizationId, out label);
+        if (_cachedCustomizationLabelById is not null
+            && _cachedCustomizationLabelById.TryGetValue(customizationId, out var resolvedLabel)
+            && resolvedLabel is not null)
+        {
+            label = resolvedLabel;
+            return true;
+        }
+
+        return false;
     }
 
     private void EnsureBuilt()

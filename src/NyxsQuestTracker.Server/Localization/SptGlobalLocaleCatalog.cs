@@ -11,11 +11,20 @@ public sealed class SptGlobalLocaleCatalog : IGlobalLocaleCatalog
 {
     private readonly SptDisplayNameResolver _resolver;
 
+    /// <summary>
+    /// Creates a global locale catalog wrapper.
+    /// </summary>
+    /// <param name="resolver">Display-name resolver used to read locale entries.</param>
     public SptGlobalLocaleCatalog(SptDisplayNameResolver resolver)
     {
         _resolver = resolver;
     }
 
+    /// <summary>
+    /// Attempts to resolve a locale value by key.
+    /// </summary>
+    /// <param name="key">Locale key.</param>
+    /// <param name="value">Resolved locale value when successful.</param>
     public bool TryGet(string key, out string value)
         => _resolver.TryGetGlobalLocaleValue(key, out value);
 }

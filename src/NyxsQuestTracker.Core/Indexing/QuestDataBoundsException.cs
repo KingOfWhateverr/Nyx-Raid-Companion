@@ -7,6 +7,16 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// </summary>
 public sealed class QuestDataBoundsException : Exception
 {
+    /// <summary>
+    /// Creates a bounds exception with optional quest-condition diagnostics.
+    /// </summary>
+    /// <param name="message">Exception message describing the bounds violation.</param>
+    /// <param name="questId">Optional quest id associated with the violation.</param>
+    /// <param name="category">Optional category label for the violation.</param>
+    /// <param name="conditionType">Optional condition type that caused the violation.</param>
+    /// <param name="path">Optional traversal path to the offending node.</param>
+    /// <param name="rawJsonExcerpt">Optional raw JSON excerpt for diagnostics.</param>
+    /// <param name="innerException">Optional inner exception.</param>
     public QuestDataBoundsException(
         string message,
         string? questId = null,
@@ -24,6 +34,7 @@ public sealed class QuestDataBoundsException : Exception
         RawJsonExcerpt = rawJsonExcerpt;
     }
 
+    /// <summary>Optional quest id associated with the violation.</summary>
     public string? QuestId { get; }
 
     /// <summary>
@@ -31,6 +42,7 @@ public sealed class QuestDataBoundsException : Exception
     /// </summary>
     public string? Category { get; }
 
+    /// <summary>Optional condition type associated with the violation.</summary>
     public string? ConditionType { get; }
 
     /// <summary>
@@ -38,5 +50,6 @@ public sealed class QuestDataBoundsException : Exception
     /// </summary>
     public string? Path { get; }
 
+    /// <summary>Optional raw JSON excerpt for diagnostics.</summary>
     public string? RawJsonExcerpt { get; }
 }

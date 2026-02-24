@@ -339,7 +339,7 @@ public sealed class QuestZoneCatalogFileService
         var normalized = NormalizeSuggestedMaps(suggestedMaps, unassigned.QuestItem);
         if (normalized is null)
         {
-            if (occ.SuggestedMaps is not null)
+            if (occ is not null && occ.SuggestedMaps is not null)
             {
                 occ.SuggestedMaps = null;
                 changed = true;

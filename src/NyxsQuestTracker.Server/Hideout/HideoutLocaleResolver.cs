@@ -11,17 +11,30 @@ public sealed class HideoutLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;
 
+    /// <summary>
+    /// Creates a hideout locale resolver.
+    /// </summary>
+    /// <param name="locale">Locale catalog used for key lookups.</param>
     public HideoutLocaleResolver(IGlobalLocaleCatalog locale)
     {
         _locale = locale;
     }
 
+    /// <summary>
+    /// Gets a localized hideout area name.
+    /// </summary>
+    /// <param name="type">Hideout area type identifier.</param>
     public string GetAreaName(int type)
     {
         var key = $"hideout_area_{type}_name";
         return TryGetOrFallback(key, fallback: $"Area {type}");
     }
 
+    /// <summary>
+    /// Gets a localized stage description for a hideout area and level.
+    /// </summary>
+    /// <param name="type">Hideout area type identifier.</param>
+    /// <param name="level">Hideout area stage level.</param>
     public string GetStageDescription(int type, int level)
     {
         var key = $"hideout_area_{type}_stage_{level}_description";

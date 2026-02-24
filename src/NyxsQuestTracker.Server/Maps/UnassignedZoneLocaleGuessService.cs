@@ -19,6 +19,11 @@ public sealed class UnassignedZoneLocaleGuessService
     private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
     private readonly QuestIndexProvider _questIndexProvider;
 
+    /// <summary>
+    /// Creates an unassigned-zone locale guess report service.
+    /// </summary>
+    /// <param name="questZoneCatalogFile">Quest zone catalog service.</param>
+    /// <param name="questIndexProvider">Quest index provider.</param>
     public UnassignedZoneLocaleGuessService(
         QuestZoneCatalogFileService questZoneCatalogFile,
         QuestIndexProvider questIndexProvider)
@@ -27,6 +32,10 @@ public sealed class UnassignedZoneLocaleGuessService
         _questIndexProvider = questIndexProvider;
     }
 
+    /// <summary>
+    /// Builds a best-effort locale matching report for currently unassigned zones.
+    /// </summary>
+    /// <param name="maxEvidencePerZone">Maximum evidence entries to retain per zone.</param>
     public ZoneLocaleGuessReport BuildReport(int maxEvidencePerZone = 3)
     {
         _questZoneCatalogFile.LoadOrCreate();
@@ -111,7 +120,7 @@ public sealed class UnassignedZoneLocaleGuessService
                         ObjectiveId: objectiveId,
                         QuestId: occ?.QuestId,
                         ObjectiveText: text,
-                        MatchedMapIds: matchedMapIds.Select(ToLogicalMapId).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
+                        MatchedMapIds: matchedMapIds.Select(ToLogicalMapId).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
                 }
             }
 
@@ -438,6 +447,15 @@ public sealed record ZoneLocaleGuessReport(
     int UnknownZoneCount,
     IReadOnlyList<ZoneLocaleGuessZone> Zones);
 
+/// <summary>
+/// One unassigned zone and its locale-match candidates.
+/// </summary>
+/// <param name="ZoneId">Zone identifier.</param>
+/// <param name="ZoneType">Optional zone type string.</param>
+/// <param name="Status">Resolution status (Mapped/Ambiguous/Unknown).</param>
+/// <param name="BestGuessMapId">Best-guess map id when available.</param>
+/// <param name="CandidateCounts">Candidate map ids with match counts.</param>
+/// <param name="Evidence">Evidence entries supporting the candidate set.</param>
 public sealed record ZoneLocaleGuessZone(
     string ZoneId,
     string? ZoneType,
@@ -446,6 +464,13 @@ public sealed record ZoneLocaleGuessZone(
     IReadOnlyDictionary<string, int> CandidateCounts,
     IReadOnlyList<ZoneLocaleGuessEvidence> Evidence);
 
+/// <summary>
+/// Evidence row used by zone-locale guess reports.
+/// </summary>
+/// <param name="ObjectiveId">Objective id contributing the match.</param>
+/// <param name="QuestId">Optional quest id containing the objective.</param>
+/// <param name="ObjectiveText">Objective text searched for map names.</param>
+/// <param name="MatchedMapIds">Matched candidate map ids.</param>
 public sealed record ZoneLocaleGuessEvidence(
     string ObjectiveId,
     string? QuestId,

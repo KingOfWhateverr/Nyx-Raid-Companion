@@ -51,12 +51,15 @@ public sealed record QuestIndexStatsDto(
 /// <param name="DisplayLocation">Derived quest location for UI display.</param>
 /// <param name="MinLevel">Minimum player level required to start the quest when known; otherwise null.</param>
 /// <param name="RequiredSide">Required PMC side (e.g., "Bear", "Usec", "Any").</param>
+/// <param name="AcceptDelaySecondsMin">Minimum accept delay in seconds when present.</param>
+/// <param name="AcceptDelaySecondsMax">Maximum accept delay in seconds when present.</param>
 /// <param name="Rewards">Quest success rewards (best-effort, includes derived unlock rewards where possible).</param>
 /// <param name="Links">Quest-to-quest relationship edges.</param>
 /// <param name="Status">Quest status (0-9). Defaults to 0 during index build until profile sync is implemented.</param>
 /// <param name="ObjectiveRootCount">Number of objective roots.</param>
 /// <param name="ObjectiveLeafCount">Number of objective leaves.</param>
-/// <param name="Objectives">Flattened objectives.</param>
+/// <param name="Objectives">Flattened success objectives.</param>
+/// <param name="FailObjectives">Flattened fail objectives.</param>
 public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("questId")] string QuestId,
     [property: JsonPropertyName("nameLocaleKey")] string? NameLocaleKey,
@@ -137,6 +140,9 @@ public sealed record QuestIndexObjectiveDto(
 /// <param name="RequiredItems">Optional item requirements associated with this objective condition.</param>
 /// <param name="Resolution">Resolution metadata for clients.</param>
 /// <param name="Map">Resolved map reference when available.</param>
+/// <param name="ConditionIndex">Optional condition index from source structures.</param>
+/// <param name="ParentId">Optional parent condition identifier when known.</param>
+/// <param name="VisibilityConditionTargets">Optional visibility condition target quest ids.</param>
 public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("conditionId")] string ConditionId,
@@ -173,6 +179,7 @@ public sealed record QuestIndexObjectiveLeafDto(
 /// <param name="Quantity">Required quantity for this objective.</param>
 /// <param name="FoundInRaid">Whether the items must be found-in-raid.</param>
 /// <param name="TargetMatch">Either <c>"Exact"</c> or <c>"AnyOf"</c>.</param>
+/// <param name="IsQuestItem">Whether the target items are marked as quest items when known.</param>
 public sealed record QuestItemRequirementDto(
     [property: JsonPropertyName("targetItemTpls")] IReadOnlyList<string> TargetItemTpls,
     [property: JsonPropertyName("targetItemLabels")] IReadOnlyList<string>? TargetItemLabels,
