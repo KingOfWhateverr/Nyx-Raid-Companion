@@ -9,53 +9,53 @@ namespace NyxsQuestTracker.Core.Models;
 /// </summary>
 public sealed class QuestZoneCatalogFileDto
 {
-    /// <summary>Catalog schema version.</summary>
     /// <summary>Schema version for this file format.</summary>
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 6;
 
-    /// <summary>Per-map zone tables keyed by map id.</summary>
     /// <summary>Assigned zones keyed by EFT location id.</summary>
     public Dictionary<string, QuestZoneCatalogFileMapDto> Maps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Zones that have not been assigned to a single map, keyed by zone id.</summary>
     /// <summary>Zones not yet assigned to a single map (keyed by zone id).</summary>
     public Dictionary<string, QuestZoneCatalogFileUnassignedZoneDto> UnassignedZones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
-/// <summary>Per-map zone set stored under <see cref="QuestZoneCatalogFileDto.Maps"/>.</summary>
-/// <summary>Assigned zone collection for a specific map.</summary>
-public sealed class QuestZoneCatalogFileMapDto
+/// <summary>
+/// Assigned zone collection for a specific map.
+/// Keys are zone types and values are per-type zone tables keyed by zone id.
+/// </summary>
+public sealed class QuestZoneCatalogFileMapDto : Dictionary<string, Dictionary<string, QuestZoneCatalogFileZoneDto>>
 {
-    /// <summary>Zones keyed by zone id.</summary>
-    /// <summary>Zone entries keyed by zone id.</summary>
-    public Dictionary<string, QuestZoneCatalogFileZoneDto> Zones { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public QuestZoneCatalogFileMapDto()
+        : base(StringComparer.OrdinalIgnoreCase)
+    {
+    }
 }
 
-/// <summary>
-/// Authoritative zone entry (under a concrete map).
-/// </summary>
+/// <summary>Authoritative zone entry (under a concrete map).</summary>
 public sealed class QuestZoneCatalogFileZoneDto
 {
-    /// <summary>Zone category (best-effort; used for diagnostics and curation).</summary>
-    /// <summary>Zone type hint (e.g., item, visit, zone, exit).</summary>
-    /// <summary>Zone type hint (e.g., item, visit, zone, exit).</summary>
-    public string Type { get; set; } = "unknown";
+    /// <summary>
+    /// Optional provenance grouped by quest id then condition id.
+    /// Layout: mapId.zoneType.zoneId.questId.conditionId.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>? Quests { get; set; }
 
     /// <summary>True when the token represents a quest item template id.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? QuestItem { get; set; }
+}
 
-    /// <summary>
-    /// Optional provenance: which objectives produced this zone token.
-    /// This is not used for resolution; it exists to help curate and debug.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, QuestZoneCatalogFileOccurrenceDto>? Occurrences { get; set; }
+/// <summary>Per-condition occurrence metadata for an assigned zone.</summary>
+public sealed class QuestZoneCatalogFileConditionOccurrenceDto
+{
+    /// <summary>Condition identifier within the quest.</summary>
+    public string ConditionId { get; set; } = string.Empty;
 }
 
 /// <summary>
 /// Unassigned zone entry keyed by zone id.
-/// Occurrences are keyed by objective/condition identity (<see cref="QuestZoneCatalogFileOccurrenceDto.ObjectiveId" />).
+/// Occurrences are keyed by objective/condition identity (&lt;QuestId&gt;:&lt;ConditionId&gt;).
 /// </summary>
 public sealed class QuestZoneCatalogFileUnassignedZoneDto
 {
@@ -66,7 +66,6 @@ public sealed class QuestZoneCatalogFileUnassignedZoneDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? QuestItem { get; set; }
 
-    /// <summary>Observed occurrences keyed by objective id.</summary>
     /// <summary>Provenance keyed by objective id.</summary>
     public Dictionary<string, QuestZoneCatalogFileOccurrenceDto> Occurrences { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -76,12 +75,10 @@ public sealed class QuestZoneCatalogFileUnassignedZoneDto
 /// </summary>
 public sealed class QuestZoneCatalogFileOccurrenceDto
 {
-    /// <summary>Quest identifier that produced this observation.</summary>
     /// <summary>Quest identifier that produced this occurrence.</summary>
     public string QuestId { get; set; } = string.Empty;
 
-    /// <summary>Objective identifier (<c>{QuestId}:{ConditionId}</c>) that produced this observation.</summary>
-    /// <summary>Stable objective identifier (<c>{QuestId}:{ConditionId}</c>).</summary>
+    /// <summary>Stable objective identifier (&lt;QuestId&gt;:&lt;ConditionId&gt;).</summary>
     public string ObjectiveId { get; set; } = string.Empty;
 
     /// <summary>

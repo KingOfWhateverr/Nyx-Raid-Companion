@@ -128,13 +128,13 @@ public sealed class QuestZoneCatalogFileService
             foreach (var kv in _catalog.Maps)
             {
                 var mapId = kv.Key;
-                var zones = kv.Value?.Zones;
-                if (zones is null)
+                var map = kv.Value;
+                if (map is null)
                 {
                     continue;
                 }
 
-                if (!zones.ContainsKey(key))
+                if (!MapContainsZoneId(map, key))
                 {
                     continue;
                 }
@@ -227,7 +227,7 @@ public sealed class QuestZoneCatalogFileService
             "VisitPlace" => "visit",
             "InZone" or "ConditionZone" or "ConditionInZone" => "zone",
             "LaunchFlare" => "flare",
-            "ExitName" or "ExitStatus" => "exit",
+            "ExitName" or "ExitStatus" => "extract",
             _ => "unknown"
         };
     }
@@ -242,16 +242,6 @@ public sealed class QuestZoneCatalogFileService
     {
         var changed = false;
 
-        // Only update type when the existing type is unknown.
-        if (string.IsNullOrWhiteSpace(zone.Type) || zone.Type.Equals("unknown", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!string.IsNullOrWhiteSpace(zoneType) && !zoneType.Equals("unknown", StringComparison.OrdinalIgnoreCase))
-            {
-                zone.Type = zoneType;
-                changed = true;
-            }
-        }
-
         // Preserve quest-item marker once set.
         if (questItem == true && zone.QuestItem != true)
         {
@@ -259,28 +249,25 @@ public sealed class QuestZoneCatalogFileService
             changed = true;
         }
 
-        // Occurrences are optional provenance.
-        if (!string.IsNullOrWhiteSpace(objectiveId))
+        // Assigned zone provenance is grouped by questId then conditionId.
+        if (!string.IsNullOrWhiteSpace(questId) && !string.IsNullOrWhiteSpace(objectiveId))
         {
-            zone.Occurrences ??= new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-            if (!zone.Occurrences.TryGetValue(objectiveId, out var occ))
+            zone.Quests ??= new Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>(StringComparer.OrdinalIgnoreCase);
+
+            if (!zone.Quests.TryGetValue(questId, out var conditions))
             {
-                occ = new QuestZoneCatalogFileOccurrenceDto { QuestId = questId ?? string.Empty, ObjectiveId = objectiveId };
-                zone.Occurrences[objectiveId] = occ;
+                conditions = new Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
+                zone.Quests[questId] = conditions;
                 changed = true;
             }
 
-            else if (!string.IsNullOrWhiteSpace(questId) && string.IsNullOrWhiteSpace(occ.QuestId))
-            {
-                // Keep quest id consistent if it was empty.
-                occ.QuestId = questId;
-                changed = true;
-            }
+            var conditionId = objectiveId.StartsWith(questId + ":", StringComparison.OrdinalIgnoreCase)
+                ? objectiveId[(questId.Length + 1)..]
+                : objectiveId;
 
-            // Suggestions are not recorded for assigned zones by design.
-            if (occ.SuggestedMaps is not null)
+            if (!conditions.ContainsKey(conditionId))
             {
-                occ.SuggestedMaps = null;
+                conditions[conditionId] = new QuestZoneCatalogFileConditionOccurrenceDto { ConditionId = conditionId };
                 changed = true;
             }
         }
@@ -410,6 +397,19 @@ public sealed class QuestZoneCatalogFileService
         return set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    private static bool MapContainsZoneId(QuestZoneCatalogFileMapDto map, string zoneId)
+    {
+        foreach (var bucket in map.Values)
+        {
+            if (bucket.ContainsKey(zoneId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void EnsureRuntimeFileExists()
     {
         var dataDir = ModPathResolver.EnsureDataDirectory();
@@ -479,27 +479,32 @@ public sealed class QuestZoneCatalogFileService
         foreach (var mapId in dto.Maps.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
         {
             var map = dto.Maps[mapId] ?? new QuestZoneCatalogFileMapDto();
-            var orderedMap = new QuestZoneCatalogFileMapDto
+            var orderedMap = new QuestZoneCatalogFileMapDto();
+
+            foreach (var zoneType in map.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
             {
-                Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase)
-            };
+                var sourceBucket = map[zoneType] ?? new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase);
+                var orderedBucket = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var zoneId in map.Zones.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
-            {
-                var zone = map.Zones[zoneId] ?? new QuestZoneCatalogFileZoneDto();
-
-                var orderedZone = new QuestZoneCatalogFileZoneDto
+                foreach (var zoneId in sourceBucket.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
                 {
-                    Type = string.IsNullOrWhiteSpace(zone.Type) ? "unknown" : zone.Type,
-                    Occurrences = OrderOccurrences(zone.Occurrences, includeSuggestions: false)
-                };
+                    var zone = sourceBucket[zoneId] ?? new QuestZoneCatalogFileZoneDto();
 
-                if (orderedZone.Occurrences is not null && orderedZone.Occurrences.Count == 0)
-                {
-                    orderedZone.Occurrences = null;
+                    var orderedZone = new QuestZoneCatalogFileZoneDto
+                    {
+                        QuestItem = zone.QuestItem,
+                        Quests = OrderAssignedQuests(zone.Quests)
+                    };
+
+                    if (orderedZone.Quests is not null && orderedZone.Quests.Count == 0)
+                    {
+                        orderedZone.Quests = null;
+                    }
+
+                    orderedBucket[zoneId] = orderedZone;
                 }
 
-                orderedMap.Zones[zoneId] = orderedZone;
+                orderedMap[zoneType] = orderedBucket;
             }
 
             ordered.Maps[mapId] = orderedMap;
@@ -519,6 +524,56 @@ public sealed class QuestZoneCatalogFileService
         }
 
         return JsonSerializer.Serialize(ordered, s_json);
+    }
+
+    private static Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>? OrderAssignedQuests(
+        IDictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>? quests)
+    {
+        if (quests is null || quests.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = new Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var questId in quests.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+        {
+            var conditions = quests[questId] ?? new Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
+            var orderedConditions = new Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (var conditionId in conditions.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+            {
+                orderedConditions[conditionId] = new QuestZoneCatalogFileConditionOccurrenceDto { ConditionId = conditionId };
+            }
+
+            ordered[questId] = orderedConditions;
+        }
+
+        return ordered;
+    }
+
+    private static Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>? CloneAssignedQuests(
+        IDictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>? quests)
+    {
+        if (quests is null)
+        {
+            return null;
+        }
+
+        var cloned = new Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var questKv in quests)
+        {
+            var conditions = new Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
+            if (questKv.Value is not null)
+            {
+                foreach (var conditionKv in questKv.Value)
+                {
+                    conditions[conditionKv.Key] = new QuestZoneCatalogFileConditionOccurrenceDto { ConditionId = conditionKv.Value?.ConditionId ?? conditionKv.Key };
+                }
+            }
+
+            cloned[questKv.Key] = conditions;
+        }
+
+        return cloned;
     }
 
     private static Dictionary<string, QuestZoneCatalogFileOccurrenceDto>? OrderOccurrences(
@@ -571,19 +626,22 @@ public sealed class QuestZoneCatalogFileService
         foreach (var mapKv in src.Maps)
         {
             var map = mapKv.Value ?? new QuestZoneCatalogFileMapDto();
-            var mapDto = new QuestZoneCatalogFileMapDto
-            {
-                Zones = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase)
-            };
+            var mapDto = new QuestZoneCatalogFileMapDto();
 
-            foreach (var zoneKv in map.Zones)
+            foreach (var typeKv in map)
             {
-                var z = zoneKv.Value ?? new QuestZoneCatalogFileZoneDto();
-                mapDto.Zones[zoneKv.Key] = new QuestZoneCatalogFileZoneDto
+                var bucket = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase);
+                foreach (var zoneKv in typeKv.Value)
                 {
-                    Type = z.Type ?? "unknown",
-                    Occurrences = z.Occurrences is null ? null : new Dictionary<string, QuestZoneCatalogFileOccurrenceDto>(z.Occurrences, StringComparer.OrdinalIgnoreCase)
-                };
+                    var z = zoneKv.Value ?? new QuestZoneCatalogFileZoneDto();
+                    bucket[zoneKv.Key] = new QuestZoneCatalogFileZoneDto
+                    {
+                        QuestItem = z.QuestItem,
+                        Quests = CloneAssignedQuests(z.Quests)
+                    };
+                }
+
+                mapDto[typeKv.Key] = bucket;
             }
 
             dst.Maps[mapKv.Key] = mapDto;
