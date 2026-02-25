@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore (locked if available)
+        shell: pwsh
+        run: |
+          $locks = Get-ChildItem -Path . -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
+          if ($locks -and $locks.Count -gt 0) {
+            dotnet restore .\NyxsQuestTracker.sln --locked-mode
+          } else {
+            dotnet restore .\NyxsQuestTracker.sln
+            Write-Host "No packages.lock.json found yet. Run 'dotnet restore' locally to generate lock files and commit them to enable --locked-mode." -ForegroundColor Yellow
+          }
+
+      - name: Tool restore (dotnet-format)
+        run: dotnet tool restore
+
+      - name: Lint (dotnet format verify)
+        run: dotnet format .\NyxsQuestTracker.sln --verify-no-changes --severity info
+
+      - name: Build Release (no deploy, warnings as errors)
+        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
+
+      - name: Publish
+        run: dotnet publish .\src\NyxsQuestTracker.Server\NyxsQuestTracker.Server.csproj -c Release -o publish -p:NyxAutoDeploy=false
+
+      - name: Zip artifact
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "NyxsQuestTracker-$tag.zip"
+          if (Test-Path $zip) { Remove-Item -Force $zip }
+          Compress-Archive -Path publish\* -DestinationPath $zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NyxsQuestTracker-${{ github.ref_name }}
+          path: NyxsQuestTracker-${{ github.ref_name }}.zip

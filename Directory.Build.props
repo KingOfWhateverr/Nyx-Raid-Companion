@@ -13,6 +13,13 @@
     <!-- Honor .editorconfig during builds so style issues surface in CI. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
+    <!--
+      NuGet lock files:
+      - Run `dotnet restore` locally once to generate packages.lock.json files.
+      - Commit the lock files so CI can restore with --locked-mode.
+    -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+
     <!-- Generate XML docs; missing-doc warnings are acceptable during Milestone 0. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

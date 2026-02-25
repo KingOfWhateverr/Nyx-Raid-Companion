@@ -53,3 +53,17 @@ pwsh -File .\scripts\lint.ps1 -Fix
 # CI-style run (lint + build + test, deploy disabled)
 pwsh -File .\scripts\ci.ps1
 ```
+
+## NuGet lock files
+
+This repo enables NuGet lock file generation (`packages.lock.json`). To generate them the first time:
+
+```powershell
+dotnet restore
+```
+
+Commit the generated `packages.lock.json` files. Once committed, CI will restore with `--locked-mode`.
+
+## Releases (tags)
+
+Pushing a tag like `v0.5.0` triggers the Release workflow, which builds in Release mode and uploads a zip artifact.

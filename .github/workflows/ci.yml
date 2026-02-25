@@ -22,7 +22,15 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore .\NyxsQuestTracker.sln
+        shell: pwsh
+        run: |
+          $locks = Get-ChildItem -Path . -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
+          if ($locks -and $locks.Count -gt 0) {
+            dotnet restore .\NyxsQuestTracker.sln --locked-mode
+          } else {
+            dotnet restore .\NyxsQuestTracker.sln
+            Write-Host "No packages.lock.json found yet. Run 'dotnet restore' locally to generate lock files and commit them to enable --locked-mode." -ForegroundColor Yellow
+          }
 
       - name: Tool restore (dotnet-format)
         run: dotnet tool restore
@@ -31,7 +39,7 @@ jobs:
         run: dotnet format .\NyxsQuestTracker.sln --verify-no-changes --severity info
 
       - name: Build (no deploy)
-        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false
+        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
 
       - name: Test
         run: dotnet test .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false

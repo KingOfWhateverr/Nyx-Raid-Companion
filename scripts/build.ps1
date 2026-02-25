@@ -18,7 +18,10 @@ param(
   [switch]$SkipRestore,
 
   # If set, passes -p:NyxAutoDeploy=false (recommended for CI).
-  [switch]$NoDeploy
+  [switch]$NoDeploy,
+
+  # If set, passes -p:TreatWarningsAsErrors=true (recommended for CI).
+  [switch]$WarningsAsErrors
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +40,12 @@ try {
     $deployProp = @('-p:NyxAutoDeploy=false')
   }
 
-  dotnet build $Solution -c $Configuration @deployProp | Out-Host
+  $warnProp = @()
+  if ($WarningsAsErrors) {
+    $warnProp = @('-p:TreatWarningsAsErrors=true')
+  }
+
+  dotnet build $Solution -c $Configuration @deployProp @warnProp | Out-Host
 }
 finally {
   Pop-Location
