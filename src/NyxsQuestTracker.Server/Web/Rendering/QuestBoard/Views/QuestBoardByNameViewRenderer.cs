@@ -4,9 +4,8 @@ using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web;
-
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
@@ -28,33 +27,33 @@ internal sealed class QuestBoardByNameViewRenderer
         Func<string?, string> html,
         Func<string, string> mapDisplayName)
     {
-            var questGroups = rows
-                .GroupBy(r => r.Quest.QuestId ?? "", StringComparer.OrdinalIgnoreCase)
-                // Preserve upstream quest ordering: the earliest row (pre-order) defines group order.
-                .OrderBy(g => g.Min(r => r.Order))
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+        var questGroups = rows
+            .GroupBy(r => r.Quest.QuestId ?? "", StringComparer.OrdinalIgnoreCase)
+            // Preserve upstream quest ordering: the earliest row (pre-order) defines group order.
+            .OrderBy(g => g.Min(r => r.Order))
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-            foreach (var qg in questGroups)
+        foreach (var qg in questGroups)
+        {
+            var questTitle = qg.FirstOrDefault()?.Quest.Title ?? "(Unknown quest)";
+            QuestBoardRenderHelpers.AppendSectionHeader(sb, html, questTitle, QuestBoardRenderHelpers.LeafCount(qg));
+            QuestBoardRenderHelpers.AppendTableStart(sb, "Map", "Trader", "Description", "Type");
+
+            // Preserve upstream objective ordering.
+            foreach (var r in qg.OrderBy(r => r.Order))
             {
-                var questTitle = qg.FirstOrDefault()?.Quest.Title ?? "(Unknown quest)";
-                QuestBoardRenderHelpers.AppendSectionHeader(sb, html, questTitle, QuestBoardRenderHelpers.LeafCount(qg));
-                QuestBoardRenderHelpers.AppendTableStart(sb, "Map", "Trader", "Description", "Type");
+                var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
 
-                // Preserve upstream objective ordering.
-                foreach (var r in qg.OrderBy(r => r.Order))
-                {
-                    var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
-
-                    sb.Append("<tr>");
-                    sb.Append("<td>").Append(html(mapName)).Append("</td>");
-                    sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
-                    QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
-                    sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
-                    sb.Append("</tr>");
-                }
-
-                QuestBoardRenderHelpers.AppendTableEndAndSectionEnd(sb);
+                sb.Append("<tr>");
+                sb.Append("<td>").Append(html(mapName)).Append("</td>");
+                sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
+                QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
+                sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
+                sb.Append("</tr>");
             }
+
+            QuestBoardRenderHelpers.AppendTableEndAndSectionEnd(sb);
         }
+    }
 }

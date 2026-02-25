@@ -1,12 +1,5 @@
 {
   "version": 1,
   "isRoot": true,
-  "tools": {
-    "dotnet-format": {
-      "version": "9.*",
-      "commands": [
-        "dotnet-format"
-      ]
-    }
-  }
+  "tools": {}
 }

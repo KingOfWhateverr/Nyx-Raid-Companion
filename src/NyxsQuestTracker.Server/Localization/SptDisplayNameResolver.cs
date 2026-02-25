@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using NyxsQuestTracker;
 using NyxsQuestTracker.Core.Localization;
 using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker;
+using NyxsQuestTracker.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
-using NyxsQuestTracker.Server.Status;
 
 namespace NyxsQuestTracker.Server.Localization;
 
@@ -186,7 +186,7 @@ public sealed class SptDisplayNameResolver
 
         return id;
     }
-/// <summary>
+    /// <summary>
     /// Resolve a quest display name from a locale key or raw name; falls back to <paramref name="questId"/> when unresolved.
     /// </summary>
     public string QuestNameOrId(string questId, string? nameOrLocaleKey)
@@ -207,11 +207,11 @@ public sealed class SptDisplayNameResolver
 
         // Common patterns from SPT quest schema: "<id> name", "<id> title", etc. :contentReference[oaicite:2]{index=2}
         // Locale resolution notes:
-// - Quest strings are usually keyed as "<questId> name/description/...".
-// - Condition/objective strings are usually keyed by the condition node id itself (sometimes with " description/name/title" suffixes).
-// - For composite conditions (e.g. CounterCreator), the leaf condition id frequently has no locale entry; the root condition id often owns the human-readable text.
-var keysToTry = new[]
-        {
+        // - Quest strings are usually keyed as "<questId> name/description/...".
+        // - Condition/objective strings are usually keyed by the condition node id itself (sometimes with " description/name/title" suffixes).
+        // - For composite conditions (e.g. CounterCreator), the leaf condition id frequently has no locale entry; the root condition id often owns the human-readable text.
+        var keysToTry = new[]
+                {
             $"{questId} name",
             $"{questId} title",
             $"{candidate} name",
@@ -253,43 +253,43 @@ var keysToTry = new[]
     }
 
 
-/// <summary>
-/// Best-effort objective locale resolution for a quest condition.
-///
-/// Tries common EFT locale key variants:
-/// <list type="number">
-/// <item><description><c>{conditionId}</c></description></item>
-/// <item><description><c>{conditionId} description</c></description></item>
-/// <item><description><c>{conditionId} name</c></description></item>
-/// <item><description><c>{conditionId} title</c></description></item>
-/// </list>
-///
-/// Returns the first key that resolves to a non-empty value. If nothing resolves, returns <c>(conditionId, null)</c>.
-/// </summary>
-public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string? conditionId)
-{
-    EnsureLoaded();
-
-    if (string.IsNullOrWhiteSpace(conditionId))
-        return (null, null);
-
-    var cid = conditionId.Trim();
-    var keysToTry = new[]
+    /// <summary>
+    /// Best-effort objective locale resolution for a quest condition.
+    ///
+    /// Tries common EFT locale key variants:
+    /// <list type="number">
+    /// <item><description><c>{conditionId}</c></description></item>
+    /// <item><description><c>{conditionId} description</c></description></item>
+    /// <item><description><c>{conditionId} name</c></description></item>
+    /// <item><description><c>{conditionId} title</c></description></item>
+    /// </list>
+    ///
+    /// Returns the first key that resolves to a non-empty value. If nothing resolves, returns <c>(conditionId, null)</c>.
+    /// </summary>
+    public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string? conditionId)
     {
+        EnsureLoaded();
+
+        if (string.IsNullOrWhiteSpace(conditionId))
+            return (null, null);
+
+        var cid = conditionId.Trim();
+        var keysToTry = new[]
+        {
         cid,
         $"{cid} description",
         $"{cid} name",
         $"{cid} title",
     };
 
-    foreach (var key in keysToTry)
-    {
-        if (_globalLocale.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-            return (key, value);
-    }
+        foreach (var key in keysToTry)
+        {
+            if (_globalLocale.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+                return (key, value);
+        }
 
-    return (cid, null);
-}
+        return (cid, null);
+    }
 
     /// <summary>
     /// Resolve objective locale key and text for a quest condition.
@@ -446,23 +446,23 @@ public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string
 
 
 
-private string GetSelectedLanguage()
-{
-    try
+    private string GetSelectedLanguage()
     {
-        var code = _localeSettings.Get().LocaleCode;
-        if (!string.IsNullOrWhiteSpace(code))
+        try
         {
-            return code.Trim();
+            var code = _localeSettings.Get().LocaleCode;
+            if (!string.IsNullOrWhiteSpace(code))
+            {
+                return code.Trim();
+            }
         }
-    }
-    catch
-    {
-        // Ignore and fall back.
-    }
+        catch
+        {
+            // Ignore and fall back.
+        }
 
-    return FallbackLanguage;
-}
+        return FallbackLanguage;
+    }
 
     private void EnsureLoaded()
     {

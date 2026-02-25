@@ -1,7 +1,7 @@
-using SPTarkov.DI.Annotations;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
+using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 

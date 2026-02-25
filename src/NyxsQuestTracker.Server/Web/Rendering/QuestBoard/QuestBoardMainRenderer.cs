@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 

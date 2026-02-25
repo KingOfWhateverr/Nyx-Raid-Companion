@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Server.Web;
-
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 

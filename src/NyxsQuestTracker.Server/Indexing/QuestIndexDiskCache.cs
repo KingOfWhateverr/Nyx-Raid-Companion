@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
-using NyxsQuestTracker.Server.IO;
 using System.Text;
+using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Indexing;
 

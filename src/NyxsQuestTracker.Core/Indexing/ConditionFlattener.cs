@@ -271,7 +271,7 @@ public static class ConditionFlattener
                 break;
             }
 
-var requiredItems = ExtractItemRequirements(node, nodeType);
+            var requiredItems = ExtractItemRequirements(node, nodeType);
             var effectiveHintsForLeaf = effectiveHints
                 .MergeFillOnly(siblingLocationFill)
                 .MergeFillOnly(siblingChildHintFill)

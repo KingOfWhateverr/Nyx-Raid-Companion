@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
@@ -50,7 +50,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
     /// <param name="requestedProfileId">Optional explicit profile id.</param>
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
-                var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);
+        var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);
 
         var questStatusById = new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase);
         var completedByQuestId = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
@@ -78,7 +78,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         // Build the tree snapshot first, then hash only the quest ids/conditions relevant to our index.
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
         var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
-                var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId, taskConditionCounters, indexState.CompletedUtc);
+        var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId, taskConditionCounters, indexState.CompletedUtc);
 
         return _deriver.Derive(
             tree: tree,
@@ -96,13 +96,13 @@ public sealed class ProfileQuestStatusSnapshotProvider
             taskConditionCounterByConditionId: taskConditionCounters);
     }
 
-        private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos, IReadOnlyDictionary<string, int> TaskConditionCounters)
-        SelectProfileAndGetPmcQuests(string? requestedProfileId)
+    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos, IReadOnlyDictionary<string, int> TaskConditionCounters)
+    SelectProfileAndGetPmcQuests(string? requestedProfileId)
     {
         var profiles = _profileHelper.GetProfiles()!;
         if (profiles.Count == 0)
         {
-                        return ("", "", "", 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>(), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+            return ("", "", "", 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>(), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
         }
 
         var preferredId = !string.IsNullOrWhiteSpace(requestedProfileId)
@@ -149,12 +149,12 @@ public sealed class ProfileQuestStatusSnapshotProvider
             ExtractTaskConditionCounters(selectedPmc));
     }
 
-        private static string ComputeStatusVersion(
-        NyxsQuestTracker.Core.Models.QuestTreeIndexResponseDto tree,
-        IReadOnlyDictionary<string, QuestStatus> questStatusById,
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId,
-        IReadOnlyDictionary<string, int> taskConditionCounters,
-        string? indexCompletedUtc)
+    private static string ComputeStatusVersion(
+    NyxsQuestTracker.Core.Models.QuestTreeIndexResponseDto tree,
+    IReadOnlyDictionary<string, QuestStatus> questStatusById,
+    IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId,
+    IReadOnlyDictionary<string, int> taskConditionCounters,
+    string? indexCompletedUtc)
     {
         using var sha = SHA256.Create();
 
@@ -168,35 +168,35 @@ public sealed class ProfileQuestStatusSnapshotProvider
         Add(indexCompletedUtc ?? string.Empty);
         Add("|");
 
-static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
-{
-    if (roots is null || roots.Count == 0)
-    {
-        yield break;
-    }
-
-    var stack = new Stack<QuestConditionNodeDto>();
-    for (var i = roots.Count - 1; i >= 0; i--)
-    {
-        stack.Push(roots[i]);
-    }
-
-    while (stack.Count > 0)
-    {
-        var n = stack.Pop();
-        yield return n;
-
-        if (n.Children is null || n.Children.Count == 0)
+        static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
         {
-            continue;
-        }
+            if (roots is null || roots.Count == 0)
+            {
+                yield break;
+            }
 
-        for (var i = n.Children.Count - 1; i >= 0; i--)
-        {
-            stack.Push(n.Children[i]);
+            var stack = new Stack<QuestConditionNodeDto>();
+            for (var i = roots.Count - 1; i >= 0; i--)
+            {
+                stack.Push(roots[i]);
+            }
+
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                yield return n;
+
+                if (n.Children is null || n.Children.Count == 0)
+                {
+                    continue;
+                }
+
+                for (var i = n.Children.Count - 1; i >= 0; i--)
+                {
+                    stack.Push(n.Children[i]);
+                }
+            }
         }
-    }
-}
 
         // Hash only quests that appear in the current index snapshot (deterministic ordering).
         foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
@@ -226,24 +226,24 @@ static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestC
                     }
                 }
 
-// Include task condition counters (partial progress) in the status version so UI overlays update deterministically.
-foreach (var obj in FlattenObjectives(quest.Objectives))
-{
-    var conditionId = obj.ConditionId ?? string.Empty;
-    if (string.IsNullOrWhiteSpace(conditionId))
-    {
-        continue;
-    }
+                // Include task condition counters (partial progress) in the status version so UI overlays update deterministically.
+                foreach (var obj in FlattenObjectives(quest.Objectives))
+                {
+                    var conditionId = obj.ConditionId ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(conditionId))
+                    {
+                        continue;
+                    }
 
-    if (taskConditionCounters.TryGetValue(conditionId, out var c))
-    {
-        Add("C|");
-        Add(conditionId);
-        Add("|");
-        Add(c.ToString(CultureInfo.InvariantCulture));
-        Add(";");
-    }
-}
+                    if (taskConditionCounters.TryGetValue(conditionId, out var c))
+                    {
+                        Add("C|");
+                        Add(conditionId);
+                        Add("|");
+                        Add(c.ToString(CultureInfo.InvariantCulture));
+                        Add(";");
+                    }
+                }
 
                 Add(";");
             }
@@ -254,87 +254,87 @@ foreach (var obj in FlattenObjectives(quest.Objectives))
     }
 
 
-private static IReadOnlyDictionary<string, int> ExtractTaskConditionCounters(object? pmcData)
-{
-    if (pmcData is null)
+    private static IReadOnlyDictionary<string, int> ExtractTaskConditionCounters(object? pmcData)
     {
-        return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-    }
-
-    var countersObj = GetPropertyValue(pmcData, "TaskConditionCounters");
-    if (countersObj is null || countersObj is not IEnumerable enumerable)
-    {
-        return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-    }
-
-    var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-    foreach (var entry in enumerable)
-    {
-        string? key = null;
-        object? value = null;
-
-        if (entry is DictionaryEntry dictEntry)
+        if (pmcData is null)
         {
-            key = dictEntry.Key?.ToString();
-            value = dictEntry.Value;
-        }
-        else
-        {
-            key = GetPropertyValue(entry, "Key")?.ToString();
-            value = GetPropertyValue(entry, "Value");
+            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
 
-        if (string.IsNullOrWhiteSpace(key))
+        var countersObj = GetPropertyValue(pmcData, "TaskConditionCounters");
+        if (countersObj is null || countersObj is not IEnumerable enumerable)
         {
-            continue;
+            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
 
-        var count = ExtractCounterValue(value);
-        if (count < 0) count = 0;
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        result[key.Trim()] = count;
+        foreach (var entry in enumerable)
+        {
+            string? key = null;
+            object? value = null;
+
+            if (entry is DictionaryEntry dictEntry)
+            {
+                key = dictEntry.Key?.ToString();
+                value = dictEntry.Value;
+            }
+            else
+            {
+                key = GetPropertyValue(entry, "Key")?.ToString();
+                value = GetPropertyValue(entry, "Value");
+            }
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            var count = ExtractCounterValue(value);
+            if (count < 0) count = 0;
+
+            result[key.Trim()] = count;
+        }
+
+        return result;
     }
 
-    return result;
-}
-
-private static int ExtractCounterValue(object? value)
-{
-    if (value is null)
+    private static int ExtractCounterValue(object? value)
     {
+        if (value is null)
+        {
+            return 0;
+        }
+
+        if (value is int i) return i;
+        if (value is long l) return (int)l;
+        if (value is double d) return (int)d;
+        if (value is float f) return (int)f;
+        if (value is decimal m) return (int)m;
+
+        var v = GetPropertyValue(value, "value")
+                ?? GetPropertyValue(value, "Value")
+                ?? GetPropertyValue(value, "count")
+                ?? GetPropertyValue(value, "Count");
+
+        if (v is null)
+        {
+            return 0;
+        }
+
+        if (v is int vi) return vi;
+        if (v is long vl) return (int)vl;
+        if (v is double vd) return (int)vd;
+        if (v is float vf) return (int)vf;
+        if (v is decimal vm) return (int)vm;
+
+        if (int.TryParse(v.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return parsed;
+        }
+
         return 0;
     }
-
-    if (value is int i) return i;
-    if (value is long l) return (int)l;
-    if (value is double d) return (int)d;
-    if (value is float f) return (int)f;
-    if (value is decimal m) return (int)m;
-
-    var v = GetPropertyValue(value, "value")
-            ?? GetPropertyValue(value, "Value")
-            ?? GetPropertyValue(value, "count")
-            ?? GetPropertyValue(value, "Count");
-
-    if (v is null)
-    {
-        return 0;
-    }
-
-    if (v is int vi) return vi;
-    if (v is long vl) return (int)vl;
-    if (v is double vd) return (int)vd;
-    if (v is float vf) return (int)vf;
-    if (v is decimal vm) return (int)vm;
-
-    if (int.TryParse(v.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
-    {
-        return parsed;
-    }
-
-    return 0;
-}
 
     private static IReadOnlyList<QuestStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
     {

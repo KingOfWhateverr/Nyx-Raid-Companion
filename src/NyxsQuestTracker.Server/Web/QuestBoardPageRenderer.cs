@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
-
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web;

@@ -15,9 +15,9 @@ internal static class SptWebApplicationCapturePatch
 {
     private static int s_patched;
 
-    #pragma warning disable CA2255 // ModuleInitializer required here to patch ASP.NET build/create as early as possible in the SPT host.
+#pragma warning disable CA2255 // ModuleInitializer required here to patch ASP.NET build/create as early as possible in the SPT host.
     [ModuleInitializer]
-    #pragma warning restore CA2255
+#pragma warning restore CA2255
     internal static void Init()
     {
         // Make patching idempotent even if the assembly is loaded multiple times in dev.

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using SemanticVersioning;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 
 namespace NyxsQuestTracker;
@@ -18,6 +20,7 @@ public sealed record NyxsQuestTrackerMetadata : AbstractModMetadata
 
     /// <inheritdoc />
     public override List<string>? Contributors { get; init; }
+    public override List<string> Contributors { init => throw new System.NotImplementedException(); }
 
     /// <inheritdoc />
     public override SemanticVersioning.Version Version { get; init; } = new("0.0.2");
@@ -27,9 +30,11 @@ public sealed record NyxsQuestTrackerMetadata : AbstractModMetadata
 
     /// <inheritdoc />
     public override List<string>? Incompatibilities { get; init; }
+    public override List<string> Incompatibilities { init => throw new System.NotImplementedException(); }
 
     /// <inheritdoc />
     public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
+    public override Dictionary<string, Range> ModDependencies { init => throw new System.NotImplementedException(); }
 
     /// <inheritdoc />
     public override string? Url { get; init; }

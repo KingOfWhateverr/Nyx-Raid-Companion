@@ -1,42 +1,28 @@
-<#+
-.SYNOPSIS
-  One-shot CI-style verification locally.
+\
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
 
-.DESCRIPTION
-  Runs restore, lint, build, and (if present) tests.
-  Intended to match the GitHub Actions workflow.
-
-.EXAMPLE
-  pwsh -File .\scripts\ci.ps1
-#>
-
-[CmdletBinding()]
-param(
-  [ValidateSet('Debug','Release')]
-  [string]$Configuration = 'Release'
-)
-
-$ErrorActionPreference = 'Stop'
-
-$RepoRoot = Split-Path -Parent $PSScriptRoot
-$Solution = Join-Path $RepoRoot 'NyxsQuestTracker.sln'
-
-Push-Location $RepoRoot
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $repoRoot
 try {
-  $lockFiles = Get-ChildItem -Path $RepoRoot -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
+  $solution = Join-Path $repoRoot "NyxsQuestTracker.sln"
+  if (-not (Test-Path $solution)) {
+    throw "Solution not found at: $solution"
+  }
+
+  # Restore with lock enforcement only if lock files exist.
+  $lockFiles = Get-ChildItem -Path $repoRoot -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
   if ($lockFiles -and $lockFiles.Count -gt 0) {
-    dotnet restore $Solution --locked-mode | Out-Host
+    dotnet restore $solution --locked-mode
   }
   else {
-    dotnet restore $Solution | Out-Host
-    Write-Host "No packages.lock.json found yet. Run 'dotnet restore' locally to generate lock files and commit them to enable --locked-mode." -ForegroundColor Yellow
+    Write-Warning "No packages.lock.json found; running restore without --locked-mode."
+    dotnet restore $solution
   }
 
-  pwsh -File (Join-Path $RepoRoot 'scripts\lint.ps1') -Configuration $Configuration | Out-Host
-  pwsh -File (Join-Path $RepoRoot 'scripts\build.ps1') -Configuration $Configuration -SkipRestore -NoDeploy -WarningsAsErrors | Out-Host
-
-  # Safe even if you don't have test projects yet.
-  dotnet test $Solution -c $Configuration -p:NyxAutoDeploy=false | Out-Host
+  dotnet format $solution --verify-no-changes
+  dotnet build $solution -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
+  dotnet test  $solution -c Release -p:NyxAutoDeploy=false
 }
 finally {
   Pop-Location

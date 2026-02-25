@@ -530,23 +530,23 @@ internal static class QuestBoardRenderHelpers
     {
         var indentPx = r.Depth <= 0 ? 0 : r.Depth * 18;
 
-	    sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
+        sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
             .Append(html(r.Objective.ObjectiveId ?? ""))
             .Append("\">·</span>");
 
         sb.Append(' ')
             .Append("<span style=\"margin-left:")
             .Append(indentPx)
-	            .Append("px\">");
+                .Append("px\">");
 
         if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
         {
-	            sb.Append("<span class=\"dim\">")
-	                .Append(r.ObjectiveNumber)
-	                .Append(".</span> ");
+            sb.Append("<span class=\"dim\">")
+                .Append(r.ObjectiveNumber)
+                .Append(".</span> ");
         }
 
-	        sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
+        sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
 
         if (r.IsOptional)
         {

@@ -10,9 +10,8 @@ using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
-using NyxsQuestTracker.Server.Maps;
-
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Traders;
 using SPTarkov.DI.Annotations;
@@ -97,11 +96,11 @@ public sealed partial class QuestIndexProvider
 
     private static int s_startupRebuildWarningLogged;
 
-	/// <summary>Stable snapshot of the index build state for diagnostics and UI polling.</summary>
-	/// <param name="State">One of: NotStarted, Building, Ready, Failed.</param>
-	/// <param name="StartedUtc">UTC start timestamp (ISO 8601) when available.</param>
-	/// <param name="CompletedUtc">UTC completion timestamp (ISO 8601) when available.</param>
-	/// <param name="LastError">Last error message when <paramref name="State"/> is Failed.</param>
+    /// <summary>Stable snapshot of the index build state for diagnostics and UI polling.</summary>
+    /// <param name="State">One of: NotStarted, Building, Ready, Failed.</param>
+    /// <param name="StartedUtc">UTC start timestamp (ISO 8601) when available.</param>
+    /// <param name="CompletedUtc">UTC completion timestamp (ISO 8601) when available.</param>
+    /// <param name="LastError">Last error message when <paramref name="State"/> is Failed.</param>
     public sealed record IndexBuildStateSnapshot(
         string State,
         string? StartedUtc,
@@ -856,7 +855,8 @@ public sealed partial class QuestIndexProvider
 
             if (forceRebuild)
             {
-                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (forceRebuild=true).");            }
+                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (forceRebuild=true).");
+            }
 
             var cachePresentBeforeBuild = s_cached is not null;
             var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
@@ -962,369 +962,369 @@ public sealed partial class QuestIndexProvider
         );
     }
 
-internal QuestTreeDebugDto? TryGetQuestTreeDebug(string questId, bool includeTree = false, bool forceRebuild = false)
-{
-    // This endpoint is intended for development-time inspection and should be resilient:
-    // do not allow one malformed quest to break the response.
-    try
+    internal QuestTreeDebugDto? TryGetQuestTreeDebug(string questId, bool includeTree = false, bool forceRebuild = false)
     {
-        var questsFromDb = _questHelper.GetQuestsFromDb();
-        var quest = questsFromDb.FirstOrDefault(q => q.Id.ToString().Equals(questId, StringComparison.OrdinalIgnoreCase));
-        if (quest is null)
+        // This endpoint is intended for development-time inspection and should be resilient:
+        // do not allow one malformed quest to break the response.
+        try
+        {
+            var questsFromDb = _questHelper.GetQuestsFromDb();
+            var quest = questsFromDb.FirstOrDefault(q => q.Id.ToString().Equals(questId, StringComparison.OrdinalIgnoreCase));
+            if (quest is null)
+            {
+                return null;
+            }
+
+            var name = quest.Name ?? quest.QuestName;
+            var questName = _displayNameResolver.QuestNameOrId(questId, name);
+
+            var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
+
+            // Serialize each root to JsonElement using SPT's JsonUtil so IDs (MongoId/ObjectId) become native strings.
+            var roots = new List<JsonElement>(finishConditions.Count);
+            foreach (var cond in finishConditions)
+            {
+                try { roots.Add(SerializeToJsonElement(cond)); }
+                catch { /* ignore bad roots for debug; we'll still return what we can */ }
+            }
+
+            var leaves = new List<QuestTreeDebugNodeDto>(256);
+            var nodeCount = 0;
+
+            for (var r = 0; r < roots.Count; r++)
+            {
+                WalkConditionNode(roots[r], $"root[{r}]", 0, leaves, ref nodeCount);
+            }
+
+            return new QuestTreeDebugDto(
+                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+                QuestId: questId,
+                QuestName: questName,
+                RootsCount: roots.Count,
+                NodeCount: nodeCount,
+                LeafCount: leaves.Count,
+                Leaves: leaves,
+                Roots: includeTree ? roots : null
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"[Nyx''s Quest Tracker] TryGetQuestTreeDebug failed for quest {questId}: {ex}");
+            return null;
+        }
+    }
+    //Start paste
+    internal QuestTreeDebugDto BuildQuestTreeDebug(string? questId, bool includeRoots)
+    {
+        var targetQuestId = string.IsNullOrWhiteSpace(questId)
+            ? "597a0f5686f774273b74f676"
+            : questId!;
+
+        var quests = _questHelper.GetQuestsFromDb();
+        var quest = quests.FirstOrDefault(q => string.Equals(q.Id, targetQuestId, StringComparison.OrdinalIgnoreCase));
+        if (quest == null)
+        {
+            return new QuestTreeDebugDto(
+                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+                QuestId: targetQuestId,
+                QuestName: "<not-found>",
+                RootsCount: 0,
+                NodeCount: 0,
+                LeafCount: 0,
+                Leaves: Array.Empty<QuestTreeDebugNodeDto>(),
+                Roots: includeRoots ? new object[] { new { error = "Quest not found" } } : null
+            );
+        }
+
+        var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
+        var roots = new List<JsonElement>(finishConditions.Count);
+        foreach (var cond in finishConditions)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(cond);
+                using var doc = JsonDocument.Parse(json);
+                roots.Add(doc.RootElement.Clone());
+            }
+            catch
+            {
+                // swallow; debug should be best-effort
+            }
+        }
+
+        var leaves = new List<QuestTreeDebugNodeDto>(64);
+        var nodeCount = 0;
+        var leafCount = 0;
+
+        for (var i = 0; i < roots.Count; i++)
+        {
+            WalkDebug(
+                node: roots[i],
+                path: $"root[{i}]",
+                depth: 0,
+                leaves: leaves,
+                ref nodeCount,
+                ref leafCount);
+        }
+
+        return new QuestTreeDebugDto(
+            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+            QuestId: quest.Id,
+            QuestName: quest.Name ?? quest.QuestName ?? "<unknown>",
+            RootsCount: roots.Count,
+            NodeCount: nodeCount,
+            LeafCount: leafCount,
+            Leaves: leaves,
+            Roots: includeRoots ? roots.Select(r => JsonSerializer.Deserialize<object>(r.GetRawText())).ToArray() : null
+        );
+    }
+
+    private static void WalkDebug(
+        JsonElement node,
+        string path,
+        int depth,
+        List<QuestTreeDebugNodeDto> leaves,
+        ref int nodeCount,
+        ref int leafCount)
+    {
+        if (node.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        nodeCount++;
+
+        var conditionType =
+            TryGetString(node, "conditionType") ??
+            TryGetString(node, "ConditionType") ??
+            "<missing-conditionType>";
+
+        var resolved = ConditionIdResolver.Resolve(node, conditionType);
+
+        var keys = node.EnumerateObject().Select(p => p.Name).ToArray();
+
+        var (children, childSources) = FindChildConditions(node);
+        var childList = children.ToList();
+        var isLeaf = childList.Count == 0;
+
+        if (isLeaf)
+        {
+            leafCount++;
+
+            leaves.Add(new QuestTreeDebugNodeDto(path, depth, conditionType, TryGetString(node, "id"), TryGetString(node, "_id"), resolved.ConditionId, resolved.Source.ToString().ToLowerInvariant(), keys, childSources, 0, true));
+
+            return;
+        }
+
+        // Non-leaf: still record it if you want later; for now we only return leaves like before.
+        for (var i = 0; i < childList.Count; i++)
+        {
+            WalkDebug(childList[i], $"{path}/{i}", depth + 1, leaves, ref nodeCount, ref leafCount);
+        }
+    }
+
+    private static (IEnumerable<JsonElement> Children, string[] ChildSources) FindChildConditions(JsonElement node)
+    {
+        // Known shapes first (explicit + debuggable)
+        var sources = new List<string>(4);
+        var children = new List<JsonElement>(8);
+
+        void AddFromArray(JsonElement arr, string sourceName)
+        {
+            if (arr.ValueKind != JsonValueKind.Array) return;
+            var any = false;
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+
+                // leaf/group nodes both qualify as "condition objects" if they have conditionType.
+                if (LooksLikeConditionObject(item))
+                {
+                    children.Add(item);
+                    any = true;
+                }
+                else
+                {
+                    // wrapper object; scan inside
+                    foreach (var nested in EnumerateConditionObjectsInValue(item))
+                    {
+                        children.Add(nested);
+                        any = true;
+                    }
+                }
+            }
+
+            if (any) sources.Add(sourceName);
+        }
+
+        if (node.TryGetProperty("conditions", out var directConditions))
+        {
+            AddFromArray(directConditions, "conditions");
+        }
+
+        if (node.TryGetProperty("counter", out var counterObj) && counterObj.ValueKind == JsonValueKind.Object)
+        {
+            if (counterObj.TryGetProperty("conditions", out var counterConditions))
+            {
+                AddFromArray(counterConditions, "counter.conditions");
+            }
+        }
+
+        if (node.TryGetProperty("visibilityConditions", out var vis))
+        {
+            AddFromArray(vis, "visibilityConditions");
+        }
+
+        // Generic fallback scan: if nothing found in known shapes, scan all properties recursively.
+        if (children.Count == 0)
+        {
+            foreach (var prop in node.EnumerateObject())
+            {
+                foreach (var nested in EnumerateConditionObjectsInValue(prop.Value))
+                {
+                    children.Add(nested);
+                }
+            }
+
+            if (children.Count > 0)
+            {
+                sources.Add("generic-scan");
+            }
+        }
+
+        return (children, sources.ToArray());
+    }
+
+    private static IEnumerable<JsonElement> EnumerateConditionObjectsInValue(JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                {
+                    if (LooksLikeConditionObject(value))
+                    {
+                        yield return value;
+                        yield break;
+                    }
+
+                    foreach (var prop in value.EnumerateObject())
+                    {
+                        foreach (var nested in EnumerateConditionObjectsInValue(prop.Value))
+                        {
+                            yield return nested;
+                        }
+                    }
+
+                    yield break;
+                }
+
+            case JsonValueKind.Array:
+                {
+                    foreach (var item in value.EnumerateArray())
+                    {
+                        foreach (var nested in EnumerateConditionObjectsInValue(item))
+                        {
+                            yield return nested;
+                        }
+                    }
+
+                    yield break;
+                }
+
+            default:
+                yield break;
+        }
+    }
+
+    private static bool LooksLikeConditionObject(JsonElement obj)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (obj.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
+        {
+            return true;
+        }
+
+        return obj.TryGetProperty("ConditionType", out ct) && ct.ValueKind == JsonValueKind.String;
+    }
+
+    private static string? TryGetString(JsonElement obj, string propertyName)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
 
-        var name = quest.Name ?? quest.QuestName;
-        var questName = _displayNameResolver.QuestNameOrId(questId, name);
-
-        var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
-
-        // Serialize each root to JsonElement using SPT's JsonUtil so IDs (MongoId/ObjectId) become native strings.
-        var roots = new List<JsonElement>(finishConditions.Count);
-        foreach (var cond in finishConditions)
+        if (!obj.TryGetProperty(propertyName, out var value))
         {
-            try { roots.Add(SerializeToJsonElement(cond)); }
-            catch { /* ignore bad roots for debug; we'll still return what we can */ }
+            return null;
         }
 
-        var leaves = new List<QuestTreeDebugNodeDto>(256);
-        var nodeCount = 0;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+    //end paste
+    private static void WalkConditionNode(
+        JsonElement node,
+        string path,
+        int depth,
+        List<QuestTreeDebugNodeDto> leaves,
+        ref int nodeCount)
+    {
+        nodeCount++;
 
-        for (var r = 0; r < roots.Count; r++)
+        string? conditionType = null;
+        if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
         {
-            WalkConditionNode(roots[r], $"root[{r}]", 0, leaves, ref nodeCount);
+            conditionType = ct.GetString();
         }
 
-        return new QuestTreeDebugDto(
-            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-            QuestId: questId,
-            QuestName: questName,
-            RootsCount: roots.Count,
-            NodeCount: nodeCount,
-            LeafCount: leaves.Count,
-            Leaves: leaves,
-            Roots: includeTree ? roots : null
-        );
-    }
-    catch (Exception ex)
-    {
-        _logger.Error($"[Nyx''s Quest Tracker] TryGetQuestTreeDebug failed for quest {questId}: {ex}");
-        return null;
-    }
-}
-//Start paste
-internal QuestTreeDebugDto BuildQuestTreeDebug(string? questId, bool includeRoots)
-{
-    var targetQuestId = string.IsNullOrWhiteSpace(questId)
-        ? "597a0f5686f774273b74f676"
-        : questId!;
-
-    var quests = _questHelper.GetQuestsFromDb();
-    var quest = quests.FirstOrDefault(q => string.Equals(q.Id, targetQuestId, StringComparison.OrdinalIgnoreCase));
-    if (quest == null)
-    {
-        return new QuestTreeDebugDto(
-            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-            QuestId: targetQuestId,
-            QuestName: "<not-found>",
-            RootsCount: 0,
-            NodeCount: 0,
-            LeafCount: 0,
-            Leaves: Array.Empty<QuestTreeDebugNodeDto>(),
-            Roots: includeRoots ? new object[] { new { error = "Quest not found" } } : null
-        );
-    }
-
-    var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
-    var roots = new List<JsonElement>(finishConditions.Count);
-    foreach (var cond in finishConditions)
-    {
-        try
+        string? id = null;
+        if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
         {
-            var json = JsonSerializer.Serialize(cond);
-            using var doc = JsonDocument.Parse(json);
-            roots.Add(doc.RootElement.Clone());
+            id = idEl.GetString();
         }
-        catch
+
+        string? mongoId = null;
+        if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("_id", out var midEl) && midEl.ValueKind == JsonValueKind.String)
         {
-            // swallow; debug should be best-effort
+            mongoId = midEl.GetString();
         }
-    }
 
-    var leaves = new List<QuestTreeDebugNodeDto>(64);
-    var nodeCount = 0;
-    var leafCount = 0;
-
-    for (var i = 0; i < roots.Count; i++)
-    {
-        WalkDebug(
-            node: roots[i],
-            path: $"root[{i}]",
-            depth: 0,
-            leaves: leaves,
-            ref nodeCount,
-            ref leafCount);
-    }
-
-    return new QuestTreeDebugDto(
-        GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-        QuestId: quest.Id,
-        QuestName: quest.Name ?? quest.QuestName ?? "<unknown>",
-        RootsCount: roots.Count,
-        NodeCount: nodeCount,
-        LeafCount: leafCount,
-        Leaves: leaves,
-        Roots: includeRoots ? roots.Select(r => JsonSerializer.Deserialize<object>(r.GetRawText())).ToArray() : null
-    );
-}
-
-private static void WalkDebug(
-    JsonElement node,
-    string path,
-    int depth,
-    List<QuestTreeDebugNodeDto> leaves,
-    ref int nodeCount,
-    ref int leafCount)
-{
-    if (node.ValueKind != JsonValueKind.Object)
-    {
-        return;
-    }
-
-    nodeCount++;
-
-    var conditionType =
-        TryGetString(node, "conditionType") ??
-        TryGetString(node, "ConditionType") ??
-        "<missing-conditionType>";
-
-    var resolved = ConditionIdResolver.Resolve(node, conditionType);
-
-    var keys = node.EnumerateObject().Select(p => p.Name).ToArray();
-
-    var (children, childSources) = FindChildConditions(node);
-    var childList = children.ToList();
-    var isLeaf = childList.Count == 0;
-
-    if (isLeaf)
-    {
-        leafCount++;
-
-        leaves.Add(new QuestTreeDebugNodeDto(path, depth, conditionType, TryGetString(node, "id"), TryGetString(node, "_id"), resolved.ConditionId, resolved.Source.ToString().ToLowerInvariant(), keys, childSources, 0, true));
-
-        return;
-    }
-
-    // Non-leaf: still record it if you want later; for now we only return leaves like before.
-    for (var i = 0; i < childList.Count; i++)
-    {
-        WalkDebug(childList[i], $"{path}/{i}", depth + 1, leaves, ref nodeCount, ref leafCount);
-    }
-}
-
-private static (IEnumerable<JsonElement> Children, string[] ChildSources) FindChildConditions(JsonElement node)
-{
-    // Known shapes first (explicit + debuggable)
-    var sources = new List<string>(4);
-    var children = new List<JsonElement>(8);
-
-    void AddFromArray(JsonElement arr, string sourceName)
-    {
-        if (arr.ValueKind != JsonValueKind.Array) return;
-        var any = false;
-
-        foreach (var item in arr.EnumerateArray())
+        var keys = new List<string>();
+        if (node.ValueKind == JsonValueKind.Object)
         {
-            if (item.ValueKind != JsonValueKind.Object) continue;
-
-            // leaf/group nodes both qualify as "condition objects" if they have conditionType.
-            if (LooksLikeConditionObject(item))
+            foreach (var p in node.EnumerateObject())
             {
-                children.Add(item);
-                any = true;
+                keys.Add(p.Name);
             }
-            else
+            keys.Sort(StringComparer.OrdinalIgnoreCase);
+        }
+
+        // Group nodes typically contain a "conditions" array.
+        if (node.ValueKind == JsonValueKind.Object
+            && node.TryGetProperty("conditions", out var children)
+            && children.ValueKind == JsonValueKind.Array)
+        {
+            var idx = 0;
+            foreach (var child in children.EnumerateArray())
             {
-                // wrapper object; scan inside
-                foreach (var nested in EnumerateConditionObjectsInValue(item))
-                {
-                    children.Add(nested);
-                    any = true;
-                }
-            }
-        }
-
-        if (any) sources.Add(sourceName);
-    }
-
-    if (node.TryGetProperty("conditions", out var directConditions))
-    {
-        AddFromArray(directConditions, "conditions");
-    }
-
-    if (node.TryGetProperty("counter", out var counterObj) && counterObj.ValueKind == JsonValueKind.Object)
-    {
-        if (counterObj.TryGetProperty("conditions", out var counterConditions))
-        {
-            AddFromArray(counterConditions, "counter.conditions");
-        }
-    }
-
-    if (node.TryGetProperty("visibilityConditions", out var vis))
-    {
-        AddFromArray(vis, "visibilityConditions");
-    }
-
-    // Generic fallback scan: if nothing found in known shapes, scan all properties recursively.
-    if (children.Count == 0)
-    {
-        foreach (var prop in node.EnumerateObject())
-        {
-            foreach (var nested in EnumerateConditionObjectsInValue(prop.Value))
-            {
-                children.Add(nested);
-            }
-        }
-
-        if (children.Count > 0)
-        {
-            sources.Add("generic-scan");
-        }
-    }
-
-    return (children, sources.ToArray());
-}
-
-private static IEnumerable<JsonElement> EnumerateConditionObjectsInValue(JsonElement value)
-{
-    switch (value.ValueKind)
-    {
-        case JsonValueKind.Object:
-        {
-            if (LooksLikeConditionObject(value))
-            {
-                yield return value;
-                yield break;
+                WalkConditionNode(child, $"{path}.conditions[{idx}]", depth + 1, leaves, ref nodeCount);
+                idx++;
             }
 
-            foreach (var prop in value.EnumerateObject())
-            {
-                foreach (var nested in EnumerateConditionObjectsInValue(prop.Value))
-                {
-                    yield return nested;
-                }
-            }
-
-            yield break;
+            return;
         }
 
-        case JsonValueKind.Array:
-        {
-            foreach (var item in value.EnumerateArray())
-            {
-                foreach (var nested in EnumerateConditionObjectsInValue(item))
-                {
-                    yield return nested;
-                }
-            }
+        // Leaf node: record diagnostics.
+        var resolvedId = id ?? mongoId ?? "<missing-id>";
+        var idSource = id is not null ? "id" : mongoId is not null ? "_id" : "missing";
 
-            yield break;
-        }
-
-        default:
-            yield break;
+        leaves.Add(new QuestTreeDebugNodeDto(path, depth, conditionType ?? "<missing-conditionType>", id, mongoId, resolvedId, idSource, keys, Array.Empty<string>(), 0, true));
     }
-}
-
-private static bool LooksLikeConditionObject(JsonElement obj)
-{
-    if (obj.ValueKind != JsonValueKind.Object)
-    {
-        return false;
-    }
-
-    if (obj.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
-    {
-        return true;
-    }
-
-    return obj.TryGetProperty("ConditionType", out ct) && ct.ValueKind == JsonValueKind.String;
-}
-
-private static string? TryGetString(JsonElement obj, string propertyName)
-{
-    if (obj.ValueKind != JsonValueKind.Object)
-    {
-        return null;
-    }
-
-    if (!obj.TryGetProperty(propertyName, out var value))
-    {
-        return null;
-    }
-
-    return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-}
-//end paste
-private static void WalkConditionNode(
-    JsonElement node,
-    string path,
-    int depth,
-    List<QuestTreeDebugNodeDto> leaves,
-    ref int nodeCount)
-{
-    nodeCount++;
-
-    string? conditionType = null;
-    if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
-    {
-        conditionType = ct.GetString();
-    }
-
-    string? id = null;
-    if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
-    {
-        id = idEl.GetString();
-    }
-
-    string? mongoId = null;
-    if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("_id", out var midEl) && midEl.ValueKind == JsonValueKind.String)
-    {
-        mongoId = midEl.GetString();
-    }
-
-    var keys = new List<string>();
-    if (node.ValueKind == JsonValueKind.Object)
-    {
-        foreach (var p in node.EnumerateObject())
-        {
-            keys.Add(p.Name);
-        }
-        keys.Sort(StringComparer.OrdinalIgnoreCase);
-    }
-
-    // Group nodes typically contain a "conditions" array.
-    if (node.ValueKind == JsonValueKind.Object
-        && node.TryGetProperty("conditions", out var children)
-        && children.ValueKind == JsonValueKind.Array)
-    {
-        var idx = 0;
-        foreach (var child in children.EnumerateArray())
-        {
-            WalkConditionNode(child, $"{path}.conditions[{idx}]", depth + 1, leaves, ref nodeCount);
-            idx++;
-        }
-
-        return;
-    }
-
-    // Leaf node: record diagnostics.
-    var resolvedId = id ?? mongoId ?? "<missing-id>";
-    var idSource = id is not null ? "id" : mongoId is not null ? "_id" : "missing";
-
-    leaves.Add(new QuestTreeDebugNodeDto(path, depth, conditionType ?? "<missing-conditionType>", id, mongoId, resolvedId, idSource, keys, Array.Empty<string>(), 0, true));
-}
 
 
     private static MapCatalogDiagnosticsDto BuildNoMapCatalogDiagnostics()
@@ -1863,7 +1863,7 @@ private static void WalkConditionNode(
                 continue;
             }
 
-            
+
             if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase))
             {
                 var assortId = TryGetStringIgnoreCase(reward, "target")
@@ -1900,7 +1900,7 @@ private static void WalkConditionNode(
                 continue;
             }
 
-// Fallback: emit a best-effort label so the UI doesn't show "(None)".
+            // Fallback: emit a best-effort label so the UI doesn't show "(None)".
             var fallbackLabel = TryGetStringIgnoreCase(reward, "target") ?? TryGetStringIgnoreCase(reward, "id") ?? type;
             results.Add(new QuestRewardDto(type, fallbackLabel, TryGetIntIgnoreCase(reward, "value")));
         }
@@ -2782,144 +2782,144 @@ private static void WalkConditionNode(
 
 
 
-private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
-    List<QuestIndexQuestDto> quests,
-    MapCatalog? mapCatalog)
-{
-    // Deterministic traversal; only updates leaves that are currently unresolved AND have a zone token
-    // that now resolves via the quest-zones catalog.
-    var updatedQuests = new List<QuestIndexQuestDto>(quests.Count);
-
-    foreach (var quest in quests)
+    private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
+        List<QuestIndexQuestDto> quests,
+        MapCatalog? mapCatalog)
     {
-        var questObjectivesChanged = false;
-        var updatedObjectives = new List<QuestIndexObjectiveDto>(quest.Objectives.Count);
+        // Deterministic traversal; only updates leaves that are currently unresolved AND have a zone token
+        // that now resolves via the quest-zones catalog.
+        var updatedQuests = new List<QuestIndexQuestDto>(quests.Count);
 
-        foreach (var objective in quest.Objectives)
+        foreach (var quest in quests)
         {
-            var leavesChanged = false;
-            var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(objective.Leaves.Count);
+            var questObjectivesChanged = false;
+            var updatedObjectives = new List<QuestIndexObjectiveDto>(quest.Objectives.Count);
 
-            foreach (var leaf in objective.Leaves)
+            foreach (var objective in quest.Objectives)
             {
-                // Only recheck leaves that are still unresolved.
-                // Treat "Any Location" as unresolved for this pass: CounterCreator objectives frequently
-                // collapse to a Kills leaf that is initially mapped to AnyLocation, but still carries a
-                // zone token (InZone/VisitPlace sibling) that can be deterministically resolved via the
-                // quest-zones catalog.
-                if (leaf.Map?.Id is not null &&
-                    !string.Equals(leaf.Map.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
-                {
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
+                var leavesChanged = false;
+                var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(objective.Leaves.Count);
 
-                var conditionType = (leaf.ConditionType ?? string.Empty).Trim();
-                if (conditionType.Length == 0)
+                foreach (var leaf in objective.Leaves)
                 {
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                // Extract the same zone token sources we harvest for the zone catalog.
-                string? token = conditionType switch
-                {
-                    "ConditionZone" => leaf.ZoneId,
-                    "ConditionInZone" => leaf.ZoneId,
-                    "InZone" => leaf.ZoneId,
-                    "PlaceBeacon" => leaf.ZoneId,
-                    "PlaceItem" => leaf.ZoneId,
-                    "Mark" => leaf.ZoneId,
-                    "LeaveItemAtLocation" => leaf.ZoneId,
-                    "FindItem" => leaf.ZoneId,
-                    "HandoverItem" => leaf.ZoneId,
-                    "handOverItem" => leaf.ZoneId,
-                    "HandOverItem" => leaf.ZoneId,
-                    "CollectItem" => leaf.ZoneId,
-                    "ItemHandover" => leaf.ZoneId,
-                    "ItemDelivery" => leaf.ZoneId,
-                    "VisitPlace" => leaf.Target,
-                    "ExitName" => leaf.ExitName ?? leaf.Target,
-                    "ExitStatus" => leaf.ExitName ?? leaf.Target,
-                    _ => null
-                };
-
-                if (string.IsNullOrWhiteSpace(token))
-                {
-                    // Fallback: CounterCreator flattening often emits a Kills leaf while still carrying
-                    // ZoneId from an InZone sibling.
-                    token = leaf.ZoneId;
-                }
-
-                if (string.IsNullOrWhiteSpace(token))
-                {
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                // ConditionFlattener may pack multiple zoneIds into a comma-delimited string.
-                // If any token resolves, we apply the first resolved map deterministically by token order.
-                string? resolvedMapId = null;
-                foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var t = raw.Trim();
-                    if (t.Length == 0)
+                    // Only recheck leaves that are still unresolved.
+                    // Treat "Any Location" as unresolved for this pass: CounterCreator objectives frequently
+                    // collapse to a Kills leaf that is initially mapped to AnyLocation, but still carries a
+                    // zone token (InZone/VisitPlace sibling) that can be deterministically resolved via the
+                    // quest-zones catalog.
+                    if (leaf.Map?.Id is not null &&
+                        !string.Equals(leaf.Map.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
                     {
+                        updatedLeaves.Add(leaf);
                         continue;
                     }
 
-                    var mapId = _questZoneCatalogFile.TryResolveMapId(t);
-                    if (!string.IsNullOrWhiteSpace(mapId))
+                    var conditionType = (leaf.ConditionType ?? string.Empty).Trim();
+                    if (conditionType.Length == 0)
                     {
-                        resolvedMapId = mapId;
-                        break;
+                        updatedLeaves.Add(leaf);
+                        continue;
                     }
+
+                    // Extract the same zone token sources we harvest for the zone catalog.
+                    string? token = conditionType switch
+                    {
+                        "ConditionZone" => leaf.ZoneId,
+                        "ConditionInZone" => leaf.ZoneId,
+                        "InZone" => leaf.ZoneId,
+                        "PlaceBeacon" => leaf.ZoneId,
+                        "PlaceItem" => leaf.ZoneId,
+                        "Mark" => leaf.ZoneId,
+                        "LeaveItemAtLocation" => leaf.ZoneId,
+                        "FindItem" => leaf.ZoneId,
+                        "HandoverItem" => leaf.ZoneId,
+                        "handOverItem" => leaf.ZoneId,
+                        "HandOverItem" => leaf.ZoneId,
+                        "CollectItem" => leaf.ZoneId,
+                        "ItemHandover" => leaf.ZoneId,
+                        "ItemDelivery" => leaf.ZoneId,
+                        "VisitPlace" => leaf.Target,
+                        "ExitName" => leaf.ExitName ?? leaf.Target,
+                        "ExitStatus" => leaf.ExitName ?? leaf.Target,
+                        _ => null
+                    };
+
+                    if (string.IsNullOrWhiteSpace(token))
+                    {
+                        // Fallback: CounterCreator flattening often emits a Kills leaf while still carrying
+                        // ZoneId from an InZone sibling.
+                        token = leaf.ZoneId;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(token))
+                    {
+                        updatedLeaves.Add(leaf);
+                        continue;
+                    }
+
+                    // ConditionFlattener may pack multiple zoneIds into a comma-delimited string.
+                    // If any token resolves, we apply the first resolved map deterministically by token order.
+                    string? resolvedMapId = null;
+                    foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var t = raw.Trim();
+                        if (t.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        var mapId = _questZoneCatalogFile.TryResolveMapId(t);
+                        if (!string.IsNullOrWhiteSpace(mapId))
+                        {
+                            resolvedMapId = mapId;
+                            break;
+                        }
+                    }
+
+                    if (string.IsNullOrWhiteSpace(resolvedMapId))
+                    {
+                        updatedLeaves.Add(leaf);
+                        continue;
+                    }
+
+                    var normalized = NormalizeMapRef(new MapRefDto(resolvedMapId, null, MapSource.ZoneId));
+
+                    var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(conditionType);
+                    var resolution = !isKnown ? ObjectiveResolutionState.Unknown : ObjectiveResolutionState.Resolved;
+
+                    var updatedLeaf = leaf with
+                    {
+                        Map = normalized,
+                        Resolution = resolution
+                    };
+
+                    leavesChanged = true;
+                    updatedLeaves.Add(updatedLeaf);
                 }
 
-                if (string.IsNullOrWhiteSpace(resolvedMapId))
+                if (leavesChanged)
                 {
-                    updatedLeaves.Add(leaf);
-                    continue;
+                    questObjectivesChanged = true;
+                    updatedObjectives.Add(objective with { Leaves = updatedLeaves });
                 }
-
-                var normalized = NormalizeMapRef(new MapRefDto(resolvedMapId, null, MapSource.ZoneId));
-
-                var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(conditionType);
-                var resolution = !isKnown ? ObjectiveResolutionState.Unknown : ObjectiveResolutionState.Resolved;
-
-                var updatedLeaf = leaf with
+                else
                 {
-                    Map = normalized,
-                    Resolution = resolution
-                };
-
-                leavesChanged = true;
-                updatedLeaves.Add(updatedLeaf);
+                    updatedObjectives.Add(objective);
+                }
             }
 
-            if (leavesChanged)
+            if (questObjectivesChanged)
             {
-                questObjectivesChanged = true;
-                updatedObjectives.Add(objective with { Leaves = updatedLeaves });
+                updatedQuests.Add(quest with { Objectives = updatedObjectives });
             }
             else
             {
-                updatedObjectives.Add(objective);
+                updatedQuests.Add(quest);
             }
         }
 
-        if (questObjectivesChanged)
-        {
-            updatedQuests.Add(quest with { Objectives = updatedObjectives });
-        }
-        else
-        {
-            updatedQuests.Add(quest);
-        }
+        return updatedQuests;
     }
-
-    return updatedQuests;
-}
 
     private void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
     {
@@ -2948,42 +2948,42 @@ private List<QuestIndexQuestDto> ReapplyZoneAssignmentsForUnresolvedLeaves(
             var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(obj.Leaves.Count);
             foreach (var leaf in obj.Leaves)
             {
-                
-// Prefer leaf condition locale, then fall back to the root condition locale.
-// Many composite/counter shapes store the human-readable string on the root node, not the leaf.
-var (localeKey, text) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(leaf.ConditionId);
 
-if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(obj.RootConditionId))
-{
-    var (rootKey, rootText) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(obj.RootConditionId);
-    if (!string.IsNullOrWhiteSpace(rootText))
-    {
-        localeKey = rootKey;
-        text = rootText;
-    }
-}
+                // Prefer leaf condition locale, then fall back to the root condition locale.
+                // Many composite/counter shapes store the human-readable string on the root node, not the leaf.
+                var (localeKey, text) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(leaf.ConditionId);
 
-if (string.IsNullOrWhiteSpace(text) &&
-    string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase) &&
-    !string.IsNullOrWhiteSpace(leaf.Target))
-{
-    var targetQuestId = leaf.Target.Trim();
-    if (questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
-    {
-        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
-        if (!string.IsNullOrWhiteSpace(targetTitle))
-        {
-            text = targetTitle;
-        }
-    }
-}
+                if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(obj.RootConditionId))
+                {
+                    var (rootKey, rootText) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(obj.RootConditionId);
+                    if (!string.IsNullOrWhiteSpace(rootText))
+                    {
+                        localeKey = rootKey;
+                        text = rootText;
+                    }
+                }
 
-updatedLeaves.Add(leaf with
-{
-    ObjectiveLocaleKey = localeKey ?? leaf.ObjectiveLocaleKey,
-    ObjectiveText = text ?? leaf.ObjectiveText
-});
-}
+                if (string.IsNullOrWhiteSpace(text) &&
+                    string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(leaf.Target))
+                {
+                    var targetQuestId = leaf.Target.Trim();
+                    if (questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
+                    {
+                        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
+                        if (!string.IsNullOrWhiteSpace(targetTitle))
+                        {
+                            text = targetTitle;
+                        }
+                    }
+                }
+
+                updatedLeaves.Add(leaf with
+                {
+                    ObjectiveLocaleKey = localeKey ?? leaf.ObjectiveLocaleKey,
+                    ObjectiveText = text ?? leaf.ObjectiveText
+                });
+            }
 
             updatedObjectives.Add(obj with { Leaves = updatedLeaves });
         }
@@ -3371,7 +3371,7 @@ updatedLeaves.Add(leaf with
         return minLevel;
     }
 
-    
+
     private string GetCurrentFilterSignature()
     {
         var side = GetSelectedProfileSideToken();
@@ -3436,7 +3436,7 @@ updatedLeaves.Add(leaf with
         return string.Equals(requiredSide, profileSide, StringComparison.OrdinalIgnoreCase);
     }
 
-private static string NormalizeRequiredSide(string side)
+    private static string NormalizeRequiredSide(string side)
     {
         // The SPT quest model uses "Pmc" or "Scav".
         // Some datasets may use BEAR/USEC; we catalog them when present but do not infer.
@@ -3455,33 +3455,33 @@ private static string NormalizeRequiredSide(string side)
 
 
 
-private MapRefDto NormalizeMapRef(MapRefDto map)
-{
-    if (map.Id is null)
+    private MapRefDto NormalizeMapRef(MapRefDto map)
     {
-        return map;
+        if (map.Id is null)
+        {
+            return map;
+        }
+
+        var rawId = map.Id.Trim();
+        if (rawId.Length == 0)
+        {
+            return map;
+        }
+
+        // First: collapse known aliases (e.g. sandbox_high -> sandbox).
+        var canonicalId = MapIdentityRegistry.TryResolveCanonicalId(rawId) ?? rawId;
+
+        // Second: resolve MongoId -> canonical shortname when known.
+        if (MapIdentityRegistry.TryResolveCanonicalIdFromMongoId(canonicalId, out var mongoCanonical) && !string.IsNullOrWhiteSpace(mongoCanonical))
+        {
+            canonicalId = mongoCanonical;
+        }
+
+        // Locale-backed display name (English-only for now, but sourced from global locale packs).
+        var pretty = _mapLocale.GetDisplayName(canonicalId);
+
+        return map with { Id = canonicalId, Name = pretty };
     }
-
-    var rawId = map.Id.Trim();
-    if (rawId.Length == 0)
-    {
-        return map;
-    }
-
-    // First: collapse known aliases (e.g. sandbox_high -> sandbox).
-    var canonicalId = MapIdentityRegistry.TryResolveCanonicalId(rawId) ?? rawId;
-
-    // Second: resolve MongoId -> canonical shortname when known.
-    if (MapIdentityRegistry.TryResolveCanonicalIdFromMongoId(canonicalId, out var mongoCanonical) && !string.IsNullOrWhiteSpace(mongoCanonical))
-    {
-        canonicalId = mongoCanonical;
-    }
-
-    // Locale-backed display name (English-only for now, but sourced from global locale packs).
-    var pretty = _mapLocale.GetDisplayName(canonicalId);
-
-    return map with { Id = canonicalId, Name = pretty };
-}
 
 
 }

@@ -248,18 +248,18 @@ public sealed class QuestStatusDeriver
         return ObjectiveProgressState.Unknown;
     }
 
-	private static bool IsHandInObjective(string? questType)
-	{
-	    if (string.IsNullOrWhiteSpace(questType))
-	    {
-	        return false;
-	    }
+    private static bool IsHandInObjective(string? questType)
+    {
+        if (string.IsNullOrWhiteSpace(questType))
+        {
+            return false;
+        }
 
-	    // Keep this tolerant: the quest DB / docs are inconsistent across versions.
-	    return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
-	           || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
-	           || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
-	}
+        // Keep this tolerant: the quest DB / docs are inconsistent across versions.
+        return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+               || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
+               || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsFindObjective(string? questType)
     {

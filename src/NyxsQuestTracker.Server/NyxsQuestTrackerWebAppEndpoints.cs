@@ -8,19 +8,19 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core.Maps;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.IO;
+using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
+using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Web;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.External;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
-using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Core.Maps;
-using NyxsQuestTracker.Server.Indexing;
-using NyxsQuestTracker.Server.IO;
-using NyxsQuestTracker.Server.Maps;
-using NyxsQuestTracker.Server.Status;
-using NyxsQuestTracker.Server.Localization;
-using NyxsQuestTracker.Server.Web;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 namespace NyxsQuestTracker.Server;
 
@@ -440,11 +440,11 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
                 (string.IsNullOrWhiteSpace(x.objective.Map.Id) && string.IsNullOrWhiteSpace(x.objective.Map.Name)))
     .ToList();
 
-var unresolvedQuestIds = unresolvedObjectives
-                    .Select(x => x.questId)
-                    .Where(id => !string.IsNullOrWhiteSpace(id))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                var unresolvedQuestIds = unresolvedObjectives
+                                    .Select(x => x.questId)
+                                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
 
                 var rawDb = provider.GetRawQuestsFromDb();
 
@@ -597,28 +597,28 @@ var unresolvedQuestIds = unresolvedObjectives
         // Client ingest: quest zone catalog
         // Quest trigger zones are runtime client scene objects (TriggerWithId). The server accepts a
         // client-supplied catalog so the indexer can map zone identifiers to maps deterministically.
-                app.MapGet($"{UiRoot}/api/v1/client/zones", async context =>
+        app.MapGet($"{UiRoot}/api/v1/client/zones", async context =>
+{
+    try
+    {
+        context.Response.Headers["Cache-Control"] = "no-store";
+
+        var catalog = context.RequestServices.GetRequiredService<QuestZoneCatalogService>();
+
+        await context.Response.WriteAsJsonAsync(new
         {
-            try
-            {
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                var catalog = context.RequestServices.GetRequiredService<QuestZoneCatalogService>();
-
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    snapshot = catalog.GetSnapshot()
-                }, DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"[Nyx''s Quest Tracker] /api/v1/client/zones GET failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_get_failed" }, DumpJsonOptions);
-            }
-        });
+            ok = true,
+            snapshot = catalog.GetSnapshot()
+        }, DumpJsonOptions);
+    }
+    catch (Exception ex)
+    {
+        _logger.Error($"[Nyx''s Quest Tracker] /api/v1/client/zones GET failed: {ex}");
+        context.Response.StatusCode = 500;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_get_failed" }, DumpJsonOptions);
+    }
+});
 
         app.MapPost($"{UiRoot}/api/v1/client/zones", async context =>
         {
