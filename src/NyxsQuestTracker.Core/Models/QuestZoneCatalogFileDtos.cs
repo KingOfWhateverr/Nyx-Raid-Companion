@@ -25,6 +25,9 @@ public sealed class QuestZoneCatalogFileDto
 /// </summary>
 public sealed class QuestZoneCatalogFileMapDto : Dictionary<string, Dictionary<string, QuestZoneCatalogFileZoneDto>>
 {
+    /// <summary>
+    /// Initializes a case-insensitive map zone table keyed by zone type.
+    /// </summary>
     public QuestZoneCatalogFileMapDto()
         : base(StringComparer.OrdinalIgnoreCase)
     {
