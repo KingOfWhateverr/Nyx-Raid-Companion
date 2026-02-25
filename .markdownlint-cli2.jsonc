@@ -1,0 +1,10 @@
+{
+  "globs": ["**/*.md"],
+  "ignores": [
+    "**/.git/**",
+    "**/bin/**",
+    "**/obj/**",
+    "**/node_modules/**",
+    "**/publish/**"
+  ]
+}

@@ -38,6 +38,13 @@ The authoritative route list is the ASP.NET registration in:
 pwsh -File .\scripts\clean-working-tree.ps1
 ```
 
+## Branches
+
+- `development`: integration branch
+- `main`: milestone snapshots and eventual stable releases
+
+See `CONTRIBUTING.md` for PR targeting and checks.
+
 ## Build + lint
 
 ```powershell

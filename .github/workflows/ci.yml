@@ -35,3 +35,11 @@ jobs:
 
       - name: Test (no deploy)
         run: dotnet test .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false
+
+  markdownlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint Markdown
+        run: npx --yes markdownlint-cli2@latest "**/*.md"

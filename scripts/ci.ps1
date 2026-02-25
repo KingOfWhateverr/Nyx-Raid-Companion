@@ -20,6 +20,10 @@ try {
   }
 
   dotnet format $solution --verify-no-changes
+
+  # Markdown lint (uses markdownlint-cli2 via npx).
+  pwsh -File .\scripts\lint-markdown.ps1
+
   dotnet build $solution -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
   dotnet test  $solution -c Release -p:NyxAutoDeploy=false
 }
