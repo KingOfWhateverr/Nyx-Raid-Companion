@@ -5,5 +5,9 @@
 
     <!-- Generate NuGet lock files (packages.lock.json) during restore. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+
+    <!-- Enable modern C# defaults across the solution. -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 </Project>
