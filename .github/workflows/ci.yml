@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [ main, master, develop, development ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-lint:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore .\NyxsQuestTracker.sln
+
+      - name: Tool restore (dotnet-format)
+        run: dotnet tool restore
+
+      - name: Lint (dotnet format verify)
+        run: dotnet format .\NyxsQuestTracker.sln --verify-no-changes --severity info
+
+      - name: Build (no deploy)
+        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false
+
+      - name: Test
+        run: dotnet test .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false

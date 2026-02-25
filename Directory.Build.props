@@ -10,6 +10,9 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
 
+    <!-- Honor .editorconfig during builds so style issues surface in CI. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
     <!-- Generate XML docs; missing-doc warnings are acceptable during Milestone 0. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

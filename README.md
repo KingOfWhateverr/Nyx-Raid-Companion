@@ -37,3 +37,19 @@ The authoritative route list is the ASP.NET registration in:
 ```powershell
 pwsh -File .\scripts\clean-working-tree.ps1
 ```
+
+## Build + lint
+
+```powershell
+# Build (deploys into SPT user\mods when NYX_SPT_ROOT is set)
+pwsh -File .\scripts\build.ps1 -Configuration Release
+
+# Lint/format verification (fails if formatting differs)
+pwsh -File .\scripts\lint.ps1
+
+# Apply formatting changes
+pwsh -File .\scripts\lint.ps1 -Fix
+
+# CI-style run (lint + build + test, deploy disabled)
+pwsh -File .\scripts\ci.ps1
+```
