@@ -18,7 +18,7 @@ Nyx's Quest Tracker is an SPT server mod (.NET 9) for deterministic quest data +
 
 ## What to read first
 
-- `docs/MILESTONES.md` (authoritative scope and boundaries)
+- `docs/MILESTONES.md#active-roadmap` (active roadmap and current scope)
 - `docs/API.md` (route summary)
 - `docs/api-index.md` (v1 index contract details)
 

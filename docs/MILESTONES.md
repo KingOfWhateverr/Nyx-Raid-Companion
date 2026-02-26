@@ -4,56 +4,9 @@ This document defines scope boundaries for each milestone.
 
 ---
 
-## M0 — Repository Scaffolding (Complete)
+## Active Roadmap
 
-- Solution structure
-- Core vs Server separation
-- Deterministic project layout
-- Baseline build stability
-
----
-
-## M1 — Quest Catalog (Complete)
-
-- Raw quest ingestion
-- Deterministic quest indexing
-- Identity stability guarantees
-- Canonical ID/versioning strategy
-
----
-
-## M2 — Map Resolution v1 (Complete)
-
-- Objective-level map resolution
-- Initial alias handling
-- Deterministic multi-map tagging
-- Stable map catalog
-
----
-
-## M2.5 — Deterministic Index Identity & Versioning (Complete)
-
-- Stable identity across rebuilds
-- Canonical ordering
-- Version-safe DTO contracts
-
----
-
-## M3 — Web UI MVP (Complete)
-
-- Server-rendered HTML UI
-- Quest listing & filtering
-- Deterministic rendering
-- Explicit HTTP compatibility with SPT’s zlib-first stack
-- ASP.NET endpoint registration via Harmony capture
-
-No Vite-based UI.
-No client-side application framework.
-All rendering is server-side.
-
----
-
-## M4 — Quest Status Overlay (In Progress)
+### M4 — Quest Status Overlay (In Progress)
 
 - Profile-based quest status ingestion
 - Objective completion state derivation
@@ -64,7 +17,7 @@ All rendering is server-side.
 
 ---
 
-## M5 — Context Detection (Planned)
+### M5 — Context Detection (Planned)
 
 - Live map context awareness
 - Active raid state correlation
@@ -74,7 +27,7 @@ No speculative hooks until explicitly required.
 
 ---
 
-## M6 — Live Updates (Planned)
+### M6 — Live Updates (Planned)
 
 - Incremental refresh strategy
 - Minimal recomputation model
@@ -82,12 +35,65 @@ No speculative hooks until explicitly required.
 
 ---
 
-## M7 — Validation Workflow, CI & Bundled Artifacts (Planned)
+### M7 — Validation Workflow, CI & Bundled Artifacts (Planned)
 
 - Manual/API validation workflow alignment
 - Release packaging automation
 - CI-ready build script alignment
 - Deterministic build and validation execution
+
+---
+
+## Historical Archive (Authoritative)
+
+This archive section remains authoritative for completed historical scope.
+
+### M0 — Repository Scaffolding (Complete)
+
+- Solution structure
+- Core vs Server separation
+- Deterministic project layout
+- Baseline build stability
+
+---
+
+### M1 — Quest Catalog (Complete)
+
+- Raw quest ingestion
+- Deterministic quest indexing
+- Identity stability guarantees
+- Canonical ID/versioning strategy
+
+---
+
+### M2 — Map Resolution v1 (Complete)
+
+- Objective-level map resolution
+- Initial alias handling
+- Deterministic multi-map tagging
+- Stable map catalog
+
+---
+
+### M2.5 — Deterministic Index Identity & Versioning (Complete)
+
+- Stable identity across rebuilds
+- Canonical ordering
+- Version-safe DTO contracts
+
+---
+
+### M3 — Web UI MVP (Complete)
+
+- Server-rendered HTML UI
+- Quest listing & filtering
+- Deterministic rendering
+- Explicit HTTP compatibility with SPT’s zlib-first stack
+- ASP.NET endpoint registration via Harmony capture
+
+No Vite-based UI.
+No client-side application framework.
+All rendering is server-side.
 
 ---
 
