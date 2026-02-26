@@ -2745,6 +2745,23 @@ public sealed partial class QuestIndexProvider
                     inferred = eligibleMapRef with { Source = MapSource.RuleBased };
                 }
 
+                // Final fallback: some quests intentionally allow extracting from *any* map (no ExitName/Location/InZone
+                // hints, no prerequisite gating, and no other deterministic map-scoped objectives).
+                // In those cases, leaving ExitStatus as Unresolved is misleading; treat it as the synthetic
+                // Any Location map.
+                //
+                // IMPORTANT: Only apply this when the quest itself provides no deterministic concrete map scope.
+                // If the quest has other map-scoped objectives, keep ExitStatus unresolved so the UI continues
+                // to surface missing inference/mapping rather than silently broadening the scope.
+                if (inferred is null)
+                {
+                    var questHasAnyDeterministicMapScope = objectiveScopeIds.Any(id => !string.IsNullOrWhiteSpace(id));
+                    if (!questHasAnyDeterministicMapScope)
+                    {
+                        inferred = ObjectiveMapTables.AnyLocation() with { Source = MapSource.RuleBased };
+                    }
+                }
+
                 if (inferred is null)
                 {
                     counters.Observe(leaf);
