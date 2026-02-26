@@ -1,6 +1,7 @@
 # Development
 
 ## Prerequisites
+
 - .NET SDK 9.x
 - SPT 4.0.10 server install
 
@@ -22,8 +23,8 @@ Copy the built server DLL into your active SPT install:
 For local dev, you can enable the repo’s auto-deploy target by setting:
 
 ```powershell
-$env:NYX_SPT_ROOT = "C:\SPT-Dev"           # SPT root (contains the "SPT" server folder)
-$env:NYX_SPT_MODFOLDER = "NyxsQuestTracker" # folder name under SPT/user/mods
+$env:NYX_SPT_ROOT = "C:\SPT-Dev"            # SPT root (contains the "SPT" server folder)
+$env:NYX_SPT_MODFOLDER = "NyxsQuestTracker"  # folder name under SPT/user/mods
 ```
 
 Then build:
@@ -35,7 +36,6 @@ dotnet build -c Release
 Expected output (after build):
 
 - `src/NyxsQuestTracker.Server/bin/Release/net9.0/NyxsQuestTracker-Server.dll`
-
 
 ### Plain JSON in tooling
 

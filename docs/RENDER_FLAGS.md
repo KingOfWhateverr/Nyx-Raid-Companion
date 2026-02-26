@@ -1,6 +1,7 @@
 # Render flags (QuestBoard UI)
 
-QuestBoard is server-rendered HTML. “Dynamic UI” behavior is driven via querystring flags and affects **rendering only** (not indexing/versioning).
+QuestBoard is server-rendered HTML. “Dynamic UI” behavior is driven via querystring flags and affects
+**rendering only** (not indexing/versioning).
 
 Base UI route:
 

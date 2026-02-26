@@ -1,6 +1,7 @@
 # Data formats and parsing rules
 
-This document describes the **current** parsing contract used by the indexer. The goal for Milestone 3+ is **determinism**:
+This document describes the **current** parsing contract used by the indexer. The goal for Milestone 3+ is
+**determinism**:
 
 - A quest/objective is treated as **fully parsed** or **explicitly broken** (tracked via diagnostics).
 - Unknown condition types are preserved and surfaced; they do not silently change ordering or identity.
@@ -34,7 +35,9 @@ Currently the only container treated specially is:
 
 ### CounterCreator inheritance (map only)
 
-When flattening a `CounterCreator` container, the flattener attempts to resolve map context from the container’s sub-conditions. If a map can be determined (e.g. a `Location` sub-condition), that map is inherited by **all** leaves within the same container.
+When flattening a `CounterCreator` container, the flattener attempts to resolve map context from the
+container’s sub-conditions. If a map can be determined (e.g. a `Location` sub-condition), that map is
+inherited by **all** leaves within the same container.
 
 This inheritance is **not** applied outside `CounterCreator`.
 
@@ -64,5 +67,7 @@ Map resolution is currently rule-based and intentionally incomplete.
   - `inZone.zoneIds`
   - `exfilIds`
 
-At this stage, those tables intentionally return **Unresolved** for unknown/missing zone IDs so incorrect mappings are visible in the UI.
-Populating these tables requires a client-side quest zone exporter (quest triggers are not described by the server locations DB).
+At this stage, those tables intentionally return **Unresolved** for unknown/missing zone IDs so incorrect
+mappings are visible in the UI.
+Populating these tables requires a client-side quest zone exporter (quest triggers are not described by
+the server locations DB).
