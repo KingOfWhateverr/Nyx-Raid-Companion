@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  build:
+  ci:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,30 +16,6 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Restore (locked if lock files exist)
+      - name: Run orchestrated CI task
         shell: pwsh
-        run: |
-          $locks = Get-ChildItem -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
-          if ($locks -and $locks.Count -gt 0) {
-            dotnet restore .\NyxsQuestTracker.sln --locked-mode
-          } else {
-            Write-Warning "No packages.lock.json found; restoring without --locked-mode."
-            dotnet restore .\NyxsQuestTracker.sln
-          }
-
-      - name: Verify formatting
-        run: dotnet format .\NyxsQuestTracker.sln --verify-no-changes
-
-      - name: Build (no deploy, warnings as errors)
-        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
-
-      - name: Test (no deploy)
-        run: dotnet test .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false
-
-  markdownlint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Lint Markdown
-        run: npx --yes markdownlint-cli2@latest "**/*.md"
+        run: pwsh -File .\scripts\tasks.ps1 -Task ci

@@ -49,16 +49,16 @@ See `CONTRIBUTING.md` for PR targeting and checks.
 
 ```powershell
 # Build (deploys into SPT user\mods when NYX_SPT_ROOT is set)
-pwsh -File .\scripts\build.ps1 -Configuration Release
+pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
 
 # Lint/format verification (fails if formatting differs)
-pwsh -File .\scripts\lint.ps1
+pwsh -File .\scripts\tasks.ps1 -Task lint
 
 # Apply formatting changes
-pwsh -File .\scripts\lint.ps1 -Fix
+pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 
 # CI-style run (lint + build + test, deploy disabled)
-pwsh -File .\scripts\ci.ps1
+pwsh -File .\scripts\tasks.ps1 -Task ci
 ```
 
 ## NuGet lock files

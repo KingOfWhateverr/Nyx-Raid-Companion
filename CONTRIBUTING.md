@@ -21,7 +21,7 @@ Guidelines:
 Before opening a PR, run:
 
 ```powershell
-pwsh -File .\scripts\ci.ps1
+pwsh -File .\scripts\tasks.ps1 -Task ci
 ```
 
 That verifies:
@@ -39,11 +39,11 @@ That verifies:
 Local lint:
 
 ```powershell
-pwsh -File .\scripts\lint.ps1
+pwsh -File .\scripts\tasks.ps1 -Task lint
 ```
 
 Apply C# formatting changes:
 
 ```powershell
-pwsh -File .\scripts\lint.ps1 -Fix
+pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 ```
