@@ -16,6 +16,6 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Run orchestrated CI task
+      - name: Run canonical CI script
         shell: pwsh
-        run: pwsh -File .\scripts\tasks.ps1 -Task ci
+        run: pwsh -File .\scripts\ci.ps1

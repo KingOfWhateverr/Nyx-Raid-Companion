@@ -16,17 +16,9 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Restore (locked mode)
-        run: dotnet restore .\NyxsQuestTracker.sln --locked-mode
-
-      - name: Verify formatting
-        run: dotnet format .\NyxsQuestTracker.sln --verify-no-changes
-
-      - name: Build Release (no deploy, warnings as errors)
-        run: dotnet build .\NyxsQuestTracker.sln -c Release -p:NyxAutoDeploy=false -p:TreatWarningsAsErrors=true
-
-      - name: Publish Server
-        run: dotnet publish .\src\NyxsQuestTracker.Server\NyxsQuestTracker.Server.csproj -c Release -o publish -p:NyxAutoDeploy=false
+      - name: Run canonical release verification/build script
+        shell: pwsh
+        run: pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
 
       - name: Zip Artifact
         shell: pwsh

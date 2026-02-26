@@ -18,7 +18,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('build', 'lint', 'ci', 'clean')]
+  [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
   [string]$Task,
 
   [ValidateSet('Debug', 'Release')]
@@ -27,7 +27,8 @@ param(
   [switch]$SkipRestore,
   [switch]$NoDeploy,
   [switch]$WarningsAsErrors,
-  [switch]$Fix
+  [switch]$Fix,
+  [string]$PublishOutput = 'publish'
 )
 
 Set-StrictMode -Version Latest
@@ -134,6 +135,31 @@ function Invoke-BuildAndTest {
   }
 }
 
+function Invoke-PublishServer {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$RepoRoot,
+
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release',
+
+    [switch]$NoDeploy,
+    [string]$OutputPath = 'publish'
+  )
+
+  $projectPath = Join-Path $RepoRoot 'src/NyxsQuestTracker.Server/NyxsQuestTracker.Server.csproj'
+  if (-not (Test-Path $projectPath)) {
+    throw "Server project not found at: $projectPath"
+  }
+
+  $publishProps = @()
+  if ($NoDeploy) {
+    $publishProps += '-p:NyxAutoDeploy=false'
+  }
+
+  dotnet publish $projectPath -c $Configuration -o $OutputPath @publishProps | Out-Host
+}
+
 $repoRoot = Get-RepoRoot
 $solution = Get-SolutionPath -RepoRoot $repoRoot
 
@@ -156,6 +182,13 @@ try {
       Invoke-Format -Solution $solution
       Invoke-MarkdownLint
       Invoke-BuildAndTest -Solution $solution -Configuration Release -NoDeploy -WarningsAsErrors -RunTests
+    }
+
+    'release' {
+      Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
+      Invoke-Format -Solution $solution
+      Invoke-BuildAndTest -Solution $solution -Configuration $Configuration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
+      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $Configuration -NoDeploy:$NoDeploy -OutputPath $PublishOutput
     }
 
     'clean' {
