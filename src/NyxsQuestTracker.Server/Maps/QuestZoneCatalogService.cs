@@ -94,6 +94,40 @@ public sealed class QuestZoneCatalogService
     }
 
     /// <summary>
+    /// Attempts to resolve a quest zone identifier to a map id, using quest/condition provenance to break ties.
+    /// Returns <c>null</c> when unknown or ambiguous.
+    /// </summary>
+    public string? TryResolveMapId(string zoneId, string questId, string conditionId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return null;
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        // Prefer client-supplied mapping when it is already deterministic.
+        if (!_ambiguousZones.ContainsKey(key) && _zoneToMap.TryGetValue(key, out var mapId))
+        {
+            return mapId;
+        }
+
+        // Next: shipped/runtime file-backed catalog with provenance tie-break.
+        var fileScopedMapId = _fileCatalog.TryResolveMapId(key, questId, conditionId);
+        if (!string.IsNullOrWhiteSpace(fileScopedMapId))
+        {
+            return fileScopedMapId;
+        }
+
+        // Fall back to non-scoped lookup.
+        return TryResolveMapId(key);
+    }
+
+    /// <summary>
     /// Gets a stable snapshot of the currently loaded catalog.
     /// </summary>
     public QuestZoneCatalogSnapshotDto GetSnapshot()

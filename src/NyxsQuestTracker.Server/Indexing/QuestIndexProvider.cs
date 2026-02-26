@@ -2403,7 +2403,7 @@ public sealed partial class QuestIndexProvider
                     leafForResolution = leafForResolution with { LocationId = dbLocation };
                 }
 
-                var map = _objectiveMapAssigner.ResolveMap(leafForResolution);
+                var map = _objectiveMapAssigner.ResolveMap(questId, leafForResolution);
                 var objectiveId = $"{questId}:{leafForResolution.ConditionId}";
 
                 map = NormalizeMapRef(map);
@@ -2610,6 +2610,7 @@ public sealed partial class QuestIndexProvider
                 if (!string.IsNullOrWhiteSpace(exitName))
                 {
                     var exfilMap = _objectiveMapAssigner.ResolveMap(
+                        questId,
                         leaf with { ConditionType = "ExitName", Target = exitName, ExitName = exitName });
 
                     if (exfilMap.Source != MapSource.Unresolved && exfilMap.Source != MapSource.CatalogUnavailable)

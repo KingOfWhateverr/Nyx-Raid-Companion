@@ -29,28 +29,28 @@ public sealed class ObjectiveMapTables
     }
 
     /// <summary>Resolves a zone id used by place/beacon conditions to a map reference.</summary>
-    public MapRefDto ResolvePlaceItemZoneId(string? zoneId)
+    public MapRefDto ResolvePlaceItemZoneId(string? zoneId, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(zoneId))
         {
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(zoneId);
+        var mapId = _questZones.TryResolveMapId(zoneId, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
         return string.IsNullOrWhiteSpace(canonical)
             ? Unresolved()
             : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
     }
     /// <summary>Resolves a zone id used by visit conditions to a map reference.</summary>
-    public MapRefDto ResolveVisitZoneId(string? target)
+    public MapRefDto ResolveVisitZoneId(string? target, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(target))
         {
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(target);
+        var mapId = _questZones.TryResolveMapId(target, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
         return string.IsNullOrWhiteSpace(canonical)
             ? Unresolved()
@@ -89,7 +89,7 @@ public sealed class ObjectiveMapTables
             : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ExitName);
     }
     /// <summary>Resolves a zone id used by in-zone conditions to a map reference.</summary>
-    public MapRefDto ResolveInZoneZoneId(string? zoneId)
+    public MapRefDto ResolveInZoneZoneId(string? zoneId, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(zoneId))
         {
@@ -109,7 +109,7 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(token);
+        var mapId = _questZones.TryResolveMapId(token, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
         return string.IsNullOrWhiteSpace(canonical)
             ? Unresolved()

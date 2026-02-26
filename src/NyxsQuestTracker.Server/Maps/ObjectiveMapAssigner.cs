@@ -26,8 +26,9 @@ public sealed class ObjectiveMapAssigner
     /// <summary>
     /// Resolves a map reference for an objective leaf when enough hints are available.
     /// </summary>
+    /// <param name="questId">Owning quest id for the leaf.</param>
     /// <param name="leaf">Objective leaf to map.</param>
-    public MapRefDto ResolveMap(QuestIndexObjectiveLeafDto leaf)
+    public MapRefDto ResolveMap(string questId, QuestIndexObjectiveLeafDto leaf)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
         var hasQuestItemOnlyRequirement = HasQuestItemOnlyRequirement(leaf);
@@ -47,7 +48,7 @@ public sealed class ObjectiveMapAssigner
                 // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) in ZoneId.
                 // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
                 resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId)
                     : ObjectiveMapTables.AnyLocation();
                 break;
 
@@ -74,7 +75,7 @@ public sealed class ObjectiveMapAssigner
                 // Quest-item handover objectives can carry a synthetic zone token (item tpl) in ZoneId.
                 // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
                 resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId)
+                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId)
                     : ObjectiveMapTables.NoMap();
                 break;
 
@@ -87,7 +88,7 @@ public sealed class ObjectiveMapAssigner
             case "PlaceItem":
             case "LeaveItemAtLocationCondition":
                 // zoneId => place-item zone table
-                resolved = _tables.ResolvePlaceItemZoneId(leaf.ZoneId);
+                resolved = _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId);
                 break;
 
             case "CounterCreator":
@@ -107,14 +108,14 @@ public sealed class ObjectiveMapAssigner
             {
                 case "VisitPlace":
                     // target => visit zone table
-                    resolved = _tables.ResolveVisitZoneId(leaf.Target);
+                    resolved = _tables.ResolveVisitZoneId(leaf.Target, questId, leaf.ConditionId);
                     break;
 
                 case "InZone":
                 case "ConditionInZone":
                     // InZone.zoneIds[] => InZone table
                     // ConditionFlattener tokenizes zoneIds into leaf.ZoneId; preserve that.
-                    resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId);
+                    resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
                     break;
 
                 case "ExitName":
@@ -138,7 +139,7 @@ public sealed class ObjectiveMapAssigner
 
                     if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
                     {
-                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId);
+                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
                         break;
                     }
 
@@ -159,7 +160,7 @@ public sealed class ObjectiveMapAssigner
                     // Prefer deterministic zone-based resolution when available, otherwise fall back to Any Location
                     // and allow the LocationId inheritance pass below to refine it.
                     resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                        ? _tables.ResolveInZoneZoneId(leaf.ZoneId)
+                        ? _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId)
                         : ObjectiveMapTables.AnyLocation();
                     break;
             }

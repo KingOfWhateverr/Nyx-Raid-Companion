@@ -154,6 +154,64 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
+    /// Attempts to resolve a zone id to an assigned map id, using quest/condition provenance to break ties.
+    /// <para>
+    /// This is primarily used for quest-item tpl tokens, where the same tpl can legitimately appear under multiple maps
+    /// across different quests (e.g., reusable "documents" quest items).
+    /// </para>
+    /// </summary>
+    /// <param name="zoneId">Zone identifier token.</param>
+    /// <param name="questId">Owning quest id.</param>
+    /// <param name="conditionId">Condition id within the quest.</param>
+    /// <returns>Resolved map id, or <c>null</c> when unknown or ambiguous.</returns>
+    public string? TryResolveMapId(string zoneId, string questId, string conditionId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId) || string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(conditionId))
+        {
+            return null;
+        }
+
+        var key = zoneId.Trim();
+        var q = questId.Trim();
+        var c = conditionId.Trim();
+        if (key.Length == 0 || q.Length == 0 || c.Length == 0)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            string? foundMapId = null;
+
+            foreach (var kv in _catalog.Maps)
+            {
+                var mapId = kv.Key;
+                var map = kv.Value;
+                if (map is null)
+                {
+                    continue;
+                }
+
+                if (!TryMapContainsZoneOccurrence(map, key, q, c))
+                {
+                    continue;
+                }
+
+                if (foundMapId is null)
+                {
+                    foundMapId = mapId;
+                    continue;
+                }
+
+                // Ambiguous: the same zone occurrence appears under multiple maps.
+                return null;
+            }
+
+            return foundMapId;
+        }
+    }
+
+    /// <summary>
     /// Observes a discovered zone token produced by a specific objective/condition.
     /// Suggestions are only recorded for zones not already assigned under a map.
     /// </summary>
@@ -402,6 +460,38 @@ public sealed class QuestZoneCatalogFileService
         foreach (var bucket in map.Values)
         {
             if (bucket.ContainsKey(zoneId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryMapContainsZoneOccurrence(
+        QuestZoneCatalogFileMapDto map,
+        string zoneId,
+        string questId,
+        string conditionId)
+    {
+        foreach (var bucket in map.Values)
+        {
+            if (!bucket.TryGetValue(zoneId, out var zone) || zone is null)
+            {
+                continue;
+            }
+
+            if (zone.Quests is null)
+            {
+                continue;
+            }
+
+            if (!zone.Quests.TryGetValue(questId, out var conditions) || conditions is null)
+            {
+                continue;
+            }
+
+            if (conditions.ContainsKey(conditionId))
             {
                 return true;
             }
