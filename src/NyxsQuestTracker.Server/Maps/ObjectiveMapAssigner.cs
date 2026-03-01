@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
@@ -45,13 +46,20 @@ public sealed class ObjectiveMapAssigner
         switch (type)
         {
             case "FindItem":
-                // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) in ZoneId.
-                // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
-                resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId)
-                    : ObjectiveMapTables.AnyLocation();
-                break;
+            case "CollectItem":
+                // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) either in ZoneId
+                // or in RequiredItems.TargetItemTpls when IsQuestItem=true.
+                // When present, resolve via the quest-zones catalog so the objective becomes deterministic once curated.
+                {
+                    var token = !string.IsNullOrWhiteSpace(leaf.ZoneId)
+                        ? leaf.ZoneId
+                        : TryGetFirstQuestItemTpl(leaf);
 
+                    resolved = !string.IsNullOrWhiteSpace(token)
+                        ? _tables.ResolvePlaceItemZoneId(token, questId, leaf.ConditionId)
+                        : ObjectiveMapTables.AnyLocation();
+                }
+                break;
             case "LaunchFlare":
             case "Shots":
             case "shots":
@@ -216,6 +224,25 @@ public sealed class ObjectiveMapAssigner
         }
 
         return false;
+    }
+
+    private static string? TryGetFirstQuestItemTpl(QuestIndexObjectiveLeafDto leaf)
+    {
+        if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < leaf.RequiredItems.Count; i++)
+        {
+            var r = leaf.RequiredItems[i];
+            if (r?.IsQuestItem == true && r.TargetItemTpls is { Count: > 0 })
+            {
+                return r.TargetItemTpls[0];
+            }
+        }
+
+        return null;
     }
 
     private MapRefDto? ResolveFromLocationIdHint(QuestIndexObjectiveLeafDto leaf, string? locationIdOrAlias)

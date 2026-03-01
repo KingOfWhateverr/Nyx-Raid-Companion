@@ -6,7 +6,6 @@
         "Beyond Fuel Tank": {},
         "Crossroads": {},
         "Custom_scav_pmc": {},
-        "customs_sniper_exit": {},
         "Dorms V-Ex": {},
         "EXFIL_ZB013": {},
         "Factory Far Corner": {},
@@ -15,18 +14,19 @@
         "Old Azs Gate": {},
         "Old Gas Station": {},
         "Old Road Gate": {},
+        "RUAF Roadblock": {},
+        "RUAF Roadblock_scav": {},
         "Railroad To Military Base": {},
         "Railroad To Port": {},
         "Railroad To Tarkov": {},
-        "RUAF Roadblock": {},
-        "RUAF Roadblock_scav": {},
         "Shack": {},
         "Sniper Roadblock": {},
         "Trailer Park": {},
         "Trailer Park Workers Shack": {},
         "Warehouse 17": {},
         "Warehouse 4": {},
-        "ZB-1011": {}
+        "ZB-1011": {},
+        "customs_sniper_exit": {}
       },
       "item": {
         "590c62a386f77412b0130255": {
@@ -263,6 +263,15 @@
             }
           }
         },
+        "67f3fd9bdb1fbd5add090f96": {
+          "quests": {
+            "67f3ea78c54fde6cc2004855": {
+              "67f45f2598742add16d22abf": {
+                "conditionId": "67f45f2598742add16d22abf"
+              }
+            }
+          }
+        },
         "683ed6c2e4b1dd7ec4069dc8": {
           "quests": {
             "684009026ceedc792c09b2a7": {
@@ -308,164 +317,11 @@
             }
           }
         },
-        "event_labyrinth_04_ragman_place_01": {
-          "quests": {
-            "67a096f605d1611ed90be75a": {
-              "67b880086630950141bf71ee": {
-                "conditionId": "67b880086630950141bf71ee"
-              }
-            }
-          }
-        },
-        "extraction_zone_zibbo": {
-          "quests": {
-            "5979eee086f774311955e614": {
-              "5979ef7986f77431307dc514": {
-                "conditionId": "5979ef7986f77431307dc514"
-              }
-            }
-          }
-        },
-        "fuel1": {
-          "quests": {
-            "59c124d686f774189b3c843f": {
-              "59c128b986f77415037680df": {
-                "conditionId": "59c128b986f77415037680df"
-              }
-            }
-          }
-        },
-        "fuel2": {
-          "quests": {
-            "59c124d686f774189b3c843f": {
-              "59c128cc86f774189b3c84b5": {
-                "conditionId": "59c128cc86f774189b3c84b5"
-              }
-            }
-          }
-        },
-        "fuel3": {
-          "quests": {
-            "59c124d686f774189b3c843f": {
-              "59c128d886f77414fe7f1a64": {
-                "conditionId": "59c128d886f77414fe7f1a64"
-              }
-            }
-          }
-        },
-        "fuel4": {
-          "quests": {
-            "59c124d686f774189b3c843f": {
-              "59c128f386f774189b3c84bb": {
-                "conditionId": "59c128f386f774189b3c84bb"
-              }
-            }
-          }
-        },
         "Halloween_zone_for_antivirus(bigmap)": {
           "quests": {
             "67040cae4ac6d9c18c0ade2c": {
               "6706a52083168d9e8ed303d8": {
                 "conditionId": "6706a52083168d9e8ed303d8"
-              }
-            }
-          }
-        },
-        "mech_41_1": {
-          "quests": {
-            "60e71d6d7fcf9c556f325055": {
-              "60e84ba726b88043510e0ad8": {
-                "conditionId": "60e84ba726b88043510e0ad8"
-              }
-            }
-          }
-        },
-        "mech_41_2": {
-          "quests": {
-            "60e71d6d7fcf9c556f325055": {
-              "60e85b2a26b88043510e0ada": {
-                "conditionId": "60e85b2a26b88043510e0ada"
-              }
-            }
-          }
-        },
-        "place_flyers1": {
-          "quests": {
-            "6834145ebc1f443d7603c8a7": {
-              "6834145ebc1f443d7603c8ab": {
-                "conditionId": "6834145ebc1f443d7603c8ab"
-              }
-            }
-          }
-        },
-        "place_peacemaker_002_N1": {
-          "quests": {
-            "5a27b7a786f774579c3eb376": {
-              "66698a9eddc21e9441645819": {
-                "conditionId": "66698a9eddc21e9441645819"
-              }
-            }
-          }
-        },
-        "place_peacemaker_002_N2": {
-          "quests": {
-            "5a27b7a786f774579c3eb376": {
-              "5a27e75886f7740aef4a9157": {
-                "conditionId": "5a27e75886f7740aef4a9157"
-              }
-            }
-          }
-        },
-        "place_peacemaker_002_N3": {
-          "quests": {
-            "5a27b7a786f774579c3eb376": {
-              "5a29653986f77406a3435b26": {
-                "conditionId": "5a29653986f77406a3435b26"
-              }
-            }
-          }
-        },
-        "place_peacemaker_007_N1": {
-          "quests": {
-            "5a27ba1c86f77461ea5a3c56": {
-              "5a2806b386f77420062f0fbd": {
-                "conditionId": "5a2806b386f77420062f0fbd"
-              }
-            }
-          }
-        },
-        "place_skier_11_2": {
-          "quests": {
-            "5b47926a86f7747ccc057c15": {
-              "5b47936686f77427fd044025": {
-                "conditionId": "5b47936686f77427fd044025"
-              }
-            }
-          }
-        },
-        "place_skier_12_2": {
-          "quests": {
-            "5b4795fb86f7745876267770": {
-              "5b4796c086f7745877352c2c": {
-                "conditionId": "5b4796c086f7745877352c2c"
-              }
-            }
-          }
-        },
-        "place_THX_15": {
-          "quests": {
-            "5ae449b386f77446d8741719": {
-              "5ae9e17c86f77440d37ce03c": {
-                "conditionId": "5ae9e17c86f77440d37ce03c"
-              },
-              "5ae9e1c786f77403fb3f9674": {
-                "conditionId": "5ae9e1c786f77403fb3f9674"
-              },
-              "5ae9e2a286f7740de4152a0a": {
-                "conditionId": "5ae9e2a286f7740de4152a0a"
-              },
-              "5ae9e2e386f7740de4152a0d": {
-                "conditionId": "5ae9e2e386f7740de4152a0d"
               }
             }
           }
@@ -481,24 +337,6 @@
               },
               "5c12320586f77437e44bcb15": {
                 "conditionId": "5c12320586f77437e44bcb15"
-              }
-            }
-          }
-        },
-        "quest_terminal_bitcoin": {
-          "quests": {
-            "684009026ceedc792c09b2a7": {
-              "685e95c44b14e68996ad6590": {
-                "conditionId": "685e95c44b14e68996ad6590"
-              },
-              "685e95d28ba62d57a3235675": {
-                "conditionId": "685e95d28ba62d57a3235675"
-              },
-              "685e95def338135da83ff978": {
-                "conditionId": "685e95def338135da83ff978"
-              },
-              "685e95f0ac5f975749f6c1f3": {
-                "conditionId": "685e95f0ac5f975749f6c1f3"
               }
             }
           }
@@ -602,6 +440,177 @@
             }
           }
         },
+        "event_labyrinth_04_ragman_place_01": {
+          "quests": {
+            "67a096f605d1611ed90be75a": {
+              "67b880086630950141bf71ee": {
+                "conditionId": "67b880086630950141bf71ee"
+              }
+            }
+          }
+        },
+        "extraction_zone_zibbo": {
+          "quests": {
+            "5979eee086f774311955e614": {
+              "5979ef7986f77431307dc514": {
+                "conditionId": "5979ef7986f77431307dc514"
+              }
+            }
+          }
+        },
+        "fuel1": {
+          "quests": {
+            "59c124d686f774189b3c843f": {
+              "59c128b986f77415037680df": {
+                "conditionId": "59c128b986f77415037680df"
+              }
+            }
+          }
+        },
+        "fuel2": {
+          "quests": {
+            "59c124d686f774189b3c843f": {
+              "59c128cc86f774189b3c84b5": {
+                "conditionId": "59c128cc86f774189b3c84b5"
+              }
+            }
+          }
+        },
+        "fuel3": {
+          "quests": {
+            "59c124d686f774189b3c843f": {
+              "59c128d886f77414fe7f1a64": {
+                "conditionId": "59c128d886f77414fe7f1a64"
+              }
+            }
+          }
+        },
+        "fuel4": {
+          "quests": {
+            "59c124d686f774189b3c843f": {
+              "59c128f386f774189b3c84bb": {
+                "conditionId": "59c128f386f774189b3c84bb"
+              }
+            }
+          }
+        },
+        "mech_41_1": {
+          "quests": {
+            "60e71d6d7fcf9c556f325055": {
+              "60e84ba726b88043510e0ad8": {
+                "conditionId": "60e84ba726b88043510e0ad8"
+              }
+            }
+          }
+        },
+        "mech_41_2": {
+          "quests": {
+            "60e71d6d7fcf9c556f325055": {
+              "60e85b2a26b88043510e0ada": {
+                "conditionId": "60e85b2a26b88043510e0ada"
+              }
+            }
+          }
+        },
+        "place_THX_15": {
+          "quests": {
+            "5ae449b386f77446d8741719": {
+              "5ae9e17c86f77440d37ce03c": {
+                "conditionId": "5ae9e17c86f77440d37ce03c"
+              },
+              "5ae9e1c786f77403fb3f9674": {
+                "conditionId": "5ae9e1c786f77403fb3f9674"
+              },
+              "5ae9e2a286f7740de4152a0a": {
+                "conditionId": "5ae9e2a286f7740de4152a0a"
+              },
+              "5ae9e2e386f7740de4152a0d": {
+                "conditionId": "5ae9e2e386f7740de4152a0d"
+              }
+            }
+          }
+        },
+        "place_flyers1": {
+          "quests": {
+            "6834145ebc1f443d7603c8a7": {
+              "6834145ebc1f443d7603c8ab": {
+                "conditionId": "6834145ebc1f443d7603c8ab"
+              }
+            }
+          }
+        },
+        "place_peacemaker_002_N1": {
+          "quests": {
+            "5a27b7a786f774579c3eb376": {
+              "66698a9eddc21e9441645819": {
+                "conditionId": "66698a9eddc21e9441645819"
+              }
+            }
+          }
+        },
+        "place_peacemaker_002_N2": {
+          "quests": {
+            "5a27b7a786f774579c3eb376": {
+              "5a27e75886f7740aef4a9157": {
+                "conditionId": "5a27e75886f7740aef4a9157"
+              }
+            }
+          }
+        },
+        "place_peacemaker_002_N3": {
+          "quests": {
+            "5a27b7a786f774579c3eb376": {
+              "5a29653986f77406a3435b26": {
+                "conditionId": "5a29653986f77406a3435b26"
+              }
+            }
+          }
+        },
+        "place_peacemaker_007_N1": {
+          "quests": {
+            "5a27ba1c86f77461ea5a3c56": {
+              "5a2806b386f77420062f0fbd": {
+                "conditionId": "5a2806b386f77420062f0fbd"
+              }
+            }
+          }
+        },
+        "place_skier_11_2": {
+          "quests": {
+            "5b47926a86f7747ccc057c15": {
+              "5b47936686f77427fd044025": {
+                "conditionId": "5b47936686f77427fd044025"
+              }
+            }
+          }
+        },
+        "place_skier_12_2": {
+          "quests": {
+            "5b4795fb86f7745876267770": {
+              "5b4796c086f7745877352c2c": {
+                "conditionId": "5b4796c086f7745877352c2c"
+              }
+            }
+          }
+        },
+        "quest_terminal_bitcoin": {
+          "quests": {
+            "684009026ceedc792c09b2a7": {
+              "685e95c44b14e68996ad6590": {
+                "conditionId": "685e95c44b14e68996ad6590"
+              },
+              "685e95d28ba62d57a3235675": {
+                "conditionId": "685e95d28ba62d57a3235675"
+              },
+              "685e95def338135da83ff978": {
+                "conditionId": "685e95def338135da83ff978"
+              },
+              "685e95f0ac5f975749f6c1f3": {
+                "conditionId": "685e95f0ac5f975749f6c1f3"
+              }
+            }
+          }
+        },
         "zone_battlefield": {
           "quests": {
             "66d9cbb67b491f9d5304f6e6": {
@@ -631,6 +640,24 @@
         }
       },
       "visit": {
+        "1": {
+          "quests": {
+            "67f3ea78c54fde6cc2004855": {
+              "67ff74183ce253402679842a": {
+                "conditionId": "67ff74183ce253402679842a"
+              }
+            }
+          }
+        },
+        "Check_mine_zone_custom": {
+          "quests": {
+            "66b38e144f2ab7cc530c3fe7": {
+              "66b38e144f2ab7cc530c3fea": {
+                "conditionId": "66b38e144f2ab7cc530c3fea"
+              }
+            }
+          }
+        },
         "arena_champ_corpse": {
           "quests": {
             "6834233fecd5cf3a440d855b": {
@@ -664,15 +691,6 @@
             "5979f9ba86f7740f6c3fe9f2": {
               "5a3fbbfd86f77459d52a16a8": {
                 "conditionId": "5a3fbbfd86f77459d52a16a8"
-              }
-            }
-          }
-        },
-        "Check_mine_zone_custom": {
-          "quests": {
-            "66b38e144f2ab7cc530c3fe7": {
-              "66b38e144f2ab7cc530c3fea": {
-                "conditionId": "66b38e144f2ab7cc530c3fea"
               }
             }
           }
@@ -800,33 +818,6 @@
         }
       },
       "zone": {
-        "huntsman_020": {
-          "quests": {
-            "5d25e44386f77409453bce7b": {
-              "d35e6055-f72c-f9e8-207a-324b07a9f84c": {
-                "conditionId": "d35e6055-f72c-f9e8-207a-324b07a9f84c"
-              }
-            }
-          }
-        },
-        "kill_in_forest_customs": {
-          "quests": {
-            "67503219527c9a38e80496ae": {
-              "5c3bc193-3761-69d8-5ca0-bf1f9ba39606": {
-                "conditionId": "5c3bc193-3761-69d8-5ca0-bf1f9ba39606"
-              }
-            }
-          }
-        },
-        "killCam": {
-          "quests": {
-            "675c15fbf7da9792a4059871": {
-              "e5739e2c-7291-6d22-298b-23c498d7821d": {
-                "conditionId": "e5739e2c-7291-6d22-298b-23c498d7821d"
-              }
-            }
-          }
-        },
         "Killnewoil": {
           "quests": {
             "675c1ec7a46173572a0bf20a": {
@@ -841,6 +832,42 @@
             "675c1ec7a46173572a0bf20a": {
               "7d084423-b77e-a2c4-db84-7587b2b8a775": {
                 "conditionId": "7d084423-b77e-a2c4-db84-7587b2b8a775"
+              }
+            }
+          }
+        },
+        "RSHG_event_04_jaeger_r_point": {
+          "quests": {
+            "67f3eaa3a7799274d50a8b66": {
+              "67f7127d515e3a3c4a894aee": {
+                "conditionId": "67f7127d515e3a3c4a894aee"
+              }
+            }
+          }
+        },
+        "huntsman_020": {
+          "quests": {
+            "5d25e44386f77409453bce7b": {
+              "d35e6055-f72c-f9e8-207a-324b07a9f84c": {
+                "conditionId": "d35e6055-f72c-f9e8-207a-324b07a9f84c"
+              }
+            }
+          }
+        },
+        "killCam": {
+          "quests": {
+            "675c15fbf7da9792a4059871": {
+              "e5739e2c-7291-6d22-298b-23c498d7821d": {
+                "conditionId": "e5739e2c-7291-6d22-298b-23c498d7821d"
+              }
+            }
+          }
+        },
+        "kill_in_forest_customs": {
+          "quests": {
+            "67503219527c9a38e80496ae": {
+              "5c3bc193-3761-69d8-5ca0-bf1f9ba39606": {
+                "conditionId": "5c3bc193-3761-69d8-5ca0-bf1f9ba39606"
               }
             }
           }
@@ -965,20 +992,47 @@
             }
           }
         },
-        "case_extraction": {
-          "quests": {
-            "59674eb386f774539f14813a": {
-              "59674fe586f7744f4e358aa2": {
-                "conditionId": "59674fe586f7744f4e358aa2"
-              }
-            }
-          }
-        },
         "Halloween_zone_for_antivirus(factory)": {
           "quests": {
             "67040cae4ac6d9c18c0ade2c": {
               "6706a61a5fb5eedf15ec6234": {
                 "conditionId": "6706a61a5fb5eedf15ec6234"
+              }
+            }
+          }
+        },
+        "NosQuests_11_factory_place": {
+          "quests": {
+            "666314c3acf8442f8b0531a3": {
+              "66d080533a3c33d823a3477d": {
+                "conditionId": "66d080533a3c33d823a3477d"
+              }
+            }
+          }
+        },
+        "NosQuests_8_factory_place": {
+          "quests": {
+            "666314bd920800278d0f6748": {
+              "66d07fa69d373d977f437fe0": {
+                "conditionId": "66d07fa69d373d977f437fe0"
+              }
+            }
+          }
+        },
+        "Place_accurate_tools": {
+          "quests": {
+            "66aa74571e5e199ecd094f18": {
+              "66ab97d56cb6e3bfd7c79fbc": {
+                "conditionId": "66ab97d56cb6e3bfd7c79fbc"
+              }
+            }
+          }
+        },
+        "case_extraction": {
+          "quests": {
+            "59674eb386f774539f14813a": {
+              "59674fe586f7744f4e358aa2": {
+                "conditionId": "59674fe586f7744f4e358aa2"
               }
             }
           }
@@ -1060,33 +1114,6 @@
             "669fa39c64ea11e84c0642a6": {
               "669fb5c9d798aa41b9bd60b5": {
                 "conditionId": "669fb5c9d798aa41b9bd60b5"
-              }
-            }
-          }
-        },
-        "NosQuests_11_factory_place": {
-          "quests": {
-            "666314c3acf8442f8b0531a3": {
-              "66d080533a3c33d823a3477d": {
-                "conditionId": "66d080533a3c33d823a3477d"
-              }
-            }
-          }
-        },
-        "NosQuests_8_factory_place": {
-          "quests": {
-            "666314bd920800278d0f6748": {
-              "66d07fa69d373d977f437fe0": {
-                "conditionId": "66d07fa69d373d977f437fe0"
-              }
-            }
-          }
-        },
-        "Place_accurate_tools": {
-          "quests": {
-            "66aa74571e5e199ecd094f18": {
-              "66ab97d56cb6e3bfd7c79fbc": {
-                "conditionId": "66ab97d56cb6e3bfd7c79fbc"
               }
             }
           }
@@ -1389,8 +1416,8 @@
         "Interchange Cooperation": {},
         "NW Exfil": {},
         "PP Exfil": {},
-        "Saferoom Exfil": {},
-        "SE Exfil": {}
+        "SE Exfil": {},
+        "Saferoom Exfil": {}
       },
       "item": {
         "5ae9a0dd86f7742e5f454a05": {
@@ -1513,6 +1540,33 @@
             }
           }
         },
+        "place_WARBLOOD_04_1": {
+          "quests": {
+            "5ae448f286f77448d73c0131": {
+              "5ae452c086f774336a397578": {
+                "conditionId": "5ae452c086f774336a397578"
+              }
+            }
+          }
+        },
+        "place_WARBLOOD_04_2": {
+          "quests": {
+            "5ae448f286f77448d73c0131": {
+              "5ae452de86f77450595c4333": {
+                "conditionId": "5ae452de86f77450595c4333"
+              }
+            }
+          }
+        },
+        "place_WARBLOOD_04_3": {
+          "quests": {
+            "5ae448f286f77448d73c0131": {
+              "5ae452fa86f774336a39758e": {
+                "conditionId": "5ae452fa86f774336a39758e"
+              }
+            }
+          }
+        },
         "place_merch_020_1": {
           "quests": {
             "5b478b1886f7744d1b23c57d": {
@@ -1575,33 +1629,6 @@
             "5b4795fb86f7745876267770": {
               "5b47968e86f7745877352c28": {
                 "conditionId": "5b47968e86f7745877352c28"
-              }
-            }
-          }
-        },
-        "place_WARBLOOD_04_1": {
-          "quests": {
-            "5ae448f286f77448d73c0131": {
-              "5ae452c086f774336a397578": {
-                "conditionId": "5ae452c086f774336a397578"
-              }
-            }
-          }
-        },
-        "place_WARBLOOD_04_2": {
-          "quests": {
-            "5ae448f286f77448d73c0131": {
-              "5ae452de86f77450595c4333": {
-                "conditionId": "5ae452de86f77450595c4333"
-              }
-            }
-          }
-        },
-        "place_WARBLOOD_04_3": {
-          "quests": {
-            "5ae448f286f77448d73c0131": {
-              "5ae452fa86f774336a39758e": {
-                "conditionId": "5ae452fa86f774336a39758e"
               }
             }
           }
@@ -1853,6 +1880,42 @@
             }
           }
         },
+        "6707cc67cc1667e49e0f7232": {
+          "quests": {
+            "67040b3d10b18d153a08f636": {
+              "67040f4c53184e7f6641add6": {
+                "conditionId": "67040f4c53184e7f6641add6"
+              }
+            }
+          }
+        },
+        "6707cd70aab679420007e018": {
+          "quests": {
+            "67040ba4578a46e44a05c0a8": {
+              "670410d1b4843ee4b8830049": {
+                "conditionId": "670410d1b4843ee4b8830049"
+              }
+            }
+          }
+        },
+        "6707cef3571b50abc703b64f": {
+          "quests": {
+            "67040c43ce929d6ee506c7c7": {
+              "6706896497a1fabc16e68de4": {
+                "conditionId": "6706896497a1fabc16e68de4"
+              }
+            }
+          }
+        },
+        "6707cf827d279daad80fa95f": {
+          "quests": {
+            "67040c78bf4be8a4ef041a65": {
+              "67068b5263a6a9dd703a29f2": {
+                "conditionId": "67068b5263a6a9dd703a29f2"
+              }
+            }
+          }
+        },
         "Halloween_zone_for_antivirus(lab)": {
           "quests": {
             "67040cae4ac6d9c18c0ade2c": {
@@ -1909,6 +1972,15 @@
             }
           }
         },
+        "Server_room": {
+          "quests": {
+            "66aba85403e0ee3101042877": {
+              "66b090f5723e7bbe8b518ca8": {
+                "conditionId": "66b090f5723e7bbe8b518ca8"
+              }
+            }
+          }
+        },
         "peace_027_area": {
           "quests": {
             "5edac63b930f5454f51e128b": {
@@ -1932,15 +2004,6 @@
             "639670029113f06a7c3b2377": {
               "63a7cfe104d3dc28a52a20fc": {
                 "conditionId": "63a7cfe104d3dc28a52a20fc"
-              }
-            }
-          }
-        },
-        "Server_room": {
-          "quests": {
-            "66aba85403e0ee3101042877": {
-              "66b090f5723e7bbe8b518ca8": {
-                "conditionId": "66b090f5723e7bbe8b518ca8"
               }
             }
           }
@@ -2046,8 +2109,8 @@
         "Scav_Underboat_Hideout": {},
         "Shorl_free": {},
         "Shorl_free_scav": {},
-        "tunnel_shared": {},
-        "V-Ex_light": {}
+        "V-Ex_light": {},
+        "tunnel_shared": {}
       },
       "flare": {
         "Final_flare_btr": {
@@ -2193,56 +2256,11 @@
             }
           }
         },
-        "em_quest5_1": {
-          "quests": {
-            "66e01ae0c391e4c94903d220": {
-              "4c37a2ef-16d2-5763-385f-e79a3f482ce9": {
-                "conditionId": "4c37a2ef-16d2-5763-385f-e79a3f482ce9"
-              }
-            }
-          }
-        },
         "Halloween_zone_for_antivirus(lighthouse)": {
           "quests": {
             "67040cae4ac6d9c18c0ade2c": {
               "6706a4ddec997e861c3f6f04": {
                 "conditionId": "6706a4ddec997e861c3f6f04"
-              }
-            }
-          }
-        },
-        "meh_42_radio_area_mark_1": {
-          "quests": {
-            "625d6ffaf7308432be1d44c5": {
-              "625ecedaa4eb80027c4f2e0b": {
-                "conditionId": "625ecedaa4eb80027c4f2e0b"
-              }
-            }
-          }
-        },
-        "meh_42_radio_area_mark_2": {
-          "quests": {
-            "625d6ffaf7308432be1d44c5": {
-              "625ecee6f7308432be1d44c7": {
-                "conditionId": "625ecee6f7308432be1d44c7"
-              }
-            }
-          }
-        },
-        "meh_42_radio_area_mark_3": {
-          "quests": {
-            "625d6ffaf7308432be1d44c5": {
-              "625eceebc4874104f230c0c7": {
-                "conditionId": "625eceebc4874104f230c0c7"
-              }
-            }
-          }
-        },
-        "meh_42_radio_area_mark_4": {
-          "quests": {
-            "625d6ffaf7308432be1d44c5": {
-              "6386410704a59f742a7a3b45": {
-                "conditionId": "6386410704a59f742a7a3b45"
               }
             }
           }
@@ -2279,6 +2297,51 @@
             "674492b6909d2013670a347a": {
               "674492f30f45cb752f21df39": {
                 "conditionId": "674492f30f45cb752f21df39"
+              }
+            }
+          }
+        },
+        "em_quest5_1": {
+          "quests": {
+            "66e01ae0c391e4c94903d220": {
+              "4c37a2ef-16d2-5763-385f-e79a3f482ce9": {
+                "conditionId": "4c37a2ef-16d2-5763-385f-e79a3f482ce9"
+              }
+            }
+          }
+        },
+        "meh_42_radio_area_mark_1": {
+          "quests": {
+            "625d6ffaf7308432be1d44c5": {
+              "625ecedaa4eb80027c4f2e0b": {
+                "conditionId": "625ecedaa4eb80027c4f2e0b"
+              }
+            }
+          }
+        },
+        "meh_42_radio_area_mark_2": {
+          "quests": {
+            "625d6ffaf7308432be1d44c5": {
+              "625ecee6f7308432be1d44c7": {
+                "conditionId": "625ecee6f7308432be1d44c7"
+              }
+            }
+          }
+        },
+        "meh_42_radio_area_mark_3": {
+          "quests": {
+            "625d6ffaf7308432be1d44c5": {
+              "625eceebc4874104f230c0c7": {
+                "conditionId": "625eceebc4874104f230c0c7"
+              }
+            }
+          }
+        },
+        "meh_42_radio_area_mark_4": {
+          "quests": {
+            "625d6ffaf7308432be1d44c5": {
+              "6386410704a59f742a7a3b45": {
+                "conditionId": "6386410704a59f742a7a3b45"
               }
             }
           }
@@ -2571,20 +2634,20 @@
         }
       },
       "zone": {
-        "kill_in_forest_lighthouse": {
-          "quests": {
-            "67503219527c9a38e80496ae": {
-              "9ed0aece-1bcf-42a5-c1c0-ec059de88a09": {
-                "conditionId": "9ed0aece-1bcf-42a5-c1c0-ec059de88a09"
-              }
-            }
-          }
-        },
         "Marafon_kill_village_lighthouse": {
           "quests": {
             "66ab9da7eb102b9bcd08591c": {
               "fc8c520c-badd-42d7-f8aa-dced87e912e8": {
                 "conditionId": "fc8c520c-badd-42d7-f8aa-dced87e912e8"
+              }
+            }
+          }
+        },
+        "kill_in_forest_lighthouse": {
+          "quests": {
+            "67503219527c9a38e80496ae": {
+              "9ed0aece-1bcf-42a5-c1c0-ec059de88a09": {
+                "conditionId": "9ed0aece-1bcf-42a5-c1c0-ec059de88a09"
               }
             }
           }
@@ -2787,6 +2850,58 @@
             }
           }
         },
+        "Btr_wheels": {
+          "quests": {
+            "673f4e956f1b89c7bc0f56ef": {
+              "673f507029a1128d5c4d7498": {
+                "conditionId": "673f507029a1128d5c4d7498"
+              }
+            },
+            "673f5a4976553f78350bdac1": {
+              "673f5a9537550b9d7fd30777": {
+                "conditionId": "673f5a9537550b9d7fd30777"
+              }
+            }
+          }
+        },
+        "Place_item_tools_rezerve": {
+          "quests": {
+            "66ab970848ddbe9d4a0c49a8": {
+              "66ab9c7ea3a7219e87d4b75e": {
+                "conditionId": "66ab9c7ea3a7219e87d4b75e"
+              },
+              "66ab9c914a7cba3ea786ce58": {
+                "conditionId": "66ab9c914a7cba3ea786ce58"
+              }
+            }
+          }
+        },
+        "Wrong_wheels": {
+          "quests": {
+            "673f4e956f1b89c7bc0f56ef": {
+              "673f5065cdfe082966842575": {
+                "conditionId": "673f5065cdfe082966842575"
+              },
+              "673f5069fd98c4d6d89e7a4c": {
+                "conditionId": "673f5069fd98c4d6d89e7a4c"
+              }
+            }
+          }
+        },
+        "Zone_leeter_final": {
+          "quests": {
+            "6744af0969a58fceba101fed": {
+              "6745c8de22c7ee46e3319c34": {
+                "conditionId": "6745c8de22c7ee46e3319c34"
+              }
+            },
+            "6745cbee909d2013670a4a55": {
+              "6745cbee909d2013670a4a63": {
+                "conditionId": "6745cbee909d2013670a4a63"
+              }
+            }
+          }
+        },
         "baraholshik_fuel_area_2": {
           "quests": {
             "608974d01a66564e74191fc0": {
@@ -2805,37 +2920,11 @@
             }
           }
         },
-        "Btr_wheels": {
-          "quests": {
-            "673f4e956f1b89c7bc0f56ef": {
-              "673f507029a1128d5c4d7498": {
-                "conditionId": "673f507029a1128d5c4d7498"
-              }
-            },
-            "673f5a4976553f78350bdac1": {
-              "673f5a9537550b9d7fd30777": {
-                "conditionId": "673f5a9537550b9d7fd30777"
-              }
-            }
-          }
-        },
         "event_labyrinth_04_ragman_place_02": {
           "quests": {
             "67a096f605d1611ed90be75a": {
               "67b88020f3c5f1e3e6eb1f83": {
                 "conditionId": "67b88020f3c5f1e3e6eb1f83"
-              }
-            }
-          }
-        },
-        "Place_item_tools_rezerve": {
-          "quests": {
-            "66ab970848ddbe9d4a0c49a8": {
-              "66ab9c7ea3a7219e87d4b75e": {
-                "conditionId": "66ab9c7ea3a7219e87d4b75e"
-              },
-              "66ab9c914a7cba3ea786ce58": {
-                "conditionId": "66ab9c914a7cba3ea786ce58"
               }
             }
           }
@@ -2890,37 +2979,11 @@
             }
           }
         },
-        "Wrong_wheels": {
-          "quests": {
-            "673f4e956f1b89c7bc0f56ef": {
-              "673f5065cdfe082966842575": {
-                "conditionId": "673f5065cdfe082966842575"
-              },
-              "673f5069fd98c4d6d89e7a4c": {
-                "conditionId": "673f5069fd98c4d6d89e7a4c"
-              }
-            }
-          }
-        },
         "zone_grass_green": {
           "quests": {
             "66d9cbb67b491f9d5304f6e6": {
               "66dad1e607181e2f78a3a0a2": {
                 "conditionId": "66dad1e607181e2f78a3a0a2"
-              }
-            }
-          }
-        },
-        "Zone_leeter_final": {
-          "quests": {
-            "6744af0969a58fceba101fed": {
-              "6745c8de22c7ee46e3319c34": {
-                "conditionId": "6745c8de22c7ee46e3319c34"
-              }
-            },
-            "6745cbee909d2013670a4a55": {
-              "6745cbee909d2013670a4a63": {
-                "conditionId": "6745cbee909d2013670a4a63"
               }
             }
           }
@@ -3329,24 +3392,6 @@
         }
       },
       "visit": {
-        "event_labyrinth_01_mech_place_01": {
-          "quests": {
-            "67a09636b8725511260bc421": {
-              "67a0a91f4681b4e43d13892b": {
-                "conditionId": "67a0a91f4681b4e43d13892b"
-              }
-            }
-          }
-        },
-        "event_labyrinth_02_mech_place_01": {
-          "quests": {
-            "67a0964e972c11a3f507731b": {
-              "67a0bc81fcbc1c559d09b58f": {
-                "conditionId": "67a0bc81fcbc1c559d09b58f"
-              }
-            }
-          }
-        },
         "Prospect_mira": {
           "quests": {
             "66aa58245ab22944110db6e9": {
@@ -3436,6 +3481,24 @@
               }
             }
           }
+        },
+        "event_labyrinth_01_mech_place_01": {
+          "quests": {
+            "67a09636b8725511260bc421": {
+              "67a0a91f4681b4e43d13892b": {
+                "conditionId": "67a0a91f4681b4e43d13892b"
+              }
+            }
+          }
+        },
+        "event_labyrinth_02_mech_place_01": {
+          "quests": {
+            "67a0964e972c11a3f507731b": {
+              "67a0bc81fcbc1c559d09b58f": {
+                "conditionId": "67a0bc81fcbc1c559d09b58f"
+              }
+            }
+          }
         }
       }
     },
@@ -3445,10 +3508,10 @@
         "Lighthouse": {},
         "Lighthouse_pass": {},
         "Pier Boat": {},
+        "RWing Gym Entrance": {},
         "RedRebel_alp": {},
         "Road to Customs": {},
         "Road_at_railbridge": {},
-        "RWing Gym Entrance": {},
         "Scav Road to Customs": {},
         "Shorl_V-Ex": {},
         "Smugglers_Trail_coop": {},
@@ -3660,6 +3723,15 @@
             }
           }
         },
+        "6707d1f9571b50abc703b651": {
+          "quests": {
+            "67040ccdcc1f3752720376ef": {
+              "6706af6cf1cdc7ba44665711": {
+                "conditionId": "6706af6cf1cdc7ba44665711"
+              }
+            }
+          }
+        },
         "67499adbeca8acb2d2061634": {
           "quests": {
             "6740a15566e6a521aa051b15": {
@@ -3668,6 +3740,15 @@
               },
               "6740a20cc6daae7f8f12a77d": {
                 "conditionId": "6740a20cc6daae7f8f12a77d"
+              }
+            }
+          }
+        },
+        "67f3fd9bdb1fbd5add090f96": {
+          "quests": {
+            "67f3ea78c54fde6cc2004855": {
+              "67f45f2598742add16d22abf": {
+                "conditionId": "67f45f2598742add16d22abf"
               }
             }
           }
@@ -3702,24 +3783,6 @@
             }
           }
         },
-        "em_quest4_3": {
-          "quests": {
-            "66e01adbd3d014f3ae061c12": {
-              "94955472-90f9-24af-ea84-874b45df805d": {
-                "conditionId": "94955472-90f9-24af-ea84-874b45df805d"
-              }
-            }
-          }
-        },
-        "event_labyrinth_04_therap_place_01": {
-          "quests": {
-            "67a09673972c11a3f507731d": {
-              "67a0d9b0771af75e83c19178": {
-                "conditionId": "67a0d9b0771af75e83c19178"
-              }
-            }
-          }
-        },
         "Halloween_zone_for_antivirus(shoreline)": {
           "quests": {
             "67040cae4ac6d9c18c0ade2c": {
@@ -3743,6 +3806,69 @@
             "666314bd920800278d0f6748": {
               "667bf840981b1c594af358ce": {
                 "conditionId": "667bf840981b1c594af358ce"
+              }
+            }
+          }
+        },
+        "Zone_cursed": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66debf2e1e254957b82711ff": {
+                "conditionId": "66debf2e1e254957b82711ff"
+              }
+            }
+          }
+        },
+        "Zone_two_toilets": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66debf30802386a45d0adb60": {
+                "conditionId": "66debf30802386a45d0adb60"
+              }
+            }
+          }
+        },
+        "em_quest4_3": {
+          "quests": {
+            "66e01adbd3d014f3ae061c12": {
+              "94955472-90f9-24af-ea84-874b45df805d": {
+                "conditionId": "94955472-90f9-24af-ea84-874b45df805d"
+              }
+            }
+          }
+        },
+        "event_labyrinth_04_therap_place_01": {
+          "quests": {
+            "67a09673972c11a3f507731d": {
+              "67a0d9b0771af75e83c19178": {
+                "conditionId": "67a0d9b0771af75e83c19178"
+              }
+            }
+          }
+        },
+        "place_SIGNAL_03_1": {
+          "quests": {
+            "5ac346cf86f7741d63233a02": {
+              "5ac7a7bf86f774132252a524": {
+                "conditionId": "5ac7a7bf86f774132252a524"
+              }
+            }
+          }
+        },
+        "place_SIGNAL_03_2": {
+          "quests": {
+            "5ac346cf86f7741d63233a02": {
+              "5ac7a83b86f774665012340b": {
+                "conditionId": "5ac7a83b86f774665012340b"
+              }
+            }
+          }
+        },
+        "place_SIGNAL_03_3": {
+          "quests": {
+            "5ac346cf86f7741d63233a02": {
+              "5ac7a8d386f7741321499e3c": {
+                "conditionId": "5ac7a8d386f7741321499e3c"
               }
             }
           }
@@ -3826,33 +3952,6 @@
             "5a03173786f77451cb427172": {
               "5a0325f286f7744384509230": {
                 "conditionId": "5a0325f286f7744384509230"
-              }
-            }
-          }
-        },
-        "place_SIGNAL_03_1": {
-          "quests": {
-            "5ac346cf86f7741d63233a02": {
-              "5ac7a7bf86f774132252a524": {
-                "conditionId": "5ac7a7bf86f774132252a524"
-              }
-            }
-          }
-        },
-        "place_SIGNAL_03_2": {
-          "quests": {
-            "5ac346cf86f7741d63233a02": {
-              "5ac7a83b86f774665012340b": {
-                "conditionId": "5ac7a83b86f774665012340b"
-              }
-            }
-          }
-        },
-        "place_SIGNAL_03_3": {
-          "quests": {
-            "5ac346cf86f7741d63233a02": {
-              "5ac7a8d386f7741321499e3c": {
-                "conditionId": "5ac7a8d386f7741321499e3c"
               }
             }
           }
@@ -3955,24 +4054,6 @@
               }
             }
           }
-        },
-        "Zone_cursed": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66debf2e1e254957b82711ff": {
-                "conditionId": "66debf2e1e254957b82711ff"
-              }
-            }
-          }
-        },
-        "Zone_two_toilets": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66debf30802386a45d0adb60": {
-                "conditionId": "66debf30802386a45d0adb60"
-              }
-            }
-          }
         }
       },
       "visit": {
@@ -3998,6 +4079,15 @@
             "665eeca45d86b6c8aa03c79d": {
               "6660785fc37356435d193ae4": {
                 "conditionId": "6660785fc37356435d193ae4"
+              }
+            }
+          }
+        },
+        "Office_quest": {
+          "quests": {
+            "65733403eefc2c312a759ddb": {
+              "65801ad655315fdce2096bec": {
+                "conditionId": "65801ad655315fdce2096bec"
               }
             }
           }
@@ -4074,11 +4164,20 @@
             }
           }
         },
-        "Office_quest": {
+        "place_SIGNAL_01_1": {
           "quests": {
-            "65733403eefc2c312a759ddb": {
-              "65801ad655315fdce2096bec": {
-                "conditionId": "65801ad655315fdce2096bec"
+            "5ac3467986f7741d6224abc2": {
+              "5ac5e0fa86f77431c305d243": {
+                "conditionId": "5ac5e0fa86f77431c305d243"
+              }
+            }
+          }
+        },
+        "place_SIGNAL_01_2": {
+          "quests": {
+            "5ac3467986f7741d6224abc2": {
+              "5ac5e13586f7746074388f93": {
+                "conditionId": "5ac5e13586f7746074388f93"
               }
             }
           }
@@ -4191,24 +4290,6 @@
             }
           }
         },
-        "place_SIGNAL_01_1": {
-          "quests": {
-            "5ac3467986f7741d6224abc2": {
-              "5ac5e0fa86f77431c305d243": {
-                "conditionId": "5ac5e0fa86f77431c305d243"
-              }
-            }
-          }
-        },
-        "place_SIGNAL_01_2": {
-          "quests": {
-            "5ac3467986f7741d6224abc2": {
-              "5ac5e13586f7746074388f93": {
-                "conditionId": "5ac5e13586f7746074388f93"
-              }
-            }
-          }
-        },
         "q14_10_point_area": {
           "quests": {
             "658027799634223183395339": {
@@ -4256,6 +4337,15 @@
         }
       },
       "zone": {
+        "RSHG_event_04_jaeger_r_point": {
+          "quests": {
+            "67f3eaa3a7799274d50a8b66": {
+              "67f7127d515e3a3c4a894aee": {
+                "conditionId": "67f7127d515e3a3c4a894aee"
+              }
+            }
+          }
+        },
         "kill_in_forest_shoreline": {
           "quests": {
             "67503219527c9a38e80496ae": {
@@ -4569,6 +4659,42 @@
             }
           }
         },
+        "Zone_death_strending": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66d9cbb67b491f9d5304f6eb": {
+                "conditionId": "66d9cbb67b491f9d5304f6eb"
+              }
+            }
+          }
+        },
+        "Zone_mutant": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66d9cbb67b491f9d5304f6e9": {
+                "conditionId": "66d9cbb67b491f9d5304f6e9"
+              }
+            }
+          }
+        },
+        "Zone_silient_hill_ward": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66d9cbb67b491f9d5304f6ea": {
+                "conditionId": "66d9cbb67b491f9d5304f6ea"
+              }
+            }
+          }
+        },
+        "Zone_silient_toilet": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66dacf2a88c7001436a67390": {
+                "conditionId": "66dacf2a88c7001436a67390"
+              }
+            }
+          }
+        },
         "qlight_pr1_heli1_mark": {
           "quests": {
             "6179ac7511973d018217d0b9": {
@@ -4700,42 +4826,6 @@
             "63966faeea19ac7ed845db2c": {
               "6397a7ce706b793c7d6094c9": {
                 "conditionId": "6397a7ce706b793c7d6094c9"
-              }
-            }
-          }
-        },
-        "Zone_death_strending": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66d9cbb67b491f9d5304f6eb": {
-                "conditionId": "66d9cbb67b491f9d5304f6eb"
-              }
-            }
-          }
-        },
-        "Zone_mutant": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66d9cbb67b491f9d5304f6e9": {
-                "conditionId": "66d9cbb67b491f9d5304f6e9"
-              }
-            }
-          }
-        },
-        "Zone_silient_hill_ward": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66d9cbb67b491f9d5304f6ea": {
-                "conditionId": "66d9cbb67b491f9d5304f6ea"
-              }
-            }
-          }
-        },
-        "Zone_silient_toilet": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66dacf2a88c7001436a67390": {
-                "conditionId": "66dacf2a88c7001436a67390"
               }
             }
           }
@@ -4886,45 +4976,6 @@
             }
           }
         },
-        "event_labyrinth_02_mech_place_04": {
-          "quests": {
-            "67a0964e972c11a3f507731b": {
-              "67a0bc87c60a93d7a3f28b23": {
-                "conditionId": "67a0bc87c60a93d7a3f28b23"
-              }
-            }
-          }
-        },
-        "event_labyrinth_03_mech_place_02": {
-          "quests": {
-            "67a096577e86e067eb045733": {
-              "67dbdd4d6a2e4b8e002b647d": {
-                "conditionId": "67dbdd4d6a2e4b8e002b647d"
-              }
-            }
-          }
-        },
-        "fond_quest": {
-          "quests": {
-            "6573397ef3f8344c4575cd87": {
-              "6573397ef3f8344c4575cd88": {
-                "conditionId": "6573397ef3f8344c4575cd88"
-              }
-            }
-          }
-        },
-        "halloween_unlock_pc": {
-          "quests": {
-            "67040c22cc1f3752720376e9": {
-              "670411a2cded018840f5b599": {
-                "conditionId": "670411a2cded018840f5b599"
-              },
-              "670411d819aafd130ebc4bb8": {
-                "conditionId": "670411d819aafd130ebc4bb8"
-              }
-            }
-          }
-        },
         "Hookah_quest": {
           "quests": {
             "6573382e557ff128bf3da536": {
@@ -4975,6 +5026,54 @@
             "6573387d0b26ed4fde798de3": {
               "657338ed8e8e3a05445b760d": {
                 "conditionId": "657338ed8e8e3a05445b760d"
+              }
+            }
+          }
+        },
+        "Transits_streets": {
+          "quests": {
+            "66aba85403e0ee3101042877": {
+              "66aba97b1000025218c82ea8": {
+                "conditionId": "66aba97b1000025218c82ea8"
+              }
+            }
+          }
+        },
+        "event_labyrinth_02_mech_place_04": {
+          "quests": {
+            "67a0964e972c11a3f507731b": {
+              "67a0bc87c60a93d7a3f28b23": {
+                "conditionId": "67a0bc87c60a93d7a3f28b23"
+              }
+            }
+          }
+        },
+        "event_labyrinth_03_mech_place_02": {
+          "quests": {
+            "67a096577e86e067eb045733": {
+              "67dbdd4d6a2e4b8e002b647d": {
+                "conditionId": "67dbdd4d6a2e4b8e002b647d"
+              }
+            }
+          }
+        },
+        "fond_quest": {
+          "quests": {
+            "6573397ef3f8344c4575cd87": {
+              "6573397ef3f8344c4575cd88": {
+                "conditionId": "6573397ef3f8344c4575cd88"
+              }
+            }
+          }
+        },
+        "halloween_unlock_pc": {
+          "quests": {
+            "67040c22cc1f3752720376e9": {
+              "670411a2cded018840f5b599": {
+                "conditionId": "670411a2cded018840f5b599"
+              },
+              "670411d819aafd130ebc4bb8": {
+                "conditionId": "670411d819aafd130ebc4bb8"
               }
             }
           }
@@ -5218,15 +5317,6 @@
               }
             }
           }
-        },
-        "Transits_streets": {
-          "quests": {
-            "66aba85403e0ee3101042877": {
-              "66aba97b1000025218c82ea8": {
-                "conditionId": "66aba97b1000025218c82ea8"
-              }
-            }
-          }
         }
       },
       "zone": {
@@ -5283,11 +5373,11 @@
         "South V-Ex": {},
         "The Boat": {},
         "UN Roadblock": {},
-        "un-sec": {},
         "West Border": {},
-        "wood_sniper_exit": {},
         "ZB-014": {},
-        "ZB-016": {}
+        "ZB-016": {},
+        "un-sec": {},
+        "wood_sniper_exit": {}
       },
       "flare": {
         "NosQuests_5_Flaer": {
@@ -5409,6 +5499,15 @@
             }
           }
         },
+        "67f3fd9bdb1fbd5add090f96": {
+          "quests": {
+            "67f3ea78c54fde6cc2004855": {
+              "67f45f2598742add16d22abf": {
+                "conditionId": "67f45f2598742add16d22abf"
+              }
+            }
+          }
+        },
         "683ed6ccd9a096739b0c9228": {
           "quests": {
             "68400953506db3b4db0700e7": {
@@ -5426,6 +5525,126 @@
               },
               "686403674743ebae0e0e5441": {
                 "conditionId": "686403674743ebae0e0e5441"
+              }
+            }
+          }
+        },
+        "Bear_in_car": {
+          "quests": {
+            "66d9cbb67b491f9d5304f6e6": {
+              "66debf2b9e4ce2ef233ee5b7": {
+                "conditionId": "66debf2b9e4ce2ef233ee5b7"
+              }
+            }
+          }
+        },
+        "Case_rpg_keeper": {
+          "quests": {
+            "6745fdddd3346c216702e0bf": {
+              "6745fe8d48cd7aeda7152b24": {
+                "conditionId": "6745fe8d48cd7aeda7152b24"
+              }
+            }
+          }
+        },
+        "Halloween_zone_for_antivirus(woods)": {
+          "quests": {
+            "67040cae4ac6d9c18c0ade2c": {
+              "6706a51fa60dfe2fb85275ed": {
+                "conditionId": "6706a51fa60dfe2fb85275ed"
+              }
+            }
+          }
+        },
+        "NosQuests_11_wood_place": {
+          "quests": {
+            "666314c3acf8442f8b0531a3": {
+              "667442da875be5fb415df535": {
+                "conditionId": "667442da875be5fb415df535"
+              }
+            }
+          }
+        },
+        "NosQuests_8_wood_place": {
+          "quests": {
+            "666314bd920800278d0f6748": {
+              "667bf8370849ce7edf2b124e": {
+                "conditionId": "667bf8370849ce7edf2b124e"
+              }
+            }
+          }
+        },
+        "Pack_of_cartridges_1": {
+          "quests": {
+            "674602307e3818d5bb069489": {
+              "674da90a45aa075a44b4d687": {
+                "conditionId": "674da90a45aa075a44b4d687"
+              }
+            }
+          }
+        },
+        "Pack_of_cartridges_2": {
+          "quests": {
+            "674602307e3818d5bb069489": {
+              "674da90f96d4f32d517cb770": {
+                "conditionId": "674da90f96d4f32d517cb770"
+              }
+            }
+          }
+        },
+        "Pack_of_cartridges_3": {
+          "quests": {
+            "674602307e3818d5bb069489": {
+              "674da9141cc05673dc69e7e7": {
+                "conditionId": "674da9141cc05673dc69e7e7"
+              }
+            }
+          }
+        },
+        "Place_item_tools_woods": {
+          "quests": {
+            "66ab970848ddbe9d4a0c49a8": {
+              "66ab9c5c60199cdb0902f8cc": {
+                "conditionId": "66ab9c5c60199cdb0902f8cc"
+              },
+              "66ab9c78e192b852d889e2bf": {
+                "conditionId": "66ab9c78e192b852d889e2bf"
+              }
+            }
+          }
+        },
+        "Reb_keeper": {
+          "quests": {
+            "673f61a066e6a521aa04b62b": {
+              "673f61ea87e01cfaf780a482": {
+                "conditionId": "673f61ea87e01cfaf780a482"
+              }
+            }
+          }
+        },
+        "Zone_for_RPG_1": {
+          "quests": {
+            "6744aca8d3346c216702c583": {
+              "6744ae5cc771515803d615ec": {
+                "conditionId": "6744ae5cc771515803d615ec"
+              }
+            }
+          }
+        },
+        "Zone_for_RPG_2": {
+          "quests": {
+            "6744aca8d3346c216702c583": {
+              "6744ae63b3b4be24ffc607a4": {
+                "conditionId": "6744ae63b3b4be24ffc607a4"
+              }
+            }
+          }
+        },
+        "Zone_for_RPG_3": {
+          "quests": {
+            "6744aca8d3346c216702c583": {
+              "6744ae65f8c1438fb9374575": {
+                "conditionId": "6744ae65f8c1438fb9374575"
               }
             }
           }
@@ -5457,38 +5676,11 @@
             }
           }
         },
-        "Bear_in_car": {
-          "quests": {
-            "66d9cbb67b491f9d5304f6e6": {
-              "66debf2b9e4ce2ef233ee5b7": {
-                "conditionId": "66debf2b9e4ce2ef233ee5b7"
-              }
-            }
-          }
-        },
-        "Case_rpg_keeper": {
-          "quests": {
-            "6745fdddd3346c216702e0bf": {
-              "6745fe8d48cd7aeda7152b24": {
-                "conditionId": "6745fe8d48cd7aeda7152b24"
-              }
-            }
-          }
-        },
         "em_quest4_1": {
           "quests": {
             "66e01adbd3d014f3ae061c12": {
               "9c0a9f57-b32e-36a0-6940-57053f568b51": {
                 "conditionId": "9c0a9f57-b32e-36a0-6940-57053f568b51"
-              }
-            }
-          }
-        },
-        "Halloween_zone_for_antivirus(woods)": {
-          "quests": {
-            "67040cae4ac6d9c18c0ade2c": {
-              "6706a51fa60dfe2fb85275ed": {
-                "conditionId": "6706a51fa60dfe2fb85275ed"
               }
             }
           }
@@ -5558,63 +5750,6 @@
             "669fa38fad7f1eac2607ed46": {
               "669faecceb01bf6324de66c4": {
                 "conditionId": "669faecceb01bf6324de66c4"
-              }
-            }
-          }
-        },
-        "NosQuests_11_wood_place": {
-          "quests": {
-            "666314c3acf8442f8b0531a3": {
-              "667442da875be5fb415df535": {
-                "conditionId": "667442da875be5fb415df535"
-              }
-            }
-          }
-        },
-        "NosQuests_8_wood_place": {
-          "quests": {
-            "666314bd920800278d0f6748": {
-              "667bf8370849ce7edf2b124e": {
-                "conditionId": "667bf8370849ce7edf2b124e"
-              }
-            }
-          }
-        },
-        "Pack_of_cartridges_1": {
-          "quests": {
-            "674602307e3818d5bb069489": {
-              "674da90a45aa075a44b4d687": {
-                "conditionId": "674da90a45aa075a44b4d687"
-              }
-            }
-          }
-        },
-        "Pack_of_cartridges_2": {
-          "quests": {
-            "674602307e3818d5bb069489": {
-              "674da90f96d4f32d517cb770": {
-                "conditionId": "674da90f96d4f32d517cb770"
-              }
-            }
-          }
-        },
-        "Pack_of_cartridges_3": {
-          "quests": {
-            "674602307e3818d5bb069489": {
-              "674da9141cc05673dc69e7e7": {
-                "conditionId": "674da9141cc05673dc69e7e7"
-              }
-            }
-          }
-        },
-        "Place_item_tools_woods": {
-          "quests": {
-            "66ab970848ddbe9d4a0c49a8": {
-              "66ab9c5c60199cdb0902f8cc": {
-                "conditionId": "66ab9c5c60199cdb0902f8cc"
-              },
-              "66ab9c78e192b852d889e2bf": {
-                "conditionId": "66ab9c78e192b852d889e2bf"
               }
             }
           }
@@ -5727,50 +5862,14 @@
               }
             }
           }
-        },
-        "Reb_keeper": {
-          "quests": {
-            "673f61a066e6a521aa04b62b": {
-              "673f61ea87e01cfaf780a482": {
-                "conditionId": "673f61ea87e01cfaf780a482"
-              }
-            }
-          }
-        },
-        "Zone_for_RPG_1": {
-          "quests": {
-            "6744aca8d3346c216702c583": {
-              "6744ae5cc771515803d615ec": {
-                "conditionId": "6744ae5cc771515803d615ec"
-              }
-            }
-          }
-        },
-        "Zone_for_RPG_2": {
-          "quests": {
-            "6744aca8d3346c216702c583": {
-              "6744ae63b3b4be24ffc607a4": {
-                "conditionId": "6744ae63b3b4be24ffc607a4"
-              }
-            }
-          }
-        },
-        "Zone_for_RPG_3": {
-          "quests": {
-            "6744aca8d3346c216702c583": {
-              "6744ae65f8c1438fb9374575": {
-                "conditionId": "6744ae65f8c1438fb9374575"
-              }
-            }
-          }
         }
       },
       "visit": {
-        "bunker2": {
+        "1": {
           "quests": {
-            "59675d6c86f7740a842fc482": {
-              "5a3fbe3a86f77414422e0d9b": {
-                "conditionId": "5a3fbe3a86f77414422e0d9b"
+            "67f3ea78c54fde6cc2004855": {
+              "67ff74183ce253402679842a": {
+                "conditionId": "67ff74183ce253402679842a"
               }
             }
           }
@@ -5811,20 +5910,38 @@
             }
           }
         },
-        "huntsman_001": {
-          "quests": {
-            "5d2495a886f77425cd51e403": {
-              "63ac18f4972364554162a25c": {
-                "conditionId": "63ac18f4972364554162a25c"
-              }
-            }
-          }
-        },
         "Lost_caravan": {
           "quests": {
             "6740b60c60a98cad1b0e0aa0": {
               "6740b64f024f0e44fbed2c48": {
                 "conditionId": "6740b64f024f0e44fbed2c48"
+              }
+            }
+          }
+        },
+        "Woods_mine_quest": {
+          "quests": {
+            "66b38c7bf85b8bf7250f9cb6": {
+              "66b38c7bf85b8bf7250f9cb7": {
+                "conditionId": "66b38c7bf85b8bf7250f9cb7"
+              }
+            }
+          }
+        },
+        "bunker2": {
+          "quests": {
+            "59675d6c86f7740a842fc482": {
+              "5a3fbe3a86f77414422e0d9b": {
+                "conditionId": "5a3fbe3a86f77414422e0d9b"
+              }
+            }
+          }
+        },
+        "huntsman_001": {
+          "quests": {
+            "5d2495a886f77425cd51e403": {
+              "63ac18f4972364554162a25c": {
+                "conditionId": "63ac18f4972364554162a25c"
               }
             }
           }
@@ -5876,18 +5993,18 @@
               }
             }
           }
-        },
-        "Woods_mine_quest": {
-          "quests": {
-            "66b38c7bf85b8bf7250f9cb6": {
-              "66b38c7bf85b8bf7250f9cb7": {
-                "conditionId": "66b38c7bf85b8bf7250f9cb7"
-              }
-            }
-          }
         }
       },
       "zone": {
+        "RSHG_event_04_jaeger_r_point": {
+          "quests": {
+            "67f3eaa3a7799274d50a8b66": {
+              "67f7127d515e3a3c4a894aee": {
+                "conditionId": "67f7127d515e3a3c4a894aee"
+              }
+            }
+          }
+        },
         "kill_in_forest_woods": {
           "quests": {
             "67503219527c9a38e80496ae": {
@@ -5918,29 +6035,6 @@
       }
     }
   },
-  "unassignedZones": {
-    "67f3fd9bdb1fbd5add090f96": {
-      "occurrences": {
-        "67f3ea78c54fde6cc2004855:67f45f2598742add16d22abf": {
-          "objectiveId": "67f3ea78c54fde6cc2004855:67f45f2598742add16d22abf",
-          "questId": "67f3ea78c54fde6cc2004855"
-        },
-        "67f3ea78c54fde6cc2004855:67f45f31e2662881c816ffaf": {
-          "objectiveId": "67f3ea78c54fde6cc2004855:67f45f31e2662881c816ffaf",
-          "questId": "67f3ea78c54fde6cc2004855"
-        }
-      },
-      "type": "item"
-    },
-    "RSHG_event_04_jaeger_r_point": {
-      "occurrences": {
-        "67f3eaa3a7799274d50a8b66:9f76acd0-3583-d5ee-790e-1a9518d711ee": {
-          "objectiveId": "67f3eaa3a7799274d50a8b66:9f76acd0-3583-d5ee-790e-1a9518d711ee",
-          "questId": "67f3eaa3a7799274d50a8b66"
-        }
-      },
-      "type": "zone"
-    }
-  },
-  "version": 6
+  "unassignedZones": {},
+  "version": 7
 }
