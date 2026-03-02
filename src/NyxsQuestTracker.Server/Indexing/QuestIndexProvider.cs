@@ -1536,6 +1536,11 @@ public sealed partial class QuestIndexProvider
                 objectives = FinalizeObjectives(questId, dbLocation, objectives, mapCatalog, mapResolutionCounters);
                 failObjectives = FinalizeObjectives(questId, dbLocation, failObjectives, mapCatalog, mapResolutionCounters);
 
+                if (!visibility.ShowArenaQuests && QuestContainsArenaObjectives(objectives, failObjectives))
+                {
+                    continue;
+                }
+
                 // Extract quest-to-quest links (prereqs, fail conditions) from the DB condition trees.
                 // This is best-effort and designed to tolerate modded condition shapes.
                 var links = ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
@@ -3447,7 +3452,7 @@ public sealed partial class QuestIndexProvider
         var side = GetSelectedProfileSideToken();
         var v = _questVisibility.Get();
 
-        return $"side={side}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}";
+        return $"side={side}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
     }
 
     private string GetSelectedProfileSideToken()
@@ -3504,6 +3509,34 @@ public sealed partial class QuestIndexProvider
         }
 
         return string.Equals(requiredSide, profileSide, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool QuestContainsArenaObjectives(
+        IReadOnlyList<QuestIndexObjectiveDto> objectives,
+        IReadOnlyList<QuestIndexObjectiveDto> failObjectives)
+    {
+        static bool HasArenaMapId(QuestIndexObjectiveLeafDto leaf)
+        {
+            if (leaf.Map is null)
+            {
+                return false;
+            }
+
+            if (string.Equals(leaf.Map.Id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (leaf.Map.Ids is null)
+            {
+                return false;
+            }
+
+            return leaf.Map.Ids.Any(id => string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return objectives.Any(o => o.Leaves.Any(HasArenaMapId))
+            || failObjectives.Any(o => o.Leaves.Any(HasArenaMapId));
     }
 
     private static string NormalizeRequiredSide(string side)

@@ -114,11 +114,35 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             .ToList();
 
         // IMPORTANT: map options should be stable and not collapse when filtering by (Unresolved).
+        static int MapTabOrderIndex(string mapId)
+        {
+            var normalized = QuestBoardRenderHelpers.NormalizeMapBucketId(mapId) ?? mapId;
+
+            if (string.Equals(normalized, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(normalized, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(normalized, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(normalized, "sandbox", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (string.Equals(normalized, "bigmap", StringComparison.OrdinalIgnoreCase)) return 4;
+            if (string.Equals(normalized, "factory4_day", StringComparison.OrdinalIgnoreCase)) return 5;
+            if (string.Equals(normalized, "factory4_night", StringComparison.OrdinalIgnoreCase)) return 5;
+            if (string.Equals(normalized, "woods", StringComparison.OrdinalIgnoreCase)) return 6;
+            if (string.Equals(normalized, "shoreline", StringComparison.OrdinalIgnoreCase)) return 7;
+            if (string.Equals(normalized, "interchange", StringComparison.OrdinalIgnoreCase)) return 8;
+            if (string.Equals(normalized, "tarkovstreets", StringComparison.OrdinalIgnoreCase)) return 9;
+            if (string.Equals(normalized, "rezervbase", StringComparison.OrdinalIgnoreCase)) return 10;
+            if (string.Equals(normalized, "lighthouse", StringComparison.OrdinalIgnoreCase)) return 11;
+            if (string.Equals(normalized, "laboratory", StringComparison.OrdinalIgnoreCase)) return 12;
+            if (string.Equals(normalized, "labyrinth", StringComparison.OrdinalIgnoreCase)) return 13;
+            if (string.Equals(normalized, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase)) return 14;
+
+            return 100 + MapIdentityRegistry.GetUiOrderIndex(normalized);
+        }
+
         var mapIds = allRows
             .SelectMany(KeysFor)
             .Where(id => !string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(id => MapIdentityRegistry.GetUiOrderIndex(id))
+            .OrderBy(MapTabOrderIndex)
             .ThenBy(id => mapLocale.GetDisplayName(id), StringComparer.OrdinalIgnoreCase)
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToList();

@@ -42,6 +42,7 @@ internal sealed class QuestBoardSettingsViewRenderer
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Quest visibility</h2>");
         w.Append("<div class=\"row\">");
+        w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowArenaQuests\"><input type=\"checkbox\" id=\"qbShowArenaQuests\"/> Show Arena quests</label></div>");
         w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowChristmasEvents\"><input type=\"checkbox\" id=\"qbShowChristmasEvents\"/> Show Christmas event quests</label></div>");
         w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowHalloweenEvents\"><input type=\"checkbox\" id=\"qbShowHalloweenEvents\"/> Show Halloween event quests</label></div>");
         w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowMortarStrikesEvents\"><input type=\"checkbox\" id=\"qbShowMortarStrikesEvents\"/> Show Mortar Strikes event quests</label></div>");
@@ -143,6 +144,7 @@ internal sealed class QuestBoardSettingsViewRenderer
   var chkXmas = document.getElementById('qbShowChristmasEvents');
   var chkHall = document.getElementById('qbShowHalloweenEvents');
   var chkMortar = document.getElementById('qbShowMortarStrikesEvents');
+  var chkArena = document.getElementById('qbShowArenaQuests');
 
 
   var hdr = { 'Accept': 'application/json' };
@@ -278,17 +280,19 @@ internal sealed class QuestBoardSettingsViewRenderer
       chkXmas.checked = !!(j.showChristmasEventQuests);
       chkHall.checked = !!(j.showHalloweenEventQuests);
       chkMortar.checked = !!(j.showMortarStrikesEventQuests);
+      chkArena.checked = !!(j.showArenaQuests);
     } catch(_){}
   }
 
   async function saveQuestVisibility(){
     try {
-      chkAll.disabled = true; chkXmas.disabled = true; chkHall.disabled = true; chkMortar.disabled = true;
+      chkAll.disabled = true; chkXmas.disabled = true; chkHall.disabled = true; chkMortar.disabled = true; chkArena.disabled = true;
       var body = JSON.stringify({
         showAllEventQuests: !!chkAll.checked,
         showChristmasEventQuests: !!chkXmas.checked,
         showHalloweenEventQuests: !!chkHall.checked,
-        showMortarStrikesEventQuests: !!chkMortar.checked
+        showMortarStrikesEventQuests: !!chkMortar.checked,
+        showArenaQuests: !!chkArena.checked
       });
       var r = await fetch('/questboard/api/settings/quest-visibility', { method:'POST', headers: Object.assign({ 'Content-Type':'application/json' }, hdr), body: body });
       // Even if POST fails, re-enable toggles.
@@ -298,7 +302,7 @@ internal sealed class QuestBoardSettingsViewRenderer
       }
     } catch(_){}
     finally {
-      chkAll.disabled = false; chkXmas.disabled = false; chkHall.disabled = false; chkMortar.disabled = false;
+      chkAll.disabled = false; chkXmas.disabled = false; chkHall.disabled = false; chkMortar.disabled = false; chkArena.disabled = false;
     }
   }
 
@@ -380,6 +384,7 @@ internal sealed class QuestBoardSettingsViewRenderer
   chkXmas.addEventListener('change', onVisibilityChanged);
   chkHall.addEventListener('change', onVisibilityChanged);
   chkMortar.addEventListener('change', onVisibilityChanged);
+  chkArena.addEventListener('change', onVisibilityChanged);
 ;
 
   if(advToggle){

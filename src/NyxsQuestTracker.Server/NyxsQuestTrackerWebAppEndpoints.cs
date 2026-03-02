@@ -118,7 +118,8 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
                     showAllEventQuests = s.ShowAllEventQuests,
                     showChristmasEventQuests = s.ShowChristmasEventQuests,
                     showHalloweenEventQuests = s.ShowHalloweenEventQuests,
-                    showMortarStrikesEventQuests = s.ShowMortarStrikesEventQuests
+                    showMortarStrikesEventQuests = s.ShowMortarStrikesEventQuests,
+                    showArenaQuests = s.ShowArenaQuests
                 });
             }
             catch (Exception ex)
@@ -157,7 +158,8 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
                     ShowAllEventQuests: ReadBool(root, "showAllEventQuests", cur.ShowAllEventQuests),
                     ShowChristmasEventQuests: ReadBool(root, "showChristmasEventQuests", cur.ShowChristmasEventQuests),
                     ShowHalloweenEventQuests: ReadBool(root, "showHalloweenEventQuests", cur.ShowHalloweenEventQuests),
-                    ShowMortarStrikesEventQuests: ReadBool(root, "showMortarStrikesEventQuests", cur.ShowMortarStrikesEventQuests));
+                    ShowMortarStrikesEventQuests: ReadBool(root, "showMortarStrikesEventQuests", cur.ShowMortarStrikesEventQuests),
+                    ShowArenaQuests: ReadBool(root, "showArenaQuests", cur.ShowArenaQuests));
 
                 store.Save(updated);
 

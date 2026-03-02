@@ -53,17 +53,20 @@ public sealed class QuestVisibilityStore
     /// <param name="ShowChristmasEventQuests">Show Christmas event quests.</param>
     /// <param name="ShowHalloweenEventQuests">Show Halloween event quests.</param>
     /// <param name="ShowMortarStrikesEventQuests">Show Mortar Strikes event quests.</param>
+    /// <param name="ShowArenaQuests">Show Arena quests.</param>
     public sealed record QuestVisibilitySettingsDto(
         bool ShowAllEventQuests,
         bool ShowChristmasEventQuests,
         bool ShowHalloweenEventQuests,
-        bool ShowMortarStrikesEventQuests)
+        bool ShowMortarStrikesEventQuests,
+        bool ShowArenaQuests)
     {
         /// <summary>Default visibility settings payload.</summary>
         public static QuestVisibilitySettingsDto Default => new(
             ShowAllEventQuests: true,
             ShowChristmasEventQuests: true,
             ShowHalloweenEventQuests: true,
-            ShowMortarStrikesEventQuests: false);
+            ShowMortarStrikesEventQuests: false,
+            ShowArenaQuests: true);
     }
 }
