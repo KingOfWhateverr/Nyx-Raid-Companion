@@ -5,6 +5,14 @@
 .DESCRIPTION
   Runs repository automation tasks from a single entrypoint.
 
+.NOTES
+  Task Matrix (deterministic and explicit)
+    build   : restore (optional via -SkipRestore), then build
+    lint    : format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build (Debug, -NoDeploy)
+    ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
+    release : restore (optional via -SkipRestore), format (verify), build (configurable), then publish
+    clean   : clean only (delegates to scripts/clean-working-tree.ps1)
+
 .EXAMPLE
   pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
 
@@ -17,17 +25,23 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)]
+  [Parameter(Mandatory = $true, HelpMessage = 'Deterministic task selector: build, lint, ci, release, or clean.')]
   [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
   [string]$Task,
 
+  [Parameter(HelpMessage = 'Build configuration for build/release tasks and publish output (Debug or Release).')]
   [ValidateSet('Debug', 'Release')]
   [string]$Configuration = 'Release',
 
+  [Parameter(HelpMessage = 'Skip restore where supported by the selected task (build and release).')]
   [switch]$SkipRestore,
+  [Parameter(HelpMessage = 'Disable auto-deploy behavior during build/test/publish steps when supported by the selected task.')]
   [switch]$NoDeploy,
+  [Parameter(HelpMessage = 'Treat compiler warnings as errors for build steps when supported by the selected task.')]
   [switch]$WarningsAsErrors,
+  [Parameter(HelpMessage = 'For lint task only: apply format and markdown lint fixes instead of verify-only mode.')]
   [switch]$Fix,
+  [Parameter(HelpMessage = 'Publish output directory for release task (passed to dotnet publish -o).')]
   [string]$PublishOutput = 'publish'
 )
 
@@ -95,9 +109,18 @@ function Invoke-Format {
 }
 
 function Invoke-MarkdownLint {
+  param(
+    [switch]$Fix
+  )
+
   $npx = Get-Command npx -ErrorAction SilentlyContinue
   if (-not $npx) {
     throw 'npx was not found. Install Node.js (or ensure it is on PATH) to run Markdown linting.'
+  }
+
+  if ($Fix) {
+    npx --yes markdownlint-cli2@latest --fix "**/*.md" | Out-Host
+    return
   }
 
   npx --yes markdownlint-cli2@latest "**/*.md" | Out-Host
@@ -173,7 +196,7 @@ try {
 
     'lint' {
       Invoke-Format -Solution $solution -Fix:$Fix
-      Invoke-MarkdownLint
+      Invoke-MarkdownLint -Fix:$Fix
       Invoke-BuildAndTest -Solution $solution -Configuration Debug -NoDeploy
     }
 

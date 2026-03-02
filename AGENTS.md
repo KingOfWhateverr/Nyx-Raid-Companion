@@ -31,6 +31,7 @@ tooling, without assuming perfect semantic mapping of all SPT quest conditions.
 ## Codex Quickstart (Repository Workflow)
 
 ### First 5 commands (static orientation)
+
 ```bash
 pwd
 rg --files
@@ -40,6 +41,7 @@ rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTra
 ```
 
 ### Change-type matrix
+
 | Task type | Required files/docs to update or verify |
 | --- | --- |
 | Endpoint changes | `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`, `docs/API.md`, `docs/api-index.md` |
@@ -47,11 +49,13 @@ rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTra
 | Renderer changes | `src/NyxsQuestTracker.Server/Web/Rendering/**`, `src/NyxsQuestTracker.RendererTests/**` |
 
 ### Done criteria
+
 - Endpoint changes: project builds, endpoint registration remains idempotent, docs are synced (`API.md` + `api-index.md`).
 - DTO changes: core/server build passes, DTO + serializer + caller contracts stay aligned, API docs are synced.
 - Renderer changes: renderer tests pass, server build passes, any rendered contract changes are documented.
 
 ### Do not do
+
 - Do not leak future-milestone abstractions into current milestone work.
 - Do not assume legacy StaticRouter/DynamicRouter behavior for current routing.
 - Do not ship partial contract updates (code without matching docs/tests).
