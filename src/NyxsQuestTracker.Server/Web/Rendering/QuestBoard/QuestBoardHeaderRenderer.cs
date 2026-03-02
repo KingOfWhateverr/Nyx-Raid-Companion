@@ -138,7 +138,7 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"Progress\">");
 
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "items", "Items");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Quests");
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Traders");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "skills", "Skills");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "hideout", "Hideout");
 
