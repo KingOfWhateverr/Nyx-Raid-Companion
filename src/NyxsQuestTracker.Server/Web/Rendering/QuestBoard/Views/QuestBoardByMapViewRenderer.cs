@@ -71,7 +71,7 @@ internal sealed class QuestBoardByMapViewRenderer
             .OrderBy(id => questOrder.TryGetValue(id, out var index) ? index : int.MaxValue)
             .ToList();
 
-        var sections = BuildMapSections(orderedQuestIds, questRowsByQuestId, mapDisplayName);
+        var sections = BuildMapSections(orderedQuestIds, questRowsByQuestId, mapDisplayName, normalizedSelectedMap);
 
         var objectiveNumberByQuestAndCondition = allRows
             .Where(r => !string.IsNullOrWhiteSpace(r.Quest.QuestId) && !string.IsNullOrWhiteSpace(r.Objective.ConditionId))
@@ -314,8 +314,40 @@ internal sealed class QuestBoardByMapViewRenderer
     private static IReadOnlyList<(string SectionKey, string SectionLabel, List<string> QuestIds)> BuildMapSections(
         IReadOnlyList<string> orderedQuestIds,
         IReadOnlyDictionary<string, List<Row>> questRowsByQuestId,
-        Func<string, string> mapDisplayName)
+        Func<string, string> mapDisplayName,
+        string? normalizedSelectedMap)
     {
+        if (!string.IsNullOrWhiteSpace(normalizedSelectedMap))
+        {
+            var selectedMapQuests = new List<string>();
+
+            foreach (var questId in orderedQuestIds)
+            {
+                if (!questRowsByQuestId.TryGetValue(questId, out var questRows) || questRows.Count == 0)
+                {
+                    continue;
+                }
+
+                var selectedQuestSectionKeys = ComputeQuestCategoryKeys(questRows);
+                if (selectedQuestSectionKeys.Contains(normalizedSelectedMap, StringComparer.OrdinalIgnoreCase))
+                {
+                    selectedMapQuests.Add(questId);
+                }
+            }
+
+            if (selectedMapQuests.Count > 0)
+            {
+                return new[]
+                {
+                    (
+                        SectionKey: normalizedSelectedMap,
+                        SectionLabel: ResolveSectionLabel(normalizedSelectedMap, mapDisplayName),
+                        QuestIds: selectedMapQuests
+                    )
+                };
+            }
+        }
+
         var questsBySection = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var questId in orderedQuestIds)
