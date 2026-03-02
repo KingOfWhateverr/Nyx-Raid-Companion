@@ -1851,6 +1851,12 @@ public sealed partial class QuestIndexProvider
             {
                 if (TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
                 {
+                    // Rewards encode items as a flattened tree and represent quantity either by:
+                    // - multiple root entries of the same template (common for non-stackable items)
+                    // - upd.StackObjectsCount on a single root (stackables, money)
+                    // The UI expects a single row with an aggregated amount.
+                    var byTpl = new Dictionary<string, (string Label, int Count)>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (var item in EnumerateRootRewardItems(itemsArr))
                     {
                         var tpl = TryGetStringIgnoreCase(item, "_tpl") ?? TryGetStringIgnoreCase(item, "tpl") ?? "";
@@ -1861,30 +1867,66 @@ public sealed partial class QuestIndexProvider
 
                         var count = TryGetStackObjectsCount(item) ?? 1;
                         var label = _displayNameResolver.ItemNameOrTpl(tpl);
-                        results.Add(new QuestRewardDto("Item", label, count));
+
+                        if (byTpl.TryGetValue(tpl, out var existing))
+                        {
+                            byTpl[tpl] = (existing.Label, existing.Count + count);
+                        }
+                        else
+                        {
+                            byTpl[tpl] = (label, count);
+                        }
+                    }
+
+                    foreach (var kvp in byTpl)
+                    {
+                        results.Add(new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count));
                     }
                 }
 
                 continue;
             }
 
-
             if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase))
             {
-                var assortId = TryGetStringIgnoreCase(reward, "target")
-                    ?? TryGetStringIgnoreCase(reward, "id")
-                    ?? TryGetStringIgnoreCase(reward, "assortId")
-                    ?? string.Empty;
-
-                if (!string.IsNullOrWhiteSpace(assortId) && _questAssortUnlockIndex.TryGetAssortmentUnlockLabel(assortId, out var label))
+                // Prefer the data already embedded in the quest reward (traderId + loyaltyLevel + items[0]._tpl)
+                // to avoid leaking raw assort instance ids and to keep formatting deterministic.
+                string? itemName = null;
+                if (TryGetPropertyIgnoreCase(reward, "items", out var unlockItems) && unlockItems.ValueKind == JsonValueKind.Array)
                 {
-                    results.Add(new QuestRewardDto("AssortmentUnlock", label, null));
+                    var firstRoot = EnumerateRootRewardItems(unlockItems).FirstOrDefault();
+                    if (firstRoot.ValueKind == JsonValueKind.Object)
+                    {
+                        var tpl = TryGetStringIgnoreCase(firstRoot, "_tpl") ?? TryGetStringIgnoreCase(firstRoot, "tpl");
+                        if (!string.IsNullOrWhiteSpace(tpl))
+                        {
+                            itemName = _displayNameResolver.ItemNameOrTpl(tpl);
+                        }
+                    }
+                }
+
+                var unlockTraderId = TryGetStringIgnoreCase(reward, "traderId")
+                    ?? TryGetStringIgnoreCase(reward, "targetTraderId")
+                    ?? traderId;
+                var traderNick = !string.IsNullOrWhiteSpace(unlockTraderId) ? _traderLocale.GetNickname(unlockTraderId) : null;
+                var ll = TryGetIntIgnoreCase(reward, "loyaltyLevel") ?? TryGetIntIgnoreCase(reward, "loyalty") ?? TryGetIntIgnoreCase(reward, "level");
+
+                string label;
+                if (!string.IsNullOrWhiteSpace(itemName) && !string.IsNullOrWhiteSpace(traderNick) && ll.HasValue)
+                {
+                    label = $"Unlock purchase of {itemName} at {traderNick} LL{ll.Value}";
+                }
+                else if (!string.IsNullOrWhiteSpace(itemName))
+                {
+                    // Best-effort fallback: still show a human label, but never show raw ids.
+                    label = $"Unlock purchase of {itemName}";
                 }
                 else
                 {
-                    results.Add(new QuestRewardDto("AssortmentUnlock", assortId, null));
+                    label = "Assortment unlock";
                 }
 
+                results.Add(new QuestRewardDto("AssortmentUnlock", label, null));
                 continue;
             }
 
