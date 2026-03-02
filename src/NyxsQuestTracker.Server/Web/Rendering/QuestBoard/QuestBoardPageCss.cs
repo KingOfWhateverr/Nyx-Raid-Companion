@@ -50,6 +50,7 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
 .qbPickImg { width: 55px; height: 55px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
+.qbPickBar[aria-label='Map filter'] .qbPickImg { width: 88px; height: 53px; border-radius: 10px; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
