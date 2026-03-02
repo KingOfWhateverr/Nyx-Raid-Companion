@@ -87,6 +87,34 @@ function Get-SolutionPath {
   return $solution
 }
 
+function Get-DotNetConfigurationArgs {
+  param(
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release'
+  )
+
+  return @('-c', $Configuration)
+}
+
+function Get-DotNetPropertyArgs {
+  param(
+    [switch]$NoDeploy,
+    [switch]$WarningsAsErrors
+  )
+
+  $props = @()
+
+  if ($NoDeploy) {
+    $props += '-p:NyxAutoDeploy=false'
+  }
+
+  if ($WarningsAsErrors) {
+    $props += '-p:TreatWarningsAsErrors=true'
+  }
+
+  return $props
+}
+
 function Invoke-Restore {
   param(
     [Parameter(Mandatory = $true)]
@@ -166,24 +194,18 @@ function Invoke-BuildAndTest {
     [switch]$RunTests
   )
 
-  $buildProps = @()
-  $testProps = @()
+  $configurationArgs = @(Get-DotNetConfigurationArgs -Configuration $Configuration)
+  $buildProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors)
+  $testProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
 
-  if ($NoDeploy) {
-    $buildProps += '-p:NyxAutoDeploy=false'
-    $testProps += '-p:NyxAutoDeploy=false'
-  }
-
-  if ($WarningsAsErrors) {
-    $buildProps += '-p:TreatWarningsAsErrors=true'
-  }
-
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'build', $Solution, '-c', $Configuration) + $buildProps))
-  dotnet build $Solution -c $Configuration @buildProps | Out-Host
+  $buildCommandArgs = @('build', $Solution) + $configurationArgs + $buildProps
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $buildCommandArgs))
+  dotnet @buildCommandArgs | Out-Host
 
   if ($RunTests) {
-    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'test', $Solution, '-c', $Configuration) + $testProps))
-    dotnet test $Solution -c $Configuration @testProps | Out-Host
+    $testCommandArgs = @('test', $Solution) + $configurationArgs + $testProps
+    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $testCommandArgs))
+    dotnet @testCommandArgs | Out-Host
   }
 }
 
@@ -204,13 +226,12 @@ function Invoke-PublishServer {
     throw "Server project not found at: $projectPath"
   }
 
-  $publishProps = @()
-  if ($NoDeploy) {
-    $publishProps += '-p:NyxAutoDeploy=false'
-  }
+  $configurationArgs = @(Get-DotNetConfigurationArgs -Configuration $Configuration)
+  $publishProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
 
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'publish', $projectPath, '-c', $Configuration, '-o', $OutputPath) + $publishProps))
-  dotnet publish $projectPath -c $Configuration -o $OutputPath @publishProps | Out-Host
+  $publishCommandArgs = @('publish', $projectPath) + $configurationArgs + @('-o', $OutputPath) + $publishProps
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $publishCommandArgs))
+  dotnet @publishCommandArgs | Out-Host
 }
 
 $repoRoot = Get-RepoRoot
