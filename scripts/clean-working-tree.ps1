@@ -7,8 +7,7 @@
   (.vs/), and transient packaging artifacts often contain absolute local paths (e.g.
   C:\Users\<name>\...) and should never be committed.
 
-  JS dependency folders (node_modules/) are also transient and can be safely recreated
-  from package-lock.json via npm ci.
+  JS dependency folders (node_modules/) are transient and can be safely removed.
 
   Run this before creating the initial public commit, and periodically before opening PRs.
 

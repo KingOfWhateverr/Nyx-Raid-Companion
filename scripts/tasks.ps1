@@ -9,7 +9,7 @@
   Task Matrix (deterministic and explicit)
     build   : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build (Release)
     ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
-    release : restore (optional via -SkipRestore), format (verify), build (Release), then publish
+    release : restore (optional via -SkipRestore), format (verify), build (Release), publish, then package zip
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -283,6 +283,8 @@ try {
       Invoke-Format -Solution $solution
       Invoke-BuildAndTest -Solution $solution -Configuration Release -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
       Invoke-PublishServer -RepoRoot $repoRoot -Configuration Release -NoDeploy:$NoDeploy -OutputPath $PublishOutput
+      Write-Step -TaskName $Task -CommandLine 'pwsh -File .\scripts\package-mod.ps1 -Configuration Release'
+      pwsh -File .\scripts\package-mod.ps1 -Configuration Release
     }
 
     'clean' {

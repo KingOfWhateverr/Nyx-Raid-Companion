@@ -52,11 +52,10 @@ Examples are in `docs/DEV_TESTING.md` (manual API validation).
 
 ## Bundle a release zip
 
-After a successful `Release` build, you can create an installable zip (with `SPT/user/mods/...` layout) using:
+After a successful `Release` build, you can create an installable patch zip (with `SPT/user/mods/...` layout) using:
 
 ```powershell
-npm install
-npm run bundle
+pwsh -File .\scripts\package-mod.ps1 -Configuration Release
 ```
 
-The bundle output is written under `dist/`.
+The package output is written under `dist/` and can be extracted directly into the SPT root directory.
