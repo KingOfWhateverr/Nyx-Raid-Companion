@@ -29,7 +29,6 @@ internal sealed class QuestBoardItemsViewRenderer
                 return reqs
                     .Where(req => req is not null && req.TargetItemTpls.Count > 0 && req.Quantity > 0)
                     .Where(req => req.IsQuestItem != true)
-                    .Where(_ => !IsFindItemConditionType(r.Objective.QuestType))
                     .Select(req => new ItemReqEntry(
                         TraderName: r.Trader.Name ?? "(Unknown trader)",
                         QuestTitle: r.Quest.Title ?? "(Unknown quest)",
@@ -313,14 +312,6 @@ internal sealed class QuestBoardItemsViewRenderer
             return t.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
                    || t.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
                    || t.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
-        }
-
-        static bool IsFindItemConditionType(string? t)
-        {
-            if (string.IsNullOrWhiteSpace(t))
-                return false;
-
-            return t.Equals("FindItem", StringComparison.OrdinalIgnoreCase);
         }
     }
 }
