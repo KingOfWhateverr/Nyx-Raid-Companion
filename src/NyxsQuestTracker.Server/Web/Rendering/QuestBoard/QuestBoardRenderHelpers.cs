@@ -291,6 +291,64 @@ internal static class QuestBoardRenderHelpers
         return "Unresolved";
     }
 
+    internal static IReadOnlyList<string> GetObjectiveMapLabels(MapRefDto? map, Func<string, string> mapDisplayName)
+    {
+        if (map is null)
+        {
+            return new[] { "Unresolved" };
+        }
+
+        if (!string.IsNullOrWhiteSpace(map.Id))
+        {
+            return new[] { GetObjectiveMapLabel(map.Id, mapDisplayName) };
+        }
+
+        if (map.Ids is null || map.Ids.Count == 0)
+        {
+            return new[] { "Unresolved" };
+        }
+
+        var labels = map.Ids
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => GetMapBucketLabel(NormalizeMapBucketId(id) ?? id, mapDisplayName))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return labels.Count > 0 ? labels : new[] { "Unresolved" };
+    }
+
+    internal static void AppendObjectiveMapBadge(
+        StringBuilder sb,
+        Func<string?, string> html,
+        MapRefDto? map,
+        Func<string, string> mapDisplayName,
+        string? additionalBadgeClasses = null)
+    {
+        var labels = GetObjectiveMapLabels(map, mapDisplayName);
+        var badgeClasses = "qbQuestConditionMap";
+        if (!string.IsNullOrWhiteSpace(additionalBadgeClasses))
+        {
+            badgeClasses += " " + additionalBadgeClasses;
+        }
+
+        if (labels.Count <= 1)
+        {
+            sb.Append("<span class='").Append(badgeClasses).Append("'>").Append(html(labels[0])).Append("</span>");
+            return;
+        }
+
+        sb.Append("<span class='qbQuestConditionMapGroup'>");
+        sb.Append("<span class='").Append(badgeClasses).Append(" qbQuestConditionMapMulti' tabindex='0' aria-haspopup='true' aria-label='Multiple maps'>Multiple Maps</span>");
+        sb.Append("<span class='qbQuestConditionMapDropdown' role='list'>");
+        foreach (var label in labels)
+        {
+            sb.Append("<span class='qbQuestConditionMapDropdownItem' role='listitem'>").Append(html(label)).Append("</span>");
+        }
+
+        sb.Append("</span>");
+        sb.Append("</span>");
+    }
+
     internal static string GetQuestMapSummaryLabel(IEnumerable<QuestConditionNodeDto> objectives, Func<string, string> mapDisplayName)
     {
         var concreteMapIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

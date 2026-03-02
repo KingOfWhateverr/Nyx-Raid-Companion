@@ -248,7 +248,6 @@ internal sealed class QuestBoardByMapViewRenderer
                 sb.Append("<div class='qbQuestPaneObjectiveList'>");
                 foreach (var objective in FlattenObjectives(quest.Objectives))
                 {
-                    var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(objective.Map, mapDisplayName);
                     var objectiveId = objective.ObjectiveId ?? string.Empty;
                     var conditionId = objective.ConditionId ?? string.Empty;
                     var objectiveNumber = string.Empty;
@@ -270,7 +269,7 @@ internal sealed class QuestBoardByMapViewRenderer
                     }
                     sb.Append("'>");
                     sb.Append("<div class='qbQuestPaneObjectiveLine'>");
-                    sb.Append("<span class='qbQuestConditionMap qbQuestConditionMapPane'>").Append(html(mapName)).Append("</span>");
+                    QuestBoardRenderHelpers.AppendObjectiveMapBadge(sb, html, objective.Map, mapDisplayName, "qbQuestConditionMapPane");
                     sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
                         .Append(html(objectiveId))
                         .Append("'>·</span></span>");

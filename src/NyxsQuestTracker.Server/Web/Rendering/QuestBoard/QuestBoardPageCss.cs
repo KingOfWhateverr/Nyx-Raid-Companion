@@ -172,7 +172,9 @@ td { font-size: 15px; }
 
 /* Trader/Map quest pane layout */
 .qbQuestPane { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
-.qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #3b4558; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-height: 0; display: flex; flex-direction: column; }
+.qbQuestPaneList { overflow: hidden; }
+.qbQuestPaneInfo { overflow: visible; }
 .qbQuestPaneListHeader { padding: 12px 14px; border-bottom: 2px solid #3b4558; font-weight: 600; flex: 0 0 auto; }
 .qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .qbQuestPaneSectionHeader { position: sticky; top: 0; z-index: 1; padding: 8px 12px; border-top: 1px solid #344055; border-bottom: 1px solid #344055; background: #1a2233; color: #c7d2fe; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -205,7 +207,7 @@ td { font-size: 15px; }
 .qbQuestPaneMetaMap.qbQuestPaneMetaPill { min-width: clamp(78px, 8vw, 102px); }
 .qbQuestPaneMetaObjectives { grid-column: 2; display: grid; grid-template-columns: repeat(10, 1.2em); gap: 2px 4px; width: calc(12em + 36px); align-items: center; justify-items: start; justify-self: end; }
 .qbQuestPaneMetaObjectiveState { display: inline-block; width: 1.2em; text-align: center; }
-.qbQuestPaneInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+.qbQuestPaneInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: visible; min-height: 0; }
 .qbQuestPaneDetail { display: none; }
 .qbQuestPaneDetail.active { display: block; }
 .qbQuestPaneDetailTitle { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 6px; }
@@ -227,6 +229,11 @@ td { font-size: 15px; }
 .qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 170px 28px 1fr; gap: 8px; align-items: center; font-size: 14px; }
 .qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; display: inline-flex; justify-content: center; align-items: center; }
 .qbQuestConditionMap { color: #ffffff; font-size: 16px; line-height: 1.2; display: inline-flex; justify-content: center; align-items: center; text-align: center; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; }
+.qbQuestConditionMapGroup { position: relative; display: inline-flex; justify-content: center; }
+.qbQuestConditionMapMulti { cursor: default; }
+.qbQuestConditionMapDropdown { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); min-width: max-content; z-index: 9; padding: 6px; border: 1px solid #3b4558; border-radius: 8px; background: #0b1220; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
+.qbQuestConditionMapGroup:hover .qbQuestConditionMapDropdown, .qbQuestConditionMapGroup:focus-within .qbQuestConditionMapDropdown { display: flex; flex-direction: column; gap: 4px; }
+.qbQuestConditionMapDropdownItem { font-size: 13px; color: #dbe5f5; white-space: nowrap; text-align: left; padding: 2px 4px; border-radius: 4px; }
 .qbQuestConditionDesc { font-size: 15px; }
 
 

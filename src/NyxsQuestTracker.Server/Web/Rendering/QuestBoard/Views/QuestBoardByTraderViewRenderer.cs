@@ -234,13 +234,12 @@ internal sealed class QuestBoardByTraderViewRenderer
             sb.Append("<div class='qbQuestPaneObjectiveList'>");
             foreach (var r in qg.OrderBy(r => r.Order))
             {
-                var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
                 var objectiveId = r.Objective.ObjectiveId ?? string.Empty;
                 var conditionId = r.Objective.ConditionId ?? string.Empty;
 
                 sb.Append("<div class='qbQuestPaneObjective'>");
                 sb.Append("<div class='qbQuestPaneObjectiveLine'>");
-                sb.Append("<span class='qbQuestConditionMap qbQuestConditionMapPane'>").Append(html(mapName)).Append("</span>");
+                QuestBoardRenderHelpers.AppendObjectiveMapBadge(sb, html, r.Objective.Map, mapDisplayName, "qbQuestConditionMapPane");
                 sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
                     .Append(html(objectiveId))
                     .Append("'>·</span></span>");

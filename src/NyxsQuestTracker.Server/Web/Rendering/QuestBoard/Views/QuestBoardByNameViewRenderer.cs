@@ -43,10 +43,10 @@ internal sealed class QuestBoardByNameViewRenderer
             // Preserve upstream objective ordering.
             foreach (var r in qg.OrderBy(r => r.Order))
             {
-                var mapName = QuestBoardRenderHelpers.GetObjectiveMapLabel(r.Objective.Map, mapDisplayName);
-
                 sb.Append("<tr>");
-                sb.Append("<td>").Append(html(mapName)).Append("</td>");
+                sb.Append("<td>");
+                QuestBoardRenderHelpers.AppendObjectiveMapBadge(sb, html, r.Objective.Map, mapDisplayName);
+                sb.Append("</td>");
                 sb.Append("<td>").Append(html(r.Trader.Name ?? "(Unknown trader)")).Append("</td>");
                 QuestBoardRenderHelpers.AppendObjectiveStateAndTextCell(sb, html, r);
                 sb.Append("<td>").Append(html(r.Objective.QuestType ?? "")).Append("</td>");
