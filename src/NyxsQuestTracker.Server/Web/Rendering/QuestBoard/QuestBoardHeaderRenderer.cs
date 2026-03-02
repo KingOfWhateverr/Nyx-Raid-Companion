@@ -7,7 +7,7 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 internal sealed class QuestBoardHeaderRenderer
 {
     internal static void Render(HtmlWriter w, RenderContext ctx)
-        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.MapDisplayName);
+        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.HasUnresolvedMapBucket, ctx.MapDisplayName);
 
 
     internal static void Render(
@@ -22,6 +22,7 @@ internal sealed class QuestBoardHeaderRenderer
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyDictionary<string, string> traderAvatarById,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName)
     {
         w.Append("<header>");
@@ -79,7 +80,7 @@ internal sealed class QuestBoardHeaderRenderer
         else if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase))
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
-            RenderMapPicker(w, map, hideCompleted, hideLocked, mapIds, mapDisplayName);
+            RenderMapPicker(w, map, hideCompleted, hideLocked, mapIds, hasUnresolvedMapBucket, mapDisplayName);
         }
 
         w.Append("</form>");
@@ -195,6 +196,7 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideCompleted,
         bool hideLocked,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName)
     {
         w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Map filter\">");
@@ -202,9 +204,11 @@ internal sealed class QuestBoardHeaderRenderer
         RenderPickLink(w, view: "map", idKey: "map", idValue: null, selected: string.IsNullOrWhiteSpace(selectedMap),
             label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
 
-        // (Unresolved)
-        RenderPickLink(w, view: "map", idKey: "map", idValue: "__unresolved__", selected: string.Equals(selectedMap, "__unresolved__", StringComparison.OrdinalIgnoreCase),
-            label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+        if (hasUnresolvedMapBucket)
+        {
+            RenderPickLink(w, view: "map", idKey: "map", idValue: "__unresolved__", selected: string.Equals(selectedMap, "__unresolved__", StringComparison.OrdinalIgnoreCase),
+                label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+        }
 
         foreach (var id in mapIds)
         {

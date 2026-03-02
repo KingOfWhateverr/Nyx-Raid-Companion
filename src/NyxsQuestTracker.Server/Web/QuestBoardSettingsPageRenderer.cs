@@ -69,6 +69,7 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
             traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             mapIds: Array.Empty<string>(),
+            hasUnresolvedMapBucket: false,
             mapDisplayName: _ => "Unknown");
 
         w.Append("<main>");

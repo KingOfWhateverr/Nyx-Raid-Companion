@@ -36,6 +36,7 @@ internal sealed class RenderContext
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState)
@@ -59,6 +60,7 @@ internal sealed class RenderContext
         TraderIds = traderIds;
         TraderNameById = traderNameById;
         MapIds = mapIds;
+        HasUnresolvedMapBucket = hasUnresolvedMapBucket;
         MapDisplayName = mapDisplayName;
         TraderAvatarById = traderAvatarById;
 
@@ -135,6 +137,8 @@ internal sealed class RenderContext
 
     public IReadOnlyList<string> MapIds { get; }
 
+    public bool HasUnresolvedMapBucket { get; }
+
     public Func<string, string> MapDisplayName { get; }
 
     public IReadOnlyDictionary<string, string> TraderAvatarById { get; }
@@ -160,6 +164,7 @@ internal sealed class RenderContext
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
@@ -184,6 +189,7 @@ internal sealed class RenderContext
             traderIds: traderIds,
             traderNameById: traderNameById,
             mapIds: mapIds,
+            hasUnresolvedMapBucket: hasUnresolvedMapBucket,
             mapDisplayName: mapDisplayName,
             traderAvatarById: traderAvatarById,
             indexState: indexState);
@@ -213,6 +219,7 @@ internal sealed class RenderContext
             traderIds: Array.Empty<string>(),
             traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             mapIds: Array.Empty<string>(),
+            hasUnresolvedMapBucket: false,
             mapDisplayName: UnknownMapDisplayName,
             traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             indexState: state);

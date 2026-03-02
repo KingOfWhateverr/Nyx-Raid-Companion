@@ -123,6 +123,10 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var hasUnresolvedMapBucket = allRows
+            .SelectMany(KeysFor)
+            .Any(id => string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase));
+
         var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(view)}";
 
         var ctx = RenderContext.ForQuestBoardPage(
@@ -141,6 +145,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             traderIds: traderIds,
             traderNameById: traderNameById,
             mapIds: mapIds,
+            hasUnresolvedMapBucket: hasUnresolvedMapBucket,
             mapDisplayName: mapLocale.GetDisplayName,
             traderAvatarById: traderAvatarById,
             indexState: indexState);
