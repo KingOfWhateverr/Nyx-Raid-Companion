@@ -234,8 +234,41 @@ function Invoke-PublishServer {
   dotnet @publishCommandArgs | Out-Host
 }
 
+function Assert-TaskPolicy {
+  param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
+    [string]$TaskName,
+
+    [switch]$NoDeployRequested,
+    [switch]$WarningsAsErrorsRequested,
+    [switch]$FixRequested,
+    [ValidateSet('Debug', 'Release')]
+    [string]$SelectedConfiguration
+  )
+
+  switch ($TaskName) {
+    'lint' {
+      if ($NoDeployRequested -or $WarningsAsErrorsRequested) {
+        Write-Warning 'lint task ignores -NoDeploy/-WarningsAsErrors; lint policy always builds Debug with deploy disabled and no test pass.'
+      }
+    }
+
+    'ci' {
+      if ($FixRequested) {
+        throw 'ci task must stay verify-only. Remove -Fix and run ci again.'
+      }
+
+      if ($SelectedConfiguration -ne 'Release') {
+        Write-Warning "ci task ignores -Configuration $SelectedConfiguration; ci policy always uses Release build + tests with deploy disabled and warnings as errors."
+      }
+    }
+  }
+}
+
 $repoRoot = Get-RepoRoot
 $solution = Get-SolutionPath -RepoRoot $repoRoot
+Assert-TaskPolicy -TaskName $Task -NoDeployRequested:$NoDeploy -WarningsAsErrorsRequested:$WarningsAsErrors -FixRequested:$Fix -SelectedConfiguration $Configuration
 
 Push-Location $repoRoot
 try {
@@ -246,12 +279,16 @@ try {
     }
 
     'lint' {
+      # lint is intentionally fast and deterministic for local hygiene: Debug build only,
+      # deployment disabled, and no test run so formatting/markdown issues fail quickly.
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
       Invoke-BuildAndTest -Solution $solution -Configuration Debug -NoDeploy
     }
 
     'ci' {
+      # ci is intentionally stricter than lint: full restore + verify-only lint,
+      # Release build with warnings-as-errors, deployment disabled, and tests required.
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution
       Invoke-Format -Solution $solution
       Invoke-MarkdownLint

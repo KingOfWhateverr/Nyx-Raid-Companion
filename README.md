@@ -61,6 +61,11 @@ pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 pwsh -File .\scripts\tasks.ps1 -Task ci
 ```
 
+Task policy notes:
+
+- `lint` is a fast local hygiene gate: verify/fix formatting + markdown, then a Debug build with deploy disabled and no test run.
+- `ci` is the strict automation gate: restore + verify-only lint, then Release build with warnings-as-errors, deploy disabled, and tests always executed.
+
 ## Codex wrappers
 
 These wrappers provide deterministic pass/fail output for automation agents.
