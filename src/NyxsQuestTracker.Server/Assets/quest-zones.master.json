@@ -880,6 +880,15 @@
               }
             }
           }
+        },
+        "huntsman_justice": {
+          "quests": {
+            "5d25e43786f7740a212217fa": {
+              "5d272bd386f77446085fa4f9": {
+                "conditionId": "5d272bd386f77446085fa4f9"
+              }
+            }
+          }
         }
       }
     },
@@ -3170,15 +3179,6 @@
             }
           }
         },
-        "quest_produkt2": {
-          "quests": {
-            "63a88045abf76d719f42d715": {
-              "63a98d24655ec5555b4aa9e7": {
-                "conditionId": "63a98d24655ec5555b4aa9e7"
-              }
-            }
-          }
-        },
         "tadeush_bmp2_area_check_11": {
           "quests": {
             "6086c852c945025d41566124": {
@@ -3992,7 +3992,6 @@
             }
           }
         },
-
         "skier_022_area_1": {
           "quests": {
             "5edabd13218d181e29451442": {
@@ -5315,6 +5314,15 @@
             "63966fbeea19ac7ed845db2e": {
               "63a7cee004d3dc28a52a20f8": {
                 "conditionId": "63a7cee004d3dc28a52a20f8"
+              }
+            }
+          }
+        },
+        "quest_produkt2": {
+          "quests": {
+            "63a88045abf76d719f42d715": {
+              "63a98d24655ec5555b4aa9e7": {
+                "conditionId": "63a98d24655ec5555b4aa9e7"
               }
             }
           }
