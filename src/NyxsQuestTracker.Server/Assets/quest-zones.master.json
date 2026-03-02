@@ -2501,6 +2501,15 @@
         }
       },
       "visit": {
+        "event_labyrinth_03_mech_place_01": {
+          "quests": {
+            "67a096577e86e067eb045733": {
+              "67a0bf7103442ae640dba835": {
+                "conditionId": "67a0bf7103442ae640dba835"
+              }
+            }
+          }
+        },
         "meh_48_transponder_area_check_1": {
           "quests": {
             "625d7005a4eb80027c4f2e09": {
@@ -3983,6 +3992,7 @@
             }
           }
         },
+
         "skier_022_area_1": {
           "quests": {
             "5edabd13218d181e29451442": {
@@ -4070,15 +4080,6 @@
             "665eeca45d86b6c8aa03c79d": {
               "6660785fc37356435d193ae4": {
                 "conditionId": "6660785fc37356435d193ae4"
-              }
-            }
-          }
-        },
-        "Office_quest": {
-          "quests": {
-            "65733403eefc2c312a759ddb": {
-              "65801ad655315fdce2096bec": {
-                "conditionId": "65801ad655315fdce2096bec"
               }
             }
           }
@@ -4322,24 +4323,6 @@
             "5edab736cc183c769d778bc2": {
               "5edab8890880da21347b3826": {
                 "conditionId": "5edab8890880da21347b3826"
-              }
-            }
-          }
-        },
-        "event_labyrinth_03_mech_place_01": {
-          "quests": {
-            "67a096577e86e067eb045733": {
-              "67a0bf7103442ae640dba835": {
-                "conditionId": "67a0bf7103442ae640dba835"
-              }
-            }
-          }
-        },
-        "event_labyrinth_03_mech_place_02": {
-          "quests": {
-            "67a096577e86e067eb045733": {
-              "67dbdd4d6a2e4b8e002b647d": {
-                "conditionId": "67dbdd4d6a2e4b8e002b647d"
               }
             }
           }
@@ -4841,6 +4824,15 @@
         }
       },
       "visit": {
+        "Office_quest": {
+          "quests": {
+            "65733403eefc2c312a759ddb": {
+              "65801ad655315fdce2096bec": {
+                "conditionId": "65801ad655315fdce2096bec"
+              }
+            }
+          }
+        },
         "Bank_points_1": {
           "quests": {
             "6572e876dc0d635f633a5714": {
@@ -5053,6 +5045,15 @@
             "67a0964e972c11a3f507731b": {
               "67a0bc87c60a93d7a3f28b23": {
                 "conditionId": "67a0bc87c60a93d7a3f28b23"
+              }
+            }
+          }
+        },
+        "event_labyrinth_03_mech_place_02": {
+          "quests": {
+            "67a096577e86e067eb045733": {
+              "67dbdd4d6a2e4b8e002b647d": {
+                "conditionId": "67dbdd4d6a2e4b8e002b647d"
               }
             }
           }
