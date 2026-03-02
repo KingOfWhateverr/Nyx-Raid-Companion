@@ -61,6 +61,21 @@ pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 pwsh -File .\scripts\tasks.ps1 -Task ci
 ```
 
+## Codex wrappers
+
+These wrappers provide deterministic pass/fail output for automation agents.
+
+```powershell
+# Lint -> build -> renderer tests
+pwsh -File ./scripts/codex-verify.ps1
+
+# Contract-doc guardrail for route/DTO edits
+pwsh -File ./scripts/codex-doc-contract-check.ps1
+
+# Read-only static audit (no build/test)
+pwsh -File ./scripts/codex-readonly-audit.ps1
+```
+
 ## NuGet lock files
 
 This repo enables NuGet lock file generation (`packages.lock.json`). To generate them the first time:
