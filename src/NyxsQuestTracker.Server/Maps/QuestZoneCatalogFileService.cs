@@ -154,6 +154,59 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
+    /// Attempts to resolve a zone id to all candidate map ids from the disk-backed catalog.
+    /// <para>
+    /// Unlike <see cref="TryResolveMapId(string)"/>, this method does not treat multiple matches as an error.
+    /// It returns every map bucket that contains the zone token.
+    /// </para>
+    /// </summary>
+    /// <param name="zoneId">Zone identifier token.</param>
+    /// <returns>Candidate map ids (may be empty).</returns>
+    public IReadOnlyList<string> TryResolveMapIds(string zoneId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        lock (_gate)
+        {
+            var results = new List<string>();
+
+            foreach (var kv in _catalog.Maps)
+            {
+                var mapId = kv.Key;
+                var map = kv.Value;
+                if (map is null)
+                {
+                    continue;
+                }
+
+                if (!MapContainsZoneId(map, key))
+                {
+                    continue;
+                }
+
+                results.Add(mapId);
+            }
+
+            if (results.Count <= 1)
+            {
+                return results;
+            }
+
+            results.Sort(StringComparer.OrdinalIgnoreCase);
+            return results;
+        }
+    }
+
+    /// <summary>
     /// Attempts to resolve a zone id to an assigned map id, using quest/condition provenance to break ties.
     /// <para>
     /// This is primarily used for quest-item tpl tokens, where the same tpl can legitimately appear under multiple maps
@@ -208,6 +261,63 @@ public sealed class QuestZoneCatalogFileService
             }
 
             return foundMapId;
+        }
+    }
+
+    /// <summary>
+    /// Attempts to resolve a zone id to all candidate map ids using quest/condition provenance.
+    /// <para>
+    /// When the same token exists under multiple maps (common for quest-item tpls and some shared zone tokens),
+    /// this method returns the full candidate set instead of treating it as ambiguous.
+    /// </para>
+    /// </summary>
+    /// <param name="zoneId">Zone identifier token.</param>
+    /// <param name="questId">Owning quest id.</param>
+    /// <param name="conditionId">Condition id within the quest.</param>
+    /// <returns>Candidate map ids (may be empty).</returns>
+    public IReadOnlyList<string> TryResolveMapIds(string zoneId, string questId, string conditionId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId) || string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(conditionId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var key = zoneId.Trim();
+        var q = questId.Trim();
+        var c = conditionId.Trim();
+        if (key.Length == 0 || q.Length == 0 || c.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        lock (_gate)
+        {
+            var results = new List<string>();
+
+            foreach (var kv in _catalog.Maps)
+            {
+                var mapId = kv.Key;
+                var map = kv.Value;
+                if (map is null)
+                {
+                    continue;
+                }
+
+                if (!TryMapContainsZoneOccurrence(map, key, q, c))
+                {
+                    continue;
+                }
+
+                results.Add(mapId);
+            }
+
+            if (results.Count <= 1)
+            {
+                return results;
+            }
+
+            results.Sort(StringComparer.OrdinalIgnoreCase);
+            return results;
         }
     }
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
@@ -38,9 +40,15 @@ public sealed class ObjectiveMapTables
 
         var mapId = _questZones.TryResolveMapId(zoneId, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-        return string.IsNullOrWhiteSpace(canonical)
-            ? Unresolved()
-            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+
+        if (!string.IsNullOrWhiteSpace(canonical))
+        {
+            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+        }
+
+        // Ambiguous zone token: return a deterministic multiple-maps ref.
+        var candidates = _questZones.TryResolveMapIds(zoneId, questId, conditionId);
+        return ResolveMultipleMaps(candidates);
     }
     /// <summary>Resolves a zone id used by visit conditions to a map reference.</summary>
     public MapRefDto ResolveVisitZoneId(string? target, string questId, string conditionId)
@@ -52,9 +60,14 @@ public sealed class ObjectiveMapTables
 
         var mapId = _questZones.TryResolveMapId(target, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-        return string.IsNullOrWhiteSpace(canonical)
-            ? Unresolved()
-            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+
+        if (!string.IsNullOrWhiteSpace(canonical))
+        {
+            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+        }
+
+        var candidates = _questZones.TryResolveMapIds(target, questId, conditionId);
+        return ResolveMultipleMaps(candidates);
     }
     /// <summary>Resolves an exfil identifier to a map reference.</summary>
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
@@ -78,15 +91,19 @@ public sealed class ObjectiveMapTables
 
         // Exit names now resolve through quest-zones catalog entries (zone tokens with type "exit").
         var mapId = _questZones.TryResolveMapId(token);
-        if (string.IsNullOrWhiteSpace(mapId))
+
+        if (!string.IsNullOrWhiteSpace(mapId))
         {
-            return Unresolved();
+            var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
+            if (!string.IsNullOrWhiteSpace(canonical))
+            {
+                return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ExitName);
+            }
         }
 
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-        return string.IsNullOrWhiteSpace(canonical)
-            ? Unresolved()
-            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ExitName);
+        // Ambiguous exit token: return a deterministic multiple-maps ref.
+        var candidates = _questZones.TryResolveMapIds(token);
+        return ResolveMultipleMaps(candidates);
     }
     /// <summary>Resolves a zone id used by in-zone conditions to a map reference.</summary>
     public MapRefDto ResolveInZoneZoneId(string? zoneId, string questId, string conditionId)
@@ -111,9 +128,57 @@ public sealed class ObjectiveMapTables
 
         var mapId = _questZones.TryResolveMapId(token, questId, conditionId);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-        return string.IsNullOrWhiteSpace(canonical)
-            ? Unresolved()
-            : new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+
+        if (!string.IsNullOrWhiteSpace(canonical))
+        {
+            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+        }
+
+        var candidates = _questZones.TryResolveMapIds(token, questId, conditionId);
+        return ResolveMultipleMaps(candidates);
+    }
+
+    private MapRefDto ResolveMultipleMaps(IReadOnlyList<string> candidateMapIds)
+    {
+        if (candidateMapIds is null || candidateMapIds.Count == 0)
+        {
+            return Unresolved();
+        }
+
+        var ids = new List<string>();
+        foreach (var raw in candidateMapIds)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var canonical = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
+            if (string.IsNullOrWhiteSpace(canonical))
+            {
+                continue;
+            }
+
+            if (!ids.Contains(canonical, StringComparer.OrdinalIgnoreCase))
+            {
+                ids.Add(canonical);
+            }
+        }
+
+        if (ids.Count == 0)
+        {
+            return Unresolved();
+        }
+
+        if (ids.Count == 1)
+        {
+            var id = ids[0];
+            return new MapRefDto(Id: id, Name: _mapLocale.GetDisplayName(id), Source: MapSource.ZoneId);
+        }
+
+        ids.Sort(StringComparer.OrdinalIgnoreCase);
+        var names = ids.Select(id => _mapLocale.GetDisplayName(id) ?? id).ToList();
+        return new MapRefDto(Id: null, Name: null, Source: MapSource.MultipleMaps, Ids: ids, Names: names);
     }
 
     /// <summary>Creates an Unresolved map reference.</summary>

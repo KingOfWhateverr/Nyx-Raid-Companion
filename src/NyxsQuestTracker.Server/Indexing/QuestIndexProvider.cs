@@ -2445,6 +2445,58 @@ public sealed partial class QuestIndexProvider
             }
         }
 
+        // Phase 1.5: parent-scope inference for tokenless child leaves.
+        // Some quest structures (notably VisitPlace) omit any zone/location hint and rely on being grouped under
+        // a parent condition that DOES carry a zone/location. When the leaf has a parentId and the parent resolved
+        // deterministically (single or multiple maps), inherit that scope.
+        for (var i = 0; i < provisionalObjectives.Count; i++)
+        {
+            var (objective, leaves) = provisionalObjectives[i];
+            var updated = new List<QuestIndexObjectiveLeafDto>(leaves.Count);
+            var changed = false;
+
+            foreach (var leaf in leaves)
+            {
+                if (leaf.Map is null ||
+                    (leaf.Map.Source != MapSource.Unresolved && leaf.Map.Source != MapSource.CatalogUnavailable) ||
+                    string.IsNullOrWhiteSpace(leaf.ParentId))
+                {
+                    updated.Add(leaf);
+                    continue;
+                }
+
+                if (!mapByConditionId.TryGetValue(leaf.ParentId, out var parentMap))
+                {
+                    updated.Add(leaf);
+                    continue;
+                }
+
+                if (parentMap.Source == MapSource.Unresolved || parentMap.Source == MapSource.CatalogUnavailable)
+                {
+                    updated.Add(leaf);
+                    continue;
+                }
+
+                // Preserve multiple-map payloads, but mark the source as inference.
+                var inferred = parentMap.Source == MapSource.MultipleMaps
+                    ? parentMap with { Source = MapSource.SiblingInference }
+                    : NormalizeMapRef(new MapRefDto(parentMap.Id, null, MapSource.SiblingInference));
+
+                var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
+                var resolution = !isKnown
+                    ? ObjectiveResolutionState.Unknown
+                    : ObjectiveResolutionState.Resolved;
+
+                updated.Add(leaf with { Map = inferred, Resolution = resolution });
+                changed = true;
+            }
+
+            if (changed)
+            {
+                provisionalObjectives[i] = (objective, updated);
+            }
+        }
+
         // Build a quest-level eligible map set from any explicit multi-map hints.
         // The quest DB frequently expresses "eligible maps" as a Location.target list under one CounterCreator
         // objective (often paired with HealthEffect), while other objectives in the same quest omit a location hint.

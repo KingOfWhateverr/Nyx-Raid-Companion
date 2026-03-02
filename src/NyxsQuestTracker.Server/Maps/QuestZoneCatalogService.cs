@@ -94,6 +94,54 @@ public sealed class QuestZoneCatalogService
     }
 
     /// <summary>
+    /// Attempts to resolve a quest zone identifier to all candidate map ids.
+    /// <para>
+    /// This is primarily used when the disk-backed catalog contains the same zone token under multiple maps.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<string> TryResolveMapIds(string zoneId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        // If the client catalog already provides a deterministic single mapping, return it.
+        if (!_ambiguousZones.ContainsKey(key) && _zoneToMap.TryGetValue(key, out var single))
+        {
+            return new[] { single };
+        }
+
+        // If the client catalog explicitly marked it ambiguous, return all client candidates.
+        if (_ambiguousZones.ContainsKey(key))
+        {
+            var candidates = new List<string>();
+            foreach (var kv in _mapToZones)
+            {
+                if (kv.Value.ContainsKey(key))
+                {
+                    candidates.Add(kv.Key);
+                }
+            }
+
+            if (candidates.Count > 0)
+            {
+                candidates.Sort(StringComparer.OrdinalIgnoreCase);
+                return candidates;
+            }
+        }
+
+        // Fall back to shipped/runtime file-backed catalog.
+        return _fileCatalog.TryResolveMapIds(key);
+    }
+
+    /// <summary>
     /// Attempts to resolve a quest zone identifier to a map id, using quest/condition provenance to break ties.
     /// Returns <c>null</c> when unknown or ambiguous.
     /// </summary>
@@ -125,6 +173,39 @@ public sealed class QuestZoneCatalogService
 
         // Fall back to non-scoped lookup.
         return TryResolveMapId(key);
+    }
+
+    /// <summary>
+    /// Attempts to resolve a quest zone identifier to all candidate map ids, using quest/condition provenance.
+    /// </summary>
+    public IReadOnlyList<string> TryResolveMapIds(string zoneId, string questId, string conditionId)
+    {
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var key = zoneId.Trim();
+        if (key.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        // If the client catalog already provides a deterministic single mapping, return it.
+        if (!_ambiguousZones.ContainsKey(key) && _zoneToMap.TryGetValue(key, out var single))
+        {
+            return new[] { single };
+        }
+
+        // Prefer the file-backed provenance lookup for quest-item tie-breaks.
+        var scoped = _fileCatalog.TryResolveMapIds(key, questId, conditionId);
+        if (scoped.Count > 0)
+        {
+            return scoped;
+        }
+
+        // Fall back to non-scoped candidates.
+        return TryResolveMapIds(key);
     }
 
     /// <summary>
