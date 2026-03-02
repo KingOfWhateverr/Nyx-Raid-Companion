@@ -186,6 +186,46 @@ public sealed class SptDisplayNameResolver
 
         return id;
     }
+
+    /// <summary>
+    /// Resolve an achievement display label from the global locale.
+    /// Falls back to <paramref name="achievementId"/> when unresolved.
+    /// </summary>
+    public string AchievementNameOrId(string achievementId)
+    {
+        EnsureLoaded();
+
+        if (string.IsNullOrWhiteSpace(achievementId))
+        {
+            return achievementId;
+        }
+
+        var id = achievementId.Trim();
+        // Locale keys for achievements are typically "<id> name" (lowercase), but we also try the TitleCase variants.
+        var candidates = new[]
+        {
+            $"{id} name",
+            $"{id} Name",
+            $"{id} shortName",
+            $"{id} ShortName",
+        };
+
+        foreach (var key in candidates)
+        {
+            if (_globalLocale.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        // Some locales may key achievements directly by id.
+        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
+        {
+            return direct;
+        }
+
+        return id;
+    }
     /// <summary>
     /// Resolve a quest display name from a locale key or raw name; falls back to <paramref name="questId"/> when unresolved.
     /// </summary>

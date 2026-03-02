@@ -1947,6 +1947,26 @@ public sealed partial class QuestIndexProvider
                 continue;
             }
 
+            if (string.Equals(type, "Achievement", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(type, "AchievementUnlock", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(type, "UnlockAchievement", StringComparison.OrdinalIgnoreCase))
+            {
+                // Some reward payloads use "achievementId" (or similar) for the actual achievement,
+                // while "id" may be the reward entry id (not localizable). Prefer the achievement-specific fields.
+                var achievementId = TryGetStringIgnoreCase(reward, "achievementId")
+                    ?? TryGetStringIgnoreCase(reward, "achievement")
+                    ?? TryGetStringIgnoreCase(reward, "target")
+                    ?? TryGetStringIgnoreCase(reward, "id")
+                    ?? string.Empty;
+
+                var label = string.IsNullOrWhiteSpace(achievementId)
+                    ? "Achievement"
+                    : $"Unlock achievement {_displayNameResolver.AchievementNameOrId(achievementId)}";
+
+                results.Add(new QuestRewardDto("Achievement", label, null));
+                continue;
+            }
+
             // Fallback: emit a best-effort label so the UI doesn't show "(None)".
             var fallbackLabel = TryGetStringIgnoreCase(reward, "target") ?? TryGetStringIgnoreCase(reward, "id") ?? type;
             results.Add(new QuestRewardDto(type, fallbackLabel, TryGetIntIgnoreCase(reward, "value")));
