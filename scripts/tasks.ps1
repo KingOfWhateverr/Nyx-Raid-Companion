@@ -48,6 +48,27 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Write-Step {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$TaskName,
+
+    [Parameter(Mandatory = $true)]
+    [string]$CommandLine
+  )
+
+  Write-Host "[task:$TaskName] $CommandLine" -ForegroundColor Cyan
+}
+
+function Join-CommandParts {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string[]]$Parts
+  )
+
+  return (($Parts | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ' ')
+}
+
 function Get-RepoRoot {
   return (Split-Path -Parent $PSScriptRoot)
 }
@@ -84,11 +105,13 @@ function Invoke-Restore {
 
   $lockFiles = Get-ChildItem -Path $RepoRoot -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
   if ($lockFiles -and $lockFiles.Count -gt 0) {
+    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution, '--locked-mode'))
     dotnet restore $Solution --locked-mode | Out-Host
     return
   }
 
   Write-Warning 'No packages.lock.json found; running restore without --locked-mode.'
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution))
   dotnet restore $Solution | Out-Host
 }
 
@@ -101,10 +124,12 @@ function Invoke-Format {
   )
 
   if ($Fix) {
+    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution))
     dotnet format $Solution | Out-Host
     return
   }
 
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution, '--verify-no-changes'))
   dotnet format $Solution --verify-no-changes | Out-Host
 }
 
@@ -119,10 +144,12 @@ function Invoke-MarkdownLint {
   }
 
   if ($Fix) {
+    Write-Step -TaskName $Task -CommandLine 'npx --yes markdownlint-cli2@latest --fix "**/*.md"'
     npx --yes markdownlint-cli2@latest --fix "**/*.md" | Out-Host
     return
   }
 
+  Write-Step -TaskName $Task -CommandLine 'npx --yes markdownlint-cli2@latest "**/*.md"'
   npx --yes markdownlint-cli2@latest "**/*.md" | Out-Host
 }
 
@@ -151,9 +178,11 @@ function Invoke-BuildAndTest {
     $buildProps += '-p:TreatWarningsAsErrors=true'
   }
 
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'build', $Solution, '-c', $Configuration) + $buildProps))
   dotnet build $Solution -c $Configuration @buildProps | Out-Host
 
   if ($RunTests) {
+    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'test', $Solution, '-c', $Configuration) + $testProps))
     dotnet test $Solution -c $Configuration @testProps | Out-Host
   }
 }
@@ -180,6 +209,7 @@ function Invoke-PublishServer {
     $publishProps += '-p:NyxAutoDeploy=false'
   }
 
+  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet', 'publish', $projectPath, '-c', $Configuration, '-o', $OutputPath) + $publishProps))
   dotnet publish $projectPath -c $Configuration -o $OutputPath @publishProps | Out-Host
 }
 
@@ -215,6 +245,7 @@ try {
     }
 
     'clean' {
+      Write-Step -TaskName $Task -CommandLine 'pwsh -File .\scripts\clean-working-tree.ps1'
       pwsh -File .\scripts\clean-working-tree.ps1
     }
   }
