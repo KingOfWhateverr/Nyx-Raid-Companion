@@ -7,17 +7,16 @@
 
 .NOTES
   Task Matrix (deterministic and explicit)
-    build   : restore (optional via -SkipRestore), then build
-    lint    : format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build (Debug, -NoDeploy)
+    build   : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build (Release)
     ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
-    release : restore (optional via -SkipRestore), format (verify), build (configurable), then publish
+    release : restore (optional via -SkipRestore), format (verify), build (Release), then publish
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
-  pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
+  pwsh -File .\scripts\tasks.ps1 -Task build
 
 .EXAMPLE
-  pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
+  pwsh -File .\scripts\tasks.ps1 -Task build -Fix
 
 .EXAMPLE
   pwsh -File .\scripts\tasks.ps1 -Task ci
@@ -25,13 +24,9 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true, HelpMessage = 'Deterministic task selector: build, lint, ci, release, or clean.')]
-  [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
+  [Parameter(Mandatory = $true, HelpMessage = 'Deterministic task selector: build, ci, release, or clean.')]
+  [ValidateSet('build', 'ci', 'release', 'clean')]
   [string]$Task,
-
-  [Parameter(HelpMessage = 'Build configuration for build/release tasks and publish output (Debug or Release).')]
-  [ValidateSet('Debug', 'Release')]
-  [string]$Configuration = 'Release',
 
   [Parameter(HelpMessage = 'Skip restore where supported by the selected task (build and release).')]
   [switch]$SkipRestore,
@@ -39,7 +34,7 @@ param(
   [switch]$NoDeploy,
   [Parameter(HelpMessage = 'Treat compiler warnings as errors for build steps when supported by the selected task.')]
   [switch]$WarningsAsErrors,
-  [Parameter(HelpMessage = 'For lint task only: apply format and markdown lint fixes instead of verify-only mode.')]
+  [Parameter(HelpMessage = 'For build task only: apply format and markdown lint fixes instead of verify-only mode.')]
   [switch]$Fix,
   [Parameter(HelpMessage = 'Publish output directory for release task (passed to dotnet publish -o).')]
   [string]$PublishOutput = 'publish'
@@ -237,30 +232,24 @@ function Invoke-PublishServer {
 function Assert-TaskPolicy {
   param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
+    [ValidateSet('build', 'ci', 'release', 'clean')]
     [string]$TaskName,
 
     [switch]$NoDeployRequested,
     [switch]$WarningsAsErrorsRequested,
-    [switch]$FixRequested,
-    [ValidateSet('Debug', 'Release')]
-    [string]$SelectedConfiguration
+    [switch]$FixRequested
   )
 
   switch ($TaskName) {
-    'lint' {
-      if ($NoDeployRequested -or $WarningsAsErrorsRequested) {
-        Write-Warning 'lint task ignores -NoDeploy/-WarningsAsErrors; lint policy always builds Debug with deploy disabled and no test pass.'
-      }
-    }
-
     'ci' {
       if ($FixRequested) {
         throw 'ci task must stay verify-only. Remove -Fix and run ci again.'
       }
+    }
 
-      if ($SelectedConfiguration -ne 'Release') {
-        Write-Warning "ci task ignores -Configuration $SelectedConfiguration; ci policy always uses Release build + tests with deploy disabled and warnings as errors."
+    'clean' {
+      if ($NoDeployRequested -or $WarningsAsErrorsRequested -or $FixRequested) {
+        Write-Warning 'clean task ignores -NoDeploy/-WarningsAsErrors/-Fix.'
       }
     }
   }
@@ -268,22 +257,16 @@ function Assert-TaskPolicy {
 
 $repoRoot = Get-RepoRoot
 $solution = Get-SolutionPath -RepoRoot $repoRoot
-Assert-TaskPolicy -TaskName $Task -NoDeployRequested:$NoDeploy -WarningsAsErrorsRequested:$WarningsAsErrors -FixRequested:$Fix -SelectedConfiguration $Configuration
+Assert-TaskPolicy -TaskName $Task -NoDeployRequested:$NoDeploy -WarningsAsErrorsRequested:$WarningsAsErrors -FixRequested:$Fix
 
 Push-Location $repoRoot
 try {
   switch ($Task) {
     'build' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
-      Invoke-BuildAndTest -Solution $solution -Configuration $Configuration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
-    }
-
-    'lint' {
-      # lint is intentionally fast and deterministic for local hygiene: Debug build only,
-      # deployment disabled, and no test run so formatting/markdown issues fail quickly.
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
-      Invoke-BuildAndTest -Solution $solution -Configuration Debug -NoDeploy
+      Invoke-BuildAndTest -Solution $solution -Configuration Release -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
     }
 
     'ci' {
@@ -298,8 +281,8 @@ try {
     'release' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
-      Invoke-BuildAndTest -Solution $solution -Configuration $Configuration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
-      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $Configuration -NoDeploy:$NoDeploy -OutputPath $PublishOutput
+      Invoke-BuildAndTest -Solution $solution -Configuration Release -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
+      Invoke-PublishServer -RepoRoot $repoRoot -Configuration Release -NoDeploy:$NoDeploy -OutputPath $PublishOutput
     }
 
     'clean' {
