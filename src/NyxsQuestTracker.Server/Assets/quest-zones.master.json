@@ -2560,6 +2560,15 @@
             }
           }
         },
+        "qlight_extension_mechanik1_hide1": {
+          "quests": {
+            "626bd75e47ea7f506e5493c5": {
+              "626c3158a371ee3a7a3514cc": {
+                "conditionId": "626c3158a371ee3a7a3514cc"
+              }
+            }
+          }
+        },
         "qlight_extension_medic1_exploration1": {
           "quests": {
             "626bd75b05f287031503c7f6": {
@@ -3983,15 +3992,7 @@
             }
           }
         },
-        "qlight_extension_mechanik1_hide1": {
-          "quests": {
-            "626bd75e47ea7f506e5493c5": {
-              "626c3158a371ee3a7a3514cc": {
-                "conditionId": "626c3158a371ee3a7a3514cc"
-              }
-            }
-          }
-        },
+
         "skier_022_area_1": {
           "quests": {
             "5edabd13218d181e29451442": {
