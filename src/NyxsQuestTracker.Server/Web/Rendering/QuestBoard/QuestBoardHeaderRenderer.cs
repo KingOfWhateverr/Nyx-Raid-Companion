@@ -214,8 +214,9 @@ internal sealed class QuestBoardHeaderRenderer
         {
             var label = QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName);
             var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
+            QuestBoardRenderHelpers.TryGetMapBannerDataUri(id, out var imageUrl);
             RenderPickLink(w, view: "map", idKey: "map", idValue: id, selected: active,
-                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: imageUrl);
         }
 
         w.Append("</div>");

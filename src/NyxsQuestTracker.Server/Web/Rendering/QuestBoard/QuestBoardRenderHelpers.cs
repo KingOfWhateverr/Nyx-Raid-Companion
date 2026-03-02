@@ -21,6 +21,23 @@ internal static class QuestBoardRenderHelpers
     internal const string FactoryDayMapId = "factory4_day";
     internal const string FactoryNightMapId = "factory4_night";
     private static readonly Lazy<HashSet<string>> EventQuestIds = new(LoadEventQuestIds);
+    private static readonly object MapBannerGate = new();
+    private static readonly Dictionary<string, string?> MapBannerDataUriByMapId = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly IReadOnlyDictionary<string, string> MapBannerBaseNameByMapId =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["bigmap"] = "banner_bigmap",
+            ["tarkovstreets"] = "banner_TarkovStreets",
+            ["woods"] = "banner_woods",
+            ["laboratory"] = "banner_laboratory",
+            ["shoreline"] = "banner_shoreline",
+            ["sandbox"] = "banner_Sandbox",
+            ["rezervbase"] = "banner_RezervBase",
+            ["lighthouse"] = "banner_lighthouse",
+            ["interchange"] = "banner_interchange",
+            [FactoryDayMapId] = "banner_factory4",
+            [FactoryNightMapId] = "banner_factory4",
+        };
 
     // NOTE: Keep behavior identical to the existing renderer; do not "improve" escaping rules here.
     internal static string Html(string? value) => HtmlEscaper.Encode(value);
@@ -127,6 +144,106 @@ internal static class QuestBoardRenderHelpers
         }
 
         return mapDisplayName(mapBucketId);
+    }
+
+    internal static bool TryGetMapBannerDataUri(string? mapId, out string? dataUri)
+    {
+        dataUri = null;
+
+        var normalized = NormalizeMapBucketId(mapId);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return false;
+        }
+
+        lock (MapBannerGate)
+        {
+            if (MapBannerDataUriByMapId.TryGetValue(normalized, out dataUri))
+            {
+                return !string.IsNullOrWhiteSpace(dataUri);
+            }
+        }
+
+        if (!MapBannerBaseNameByMapId.TryGetValue(normalized, out var bannerBaseName) || string.IsNullOrWhiteSpace(bannerBaseName))
+        {
+            CacheMapBannerDataUri(normalized, null);
+            return false;
+        }
+
+        var bannersDir = Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "banners");
+        var bannerPath = ResolveFirstExistingBannerPath(bannersDir, bannerBaseName);
+        if (string.IsNullOrWhiteSpace(bannerPath))
+        {
+            CacheMapBannerDataUri(normalized, null);
+            return false;
+        }
+
+        try
+        {
+            var bytes = File.ReadAllBytes(bannerPath);
+            if (bytes.Length == 0)
+            {
+                CacheMapBannerDataUri(normalized, null);
+                return false;
+            }
+
+            var contentType = GetImageContentType(bannerPath);
+            var base64 = Convert.ToBase64String(bytes);
+            dataUri = $"data:{contentType};base64,{base64}";
+            CacheMapBannerDataUri(normalized, dataUri);
+            return true;
+        }
+        catch
+        {
+            CacheMapBannerDataUri(normalized, null);
+            return false;
+        }
+    }
+
+    private static void CacheMapBannerDataUri(string mapId, string? dataUri)
+    {
+        lock (MapBannerGate)
+        {
+            MapBannerDataUriByMapId[mapId] = dataUri;
+        }
+    }
+
+    private static string? ResolveFirstExistingBannerPath(string bannersDir, string baseName)
+    {
+        if (string.IsNullOrWhiteSpace(bannersDir) || string.IsNullOrWhiteSpace(baseName))
+        {
+            return null;
+        }
+
+        try
+        {
+            foreach (var candidate in Directory.EnumerateFiles(bannersDir, baseName + ".*", SearchOption.TopDirectoryOnly))
+            {
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore enumeration failures and fall back to no-banner behavior.
+        }
+
+        return null;
+    }
+
+    private static string GetImageContentType(string path)
+    {
+        var ext = Path.GetExtension(path)?.ToLowerInvariant();
+        return ext switch
+        {
+            ".png" => "image/png",
+            ".jpg" => "image/jpeg",
+            ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            _ => "application/octet-stream"
+        };
     }
 
     internal static string GetObjectiveMapLabel(string? mapId, Func<string, string> mapDisplayName)
