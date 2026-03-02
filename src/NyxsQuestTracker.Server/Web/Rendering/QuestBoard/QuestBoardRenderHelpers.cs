@@ -35,6 +35,7 @@ internal static class QuestBoardRenderHelpers
             ["rezervbase"] = "banner_RezervBase",
             ["lighthouse"] = "banner_lighthouse",
             ["interchange"] = "banner_interchange",
+            ["labyrinth"] = "67eac0afef0822d52d09f6a5",
             [FactoryDayMapId] = "banner_factory4",
             [FactoryNightMapId] = "banner_factory4",
         };
