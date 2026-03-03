@@ -162,14 +162,30 @@ public sealed class ObjectiveMapAssigner
                     break;
 
                 case "Kills":
-                    // Do not infer from objective text.
-                    // CounterCreator often pairs Kills with an InZone sibling that carries the real location scope.
-                    // ConditionFlattener preserves that zone token on the CounterCreator leaf (leaf.ZoneId).
-                    // Prefer deterministic zone-based resolution when available, otherwise fall back to Any Location
-                    // and allow the LocationId inheritance pass below to refine it.
-                    resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                        ? _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId)
-                        : ObjectiveMapTables.AnyLocation();
+                    // Priority:
+                    // 1) Explicit Location constraint (CounterCreator sibling Location => leaf.LocationId)
+                    // 2) Explicit zone constraint (InZone sibling => leaf.ZoneId)
+                    // 3) Bot-role mapping (Kills.savageRole[] => leaf.BotRoles, curated under quest-zones.*.bot)
+                    // 4) Any Location (unmapped / generic kills)
+                    if (!string.IsNullOrWhiteSpace(leaf.LocationId))
+                    {
+                        var loc = ResolveFromLocationIdHint(leaf, leaf.LocationId);
+                        if (loc is not null)
+                        {
+                            resolved = loc.Source == MapSource.MultipleMaps
+                                ? loc
+                                : loc with { Source = MapSource.LocationId };
+                            break;
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
+                    {
+                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                        break;
+                    }
+
+                    resolved = _tables.ResolveBotRoles(leaf.BotRoles, questId, leaf.ConditionId);
                     break;
             }
         }

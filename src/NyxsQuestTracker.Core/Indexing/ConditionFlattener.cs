@@ -191,6 +191,7 @@ public static class ConditionFlattener
                 LocationId: effectiveHints.LocationId,
                 Target: effectiveHints.Target,
                 ExitName: effectiveHints.ExitName,
+                BotRoles: nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase) ? ExtractBotRoles(node) : null,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
@@ -256,6 +257,20 @@ public static class ConditionFlattener
             }
 
 
+
+            IReadOnlyList<string>? botRolesFill = null;
+            for (var c = 0; c < children.Count; c++)
+            {
+                var ct = TryGetString(children[c], "conditionType");
+                if (ct is null || !ct.Equals("Kills", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                botRolesFill = ExtractBotRoles(children[c]);
+                break;
+            }
+
             var childHintFill = LocationHints.Empty;
             string? primaryChildType = null;
             for (var c = 0; c < children.Count; c++)
@@ -290,6 +305,7 @@ public static class ConditionFlattener
                 LocationId: effectiveHintsForLeaf.LocationId,
                 Target: effectiveHintsForLeaf.Target,
                 ExitName: effectiveHintsForLeaf.ExitName,
+                BotRoles: botRolesFill,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
@@ -367,7 +383,46 @@ public static class ConditionFlattener
         return obj.TryGetProperty("ConditionType", out ct) && ct.ValueKind == JsonValueKind.String;
     }
 
-    private static (string? ZoneId, string? LocationId, string? Target, string? ExitName) ExtractLocationHints(JsonElement obj)
+    private
+    static IReadOnlyList<string>? ExtractBotRoles(JsonElement obj)
+    {
+        // Kill conditions express the target bot roles in savageRole (string or array of strings).
+        // When absent or empty, treat as "generic" and return null (caller should fall back to Any Location).
+        if (!obj.TryGetProperty("savageRole", out var savageRole))
+        {
+            return null;
+        }
+
+        if (savageRole.ValueKind == JsonValueKind.String)
+        {
+            var v = savageRole.GetString();
+            return string.IsNullOrWhiteSpace(v) ? null : new[] { v.Trim() };
+        }
+
+        if (savageRole.ValueKind == JsonValueKind.Array)
+        {
+            var list = new List<string>();
+            foreach (var el in savageRole.EnumerateArray())
+            {
+                if (el.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var v = el.GetString();
+                if (!string.IsNullOrWhiteSpace(v))
+                {
+                    list.Add(v.Trim());
+                }
+            }
+
+            return list.Count == 0 ? null : list;
+        }
+
+        return null;
+    }
+
+    static (string? ZoneId, string? LocationId, string? Target, string? ExitName) ExtractLocationHints(JsonElement obj)
     {
         // These keys vary across condition types/mods; capture what we can without failing.
         var zoneId =

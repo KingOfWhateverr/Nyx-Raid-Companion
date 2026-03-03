@@ -138,6 +138,76 @@ public sealed class ObjectiveMapTables
         return ResolveMultipleMaps(candidates);
     }
 
+    /// <summary>
+    /// Resolves a kill target bot role (from Kills.savageRole[]) to a map reference using the quest-zones catalog.
+    /// <para>
+    /// Bot roles are curated by hand in <c>Assets/quest-zones.master.json</c> under the <c>bot</c> bucket for each map.
+    /// If no roles are mapped, this returns Any Location.
+    /// </para>
+    /// </summary>
+    public MapRefDto ResolveBotRoles(IReadOnlyList<string>? botRoles, string questId, string conditionId)
+    {
+        if (botRoles is null || botRoles.Count == 0)
+        {
+            return AnyLocation();
+        }
+
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var role in botRoles)
+        {
+            if (string.IsNullOrWhiteSpace(role))
+            {
+                continue;
+            }
+
+            var key = role.Trim();
+            if (key.Length == 0)
+            {
+                continue;
+            }
+
+            // Prefer unique resolution for the role.
+            var mapId = _questZones.TryResolveMapId(key, questId, conditionId);
+            if (!string.IsNullOrWhiteSpace(mapId))
+            {
+                var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
+                if (!string.IsNullOrWhiteSpace(canonical))
+                {
+                    candidates.Add(canonical);
+                }
+
+                continue;
+            }
+
+            // Fall back to all candidates (supports multi-map roles like cultists/raiders).
+            foreach (var c in _questZones.TryResolveMapIds(key, questId, conditionId))
+            {
+                var canonical = MapIdentityRegistry.TryResolveCanonicalId(c) ?? c;
+                if (!string.IsNullOrWhiteSpace(canonical))
+                {
+                    candidates.Add(canonical);
+                }
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return AnyLocation();
+        }
+
+        if (candidates.Count == 1)
+        {
+            var id = candidates.First();
+            return new MapRefDto(Id: id, Name: _mapLocale.GetDisplayName(id), Source: MapSource.ZoneId);
+        }
+
+        var list = candidates.ToList();
+        list.Sort(StringComparer.OrdinalIgnoreCase);
+        return ResolveMultipleMaps(list);
+    }
+
+
     private MapRefDto ResolveMultipleMaps(IReadOnlyList<string> candidateMapIds)
     {
         if (candidateMapIds is null || candidateMapIds.Count == 0)

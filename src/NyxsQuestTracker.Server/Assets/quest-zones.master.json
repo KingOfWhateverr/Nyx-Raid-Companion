@@ -1,6 +1,12 @@
 {
   "maps": {
     "bigmap": {
+      "bot": {
+        "bossBully": {},
+        "followerBully": {},
+        "sectantPriest": {},
+        "sectantWarrior": {}
+      },
       "extract": {
         "Administration Gate": {},
         "Beyond Fuel Tank": {},
@@ -854,6 +860,15 @@
             }
           }
         },
+        "huntsman_justice": {
+          "quests": {
+            "5d25e43786f7740a212217fa": {
+              "5d272bd386f77446085fa4f9": {
+                "conditionId": "5d272bd386f77446085fa4f9"
+              }
+            }
+          }
+        },
         "killCam": {
           "quests": {
             "675c15fbf7da9792a4059871": {
@@ -880,19 +895,13 @@
               }
             }
           }
-        },
-        "huntsman_justice": {
-          "quests": {
-            "5d25e43786f7740a212217fa": {
-              "5d272bd386f77446085fa4f9": {
-                "conditionId": "5d272bd386f77446085fa4f9"
-              }
-            }
-          }
         }
       }
     },
     "factory4_day": {
+      "bot": {
+        "bossTagilla": {}
+      },
       "extract": {
         "Camera Bunker Door": {},
         "Cellars": {},
@@ -1395,6 +1404,11 @@
       }
     },
     "factory4_night": {
+      "bot": {
+        "bossTagilla": {},
+        "sectantPriest": {},
+        "sectantWarrior": {}
+      },
       "extract": {
         "Camera Bunker Door": {},
         "Cellars": {},
@@ -1420,6 +1434,9 @@
       }
     },
     "interchange": {
+      "bot": {
+        "bossKilla": {}
+      },
       "extract": {
         "Hole Exfill": {},
         "Interchange Cooperation": {},
@@ -1829,6 +1846,9 @@
       }
     },
     "laboratory": {
+      "bot": {
+        "pmcBot": {}
+      },
       "extract": {
         "lab_Elevator_Cargo": {},
         "lab_Elevator_Main": {},
@@ -2107,6 +2127,9 @@
       }
     },
     "lighthouse": {
+      "bot": {
+        "exUsec": {}
+      },
       "extract": {
         "Alpinist_light": {},
         "Coastal_South_Road": {},
@@ -2709,6 +2732,10 @@
       }
     },
     "rezervbase": {
+      "bot": {
+        "bossGluhar": {},
+        "pmcBot": {}
+      },
       "extract": {
         "Alpinist": {},
         "EXFIL_Bunker": {},
@@ -3512,6 +3539,11 @@
       }
     },
     "shoreline": {
+      "bot": {
+        "bossSanitar": {},
+        "sectantPriest": {},
+        "sectantWarrior": {}
+      },
       "extract": {
         "Adm Basement": {},
         "Lighthouse": {},
@@ -4376,6 +4408,9 @@
       }
     },
     "tarkovstreets": {
+      "bot": {
+        "bossKaban": {}
+      },
       "extract": {
         "E1": {},
         "E2": {},
@@ -4823,15 +4858,6 @@
         }
       },
       "visit": {
-        "Office_quest": {
-          "quests": {
-            "65733403eefc2c312a759ddb": {
-              "65801ad655315fdce2096bec": {
-                "conditionId": "65801ad655315fdce2096bec"
-              }
-            }
-          }
-        },
         "Bank_points_1": {
           "quests": {
             "6572e876dc0d635f633a5714": {
@@ -5003,6 +5029,15 @@
             }
           }
         },
+        "Office_quest": {
+          "quests": {
+            "65733403eefc2c312a759ddb": {
+              "65801ad655315fdce2096bec": {
+                "conditionId": "65801ad655315fdce2096bec"
+              }
+            }
+          }
+        },
         "Pharma_1": {
           "quests": {
             "6573387d0b26ed4fde798de3": {
@@ -5083,6 +5118,15 @@
             "63a88045abf76d719f42d715": {
               "63a98cfbc31b00242d28a95b": {
                 "conditionId": "63a98cfbc31b00242d28a95b"
+              }
+            }
+          }
+        },
+        "quest_produkt2": {
+          "quests": {
+            "63a88045abf76d719f42d715": {
+              "63a98d24655ec5555b4aa9e7": {
+                "conditionId": "63a98d24655ec5555b4aa9e7"
               }
             }
           }
@@ -5317,15 +5361,6 @@
               }
             }
           }
-        },
-        "quest_produkt2": {
-          "quests": {
-            "63a88045abf76d719f42d715": {
-              "63a98d24655ec5555b4aa9e7": {
-                "conditionId": "63a98d24655ec5555b4aa9e7"
-              }
-            }
-          }
         }
       },
       "zone": {
@@ -5369,6 +5404,11 @@
     },
     "terminal": {},
     "woods": {
+      "bot": {
+        "bossKojaniy": {},
+        "sectantPriest": {},
+        "sectantWarrior": {}
+      },
       "extract": {
         "Dead Man's Place": {},
         "East Gate": {},
