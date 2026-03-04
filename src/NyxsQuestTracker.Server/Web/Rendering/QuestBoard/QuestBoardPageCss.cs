@@ -226,8 +226,9 @@ td { font-size: 15px; }
 .qbQuestPaneRewardsWrap { margin-top: 12px; }
 .qbQuestPaneObjective { border: 1px solid #3b4558; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
 .qbQuestPaneObjective.qbQuestPaneObjectiveOffMap { opacity: 0.48; }
-.qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 170px 28px 1fr; gap: 8px; align-items: center; font-size: 14px; }
+.qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 28px 170px 86px 1fr; gap: 8px; align-items: center; font-size: 14px; }
 .qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; display: inline-flex; justify-content: center; align-items: center; }
+.qbObjectiveQuantity { display: inline-block; min-width: 86px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .qbQuestConditionMap { color: #ffffff; font-size: 16px; line-height: 1.2; display: inline-flex; justify-content: center; align-items: center; text-align: center; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; }
 .qbQuestConditionMapGroup { position: relative; display: inline-flex; justify-content: center; }
 .qbQuestConditionMapMulti { cursor: default; }

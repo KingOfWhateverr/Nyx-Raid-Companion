@@ -96,11 +96,13 @@ public sealed record QuestStatusQuestDto(
 /// <param name="ConditionId">Source condition id.</param>
 /// <param name="State">Derived objective progress state.</param>
 /// <param name="Progress">Optional progress payload for counter-based objectives.</param>
+/// <param name="Quantity">Optional quantity payload used by the tracker UI (current/required display).</param>
 public sealed record QuestStatusObjectiveDto(
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("conditionId")] string ConditionId,
     [property: JsonPropertyName("state")] ObjectiveProgressState State,
-    [property: JsonPropertyName("progress")] QuestStatusObjectiveProgressDto? Progress
+    [property: JsonPropertyName("progress")] QuestStatusObjectiveProgressDto? Progress,
+    [property: JsonPropertyName("quantity")] QuestStatusObjectiveQuantityDto? Quantity
 );
 
 /// <summary>
@@ -113,4 +115,15 @@ public sealed record QuestStatusObjectiveProgressDto(
     [property: JsonPropertyName("current")] int Current,
     [property: JsonPropertyName("required")] int Required,
     [property: JsonPropertyName("percent")] int Percent
+);
+
+
+/// <summary>
+/// Quantity payload rendered by the quest tracker UI.
+/// </summary>
+/// <param name="Current">Current observed objective value.</param>
+/// <param name="Required">Required objective value.</param>
+public sealed record QuestStatusObjectiveQuantityDto(
+    [property: JsonPropertyName("current")] int Current,
+    [property: JsonPropertyName("required")] int Required
 );

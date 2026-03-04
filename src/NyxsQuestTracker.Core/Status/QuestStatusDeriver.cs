@@ -123,41 +123,40 @@ public sealed class QuestStatusDeriver
                     var state = DeriveObjectiveState(status, conditionId, completedSet);
 
                     QuestStatusObjectiveProgressDto? progress = null;
+                    QuestStatusObjectiveQuantityDto? quantity = null;
 
-                    if (IsHandInObjective(obj.QuestType))
+                    var required = ResolveRequiredCount(obj);
+                    if (required > 0)
                     {
-                        var required = 0;
-                        if (obj.RequiredItems is not null && obj.RequiredItems.Count > 0)
+                        var current = taskConditionCounterByConditionId.TryGetValue(conditionId, out var c) ? c : 0;
+                        if (current < 0) current = 0;
+                        if (current > required) current = required;
+
+                        // Treat satisfied counters as complete even if the quest does not persist
+                        // the condition id in completedConditions.
+                        if (state != ObjectiveProgressState.Unknown && current >= required)
                         {
-                            foreach (var req in obj.RequiredItems)
-                            {
-                                if (req is null) continue;
-                                if (req.Quantity > 0) required += req.Quantity;
-                            }
+                            state = ObjectiveProgressState.Complete;
                         }
 
-                        if (required > 0)
+                        // Completed objectives should display as total/total in the UI.
+                        if (state == ObjectiveProgressState.Complete)
                         {
-                            var current = taskConditionCounterByConditionId.TryGetValue(conditionId, out var c) ? c : 0;
-                            if (current < 0) current = 0;
-                            if (current > required) current = required;
-
-                            var percent = (int)Math.Floor(((double)current / required) * 100.0);
-                            if (percent < 0) percent = 0;
-                            if (percent > 100) percent = 100;
-
-                            progress = new QuestStatusObjectiveProgressDto(
-                                Current: current,
-                                Required: required,
-                                Percent: percent);
-
-                            // Treat satisfied hand-in counters as complete even if the quest does not persist
-                            // the condition id in completedConditions.
-                            if (state != ObjectiveProgressState.Unknown && current >= required)
-                            {
-                                state = ObjectiveProgressState.Complete;
-                            }
+                            current = required;
                         }
+
+                        var percent = (int)Math.Floor(((double)current / required) * 100.0);
+                        if (percent < 0) percent = 0;
+                        if (percent > 100) percent = 100;
+
+                        progress = new QuestStatusObjectiveProgressDto(
+                            Current: current,
+                            Required: required,
+                            Percent: percent);
+
+                        quantity = new QuestStatusObjectiveQuantityDto(
+                            Current: current,
+                            Required: required);
                     }
 
                     tmpObjectives.Add(new TempObjective(
@@ -165,7 +164,8 @@ public sealed class QuestStatusDeriver
                         ConditionId: conditionId,
                         QuestType: obj.QuestType,
                         State: state,
-                        Progress: progress));
+                        Progress: progress,
+                        Quantity: quantity));
                 }
 
                 // Pair FindItem conditions to their related hand-in objectives so we can avoid inventory scanning.
@@ -192,7 +192,8 @@ public sealed class QuestStatusDeriver
                         ObjectiveId: t.ObjectiveId,
                         ConditionId: t.ConditionId,
                         State: t.State,
-                        Progress: t.Progress));
+                        Progress: t.Progress,
+                        Quantity: t.Quantity));
                 }
 
                 quests.Add(new QuestStatusQuestDto(
@@ -223,6 +224,32 @@ public sealed class QuestStatusDeriver
                 Level: profileLevel),
             Traders: traderInfos,
             Quests: quests);
+    }
+
+    private static int ResolveRequiredCount(QuestConditionNodeDto objective)
+    {
+        if (objective.RequiredCount is > 0)
+        {
+            return objective.RequiredCount.Value;
+        }
+
+        if (objective.RequiredItems is null || objective.RequiredItems.Count == 0)
+        {
+            return 0;
+        }
+
+        var required = 0;
+        foreach (var req in objective.RequiredItems)
+        {
+            if (req is null || req.Quantity <= 0)
+            {
+                continue;
+            }
+
+            required += req.Quantity;
+        }
+
+        return required;
     }
 
     private static ObjectiveProgressState DeriveObjectiveState(
@@ -361,5 +388,6 @@ public sealed class QuestStatusDeriver
         string ConditionId,
         string? QuestType,
         ObjectiveProgressState State,
-        QuestStatusObjectiveProgressDto? Progress);
+        QuestStatusObjectiveProgressDto? Progress,
+        QuestStatusObjectiveQuantityDto? Quantity);
 }

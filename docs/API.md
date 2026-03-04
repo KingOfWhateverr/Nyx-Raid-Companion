@@ -57,3 +57,9 @@ Detailed v1 schema/order/version guarantees:
 - `https://127.0.0.1:6969/questboard/ping`
 - `https://127.0.0.1:6969/questboard/api/v1/index`
 - `https://127.0.0.1:6969/questboard/debug/location-hints`
+
+## Contract notes
+
+- `GET /questboard/api/status` objective entries now include `quantity` when the objective has numeric requirements.
+  - Shape: `{ "current": <int>, "required": <int> }`.
+- `GET|POST /questboard/api/v1/index` objective leaves now include `requiredCount` (nullable) when a numeric requirement is available from quest condition data.

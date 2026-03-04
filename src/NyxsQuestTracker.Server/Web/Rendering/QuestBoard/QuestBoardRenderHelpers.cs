@@ -697,9 +697,11 @@ internal static class QuestBoardRenderHelpers
             .Append("<span style=\"margin-left:")
             .Append(indentPx)
             .Append("px\">")
+            .Append("<span class=\"qbObjectiveQuantity\" data-objective-quantity=\"")
+            .Append(html(objectiveId ?? ""))
+            .Append("\"></span>")
             .Append(html(conditionText ?? "(No description)"))
-            .Append("</span>")
-            .Append("</td>");
+            .Append("</span></td>");
     }
 
     internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, Row r)
@@ -713,7 +715,7 @@ internal static class QuestBoardRenderHelpers
         sb.Append(' ')
             .Append("<span style=\"margin-left:")
             .Append(indentPx)
-                .Append("px\">");
+            .Append("px\">");
 
         if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
         {
@@ -721,6 +723,10 @@ internal static class QuestBoardRenderHelpers
                 .Append(r.ObjectiveNumber)
                 .Append(".</span> ");
         }
+
+        sb.Append("<span class=\"qbObjectiveQuantity\" data-objective-quantity=\"")
+            .Append(html(r.Objective.ObjectiveId ?? ""))
+            .Append("\"></span>");
 
         sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
 

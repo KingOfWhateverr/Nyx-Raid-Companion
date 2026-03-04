@@ -629,6 +629,7 @@ public sealed partial class QuestIndexProvider
                                     Map: x.Leaf.Map ?? mapFallback,
                                     QuestType: x.Leaf.ConditionType,
                                     ConditionText: x.Leaf.ObjectiveText,
+                                    RequiredCount: x.Leaf.RequiredCount,
                                     RequiredItems: x.Leaf.RequiredItems,
                                     CompletionState: "Unknown",
                                     ConditionIndex: x.Leaf.ConditionIndex,
