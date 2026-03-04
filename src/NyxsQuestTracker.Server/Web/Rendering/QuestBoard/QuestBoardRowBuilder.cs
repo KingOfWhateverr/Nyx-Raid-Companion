@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
@@ -9,6 +10,16 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal static class QuestBoardRowBuilder
 {
+    // Some quests interleave FindItem/HandoverItem conditions (and may even place HandoverItem before FindItem).
+    // The SPT quest DB does not provide explicit parent/child links for these pairs; we derive a stable
+    // grouping signature and render deterministically.
+    //
+    // This is intentionally conservative and UI-focused: it only affects ordering/numbering for Find/Hand-in
+    // objectives with structured RequiredItems.
+    private static readonly Regex DurabilityRangeRegex = new(@"(?i)(?:durability\s*)?(?<min>\d{1,3})\s*-\s*(?<max>\d{1,3})\s*%?", RegexOptions.Compiled);
+    private static readonly Regex DurabilityLessThanRegex = new(@"(?i)(?:durability\s*)?<\s*(?<max>\d{1,3})\s*%?", RegexOptions.Compiled);
+    private static readonly Regex DurabilityGreaterThanRegex = new(@"(?i)(?:durability\s*)?>\s*(?<min>\d{1,3})\s*%?", RegexOptions.Compiled);
+
     internal static List<Row> BuildRows(QuestTreeIndexResponseDto snapshot)
     {
         var allRows = new List<Row>(snapshot.Stats.LeafCount);
@@ -18,6 +29,10 @@ internal static class QuestBoardRowBuilder
             foreach (var q in t.Quests)
             {
                 var flat = FlattenObjectiveTree(q.Objectives).ToList();
+
+                // Normalize Find+Hand-in ordering so numbering can be stable even when the DB interleaves pairs.
+                flat = NormalizeFindAndHandInOrdering(flat).ToList();
+
                 var effectiveParentByConditionId = BuildFindAndHandInParentOverrides(flat);
                 var objectiveNumber = 1;
                 var objectiveNumbers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -221,46 +236,204 @@ internal static class QuestBoardRowBuilder
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var findCandidates = new List<(QuestConditionNodeDto Node, int Depth, int Index)>();
-        var handInCandidates = new List<(QuestConditionNodeDto Node, int Depth, int Index)>();
-
-        for (var i = 0; i < flat.Count; i++)
+        // Build a stable mapping signature -> first FindItem conditionId (root depth).
+        // Signature intentionally includes constraints that differentiate "same item" requirements.
+        var findBySignature = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (node, depth) in flat)
         {
-            var (node, depth) = flat[i];
-            if (IsFindObjective(node.QuestType))
-            {
-                findCandidates.Add((node, depth, i));
-            }
-
-            if (IsHandInObjective(node.QuestType))
-            {
-                handInCandidates.Add((node, depth, i));
-            }
-        }
-
-        foreach (var (handInNode, handInDepth, handInIndex) in handInCandidates)
-        {
-            if (handInDepth > 0 || string.IsNullOrWhiteSpace(handInNode.ConditionId))
+            if (depth > 0 || !IsFindObjective(node.QuestType) || string.IsNullOrWhiteSpace(node.ConditionId))
             {
                 continue;
             }
 
-            var bestParent = findCandidates
-                .Where(x => x.Depth == 0)
-                .Where(x => x.Index <= handInIndex)
-                .Where(x => string.Equals(x.Node.RootConditionId, handInNode.RootConditionId, StringComparison.OrdinalIgnoreCase)
-                            || SharesRequiredItemTemplate(x.Node, handInNode))
-                .OrderByDescending(x => x.Index)
-                .Select(x => x.Node.ConditionId)
-                .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
-
-            if (!string.IsNullOrWhiteSpace(bestParent))
+            var sig = TryGetItemObjectiveSignature(node);
+            if (string.IsNullOrWhiteSpace(sig))
             {
-                result[handInNode.ConditionId] = bestParent;
+                continue;
+            }
+
+            // Keep the first-seen FindItem for this signature (flat has already been normalized).
+            if (!findBySignature.ContainsKey(sig))
+            {
+                findBySignature[sig] = node.ConditionId;
+            }
+        }
+
+        // Attach root-level hand-ins to their matching FindItem (if any), even if the DB didn't nest them.
+        foreach (var (node, depth) in flat)
+        {
+            if (depth > 0 || !IsHandInObjective(node.QuestType) || string.IsNullOrWhiteSpace(node.ConditionId))
+            {
+                continue;
+            }
+
+            var sig = TryGetItemObjectiveSignature(node);
+            if (string.IsNullOrWhiteSpace(sig))
+            {
+                continue;
+            }
+
+            if (findBySignature.TryGetValue(sig, out var parentId) && !string.IsNullOrWhiteSpace(parentId))
+            {
+                result[node.ConditionId] = parentId;
             }
         }
 
         return result;
+    }
+
+    private static IEnumerable<(QuestConditionNodeDto Node, int Depth)> NormalizeFindAndHandInOrdering(
+        IReadOnlyList<(QuestConditionNodeDto Node, int Depth)> flat)
+    {
+        // Group FindItem + HandoverItem objectives by a stable signature and emit each group once at the
+        // position of its earliest member. This keeps ordering deterministic while co-locating related
+        // objectives for numbering.
+        var signatureByIndex = new Dictionary<int, string>(flat.Count);
+        var indicesBySignature = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < flat.Count; i++)
+        {
+            var (node, _) = flat[i];
+            if (!IsFindObjective(node.QuestType) && !IsHandInObjective(node.QuestType))
+            {
+                continue;
+            }
+
+            var sig = TryGetItemObjectiveSignature(node);
+            if (string.IsNullOrWhiteSpace(sig))
+            {
+                continue;
+            }
+
+            signatureByIndex[i] = sig;
+            if (!indicesBySignature.TryGetValue(sig, out var list))
+            {
+                list = new List<int>();
+                indicesBySignature[sig] = list;
+            }
+
+            list.Add(i);
+        }
+
+        var emittedSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < flat.Count; i++)
+        {
+            if (signatureByIndex.TryGetValue(i, out var sig)
+                && indicesBySignature.TryGetValue(sig, out var groupIndices)
+                && emittedSignatures.Add(sig))
+            {
+                // Emit the group in deterministic order: Find first, then Hand-in, preserving original order within each kind.
+                foreach (var idx in groupIndices)
+                {
+                    var (node, depth) = flat[idx];
+                    if (IsFindObjective(node.QuestType))
+                    {
+                        yield return (node, depth);
+                    }
+                }
+
+                foreach (var idx in groupIndices)
+                {
+                    var (node, depth) = flat[idx];
+                    if (IsHandInObjective(node.QuestType))
+                    {
+                        yield return (node, depth);
+                    }
+                }
+
+                continue;
+            }
+
+            // Non-grouped node OR already-emitted member of a group: emit only if it wasn't part of a signature group.
+            if (!signatureByIndex.ContainsKey(i))
+            {
+                yield return flat[i];
+            }
+        }
+    }
+
+    private static string? TryGetItemObjectiveSignature(QuestConditionNodeDto node)
+    {
+        if (node.RequiredItems is null || node.RequiredItems.Count == 0)
+        {
+            return null;
+        }
+
+        var durabilityKey = ExtractDurabilityKey(node.ConditionText);
+        var parts = new List<string>(node.RequiredItems.Count);
+
+        foreach (var req in node.RequiredItems)
+        {
+            if (req is null || req.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
+            {
+                continue;
+            }
+
+            var targets = req.TargetItemTpls
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
+
+            var targetsKey = string.Join(',', targets);
+
+            // FoundInRaid is the authoritative discriminator for FiR vs non-FiR.
+            // Durability is extracted heuristically from condition text to support "same item" split patterns.
+            parts.Add(string.Concat(
+                "t=", targetsKey,
+                "|q=", req.Quantity.ToString(CultureInfo.InvariantCulture),
+                "|fir=", req.FoundInRaid ? "1" : "0",
+                "|dur=", durabilityKey
+            ));
+        }
+
+        return parts.Count == 0
+            ? null
+            : string.Join(';', parts);
+    }
+
+    private static string ExtractDurabilityKey(string? conditionText)
+    {
+        if (string.IsNullOrWhiteSpace(conditionText))
+        {
+            return string.Empty;
+        }
+
+        // Keep this heuristic simple and non-invasive. It only needs to distinguish common "same item"
+        // durability split patterns within a single quest.
+        var t = conditionText;
+
+        var mRange = DurabilityRangeRegex.Match(t);
+        if (mRange.Success)
+        {
+            var min = mRange.Groups["min"].Value;
+            var max = mRange.Groups["max"].Value;
+            if (!string.IsNullOrWhiteSpace(min) && !string.IsNullOrWhiteSpace(max))
+            {
+                return string.Concat(min, "-", max);
+            }
+        }
+
+        var mLt = DurabilityLessThanRegex.Match(t);
+        if (mLt.Success)
+        {
+            var max = mLt.Groups["max"].Value;
+            if (!string.IsNullOrWhiteSpace(max))
+            {
+                return string.Concat("<", max);
+            }
+        }
+
+        var mGt = DurabilityGreaterThanRegex.Match(t);
+        if (mGt.Success)
+        {
+            var min = mGt.Groups["min"].Value;
+            if (!string.IsNullOrWhiteSpace(min))
+            {
+                return string.Concat(">", min);
+            }
+        }
+
+        return string.Empty;
     }
 
     private static Dictionary<string, int> ComputeEffectiveDepths(
