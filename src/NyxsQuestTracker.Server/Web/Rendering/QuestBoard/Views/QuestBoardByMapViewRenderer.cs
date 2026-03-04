@@ -245,8 +245,13 @@ internal sealed class QuestBoardByMapViewRenderer
                 AppendObjectiveColumn(sb, html, "Fail Conditions", failObjectives, isFailColumn: true);
                 sb.Append("</div>");
 
+                if (quest?.StartingItems is not null && quest.StartingItems.Count > 0)
+                {
+                    AppendRewardSection(sb, html, "Starting Items", quest.StartingItems);
+                }
+
                 sb.Append("<div class='qbQuestPaneObjectiveList'>");
-                foreach (var objective in FlattenObjectives(quest.Objectives))
+                foreach (var objective in FlattenObjectives(quest?.Objectives))
                 {
                     var objectiveId = objective.ObjectiveId ?? string.Empty;
                     var conditionId = objective.ConditionId ?? string.Empty;
@@ -304,6 +309,10 @@ internal sealed class QuestBoardByMapViewRenderer
                 sb.Append("</div>");
                 sb.Append("<div class='qbQuestPaneRewardsWrap'>");
                 AppendRewardColumn(sb, html, quest.Rewards);
+                if (quest.FailRewards is not null && quest.FailRewards.Count > 0)
+                {
+                    AppendRewardSection(sb, html, "Fail Rewards", quest.FailRewards);
+                }
                 sb.Append("</div>");
                 sb.Append("</section>");
                 questIndex++;
@@ -638,8 +647,13 @@ internal sealed class QuestBoardByMapViewRenderer
 
     private static void AppendRewardColumn(StringBuilder sb, Func<string?, string> html, IReadOnlyList<QuestRewardDto>? rewards)
     {
+        AppendRewardSection(sb, html, "Rewards", rewards);
+    }
+
+    private static void AppendRewardSection(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<QuestRewardDto>? rewards)
+    {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
-        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>Rewards</h4>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
         sb.Append("<ul class='qbQuestPaneInfoList'>");
 
         if (rewards is null || rewards.Count == 0)

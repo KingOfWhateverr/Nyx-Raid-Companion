@@ -68,6 +68,8 @@ public sealed record QuestBranchDto(
     [property: JsonPropertyName("requiredSide")] string RequiredSide,
     [property: JsonPropertyName("prerequisiteQuestIds")] IReadOnlyList<string> PrerequisiteQuestIds,
     [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards,
+    [property: JsonPropertyName("startingItems")] IReadOnlyList<QuestRewardDto> StartingItems,
+    [property: JsonPropertyName("failRewards")] IReadOnlyList<QuestRewardDto> FailRewards,
     [property: JsonPropertyName("completionState")] string CompletionState,
     [property: JsonPropertyName("acceptDelaySecondsMin")] int? AcceptDelaySecondsMin,
     [property: JsonPropertyName("acceptDelaySecondsMax")] int? AcceptDelaySecondsMax,

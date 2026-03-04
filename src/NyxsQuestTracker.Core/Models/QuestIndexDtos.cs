@@ -73,6 +73,8 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("acceptDelaySecondsMin")] int? AcceptDelaySecondsMin,
     [property: JsonPropertyName("acceptDelaySecondsMax")] int? AcceptDelaySecondsMax,
     [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards,
+    [property: JsonPropertyName("startingItems")] IReadOnlyList<QuestRewardDto> StartingItems,
+    [property: JsonPropertyName("failRewards")] IReadOnlyList<QuestRewardDto> FailRewards,
     [property: JsonPropertyName("links")] IReadOnlyList<QuestLinkDto> Links,
     [property: JsonPropertyName("status")] int Status,
     [property: JsonPropertyName("objectiveRootCount")] int ObjectiveRootCount,
