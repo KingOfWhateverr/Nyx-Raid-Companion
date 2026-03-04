@@ -158,6 +158,7 @@ public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("exitName")] string? ExitName = null,
     [property: JsonPropertyName("botRoles")] IReadOnlyList<string>? BotRoles = null,
     [property: JsonPropertyName("objectiveText")] string? ObjectiveText = null,
+    [property: JsonPropertyName("requiredCount")] int? RequiredCount = null,
     [property: JsonPropertyName("requiredItems")] IReadOnlyList<QuestItemRequirementDto>? RequiredItems = null,
     [property: JsonPropertyName("resolution")] ObjectiveResolutionState Resolution = ObjectiveResolutionState.Unresolved,
     [property: JsonPropertyName("map")] MapRefDto? Map = null,

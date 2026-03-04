@@ -41,3 +41,9 @@ This doc only describes `GET|POST /questboard/api/v1/index`.
 - `GET|POST /questboard/debug/raw-quest-db`
 
 For all routes, use `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs` as authoritative.
+
+
+## Objective leaf numeric requirements
+
+- `requiredCount` is nullable and populated when the source condition includes a numeric requirement (for example item count, loyalty/level gates, or skill/level targets).
+- `requiredItems` remains the authoritative item requirement list for handover/find style conditions.

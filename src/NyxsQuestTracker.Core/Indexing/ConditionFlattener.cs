@@ -177,6 +177,7 @@ public static class ConditionFlattener
         var children = EnumerateChildConditionObjects(node).ToList();
         if (children.Count == 0)
         {
+            var requiredCount = ExtractRequiredCount(node, nodeType);
             var requiredItems = ExtractItemRequirements(node, nodeType);
             leaves.Add(new QuestIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
@@ -192,6 +193,7 @@ public static class ConditionFlattener
                 Target: effectiveHints.Target,
                 ExitName: effectiveHints.ExitName,
                 BotRoles: nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase) ? ExtractBotRoles(node) : null,
+                RequiredCount: requiredCount,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
@@ -286,6 +288,7 @@ public static class ConditionFlattener
                 break;
             }
 
+            var requiredCount = ExtractRequiredCount(node, nodeType);
             var requiredItems = ExtractItemRequirements(node, nodeType);
             var effectiveHintsForLeaf = effectiveHints
                 .MergeFillOnly(siblingLocationFill)
@@ -306,6 +309,7 @@ public static class ConditionFlattener
                 Target: effectiveHintsForLeaf.Target,
                 ExitName: effectiveHintsForLeaf.ExitName,
                 BotRoles: botRolesFill,
+                RequiredCount: requiredCount,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
@@ -745,6 +749,35 @@ public static class ConditionFlattener
         }
 
         return null;
+    }
+
+
+    private static int? ExtractRequiredCount(JsonElement node, string nodeType)
+    {
+        if (node.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (!nodeType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("Skill", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("Level", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var required = TryGetInt(node, "value")
+                       ?? TryGetInt(node, "count")
+                       ?? TryGetInt(node, "amount")
+                       ?? TryGetInt(node, "loyaltyLevel")
+                       ?? TryGetInt(node, "level");
+
+        return required is > 0 ? required : null;
     }
 
     private static IReadOnlyList<QuestItemRequirementDto>? ExtractItemRequirements(JsonElement node, string nodeType)

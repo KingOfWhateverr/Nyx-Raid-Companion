@@ -245,6 +245,10 @@ internal sealed class QuestBoardByTraderViewRenderer
                     .Append("'>·</span></span>");
                 sb.Append("<span class='qbQuestConditionDesc'>");
 
+                sb.Append("<span class='qbObjectiveQuantity' data-objective-quantity='")
+                    .Append(html(objectiveId))
+                    .Append("'></span>");
+
                 if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
                 {
                     sb.Append("<span class='dim'>")

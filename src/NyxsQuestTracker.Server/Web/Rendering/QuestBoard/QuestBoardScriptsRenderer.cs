@@ -20,6 +20,7 @@ internal sealed class QuestBoardScriptsRenderer
                  "var lastTraderInfoById=null;\n" +
                  "var lastObjectiveStateById=null;\n" +
                  "var lastObjectiveProgressById=null;\n" +
+                 "var lastObjectiveQuantityById=null;\n" +
                  "var delayMs=5000;\n" +
                  "var timer=null;\n" +
                  "var header={ 'Accept':'application/json' };\n" +
@@ -360,21 +361,23 @@ internal sealed class QuestBoardScriptsRenderer
                  "    if(!sv){ schedule(delayMs); return; }\n" +
                  "    var obj={};\n" +
                  "    var objp={};\n" +
+                 "    var objq={};\n" +
                  "    var qs=(d&&d.quests)||[];\n" +
                  "    var qst={};\n" +
                  "    for(var i=0;i<qs.length;i++){\n" +
                  "      var q=qs[i]||{};\n" +
                  "      if(q.questId) qst[q.questId]=q.status;\n" +
                  "      var os=q.objectives||[];\n" +
-                 "      for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId){ obj[o.objectiveId]=o.state; var p=o.progress; if(p && (typeof p.current!=='undefined') && (typeof p.required!=='undefined') && (typeof p.percent!=='undefined')){ objp[o.objectiveId]=p.current+'/'+p.required+'/'+p.percent; } } }\n" +
+                 "      for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId){ obj[o.objectiveId]=o.state; var p=o.progress; if(p && (typeof p.current!=='undefined') && (typeof p.required!=='undefined') && (typeof p.percent!=='undefined')){ objp[o.objectiveId]=p.current+'/'+p.required+'/'+p.percent; } var qn=o.quantity; if(qn && (typeof qn.current!=='undefined') && (typeof qn.required!=='undefined')){ objq[o.objectiveId]='('+qn.current+' / '+qn.required+') '; } else if(p && (typeof p.current!=='undefined') && (typeof p.required!=='undefined')){ objq[o.objectiveId]='('+p.current+' / '+p.required+') '; } } }\n" +
                  "    }\n" +
                  "    var changed = (!lastStatusVersion || sv!==lastStatusVersion);\n" +
-                 "    if(!changed){ if(!mapsEqual(lastQuestStatusById, qst) || !mapsEqual(lastObjectiveStateById, obj) || !mapsEqual(lastObjectiveProgressById, objp)) changed=true; }\n" +
+                 "    if(!changed){ if(!mapsEqual(lastQuestStatusById, qst) || !mapsEqual(lastObjectiveStateById, obj) || !mapsEqual(lastObjectiveProgressById, objp) || !mapsEqual(lastObjectiveQuantityById, objq)) changed=true; }\n" +
                  "    if(changed){\n" +
                  "      lastStatusVersion = sv;\n" +
                  "      lastQuestStatusById = qst;\n" +
                  "      lastObjectiveStateById = obj;\n" +
                  "      lastObjectiveProgressById = objp;\n" +
+                 "      lastObjectiveQuantityById = objq;\n" +
                  "      var els=document.querySelectorAll('.qbObjState');\n" +
                  "      for(var k=0;k<els.length;k++){\n" +
                  "        var el=els[k];\n" +
@@ -385,6 +388,13 @@ internal sealed class QuestBoardScriptsRenderer
                  "        el.textContent=glyph(st);\n" +
                  "        el.classList.remove('is-complete','is-inprogress','is-unknown');\n" +
                  "        el.classList.add(cls(st));\n" +
+                 "      }\n" +
+                 "      var qtyEls=document.querySelectorAll('[data-objective-quantity]');\n" +
+                 "      for(var m=0;m<qtyEls.length;m++){\n" +
+                 "        var qel=qtyEls[m];\n" +
+                 "        var qid=qel.getAttribute('data-objective-quantity');\n" +
+                 "        if(!qid){ qel.textContent=''; continue; }\n" +
+                 "        qel.textContent=(objq[qid]||'');\n" +
                  "      }\n" +
                  "      applyQuestVisibility();\n" +
                  "      applyProgressQuestStats();\n" +

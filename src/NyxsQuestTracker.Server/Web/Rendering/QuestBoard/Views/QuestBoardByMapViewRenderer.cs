@@ -275,6 +275,10 @@ internal sealed class QuestBoardByMapViewRenderer
                         .Append("'>·</span></span>");
                     sb.Append("<span class='qbQuestConditionDesc'>");
 
+                    sb.Append("<span class='qbObjectiveQuantity' data-objective-quantity='")
+                        .Append(html(objectiveId))
+                        .Append("'></span>");
+
                     if (!string.IsNullOrWhiteSpace(objectiveNumber))
                     {
                         sb.Append("<span class='dim'>")
