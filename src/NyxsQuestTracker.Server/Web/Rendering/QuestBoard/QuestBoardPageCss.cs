@@ -223,6 +223,7 @@ td { font-size: 15px; }
 .qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .qbQuestPaneInfoBadge { display: inline-block; padding: 2px 6px; border: 1px solid #2f2f2f; border-radius: 999px; background: #111827; color: #d1d5db; font-size: 11px; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
+.qbQuestPaneStartingItemsWrap { margin-top: 12px; margin-bottom: 12px; }
 .qbQuestPaneRewardsWrap { margin-top: 12px; }
 .qbQuestPaneObjective { border: 1px solid #3b4558; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
 .qbQuestPaneObjective.qbQuestPaneObjectiveOffMap { opacity: 0.48; }
