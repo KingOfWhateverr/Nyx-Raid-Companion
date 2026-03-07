@@ -179,6 +179,10 @@ public static class ConditionFlattener
         {
             var requiredCount = ExtractRequiredCount(node, nodeType);
             var requiredItems = ExtractItemRequirements(node, nodeType);
+
+            // Best-effort synthetic text for condition shapes that often lack locale strings
+            // (especially fail conditions like TraderStanding).
+            var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHints);
             leaves.Add(new QuestIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
@@ -193,6 +197,7 @@ public static class ConditionFlattener
                 Target: effectiveHints.Target,
                 ExitName: effectiveHints.ExitName,
                 BotRoles: nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase) ? ExtractBotRoles(node) : null,
+                ObjectiveText: syntheticText,
                 RequiredCount: requiredCount,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
@@ -295,6 +300,9 @@ public static class ConditionFlattener
                 .MergeFillOnly(siblingChildHintFill)
                 .MergeFillOnly(childHintFill);
 
+            // Best-effort synthetic label for CounterCreator roots (often used for raid-outcome fail rules).
+            var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHintsForLeaf);
+
             leaves.Add(new QuestIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
@@ -309,6 +317,7 @@ public static class ConditionFlattener
                 Target: effectiveHintsForLeaf.Target,
                 ExitName: effectiveHintsForLeaf.ExitName,
                 BotRoles: botRolesFill,
+                ObjectiveText: syntheticText,
                 RequiredCount: requiredCount,
                 RequiredItems: requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
@@ -326,6 +335,87 @@ public static class ConditionFlattener
         {
             Walk(children[i], rootId, path: $"{path}/{i}", depth: depth + 1, inheritedHints: effectiveHintsForChildren, leaves, unknownConditionTypesOut, diagnosticsSink);
         }
+    }
+
+    private static string? TryBuildSyntheticObjectiveText(string nodeType, JsonElement node, LocationHints effectiveHints)
+    {
+        if (string.IsNullOrWhiteSpace(nodeType) || node.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        // NOTE: This is deliberately conservative. It should only fill gaps when locale text is missing.
+
+        if (nodeType.Equals("TraderStanding", StringComparison.OrdinalIgnoreCase))
+        {
+            var traderId = (effectiveHints.Target ?? TryGetString(node, "target"))?.Trim();
+            var compare = TryGetString(node, "compareMethod")?.Trim();
+
+            // Values are sometimes integers and sometimes floating point.
+            double? value = TryGetDouble(node, "value");
+            if (!value.HasValue && TryGetInt(node, "value") is int iv)
+            {
+                value = iv;
+            }
+
+            static string PrettyCompare(string? raw)
+            {
+                return raw switch
+                {
+                    "<" => "drops below",
+                    "<=" => "drops to or below",
+                    ">" => "exceeds",
+                    ">=" => "reaches or exceeds",
+                    "==" => "equals",
+                    "!=" => "does not equal",
+                    _ => raw ?? "compares"
+                };
+            }
+
+            var traderPart = !string.IsNullOrWhiteSpace(traderId) ? traderId : "(Unknown trader)";
+            var comparePart = PrettyCompare(compare);
+            var valuePart = value.HasValue ? value.Value.ToString("0.00") : "(Unknown)";
+
+            return $"{traderPart} reputation {comparePart} {valuePart}";
+        }
+
+        if (nodeType.Equals("CounterCreator", StringComparison.OrdinalIgnoreCase))
+        {
+            // CounterCreator stores counter metadata under "counter" in most SPT datasets.
+            // This is a short label only; full semantics depend on the nested conditions.
+            if (node.TryGetProperty("counter", out var counter) && counter.ValueKind == JsonValueKind.Object)
+            {
+                var name = TryGetString(counter, "name")?.Trim();
+                var id = TryGetString(counter, "id")?.Trim();
+
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    return $"Counter: {name}";
+                }
+
+                if (!string.IsNullOrWhiteSpace(id))
+                {
+                    return $"Counter: {id}";
+                }
+            }
+
+            return "Counter-based failure condition";
+        }
+
+        if (nodeType.Equals("LeaveItemAtLocation", StringComparison.OrdinalIgnoreCase))
+        {
+            var zoneId = (effectiveHints.ZoneId ?? TryGetString(node, "zoneId"))?.Trim();
+            var target = (effectiveHints.Target ?? TryGetString(node, "target"))?.Trim();
+            var plantTime = TryGetInt(node, "plantTime");
+
+            var itemPart = !string.IsNullOrWhiteSpace(target) ? target : "(Unknown item)";
+            var zonePart = !string.IsNullOrWhiteSpace(zoneId) ? zoneId : "(Unknown zone)";
+            var timePart = plantTime.HasValue && plantTime.Value > 0 ? $" (plant {plantTime.Value}s)" : string.Empty;
+
+            return $"Leave {itemPart} at {zonePart}{timePart}";
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -550,6 +640,37 @@ public static class ConditionFlattener
             if (!string.IsNullOrWhiteSpace(extracted))
             {
                 return extracted;
+            }
+        }
+
+        return null;
+    }
+
+    private static double? TryGetDouble(JsonElement obj, string propertyName)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (obj.TryGetProperty(propertyName, out var value))
+        {
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var dv))
+            {
+                return dv;
+            }
+        }
+
+        // Allow pascal-case fallbacks for callers that pass camelCase.
+        var alt = propertyName.Length > 0
+            ? char.ToUpperInvariant(propertyName[0]) + propertyName[1..]
+            : propertyName;
+
+        if (obj.TryGetProperty(alt, out value))
+        {
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var dv))
+            {
+                return dv;
             }
         }
 

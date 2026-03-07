@@ -723,8 +723,8 @@ public sealed partial class QuestIndexProvider
                             MinLevel: q.MinLevel,
                             RequiredSide: q.RequiredSide,
                             PrerequisiteQuestIds: prereqs,
-                            Rewards: mergedRewards,
                             StartingItems: q.StartingItems,
+                            Rewards: mergedRewards,
                             FailRewards: q.FailRewards,
                             CompletionState: "Unknown",
                             AcceptDelaySecondsMin: q.AcceptDelaySecondsMin,
@@ -1527,8 +1527,8 @@ public sealed partial class QuestIndexProvider
 
                 // Best-effort locale text for objective leaves (Milestone 3).
                 // If a leaf cannot be resolved, the UI will fall back to displaying the ObjectiveId.
-                objectives = PopulateObjectiveTexts(questId, objectives, questNameHintsById);
-                failObjectives = PopulateObjectiveTexts(questId, failObjectives, questNameHintsById);
+                objectives = PopulateObjectiveTexts(questId, objectives, questNameHintsById, isFailObjectiveSet: false);
+                failObjectives = PopulateObjectiveTexts(questId, failObjectives, questNameHintsById, isFailObjectiveSet: true);
 
                 // Best-effort item labels for item requirements. Defaults to ShortName when present.
                 objectives = PopulateObjectiveItemLabels(objectives);
@@ -1559,12 +1559,12 @@ public sealed partial class QuestIndexProvider
                 // Best-effort quest rewards (UI display only).
                 var rewards = ExtractQuestSuccessRewards(questId, traderId, quest);
 
-
                 // Best-effort starting item grants (UI display only).
                 var startingItems = ExtractQuestStartedItemRewards(questId, traderId, quest);
 
                 // Best-effort fail rewards (UI display only).
                 var failRewards = ExtractQuestFailRewards(questId, traderId, quest);
+
                 var rootCount = objectives.Count;
                 var leafCount = objectives.Sum(o => o.Leaves.Count);
 
@@ -1583,8 +1583,8 @@ public sealed partial class QuestIndexProvider
                     RequiredSide: requiredSide,
                     AcceptDelaySecondsMin: acceptDelayMinSeconds,
                     AcceptDelaySecondsMax: acceptDelayMaxSeconds,
-                    Rewards: rewards,
                     StartingItems: startingItems,
+                    Rewards: rewards,
                     FailRewards: failRewards,
                     Links: links,
                     ObjectiveRootCount: rootCount,
@@ -2083,326 +2083,6 @@ public sealed partial class QuestIndexProvider
             };
         }
     }
-
-
-
-    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
-    {
-        if (obj.ValueKind != JsonValueKind.Object)
-        {
-            value = default;
-            return false;
-        }
-
-        if (obj.TryGetProperty(name, out value))
-        {
-            return true;
-        }
-
-        foreach (var p in obj.EnumerateObject())
-        {
-            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = p.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
-    }
-
-    private static string? TryGetStringIgnoreCase(JsonElement obj, string name)
-    {
-        if (!TryGetPropertyIgnoreCase(obj, name, out var v))
-        {
-            return null;
-        }
-
-        return v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-    }
-
-    private static int? TryGetIntIgnoreCase(JsonElement obj, string name)
-    {
-        if (!TryGetPropertyIgnoreCase(obj, name, out var v))
-        {
-            return null;
-        }
-
-        return v.ValueKind switch
-        {
-            JsonValueKind.Number => v.TryGetInt32(out var i) ? i : (v.TryGetDouble(out var d) ? (int)Math.Round(d) : null),
-            JsonValueKind.String => int.TryParse(v.GetString(), out var si) ? si : null,
-            _ => null
-        };
-    }
-
-    private static double? TryGetDoubleIgnoreCase(JsonElement obj, string name)
-    {
-        if (!TryGetPropertyIgnoreCase(obj, name, out var v))
-        {
-            return null;
-        }
-
-        return v.ValueKind switch
-        {
-            JsonValueKind.Number => v.TryGetDouble(out var d) ? d : null,
-            JsonValueKind.String => double.TryParse(v.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sd) ? sd : null,
-            _ => null
-        };
-    }
-
-    private static int? TryGetStackObjectsCount(JsonElement item)
-    {
-        if (!TryGetPropertyIgnoreCase(item, "upd", out var upd) || upd.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        return TryGetIntIgnoreCase(upd, "StackObjectsCount") ?? TryGetIntIgnoreCase(upd, "stackObjectsCount");
-    }
-
-    private static IEnumerable<JsonElement> EnumerateRootRewardItems(JsonElement itemsArr)
-    {
-        // Quest rewards encode items as a flattened tree; only emit roots to avoid double-counting child mods.
-        foreach (var item in itemsArr.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var hasParent = TryGetPropertyIgnoreCase(item, "parentId", out var parentIdEl)
-                && parentIdEl.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(parentIdEl.GetString());
-
-            if (!hasParent)
-            {
-                yield return item;
-            }
-        }
-    }
-
-    private IReadOnlyList<QuestRewardDto> ExtractQuestStartedItemRewards(string questId, string? traderId, SptQuest quest)
-    {
-        JsonElement questJson;
-        try
-        {
-            questJson = SerializeToJsonElement(quest);
-        }
-        catch
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        if (!TryGetPropertyIgnoreCase(questJson, "rewards", out var rewardsObj) || rewardsObj.ValueKind != JsonValueKind.Object)
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        if (!TryGetPropertyIgnoreCase(rewardsObj, "Started", out var startedArr) || startedArr.ValueKind != JsonValueKind.Array)
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        var results = new List<QuestRewardDto>(4);
-
-        foreach (var reward in startedArr.EnumerateArray())
-        {
-            if (reward.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var type = TryGetStringIgnoreCase(reward, "type") ?? "";
-            if (!string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) || itemsArr.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            var byTpl = new Dictionary<string, (string Label, int Count)>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var item in EnumerateRootRewardItems(itemsArr))
-            {
-                var tpl = TryGetStringIgnoreCase(item, "_tpl") ?? TryGetStringIgnoreCase(item, "tpl") ?? "";
-                if (string.IsNullOrWhiteSpace(tpl))
-                {
-                    continue;
-                }
-
-                var count = TryGetStackObjectsCount(item) ?? 1;
-                var label = _displayNameResolver.ItemNameOrTpl(tpl);
-
-                if (byTpl.TryGetValue(tpl, out var existing))
-                {
-                    byTpl[tpl] = (existing.Label, existing.Count + count);
-                }
-                else
-                {
-                    byTpl[tpl] = (label, count);
-                }
-            }
-
-            foreach (var kvp in byTpl)
-            {
-                results.Add(new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count));
-            }
-        }
-
-        return results;
-
-        static System.Collections.Generic.IEnumerable<JsonElement> EnumerateRootRewardItems(JsonElement itemsArr)
-        {
-            // Quest rewards encode items as a flattened tree; only emit roots to avoid double-counting child mods.
-            foreach (var item in itemsArr.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var hasParent = TryGetPropertyIgnoreCase(item, "parentId", out var parentId) &&
-                    parentId.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrWhiteSpace(parentId.GetString());
-
-                if (!hasParent)
-                {
-                    yield return item;
-                }
-            }
-        }
-    }
-
-    private IReadOnlyList<QuestRewardDto> ExtractQuestFailRewards(string questId, string? traderId, SptQuest quest)
-    {
-        JsonElement questJson;
-        try
-        {
-            questJson = SerializeToJsonElement(quest);
-        }
-        catch
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        if (!TryGetPropertyIgnoreCase(questJson, "rewards", out var rewardsObj) || rewardsObj.ValueKind != JsonValueKind.Object)
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        if (!TryGetPropertyIgnoreCase(rewardsObj, "Fail", out var failArr) || failArr.ValueKind != JsonValueKind.Array)
-        {
-            return Array.Empty<QuestRewardDto>();
-        }
-
-        var results = new List<QuestRewardDto>(4);
-
-        foreach (var reward in failArr.EnumerateArray())
-        {
-            if (reward.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var type = TryGetStringIgnoreCase(reward, "type") ?? "";
-            if (string.IsNullOrWhiteSpace(type))
-            {
-                type = "Unknown";
-            }
-
-            if (string.Equals(type, "Experience", StringComparison.OrdinalIgnoreCase))
-            {
-                var amt = TryGetIntIgnoreCase(reward, "value") ?? TryGetIntIgnoreCase(reward, "Value");
-                results.Add(new QuestRewardDto("Experience", "EXP", amt));
-                continue;
-            }
-
-            if (string.Equals(type, "TraderStanding", StringComparison.OrdinalIgnoreCase))
-            {
-                var targetTraderId = TryGetStringIgnoreCase(reward, "target") ?? traderId;
-                var nick = !string.IsNullOrWhiteSpace(targetTraderId) ? _traderLocale.GetNickname(targetTraderId) : null;
-                var v = TryGetDoubleIgnoreCase(reward, "value");
-                var label = nick is null ? "Trader Rep" : $"{nick} Rep";
-                if (v.HasValue)
-                {
-                    var sign = v.Value >= 0 ? "+" : "";
-                    label = $"{label} {sign}{v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
-                }
-
-                results.Add(new QuestRewardDto("TraderStanding", label, null));
-                continue;
-            }
-
-            if (string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
-            {
-                if (TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
-                {
-                    var byTpl = new Dictionary<string, (string Label, int Count)>(StringComparer.OrdinalIgnoreCase);
-
-                    foreach (var item in EnumerateRootRewardItems(itemsArr))
-                    {
-                        var tpl = TryGetStringIgnoreCase(item, "_tpl") ?? TryGetStringIgnoreCase(item, "tpl") ?? "";
-                        if (string.IsNullOrWhiteSpace(tpl))
-                        {
-                            continue;
-                        }
-
-                        var count = TryGetStackObjectsCount(item) ?? 1;
-                        var label = _displayNameResolver.ItemNameOrTpl(tpl);
-
-                        if (byTpl.TryGetValue(tpl, out var existing))
-                        {
-                            byTpl[tpl] = (existing.Label, existing.Count + count);
-                        }
-                        else
-                        {
-                            byTpl[tpl] = (label, count);
-                        }
-                    }
-
-                    foreach (var kvp in byTpl)
-                    {
-                        results.Add(new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count));
-                    }
-                }
-
-                continue;
-            }
-
-            // Fallback: preserve a deterministic label.
-            var fallbackLabel = TryGetStringIgnoreCase(reward, "label") ?? TryGetStringIgnoreCase(reward, "target") ?? TryGetStringIgnoreCase(reward, "id") ?? type;
-            results.Add(new QuestRewardDto(type, fallbackLabel, TryGetIntIgnoreCase(reward, "value")));
-        }
-
-        return results;
-
-        static System.Collections.Generic.IEnumerable<JsonElement> EnumerateRootRewardItems(JsonElement itemsArr)
-        {
-            // Quest rewards encode items as a flattened tree; only emit roots to avoid double-counting child mods.
-            foreach (var item in itemsArr.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var hasParent = TryGetPropertyIgnoreCase(item, "parentId", out var parentId) &&
-                    parentId.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrWhiteSpace(parentId.GetString());
-
-                if (!hasParent)
-                {
-                    yield return item;
-                }
-            }
-        }
-    }
-
 
     private IReadOnlyList<QuestLinkDto> ExtractQuestLinks(
         string questId,
@@ -3398,7 +3078,8 @@ public sealed partial class QuestIndexProvider
     private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveTexts(
         string questId,
         IReadOnlyList<QuestIndexObjectiveDto> objectives,
-        IReadOnlyDictionary<string, string?> questNameHintsById)
+        IReadOnlyDictionary<string, string?> questNameHintsById,
+        bool isFailObjectiveSet)
     {
         if (objectives.Count == 0)
             return objectives;
@@ -3446,6 +3127,15 @@ public sealed partial class QuestIndexProvider
                     }
                 }
 
+                if (isFailObjectiveSet)
+                {
+                    var synthesizedFailText = TryBuildFailObjectiveText(leaf, text);
+                    if (!string.IsNullOrWhiteSpace(synthesizedFailText))
+                    {
+                        text = synthesizedFailText;
+                    }
+                }
+
                 updatedLeaves.Add(leaf with
                 {
                     ObjectiveLocaleKey = localeKey ?? leaf.ObjectiveLocaleKey,
@@ -3457,6 +3147,148 @@ public sealed partial class QuestIndexProvider
         }
 
         return updatedObjectives;
+    }
+
+    private static string? TryBuildFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    {
+        if (!ShouldReplaceFailObjectiveText(currentText, leaf.ConditionType))
+        {
+            return null;
+        }
+
+        if (string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildKillFailObjectiveText(leaf);
+        }
+
+        return null;
+    }
+
+    private static bool ShouldReplaceFailObjectiveText(string? currentText, string? conditionType)
+    {
+        if (string.IsNullOrWhiteSpace(currentText))
+        {
+            return true;
+        }
+
+        if (currentText.StartsWith("Counter:", StringComparison.OrdinalIgnoreCase)
+            || currentText.StartsWith("Kills Counter:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(conditionType, "Kills", StringComparison.OrdinalIgnoreCase)
+            && currentText.EndsWith("Counter", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string? BuildKillFailObjectiveText(QuestIndexObjectiveLeafDto leaf)
+    {
+        var botRoles = leaf.BotRoles
+            ?.Where(static role => !string.IsNullOrWhiteSpace(role))
+            .Select(static role => role.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (botRoles is null || botRoles.Count == 0)
+        {
+            return "Do not kill the target";
+        }
+
+        if (botRoles.Count == 1)
+        {
+            return $"Do not kill {FormatBotRoleLabel(botRoles[0])}";
+        }
+
+        if (botRoles.All(IsBossLikeBotRole))
+        {
+            return "Do not kill any boss";
+        }
+
+        if (botRoles.Count <= 3)
+        {
+            return $"Do not kill {FormatHumanList(botRoles.Select(FormatBotRoleLabel))}";
+        }
+
+        return "Do not kill any tracked target";
+    }
+
+    private static bool IsBossLikeBotRole(string role)
+    {
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            return false;
+        }
+
+        return role.StartsWith("boss", StringComparison.OrdinalIgnoreCase)
+            || role.StartsWith("follower", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FormatBotRoleLabel(string role)
+    {
+        if (string.IsNullOrWhiteSpace(role))
+        {
+            return "the target";
+        }
+
+        return role.Trim() switch
+        {
+            "bossSanitar" => "Sanitar",
+            "bossKilla" => "Killa",
+            "bossGluhar" => "Glukhar",
+            "bossTagilla" => "Tagilla",
+            "bossBully" => "Reshala",
+            "bossBoar" => "Kaban",
+            "bossKojaniy" => "Shturman",
+            "bossKnight" => "Knight",
+            "followerBigPipe" => "Big Pipe",
+            "followerBirdEye" => "Birdeye",
+            "bossKolontay" => "Kollontay",
+            "bossZryachiy" => "Zryachiy",
+            "bossPartisan" => "Partisan",
+            _ => SplitCamelCaseToken(role.Trim()),
+        };
+    }
+
+    private static string SplitCamelCaseToken(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        var sb = new StringBuilder(value.Length + 8);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (i > 0 && char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
+            {
+                sb.Append(' ');
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
+    private static string FormatHumanList(IEnumerable<string> values)
+    {
+        var items = values
+            .Where(static value => !string.IsNullOrWhiteSpace(value))
+            .ToList();
+
+        return items.Count switch
+        {
+            0 => string.Empty,
+            1 => items[0],
+            2 => $"{items[0]} or {items[1]}",
+            _ => string.Join(", ", items.Take(items.Count - 1)) + ", or " + items[^1],
+        };
     }
 
     private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveItemLabels(IReadOnlyList<QuestIndexObjectiveDto> objectives)
