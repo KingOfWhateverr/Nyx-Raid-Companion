@@ -54,6 +54,7 @@ public sealed partial class QuestIndexProvider
     private readonly TraderLocaleResolver _traderLocale;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
     private readonly HideoutQuestProductionUnlockIndex _hideoutQuestProductionUnlockIndex;
+    private readonly TraderQuestServiceUnlockIndex _questServiceUnlockIndex;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     private readonly JsonUtil _jsonUtil;
@@ -182,6 +183,7 @@ public sealed partial class QuestIndexProvider
         TraderLocaleResolver traderLocale,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
         HideoutQuestProductionUnlockIndex hideoutQuestProductionUnlockIndex,
+        TraderQuestServiceUnlockIndex questServiceUnlockIndex,
         ISptLogger<NyxsQuestTrackerMod> logger,
         SptDisplayNameResolver displayNameResolver)
     {
@@ -198,6 +200,7 @@ public sealed partial class QuestIndexProvider
         _traderLocale = traderLocale;
         _questAssortUnlockIndex = questAssortUnlockIndex;
         _hideoutQuestProductionUnlockIndex = hideoutQuestProductionUnlockIndex;
+        _questServiceUnlockIndex = questServiceUnlockIndex;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -718,8 +721,9 @@ public sealed partial class QuestIndexProvider
                         // We derive them from trader questassort.json at runtime.
                         var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
                         var derivedProductionRewards = _hideoutQuestProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(q.QuestId);
 
-                        var mergedRewards = MergeRewards(MergeRewards(q.Rewards, derivedAssortRewards), derivedProductionRewards);
+                        var mergedRewards = MergeRewards(MergeRewards(MergeRewards(q.Rewards, derivedAssortRewards), derivedProductionRewards), derivedServiceRewards);
 
                         return new QuestBranchDto(
                             QuestId: q.QuestId,
