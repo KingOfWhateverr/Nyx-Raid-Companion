@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Localization;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Utils;
+
+namespace NyxsQuestTracker.Server.Hideout;
+
+/// <summary>
+/// Derives quest-linked hideout craft unlocks into quest reward DTOs at runtime.
+/// </summary>
+[Injectable]
+public sealed class HideoutQuestProductionUnlockIndex
+{
+    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    private readonly HideoutProductionCatalogFileService _productionCatalog;
+    private readonly HideoutLocaleResolver _hideoutLocale;
+    private readonly SptDisplayNameResolver _displayNameResolver;
+
+    private readonly object _gate = new();
+    private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
+
+    /// <summary>
+    /// Creates a hideout quest production unlock index.
+    /// </summary>
+    public HideoutQuestProductionUnlockIndex(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        HideoutProductionCatalogFileService productionCatalog,
+        HideoutLocaleResolver hideoutLocale,
+        SptDisplayNameResolver displayNameResolver)
+    {
+        _logger = logger;
+        _productionCatalog = productionCatalog;
+        _hideoutLocale = hideoutLocale;
+        _displayNameResolver = displayNameResolver;
+    }
+
+    /// <summary>
+    /// Gets derived hideout craft unlock rewards for a quest id.
+    /// </summary>
+    public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
+    {
+        if (string.IsNullOrWhiteSpace(questId))
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        EnsureBuilt();
+        if (_cachedByQuestId!.TryGetValue(questId, out var rewards))
+        {
+            return rewards;
+        }
+
+        return Array.Empty<QuestRewardDto>();
+    }
+
+    private void EnsureBuilt()
+    {
+        if (_cachedByQuestId is not null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_cachedByQuestId is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                _cachedByQuestId = BuildIndex();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"Failed to build HideoutQuestProductionUnlockIndex: {ex}");
+                _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex()
+    {
+        var recipes = _productionCatalog.LoadRecipes(out var sourceFilePath, out var probedDirectories);
+        if (recipes.Count == 0)
+        {
+            _logger.Warning($"HideoutQuestProductionUnlockIndex: no production recipes loaded (file='{sourceFilePath ?? "<not found>"}'). Probed: {string.Join(" | ", probedDirectories)}");
+            return new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var byQuest = new Dictionary<string, List<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var recipe in recipes)
+        {
+            if (recipe.QuestIds.Count == 0)
+            {
+                continue;
+            }
+
+            var label = BuildLabel(recipe);
+            var reward = new QuestRewardDto("ProductionScheme", label, null);
+
+            foreach (var questId in recipe.QuestIds)
+            {
+                if (!byQuest.TryGetValue(questId, out var list))
+                {
+                    list = new List<QuestRewardDto>();
+                    byQuest[questId] = list;
+                }
+
+                list.Add(reward);
+            }
+        }
+
+        return byQuest.ToDictionary(
+            static kvp => kvp.Key,
+            kvp => (IReadOnlyList<QuestRewardDto>)kvp.Value
+                .OrderBy(static x => x.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static x => x.Type, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private string BuildLabel(HideoutProductionRecipeDefinition recipe)
+    {
+        var productName = !string.IsNullOrWhiteSpace(recipe.EndProductTpl)
+            ? _displayNameResolver.ItemNameOrTpl(recipe.EndProductTpl)
+            : null;
+        var areaName = recipe.AreaType.HasValue
+            ? _hideoutLocale.GetAreaName(recipe.AreaType.Value)
+            : null;
+
+        if (!string.IsNullOrWhiteSpace(productName)
+            && !string.IsNullOrWhiteSpace(areaName)
+            && recipe.RequiredAreaLevel.HasValue)
+        {
+            return $"Unlock craft for {productName} at {areaName} level {recipe.RequiredAreaLevel.Value}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName))
+        {
+            return $"Unlock craft for {productName} at {areaName}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(productName))
+        {
+            return $"Unlock craft for {productName}";
+        }
+
+        return "Craft unlock";
+    }
+}

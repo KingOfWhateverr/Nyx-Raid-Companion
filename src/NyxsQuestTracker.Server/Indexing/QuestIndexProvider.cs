@@ -10,6 +10,7 @@ using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
@@ -52,6 +53,7 @@ public sealed partial class QuestIndexProvider
     private readonly MapLocaleResolver _mapLocale;
     private readonly TraderLocaleResolver _traderLocale;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
+    private readonly HideoutQuestProductionUnlockIndex _hideoutQuestProductionUnlockIndex;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     private readonly JsonUtil _jsonUtil;
@@ -179,6 +181,7 @@ public sealed partial class QuestIndexProvider
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
+        HideoutQuestProductionUnlockIndex hideoutQuestProductionUnlockIndex,
         ISptLogger<NyxsQuestTrackerMod> logger,
         SptDisplayNameResolver displayNameResolver)
     {
@@ -194,6 +197,7 @@ public sealed partial class QuestIndexProvider
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
         _questAssortUnlockIndex = questAssortUnlockIndex;
+        _hideoutQuestProductionUnlockIndex = hideoutQuestProductionUnlockIndex;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -712,9 +716,10 @@ public sealed partial class QuestIndexProvider
 
                         // Trader assort unlocks are encoded outside quest rewards in SPT.
                         // We derive them from trader questassort.json at runtime.
-                        var derivedRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        var derivedProductionRewards = _hideoutQuestProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
 
-                        var mergedRewards = MergeRewards(q.Rewards, derivedRewards);
+                        var mergedRewards = MergeRewards(MergeRewards(q.Rewards, derivedAssortRewards), derivedProductionRewards);
 
                         return new QuestBranchDto(
                             QuestId: q.QuestId,
@@ -1895,6 +1900,13 @@ public sealed partial class QuestIndexProvider
                     }
                 }
 
+                continue;
+            }
+
+            if (string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase))
+            {
+                // Hideout craft unlocks are resolved from production.json because the raw quest reward
+                // payload only carries machine-readable ids/items and not the user-facing recipe context.
                 continue;
             }
 
