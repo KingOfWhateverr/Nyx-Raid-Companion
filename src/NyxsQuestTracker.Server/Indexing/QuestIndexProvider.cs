@@ -10,7 +10,6 @@ using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
-using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
@@ -53,8 +52,6 @@ public sealed partial class QuestIndexProvider
     private readonly MapLocaleResolver _mapLocale;
     private readonly TraderLocaleResolver _traderLocale;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
-    private readonly HideoutQuestProductionUnlockIndex _hideoutQuestProductionUnlockIndex;
-    private readonly TraderQuestServiceUnlockIndex _questServiceUnlockIndex;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     private readonly JsonUtil _jsonUtil;
@@ -182,8 +179,6 @@ public sealed partial class QuestIndexProvider
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
-        HideoutQuestProductionUnlockIndex hideoutQuestProductionUnlockIndex,
-        TraderQuestServiceUnlockIndex questServiceUnlockIndex,
         ISptLogger<NyxsQuestTrackerMod> logger,
         SptDisplayNameResolver displayNameResolver)
     {
@@ -199,8 +194,6 @@ public sealed partial class QuestIndexProvider
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
         _questAssortUnlockIndex = questAssortUnlockIndex;
-        _hideoutQuestProductionUnlockIndex = hideoutQuestProductionUnlockIndex;
-        _questServiceUnlockIndex = questServiceUnlockIndex;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -719,11 +712,9 @@ public sealed partial class QuestIndexProvider
 
                         // Trader assort unlocks are encoded outside quest rewards in SPT.
                         // We derive them from trader questassort.json at runtime.
-                        var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
-                        var derivedProductionRewards = _hideoutQuestProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
-                        var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        var derivedRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
 
-                        var mergedRewards = MergeRewards(MergeRewards(MergeRewards(q.Rewards, derivedAssortRewards), derivedProductionRewards), derivedServiceRewards);
+                        var mergedRewards = MergeRewards(q.Rewards, derivedRewards);
 
                         return new QuestBranchDto(
                             QuestId: q.QuestId,
@@ -1867,6 +1858,17 @@ public sealed partial class QuestIndexProvider
                 continue;
             }
 
+            if (string.Equals(type, "Skill", StringComparison.OrdinalIgnoreCase))
+            {
+                var skillName = TryGetStringIgnoreCase(reward, "target")
+                    ?? TryGetStringIgnoreCase(reward, "skillName")
+                    ?? "Skill";
+                var amt = TryGetIntIgnoreCase(reward, "value") ?? TryGetIntIgnoreCase(reward, "Value");
+                var label = string.IsNullOrWhiteSpace(skillName) ? "Skill Exp" : $"{skillName} Exp";
+                results.Add(new QuestRewardDto("Skill", label, amt));
+                continue;
+            }
+
             if (string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
             {
                 if (TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
@@ -1904,13 +1906,6 @@ public sealed partial class QuestIndexProvider
                     }
                 }
 
-                continue;
-            }
-
-            if (string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase))
-            {
-                // Hideout craft unlocks are resolved from production.json because the raw quest reward
-                // payload only carries machine-readable ids/items and not the user-facing recipe context.
                 continue;
             }
 
@@ -3167,6 +3162,11 @@ public sealed partial class QuestIndexProvider
 
     private static string? TryBuildFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
     {
+        if (string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildQuestFailObjectiveText(leaf, currentText);
+        }
+
         if (!ShouldReplaceFailObjectiveText(currentText, leaf.ConditionType))
         {
             return null;
@@ -3201,6 +3201,34 @@ public sealed partial class QuestIndexProvider
 
         return false;
     }
+
+    private static string? BuildQuestFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    {
+        if (!string.IsNullOrWhiteSpace(currentText))
+        {
+            var trimmed = currentText.Trim();
+
+            if (trimmed.StartsWith("You must not ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Do not ", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+
+            if (!string.Equals(trimmed, "Quest", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("Quest ", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"You must not complete the task {trimmed}";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaf.Target))
+        {
+            return $"You must not complete the task {leaf.Target.Trim()}";
+        }
+
+        return "You must not complete the linked task";
+    }
+
 
     private static string? BuildKillFailObjectiveText(QuestIndexObjectiveLeafDto leaf)
     {
