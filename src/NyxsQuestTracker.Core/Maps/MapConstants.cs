@@ -24,7 +24,7 @@ public static class MapConstants
     /// <summary>Objective is progressed via weapon-assembly requirements rather than a concrete EFT location.</summary>
     public const string GunsmithId = "gunsmith_progress";
 
-    /// <summary>Objective has no meaningful map (sell-to-trader, equipment, trader standing, etc.).</summary>
+    /// <summary>Objective has no meaningful map (sell-to-trader, equipment, etc.).</summary>
     public const string NoMapId = "no_map";
 
     /// <summary>Objective is tied to the player's hideout.</summary>

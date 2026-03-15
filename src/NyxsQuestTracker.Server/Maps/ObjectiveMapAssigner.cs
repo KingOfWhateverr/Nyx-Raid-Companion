@@ -87,6 +87,7 @@ public sealed class ObjectiveMapAssigner
                 break;
 
             case "TraderLoyalty":
+            case "TraderStanding":
                 resolved = ObjectiveMapTables.Loyalty();
                 break;
 
@@ -96,7 +97,6 @@ public sealed class ObjectiveMapAssigner
 
             case "SellItemToTrader":
             case "Equipment":
-            case "TraderStanding":
                 resolved = ObjectiveMapTables.NoMap();
                 break;
 
