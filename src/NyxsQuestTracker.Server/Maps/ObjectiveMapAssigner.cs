@@ -91,6 +91,9 @@ public sealed class ObjectiveMapAssigner
                 break;
 
             case "WeaponAssembly":
+                resolved = ObjectiveMapTables.Gunsmith();
+                break;
+
             case "SellItemToTrader":
             case "Equipment":
             case "TraderStanding":
