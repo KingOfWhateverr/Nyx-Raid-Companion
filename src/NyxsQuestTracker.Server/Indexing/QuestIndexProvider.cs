@@ -2691,6 +2691,7 @@ public sealed partial class QuestIndexProvider
                 .Where(id => !string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
+                .Where(id => !string.Equals(id, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();

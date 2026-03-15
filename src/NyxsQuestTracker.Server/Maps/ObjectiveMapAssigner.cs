@@ -70,6 +70,14 @@ public sealed class ObjectiveMapAssigner
                 resolved = ObjectiveMapTables.AnyLocation();
                 break;
 
+            case "HandoverItem":
+            case "handOverItem":
+            case "HandOverItem":
+            case "ItemHandover":
+            case "ItemDelivery":
+                resolved = ObjectiveMapTables.HandIn();
+                break;
+
             case "Skill":
             case "WeaponAssembly":
             case "TraderLoyalty":
@@ -77,14 +85,7 @@ public sealed class ObjectiveMapAssigner
             case "Equipment":
             case "Quest":
             case "TraderStanding":
-            case "HandoverItem":
-            case "handOverItem":
-            case "HandOverItem":
-                // Quest-item handover objectives can carry a synthetic zone token (item tpl) in ZoneId.
-                // When present, resolve via the quest-zones catalog so the objective remains Unresolved until curated.
-                resolved = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                    ? _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId)
-                    : ObjectiveMapTables.NoMap();
+                resolved = ObjectiveMapTables.NoMap();
                 break;
 
             case "HideoutArea":

@@ -21,6 +21,9 @@ public static class MapConstants
     /// <summary>Objective is tied to Escape from Tarkov: Arena content.</summary>
     public const string ArenaId = "arena";
 
+    /// <summary>Objective is completed by turning items in to a trader.</summary>
+    public const string HandInId = "hand_in";
+
     /// <summary>Display name for <see cref="AnyLocationId"/>.</summary>
     public const string AnyLocationName = "Any Location";
 
@@ -32,4 +35,7 @@ public static class MapConstants
 
     /// <summary>Display name for <see cref="ArenaId"/>.</summary>
     public const string ArenaName = "Arena";
+
+    /// <summary>Display name for <see cref="HandInId"/>.</summary>
+    public const string HandInName = "Hand In";
 }

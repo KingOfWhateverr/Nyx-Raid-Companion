@@ -265,4 +265,7 @@ public sealed class ObjectiveMapTables
 
     /// <summary>Creates an Arena synthetic map reference.</summary>
     public static MapRefDto Arena() => new(Id: MapConstants.ArenaId, Name: "Arena", Source: MapSource.RuleBased);
+
+    /// <summary>Creates a Hand In synthetic map reference.</summary>
+    public static MapRefDto HandIn() => new(Id: MapConstants.HandInId, Name: "Hand In", Source: MapSource.RuleBased);
 }

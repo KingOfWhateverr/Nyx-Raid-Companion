@@ -422,6 +422,12 @@ internal static class QuestBoardRenderHelpers
                     continue;
                 }
 
+                if (string.Equals(normalizedId, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))
+                {
+                    concreteMapIds.Add(normalizedId);
+                    continue;
+                }
+
                 concreteMapIds.Add(normalizedId);
             }
         }

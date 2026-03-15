@@ -44,6 +44,8 @@ public sealed class MapLocaleResolver
             return MapConstants.HideoutName;
         if (string.Equals(token, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
             return MapConstants.ArenaName;
+        if (string.Equals(token, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.HandInName;
         if (string.Equals(token, "__unresolved__", StringComparison.OrdinalIgnoreCase))
             return "Unresolved";
 
