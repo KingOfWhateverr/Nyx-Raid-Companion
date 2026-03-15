@@ -469,6 +469,12 @@ internal sealed class QuestBoardByMapViewRenderer
                     continue;
                 }
 
+                if (string.Equals(normalizedId, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
+                {
+                    concreteMapKeys.Add(normalizedId);
+                    continue;
+                }
+
                 concreteMapKeys.Add(normalizedId);
             }
         }
@@ -504,6 +510,11 @@ internal sealed class QuestBoardByMapViewRenderer
     {
         if (string.Equals(key, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
         {
+            return int.MaxValue - 3;
+        }
+
+        if (string.Equals(key, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
+        {
             return int.MaxValue - 2;
         }
 
@@ -528,6 +539,11 @@ internal sealed class QuestBoardByMapViewRenderer
         if (string.Equals(key, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
         {
             return MapConstants.AnyLocationName;
+        }
+
+        if (string.Equals(key, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
+        {
+            return MapConstants.SkillName;
         }
 
         if (string.Equals(key, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))

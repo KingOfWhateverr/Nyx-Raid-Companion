@@ -257,6 +257,9 @@ public sealed class ObjectiveMapTables
     /// <summary>Creates an Any Location synthetic map reference.</summary>
     public static MapRefDto AnyLocation() => new(Id: MapConstants.AnyLocationId, Name: "Any Location", Source: MapSource.RuleBased);
 
+    /// <summary>Creates a skill-progress synthetic map reference.</summary>
+    public static MapRefDto Skill() => new(Id: MapConstants.SkillId, Name: MapConstants.SkillName, Source: MapSource.RuleBased);
+
     /// <summary>Creates a No Map synthetic map reference.</summary>
     public static MapRefDto NoMap() => new(Id: MapConstants.NoMapId, Name: "No Location", Source: MapSource.RuleBased);
 

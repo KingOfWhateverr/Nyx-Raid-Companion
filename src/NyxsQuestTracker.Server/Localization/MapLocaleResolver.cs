@@ -38,6 +38,8 @@ public sealed class MapLocaleResolver
         // Synthetic buckets.
         if (string.Equals(token, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
             return MapConstants.AnyLocationName;
+        if (string.Equals(token, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.SkillName;
         if (string.Equals(token, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
             return MapConstants.NoMapName;
         if (string.Equals(token, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))

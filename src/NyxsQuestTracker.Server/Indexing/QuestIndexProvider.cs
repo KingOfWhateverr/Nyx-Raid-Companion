@@ -2689,6 +2689,7 @@ public sealed partial class QuestIndexProvider
                 .Select(l => l.Map?.Id)
                 .Where(id => !string.IsNullOrWhiteSpace(id))
                 .Where(id => !string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
+                .Where(id => !string.Equals(id, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
                 .Where(id => !string.Equals(id, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))

@@ -17,6 +17,7 @@ public sealed partial class QuestIndexProvider
             return false;
 
         return !mapId.Equals(MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)
+            && !mapId.Equals(MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)

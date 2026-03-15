@@ -12,7 +12,10 @@ public static class MapConstants
     /// <summary>Objective can be completed on any location (map context is irrelevant).</summary>
     public const string AnyLocationId = "any_location";
 
-    /// <summary>Objective has no meaningful map (skill, loyalty, weapon assembly, etc.).</summary>
+    /// <summary>Objective is progressed via the player's skills rather than a concrete EFT location.</summary>
+    public const string SkillId = "skill_progress";
+
+    /// <summary>Objective has no meaningful map (loyalty, weapon assembly, etc.).</summary>
     public const string NoMapId = "no_map";
 
     /// <summary>Objective is tied to the player's hideout.</summary>
@@ -26,6 +29,9 @@ public static class MapConstants
 
     /// <summary>Display name for <see cref="AnyLocationId"/>.</summary>
     public const string AnyLocationName = "Any Location";
+
+    /// <summary>Display name for <see cref="SkillId"/>.</summary>
+    public const string SkillName = "Skills";
 
     /// <summary>Display name for <see cref="NoMapId"/>.</summary>
     public const string NoMapName = "No Location";

@@ -79,6 +79,9 @@ public sealed class ObjectiveMapAssigner
                 break;
 
             case "Skill":
+                resolved = ObjectiveMapTables.Skill();
+                break;
+
             case "WeaponAssembly":
             case "TraderLoyalty":
             case "SellItemToTrader":
