@@ -280,17 +280,33 @@ public static class ConditionFlattener
 
             var childHintFill = LocationHints.Empty;
             string? primaryChildType = null;
+            var primaryChildIndex = -1;
             for (var c = 0; c < children.Count; c++)
             {
                 var ct = TryGetString(children[c], "conditionType");
-                if (ct is not null && ct.Equals("Location", StringComparison.OrdinalIgnoreCase))
+                if (ct is null || ct.Equals("Location", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                primaryChildType = ct;
-                childHintFill = LocationHints.FromTuple(ExtractLocationHints(children[c]));
-                break;
+                // CounterCreator bundles often express a spatial gameplay objective with one or more
+                // modifier/filter siblings. Example: an Equipment child followed by a Kills child and a
+                // Location child should still classify as a kill objective on that map, not as a synthetic
+                // Equipment objective. Prefer Kills when present; otherwise preserve the first non-Location child.
+                if (primaryChildIndex < 0)
+                {
+                    primaryChildIndex = c;
+                    primaryChildType = ct;
+                    childHintFill = LocationHints.FromTuple(ExtractLocationHints(children[c]));
+                }
+
+                if (ct.Equals("Kills", StringComparison.OrdinalIgnoreCase))
+                {
+                    primaryChildIndex = c;
+                    primaryChildType = ct;
+                    childHintFill = LocationHints.FromTuple(ExtractLocationHints(children[c]));
+                    break;
+                }
             }
 
             var requiredCount = ExtractRequiredCount(node, primaryChildType ?? nodeType);

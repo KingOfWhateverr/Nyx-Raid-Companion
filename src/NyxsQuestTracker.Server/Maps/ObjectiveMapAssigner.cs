@@ -96,8 +96,11 @@ public sealed class ObjectiveMapAssigner
                 break;
 
             case "SellItemToTrader":
+                resolved = ObjectiveMapTables.Sell();
+                break;
+
             case "Equipment":
-                resolved = ObjectiveMapTables.NoMap();
+                resolved = ObjectiveMapTables.Equipment();
                 break;
 
             case "HideoutArea":

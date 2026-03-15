@@ -269,6 +269,12 @@ public sealed class ObjectiveMapTables
     /// <summary>Creates a gunsmith-progress synthetic map reference.</summary>
     public static MapRefDto Gunsmith() => new(Id: MapConstants.GunsmithId, Name: MapConstants.GunsmithName, Source: MapSource.RuleBased);
 
+    /// <summary>Creates a sell-progress synthetic map reference.</summary>
+    public static MapRefDto Sell() => new(Id: MapConstants.SellId, Name: MapConstants.SellName, Source: MapSource.RuleBased);
+
+    /// <summary>Creates an equipment-progress synthetic map reference.</summary>
+    public static MapRefDto Equipment() => new(Id: MapConstants.EquipmentId, Name: MapConstants.EquipmentName, Source: MapSource.RuleBased);
+
     /// <summary>Creates a No Map synthetic map reference.</summary>
     public static MapRefDto NoMap() => new(Id: MapConstants.NoMapId, Name: "No Location", Source: MapSource.RuleBased);
 

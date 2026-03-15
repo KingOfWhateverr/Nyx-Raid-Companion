@@ -481,6 +481,15 @@ internal sealed class QuestBoardByMapViewRenderer
                     continue;
                 }
 
+                if (string.Equals(normalizedId, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedId, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedId, MapConstants.SellId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedId, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase))
+                {
+                    concreteMapKeys.Add(normalizedId);
+                    continue;
+                }
+
                 concreteMapKeys.Add(normalizedId);
             }
         }
@@ -526,6 +535,26 @@ internal sealed class QuestBoardByMapViewRenderer
 
         if (string.Equals(key, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase))
         {
+            return int.MaxValue - 6;
+        }
+
+        if (string.Equals(key, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase))
+        {
+            return int.MaxValue - 5;
+        }
+
+        if (string.Equals(key, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase))
+        {
+            return int.MaxValue - 4;
+        }
+
+        if (string.Equals(key, MapConstants.SellId, StringComparison.OrdinalIgnoreCase))
+        {
+            return int.MaxValue - 3;
+        }
+
+        if (string.Equals(key, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase))
+        {
             return int.MaxValue - 2;
         }
 
@@ -560,6 +589,26 @@ internal sealed class QuestBoardByMapViewRenderer
         if (string.Equals(key, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase))
         {
             return MapConstants.QuestName;
+        }
+
+        if (string.Equals(key, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase))
+        {
+            return MapConstants.LoyaltyName;
+        }
+
+        if (string.Equals(key, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase))
+        {
+            return MapConstants.GunsmithName;
+        }
+
+        if (string.Equals(key, MapConstants.SellId, StringComparison.OrdinalIgnoreCase))
+        {
+            return MapConstants.SellName;
+        }
+
+        if (string.Equals(key, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase))
+        {
+            return MapConstants.EquipmentName;
         }
 
         if (string.Equals(key, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))

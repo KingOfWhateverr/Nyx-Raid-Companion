@@ -21,6 +21,8 @@ public sealed partial class QuestIndexProvider
             && !mapId.Equals(MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)
+            && !mapId.Equals(MapConstants.SellId, StringComparison.OrdinalIgnoreCase)
+            && !mapId.Equals(MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)
             && !mapId.Equals(MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)

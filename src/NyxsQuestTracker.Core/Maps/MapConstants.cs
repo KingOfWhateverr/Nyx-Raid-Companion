@@ -24,7 +24,13 @@ public static class MapConstants
     /// <summary>Objective is progressed via weapon-assembly requirements rather than a concrete EFT location.</summary>
     public const string GunsmithId = "gunsmith_progress";
 
-    /// <summary>Objective has no meaningful map (sell-to-trader, equipment, etc.).</summary>
+    /// <summary>Objective is progressed via sell-to-trader requirements rather than a concrete EFT location.</summary>
+    public const string SellId = "sell_progress";
+
+    /// <summary>Objective is progressed via equipment requirements rather than a concrete EFT location.</summary>
+    public const string EquipmentId = "equipment_progress";
+
+    /// <summary>Objective has no meaningful map.</summary>
     public const string NoMapId = "no_map";
 
     /// <summary>Objective is tied to the player's hideout.</summary>
@@ -50,6 +56,12 @@ public static class MapConstants
 
     /// <summary>Display name for <see cref="GunsmithId"/>.</summary>
     public const string GunsmithName = "Gunsmith";
+
+    /// <summary>Display name for <see cref="SellId"/>.</summary>
+    public const string SellName = "Sell";
+
+    /// <summary>Display name for <see cref="EquipmentId"/>.</summary>
+    public const string EquipmentName = "Equipment";
 
     /// <summary>Display name for <see cref="NoMapId"/>.</summary>
     public const string NoMapName = "No Location";
