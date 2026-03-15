@@ -15,6 +15,9 @@ public static class MapConstants
     /// <summary>Objective is progressed via the player's skills rather than a concrete EFT location.</summary>
     public const string SkillId = "skill_progress";
 
+    /// <summary>Objective is progressed via quest-state dependencies rather than a concrete EFT location.</summary>
+    public const string QuestId = "quest_progress";
+
     /// <summary>Objective has no meaningful map (loyalty, weapon assembly, etc.).</summary>
     public const string NoMapId = "no_map";
 
@@ -32,6 +35,9 @@ public static class MapConstants
 
     /// <summary>Display name for <see cref="SkillId"/>.</summary>
     public const string SkillName = "Skills";
+
+    /// <summary>Display name for <see cref="QuestId"/>.</summary>
+    public const string QuestName = "Quest";
 
     /// <summary>Display name for <see cref="NoMapId"/>.</summary>
     public const string NoMapName = "No Location";

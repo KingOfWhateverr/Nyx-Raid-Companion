@@ -40,6 +40,8 @@ public sealed class MapLocaleResolver
             return MapConstants.AnyLocationName;
         if (string.Equals(token, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
             return MapConstants.SkillName;
+        if (string.Equals(token, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase))
+            return MapConstants.QuestName;
         if (string.Equals(token, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
             return MapConstants.NoMapName;
         if (string.Equals(token, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
