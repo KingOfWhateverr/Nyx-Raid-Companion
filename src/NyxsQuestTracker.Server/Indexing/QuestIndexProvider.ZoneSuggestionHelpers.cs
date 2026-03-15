@@ -20,6 +20,7 @@ public sealed partial class QuestIndexProvider
         if (string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)

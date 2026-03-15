@@ -18,7 +18,10 @@ public static class MapConstants
     /// <summary>Objective is progressed via quest-state dependencies rather than a concrete EFT location.</summary>
     public const string QuestId = "quest_progress";
 
-    /// <summary>Objective has no meaningful map (loyalty, weapon assembly, etc.).</summary>
+    /// <summary>Objective is progressed via trader loyalty requirements rather than a concrete EFT location.</summary>
+    public const string LoyaltyId = "loyalty_progress";
+
+    /// <summary>Objective has no meaningful map (weapon assembly, sell-to-trader, etc.).</summary>
     public const string NoMapId = "no_map";
 
     /// <summary>Objective is tied to the player's hideout.</summary>
@@ -38,6 +41,9 @@ public static class MapConstants
 
     /// <summary>Display name for <see cref="QuestId"/>.</summary>
     public const string QuestName = "Quest";
+
+    /// <summary>Display name for <see cref="LoyaltyId"/>.</summary>
+    public const string LoyaltyName = "Loyalty";
 
     /// <summary>Display name for <see cref="NoMapId"/>.</summary>
     public const string NoMapName = "No Location";

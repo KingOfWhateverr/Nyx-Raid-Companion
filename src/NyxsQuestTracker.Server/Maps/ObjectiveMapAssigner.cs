@@ -86,8 +86,11 @@ public sealed class ObjectiveMapAssigner
                 resolved = ObjectiveMapTables.Quest();
                 break;
 
-            case "WeaponAssembly":
             case "TraderLoyalty":
+                resolved = ObjectiveMapTables.Loyalty();
+                break;
+
+            case "WeaponAssembly":
             case "SellItemToTrader":
             case "Equipment":
             case "TraderStanding":

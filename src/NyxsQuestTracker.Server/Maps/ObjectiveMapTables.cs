@@ -263,6 +263,9 @@ public sealed class ObjectiveMapTables
     /// <summary>Creates a quest-progress synthetic map reference.</summary>
     public static MapRefDto Quest() => new(Id: MapConstants.QuestId, Name: MapConstants.QuestName, Source: MapSource.RuleBased);
 
+    /// <summary>Creates a loyalty-progress synthetic map reference.</summary>
+    public static MapRefDto Loyalty() => new(Id: MapConstants.LoyaltyId, Name: MapConstants.LoyaltyName, Source: MapSource.RuleBased);
+
     /// <summary>Creates a No Map synthetic map reference.</summary>
     public static MapRefDto NoMap() => new(Id: MapConstants.NoMapId, Name: "No Location", Source: MapSource.RuleBased);
 
