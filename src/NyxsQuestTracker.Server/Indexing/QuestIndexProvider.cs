@@ -10,6 +10,7 @@ using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
@@ -52,6 +53,8 @@ public sealed partial class QuestIndexProvider
     private readonly MapLocaleResolver _mapLocale;
     private readonly TraderLocaleResolver _traderLocale;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
+    private readonly HideoutLocaleResolver _hideoutLocale;
+    private readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     private readonly JsonUtil _jsonUtil;
@@ -179,6 +182,8 @@ public sealed partial class QuestIndexProvider
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
+        HideoutLocaleResolver hideoutLocale,
+        HideoutQuestProductionUnlockIndex questProductionUnlockIndex,
         ISptLogger<NyxsQuestTrackerMod> logger,
         SptDisplayNameResolver displayNameResolver)
     {
@@ -194,6 +199,8 @@ public sealed partial class QuestIndexProvider
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
         _questAssortUnlockIndex = questAssortUnlockIndex;
+        _hideoutLocale = hideoutLocale;
+        _questProductionUnlockIndex = questProductionUnlockIndex;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
@@ -710,11 +717,12 @@ public sealed partial class QuestIndexProvider
                             .Select(x => x.First())
                             .ToList();
 
-                        // Trader assort unlocks are encoded outside quest rewards in SPT.
-                        // We derive them from trader questassort.json at runtime.
-                        var derivedRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        // Some reward categories are encoded outside quest rewards in SPT.
+                        // Derive them from runtime indexes and merge them with the base reward set.
+                        var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+                        var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
 
-                        var mergedRewards = MergeRewards(q.Rewards, derivedRewards);
+                        var mergedRewards = MergeRewards(q.Rewards, derivedAssortRewards, derivedProductionRewards);
 
                         return new QuestBranchDto(
                             QuestId: q.QuestId,
@@ -1558,6 +1566,9 @@ public sealed partial class QuestIndexProvider
 
                 // Best-effort quest rewards (UI display only).
                 var rewards = ExtractQuestSuccessRewards(questId, traderId, quest);
+                var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(questId);
+                var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(questId);
+                rewards = MergeRewards(rewards, derivedAssortRewards, derivedProductionRewards);
 
                 // Best-effort starting item grants (UI display only).
                 var startingItems = ExtractQuestStartedItemRewards(questId, traderId, quest);
@@ -1760,14 +1771,25 @@ public sealed partial class QuestIndexProvider
         return new QuestDisplayLocationDto(Kind: "AnyLocation");
     }
 
-    private IReadOnlyList<QuestRewardDto> MergeRewards(IReadOnlyList<QuestRewardDto>? baseRewards, IReadOnlyList<QuestRewardDto>? derivedRewards)
+    private IReadOnlyList<QuestRewardDto> MergeRewards(params IReadOnlyList<QuestRewardDto>?[] rewardSets)
     {
-        if ((baseRewards is null || baseRewards.Count == 0) && (derivedRewards is null || derivedRewards.Count == 0))
+        if (rewardSets is null || rewardSets.Length == 0)
         {
             return Array.Empty<QuestRewardDto>();
         }
 
-        var merged = new List<QuestRewardDto>((baseRewards?.Count ?? 0) + (derivedRewards?.Count ?? 0));
+        var totalCount = 0;
+        foreach (var rewardSet in rewardSets)
+        {
+            totalCount += rewardSet?.Count ?? 0;
+        }
+
+        if (totalCount == 0)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var merged = new List<QuestRewardDto>(totalCount);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void Add(QuestRewardDto r)
@@ -1779,19 +1801,16 @@ public sealed partial class QuestIndexProvider
             }
         }
 
-        if (baseRewards is not null)
+        foreach (var rewardSet in rewardSets)
         {
-            for (var i = 0; i < baseRewards.Count; i++)
+            if (rewardSet is null)
             {
-                Add(baseRewards[i]);
+                continue;
             }
-        }
 
-        if (derivedRewards is not null)
-        {
-            for (var i = 0; i < derivedRewards.Count; i++)
+            for (var i = 0; i < rewardSet.Count; i++)
             {
-                Add(derivedRewards[i]);
+                Add(rewardSet[i]);
             }
         }
 
@@ -1906,6 +1925,54 @@ public sealed partial class QuestIndexProvider
                     }
                 }
 
+                continue;
+            }
+
+            if (string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase))
+            {
+                string? productName = null;
+                if (TryGetPropertyIgnoreCase(reward, "items", out var productionItems) && productionItems.ValueKind == JsonValueKind.Array)
+                {
+                    var firstRoot = EnumerateRootRewardItems(productionItems).FirstOrDefault();
+                    if (firstRoot.ValueKind == JsonValueKind.Object)
+                    {
+                        var tpl = TryGetStringIgnoreCase(firstRoot, "_tpl") ?? TryGetStringIgnoreCase(firstRoot, "tpl");
+                        if (!string.IsNullOrWhiteSpace(tpl))
+                        {
+                            productName = _displayNameResolver.ItemNameOrTpl(tpl);
+                        }
+                    }
+                }
+
+                var areaType = TryGetIntIgnoreCase(reward, "traderId")
+                    ?? TryGetIntIgnoreCase(reward, "areaType")
+                    ?? TryGetIntIgnoreCase(reward, "targetAreaType");
+                var areaName = areaType.HasValue ? _hideoutLocale.GetAreaName(areaType.Value) : null;
+                var areaLevel = TryGetIntIgnoreCase(reward, "loyaltyLevel")
+                    ?? TryGetIntIgnoreCase(reward, "requiredLevel")
+                    ?? TryGetIntIgnoreCase(reward, "level");
+
+                string label;
+                if (!string.IsNullOrWhiteSpace(productName)
+                    && !string.IsNullOrWhiteSpace(areaName)
+                    && areaLevel.HasValue)
+                {
+                    label = $"Unlock craft for {productName} at {areaName} level {areaLevel.Value}";
+                }
+                else if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName))
+                {
+                    label = $"Unlock craft for {productName} at {areaName}";
+                }
+                else if (!string.IsNullOrWhiteSpace(productName))
+                {
+                    label = $"Unlock craft for {productName}";
+                }
+                else
+                {
+                    label = "Craft unlock";
+                }
+
+                results.Add(new QuestRewardDto("ProductionScheme", label, null));
                 continue;
             }
 
