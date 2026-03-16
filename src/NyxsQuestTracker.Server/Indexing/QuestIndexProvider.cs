@@ -3215,25 +3215,26 @@ public sealed partial class QuestIndexProvider
         {
             var trimmed = currentText.Trim();
 
-            if (trimmed.StartsWith("You must not ", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("Do not ", StringComparison.OrdinalIgnoreCase))
+            if (trimmed.StartsWith("Do not complete the quest ", StringComparison.OrdinalIgnoreCase))
             {
                 return trimmed;
             }
 
             if (!string.Equals(trimmed, "Quest", StringComparison.OrdinalIgnoreCase)
-                && !trimmed.StartsWith("Quest ", StringComparison.OrdinalIgnoreCase))
+                && !trimmed.StartsWith("Quest ", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("You must not ", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("Do not ", StringComparison.OrdinalIgnoreCase))
             {
-                return $"You must not complete the task {trimmed}";
+                return $"Do not complete the quest {trimmed}";
             }
         }
 
         if (!string.IsNullOrWhiteSpace(leaf.Target))
         {
-            return $"You must not complete the task {leaf.Target.Trim()}";
+            return $"Do not complete the quest {leaf.Target.Trim()}";
         }
 
-        return "You must not complete the linked task";
+        return "Do not complete the linked quest";
     }
 
 

@@ -830,7 +830,7 @@ internal sealed class QuestBoardByMapViewRenderer
                         .Append("</span>");
                 }
 
-                if (!string.IsNullOrWhiteSpace(objective.QuestType))
+                if (!isFailColumn && !string.IsNullOrWhiteSpace(objective.QuestType))
                 {
                     sb.Append("<span>").Append(html(objective.QuestType)).Append("</span>");
                 }
