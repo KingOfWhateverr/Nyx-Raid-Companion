@@ -141,6 +141,7 @@ internal sealed class QuestBoardHeaderRenderer
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Traders");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "skills", "Skills");
         RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "hideout", "Hideout");
+        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "gunsmith", "Gunsmith");
 
         w.Append("</div>");
         w.Append("</div>");

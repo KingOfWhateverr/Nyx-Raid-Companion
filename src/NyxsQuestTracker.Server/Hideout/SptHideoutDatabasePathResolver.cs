@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using NyxsQuestTracker.Server.IO;
 
 using SPTarkov.DI.Annotations;
 
@@ -19,7 +20,7 @@ public sealed class SptHideoutDatabasePathResolver
     public string? FindHideoutDirectory(out IReadOnlyList<string> probedDirectories)
     {
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");
-        var starts = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+        var starts = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory, ModPathResolver.GetAssemblyDirectory() };
 
         var probed = new List<string>(capacity: 64);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -92,7 +93,6 @@ public sealed class SptHideoutDatabasePathResolver
     private static IEnumerable<string> GetHideoutCandidates(string root)
     {
         yield return Path.Combine(root, "SPT_Data", "database", "hideout");
-        yield return Path.Combine(root, "Aki_Data", "Server", "database", "hideout");
         yield return Path.Combine(root, "SPT_Data", "Server", "database", "hideout");
         yield return Path.Combine(root, "database", "hideout");
     }

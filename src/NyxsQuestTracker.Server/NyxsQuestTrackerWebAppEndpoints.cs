@@ -555,6 +555,27 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
             }
         });
 
+        app.MapGet($"{UiRoot}/api/skills", async context =>
+        {
+            try
+            {
+                var profileId = context.Request.Query["profileId"].FirstOrDefault();
+
+                var provider = context.RequestServices.GetRequiredService<NyxsQuestTracker.Server.Skills.ProfileSkillProgressSnapshotProvider>();
+                var dto = provider.Build(profileId);
+
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(dto);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Nyx''s Quest Tracker] Skills endpoint failed: {ex}");
+                context.Response.StatusCode = 500;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "skills_endpoint_failed" }, DumpJsonOptions);
+            }
+        });
+
         app.MapMethods($"{UiRoot}/api/v1/index", new[] { "GET", "POST" }, async context =>
         {
             try

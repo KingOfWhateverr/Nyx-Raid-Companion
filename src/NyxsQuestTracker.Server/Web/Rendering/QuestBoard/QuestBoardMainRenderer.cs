@@ -50,8 +50,11 @@ internal sealed class QuestBoardMainRenderer
             }
             else if (string.Equals(tab, "skills", StringComparison.OrdinalIgnoreCase))
             {
-                sb.Append("<h2>Skills</h2>");
-                sb.Append("<p class=\"dim\">Coming soon.</p>");
+                QuestBoardProgressSkillsViewRenderer.Render(sb);
+            }
+            else if (string.Equals(tab, "gunsmith", StringComparison.OrdinalIgnoreCase))
+            {
+                QuestBoardProgressGunsmithViewRenderer.Render(sb);
             }
             else
             {

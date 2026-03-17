@@ -368,5 +368,32 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 .qbAdvancedBox { margin-top: 10px; padding: 10px; border: 1px dashed #2a2f3a; border-radius: 10px; background: #0b0d12; display: none; }
 .qbAdvancedBox.qb-advanced-open { display: block; }
 
+/* Progress view (Items) */
+.qbItemsToolbar { margin: 0 0 12px 0; display: flex; gap: 8px; }
+.qbHidden { display: none !important; }
+.qbCollectorGroup .qbItemsGroupName { color: #93c5fd; }
+
+/* Progress view (Skills) */
+.qbSkillsLayout { display: grid; grid-template-columns: minmax(280px, 420px) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.qbSkillsList, .qbSkillsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; min-height: 0; display: flex; flex-direction: column; }
+.qbSkillsListHeader { padding: 12px 14px; border-bottom: 2px solid #3b4558; font-weight: 600; flex: 0 0 auto; }
+.qbSkillsGroups { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.qbSkillsGroupRow { border-bottom: 1px solid #344055; padding: 10px 12px; cursor: pointer; }
+.qbSkillsGroupRow:hover { background: #0f1115; }
+.qbSkillsGroupRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
+.qbSkillsGroupTop { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.qbSkillsGroupName { font-weight: 600; }
+.qbSkillsGroupMeta, .qbSkillsGroupSub, .qbSkillsQuestMeta { font-size: 13px; color: #a9b1c1; }
+.qbSkillsInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.qbSkillsDetailProgress { margin: 10px 0; display: grid; grid-template-columns: minmax(200px,1fr) auto; gap: 8px; align-items: center; }
+.qbSkillsReqTable .qbItemProgressRow { min-width: 240px; }
+.qbSkillsQuestName { font-weight: 600; }
+
+/* Progress view (Hideout tweaks) */
+.qbHideoutReq { display: block; padding: 10px 12px; border: 1px solid #3b4558; border-radius: 10px; background: #0f1115; }
+.qbHideoutReqText { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.qbHideoutReq.is-met { border-color: #1f6f43; background: #0f1712; }
+
+
 ";
 }

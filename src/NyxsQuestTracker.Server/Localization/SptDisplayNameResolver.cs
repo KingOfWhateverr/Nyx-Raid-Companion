@@ -152,6 +152,25 @@ public sealed class SptDisplayNameResolver
         return _itemTemplates.TryGetValue(tpl, out var meta) && meta.QuestItem;
     }
 
+
+    /// <summary>
+    /// Resolve a trader display label from trader database files.
+    /// Falls back to <paramref name="traderId"/> when unresolved.
+    /// </summary>
+    public string TraderNameOrId(string traderId)
+    {
+        EnsureLoaded();
+
+        if (string.IsNullOrWhiteSpace(traderId))
+        {
+            return traderId;
+        }
+
+        var id = traderId.Trim();
+        var names = LoadTraderNames();
+        return names.TryGetValue(id, out var name) && !string.IsNullOrWhiteSpace(name) ? name : id;
+    }
+
     /// <summary>
     /// Resolve a customization/clothing display label from the global locale.
     /// Falls back to <paramref name="customizationId"/> when unresolved.
