@@ -57,6 +57,8 @@ internal sealed class QuestBoardScriptsRenderer
             var delayMs=5000;
             var timer=null;
 
+            if(document.body){ document.body.classList.remove('qb-prehide'); }
+
             function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
             function schedule(ms){ if(timer) clearTimeout(timer); timer=setTimeout(tick, ms); }
             function pkey(id){ return 'qb:cb:'+id; }
@@ -77,6 +79,53 @@ internal sealed class QuestBoardScriptsRenderer
             }
             function glyph(s){ return s===0?'✓':(s===1?'◐':'✕'); }
             function objClass(s){ return s===0?'is-complete':(s===1?'is-inprogress':'is-unknown'); }
+            function questStatusText(status){
+              switch(status){
+                case 4: return 'Complete';
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 'Failed';
+                case 2: return 'In Progress';
+                case 3: return 'Ready';
+                case 1:
+                case 9: return 'Available';
+                default: return 'Locked';
+              }
+            }
+            function questStatusClass(status){
+              switch(status){
+                case 4: return 'is-status-complete';
+                case 2:
+                case 3: return 'is-status-active';
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 'is-status-failed';
+                default: return 'is-status-inactive';
+              }
+            }
+            function applyQuestStatusBadges(){
+              var nodes=document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestPaneDetailStatus[data-quest-id]');
+              for(var i=0;i<nodes.length;i++){
+                var node=nodes[i];
+                var qid=(node.getAttribute('data-quest-id')||'').toString();
+                var status=lastQuestStatusById[qid];
+                if(typeof status!=='number') status=0;
+                node.textContent=questStatusText(status);
+                node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                node.classList.add(questStatusClass(status));
+              }
+              var dots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id]');
+              for(var j=0;j<dots.length;j++){
+                var dot=dots[j];
+                var qid2=(dot.getAttribute('data-quest-id')||'').toString();
+                var status2=lastQuestStatusById[qid2];
+                if(typeof status2!=='number') status2=0;
+                dot.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                dot.classList.add(questStatusClass(status2));
+              }
+            }
             function shouldHideQuest(status){
               if(uiFlag('qbHideCompleted', true) && status===4) return true;
               if(uiFlag('qbHideLocked', true) && (status===0 || status===1 || status===9)) return true;
@@ -132,6 +181,16 @@ internal sealed class QuestBoardScriptsRenderer
                   for(var i=0;i<rows.length;i++){
                     rows[i].addEventListener('click', function(ev){
                       if(ev && ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;
+                      var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
+                      pane.setAttribute('data-qb-active-pane-key', key);
+                      ensureQuestPane();
+                    });
+                    rows[i].addEventListener('keydown', function(ev){
+                      if(!ev) return;
+                      var keyName=(ev.key||'').toString();
+                      if(keyName!=='Enter' && keyName!==' ' && keyName!=='Spacebar') return;
+                      if(ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;
+                      ev.preventDefault();
                       var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
                       pane.setAttribute('data-qb-active-pane-key', key);
                       ensureQuestPane();
@@ -367,6 +426,7 @@ internal sealed class QuestBoardScriptsRenderer
                 lastQuestStatusById=qst; lastObjectiveStateById=obj; lastObjectiveProgressById=objp;
                 var stateEls=document.querySelectorAll('.qbObjState');
                 for(var s=0;s<stateEls.length;s++){ var el=stateEls[s]; var oid=el.getAttribute('data-objective-id'); var st=obj[oid]; if(typeof st!=='number') st=2; el.textContent=glyph(st); el.classList.remove('is-complete','is-inprogress','is-unknown'); el.classList.add(objClass(st)); }
+                applyQuestStatusBadges();
                 applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats();
                 schedule(delayMs);
               }catch(e){ schedule(delayMs); }
