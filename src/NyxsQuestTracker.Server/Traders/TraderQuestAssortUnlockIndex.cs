@@ -331,7 +331,7 @@ public sealed class TraderQuestAssortUnlockIndex
                         continue;
                     }
 
-                    // Resolve suit name + side from customization templates when possible
+                    // Resolve suit name from locale-aware display-name resolver first, then template metadata.
                     var suitName = ResolveCustomizationName(suiteId, customizationById);
                     var suitSide = ResolveCustomizationSide(suiteId, customizationById);
 
@@ -542,8 +542,15 @@ public sealed class TraderQuestAssortUnlockIndex
         return t.ToUpperInvariant();
     }
 
-    private static string ResolveCustomizationName(string customizationId, IReadOnlyDictionary<string, CustomizationTemplate> byId)
+    private string ResolveCustomizationName(string customizationId, IReadOnlyDictionary<string, CustomizationTemplate> byId)
     {
+        var resolved = _displayNameResolver.CustomizationNameOrId(customizationId);
+        if (!string.IsNullOrWhiteSpace(resolved)
+            && !string.Equals(resolved, customizationId, StringComparison.OrdinalIgnoreCase))
+        {
+            return resolved;
+        }
+
         if (byId.TryGetValue(customizationId, out var tpl) && !string.IsNullOrWhiteSpace(tpl.Name))
         {
             return tpl.Name;

@@ -1,0 +1,412 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Traders;
+using SPTarkov.DI.Annotations;
+using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
+
+namespace NyxsQuestTracker.Server.Indexing;
+
+[Injectable]
+public sealed class QuestIndexRewardExtractor
+{
+    private readonly SptDisplayNameResolver _displayNameResolver;
+    private readonly TraderLocaleResolver _traderLocale;
+    private readonly HideoutLocaleResolver _hideoutLocale;
+
+    public QuestIndexRewardExtractor(
+        SptDisplayNameResolver displayNameResolver,
+        TraderLocaleResolver traderLocale,
+        HideoutLocaleResolver hideoutLocale)
+    {
+        _displayNameResolver = displayNameResolver;
+        _traderLocale = traderLocale;
+        _hideoutLocale = hideoutLocale;
+    }
+
+    public IReadOnlyList<QuestRewardDto> MergeRewards(params IReadOnlyList<QuestRewardDto>?[] rewardSets)
+    {
+        if (rewardSets is null || rewardSets.Length == 0)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var totalCount = 0;
+        foreach (var rewardSet in rewardSets)
+        {
+            totalCount += rewardSet?.Count ?? 0;
+        }
+
+        if (totalCount == 0)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var merged = new List<QuestRewardDto>(totalCount);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(QuestRewardDto r)
+        {
+            var key = $"{r.Type}|{r.Label}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}";
+            if (seen.Add(key))
+            {
+                merged.Add(r);
+            }
+        }
+
+        foreach (var rewardSet in rewardSets)
+        {
+            if (rewardSet is null)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < rewardSet.Count; i++)
+            {
+                Add(rewardSet[i]);
+            }
+        }
+
+        return merged;
+    }
+
+    public IReadOnlyList<QuestRewardDto> ExtractQuestSuccessRewards(JsonElement questJson, string? traderId)
+    {
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(questJson, "rewards", out var rewardsObj) || rewardsObj.ValueKind != JsonValueKind.Object)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(rewardsObj, "Success", out var successArr) || successArr.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var results = new List<QuestRewardDto>(8);
+        foreach (var reward in successArr.EnumerateArray())
+        {
+            if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var type = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(type))
+            {
+                type = "Unknown";
+            }
+
+            if (string.Equals(type, "Experience", StringComparison.OrdinalIgnoreCase))
+            {
+                var amt = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
+                results.Add(new QuestRewardDto("Experience", "EXP", amt));
+                continue;
+            }
+
+            if (string.Equals(type, "TraderStanding", StringComparison.OrdinalIgnoreCase))
+            {
+                var targetTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target") ?? traderId;
+                var nick = !string.IsNullOrWhiteSpace(targetTraderId) ? _traderLocale.GetNickname(targetTraderId) : null;
+                var v = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value");
+                var label = nick is null ? "Trader Rep" : $"{nick} Rep";
+                if (v.HasValue)
+                {
+                    var sign = v.Value >= 0 ? "+" : string.Empty;
+                    label = $"{label} {sign}{v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
+                }
+
+                results.Add(new QuestRewardDto("TraderStanding", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "Skill", StringComparison.OrdinalIgnoreCase))
+            {
+                var skillName = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "skillName")
+                    ?? "Skill";
+                var amt = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
+                var label = string.IsNullOrWhiteSpace(skillName) ? "Skill Exp" : $"{skillName} Exp";
+                results.Add(new QuestRewardDto("Skill", label, amt));
+                continue;
+            }
+
+            if (string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
+            {
+                if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var itemReward in AggregateItemRewards(itemsArr))
+                    {
+                        results.Add(itemReward);
+                    }
+                }
+
+                continue;
+            }
+
+            if (string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase))
+            {
+                string? productName = null;
+                if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var productionItems) && productionItems.ValueKind == JsonValueKind.Array)
+                {
+                    var firstRoot = QuestIndexJsonElementReader.EnumerateRootRewardItems(productionItems).FirstOrDefault();
+                    if (firstRoot.ValueKind == JsonValueKind.Object)
+                    {
+                        var tpl = QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "_tpl") ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "tpl");
+                        if (!string.IsNullOrWhiteSpace(tpl))
+                        {
+                            productName = _displayNameResolver.ItemNameOrTpl(tpl);
+                        }
+                    }
+                }
+
+                var areaType = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "traderId")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "areaType")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "targetAreaType");
+                var areaName = areaType.HasValue ? _hideoutLocale.GetAreaName(areaType.Value) : null;
+                var areaLevel = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "loyaltyLevel")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "requiredLevel")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "level");
+
+                string label;
+                if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName) && areaLevel.HasValue)
+                {
+                    label = $"Unlock craft for {productName} at {areaName} level {areaLevel.Value}";
+                }
+                else if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName))
+                {
+                    label = $"Unlock craft for {productName} at {areaName}";
+                }
+                else if (!string.IsNullOrWhiteSpace(productName))
+                {
+                    label = $"Unlock craft for {productName}";
+                }
+                else
+                {
+                    label = "Craft unlock";
+                }
+
+                results.Add(new QuestRewardDto("ProductionScheme", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase))
+            {
+                string? itemName = null;
+                if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var unlockItems) && unlockItems.ValueKind == JsonValueKind.Array)
+                {
+                    var firstRoot = QuestIndexJsonElementReader.EnumerateRootRewardItems(unlockItems).FirstOrDefault();
+                    if (firstRoot.ValueKind == JsonValueKind.Object)
+                    {
+                        var tpl = QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "_tpl") ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "tpl");
+                        if (!string.IsNullOrWhiteSpace(tpl))
+                        {
+                            itemName = _displayNameResolver.ItemNameOrTpl(tpl);
+                        }
+                    }
+                }
+
+                var unlockTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "targetTraderId")
+                    ?? traderId;
+                var traderNick = !string.IsNullOrWhiteSpace(unlockTraderId) ? _traderLocale.GetNickname(unlockTraderId) : null;
+                var ll = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "loyaltyLevel")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "loyalty")
+                    ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "level");
+
+                string label;
+                if (!string.IsNullOrWhiteSpace(itemName) && !string.IsNullOrWhiteSpace(traderNick) && ll.HasValue)
+                {
+                    label = $"Unlock purchase of {itemName} at {traderNick} LL{ll.Value}";
+                }
+                else if (!string.IsNullOrWhiteSpace(itemName))
+                {
+                    label = $"Unlock purchase of {itemName}";
+                }
+                else
+                {
+                    label = "Assortment unlock";
+                }
+
+                results.Add(new QuestRewardDto("AssortmentUnlock", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "CustomizationDirect", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(type, "CustomizationUnlock", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(type, "Customization", StringComparison.OrdinalIgnoreCase))
+            {
+                var customizationId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "customizationId")
+                    ?? string.Empty;
+
+                string label;
+                if (string.IsNullOrWhiteSpace(customizationId))
+                {
+                    label = "Hideout Customization";
+                }
+                else
+                {
+                    var resolvedCustomizationName = _displayNameResolver.CustomizationNameOrId(customizationId);
+                    label = string.IsNullOrWhiteSpace(resolvedCustomizationName)
+                        ? "Hideout Customization"
+                        : $"Hideout Customization: {resolvedCustomizationName}";
+                }
+
+                results.Add(new QuestRewardDto("CustomizationDirect", label, null));
+                continue;
+            }
+
+            var fallbackLabel = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
+                ?? type;
+            results.Add(new QuestRewardDto(type, fallbackLabel, QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")));
+        }
+
+        return results;
+    }
+
+    public IReadOnlyList<QuestRewardDto> ExtractQuestStartedItemRewards(JsonElement questJson)
+    {
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(questJson, "rewards", out var rewardsObj) || rewardsObj.ValueKind != JsonValueKind.Object)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(rewardsObj, "Started", out var startedArr) || startedArr.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var results = new List<QuestRewardDto>(4);
+        foreach (var reward in startedArr.EnumerateArray())
+        {
+            if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var type = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? string.Empty;
+            if (!string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) || itemsArr.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var itemReward in AggregateItemRewards(itemsArr))
+            {
+                results.Add(itemReward);
+            }
+        }
+
+        return results;
+    }
+
+    public IReadOnlyList<QuestRewardDto> ExtractQuestFailRewards(JsonElement questJson, string? traderId)
+    {
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(questJson, "rewards", out var rewardsObj) || rewardsObj.ValueKind != JsonValueKind.Object)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(rewardsObj, "Fail", out var failArr) || failArr.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        var results = new List<QuestRewardDto>(4);
+        foreach (var reward in failArr.EnumerateArray())
+        {
+            if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var type = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? "Unknown";
+            if (string.Equals(type, "Experience", StringComparison.OrdinalIgnoreCase))
+            {
+                var amt = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
+                results.Add(new QuestRewardDto("Experience", "EXP", amt));
+                continue;
+            }
+
+            if (string.Equals(type, "TraderStanding", StringComparison.OrdinalIgnoreCase))
+            {
+                var targetTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target") ?? traderId;
+                var nick = !string.IsNullOrWhiteSpace(targetTraderId) ? _traderLocale.GetNickname(targetTraderId) : null;
+                var v = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value");
+                var label = nick is null ? "Trader Rep" : $"{nick} Rep";
+                if (v.HasValue)
+                {
+                    var sign = v.Value >= 0 ? "+" : string.Empty;
+                    label = $"{label} {sign}{v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
+                }
+
+                results.Add(new QuestRewardDto("TraderStanding", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
+            {
+                if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) && itemsArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var itemReward in AggregateItemRewards(itemsArr))
+                    {
+                        results.Add(itemReward);
+                    }
+                }
+
+                continue;
+            }
+
+            var fallbackLabel = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
+                ?? type;
+            results.Add(new QuestRewardDto(type, fallbackLabel, QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")));
+        }
+
+        return results;
+    }
+
+    public JsonElement SerializeQuest(SptQuest quest, Func<object, JsonElement> serializer)
+    {
+        return serializer(quest);
+    }
+
+    private IEnumerable<QuestRewardDto> AggregateItemRewards(JsonElement itemsArr)
+    {
+        var byTpl = new Dictionary<string, (string Label, int Count)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in QuestIndexJsonElementReader.EnumerateRootRewardItems(itemsArr))
+        {
+            var tpl = QuestIndexJsonElementReader.TryGetStringIgnoreCase(item, "_tpl") ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(item, "tpl") ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(tpl))
+            {
+                continue;
+            }
+
+            var count = QuestIndexJsonElementReader.TryGetStackObjectsCount(item) ?? 1;
+            var label = _displayNameResolver.ItemNameOrTpl(tpl);
+            if (byTpl.TryGetValue(tpl, out var existing))
+            {
+                byTpl[tpl] = (existing.Label, existing.Count + count);
+            }
+            else
+            {
+                byTpl[tpl] = (label, count);
+            }
+        }
+
+        foreach (var kvp in byTpl)
+        {
+            yield return new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count);
+        }
+    }
+}

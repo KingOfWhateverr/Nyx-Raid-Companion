@@ -36,6 +36,8 @@ public sealed class SptDisplayNameResolver
     private IReadOnlyDictionary<string, (string? Name, string? ShortName, string? InternalName, bool QuestItem)> _itemTemplates =
         new Dictionary<string, (string?, string?, string?, bool)>(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, string> _customizationNameCache = new(StringComparer.OrdinalIgnoreCase);
+
     // Debug/diagnostics: where the locale was loaded from.
     private string? _globalLocaleDbRoot;
     private string? _globalLocaleFilePath;
@@ -186,24 +188,17 @@ public sealed class SptDisplayNameResolver
 
         var id = customizationId.Trim();
 
-        // Locale convention: "<id> Name" / "<id> ShortName".
-        if (_globalLocale.TryGetValue($"{id} Name", out var name) && !string.IsNullOrWhiteSpace(name))
+        if (_customizationNameCache.TryGetValue(id, out var cached) && !string.IsNullOrWhiteSpace(cached))
         {
-            return name;
+            return cached;
         }
 
-        if (_globalLocale.TryGetValue($"{id} ShortName", out var shortName) && !string.IsNullOrWhiteSpace(shortName))
-        {
-            return shortName;
-        }
+        var resolved = ResolveCustomizationNameFromLoadedLocale(id)
+            ?? ResolveCustomizationNameFromAnyGlobalLocaleFile(id)
+            ?? id;
 
-        // Some locales may key customizations directly by id.
-        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
-        {
-            return direct;
-        }
-
-        return id;
+        _customizationNameCache[id] = resolved;
+        return resolved;
     }
 
     /// <summary>
@@ -521,6 +516,90 @@ public sealed class SptDisplayNameResolver
         }
 
         return FallbackLanguage;
+    }
+
+
+    private string? ResolveCustomizationNameFromLoadedLocale(string id)
+    {
+        if (_globalLocale.TryGetValue($"{id} Name", out var name) && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+
+        if (_globalLocale.TryGetValue($"{id} ShortName", out var shortName) && !string.IsNullOrWhiteSpace(shortName))
+        {
+            return shortName;
+        }
+
+        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
+        {
+            return direct;
+        }
+
+        return null;
+    }
+
+    private static string? ResolveCustomizationNameFromAnyGlobalLocaleFile(string id)
+    {
+        foreach (var dbRoot in EnumerateDatabaseRoots())
+        {
+            var globalDir = Path.Combine(dbRoot, "locales", "global");
+            if (!Directory.Exists(globalDir))
+            {
+                continue;
+            }
+
+            foreach (var localeFile in Directory.EnumerateFiles(globalDir, "*.json"))
+            {
+                try
+                {
+                    using var fs = File.OpenRead(localeFile);
+                    using var doc = JsonDocument.Parse(fs);
+                    var root = doc.RootElement;
+
+                    if (root.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    if (root.TryGetProperty($"{id} Name", out var nameProp)
+                        && nameProp.ValueKind == JsonValueKind.String)
+                    {
+                        var value = nameProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(value))
+                        {
+                            return value;
+                        }
+                    }
+
+                    if (root.TryGetProperty($"{id} ShortName", out var shortProp)
+                        && shortProp.ValueKind == JsonValueKind.String)
+                    {
+                        var value = shortProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(value))
+                        {
+                            return value;
+                        }
+                    }
+
+                    if (root.TryGetProperty(id, out var directProp)
+                        && directProp.ValueKind == JsonValueKind.String)
+                    {
+                        var value = directProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(value))
+                        {
+                            return value;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore individual locale parse errors and continue searching.
+                }
+            }
+        }
+
+        return null;
     }
 
     private void EnsureLoaded()
