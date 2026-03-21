@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Nyx’s Quest Tracker is a mod for Single Player Tarkov (SPT / SPT-AKI).
+Nyx’s Quest Tracker is a mod for Single Player Tarkov (SPT).
 
 Primary stack: C# (.NET 9).
 
@@ -12,7 +12,7 @@ There is no Vite dev server and no shipped JS/TS UI bundle.
 Runtime:
 
 - SPT C# server mod
-- Harmony patching on the client to capture the ASP.NET `WebApplication`
+- Harmony-based host capture to access the ASP.NET `WebApplication`
 - Deterministic ASP.NET endpoint registration
 
 Architecture principles:
@@ -23,7 +23,7 @@ Architecture principles:
 - Explicit, inspectable DTO contracts
 
 Goal:
-Expose quest data, objectives, status, and context in a deterministic, inspectable way suitable for UI and
+Expose quest data, objectives, status, and context in an inspectable way suitable for UI and
 tooling, without assuming perfect semantic mapping of all SPT quest conditions.
 
 ---
@@ -36,7 +36,7 @@ tooling, without assuming perfect semantic mapping of all SPT quest conditions.
 pwd
 rg --files
 rg -n "Map(Get|Post|Put|Delete)|NyxsQuestTrackerWebAppEndpoints" src/NyxsQuestTracker.Server
-rg -n "^#|^##|Milestone" docs/MILESTONES.md
+rg -n "^#|^##" docs/README.md docs/API.md docs/architecture docs/domain docs/dev 2>/dev/null
 rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTracker.Server
 ```
 
@@ -47,32 +47,30 @@ rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTra
 | Endpoint changes | `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`, `docs/API.md`, `docs/api-index.md` |
 | DTO changes | `src/NyxsQuestTracker.Core/Models/*`, corresponding serializers/callers, API docs (`docs/API.md`, `docs/api-index.md`) |
 | Renderer changes | `src/NyxsQuestTracker.Server/Web/Rendering/**`, `src/NyxsQuestTracker.RendererTests/**` |
+| Domain parsing changes | relevant parsing/indexing code and matching docs under `docs/domain/` and `docs/architecture/` |
 
 ### Done criteria
 
-- Endpoint changes: project builds, endpoint registration remains idempotent, docs are synced (`API.md` + `api-index.md`).
-- DTO changes: core/server build passes, DTO + serializer + caller contracts stay aligned, API docs are synced.
-- Renderer changes: renderer tests pass, server build passes, any rendered contract changes are documented.
+- Endpoint changes: project builds, endpoint registration remains idempotent, and docs are synced.
+- DTO changes: core/server build passes, DTO + serializer + caller contracts stay aligned, and API docs are synced.
+- Renderer changes: renderer tests pass, server build passes, and rendered contract changes are documented.
+- Parsing/indexing changes: deterministic behavior is preserved and domain docs reflect new guarantees or limits.
 
 ### Do not do
 
-- Do not leak future-milestone abstractions into current milestone work.
 - Do not assume legacy StaticRouter/DynamicRouter behavior for current routing.
-- Do not ship partial contract updates (code without matching docs/tests).
+- Do not ship partial contract updates where code changed but the relevant docs did not.
+- Do not invent semantic guarantees that the underlying SPT data does not actually provide.
 
 ---
 
 ## Repository structure (current)
 
-- /src/NyxsQuestTracker.Server — SPT server mod (net9.0), ASP.NET endpoints + HTML rendering
-- /src/NyxsQuestTracker.Core — core logic (no direct SPT references)
-- /src/NyxsQuestTracker.RendererTests — renderer baseline tests
-- /docs — architecture, API contracts, ADRs, milestones
-- /scripts — PowerShell automation scripts
-
-Authoritative milestone definition:
-
-- docs/MILESTONES.md
+- `/src/NyxsQuestTracker.Server` — SPT server mod (net9.0), ASP.NET endpoints + HTML rendering
+- `/src/NyxsQuestTracker.Core` — core logic (no direct SPT references)
+- `/src/NyxsQuestTracker.RendererTests` — renderer baseline tests
+- `/docs` — architecture, domain, API, UI, and development documentation
+- `/scripts` — PowerShell automation scripts
 
 If folder names in documentation conflict with the repo, the repo is authoritative.
 
@@ -110,7 +108,7 @@ Client mods: C:/SPT-Dev/BepInEx/plugins
 
 Endpoints are hosted via ASP.NET endpoint routing in the SPT C# host.
 
-StaticRouter / DynamicRouter (TypeScript routing stack) is NOT used in the current implementation.
+StaticRouter / DynamicRouter (TypeScript routing stack) is not used in the current implementation.
 
 Route registration occurs after capturing the built `WebApplication` instance and must be idempotent.
 
@@ -120,22 +118,18 @@ All routing assumptions must be based on the current C# server implementation.
 
 ## Inputs & references
 
-After milestone completions, a ZIP may be provided:
-
-milestone_<N>.zip  
-(full repo snapshot for that milestone)
-
-Milestone ZIPs are authoritative inputs.
+Repository snapshots may be provided as ZIP archives.
+Treat the extracted repository contents as authoritative for the specific review or patch request.
 
 Additional reference inputs may include:
 
-- spt-folder-structure.txt
+- `spt-folder-structure.txt`
 - SPT server and modules source zips
 
 External references:
 
-- Quest values: SPT wiki (quest-values)
-- Location/map IDs: SPT wiki (location-information)
+- Quest values: SPT wiki (`quest-values`)
+- Location/map IDs: SPT wiki (`location-information`)
 - Community modding resources: SPT wiki modding resources
 
 Treat SPT server behavior as authoritative over community documentation.
@@ -146,49 +140,30 @@ Treat SPT server behavior as authoritative over community documentation.
 
 When suggesting or implementing changes:
 
-- Prefer code replacement snippets OR
+- Prefer code replacement snippets, or
 - A patch ZIP containing only modified files in correct directories.
 
 Avoid full-repo rewrites unless explicitly requested.
 
 ---
 
-## Milestone model
-
-The project is milestone-gated.
-
-Scope, intent, deliverables, and acceptance criteria are defined in:
-docs/MILESTONES.md
-
-Milestones are hard boundaries:
-Do not introduce future-milestone abstractions, coupling, or speculative features early.
-
-If repository behavior and milestone documentation diverge:
-
-- Explicitly call out the mismatch
-- Propose a documentation update if needed
-
----
-
 ## Execution Rules
 
-## ZIP & archive handling
-
-Milestone ZIPs are authoritative.
+### ZIP & archive handling
 
 Always:
 
-1) Fully extract  
-2) Enumerate the complete directory tree  
-3) Identify relevant projects/files  
-4) Then begin analysis  
+1. Fully extract.
+2. Enumerate the complete directory tree.
+3. Identify relevant projects and files.
+4. Then begin analysis.
 
 Never skip files.  
-Never summarize code with ellipses (...).
+Never summarize code with ellipses (`...`).
 
 If output limits are hit:
 
-PAUSED — NEXT FILE: <full path>
+`PAUSED — NEXT FILE: <full path>`
 
 Then resume deterministically.
 
@@ -207,10 +182,8 @@ Then resume deterministically.
 ## SPT-specific constraints
 
 - Treat SPT server behavior as authoritative.
-- Clearly distinguish:
-  - ASP.NET endpoints
-  - Legacy StaticRouter/DynamicRouter (if referenced historically)
-- Avoid speculation; tie conclusions to concrete server code.
+- Clearly distinguish ASP.NET endpoints from any historical StaticRouter/DynamicRouter references.
+- Avoid speculation and tie conclusions to concrete server code.
 
 ---
 
@@ -220,36 +193,37 @@ Do not rewrite files inline unless explicitly requested.
 
 Default workflow:
 
-1) List files to be changed  
-2) Explain intent and constraints  
-3) Apply changes file-by-file  
-4) Ensure build-ready output  
-
-Never partially apply a refactor across turns unless instructed.
-
----
-
-## Output expectations
-
-- Patch/ZIP outputs must be build-ready.
-- No TODOs.
-- No commented-out placeholders.
-- DTOs, callers, serializers, and contracts must align.
-- If correctness cannot be guaranteed: stop and explain the blocking issue.
+1. List files to be changed.
+2. Explain intended edits briefly.
+3. Apply the smallest coherent change set.
+4. Re-run relevant checks when possible.
+5. Return either a patch or exact replacement snippets.
 
 ---
 
-## Thinking model
+## Review priorities
 
-Operate as a deterministic build system.
+When reviewing code or docs, prioritize:
 
-Priority order:
+1. Contract correctness
+2. Determinism and stable identities
+3. Clear separation between core logic and SPT integration
+4. Readability and naming accuracy
+5. Documentation drift
 
-1) Correctness  
-2) Completeness  
-3) Milestone alignment  
-4) Determinism  
-5) Verbosity  
-6) Brevity  
+---
 
-If unsure whether to continue or pause, pause and ask.
+## Documentation expectations
+
+Documentation should be system-oriented, not timeline-oriented.
+Prefer describing:
+
+- what the subsystem is
+- where its inputs come from
+- what guarantees it provides
+- what it intentionally does not guarantee
+
+If repository behavior and docs diverge:
+
+- call out the mismatch explicitly
+- update the docs named by the current subsystem, not a planning document

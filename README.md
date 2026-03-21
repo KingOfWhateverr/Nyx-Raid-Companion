@@ -1,30 +1,33 @@
 # Nyx's Quest Tracker
 
-Nyx's Quest Tracker is an SPT server mod (.NET 9) for deterministic quest data + a server-rendered Quest Board UI.
+Nyx's Quest Tracker is an SPT server mod (.NET 9) that exposes deterministic quest data and a server-rendered
+Quest Board UI.
 
 ## Scope
 
-- Server-rendered HTML/CSS from C# (no shipped JS/TS bundle)
-- Deterministic quest/status DTOs for UI/tooling
-- ASP.NET endpoint routing in the SPT C# host
+- Server-rendered HTML/CSS from C# with no shipped JS/TS application bundle
+- Deterministic quest and profile-derived DTOs for UI and tooling
+- ASP.NET endpoint routing inside the SPT C# host
+- Explicit, inspectable transformations over imperfect SPT quest data
 
 ## Project layout
 
-- `src/NyxsQuestTracker.Server/` - mod host, endpoint registration, HTML rendering
-- `src/NyxsQuestTracker.Core/` - DTOs and core logic (no direct SPT refs)
+- `src/NyxsQuestTracker.Server/` - mod host, SPT integration, endpoint registration, HTML rendering
+- `src/NyxsQuestTracker.Core/` - DTOs and core logic with no direct SPT runtime references
 - `src/NyxsQuestTracker.RendererTests/` - renderer baselines
-- `docs/` - contracts/architecture/milestones
+- `docs/` - architecture, domain, API, UI, and development documentation
 - `scripts/` - local automation
 
 ## What to read first
 
-- `docs/MILESTONES.md#active-roadmap` (active roadmap and current scope)
-- `docs/API.md` (route summary)
-- `docs/api-index.md` (v1 index contract details)
+- `docs/README.md` - documentation map
+- `docs/architecture/overview.md` - system boundaries and runtime model
+- `docs/API.md` - route summary
+- `docs/api-index.md` - v1 index contract details
 
 ## Route source of truth
 
-The authoritative route list is the ASP.NET registration in:
+The authoritative route list is the current ASP.NET registration code:
 
 - `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`
 
@@ -41,7 +44,7 @@ pwsh -File .\scripts\clean-working-tree.ps1
 ## Branches
 
 - `development`: integration branch
-- `main`: milestone snapshots and eventual stable releases
+- `main`: stable releases and tagged snapshots
 
 See `CONTRIBUTING.md` for PR targeting and checks.
 
@@ -63,8 +66,10 @@ pwsh -File .\scripts\tasks.ps1 -Task ci
 
 Task policy notes:
 
-- `lint` is a fast local hygiene gate: verify/fix formatting + markdown, then a Debug build with deploy disabled and no test run.
-- `ci` is the strict automation gate: restore + verify-only lint, then Release build with warnings-as-errors, deploy disabled, and tests always executed.
+- `lint` is a fast local hygiene gate: verify/fix formatting + markdown, then a Debug build with deploy disabled and
+  no test run.
+- `ci` is the strict automation gate: restore + verify-only lint, then Release build with warnings-as-errors, deploy
+  disabled, and tests always executed.
 
 ## Codex wrappers
 

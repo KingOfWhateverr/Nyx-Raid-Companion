@@ -424,7 +424,7 @@ samples/
 Thumbs.db
 desktop.ini
 
-# Web UI build output (Milestone 3+)
+# Web UI build output
 ui/node_modules/
 ui/dist/
 ui/.vite/

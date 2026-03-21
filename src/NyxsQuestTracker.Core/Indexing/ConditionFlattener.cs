@@ -61,7 +61,7 @@ public static class ConditionFlattener
     /// <param name="unknownConditionTypesOut">A dictionary that will be incremented for unknown condition types.</param>
     /// <param name="diagnosticsSink">
     /// Optional sink that will observe every condition node the flattener visits.
-    /// Used by Milestone 2 debug endpoints to report condition type "shapes".
+    /// Used by debug endpoints to report condition type "shapes".
     /// </param>
     public static IReadOnlyList<QuestIndexObjectiveDto> BuildObjectives(
         IReadOnlyList<JsonElement> availableForFinishRoots,
@@ -925,7 +925,7 @@ public static class ConditionFlattener
             return null;
         }
 
-        // For Milestone 3, we focus on item hand-in style requirements in AvailableForFinish.
+        // Focus on item hand-in style requirements in AvailableForFinish.
         // These are the most common “required item” objectives that the UI needs to aggregate.
         //
         // We intentionally treat multi-target lists as a single "choose one" requirement.

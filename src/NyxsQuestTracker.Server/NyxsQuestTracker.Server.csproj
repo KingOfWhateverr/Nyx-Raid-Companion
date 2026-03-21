@@ -48,7 +48,7 @@
     Do not ship *.js/*.ts anywhere under the deployed mod folder.
     SPT's ModValidator rejects mods containing those extensions.
 
-    The Milestone 3 UI is served as server-rendered HTML/CSS (CSS is embedded in code).
+    The UI is served as server-rendered HTML/CSS (CSS is embedded in code).
   -->
 </Project>
 

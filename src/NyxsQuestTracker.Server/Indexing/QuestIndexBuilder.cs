@@ -220,7 +220,7 @@ public sealed class QuestIndexBuilder
 
                 try
                 {
-                    // Flatten the condition trees (Milestone 1/2).
+                    // Flatten the condition trees.
                     objectives = ConditionFlattener.BuildObjectives(finishRoots, unknownConditionTypes, conditionDiagnostics);
                 }
                 catch (QuestDataBoundsException ex)
@@ -262,7 +262,7 @@ public sealed class QuestIndexBuilder
                     }
                 }
 
-                // Best-effort locale text for objective leaves (Milestone 3).
+                // Best-effort locale text for objective leaves.
                 // If a leaf cannot be resolved, the UI will fall back to displaying the ObjectiveId.
                 objectives = PopulateObjectiveTexts(questId, objectives, questNameHintsById, isFailObjectiveSet: false);
                 failObjectives = PopulateObjectiveTexts(questId, failObjectives, questNameHintsById, isFailObjectiveSet: true);
@@ -270,7 +270,7 @@ public sealed class QuestIndexBuilder
                 // Best-effort item labels for item requirements. Defaults to ShortName when present.
                 objectives = PopulateObjectiveItemLabels(objectives);
 
-                // Resolve maps and finalize stable IDs + resolution state (Milestone 2, pre-Milestone 3 hardening).
+                // Resolve maps and finalize stable IDs + resolution state.
                 // NOTE: we do this after PopulateObjectiveTexts so MapResolver can use objective text to disambiguate
                 // duplicate zone names (e.g. "ZoneGasStation" on both Customs and Shoreline).
                 objectives = FinalizeObjectives(questId, dbLocation, objectives, mapCatalog, mapResolutionCounters);

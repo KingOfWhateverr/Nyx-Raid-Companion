@@ -27,8 +27,8 @@ namespace NyxsQuestTracker.Server.Indexing;
 /// <summary>
 /// Builds (and caches) the quest catalog + objective index.
 /// <para>
-/// Milestone 1: uses <see cref="QuestHelper.GetQuestsFromDb"/> as the source of truth.
-/// Milestone 2: resolves maps and captures diagnostics.
+/// Uses <see cref="QuestHelper.GetQuestsFromDb"/> as a source of truth and resolves maps and diagnostics
+/// for the generated index.
 /// </para>
 /// </summary>
 [Injectable]

@@ -88,7 +88,7 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         w.Append("</div>\n");
         w.Append("</section>");
 
-        // Milestone 4: Profile selection (server-side profiles; no client-side mod required).
+        // Profile selection (server-side profiles; no client-side mod required).
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Active profile</h2>");
         w.Append("<div class=\"row\">");
