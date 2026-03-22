@@ -62,7 +62,7 @@ public static class TraderIdentityRegistry
 
     private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToTraderId =
+    private static readonly Dictionary<string, string> s_aliasToTraderId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Common short aliases.

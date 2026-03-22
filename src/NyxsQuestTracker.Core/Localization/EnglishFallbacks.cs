@@ -13,7 +13,7 @@ namespace NyxsQuestTracker.Core.Localization;
 /// </summary>
 public static class EnglishFallbacks
 {
-    private static readonly IReadOnlyDictionary<string, string> s_mapNames =
+    private static readonly Dictionary<string, string> s_mapNames =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["bigmap"] = "Customs",
@@ -35,7 +35,7 @@ public static class EnglishFallbacks
             ["labyrinth"] = "Labyrinth",
         };
 
-    private static readonly IReadOnlyDictionary<string, string> s_traderNicknames =
+    private static readonly Dictionary<string, string> s_traderNicknames =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [TraderIdentityRegistry.Prapor] = "Prapor",

@@ -23,7 +23,7 @@ internal static class QuestBoardRenderHelpers
     private static readonly Lazy<HashSet<string>> EventQuestIds = new(LoadEventQuestIds);
     private static readonly object MapBannerGate = new();
     private static readonly Dictionary<string, string?> MapBannerDataUriByMapId = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly IReadOnlyDictionary<string, string> MapBannerBaseNameByMapId =
+    private static readonly Dictionary<string, string> MapBannerBaseNameByMapId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["bigmap"] = "banner_bigmap",

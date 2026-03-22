@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
@@ -100,7 +101,7 @@ internal sealed class QuestBoardItemsViewRenderer
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
-            AppendStandardGroupRow(sb, html, group, i, initialActiveKey == i.ToString(), isCollectorQuestOnly: false);
+            AppendStandardGroupRow(sb, html, group, i, initialActiveKey == i.ToString(CultureInfo.InvariantCulture), isCollectorQuestOnly: false);
         }
 
         sb.Append("</div></div>");
@@ -113,7 +114,7 @@ internal sealed class QuestBoardItemsViewRenderer
 
         for (var i = 0; i < groups.Count; i++)
         {
-            AppendStandardDetail(sb, html, groups[i], i, initialActiveKey == i.ToString());
+            AppendStandardDetail(sb, html, groups[i], i, initialActiveKey == i.ToString(CultureInfo.InvariantCulture));
         }
 
         sb.Append("</div></div></div>");

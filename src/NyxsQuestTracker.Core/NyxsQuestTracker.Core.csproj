@@ -3,11 +3,5 @@
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>NyxsQuestTracker.Core</RootNamespace>
     <AssemblyName>NyxsQuestTracker-Core</AssemblyName>
-
-    <!-- The Core project uses nullable annotations (e.g., string?) across DTOs and services. -->
-    <Nullable>enable</Nullable>
-
-    <!-- Ensure standard BCL namespaces (System.Linq, System.Collections.Generic, etc.) are available. -->
-    <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 </Project>

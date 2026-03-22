@@ -121,7 +121,7 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
-        if (token.Contains(","))
+        if (token.Contains(','))
         {
             return Unresolved();
         }

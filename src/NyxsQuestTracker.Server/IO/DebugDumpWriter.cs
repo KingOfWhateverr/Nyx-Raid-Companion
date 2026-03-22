@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,7 @@ internal static class DebugDumpWriter
         }
 
         var debugDir = ModPathResolver.EnsureDebugDirectory();
-        var stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss") + "Z";
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "Z";
         var safeStem = SanitizeFileStem(fileStem);
         var fileName = $"{safeStem}_{stamp}.json";
         var filePath = Path.Combine(debugDir, fileName);

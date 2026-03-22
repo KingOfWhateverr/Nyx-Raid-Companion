@@ -40,7 +40,7 @@ public static class MapIdentityRegistry
 
     private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToCanonicalId =
+    private static readonly Dictionary<string, string> s_aliasToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Common aliases
@@ -69,7 +69,7 @@ public static class MapIdentityRegistry
     public static IReadOnlyDictionary<string, string> AliasToCanonicalId => s_aliasToCanonicalId;
 
     // MongoId-style location ids appear in some quest data and in some SPT location DB folders.
-    private static readonly IReadOnlyDictionary<string, string> s_mongoIdToCanonicalId =
+    private static readonly Dictionary<string, string> s_mongoIdToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["56f40101d2720b2a4d8b45d6"] = "bigmap",
@@ -95,7 +95,7 @@ public static class MapIdentityRegistry
     public static IReadOnlyDictionary<string, string> MongoIdToCanonicalId => s_mongoIdToCanonicalId;
 
     // Map locale keys are usually the canonical short id. Ground Zero is a notable exception.
-    private static readonly IReadOnlyDictionary<string, string> s_canonicalToLocaleKey =
+    private static readonly Dictionary<string, string> s_canonicalToLocaleKey =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // locale keys:

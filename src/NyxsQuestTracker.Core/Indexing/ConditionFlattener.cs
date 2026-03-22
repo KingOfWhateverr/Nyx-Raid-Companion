@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
@@ -83,7 +84,7 @@ public static class ConditionFlattener
                 throw new QuestDataBoundsException(
                     message: "Quest objective root is not a JSON object.",
                     conditionType: null,
-                    path: i.ToString(),
+                    path: i.ToString(CultureInfo.InvariantCulture),
                     rawJsonExcerpt: root.GetRawText());
             }
 
@@ -93,7 +94,7 @@ public static class ConditionFlattener
                 throw new QuestDataBoundsException(
                     message: "Quest objective root is missing required 'conditionType'.",
                     conditionType: null,
-                    path: i.ToString(),
+                    path: i.ToString(CultureInfo.InvariantCulture),
                     rawJsonExcerpt: root.GetRawText());
             }
 
@@ -107,7 +108,7 @@ public static class ConditionFlattener
             diagnosticsSink?.Observe(root, rootType);
 
             var leaves = new List<QuestIndexObjectiveLeafDto>();
-            Walk(root, rootId, path: i.ToString(), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut, diagnosticsSink);
+            Walk(root, rootId, path: i.ToString(CultureInfo.InvariantCulture), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut, diagnosticsSink);
 
             if (leaves.Count == 0)
             {
@@ -390,7 +391,7 @@ public static class ConditionFlattener
 
             var traderPart = !string.IsNullOrWhiteSpace(traderId) ? traderId : "(Unknown trader)";
             var comparePart = PrettyCompare(compare);
-            var valuePart = value.HasValue ? value.Value.ToString("0.00") : "(Unknown)";
+            var valuePart = value.HasValue ? value.Value.ToString("0.00", CultureInfo.InvariantCulture) : "(Unknown)";
 
             return $"{traderPart} reputation {comparePart} {valuePart}";
         }

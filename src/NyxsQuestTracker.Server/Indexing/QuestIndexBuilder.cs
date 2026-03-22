@@ -1073,7 +1073,7 @@ public sealed class QuestIndexBuilder
                     continue;
                 }
 
-                if (!string.IsNullOrWhiteSpace(leaf.LocationId) && leaf.LocationId.Contains(",", StringComparison.Ordinal))
+                if (!string.IsNullOrWhiteSpace(leaf.LocationId) && leaf.LocationId.Contains(','))
                 {
                     AddEligibleMapsFromCommaList(leaf.LocationId, eligibleMapIds);
                 }

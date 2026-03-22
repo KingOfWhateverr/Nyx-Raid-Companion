@@ -27,7 +27,7 @@ public static class MapDisplayNameResolver
         "labyrinth",
     };
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToCanonicalId =
+    private static readonly Dictionary<string, string> s_aliasToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["custom"] = "bigmap",
@@ -44,7 +44,7 @@ public static class MapDisplayNameResolver
             ["6733700029c367a3d40b02af"] = "labyrinth",
             ["terminal"] = "terminal",
         };
-    private static readonly IReadOnlyDictionary<string, string> s_names =
+    private static readonly Dictionary<string, string> s_names =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // EFT main game maps (canonical SPT location ids / common short ids)
@@ -82,7 +82,6 @@ public static class MapDisplayNameResolver
             ["custom"] = "Customs",
             ["customs"] = "Customs",
             ["reserve"] = "Reserve",
-            ["interchange"] = "Interchange",
             ["labs"] = "The Lab",
             ["lab"] = "The Lab",
             ["streets"] = "Streets of Tarkov",

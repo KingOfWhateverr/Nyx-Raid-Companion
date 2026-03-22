@@ -301,7 +301,7 @@ public sealed class ObjectiveMapAssigner
         // If all tokens collapse to the same canonical id, return that single map.
         // If multiple canonical maps are present, return MultipleMaps (unless this is a transit objective,
         // in which case we prefer to map to the originating map).
-        if (token.Contains(","))
+        if (token.Contains(','))
         {
             var canonicalIds = new System.Collections.Generic.List<string>();
 

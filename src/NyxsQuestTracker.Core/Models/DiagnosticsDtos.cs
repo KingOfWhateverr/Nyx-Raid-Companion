@@ -26,7 +26,7 @@ public sealed record MinLevelDiagnosticsResponseDto(
 );
 
 /// <summary>
-/// Captures a quest min-level value extracted from DB conditions that is outside the expected range.
+/// Captures a min-level value extracted from quest data that falls outside the accepted range.
 /// </summary>
 public sealed record MinLevelAnomalyDto(
     [property: JsonPropertyName("questId")] string QuestId,
@@ -63,7 +63,7 @@ public sealed record ConditionTypeDiagnosticsDto(
 );
 
 /// <summary>
-/// Aggregate map resolution stats across all flattened objective leaves.
+/// Aggregate map resolution stats across flattened objective leaves.
 /// </summary>
 public sealed record MapResolutionStatsDto(
     [property: JsonPropertyName("resolvedLeafCount")] int ResolvedLeafCount,
@@ -106,55 +106,46 @@ public sealed record QuestTreeDebugDto(
 );
 
 /// <summary>
-/// Debug representation of a condition node produced while traversing quest condition trees.
+/// Debug representation of a traversed quest condition node.
 /// </summary>
 public sealed record QuestTreeDebugNodeDto
 {
-    /// <summary>Dot-delimited path from the root (used for diagnostics only).</summary>
     [JsonPropertyName("path")]
     public string Path { get; init; }
 
-    /// <summary>Depth in the debug tree.</summary>
     [JsonPropertyName("depth")]
     public int Depth { get; init; }
 
-    /// <summary>Condition type string as found in the raw JSON.</summary>
     [JsonPropertyName("conditionType")]
     public string ConditionType { get; init; }
 
-    /// <summary>Raw <c>id</c> field value, when present.</summary>
     [JsonPropertyName("id")]
     public string? Id { get; init; }
 
-    /// <summary>Raw <c>_id</c> field value, when present.</summary>
     [JsonPropertyName("_id")]
     public string? MongoId { get; init; }
 
-    /// <summary>Resolved condition GUID used for objective identity.</summary>
     [JsonPropertyName("resolvedId")]
     public string ResolvedId { get; init; }
 
-    /// <summary>Where <see cref="ResolvedId"/> originated (diagnostics only).</summary>
+    /// <summary>
+    /// Where <see cref="ResolvedId"/> originated.
+    /// </summary>
     [JsonPropertyName("idSource")]
     public string IdSource { get; init; }
 
-    /// <summary>Keys present on this JSON node.</summary>
     [JsonPropertyName("keys")]
     public IReadOnlyList<string> Keys { get; init; }
 
-    /// <summary>Identifier sources found among child nodes.</summary>
     [JsonPropertyName("childSourcesFound")]
     public IReadOnlyList<string> ChildSourcesFound { get; init; }
 
-    /// <summary>Total number of child nodes.</summary>
     [JsonPropertyName("childCount")]
     public int ChildCount { get; init; }
 
-    /// <summary>True when this node is a leaf (represents an objective row).</summary>
     [JsonPropertyName("isLeaf")]
     public bool IsLeaf { get; init; }
 
-    /// <summary>Creates a debug node DTO.</summary>
     [JsonConstructor]
     public QuestTreeDebugNodeDto(
         string path,

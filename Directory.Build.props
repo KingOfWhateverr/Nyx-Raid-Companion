@@ -9,5 +9,9 @@
     <!-- Enable modern C# defaults across the solution. -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Keep analyzer coverage focused on determinism/readability rather than broad performance churn. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 </Project>

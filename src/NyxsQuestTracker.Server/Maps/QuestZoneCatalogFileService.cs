@@ -14,11 +14,9 @@ using SPTarkov.Server.Core.Models.Utils;
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Manages loading of the disk-backed quest zone catalog (<c>data/quest-zones.json</c>).
-/// <para>
-/// If the runtime catalog is missing, it is provisioned by copying the shipped
-/// <c>Assets/quest-zones.master.json</c> file.
-/// </para>
+/// Manages the writable runtime quest-zone catalog (<c>data/quest-zones.json</c>).
+/// The service seeds missing runtime data from the shipped master catalog and exposes
+/// deterministic zone-to-map lookups for the indexer.
 /// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogFileService
@@ -105,7 +103,10 @@ public sealed class QuestZoneCatalogFileService
         }
     }
 
-    /// <summary>Attempts to resolve a zone id to an assigned map id from the disk-backed catalog.</summary>
+    /// <summary>
+    /// Attempts to resolve a zone id to a single concrete map id.
+    /// Returns <c>null</c> when the catalog has no match or when multiple maps still match.
+    /// </summary>
     /// <param name="zoneId">Zone identifier token.</param>
     /// <returns>Resolved map id, or <c>null</c> when unknown or ambiguous.</returns>
     public string? TryResolveMapId(string zoneId)
@@ -154,11 +155,8 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
-    /// Attempts to resolve a zone id to all candidate map ids from the disk-backed catalog.
-    /// <para>
-    /// Unlike <see cref="TryResolveMapId(string)"/>, this method does not treat multiple matches as an error.
-    /// It returns every map bucket that contains the zone token.
-    /// </para>
+    /// Returns every candidate map bucket that contains the supplied zone token.
+    /// Use this when ambiguity itself is meaningful and should not be collapsed to failure.
     /// </summary>
     /// <param name="zoneId">Zone identifier token.</param>
     /// <returns>Candidate map ids (may be empty).</returns>
@@ -207,11 +205,8 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
-    /// Attempts to resolve a zone id to an assigned map id, using quest/condition provenance to break ties.
-    /// <para>
-    /// This is primarily used for quest-item tpl tokens, where the same tpl can legitimately appear under multiple maps
-    /// across different quests (e.g., reusable "documents" quest items).
-    /// </para>
+    /// Attempts to resolve a zone id using quest and condition provenance to break ties.
+    /// This is mainly for reusable quest-item tpl tokens that can legitimately appear under multiple maps.
     /// </summary>
     /// <param name="zoneId">Zone identifier token.</param>
     /// <param name="questId">Owning quest id.</param>

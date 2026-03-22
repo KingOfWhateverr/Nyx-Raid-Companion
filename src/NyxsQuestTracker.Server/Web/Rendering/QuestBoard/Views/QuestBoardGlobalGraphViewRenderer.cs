@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
@@ -750,7 +751,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
               .Append("\" rx=\"10\" ry=\"10\" />");
 
             var title = Trunc(q.Title ?? "(Unknown quest)", 46);
-            var meta = (q.MinLevel.HasValue ? ("Lv " + q.MinLevel.Value.ToString() + "+") : "Lv ?");
+            var meta = (q.MinLevel.HasValue ? ("Lv " + q.MinLevel.Value.ToString(CultureInfo.InvariantCulture) + "+") : "Lv ?");
 
             sb.Append("<text class=\"graphlabel\" x=\"")
               .Append(p.x + 10)
@@ -898,7 +899,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             {
                 if (i > 0) sb.Append(",");
                 var o = qv.Objectives[i];
-                sb.Append("{n:'").Append((i + 1).ToString()).Append("',m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
+                sb.Append("{n:'").Append((i + 1).ToString(CultureInfo.InvariantCulture)).Append("',m:'").Append(JsString(o.MapName)).Append("',k:'").Append(JsString(o.QuestType ?? "")).Append("',d:'").Append(JsString(o.ConditionText ?? "")).Append("',s:'").Append(JsString(o.CompletionState ?? "")).Append("'}");
             }
             sb.Append("],f:[");
             for (var i = 0; i < qv.FailObjectives.Count; i++)

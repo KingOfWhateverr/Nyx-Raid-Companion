@@ -32,3 +32,12 @@ csharp_style_expression_bodied_constructors = false:suggestion
 
 csharp_style_prefer_braces = true:suggestion
 csharp_style_prefer_simple_using_statement = true:suggestion
+
+# Keep warnings focused on readability and deterministic behavior.
+dotnet_diagnostic.CA1001.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1830.severity = none
+dotnet_diagnostic.CA1834.severity = none
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1869.severity = none

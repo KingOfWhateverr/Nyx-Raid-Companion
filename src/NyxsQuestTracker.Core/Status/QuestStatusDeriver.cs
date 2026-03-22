@@ -26,7 +26,7 @@ public sealed class QuestStatusDeriver
     /// <param name="questStatusById">Quest status mapping keyed by quest id.</param>
     /// <param name="completedConditionIdsByQuestId">Completed condition ids keyed by quest id.</param>
     /// <param name="taskConditionCounterByConditionId">Best-effort task condition counters keyed by condition id.</param>
-    public QuestStatusResponseDto Derive(
+    public static QuestStatusResponseDto Derive(
         QuestTreeIndexResponseDto tree,
         string apiVersion,
         string indexVersion,
@@ -41,17 +41,17 @@ public sealed class QuestStatusDeriver
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId,
         IReadOnlyDictionary<string, int> taskConditionCounterByConditionId)
     {
-        if (tree is null) throw new ArgumentNullException(nameof(tree));
-        if (apiVersion is null) throw new ArgumentNullException(nameof(apiVersion));
-        if (indexVersion is null) throw new ArgumentNullException(nameof(indexVersion));
-        if (statusVersion is null) throw new ArgumentNullException(nameof(statusVersion));
-        if (profileId is null) throw new ArgumentNullException(nameof(profileId));
-        if (profileNickname is null) throw new ArgumentNullException(nameof(profileNickname));
-        if (profileSide is null) throw new ArgumentNullException(nameof(profileSide));
-        if (traderInfos is null) throw new ArgumentNullException(nameof(traderInfos));
-        if (questStatusById is null) throw new ArgumentNullException(nameof(questStatusById));
-        if (completedConditionIdsByQuestId is null) throw new ArgumentNullException(nameof(completedConditionIdsByQuestId));
-        if (taskConditionCounterByConditionId is null) throw new ArgumentNullException(nameof(taskConditionCounterByConditionId));
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(apiVersion);
+        ArgumentNullException.ThrowIfNull(indexVersion);
+        ArgumentNullException.ThrowIfNull(statusVersion);
+        ArgumentNullException.ThrowIfNull(profileId);
+        ArgumentNullException.ThrowIfNull(profileNickname);
+        ArgumentNullException.ThrowIfNull(profileSide);
+        ArgumentNullException.ThrowIfNull(traderInfos);
+        ArgumentNullException.ThrowIfNull(questStatusById);
+        ArgumentNullException.ThrowIfNull(completedConditionIdsByQuestId);
+        ArgumentNullException.ThrowIfNull(taskConditionCounterByConditionId);
 
         var quests = new List<QuestStatusQuestDto>(tree.Stats.QuestCount);
 
@@ -331,7 +331,7 @@ public sealed class QuestStatusDeriver
             var handId = hand.ObjectiveId;
             if (!string.IsNullOrWhiteSpace(handId))
             {
-                var dot = handId.LastIndexOf(".", StringComparison.Ordinal);
+                var dot = handId.LastIndexOf('.');
                 if (dot > 0)
                 {
                     var parentId = handId.Substring(0, dot);

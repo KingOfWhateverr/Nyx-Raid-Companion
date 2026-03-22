@@ -50,7 +50,7 @@ public sealed class ProfileCatalogProvider
             var info = pmc?.Info;
 
             var nickname = info?.Nickname ?? "";
-            var side = Convert.ToString(info?.Side) ?? string.Empty;
+            var side = info?.Side?.ToString() ?? string.Empty;
             var level = info?.Level ?? 0;
 
             summaries.Add(new QuestBoardProfileSummaryDto(

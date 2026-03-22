@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Maps;
@@ -222,7 +223,7 @@ internal sealed class QuestBoardByMapViewRenderer
                     .Append("'>Locked</span>");
                 sb.Append("<span class='qbQuestPaneDetailTrader'>Trader: ").Append(html(traderName)).Append("</span>");
                 sb.Append("<span class='qbQuestPaneDetailLevel'>Level: ")
-                    .Append(minLevel.HasValue ? minLevel.Value.ToString() : "—")
+                    .Append(minLevel.HasValue ? minLevel.Value.ToString(CultureInfo.InvariantCulture) : "—")
                     .Append("+</span>");
                 sb.Append("<span class='mono qbQuestPaneDetailQuestId qbQuestIdCell'>")
                     .Append(html(questId))
@@ -743,7 +744,7 @@ internal sealed class QuestBoardByMapViewRenderer
             {
                 sb.Append("<li class='qbQuestPaneInfoItem'>");
                 var rewardLabel = reward.Label ?? string.Empty;
-                var displayAmount = reward.Amount is not null ? reward.Amount.Value.ToString() : null;
+                var displayAmount = reward.Amount is not null ? reward.Amount.Value.ToString(CultureInfo.InvariantCulture) : null;
 
                 if (string.IsNullOrWhiteSpace(displayAmount))
                 {

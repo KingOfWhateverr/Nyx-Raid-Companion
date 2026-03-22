@@ -10,7 +10,7 @@ namespace NyxsQuestTracker.Server.Traders;
 [Injectable]
 public sealed class TraderServiceRewardLabelResolver
 {
-    private static readonly IReadOnlyDictionary<string, string> ServiceLabelByType =
+    private static readonly Dictionary<string, string> ServiceLabelByType =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["CultistsAid"] = "Sacred Amulet",

@@ -25,7 +25,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private readonly ProfileHelper _profileHelper;
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly SelectedProfileStore _selection;
-    private readonly QuestStatusDeriver _deriver;
 
     /// <summary>
     /// Creates a profile quest status snapshot provider.
@@ -41,7 +40,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
         _profileHelper = profileHelper;
         _questIndexProvider = questIndexProvider;
         _selection = selection;
-        _deriver = new QuestStatusDeriver();
     }
 
     /// <summary>
@@ -80,7 +78,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
         var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId, taskConditionCounters, indexState.CompletedUtc);
 
-        return _deriver.Derive(
+        return QuestStatusDeriver.Derive(
             tree: tree,
             apiVersion: ApiVersion,
             indexVersion: tree.IndexVersion,
@@ -124,7 +122,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
                 return (
                     match.Key!.ToString(),
                     info?.Nickname ?? "",
-                    Convert.ToString(info?.Side) ?? string.Empty,
+                    info?.Side?.ToString() ?? string.Empty,
                     info?.Level ?? 0,
                     pmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
                     ExtractTraderInfos(pmc),
@@ -142,7 +140,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         return (
             selected.Key!.ToString(),
             selectedInfo?.Nickname ?? "",
-            Convert.ToString(selectedInfo?.Side) ?? string.Empty,
+            selectedInfo?.Side?.ToString() ?? string.Empty,
             selectedInfo?.Level ?? 0,
             selectedPmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
             ExtractTraderInfos(selectedPmc),
@@ -214,7 +212,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
                 Add("|");
 
                 var status = questStatusById.TryGetValue(questId, out var s) ? s : QuestStatus.Locked;
-                Add(((int)status).ToString());
+                Add(((int)status).ToString(CultureInfo.InvariantCulture));
                 Add("|");
 
                 if (completedByQuestId.TryGetValue(questId, out var completed) && completed.Count > 0)

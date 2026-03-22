@@ -13,8 +13,9 @@ using SPTarkov.Server.Core.Models.Utils;
 namespace NyxsQuestTracker.Server.Localization;
 
 /// <summary>
-/// Best-effort display-name resolver for quests and traders.
-/// Falls back to IDs when a name cannot be resolved.
+/// Best-effort display-name resolver for quests, items, traders, and related unlock labels.
+/// Fallback order is intentionally tolerant because SPT locale data is not perfectly uniform:
+/// loaded locale -> alternate key shapes -> broader locale scan -> raw id/tpl.
 /// </summary>
 [Injectable]
 public sealed class SptDisplayNameResolver
@@ -28,8 +29,8 @@ public sealed class SptDisplayNameResolver
     private bool _loaded;
     private string _loadedLanguage = string.Empty;
 
-    // If the first load attempt happens before the DB is ready, we must not permanently cache an empty result.
-    // We allow retries when the previous attempt did not resolve any locale/trader entries.
+    // The server can ask for names before the SPT DB is fully ready.
+    // Do not permanently cache an empty load; allow later retries once the DB has initialized.
     private DateTime _lastLoadAttemptUtc = DateTime.MinValue;
     private int _loadAttemptCount;
     private IReadOnlyDictionary<string, string> _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -78,7 +79,7 @@ public sealed class SptDisplayNameResolver
 
         var tpl = itemTpl.Trim();
 
-        // Locale convention: "<tpl> ShortName" / "<tpl> Name" / "<tpl> Description".
+        // Preferred item label precedence for compact UI surfaces.
         if (_globalLocale.TryGetValue($"{tpl} ShortName", out var shortName) && !string.IsNullOrWhiteSpace(shortName))
             return shortName;
 
@@ -112,7 +113,7 @@ public sealed class SptDisplayNameResolver
 
         var tpl = itemTpl.Trim();
 
-        // Locale convention: "<tpl> Name" / "<tpl> ShortName" / "<tpl> Description".
+        // Preferred item label precedence for long-form item names.
         if (_globalLocale.TryGetValue($"{tpl} Name", out var name) && !string.IsNullOrWhiteSpace(name))
             return name;
 
@@ -193,6 +194,8 @@ public sealed class SptDisplayNameResolver
             return cached;
         }
 
+        // Clothing/customization keys are inconsistent across locale dumps, so widen the search
+        // before falling back to the raw customization id.
         var resolved = ResolveCustomizationNameFromLoadedLocale(id)
             ?? ResolveCustomizationNameFromAnyGlobalLocaleFile(id)
             ?? id;
@@ -232,7 +235,7 @@ public sealed class SptDisplayNameResolver
             }
         }
 
-        // Some locales may key achievements directly by id.
+        // Some locale dumps key achievements directly by id rather than "<id> name".
         if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
         {
             return direct;
