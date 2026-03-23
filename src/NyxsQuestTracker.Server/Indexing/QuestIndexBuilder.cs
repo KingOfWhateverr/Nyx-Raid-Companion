@@ -25,9 +25,8 @@ using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCon
 namespace NyxsQuestTracker.Server.Indexing;
 
 [Injectable]
-public sealed class QuestIndexBuilder
+public sealed partial class QuestIndexBuilder
 {
-    private readonly QuestHelper _questHelper;
     private readonly ObjectiveMapAssigner _objectiveMapAssigner;
     private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
     private readonly EventQuestCatalogFileService _eventQuestCatalogFile;
@@ -48,7 +47,6 @@ public sealed class QuestIndexBuilder
 
     public QuestIndexBuilder(
         JsonUtil jsonUtil,
-        QuestHelper questHelper,
         ProfileHelper profileHelper,
         SelectedProfileStore selection,
         QuestVisibilityStore questVisibility,
@@ -67,7 +65,6 @@ public sealed class QuestIndexBuilder
         SptDisplayNameResolver displayNameResolver)
     {
         _jsonUtil = jsonUtil;
-        _questHelper = questHelper;
         _profileHelper = profileHelper;
         _selection = selection;
         _questVisibility = questVisibility;
@@ -102,15 +99,15 @@ public sealed class QuestIndexBuilder
         try
         {
             var sw = Stopwatch.StartNew();
-            var unknownConditionTypes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var buildErrors = new List<string>(64);
-            var serializationFailures = 0;
-            var emptyLeafRootWarnings = 0;
-            var conditionDiagnostics = new ConditionDiagnosticsCollector();
-            var minLevelAnomalies = new List<MinLevelAnomalyDto>(16);
+            var diagnostics = new QuestIndexDiagnosticsCollector();
             MapCatalog? mapCatalog = null;
             var mapCatalogDiagnostics = BuildNoMapCatalogDiagnostics();
             var mapResolutionCounters = new MapResolutionCounters();
+            var definitionProjector = new QuestDefinitionProjector(this);
+            var objectiveExtractor = new QuestObjectiveExtractor(this);
+            var prerequisiteExtractor = new QuestPrerequisiteExtractor(this);
+            var rewardAssemblyService = new QuestRewardAssemblyService(this);
+            var dtoAssembler = new QuestIndexDtoAssembler();
 
             // Ensure the shipped/runtime quest zone catalog exists and is loaded for this build.
             // This catalog is the single source of truth for zoneId -> mapId until a future client scraper updates it.
@@ -121,12 +118,11 @@ public sealed class QuestIndexBuilder
             _eventQuestCatalogFile.LoadOrCreate();
 
             var questsFromDb = _questSourceReader.TryReadQuestsForIndexBuild();
-
             var questNameHintsById = questsFromDb
                 .Where(q => q is not null)
                 .ToDictionary(q => q.Id.ToString(), q => q.Name ?? q.QuestName, StringComparer.OrdinalIgnoreCase);
 
-            var quests = new List<QuestIndexQuestDto>(questsFromDb.Count);
+            var builtQuests = new List<QuestIndexQuestDto>(questsFromDb.Count);
             var profileSide = GetSelectedProfileSideToken();
             var visibility = _questVisibility.Get();
             var questConfig = _questConfig.GetOrLoad();
@@ -136,292 +132,75 @@ public sealed class QuestIndexBuilder
 
             foreach (var quest in questsFromDb)
             {
-                var questId = quest.Id.ToString();
+                var definition = definitionProjector.Project(
+                    quest,
+                    profileSide,
+                    visibility,
+                    questConfig,
+                    diagnostics,
+                    context.MaxValidQuestLevel);
 
-                // Apply profile-side and event-quest visibility filters before indexing this quest.
-                var requiredSide = questConfig.TryGetRequiredSideOverride(questId) ?? NormalizeRequiredSide(quest.Side);
-                if (!IsQuestVisibleForProfile(requiredSide, profileSide))
+                if (definition is null)
                 {
                     continue;
                 }
 
-                var eventCategory = _eventQuestCatalogFile.GetCategory(questId);
-                if (eventCategory != EventQuestCategory.None)
-                {
-                    var showCategory = eventCategory switch
-                    {
-                        EventQuestCategory.Christmas => visibility.ShowChristmasEventQuests,
-                        EventQuestCategory.Halloween => visibility.ShowHalloweenEventQuests,
-                        EventQuestCategory.MortarStrikes => visibility.ShowMortarStrikesEventQuests,
-                        _ => visibility.ShowAllEventQuests,
-                    };
+                var extractedObjectives = objectiveExtractor.Extract(
+                    definition,
+                    questNameHintsById,
+                    mapCatalog,
+                    mapResolutionCounters,
+                    diagnostics);
 
-                    if (!showCategory)
-                    {
-                        continue;
-                    }
-                }
-
-                var name = quest.Name ?? quest.QuestName;
-                var displayQuestName = _displayNameResolver.QuestNameOrId(questId, name);
-
-                string? dbLocation;
-                try { dbLocation = quest.Location; }
-                catch { dbLocation = null; }
-
-                string? traderId;
-                try { traderId = quest.TraderId.ToString(); }
-                catch { traderId = null; }
-
-                var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
-                var startConditions = quest.Conditions?.AvailableForStart ?? [];
-                var failConditions = quest.Conditions?.Fail ?? [];
-
-                var minLevel = ExtractMinLevel(questId, displayQuestName, startConditions, minLevelAnomalies, context.MaxValidQuestLevel);
-
-                // Serialize each condition safely; never let one bad condition break the whole index.
-                // Serialization failures are treated as build errors (but do not abort the build).
-                var finishRoots = new List<JsonElement>(finishConditions.Count);
-                foreach (var cond in finishConditions)
-                {
-                    try
-                    {
-                        finishRoots.Add(SerializeToJsonElement(cond));
-                    }
-                    catch (Exception ex)
-                    {
-                        serializationFailures++;
-                        var typeName = cond?.GetType().FullName ?? "null";
-                        var msg = $"Failed to serialize finish condition ({typeName}) for quest {questId}: {ex.Message}";
-                        buildErrors.Add(msg);
-                        _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
-                    }
-                }
-
-                var failRoots = new List<JsonElement>(failConditions.Count);
-                foreach (var cond in failConditions)
-                {
-                    try
-                    {
-                        failRoots.Add(SerializeToJsonElement(cond));
-                    }
-                    catch (Exception ex)
-                    {
-                        serializationFailures++;
-                        var typeName = cond?.GetType().FullName ?? "null";
-                        var msg = $"Failed to serialize fail condition ({typeName}) for quest {questId}: {ex.Message}";
-                        buildErrors.Add(msg);
-                        _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
-                    }
-                }
-
-                IReadOnlyList<QuestIndexObjectiveDto> objectives;
-                IReadOnlyList<QuestIndexObjectiveDto> failObjectives;
-
-                try
-                {
-                    // Flatten the condition trees.
-                    objectives = ConditionFlattener.BuildObjectives(finishRoots, unknownConditionTypes, conditionDiagnostics);
-                }
-                catch (QuestDataBoundsException ex)
-                {
-                    var msg = $"Finish condition bounds error for quest {questId}: {ex.Message} (path={ex.Path}, conditionType={ex.ConditionType})";
-                    buildErrors.Add(msg);
-                    _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
-                    objectives = Array.Empty<QuestIndexObjectiveDto>();
-                }
-
-                try
-                {
-                    // Flatten fail conditions too; these are stored for UI display.
-                    failObjectives = ConditionFlattener.BuildObjectives(failRoots, unknownConditionTypes, conditionDiagnostics);
-                }
-                catch (QuestDataBoundsException ex)
-                {
-                    var msg = $"Fail condition bounds error for quest {questId}: {ex.Message} (path={ex.Path}, conditionType={ex.ConditionType})";
-                    buildErrors.Add(msg);
-                    _logger.Error($"[Nyx''s Quest Tracker] {msg}\n{ex}");
-                    failObjectives = Array.Empty<QuestIndexObjectiveDto>();
-                }
-
-                // Warn for empty-leaf roots (but still emit them).
-                for (var i = 0; i < objectives.Count; i++)
-                {
-                    if (objectives[i].Leaves.Count == 0)
-                    {
-                        emptyLeafRootWarnings++;
-                        _logger.Warning($"[Nyx''s Quest Tracker] Empty objective root emitted (questId={questId}, rootConditionId={objectives[i].RootConditionId}, rootConditionType={objectives[i].RootConditionType}).");
-                    }
-                }
-                for (var i = 0; i < failObjectives.Count; i++)
-                {
-                    if (failObjectives[i].Leaves.Count == 0)
-                    {
-                        emptyLeafRootWarnings++;
-                        _logger.Warning($"[Nyx''s Quest Tracker] Empty fail objective root emitted (questId={questId}, rootConditionId={failObjectives[i].RootConditionId}, rootConditionType={failObjectives[i].RootConditionType}).");
-                    }
-                }
-
-                // Best-effort locale text for objective leaves.
-                // If a leaf cannot be resolved, the UI will fall back to displaying the ObjectiveId.
-                objectives = PopulateObjectiveTexts(questId, objectives, questNameHintsById, isFailObjectiveSet: false);
-                failObjectives = PopulateObjectiveTexts(questId, failObjectives, questNameHintsById, isFailObjectiveSet: true);
-
-                // Best-effort item labels for item requirements. Defaults to ShortName when present.
-                objectives = PopulateObjectiveItemLabels(objectives);
-
-                // Resolve maps and finalize stable IDs + resolution state.
-                // NOTE: we do this after PopulateObjectiveTexts so MapResolver can use objective text to disambiguate
-                // duplicate zone names (e.g. "ZoneGasStation" on both Customs and Shoreline).
-                objectives = FinalizeObjectives(questId, dbLocation, objectives, mapCatalog, mapResolutionCounters);
-                failObjectives = FinalizeObjectives(questId, dbLocation, failObjectives, mapCatalog, mapResolutionCounters);
-
-                if (!visibility.ShowArenaQuests && QuestContainsArenaObjectives(objectives, failObjectives))
+                if (!visibility.ShowArenaQuests && QuestContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
                 {
                     continue;
                 }
 
-                // Extract quest-to-quest links (prereqs, fail conditions) from the DB condition trees.
-                // This is best-effort and designed to tolerate modded condition shapes.
-                var links = ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
+                var prerequisites = prerequisiteExtractor.Extract(definition, diagnostics.UnknownConditionTypes);
+                var rewards = rewardAssemblyService.Assemble(definition);
+                var questDto = dtoAssembler.AssembleQuest(
+                    definition,
+                    extractedObjectives,
+                    prerequisites,
+                    rewards,
+                    _traderLocale.GetNickname(definition.TraderId));
 
-                // Extract start/unlock accept-delay (availableAfter + optional dispersion) from start conditions.
-                // This is purely descriptive metadata for UI; no live countdown is tracked.
-                var (acceptDelayMinSeconds, acceptDelayMaxSeconds) = ExtractAcceptDelaySecondsRange(questId, startConditions, unknownConditionTypes);
-
-                // Derive a UI-friendly quest location.
-                // Vanilla uses "any" for mixed-map and map-less quests; we emulate that by deriving from resolved objective maps.
-                var displayLocation = DeriveDisplayLocation(objectives);
-
-                JsonElement questJson;
-                try
-                {
-                    questJson = _rewardExtractor.SerializeQuest(quest, SerializeToJsonElement);
-                }
-                catch
-                {
-                    questJson = default;
-                }
-
-                // Best-effort quest rewards (UI display only).
-                var rewards = questJson.ValueKind == JsonValueKind.Object
-                    ? _rewardExtractor.ExtractQuestSuccessRewards(questJson, traderId)
-                    : Array.Empty<QuestRewardDto>();
-                var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(questId);
-                var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(questId);
-                rewards = _rewardExtractor.MergeRewards(rewards, derivedAssortRewards, derivedProductionRewards);
-
-                // Best-effort starting item grants (UI display only).
-                var startingItems = questJson.ValueKind == JsonValueKind.Object
-                    ? _rewardExtractor.ExtractQuestStartedItemRewards(questJson)
-                    : Array.Empty<QuestRewardDto>();
-
-                // Best-effort fail rewards (UI display only).
-                var failRewards = questJson.ValueKind == JsonValueKind.Object
-                    ? _rewardExtractor.ExtractQuestFailRewards(questJson, traderId)
-                    : Array.Empty<QuestRewardDto>();
-
-                var rootCount = objectives.Count;
-                var leafCount = objectives.Sum(o => o.Leaves.Count);
-
-                totalObjectiveRoots += rootCount;
-                totalObjectiveLeaves += leafCount;
-
-                quests.Add(new QuestIndexQuestDto(
-                    QuestId: questId,
-                    NameLocaleKey: name,
-                    Name: displayQuestName,
-                    TraderId: traderId,
-                    TraderName: _traderLocale.GetNickname(traderId),
-                    DbLocation: dbLocation,
-                    DisplayLocation: displayLocation,
-                    MinLevel: minLevel,
-                    RequiredSide: requiredSide,
-                    AcceptDelaySecondsMin: acceptDelayMinSeconds,
-                    AcceptDelaySecondsMax: acceptDelayMaxSeconds,
-                    StartingItems: startingItems,
-                    Rewards: rewards,
-                    FailRewards: failRewards,
-                    Links: links,
-                    ObjectiveRootCount: rootCount,
-                    ObjectiveLeafCount: leafCount,
-                    Status: 0,
-                    Objectives: objectives,
-                    FailObjectives: failObjectives
-                ));
+                totalObjectiveRoots += extractedObjectives.RootCount;
+                totalObjectiveLeaves += extractedObjectives.LeafCount;
+                builtQuests.Add(questDto);
             }
 
-            // Infer missing quest minLevel values from prerequisite chains (best-effort, deterministic).
-            // Any quest that remains unknown after inference defaults to level 1 for UI simplicity.
-            quests = ApplyInferredMinLevels(quests);
-
-            // Deterministic ordering for UI stability.
-            quests = quests
-                .OrderBy(q => q.TraderId is null)
-                .ThenBy(q => q.TraderId, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            // Deterministic content hash (exclude GeneratedAtUtc/build duration).
-            var stats = new QuestIndexStatsDto(
-                QuestCount: quests.Count,
-                ObjectiveRootCount: totalObjectiveRoots,
-                ObjectiveLeafCount: totalObjectiveLeaves,
-                MapResolvedLeafCount: mapResolutionCounters.Resolved,
-                MapUnresolvedLeafCount: mapResolutionCounters.Unresolved,
-                MapResolvedByLocationIdCount: mapResolutionCounters.ResolvedByLocationId,
-                MapResolvedByZoneIdCount: mapResolutionCounters.ResolvedByZoneId,
-                MapResolvedByAliasCount: mapResolutionCounters.ResolvedByAlias,
-                MapResolvedByTargetCount: mapResolutionCounters.ResolvedByTarget
-            );
-
-            var contentHash = ComputeContentHash(context.ApiVersion, stats, quests);
-            var indexVersion = contentHash;
-
+            var finalizedQuests = dtoAssembler.FinalizeQuestOrdering(ApplyInferredMinLevels(builtQuests));
             sw.Stop();
 
-            var dto = new QuestIndexResponseDto(
-                ApiVersion: context.ApiVersion,
-                IndexVersion: indexVersion,
-                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-                BuildDurationMs: sw.ElapsedMilliseconds,
-                Stats: stats,
-                Quests: quests
-            );
+            var dto = dtoAssembler.AssembleResponse(
+                context.ApiVersion,
+                finalizedQuests,
+                totalObjectiveRoots,
+                totalObjectiveLeaves,
+                mapResolutionCounters,
+                sw.ElapsedMilliseconds);
 
+            var success = questsFromDb.Count > 0 && diagnostics.BuildErrors.Count == 0;
+            diagnostics.Log(_logger);
 
-            // Consider a "successful" build to be one where we actually read quests and
-            // stayed within defined bounds (serialization + bounds errors are build-failing).
-            // Unknown condition types are *warnings only* and never fail the build.
-            var success = questsFromDb.Count > 0 && buildErrors.Count == 0;
-
-            if (buildErrors.Count > 0)
-            {
-                var top = string.Join(" | ", buildErrors.Take(8));
-                _logger.Error($"[Nyx''s Quest Tracker] Quest index build encountered {buildErrors.Count} error(s). Top: {top}");
-            }
-
-            if (unknownConditionTypes.Count > 0)
-            {
-                var unknownTop = string.Join(", ", unknownConditionTypes
-                    .OrderByDescending(kv => kv.Value)
-                    .Take(10)
-                    .Select(kv => $"{kv.Key}={kv.Value}"));
-                _logger.Warning($"[Nyx''s Quest Tracker] Unknown condition types observed (count={unknownConditionTypes.Count}). Top: {unknownTop}");
-            }
-
-            return new QuestIndexBuildResult(dto, unknownConditionTypes, success, contentHash,
+            return new QuestIndexBuildResult(
+                dto,
+                diagnostics.UnknownConditionTypes,
+                success,
+                dto.IndexVersion,
                 new ConditionDiagnosticsResponseDto(
                     GeneratedAtUtc: dto.GeneratedAtUtc,
                     MapCatalog: mapCatalogDiagnostics,
-                    ConditionTypes: conditionDiagnostics.ToDtos(),
-                    UnknownConditionTypes: unknownConditionTypes,
+                    ConditionTypes: diagnostics.ConditionDiagnostics.ToDtos(),
+                    UnknownConditionTypes: diagnostics.UnknownConditionTypes,
                     MapResolutionStats: mapResolutionCounters.ToDto()),
                 new MinLevelDiagnosticsResponseDto(
                     GeneratedAtUtc: dto.GeneratedAtUtc,
                     MaxValidLevel: context.MaxValidQuestLevel,
-                    InvalidExtractedCount: minLevelAnomalies.Count,
-                    InvalidExtracted: minLevelAnomalies
+                    InvalidExtractedCount: diagnostics.MinLevelAnomalies.Count,
+                    InvalidExtracted: diagnostics.MinLevelAnomalies
                         .OrderByDescending(x => x.ExtractedLevel)
                         .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
                         .ToList()));
@@ -517,50 +296,8 @@ public sealed class QuestIndexBuilder
         IReadOnlyList<object?> failConditions,
         Dictionary<string, int> unknownConditionTypes)
     {
-        var links = new List<QuestLinkDto>();
-        var dedupe = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void AddLink(string kind, string targetQuestId, IReadOnlyList<int>? statuses)
-        {
-            if (string.IsNullOrWhiteSpace(targetQuestId))
-            {
-                return;
-            }
-
-            // Normalize status ordering for stable dedupe keys and stable client output.
-            if (statuses is not null)
-            {
-                statuses = statuses.OrderBy(s => s).ToArray();
-            }
-
-            var key = statuses is null
-                ? $"{kind}:{targetQuestId}"
-                : $"{kind}:{targetQuestId}:{string.Join(',', statuses)}";
-
-            if (!dedupe.Add(key))
-            {
-                return;
-            }
-
-            links.Add(new QuestLinkDto(kind, targetQuestId.Trim(), statuses));
-        }
-
-        foreach (var root in SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
-        {
-            ScanForQuestLinks(root, kind: QuestLinkKinds.Prerequisite, AddLink);
-        }
-
-        foreach (var root in SafeSerializeConditionRoots(failConditions, unknownConditionTypes, questId, "fail"))
-        {
-            ScanForQuestLinks(root, kind: QuestLinkKinds.FailsWhenTargetStatus, AddLink);
-        }
-
-        // Stable ordering for client diffing.
-        return links
-            .OrderBy(l => l.Kind, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(l => l.TargetQuestId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(l => l.TargetStatuses is null ? string.Empty : string.Join(',', l.TargetStatuses), StringComparer.Ordinal)
-            .ToList();
+        return new QuestConditionTreeScanner(this)
+            .ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
     }
 
     private IEnumerable<JsonElement> SafeSerializeConditionRoots(
@@ -569,130 +306,13 @@ public sealed class QuestIndexBuilder
         string questId,
         string category)
     {
-        _ = unknownConditionTypes; // retained for signature compatibility; serialization is now fail-fast.
-
-        if (conditions.Count == 0)
-        {
-            return Array.Empty<JsonElement>();
-        }
-
-        var results = new List<JsonElement>(conditions.Count);
-
-        foreach (var cond in conditions)
-        {
-            if (cond is null)
-            {
-                throw new QuestDataBoundsException(
-                    message: $"Quest {questId} has null {category} condition root.",
-                    questId: questId,
-                    category: category);
-            }
-
-            try
-            {
-                results.Add(SerializeToJsonElement(cond));
-            }
-            catch (Exception ex)
-            {
-                var typeName = cond.GetType().FullName ?? "<unknown>";
-                throw new QuestDataBoundsException(
-                    message: $"Failed to serialize {category} condition ({typeName}) for quest {questId}.",
-                    questId: questId,
-                    category: category,
-                    innerException: ex);
-            }
-        }
-
-        return results;
+        return new QuestConditionTreeScanner(this)
+            .SafeSerializeConditionRoots(conditions, unknownConditionTypes, questId, category);
     }
 
     private static void ScanForQuestLinks(JsonElement element, string kind, Action<string, string, IReadOnlyList<int>?> emit)
     {
-        // Walk the JSON payload looking for condition objects where conditionType == "Quest".
-        // Recurse over all properties/arrays to tolerate modded shapes.
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            string? conditionType = null;
-            if (element.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
-            {
-                conditionType = ct.GetString();
-            }
-
-            if (conditionType is not null && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
-            {
-                // SPT quest conditions normally use a scalar "target" questId, but some packs emit an array of questIds.
-                // Treat both shapes as strict/authoritative and emit one link per target questId.
-                var targetQuestIds = new List<string>(capacity: 1);
-                if (element.TryGetProperty("target", out var target))
-                {
-                    if (target.ValueKind == JsonValueKind.String)
-                    {
-                        var s = target.GetString();
-                        if (!string.IsNullOrWhiteSpace(s))
-                        {
-                            targetQuestIds.Add(s);
-                        }
-                    }
-                    else if (target.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in target.EnumerateArray())
-                        {
-                            if (item.ValueKind != JsonValueKind.String)
-                            {
-                                continue;
-                            }
-
-                            var s = item.GetString();
-                            if (!string.IsNullOrWhiteSpace(s))
-                            {
-                                targetQuestIds.Add(s);
-                            }
-                        }
-                    }
-                }
-
-                IReadOnlyList<int>? statuses = null;
-                if (element.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Array)
-                {
-                    var list = new List<int>();
-                    foreach (var v in st.EnumerateArray())
-                    {
-                        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i))
-                        {
-                            list.Add(i);
-                        }
-                    }
-
-                    if (list.Count > 0)
-                    {
-                        statuses = list;
-                    }
-                }
-
-                if (targetQuestIds.Count > 0)
-                {
-                    foreach (var t in targetQuestIds)
-                    {
-                        emit(kind, t, statuses);
-                    }
-                }
-            }
-
-            foreach (var prop in element.EnumerateObject())
-            {
-                ScanForQuestLinks(prop.Value, kind, emit);
-            }
-
-            return;
-        }
-
-        if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                ScanForQuestLinks(item, kind, emit);
-            }
-        }
+        QuestConditionTreeScanner.ScanForQuestLinks(element, kind, emit);
     }
 
     private (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRange(
@@ -700,96 +320,13 @@ public sealed class QuestIndexBuilder
         IReadOnlyList<object?> startConditions,
         Dictionary<string, int> unknownConditionTypes)
     {
-        int? maxMin = null;
-        int? maxMax = null;
-
-        void Consider(int minSeconds, int maxSeconds)
-        {
-            if (minSeconds < 0)
-            {
-                return;
-            }
-
-            maxMin = maxMin.HasValue ? Math.Max(maxMin.Value, minSeconds) : minSeconds;
-            maxMax = maxMax.HasValue ? Math.Max(maxMax.Value, maxSeconds) : maxSeconds;
-        }
-
-        foreach (var root in SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
-        {
-            ScanForAcceptDelayRanges(root, Consider);
-        }
-
-        return (maxMin, maxMax);
+        return new QuestConditionTreeScanner(this)
+            .ExtractAcceptDelaySecondsRange(questId, startConditions, unknownConditionTypes);
     }
 
     private static void ScanForAcceptDelayRanges(JsonElement element, Action<int, int> emit)
     {
-        static bool TryGetInt(JsonElement e, out int value)
-        {
-            value = 0;
-            if (e.ValueKind == JsonValueKind.Number)
-            {
-                if (e.TryGetInt32(out value))
-                {
-                    return true;
-                }
-
-                // Some packs may emit floats; coerce deterministically.
-                if (e.TryGetDouble(out var d))
-                {
-                    value = (int)Math.Round(d);
-                    return true;
-                }
-
-                return false;
-            }
-
-            if (e.ValueKind == JsonValueKind.String)
-            {
-                var s = e.GetString();
-                return int.TryParse(s, out value);
-            }
-
-            return false;
-        }
-
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            string? conditionType = null;
-            if (element.TryGetProperty("conditionType", out var ct) && ct.ValueKind == JsonValueKind.String)
-            {
-                conditionType = ct.GetString();
-            }
-
-            if (conditionType is not null && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
-            {
-                if (element.TryGetProperty("availableAfter", out var aa) && TryGetInt(aa, out var availableAfterSeconds))
-                {
-                    var dispersionSeconds = 0;
-                    if (element.TryGetProperty("dispersion", out var ds) && TryGetInt(ds, out var d))
-                    {
-                        dispersionSeconds = d;
-                    }
-
-                    var minSeconds = availableAfterSeconds;
-                    var maxSeconds = availableAfterSeconds + Math.Max(0, dispersionSeconds);
-                    emit(minSeconds, maxSeconds);
-                }
-            }
-
-            // Recurse into all properties to tolerate modded shapes.
-            foreach (var prop in element.EnumerateObject())
-            {
-                ScanForAcceptDelayRanges(prop.Value, emit);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                ScanForAcceptDelayRanges(item, emit);
-            }
-        }
+        QuestConditionTreeScanner.ScanForAcceptDelayRanges(element, emit);
     }
 
     private IReadOnlyList<QuestIndexObjectiveDto> FinalizeObjectives(
@@ -799,567 +336,8 @@ public sealed class QuestIndexBuilder
         MapCatalog? catalog,
         MapResolutionCounters counters)
     {
-        if (objectives.Count == 0)
-        {
-            return objectives;
-        }
-
-        var finalized = new List<QuestIndexObjectiveDto>(objectives.Count);
-
-
-
-        // Preserve the DB array order for objective roots (AvailableForFinish order).
-        // We do this in two phases so ExitStatus can infer map scope from prerequisite gating.
-        var provisionalObjectives = new List<(QuestIndexObjectiveDto Objective, List<QuestIndexObjectiveLeafDto> Leaves)>(objectives.Count);
-
-        QuestIndexObjectiveLeafDto ApplyQuestItemHints(QuestIndexObjectiveLeafDto l)
-        {
-            if (l.RequiredItems is null || l.RequiredItems.Count == 0)
-            {
-                return l;
-            }
-
-            // Mark item requirements that exclusively target quest items.
-            // This drives:
-            //  - zone-catalog harvesting (type=item, questItem=true),
-            //  - leaving Find/Handover map resolution unresolved until manually curated, and
-            //  - excluding quest items from the Progress → Items tab.
-            var updatedReqs = new List<QuestItemRequirementDto>(l.RequiredItems.Count);
-            var anyQuestItemReq = false;
-            string? singleQuestItemTpl = null;
-
-            foreach (var req in l.RequiredItems)
-            {
-                if (req is null || req.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
-                {
-                    continue;
-                }
-
-                var allQuestItems = true;
-                for (var i = 0; i < req.TargetItemTpls.Count; i++)
-                {
-                    var tpl = req.TargetItemTpls[i];
-                    if (!_displayNameResolver.IsQuestItemTpl(tpl))
-                    {
-                        allQuestItems = false;
-                        break;
-                    }
-                }
-
-                var updatedReq = req with { IsQuestItem = allQuestItems ? true : null };
-                updatedReqs.Add(updatedReq);
-
-                if (allQuestItems)
-                {
-                    anyQuestItemReq = true;
-
-                    // Only provide a resolution token when the requirement is unambiguous.
-                    if (req.TargetItemTpls.Count == 1)
-                    {
-                        singleQuestItemTpl ??= req.TargetItemTpls[0];
-                    }
-                    else
-                    {
-                        // Multiple quest-item candidates: do not choose a token automatically.
-                        singleQuestItemTpl = null;
-                    }
-                }
-            }
-
-            var updatedLeaf = l with { RequiredItems = updatedReqs };
-
-            if (!anyQuestItemReq || string.IsNullOrWhiteSpace(singleQuestItemTpl))
-            {
-                return updatedLeaf;
-            }
-
-            // Only use the item tpl as a "zone token" for item-acquisition leaves.
-            // Do NOT attach quest-item tpl tokens to hand-in leaves; they would inherit the find location
-            // and incorrectly show a concrete map for turn-in objectives.
-            var t = (updatedLeaf.ConditionType ?? string.Empty).Trim();
-            if (t.Equals("FindItem", StringComparison.OrdinalIgnoreCase) ||
-                t.Equals("CollectItem", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.IsNullOrWhiteSpace(updatedLeaf.ZoneId))
-                {
-                    updatedLeaf = updatedLeaf with { ZoneId = singleQuestItemTpl };
-                }
-            }
-
-            return updatedLeaf;
-        }
-
-
-        // Phase 1: resolve each leaf independently.
-        foreach (var objective in objectives)
-        {
-            var provisional = new List<QuestIndexObjectiveLeafDto>(objective.Leaves.Count);
-
-            foreach (var leaf in objective.Leaves)
-            {
-                // Propagate quest-level location scope into leaves that do not already carry a location hint.
-                // Some quests use MongoId-style location values; MapIdentityRegistry will canonicalize later.
-                var leafForResolution = ApplyQuestItemHints(leaf);
-
-                if (string.IsNullOrWhiteSpace(leafForResolution.LocationId) &&
-                    !string.IsNullOrWhiteSpace(dbLocation) &&
-                    !dbLocation.Equals("any", StringComparison.OrdinalIgnoreCase))
-                {
-                    leafForResolution = leafForResolution with { LocationId = dbLocation };
-                }
-
-                var map = _objectiveMapAssigner.ResolveMap(questId, leafForResolution);
-                var objectiveId = $"{questId}:{leafForResolution.ConditionId}";
-
-                map = NormalizeMapRef(map);
-                var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
-                var resolution = !isKnown
-                    ? ObjectiveResolutionState.Unknown
-                    : (map.Source != MapSource.Unresolved && map.Source != MapSource.CatalogUnavailable
-                        ? ObjectiveResolutionState.Resolved
-                        : ObjectiveResolutionState.Unresolved);
-
-                provisional.Add(leafForResolution with
-                {
-                    ObjectiveId = objectiveId,
-                    Map = map,
-                    Resolution = resolution,
-                });
-            }
-
-            provisionalObjectives.Add((objective, provisional));
-        }
-
-        // Build a prerequisite lookup for this quest: conditionId -> resolved map.
-        // This lets ExitStatus inherit location scope from its CompleteCondition gating.
-        var mapByConditionId = new Dictionary<string, MapRefDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (objective, leaves) in provisionalObjectives)
-        {
-            foreach (var leaf in leaves)
-            {
-                if (string.IsNullOrWhiteSpace(leaf.ConditionId) || leaf.Map is null)
-                {
-                    continue;
-                }
-
-                // First-come wins deterministically (flattener traversal + root ordering).
-                if (!mapByConditionId.ContainsKey(leaf.ConditionId))
-                {
-                    mapByConditionId[leaf.ConditionId] = leaf.Map;
-                }
-            }
-        }
-
-        // Phase 1.5: parent-scope inference for tokenless child leaves.
-        // Some quest structures (notably VisitPlace) omit any zone/location hint and rely on being grouped under
-        // a parent condition that DOES carry a zone/location. When the leaf has a parentId and the parent resolved
-        // deterministically (single or multiple maps), inherit that scope.
-        for (var i = 0; i < provisionalObjectives.Count; i++)
-        {
-            var (objective, leaves) = provisionalObjectives[i];
-            var updated = new List<QuestIndexObjectiveLeafDto>(leaves.Count);
-            var changed = false;
-
-            foreach (var leaf in leaves)
-            {
-                if (leaf.Map is null ||
-                    (leaf.Map.Source != MapSource.Unresolved && leaf.Map.Source != MapSource.CatalogUnavailable) ||
-                    string.IsNullOrWhiteSpace(leaf.ParentId))
-                {
-                    updated.Add(leaf);
-                    continue;
-                }
-
-                if (!mapByConditionId.TryGetValue(leaf.ParentId, out var parentMap))
-                {
-                    updated.Add(leaf);
-                    continue;
-                }
-
-                if (parentMap.Source == MapSource.Unresolved || parentMap.Source == MapSource.CatalogUnavailable)
-                {
-                    updated.Add(leaf);
-                    continue;
-                }
-
-                // Preserve multiple-map payloads, but mark the source as inference.
-                var inferred = parentMap.Source == MapSource.MultipleMaps
-                    ? parentMap with { Source = MapSource.SiblingInference }
-                    : NormalizeMapRef(new MapRefDto(parentMap.Id, null, MapSource.SiblingInference));
-
-                var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
-                var resolution = !isKnown
-                    ? ObjectiveResolutionState.Unknown
-                    : ObjectiveResolutionState.Resolved;
-
-                updated.Add(leaf with { Map = inferred, Resolution = resolution });
-                changed = true;
-            }
-
-            if (changed)
-            {
-                provisionalObjectives[i] = (objective, updated);
-            }
-        }
-
-        // Build a quest-level eligible map set from any explicit multi-map hints.
-        // The quest DB frequently expresses "eligible maps" as a Location.target list under one CounterCreator
-        // objective (often paired with HealthEffect), while other objectives in the same quest omit a location hint.
-        // ConditionFlattener collapses list-valued targets into comma-delimited strings and stores them in LocationId
-        // for CounterCreator leaves; therefore, we must harvest eligible maps from both:
-        //  1) explicit Location leaves (when present), and
-        //  2) any comma-delimited LocationId hints that expand to multiple concrete maps.
-        var eligibleMapIds = new List<string>();
-
-        static void AddEligibleMapsFromCommaList(string commaList, List<string> sink)
-        {
-            if (string.IsNullOrWhiteSpace(commaList))
-            {
-                return;
-            }
-
-            var canonicalIds = new List<string>();
-            foreach (var raw in commaList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
-                if (string.IsNullOrWhiteSpace(c))
-                {
-                    continue;
-                }
-
-                if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
-                {
-                    canonicalIds.Add(c);
-                }
-            }
-
-            if (canonicalIds.Count < 3)
-            {
-                return;
-            }
-
-            foreach (var id in canonicalIds)
-            {
-                if (!sink.Contains(id, StringComparer.OrdinalIgnoreCase))
-                {
-                    sink.Add(id);
-                }
-            }
-        }
-
-        foreach (var (_, leaves) in provisionalObjectives)
-        {
-            foreach (var leaf in leaves)
-            {
-                if (leaf.Map is not null &&
-                    string.Equals(leaf.ConditionType, "Location", StringComparison.OrdinalIgnoreCase) &&
-                    leaf.Map.Source == MapSource.MultipleMaps &&
-                    leaf.Map.Ids is not null &&
-                    leaf.Map.Ids.Count >= 3)
-                {
-                    foreach (var id in leaf.Map.Ids)
-                    {
-                        if (string.IsNullOrWhiteSpace(id))
-                        {
-                            continue;
-                        }
-
-                        if (!eligibleMapIds.Contains(id, StringComparer.OrdinalIgnoreCase))
-                        {
-                            eligibleMapIds.Add(id);
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (!string.IsNullOrWhiteSpace(leaf.LocationId) && leaf.LocationId.Contains(','))
-                {
-                    AddEligibleMapsFromCommaList(leaf.LocationId, eligibleMapIds);
-                }
-            }
-        }
-
-        MapRefDto? eligibleMapRef = null;
-        if (eligibleMapIds.Count >= 3)
-        {
-            var names = eligibleMapIds
-                .Select(id => _mapLocale.GetDisplayName(id) ?? id)
-                .ToList();
-
-            eligibleMapRef = new MapRefDto(
-                Id: null,
-                Name: null,
-                Source: MapSource.MultipleMaps,
-                Ids: eligibleMapIds,
-                Names: names);
-        }
-
-        // Pre-compute a simple per-objective "scope" for sequence inference.
-        // If an objective has exactly one concrete map id across its leaves (excluding unresolved and synthetic ids), use it.
-        // Otherwise, it does not contribute a deterministic scope.
-        var objectiveScopeIds = new List<string?>(provisionalObjectives.Count);
-        foreach (var (_, leaves) in provisionalObjectives)
-        {
-            var ids = leaves
-                .Select(l => l.Map?.Id)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Where(id => !string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.SellId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))
-                .Where(id => !string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            objectiveScopeIds.Add(ids.Count == 1 ? ids[0] : null);
-        }
-
-        // Phase 2: ExitStatus needs special location inference.
-        // 1) If paired with ExitName, resolve the ExitName via quest-zones exit entries.
-        // 2) Otherwise, infer from the (unique) resolved map of other sibling leaves in the same objective.
-        // 3) Otherwise, if ExitStatus is gated by CompleteCondition(target), infer from the (unique) resolved map
-        //    of its prerequisite targets.
-
-        for (var objectiveIndex = 0; objectiveIndex < provisionalObjectives.Count; objectiveIndex++)
-        {
-            var (objective, provisional) = provisionalObjectives[objectiveIndex];
-
-            var exitNameCandidates = provisional
-                .Where(l => string.Equals(l.ConditionType, "ExitName", StringComparison.OrdinalIgnoreCase))
-                .Select(l => l.ExitName)
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var siblingResolvedMapIds = provisional
-                .Where(l => !string.Equals(l.ConditionType, "ExitStatus", StringComparison.OrdinalIgnoreCase))
-                .Select(l => l.Map?.Id)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(provisional.Count);
-
-            foreach (var leaf in provisional)
-            {
-                if (!string.Equals(leaf.ConditionType, "ExitStatus", StringComparison.OrdinalIgnoreCase) || leaf.Map is null)
-                {
-                    counters.Observe(leaf);
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                if (leaf.Map.Source != MapSource.Unresolved && leaf.Map.Source != MapSource.CatalogUnavailable)
-                {
-                    counters.Observe(leaf);
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                // Prefer explicit exitName on the leaf, otherwise use the paired ExitName if unambiguous.
-                var exitName = !string.IsNullOrWhiteSpace(leaf.ExitName)
-                    ? leaf.ExitName
-                    : (exitNameCandidates.Count == 1 ? exitNameCandidates[0] : null);
-
-                MapRefDto? inferred = null;
-
-
-                if (!string.IsNullOrWhiteSpace(exitName))
-                {
-                    var exfilMap = _objectiveMapAssigner.ResolveMap(
-                        questId,
-                        leaf with { ConditionType = "ExitName", Target = exitName, ExitName = exitName });
-
-                    if (exfilMap.Source != MapSource.Unresolved && exfilMap.Source != MapSource.CatalogUnavailable)
-                    {
-                        inferred = NormalizeMapRef(exfilMap);
-                    }
-                }
-
-                if (inferred is null && siblingResolvedMapIds.Count == 1)
-                {
-                    inferred = NormalizeMapRef(new MapRefDto(siblingResolvedMapIds[0], null, MapSource.SiblingInference));
-                }
-                else
-                {
-                    // Prerequisite inference: if gated by CompleteCondition(target), inherit the unique prerequisite map.
-                    var gatedBy = leaf.VisibilityConditionTargets ?? Array.Empty<string>();
-                    if (gatedBy.Count > 0)
-                    {
-                        MapRefDto? candidate = null;
-
-                        foreach (var targetId in gatedBy)
-                        {
-                            if (string.IsNullOrWhiteSpace(targetId))
-                            {
-                                continue;
-                            }
-
-                            if (!mapByConditionId.TryGetValue(targetId, out var targetMap))
-                            {
-                                continue;
-                            }
-
-                            if (targetMap.Source == MapSource.Unresolved || targetMap.Source == MapSource.CatalogUnavailable)
-                            {
-                                continue;
-                            }
-
-                            if (candidate is null)
-                            {
-                                candidate = targetMap;
-                                continue;
-                            }
-
-                            // Require the prerequisite maps to collapse to a single deterministic candidate.
-                            var sameSingle = !string.IsNullOrWhiteSpace(candidate.Id) &&
-                                             !string.IsNullOrWhiteSpace(targetMap.Id) &&
-                                             string.Equals(candidate.Id, targetMap.Id, StringComparison.OrdinalIgnoreCase);
-
-                            var sameMultiple = candidate.Source == MapSource.MultipleMaps &&
-                                               targetMap.Source == MapSource.MultipleMaps &&
-                                               candidate.Ids is not null && targetMap.Ids is not null &&
-                                               candidate.Ids.SequenceEqual(targetMap.Ids, StringComparer.OrdinalIgnoreCase);
-
-                            if (sameSingle || sameMultiple)
-                            {
-                                continue;
-                            }
-
-                            candidate = null;
-                            break;
-                        }
-
-                        if (candidate is not null)
-                        {
-                            inferred = candidate.Source == MapSource.MultipleMaps
-                                ? candidate with { Source = MapSource.SiblingInference }
-                                : NormalizeMapRef(new MapRefDto(candidate.Id, null, MapSource.SiblingInference));
-                        }
-                    }
-
-                    // Sequence inference: if an ExitStatus objective is surrounded by location-scoped objectives,
-                    // inherit the nearest (prefer forward) concrete map scope.
-                    if (inferred is null)
-                    {
-                        for (var d = 1; d < objectiveScopeIds.Count; d++)
-                        {
-                            var forward = objectiveIndex + d;
-                            if (forward < objectiveScopeIds.Count && objectiveScopeIds[forward] is not null)
-                            {
-                                inferred = NormalizeMapRef(new MapRefDto(objectiveScopeIds[forward], null, MapSource.SiblingInference));
-                                break;
-                            }
-
-                            var back = objectiveIndex - d;
-                            if (back >= 0 && objectiveScopeIds[back] is not null)
-                            {
-                                inferred = NormalizeMapRef(new MapRefDto(objectiveScopeIds[back], null, MapSource.SiblingInference));
-                                break;
-                            }
-                        }
-                    }
-
-                    // Eligible map allow-list inference: apply a quest-level location allow-list when present.
-                    if (inferred is null && eligibleMapRef is not null)
-                    {
-                        inferred = eligibleMapRef with { Source = MapSource.RuleBased };
-                    }
-                }
-
-                // Sequence inference: if no other deterministic hints exist, infer from the nearest objective
-                // in this quest that resolved to exactly one concrete map.
-                // Prefer the closest objective by index distance, scanning outward.
-                if (inferred is null)
-                {
-                    for (var distance = 1; distance < provisionalObjectives.Count; distance++)
-                    {
-                        var prior = objectiveIndex - distance;
-                        var next = objectiveIndex + distance;
-
-                        string? scope = null;
-                        if (next < objectiveScopeIds.Count)
-                        {
-                            scope = objectiveScopeIds[next];
-                        }
-
-                        if (scope is null && prior >= 0)
-                        {
-                            scope = objectiveScopeIds[prior];
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(scope))
-                        {
-                            inferred = NormalizeMapRef(new MapRefDto(scope, null, MapSource.SiblingInference));
-                            break;
-                        }
-                    }
-                }
-
-                // Eligible-map inference: if the quest provides an explicit multi-map allow-list and the
-                // ExitStatus objective has no map hint, scope it to that allow-list.
-                if (inferred is null && eligibleMapRef is not null)
-                {
-                    inferred = eligibleMapRef with { Source = MapSource.RuleBased };
-                }
-
-                // Final fallback: some quests intentionally allow extracting from *any* map (no ExitName/Location/InZone
-                // hints, no prerequisite gating, and no other deterministic map-scoped objectives).
-                // In those cases, leaving ExitStatus as Unresolved is misleading; treat it as the synthetic
-                // Any Location map.
-                //
-                // IMPORTANT: Only apply this when the quest itself provides no deterministic concrete map scope.
-                // If the quest has other map-scoped objectives, keep ExitStatus unresolved so the UI continues
-                // to surface missing inference/mapping rather than silently broadening the scope.
-                if (inferred is null)
-                {
-                    var questHasAnyDeterministicMapScope = objectiveScopeIds.Any(id => !string.IsNullOrWhiteSpace(id));
-                    if (!questHasAnyDeterministicMapScope)
-                    {
-                        inferred = ObjectiveMapTables.AnyLocation() with { Source = MapSource.RuleBased };
-                    }
-                }
-
-                if (inferred is null)
-                {
-                    counters.Observe(leaf);
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                var isKnown = NyxsQuestTracker.Core.Indexing.QuestConditionTypes.IsKnown(leaf.ConditionType);
-                var resolution = !isKnown
-                    ? ObjectiveResolutionState.Unknown
-                    : ObjectiveResolutionState.Resolved;
-
-                var updated = leaf with
-                {
-                    Map = inferred,
-                    Resolution = resolution,
-                };
-
-                counters.Observe(updated);
-                updatedLeaves.Add(updated);
-            }
-
-            // After maps + locale texts are finalized, observe quest zone tokens (no inference).
-            foreach (var leaf in updatedLeaves)
-            {
-                ObserveQuestZones(questId: questId, leaf: leaf);
-            }
-
-            // Preserve flattener traversal order for leaves (fixed schema container traversal).
-            finalized.Add(objective with { Leaves = updatedLeaves });
-        }
-
-        return finalized;
+        return new QuestObjectiveMapFinalizer(this)
+            .Finalize(questId, dbLocation, objectives, catalog, counters);
     }
 
 

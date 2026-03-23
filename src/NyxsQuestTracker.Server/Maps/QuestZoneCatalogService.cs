@@ -23,7 +23,7 @@ public sealed class QuestZoneCatalogService
 {
     // Future hook for locale-derived zone synthesis.
     // Intentionally left uninitialized so default(false) avoids analyzer noise.
-    private static readonly bool EnableDerivedLocaleZoneCatalog;
+    private static readonly bool EnableDerivedLocaleZoneCatalog = false;
 
     private readonly ConcurrentDictionary<string, string> _zoneToMap = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _ambiguousZones = new(StringComparer.OrdinalIgnoreCase);
