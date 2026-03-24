@@ -87,7 +87,7 @@ public sealed class TraderAvatarResolver
             }
         }
 
-        foreach (var dbRoot in EnumerateDatabaseRoots())
+        foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())
         {
             var traderDir = Path.Combine(dbRoot, "traders", traderId);
             var baseJson = Path.Combine(traderDir, "base.json");
@@ -220,15 +220,6 @@ public sealed class TraderAvatarResolver
         return Path.Combine(parent.FullName, "images", "trader", "avatar");
     }
 
-    private static IEnumerable<string> EnumerateDatabaseRoots()
-    {
-        var root = AppContext.BaseDirectory;
-
-        yield return Path.Combine(root, "SPT_Data", "database");
-        yield return Path.Combine(root, "Aki_Data", "Server", "database");
-        yield return Path.Combine(root, "SPT_Data", "Server", "database");
-        yield return Path.Combine(root, "database");
-    }
 
     private static string GetImageContentType(string path)
     {

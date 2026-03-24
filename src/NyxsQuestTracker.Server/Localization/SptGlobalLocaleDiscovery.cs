@@ -1,11 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
-
 
 /// <summary>
 /// Discovers available global locale packs under the SPT database.
@@ -18,7 +16,7 @@ public sealed class SptGlobalLocaleDiscovery
     /// </summary>
     public IReadOnlyList<string> DiscoverGlobalLocaleCodes()
     {
-        foreach (var dbRoot in EnumerateDatabaseRoots())
+        foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())
         {
             var globalDir = Path.Combine(dbRoot, "locales", "global");
             if (!Directory.Exists(globalDir))
@@ -48,14 +46,4 @@ public sealed class SptGlobalLocaleDiscovery
         return Array.Empty<string>();
     }
 
-    private static IEnumerable<string> EnumerateDatabaseRoots()
-    {
-        // Keep in sync with SptDisplayNameResolver EnumerateDatabaseRoots.
-        var root = AppContext.BaseDirectory;
-
-        yield return Path.Combine(root, "SPT_Data", "database");
-        yield return Path.Combine(root, "Aki_Data", "Server", "database");
-        yield return Path.Combine(root, "SPT_Data", "Server", "database");
-        yield return Path.Combine(root, "database");
-    }
 }
