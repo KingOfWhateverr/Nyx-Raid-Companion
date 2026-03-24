@@ -33,8 +33,8 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         IReadOnlySet<string>? visibleQuestIds = null)
     {
         var (trader, map, progress, view, hideCompleted, hideLocked) = QuestBoardPageFilters.Parse(url);
+        var viewSelection = QuestBoardViewSelection.Parse(view, progress);
 
-        view = string.IsNullOrWhiteSpace(view) ? "map" : view;
         map = QuestBoardRenderHelpers.NormalizeMapBucketId(map);
 
         // Ensure that all UI views render from the same filtered quest set.
@@ -50,7 +50,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         var rows = allRows;
 
         // Apply filters only to the corresponding views.
-        if (string.Equals(view, "trader", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(trader))
+        if (viewSelection.ViewKey == QuestBoardViewKey.Trader && !string.IsNullOrWhiteSpace(trader))
         {
             rows = rows.Where(r => string.Equals(r.Trader.TraderId, trader, StringComparison.OrdinalIgnoreCase)).ToList();
         }
@@ -85,7 +85,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             return new[] { "__unresolved__" };
         }
 
-        if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(map))
+        if (viewSelection.ViewKey == QuestBoardViewKey.Map && !string.IsNullOrWhiteSpace(map))
         {
             rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
@@ -155,7 +155,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             .SelectMany(KeysFor)
             .Any(id => string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase));
 
-        var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(view)}";
+        var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(viewSelection.CanonicalViewValue)}";
 
         var ctx = RenderContext.ForQuestBoardPage(
             url: url,
@@ -166,10 +166,9 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             snapshot: snapshot,
             allRows: allRows,
             rows: rows,
-            view: view,
+            viewSelection: viewSelection,
             trader: trader,
             map: map,
-            progressTab: progress,
             traderIds: traderIds,
             traderNameById: traderNameById,
             mapIds: mapIds,

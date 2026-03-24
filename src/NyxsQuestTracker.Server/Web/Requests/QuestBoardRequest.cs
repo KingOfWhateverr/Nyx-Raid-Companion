@@ -1,5 +1,3 @@
-using System;
-
 namespace NyxsQuestTracker.Server.Web.Requests;
 
 /// <summary>
@@ -9,9 +7,8 @@ namespace NyxsQuestTracker.Server.Web.Requests;
 internal readonly record struct QuestBoardRequest(
     string? Trader,
     string? Map,
-    string? View)
+    string? View,
+    string? Progress)
 {
-    internal static QuestBoardRequest Empty => new(null, null, null);
-
-    internal string EffectiveView => string.IsNullOrWhiteSpace(View) ? "map" : View!;
+    internal static QuestBoardRequest Empty => new(null, null, null, null);
 }

@@ -218,30 +218,11 @@ public sealed class SptDisplayNameResolver
         }
 
         var id = achievementId.Trim();
-        // Locale keys for achievements are typically "<id> name" (lowercase), but we also try the TitleCase variants.
-        var candidates = new[]
-        {
-            $"{id} name",
-            $"{id} Name",
-            $"{id} shortName",
-            $"{id} ShortName",
-        };
+        var resolved = ResolveAchievementNameFromLoadedLocale(id)
+            ?? ResolveAchievementNameFromAnyGlobalLocaleFile(id)
+            ?? id;
 
-        foreach (var key in candidates)
-        {
-            if (_globalLocale.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-            {
-                return value;
-            }
-        }
-
-        // Some locale dumps key achievements directly by id rather than "<id> name".
-        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
-        {
-            return direct;
-        }
-
-        return id;
+        return resolved;
     }
     /// <summary>
     /// Resolve a quest display name from a locale key or raw name; falls back to <paramref name="questId"/> when unresolved.
@@ -522,6 +503,34 @@ public sealed class SptDisplayNameResolver
     }
 
 
+    private static readonly string[] AchievementLocaleSuffixes =
+    {
+        "name",
+        "Name",
+        "shortName",
+        "ShortName",
+        "title",
+        "Title",
+    };
+
+    private string? ResolveAchievementNameFromLoadedLocale(string id)
+    {
+        foreach (var suffix in AchievementLocaleSuffixes)
+        {
+            if (_globalLocale.TryGetValue($"{id} {suffix}", out var value) && !string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        if (_globalLocale.TryGetValue(id, out var direct) && !string.IsNullOrWhiteSpace(direct))
+        {
+            return direct;
+        }
+
+        return null;
+    }
+
     private string? ResolveCustomizationNameFromLoadedLocale(string id)
     {
         if (_globalLocale.TryGetValue($"{id} Name", out var name) && !string.IsNullOrWhiteSpace(name))
@@ -582,6 +591,62 @@ public sealed class SptDisplayNameResolver
                         if (!string.IsNullOrWhiteSpace(value))
                         {
                             return value;
+                        }
+                    }
+
+                    if (root.TryGetProperty(id, out var directProp)
+                        && directProp.ValueKind == JsonValueKind.String)
+                    {
+                        var value = directProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(value))
+                        {
+                            return value;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore individual locale parse errors and continue searching.
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ResolveAchievementNameFromAnyGlobalLocaleFile(string id)
+    {
+        foreach (var dbRoot in EnumerateDatabaseRoots())
+        {
+            var globalDir = Path.Combine(dbRoot, "locales", "global");
+            if (!Directory.Exists(globalDir))
+            {
+                continue;
+            }
+
+            foreach (var localeFile in Directory.EnumerateFiles(globalDir, "*.json"))
+            {
+                try
+                {
+                    using var fs = File.OpenRead(localeFile);
+                    using var doc = JsonDocument.Parse(fs);
+                    var root = doc.RootElement;
+
+                    if (root.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    foreach (var suffix in AchievementLocaleSuffixes)
+                    {
+                        if (root.TryGetProperty($"{id} {suffix}", out var prop)
+                            && prop.ValueKind == JsonValueKind.String)
+                        {
+                            var value = prop.GetString();
+                            if (!string.IsNullOrWhiteSpace(value))
+                            {
+                                return value;
+                            }
                         }
                     }
 

@@ -59,10 +59,9 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
         // (Historically, Settings had its own nav that drifted from the main header.)
         QuestBoardHeaderRenderer.Render(
             w,
-            view: "settings",
+            selection: QuestBoardViewDispatch.Parse(QuestBoardViewDispatch.SettingsView, null),
             trader: null,
             map: null,
-            progressTab: null,
             hideCompleted: true,
             hideLocked: true,
             traderIds: Array.Empty<string>(),

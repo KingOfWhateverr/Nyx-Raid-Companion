@@ -29,10 +29,9 @@ internal sealed class RenderContext
         QuestTreeIndexResponseDto? snapshot,
         IReadOnlyList<Row> allRows,
         IReadOnlyList<Row> rows,
-        string view,
+        QuestBoardViewSelection viewSelection,
         string? trader,
         string? map,
-        string? progressTab,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
@@ -53,10 +52,11 @@ internal sealed class RenderContext
         Snapshot = snapshot;
         AllRows = allRows;
         Rows = rows;
-        View = view;
+        ViewSelection = viewSelection;
+        View = viewSelection.CanonicalViewValue;
         Trader = trader;
         Map = map;
-        ProgressTab = progressTab;
+        ProgressTab = viewSelection.CanonicalProgressTabValue;
         TraderIds = traderIds;
         TraderNameById = traderNameById;
         MapIds = mapIds;
@@ -117,8 +117,10 @@ internal sealed class RenderContext
     /// </summary>
     public IReadOnlyList<Row> Rows { get; }
 
+    public QuestBoardViewSelection ViewSelection { get; }
+
     /// <summary>
-    /// Current view key (map/trader/name/items/globalgraph).
+    /// Current canonical view key (map/trader/name/globalgraph/progress/settings).
     /// </summary>
     public string View { get; }
 
@@ -157,10 +159,9 @@ internal sealed class RenderContext
         QuestTreeIndexResponseDto snapshot,
         IReadOnlyList<Row> allRows,
         IReadOnlyList<Row> rows,
-        string view,
+        QuestBoardViewSelection viewSelection,
         string? trader,
         string? map,
-        string? progressTab,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
@@ -182,10 +183,9 @@ internal sealed class RenderContext
             snapshot: snapshot,
             allRows: allRows,
             rows: rows,
-            view: view,
+            viewSelection: viewSelection,
             trader: trader,
             map: map,
-            progressTab: progressTab,
             traderIds: traderIds,
             traderNameById: traderNameById,
             mapIds: mapIds,
@@ -212,10 +212,9 @@ internal sealed class RenderContext
             snapshot: null,
             allRows: Array.Empty<Row>(),
             rows: Array.Empty<Row>(),
-            view: "",
+            viewSelection: QuestBoardViewSelection.Parse("settings", null),
             trader: null,
             map: null,
-            progressTab: null,
             traderIds: Array.Empty<string>(),
             traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             mapIds: Array.Empty<string>(),

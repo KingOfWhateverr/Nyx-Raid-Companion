@@ -42,8 +42,10 @@ internal static class QuestBoardUiEndpoints
             var url = context.Request.Path + context.Request.QueryString;
 
             var view = context.Request.Query["view"].FirstOrDefault();
+            var progress = context.Request.Query["progress"].FirstOrDefault();
+            var selection = QuestBoardViewSelection.Parse(view, progress);
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
-            if (string.Equals(view, "settings", StringComparison.OrdinalIgnoreCase))
+            if (selection.ViewKey == QuestBoardViewKey.Settings)
             {
                 indexState = provider.GetIndexBuildStateSnapshot();
             }

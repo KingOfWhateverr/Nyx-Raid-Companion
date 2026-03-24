@@ -261,6 +261,42 @@ public sealed class QuestIndexRewardExtractor
                 continue;
             }
 
+            if (string.Equals(type, "Achievement", StringComparison.OrdinalIgnoreCase))
+            {
+                var achievementId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
+                    ?? string.Empty;
+                var achievementName = string.IsNullOrWhiteSpace(achievementId)
+                    ? null
+                    : _displayNameResolver.AchievementNameOrId(achievementId);
+                var label = string.IsNullOrWhiteSpace(achievementName)
+                    ? "Unlocks achievement"
+                    : $"Unlocks achievement {achievementName}";
+                results.Add(new QuestRewardDto("Achievement", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "TraderUnlock", StringComparison.OrdinalIgnoreCase))
+            {
+                var unlockTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId")
+                    ?? traderId
+                    ?? string.Empty;
+                var traderName = string.IsNullOrWhiteSpace(unlockTraderId)
+                    ? null
+                    : _displayNameResolver.TraderNameOrId(unlockTraderId);
+                var label = string.IsNullOrWhiteSpace(traderName)
+                    ? "Unlocks trader"
+                    : $"Unlocks {traderName} as trader";
+                results.Add(new QuestRewardDto("TraderUnlock", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "NotificationPopup", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var fallbackLabel = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
                 ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "id")
                 ?? type;

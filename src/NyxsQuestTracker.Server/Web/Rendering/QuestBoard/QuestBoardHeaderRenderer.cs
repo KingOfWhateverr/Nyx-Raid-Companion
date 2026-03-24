@@ -7,15 +7,14 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 internal sealed class QuestBoardHeaderRenderer
 {
     internal static void Render(HtmlWriter w, RenderContext ctx)
-        => Render(w, ctx.View, ctx.Trader, ctx.Map, ctx.ProgressTab, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.HasUnresolvedMapBucket, ctx.MapDisplayName);
+        => Render(w, ctx.ViewSelection, ctx.Trader, ctx.Map, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.HasUnresolvedMapBucket, ctx.MapDisplayName);
 
 
     internal static void Render(
         HtmlWriter w,
-        string view,
+        QuestBoardViewSelection selection,
         string? trader,
         string? map,
-        string? progressTab,
         bool hideCompleted,
         bool hideLocked,
         IReadOnlyList<string> traderIds,
@@ -44,40 +43,39 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("</div>");
 
         w.Append("<form class=\"filters\" method=\"get\" action=\"/questboard/\">");
-        w.Append("<input type=\"hidden\" name=\"view\" value=\"").AppendEscaped(view).Append("\"/>");
+        w.Append("<input type=\"hidden\" name=\"view\" value=\"").AppendEscaped(selection.CanonicalViewValue).Append("\"/>");
 
         w.Append("<div class=\"viewbar\">");
         w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"View\">");
 
-        RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "trader", "By Trader");
-        RenderViewLink(w, view, trader, map, null, hideCompleted, hideLocked, "map", "By Map");
-        RenderViewLink(w, view, null, null, null, hideCompleted, hideLocked, "globalgraph", "Quest Tree");
-        // Progress is a container for sub-tabs (Items/Quests/Skills/Hideout).
-        RenderViewLink(w, view, null, null, progressTab, hideCompleted, hideLocked, "progress", "Progress");
+        RenderViewLink(w, selection, trader, map, hideCompleted, hideLocked, QuestBoardViewKey.Trader, "By Trader");
+        RenderViewLink(w, selection, trader, map, hideCompleted, hideLocked, QuestBoardViewKey.Map, "By Map");
+        RenderViewLink(w, selection, null, null, hideCompleted, hideLocked, QuestBoardViewKey.GlobalGraph, "Quest Tree");
+        RenderViewLink(w, selection, null, null, hideCompleted, hideLocked, QuestBoardViewKey.Progress, "Progress");
 
         w.Append("</div>");
 
-        var settingsActive = string.Equals(view, "settings", StringComparison.OrdinalIgnoreCase);
+        var settingsActive = selection.ViewKey == QuestBoardViewKey.Settings;
         w.Append("<a class=\"viewbtn");
         if (settingsActive) w.Append(" active");
         w.Append("\" href=\"")
-            .AppendEscaped(BuildViewHref("settings", null, null, null, hideCompleted, hideLocked))
+            .AppendEscaped(BuildViewHref(QuestBoardViewKey.Settings, null, null, null, hideCompleted, hideLocked))
             .Append("\">Settings</a>");
         w.Append("</div>");
 
         // Progress sub-tabs (shown only within the Progress view).
-        if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase))
+        if (selection.IsProgressView)
         {
-            RenderProgressTabs(w, progressTab, hideCompleted, hideLocked);
+            RenderProgressTabs(w, selection.ProgressTabKey, hideCompleted, hideLocked);
         }
 
         // View-specific filter UI.
-        if (string.Equals(view, "trader", StringComparison.OrdinalIgnoreCase))
+        if (selection.ViewKey == QuestBoardViewKey.Trader)
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
             RenderTraderPicker(w, trader, hideCompleted, hideLocked, traderIds, traderNameById, traderAvatarById);
         }
-        else if (string.Equals(view, "map", StringComparison.OrdinalIgnoreCase))
+        else if (selection.ViewKey == QuestBoardViewKey.Map)
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
             RenderMapPicker(w, map, hideCompleted, hideLocked, mapIds, hasUnresolvedMapBucket, mapDisplayName);
@@ -87,25 +85,51 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("</header>");
     }
 
-    private static string BuildViewHref(string view, string? trader, string? map, string? progressTab, bool hideCompleted, bool hideLocked)
+    private static string BuildViewHref(
+        QuestBoardViewKey viewKey,
+        string? trader,
+        string? map,
+        QuestBoardProgressTabKey? progressTabKey,
+        bool hideCompleted,
+        bool hideLocked)
     {
-        var parts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(view)) parts.Add("view=" + Uri.EscapeDataString(view));
+        var parts = new List<string>(3)
+        {
+            "view=" + Uri.EscapeDataString(QuestBoardViewSelection.GetCanonicalViewValue(viewKey)),
+        };
+
         if (!string.IsNullOrWhiteSpace(trader)) parts.Add("trader=" + Uri.EscapeDataString(trader));
         if (!string.IsNullOrWhiteSpace(map)) parts.Add("map=" + Uri.EscapeDataString(map));
-        if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(progressTab)) parts.Add("progress=" + Uri.EscapeDataString(progressTab));
+
+        if (viewKey == QuestBoardViewKey.Progress && progressTabKey.HasValue)
+        {
+            var progressValue = QuestBoardViewSelection.GetCanonicalProgressTabValue(progressTabKey.Value);
+            if (!string.IsNullOrWhiteSpace(progressValue))
+            {
+                parts.Add("progress=" + Uri.EscapeDataString(progressValue));
+            }
+        }
+
         parts.Add("hideCompleted=" + (hideCompleted ? "1" : "0"));
         parts.Add("hideLocked=" + (hideLocked ? "1" : "0"));
         return "/questboard/" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
     }
 
-    private static void RenderViewLink(HtmlWriter w, string view, string? trader, string? map, string? progressTab, bool hideCompleted, bool hideLocked, string viewKey, string label)
+    private static void RenderViewLink(HtmlWriter w, QuestBoardViewSelection selection, string? trader, string? map, bool hideCompleted, bool hideLocked, QuestBoardViewKey viewKey, string label)
     {
-        var active = string.Equals(view, viewKey, StringComparison.OrdinalIgnoreCase);
+        var active = selection.ViewKey == viewKey;
         w.Append("<a class=\"viewbtn");
         if (active) w.Append(" active");
         w.Append("\" href=\"")
-            .AppendEscaped(BuildViewHref(viewKey, trader, map, viewKey.Equals("progress", StringComparison.OrdinalIgnoreCase) ? (progressTab ?? "items") : null, hideCompleted, hideLocked))
+            .AppendEscaped(BuildViewHref(
+                viewKey,
+                trader,
+                map,
+                viewKey == QuestBoardViewKey.Progress
+                    ? (selection.HasUnknownProgressTab ? QuestBoardProgressTabKey.Items : selection.ProgressTabKey)
+                    : null,
+                hideCompleted,
+                hideLocked))
             .Append("\">")
             .AppendEscaped(label)
             .Append("</a>");
@@ -129,28 +153,27 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("</div>");
     }
 
-    private static void RenderProgressTabs(HtmlWriter w, string? progressTab, bool hideCompleted, bool hideLocked)
+    private static void RenderProgressTabs(HtmlWriter w, QuestBoardProgressTabKey activeTab, bool hideCompleted, bool hideLocked)
     {
-        // Default to Items when unspecified.
-        var tab = string.IsNullOrWhiteSpace(progressTab) ? "items" : progressTab;
 
         w.Append("<div class=\"viewbar\">");
         w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"Progress\">");
 
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "items", "Items");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "quests", "Traders");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "skills", "Skills");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "hideout", "Hideout");
-        RenderProgressTabLink(w, tab, hideCompleted, hideLocked, "gunsmith", "Gunsmith");
+        RenderProgressTabLink(w, activeTab, hideCompleted, hideLocked, QuestBoardProgressTabKey.Items, "Items");
+        RenderProgressTabLink(w, activeTab, hideCompleted, hideLocked, QuestBoardProgressTabKey.Quests, "Traders");
+        RenderProgressTabLink(w, activeTab, hideCompleted, hideLocked, QuestBoardProgressTabKey.Skills, "Skills");
+        RenderProgressTabLink(w, activeTab, hideCompleted, hideLocked, QuestBoardProgressTabKey.Hideout, "Hideout");
+        RenderProgressTabLink(w, activeTab, hideCompleted, hideLocked, QuestBoardProgressTabKey.Gunsmith, "Gunsmith");
 
         w.Append("</div>");
         w.Append("</div>");
     }
 
-    private static void RenderProgressTabLink(HtmlWriter w, string activeTab, bool hideCompleted, bool hideLocked, string tabKey, string label)
+    private static void RenderProgressTabLink(HtmlWriter w, QuestBoardProgressTabKey activeTab, bool hideCompleted, bool hideLocked, QuestBoardProgressTabKey tabKey, string label)
     {
-        var active = string.Equals(activeTab, tabKey, StringComparison.OrdinalIgnoreCase);
-        var href = "/questboard/?view=progress&progress=" + Uri.EscapeDataString(tabKey) +
+        var active = activeTab == tabKey;
+        var progressValue = QuestBoardViewSelection.GetCanonicalProgressTabValue(tabKey) ?? "items";
+        var href = "/questboard/?view=progress&progress=" + Uri.EscapeDataString(progressValue) +
                    "&hideCompleted=" + (hideCompleted ? "1" : "0") +
                    "&hideLocked=" + (hideLocked ? "1" : "0");
 
