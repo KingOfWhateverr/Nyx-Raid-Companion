@@ -27,23 +27,23 @@ namespace NyxsQuestTracker.Server.Indexing;
 [Injectable]
 public sealed partial class QuestIndexBuilder
 {
-    private readonly ObjectiveMapAssigner _objectiveMapAssigner;
-    private readonly QuestZoneCatalogFileService _questZoneCatalogFile;
-    private readonly EventQuestCatalogFileService _eventQuestCatalogFile;
-    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly SptDisplayNameResolver _displayNameResolver;
-    private readonly ProfileHelper _profileHelper;
-    private readonly SelectedProfileStore _selection;
-    private readonly QuestVisibilityStore _questVisibility;
-    private readonly SptQuestConfigProvider _questConfig;
-    private readonly MapLocaleResolver _mapLocale;
-    private readonly TraderLocaleResolver _traderLocale;
-    private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
-    private readonly HideoutLocaleResolver _hideoutLocale;
-    private readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
-    private readonly QuestIndexSourceReader _questSourceReader;
-    private readonly QuestIndexRewardExtractor _rewardExtractor;
-    private readonly JsonUtil _jsonUtil;
+    internal readonly ObjectiveMapAssigner _objectiveMapAssigner;
+    internal readonly QuestZoneCatalogFileService _questZoneCatalogFile;
+    internal readonly EventQuestCatalogFileService _eventQuestCatalogFile;
+    internal readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    internal readonly SptDisplayNameResolver _displayNameResolver;
+    internal readonly ProfileHelper _profileHelper;
+    internal readonly SelectedProfileStore _selection;
+    internal readonly QuestVisibilityStore _questVisibility;
+    internal readonly SptQuestConfigProvider _questConfig;
+    internal readonly MapLocaleResolver _mapLocale;
+    internal readonly TraderLocaleResolver _traderLocale;
+    internal readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
+    internal readonly HideoutLocaleResolver _hideoutLocale;
+    internal readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
+    internal readonly QuestIndexSourceReader _questSourceReader;
+    internal readonly QuestIndexRewardExtractor _rewardExtractor;
+    internal readonly JsonUtil _jsonUtil;
 
     public QuestIndexBuilder(
         JsonUtil jsonUtil,
@@ -200,7 +200,7 @@ public sealed partial class QuestIndexBuilder
                     GeneratedAtUtc: dto.GeneratedAtUtc,
                     MaxValidLevel: context.MaxValidQuestLevel,
                     InvalidExtractedCount: diagnostics.MinLevelAnomalies.Count,
-                    InvalidExtracted: diagnostics.MinLevelAnomalies
+                    InvalidExtracted: (IReadOnlyList<Core.Models.MinLevelAnomalyDto>)diagnostics.MinLevelAnomalies
                         .OrderByDescending(x => x.ExtractedLevel)
                         .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
                         .ToList()));
@@ -241,56 +241,7 @@ public sealed partial class QuestIndexBuilder
         }
     }
 
-    private static string ComputeContentHash(string apiVersion, QuestIndexStatsDto stats, IReadOnlyList<QuestIndexQuestDto> quests)
-    {
-        // Serialize a stable projection (no timestamps, no build duration).
-        var payload = new
-        {
-            apiVersion,
-            stats,
-            quests
-        };
-
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            WriteIndented = false
-        });
-
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var hash = SHA256.HashData(bytes);
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static QuestDisplayLocationDto DeriveDisplayLocation(IReadOnlyList<QuestIndexObjectiveDto> objectives)
-    {
-        // Collect distinct resolved map IDs across all objective leaves.
-        var resolved = objectives
-            .SelectMany(o => o.Leaves)
-            .Select(l => l.Map)
-            .Where(m => m is not null && m.Source != MapSource.Unresolved && m.Source != MapSource.CatalogUnavailable)
-            .Cast<MapRefDto>()
-            .Where(m => !string.IsNullOrWhiteSpace(m.Id))
-            .ToList();
-
-        var unique = resolved
-            .GroupBy(m => m.Id!, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
-
-        if (unique.Count == 1)
-        {
-            // Single-map quest: display that map.
-            return new QuestDisplayLocationDto(
-                Kind: "Map",
-                Map: unique[0]
-            );
-        }
-
-        // Mixed-map or map-less quest: display Any Location.
-        return new QuestDisplayLocationDto(Kind: "AnyLocation");
-    }
-
-    private IReadOnlyList<QuestLinkDto> ExtractQuestLinks(
+    internal IReadOnlyList<QuestLinkDto> ExtractQuestLinks(
         string questId,
         IReadOnlyList<object?> startConditions,
         IReadOnlyList<object?> failConditions,
@@ -300,7 +251,7 @@ public sealed partial class QuestIndexBuilder
             .ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
     }
 
-    private IEnumerable<JsonElement> SafeSerializeConditionRoots(
+    internal IEnumerable<JsonElement> SafeSerializeConditionRoots(
         IReadOnlyList<object?> conditions,
         Dictionary<string, int> unknownConditionTypes,
         string questId,
@@ -310,12 +261,12 @@ public sealed partial class QuestIndexBuilder
             .SafeSerializeConditionRoots(conditions, unknownConditionTypes, questId, category);
     }
 
-    private static void ScanForQuestLinks(JsonElement element, string kind, Action<string, string, IReadOnlyList<int>?> emit)
+    internal static void ScanForQuestLinks(JsonElement element, string kind, Action<string, string, IReadOnlyList<int>?> emit)
     {
         QuestConditionTreeScanner.ScanForQuestLinks(element, kind, emit);
     }
 
-    private (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRange(
+    internal (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRange(
         string questId,
         IReadOnlyList<object?> startConditions,
         Dictionary<string, int> unknownConditionTypes)
@@ -324,12 +275,12 @@ public sealed partial class QuestIndexBuilder
             .ExtractAcceptDelaySecondsRange(questId, startConditions, unknownConditionTypes);
     }
 
-    private static void ScanForAcceptDelayRanges(JsonElement element, Action<int, int> emit)
+    internal static void ScanForAcceptDelayRanges(JsonElement element, Action<int, int> emit)
     {
         QuestConditionTreeScanner.ScanForAcceptDelayRanges(element, emit);
     }
 
-    private IReadOnlyList<QuestIndexObjectiveDto> FinalizeObjectives(
+    internal IReadOnlyList<QuestIndexObjectiveDto> FinalizeObjectives(
         string questId,
         string? dbLocation,
         IReadOnlyList<QuestIndexObjectiveDto> objectives,
@@ -342,376 +293,11 @@ public sealed partial class QuestIndexBuilder
 
 
 
-    private void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
+    internal void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
     {
         // Runtime quest-zone catalog mutation is intentionally disabled.
     }
 
-
-    private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveTexts(
-        string questId,
-        IReadOnlyList<QuestIndexObjectiveDto> objectives,
-        IReadOnlyDictionary<string, string?> questNameHintsById,
-        bool isFailObjectiveSet)
-    {
-        if (objectives.Count == 0)
-            return objectives;
-
-        var updatedObjectives = new List<QuestIndexObjectiveDto>(objectives.Count);
-
-        foreach (var obj in objectives)
-        {
-            if (obj.Leaves.Count == 0)
-            {
-                updatedObjectives.Add(obj);
-                continue;
-            }
-
-            var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(obj.Leaves.Count);
-            foreach (var leaf in obj.Leaves)
-            {
-
-                // Prefer leaf condition locale, then fall back to the root condition locale.
-                // Many composite/counter shapes store the human-readable string on the root node, not the leaf.
-                var (localeKey, text) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(leaf.ConditionId);
-
-                if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(obj.RootConditionId))
-                {
-                    var (rootKey, rootText) = _displayNameResolver.ResolveObjectiveLocaleBestEffort(obj.RootConditionId);
-                    if (!string.IsNullOrWhiteSpace(rootText))
-                    {
-                        localeKey = rootKey;
-                        text = rootText;
-                    }
-                }
-
-                if (string.IsNullOrWhiteSpace(text) &&
-                    string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(leaf.Target))
-                {
-                    var targetQuestId = leaf.Target.Trim();
-                    if (questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
-                    {
-                        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
-                        if (!string.IsNullOrWhiteSpace(targetTitle))
-                        {
-                            text = targetTitle;
-                        }
-                    }
-                }
-
-                if (isFailObjectiveSet)
-                {
-                    var synthesizedFailText = TryBuildFailObjectiveText(leaf, text);
-                    if (!string.IsNullOrWhiteSpace(synthesizedFailText))
-                    {
-                        text = synthesizedFailText;
-                    }
-                }
-
-                updatedLeaves.Add(leaf with
-                {
-                    ObjectiveLocaleKey = localeKey ?? leaf.ObjectiveLocaleKey,
-                    ObjectiveText = text ?? leaf.ObjectiveText
-                });
-            }
-
-            updatedObjectives.Add(obj with { Leaves = updatedLeaves });
-        }
-
-        return updatedObjectives;
-    }
-
-    private static string? TryBuildFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
-    {
-        if (string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
-        {
-            return BuildQuestFailObjectiveText(leaf, currentText);
-        }
-
-        if (!ShouldReplaceFailObjectiveText(currentText, leaf.ConditionType))
-        {
-            return null;
-        }
-
-        if (string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase))
-        {
-            return BuildKillFailObjectiveText(leaf);
-        }
-
-        return null;
-    }
-
-    private static bool ShouldReplaceFailObjectiveText(string? currentText, string? conditionType)
-    {
-        if (string.IsNullOrWhiteSpace(currentText))
-        {
-            return true;
-        }
-
-        if (currentText.StartsWith("Counter:", StringComparison.OrdinalIgnoreCase)
-            || currentText.StartsWith("Kills Counter:", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (string.Equals(conditionType, "Kills", StringComparison.OrdinalIgnoreCase)
-            && currentText.EndsWith("Counter", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static string? BuildQuestFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
-    {
-        if (!string.IsNullOrWhiteSpace(currentText))
-        {
-            var trimmed = currentText.Trim();
-
-            if (trimmed.StartsWith("Do not complete the quest ", StringComparison.OrdinalIgnoreCase))
-            {
-                return trimmed;
-            }
-
-            if (!string.Equals(trimmed, "Quest", StringComparison.OrdinalIgnoreCase)
-                && !trimmed.StartsWith("Quest ", StringComparison.OrdinalIgnoreCase)
-                && !trimmed.StartsWith("You must not ", StringComparison.OrdinalIgnoreCase)
-                && !trimmed.StartsWith("Do not ", StringComparison.OrdinalIgnoreCase))
-            {
-                return $"Do not complete the quest {trimmed}";
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(leaf.Target))
-        {
-            return $"Do not complete the quest {leaf.Target.Trim()}";
-        }
-
-        return "Do not complete the linked quest";
-    }
-
-
-    private static string? BuildKillFailObjectiveText(QuestIndexObjectiveLeafDto leaf)
-    {
-        var botRoles = leaf.BotRoles
-            ?.Where(static role => !string.IsNullOrWhiteSpace(role))
-            .Select(static role => role.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (botRoles is null || botRoles.Count == 0)
-        {
-            return "Do not kill the target";
-        }
-
-        if (botRoles.Count == 1)
-        {
-            return $"Do not kill {FormatBotRoleLabel(botRoles[0])}";
-        }
-
-        if (botRoles.All(IsBossLikeBotRole))
-        {
-            return "Do not kill any boss";
-        }
-
-        if (botRoles.Count <= 3)
-        {
-            return $"Do not kill {FormatHumanList(botRoles.Select(FormatBotRoleLabel))}";
-        }
-
-        return "Do not kill any tracked target";
-    }
-
-    private static bool IsBossLikeBotRole(string role)
-    {
-        if (string.IsNullOrWhiteSpace(role))
-        {
-            return false;
-        }
-
-        return role.StartsWith("boss", StringComparison.OrdinalIgnoreCase)
-            || role.StartsWith("follower", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string FormatBotRoleLabel(string role)
-    {
-        if (string.IsNullOrWhiteSpace(role))
-        {
-            return "the target";
-        }
-
-        return role.Trim() switch
-        {
-            "bossSanitar" => "Sanitar",
-            "bossKilla" => "Killa",
-            "bossGluhar" => "Glukhar",
-            "bossTagilla" => "Tagilla",
-            "bossBully" => "Reshala",
-            "bossBoar" => "Kaban",
-            "bossKojaniy" => "Shturman",
-            "bossKnight" => "Knight",
-            "followerBigPipe" => "Big Pipe",
-            "followerBirdEye" => "Birdeye",
-            "bossKolontay" => "Kollontay",
-            "bossZryachiy" => "Zryachiy",
-            "bossPartisan" => "Partisan",
-            _ => SplitCamelCaseToken(role.Trim()),
-        };
-    }
-
-    private static string SplitCamelCaseToken(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return value;
-        }
-
-        var sb = new StringBuilder(value.Length + 8);
-        for (var i = 0; i < value.Length; i++)
-        {
-            var ch = value[i];
-            if (i > 0 && char.IsUpper(ch) && !char.IsUpper(value[i - 1]))
-            {
-                sb.Append(' ');
-            }
-
-            sb.Append(ch);
-        }
-
-        return sb.ToString();
-    }
-
-    private static string FormatHumanList(IEnumerable<string> values)
-    {
-        var items = values
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .ToList();
-
-        return items.Count switch
-        {
-            0 => string.Empty,
-            1 => items[0],
-            2 => $"{items[0]} or {items[1]}",
-            _ => string.Join(", ", items.Take(items.Count - 1)) + ", or " + items[^1],
-        };
-    }
-
-    private IReadOnlyList<QuestIndexObjectiveDto> PopulateObjectiveItemLabels(IReadOnlyList<QuestIndexObjectiveDto> objectives)
-    {
-        if (objectives.Count == 0)
-            return objectives;
-
-        var updatedObjectives = new List<QuestIndexObjectiveDto>(objectives.Count);
-
-        foreach (var obj in objectives)
-        {
-            if (obj.Leaves.Count == 0)
-            {
-                updatedObjectives.Add(obj);
-                continue;
-            }
-
-            var updatedLeaves = new List<QuestIndexObjectiveLeafDto>(obj.Leaves.Count);
-
-            foreach (var leaf in obj.Leaves)
-            {
-                if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
-                {
-                    updatedLeaves.Add(leaf);
-                    continue;
-                }
-
-                var updatedReqs = leaf.RequiredItems
-                    .Select(req =>
-                    {
-                        if (req.TargetItemTpls.Count == 0)
-                            return req;
-
-                        var labels = req.TargetItemTpls
-                            .Select(tpl => _displayNameResolver.ItemNameOrTpl(tpl))
-                            .ToList();
-
-                        return req with { TargetItemLabels = labels };
-                    })
-                    .ToList();
-
-                updatedLeaves.Add(leaf with { RequiredItems = updatedReqs });
-            }
-
-            updatedObjectives.Add(obj with { Leaves = updatedLeaves });
-        }
-
-        return updatedObjectives;
-    }
-
-    private sealed class MapResolutionCounters
-    {
-        private readonly Dictionary<string, int> _unresolvedZones = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> _unresolvedLocations = new(StringComparer.OrdinalIgnoreCase);
-
-        public int Resolved { get; private set; }
-        public int Unresolved { get; private set; }
-
-        public int ResolvedByLocationId { get; private set; }
-        public int ResolvedByZoneId { get; private set; }
-        public int ResolvedByAlias { get; private set; }
-        public int ResolvedByTarget { get; private set; }
-
-        public void Observe(QuestIndexObjectiveLeafDto leaf)
-        {
-            var src = leaf.Map?.Source ?? MapSource.Unresolved;
-
-            if (src != MapSource.Unresolved && src != MapSource.CatalogUnavailable)
-            {
-                Resolved++;
-                switch (src)
-                {
-                    case MapSource.LocationId: ResolvedByLocationId++; break;
-                    case MapSource.ZoneId: ResolvedByZoneId++; break;
-                    case MapSource.Alias: ResolvedByAlias++; break;
-                    case MapSource.Target: ResolvedByTarget++; break;
-                }
-
-                return;
-            }
-
-            Unresolved++;
-
-            if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
-            {
-                var z = leaf.ZoneId.Trim();
-                _unresolvedZones[z] = _unresolvedZones.TryGetValue(z, out var n) ? n + 1 : 1;
-            }
-
-            if (!string.IsNullOrWhiteSpace(leaf.LocationId))
-            {
-                var l = leaf.LocationId.Trim();
-                _unresolvedLocations[l] = _unresolvedLocations.TryGetValue(l, out var n) ? n + 1 : 1;
-            }
-        }
-
-        public MapResolutionStatsDto ToDto(int topN = 25)
-        {
-            return new MapResolutionStatsDto(
-                ResolvedLeafCount: Resolved,
-                UnresolvedLeafCount: Unresolved,
-                ResolvedByLocationIdCount: ResolvedByLocationId,
-                ResolvedByZoneIdCount: ResolvedByZoneId,
-                ResolvedByAliasCount: ResolvedByAlias,
-                ResolvedByTargetCount: ResolvedByTarget,
-                TopUnresolvedZoneIds: _unresolvedZones
-                    .OrderByDescending(kv => kv.Value)
-                    .Take(topN)
-                    .ToList(),
-                TopUnresolvedLocationIds: _unresolvedLocations
-                    .OrderByDescending(kv => kv.Value)
-                    .Take(topN)
-                    .ToList()
-            );
-        }
-    }
 
     /// <summary>
     /// Serialize a quest condition (SPT runtime object) into a <see cref="JsonElement"/>.
@@ -720,7 +306,7 @@ public sealed partial class QuestIndexBuilder
     /// so MongoId/ObjectId fields (e.g. <c>id</c>) serialize as their native string representations.
     /// </para>
     /// </summary>
-    private JsonElement SerializeToJsonElement(object value)
+    internal JsonElement SerializeToJsonElement(object value)
     {
         var json = _jsonUtil.Serialize(value) ?? "null";
         using var doc = JsonDocument.Parse(json);
@@ -728,178 +314,7 @@ public sealed partial class QuestIndexBuilder
     }
 
 
-    private static List<QuestIndexQuestDto> ApplyInferredMinLevels(List<QuestIndexQuestDto> quests)
-    {
-        if (quests.Count == 0)
-        {
-            return quests;
-        }
-
-        // Build prerequisite adjacency: thisQuest -> [targetQuestId...]
-        var prereqs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var q in quests)
-        {
-            if (string.IsNullOrWhiteSpace(q.QuestId))
-            {
-                continue;
-            }
-
-            var list = new List<string>();
-            if (q.Links is not null)
-            {
-                foreach (var link in q.Links)
-                {
-                    if (!string.Equals(link.Kind, QuestLinkKinds.Prerequisite, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var target = link.TargetQuestId;
-                    if (string.IsNullOrWhiteSpace(target))
-                    {
-                        continue;
-                    }
-
-                    // Avoid duplicates; keep deterministic behavior.
-                    if (!list.Contains(target, StringComparer.OrdinalIgnoreCase))
-                    {
-                        list.Add(target);
-                    }
-                }
-            }
-
-            prereqs[q.QuestId] = list;
-        }
-
-        // Fixpoint compute effective min levels (monotonic non-decreasing).
-        var effective = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var q in quests)
-        {
-            if (!string.IsNullOrWhiteSpace(q.QuestId))
-            {
-                effective[q.QuestId] = q.MinLevel;
-            }
-        }
-
-        var maxIterations = quests.Count + 2;
-        for (var iter = 0; iter < maxIterations; iter++)
-        {
-            var changed = false;
-
-            foreach (var q in quests)
-            {
-                var id = q.QuestId;
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    continue;
-                }
-
-                var prereqMax = (int?)null;
-                if (prereqs.TryGetValue(id, out var ps) && ps.Count > 0)
-                {
-                    foreach (var p in ps)
-                    {
-                        if (!effective.TryGetValue(p, out var pv) || !pv.HasValue)
-                        {
-                            continue;
-                        }
-
-                        prereqMax = prereqMax.HasValue ? Math.Max(prereqMax.Value, pv.Value) : pv.Value;
-                    }
-                }
-
-                int? next;
-                if (q.MinLevel.HasValue)
-                {
-                    next = prereqMax.HasValue ? Math.Max(q.MinLevel.Value, prereqMax.Value) : q.MinLevel.Value;
-                }
-                else
-                {
-                    next = prereqMax;
-                }
-
-                if (effective.TryGetValue(id, out var cur) && cur == next)
-                {
-                    continue;
-                }
-
-                effective[id] = next;
-                changed = true;
-            }
-
-            if (!changed)
-            {
-                break;
-            }
-        }
-
-        // Apply results and default remaining unknowns to level 1.
-        var updated = new List<QuestIndexQuestDto>(quests.Count);
-        foreach (var q in quests)
-        {
-            if (string.IsNullOrWhiteSpace(q.QuestId))
-            {
-                updated.Add(q);
-                continue;
-            }
-
-            var lvl = effective.TryGetValue(q.QuestId, out var v) ? v : q.MinLevel;
-            lvl ??= 1;
-
-            updated.Add(q with { MinLevel = lvl });
-        }
-
-        return updated;
-    }
-
-
-    private static int? ExtractMinLevel(string questId, string questName, IReadOnlyList<SptQuestCondition> startConditions, List<MinLevelAnomalyDto> anomalies, int maxValidQuestLevel)
-    {
-        if (startConditions is null || startConditions.Count == 0)
-        {
-            return null;
-        }
-
-        int? minLevel = null;
-
-        foreach (var cond in startConditions)
-        {
-            if (cond is null)
-            {
-                continue;
-            }
-
-            if (!string.Equals(cond.ConditionType, "Level", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!cond.Value.HasValue)
-            {
-                continue;
-            }
-
-            var v = (int)cond.Value.Value;
-            if (v < 1 || v > maxValidQuestLevel)
-            {
-                anomalies.Add(new MinLevelAnomalyDto(
-                    QuestId: questId,
-                    QuestName: questName,
-                    ExtractedLevel: v));
-                continue;
-            }
-
-            if (minLevel is null || v > minLevel.Value)
-            {
-                minLevel = v;
-            }
-        }
-
-        return minLevel;
-    }
-
-
-    private string GetCurrentFilterSignature()
+    internal string GetCurrentFilterSignature()
     {
         var side = GetSelectedProfileSideToken();
         var v = _questVisibility.Get();
@@ -907,7 +322,7 @@ public sealed partial class QuestIndexBuilder
         return $"side={side}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
     }
 
-    private string GetSelectedProfileSideToken()
+    internal string GetSelectedProfileSideToken()
     {
         try
         {
@@ -948,7 +363,7 @@ public sealed partial class QuestIndexBuilder
         }
     }
 
-    private static bool IsQuestVisibleForProfile(string requiredSide, string profileSide)
+    internal static bool IsQuestVisibleForProfile(string requiredSide, string profileSide)
     {
         if (string.IsNullOrWhiteSpace(requiredSide) || string.Equals(requiredSide, "any", StringComparison.OrdinalIgnoreCase))
         {
@@ -963,7 +378,7 @@ public sealed partial class QuestIndexBuilder
         return string.Equals(requiredSide, profileSide, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool QuestContainsArenaObjectives(
+    internal static bool QuestContainsArenaObjectives(
         IReadOnlyList<QuestIndexObjectiveDto> objectives,
         IReadOnlyList<QuestIndexObjectiveDto> failObjectives)
     {
@@ -991,7 +406,7 @@ public sealed partial class QuestIndexBuilder
             || failObjectives.Any(o => o.Leaves.Any(HasArenaMapId));
     }
 
-    private static string NormalizeRequiredSide(string side)
+    internal static string NormalizeRequiredSide(string side)
     {
         // The SPT quest model uses "Pmc" or "Scav".
         // Some datasets may use BEAR/USEC; we catalog them when present but do not infer.
@@ -1001,7 +416,7 @@ public sealed partial class QuestIndexBuilder
         return "any";
     }
 
-    private static int RequiredSideSortKey(string requiredSide)
+    internal static int RequiredSideSortKey(string requiredSide)
     {
         if (string.Equals(requiredSide, "usec", StringComparison.OrdinalIgnoreCase)) return 1;
         if (string.Equals(requiredSide, "bear", StringComparison.OrdinalIgnoreCase)) return 2;
@@ -1010,7 +425,7 @@ public sealed partial class QuestIndexBuilder
 
 
 
-    private MapRefDto NormalizeMapRef(MapRefDto map)
+    internal MapRefDto NormalizeMapRef(MapRefDto map)
     {
         if (map.Id is null)
         {

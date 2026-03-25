@@ -34,24 +34,26 @@ namespace NyxsQuestTracker.Server.Indexing;
 [Injectable]
 public sealed partial class QuestIndexProvider
 {
-    private const string CurrentApiVersion = "1";
+    internal const string CurrentApiVersion = "1";
 
     // Escape from Tarkov currently caps PMC level at 79. Any extracted quest level above this is treated as invalid.
-    private const int MaxValidQuestLevel = 79;
+    internal const int MaxValidQuestLevel = 79;
 
-    private readonly QuestHelper _questHelper;
-    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly SptDisplayNameResolver _displayNameResolver;
-    private readonly ProfileHelper _profileHelper;
-    private readonly SelectedProfileStore _selection;
-    private readonly QuestVisibilityStore _questVisibility;
-    private readonly QuestIndexRuntimeState _runtimeState;
-    private readonly QuestIndexSourceReader _questSourceReader;
-    private readonly QuestIndexTreeBuilder _treeBuilder;
-    private readonly QuestIndexBuilder _questIndexBuilder;
+    internal readonly QuestHelper _questHelper;
+    internal readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    internal readonly SptDisplayNameResolver _displayNameResolver;
+    internal readonly ProfileHelper _profileHelper;
+    internal readonly SelectedProfileStore _selection;
+    internal readonly QuestVisibilityStore _questVisibility;
+    internal readonly QuestIndexRuntimeState _runtimeState;
+    internal readonly QuestIndexSourceReader _questSourceReader;
+    internal readonly QuestIndexTreeBuilder _treeBuilder;
+    internal readonly QuestIndexBuilder _questIndexBuilder;
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
-    private readonly JsonUtil _jsonUtil;
+    internal readonly JsonUtil _jsonUtil;
+    private readonly QuestIndexProviderOrchestrator _orchestrator;
+    private readonly QuestIndexPersistenceService _persistence;
 
 
     /// <summary>Stable snapshot of the index build state for diagnostics and UI polling.</summary>
@@ -133,6 +135,8 @@ public sealed partial class QuestIndexProvider
         _questIndexBuilder = questIndexBuilder;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
+        _persistence = new QuestIndexPersistenceService(this);
+        _orchestrator = new QuestIndexProviderOrchestrator(this, _persistence);
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
     }
 
@@ -154,47 +158,8 @@ public sealed partial class QuestIndexProvider
         Task.Run(() => WarmAndPersistOnStartup());
     }
 
-    private void RebuildAndPersist(string trigger)
-    {
-        try
-        {
-            // Always force a rebuild here; "manual rebuild" means recompute from current DB.
-            if (string.Equals(trigger, "manual", StringComparison.OrdinalIgnoreCase))
-            {
-                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (manual).");
-            }
+    private void RebuildAndPersist(string trigger) => _orchestrator.RebuildAndPersist(trigger);
 
-            var index = GetOrBuild(forceRebuild: true, trigger: trigger);
-
-            // If invoked while the DB is not hydrated, do not treat it as a hard failure.
-            // Leave state as NotStarted so callers can retry later.
-            if (index.Quests.Count == 0)
-            {
-                _logger.Error("[Nyx''s Quest Tracker] Quest index rebuild produced zero quests. DB may not be ready; rebuild aborted.");
-                _runtimeState.MarkNotStarted();
-                return;
-            }
-
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(index, new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            {
-                WriteIndented = false
-            });
-
-            var hash = QuestIndexDiskCache.ComputeSha256Hex(bytes);
-            var wrote = QuestIndexDiskCache.WriteIfChanged(bytes, hash);
-            _logger.Debug($"[Nyx''s Quest Tracker] Rebuild persisted index to disk (changed={wrote}, sha256={hash}).");
-
-            _runtimeState.UpdatePersistedIndexContentHash(hash);
-
-            _runtimeState.MarkReady();
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"[Nyx''s Quest Tracker] Quest index rebuild failed: {ex}");
-
-            _runtimeState.MarkFailed(ex.ToString());
-        }
-    }
 
     /// <summary>
     /// Best-effort startup warm that builds and persists the index once the SPT DB layer is available.
@@ -202,74 +167,8 @@ public sealed partial class QuestIndexProvider
     /// This method is intentionally idempotent and safe to call from multiple lifecycle/capture points.
     /// </para>
     /// </summary>
-    public void WarmAndPersistOnStartup()
-    {
-        // Expose truthful state during startup so callers can reason about whether the index is available.
-        _runtimeState.MarkBuildStarted();
+    public void WarmAndPersistOnStartup() => _orchestrator.WarmAndPersistOnStartup();
 
-        if (!_runtimeState.TryMarkStartupWarmCompleted())
-        {
-            // Another lifecycle/capture point already completed the warm.
-            _runtimeState.MarkReady();
-            return;
-        }
-
-        try
-        {
-            // Emit a single warning when a disk-backed snapshot is not present,
-            // which implies a full rebuild is required for this run.
-            var (indexPath, hashPath) = QuestIndexDiskCache.GetPaths();
-            if (_runtimeState.ShouldLogStartupRebuildWarning())
-            {
-                var snapshotPresent = File.Exists(indexPath) && File.Exists(hashPath);
-                if (!snapshotPresent)
-                {
-                    _logger.Warning(
-                        "[Nyx''s Quest Tracker] Quest index snapshot not found on disk; a full rebuild will run (async)."
-                    );
-                }
-            }
-
-            var index = GetOrBuild(forceRebuild: false, trigger: "startup");
-
-            // If invoked before the DB is hydrated (e.g., during early mod load / web capture),
-            // do not treat that as a hard failure. Allow a later lifecycle phase to retry.
-            if (index.Quests.Count == 0)
-            {
-                if (_runtimeState.ShouldLogDbNotReady())
-                {
-                    _logger.Info("[Nyx''s Quest Tracker] Startup warm skipped: DB not ready yet. Will retry when invoked later (e.g., PostDBModLoader).");
-                }
-
-                _runtimeState.MarkNotStarted();
-                _runtimeState.ResetStartupWarmCompleted();
-                return;
-            }
-
-            // Persist a deterministic representation for diffing/debugging.
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(index, new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            {
-                WriteIndented = false
-            });
-
-            var hash = QuestIndexDiskCache.ComputeSha256Hex(bytes);
-            var wrote = QuestIndexDiskCache.WriteIfChanged(bytes, hash);
-            _logger.Debug($"[Nyx''s Quest Tracker] Startup warm persisted index to disk (changed={wrote}, sha256={hash}).");
-
-            _runtimeState.UpdatePersistedIndexContentHash(hash);
-
-            _runtimeState.MarkReady();
-        }
-        catch (Exception ex)
-        {
-            // Never break server startup; this is best-effort. Allow retry on next call.
-            _logger.Error($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
-
-            _runtimeState.MarkFailed(ex.ToString());
-
-            _runtimeState.ResetStartupWarmCompleted();
-        }
-    }
 
     /// <summary>
     /// Get the cached v2 tree index, or build it on-demand.
@@ -319,72 +218,8 @@ public sealed partial class QuestIndexProvider
     /// <summary>
     /// Get the cached quest index, or build it on-demand.
     /// </summary>
-    public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
-    {
+    public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger) => _orchestrator.GetOrBuild(forceRebuild, trigger);
 
-        var filterSignature = GetCurrentFilterSignature();
-
-        // If cached index was built under a different visibility/profile-side filter, rebuild even when forceRebuild=false.
-        if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var cachedIndex))
-        {
-            return cachedIndex;
-        }
-
-        if (!forceRebuild && _runtimeState.HasCachedIndexForDifferentFilter(filterSignature))
-        {
-            forceRebuild = true;
-            trigger = string.IsNullOrWhiteSpace(trigger) ? "filter_changed" : trigger;
-        }
-
-        lock (_runtimeState.Gate)
-        {
-
-            if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out cachedIndex))
-            {
-                return cachedIndex;
-            }
-
-            if (forceRebuild)
-            {
-                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (forceRebuild=true).");
-            }
-
-            var cachePresentBeforeBuild = _runtimeState.HasCachedIndex;
-            var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
-
-            var buildResult = _questIndexBuilder.Build(new QuestIndexBuildContext(CurrentApiVersion, MaxValidQuestLevel));
-            var dto = buildResult.Dto;
-            var unknownConditionTypes = buildResult.UnknownConditionTypes;
-            var success = buildResult.Success;
-            var contentHash = buildResult.ContentHash;
-
-            // If a rebuild produced identical content, keep the previous cached instance
-            // (stable GeneratedAtUtc + stable IndexVersion) to make UI diffing reliable.
-            if (_runtimeState.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
-            {
-                dto = cachedIndex;
-            }
-
-            if (success)
-            {
-                _runtimeState.StoreSuccessfulBuild(dto, contentHash, filterSignature, buildResult.ConditionDiagnostics, buildResult.MinLevelDiagnostics);
-            }
-
-            var triggerLabel = trigger ?? (forceRebuild ? "rebuild" : "request");
-            var unknownTop = unknownConditionTypes.Count == 0
-                ? "none"
-                : string.Join(", ", unknownConditionTypes
-                    .OrderByDescending(kv => kv.Value)
-                    .Take(10)
-                    .Select(kv => $"{kv.Key}={kv.Value}"));
-
-            _logger.Info(
-                $"[Nyx''s Quest Tracker] Quest index build {(success ? "succeeded" : "failed")} " +
-                $"(trigger={triggerLabel}, cachePresent={cachePresentBeforeBuild}, rebuildReason={rebuildReason}, forceRebuild={forceRebuild}, quests={dto.Stats.QuestCount}, roots={dto.Stats.ObjectiveRootCount}, leaves={dto.Stats.ObjectiveLeafCount}, ms={dto.BuildDurationMs}, unknownTypesTop={unknownTop}).");
-
-            return dto;
-        }
-    }
 
     /// <summary>
     /// Get cached condition/map diagnostics for the last index build.
@@ -566,7 +401,7 @@ public sealed partial class QuestIndexProvider
     /// so MongoId/ObjectId fields (e.g. <c>id</c>) serialize as their native string representations.
     /// </para>
     /// </summary>
-    private JsonElement SerializeToJsonElement(object value)
+    internal JsonElement SerializeToJsonElement(object value)
     {
         var json = _jsonUtil.Serialize(value) ?? "null";
         using var doc = JsonDocument.Parse(json);
@@ -654,7 +489,7 @@ public sealed partial class QuestIndexProvider
     }
 
 
-    private string GetCurrentFilterSignature()
+    internal string GetCurrentFilterSignature()
     {
         var side = GetSelectedProfileSideToken();
         var v = _questVisibility.Get();
@@ -662,7 +497,7 @@ public sealed partial class QuestIndexProvider
         return $"side={side}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
     }
 
-    private string GetSelectedProfileSideToken()
+    internal string GetSelectedProfileSideToken()
     {
         try
         {
