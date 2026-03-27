@@ -3,7 +3,31 @@ using NyxsQuestTracker.Core.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
+internal enum QuestRewardPresentationKind
+{
+    Other,
+    Item,
+    SpecialItem,
+    Achievement,
+    CurrencyRoubles,
+    CurrencyDollars,
+    CurrencyEuros,
+    SkillExperience,
+    TraderStandingPositive,
+    TraderStandingNegative,
+    Unlock
+}
+
+internal sealed record QuestPaneSectionLabelsModel(
+    string Prerequisites,
+    string Unlocks,
+    string FailConditions,
+    string InitialEquipment,
+    string Rewards,
+    string ProgressSummaryTemplate);
+
 internal sealed record QuestBoardByTraderRenderModel(
+    QuestPaneSectionLabelsModel SectionLabels,
     IReadOnlyList<QuestBoardByTraderSectionModel> Sections,
     IReadOnlyList<QuestBoardByTraderDetailModel> Details);
 
@@ -36,6 +60,7 @@ internal sealed record QuestBoardByTraderDetailModel(
     IReadOnlyList<QuestBoardObjectiveInfoModel> FailConditions,
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardObjectiveLineModel> Objectives,
+    string ObjectiveProgressSummary,
     IReadOnlyList<QuestRewardDisplayModel> Rewards);
 
 internal sealed record QuestBoardObjectiveInfoModel(
@@ -49,8 +74,11 @@ internal sealed record QuestBoardObjectiveLineModel(
     string ObjectiveNumber,
     MapRefDto? Map,
     string Text,
-    bool IsOptional);
+    bool IsOptional,
+    bool ShowDividerAfter);
 
 internal sealed record QuestRewardDisplayModel(
+    QuestRewardPresentationKind Kind,
+    string BadgeText,
     string Amount,
     string Label);

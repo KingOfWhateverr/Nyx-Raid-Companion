@@ -49,6 +49,9 @@ public sealed class SptDisplayNameResolver
     public bool IsQuestItemTpl(string? itemTpl)
         => _itemDisplayNames.IsQuestItemTpl(itemTpl);
 
+    public bool IsSpecialItemTpl(string? itemTpl)
+        => _itemDisplayNames.IsSpecialItemTpl(itemTpl);
+
     public string TraderNameOrId(string traderId)
         => _traderDisplayNames.TraderNameOrId(traderId);
 

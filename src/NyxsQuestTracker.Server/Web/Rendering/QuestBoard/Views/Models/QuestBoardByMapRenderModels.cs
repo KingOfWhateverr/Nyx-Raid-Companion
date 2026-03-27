@@ -4,6 +4,7 @@ using NyxsQuestTracker.Core.Models;
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 internal sealed record QuestBoardByMapRenderModel(
+    QuestPaneSectionLabelsModel SectionLabels,
     IReadOnlyList<QuestBoardByMapSectionModel> Sections,
     IReadOnlyList<QuestBoardByMapDetailModel> Details);
 
@@ -34,7 +35,9 @@ internal sealed record QuestBoardByMapDetailModel(
     IReadOnlyList<string> PrerequisiteLabels,
     IReadOnlyList<string> UnlockLabels,
     IReadOnlyList<QuestBoardObjectiveInfoModel> FailConditions,
+    IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardByMapObjectiveLineModel> Objectives,
+    string ObjectiveProgressSummary,
     IReadOnlyList<QuestRewardDisplayModel> Rewards);
 
 internal sealed record QuestBoardByMapObjectiveLineModel(
@@ -44,4 +47,5 @@ internal sealed record QuestBoardByMapObjectiveLineModel(
     MapRefDto? Map,
     string Text,
     bool IsOptional,
-    bool IsOffMap);
+    bool IsOffMap,
+    bool ShowDividerAfter);

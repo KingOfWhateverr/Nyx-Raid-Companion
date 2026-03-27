@@ -13,12 +13,16 @@ internal sealed class QuestBoardByMapViewRenderer
     private static readonly QuestBoardByMapViewModelBuilder Builder = new();
 
     internal static void Render(StringBuilder sb, RenderContext ctx)
-        => RenderCore(sb, Builder.Build(ctx.Rows, ctx.AllRows, ctx.MapDisplayName, ctx.Map), ctx.Html, ctx.MapDisplayName);
-
-    internal static void Render(StringBuilder sb, List<Row> rows)
         => RenderCore(
             sb,
-            Builder.Build(rows, rows, QuestBoardRenderHelpers.MapDisplayName, null),
+            Builder.Build(ctx.Rows, ctx.AllRows, ctx.MapDisplayName, ctx.Map, ctx.GlobalLocaleValue, ctx.IsSpecialItemTpl),
+            ctx.Html,
+            ctx.MapDisplayName);
+
+    internal static void Render(StringBuilder sb, List<Row> rows, List<Row> allRows, string? selectedMapFilter)
+        => RenderCore(
+            sb,
+            Builder.Build(rows, allRows, QuestBoardRenderHelpers.MapDisplayName, selectedMapFilter, static _ => null, static _ => false),
             static v => NyxsQuestTracker.Server.Web.Rendering.HtmlEscaper.Encode(v),
             QuestBoardRenderHelpers.MapDisplayName);
 
@@ -29,9 +33,7 @@ internal sealed class QuestBoardByMapViewRenderer
         Func<string, string> mapDisplayName)
     {
         sb.Append("<div class='qbQuestPane' data-qb-quest-pane='1'>");
-        sb.Append("<div class='qbQuestPaneList'>");
-        sb.Append("<div class='qbQuestPaneListHeader'>Quests</div>");
-        sb.Append("<div class='qbQuestPaneRows'>");
+        sb.Append("<div class='qbQuestPaneList'><div class='qbQuestPaneListHeader'>Quests</div><div class='qbQuestPaneRows'>");
 
         var questIndex = 0;
         foreach (var section in model.Sections)
@@ -49,17 +51,13 @@ internal sealed class QuestBoardByMapViewRenderer
             }
         }
 
-        sb.Append("</div>");
-        sb.Append("</div>");
-        sb.Append("<div class='qbQuestPaneInfo'><div class='qbQuestPaneInfoInner'>");
-
+        sb.Append("</div></div><div class='qbQuestPaneInfo'><div class='qbQuestPaneInfoInner'>");
         for (var i = 0; i < model.Details.Count; i++)
         {
-            AppendQuestDetail(sb, html, mapDisplayName, model.Details[i], i == 0);
+            AppendQuestDetail(sb, html, mapDisplayName, model.SectionLabels, model.Details[i], i == 0);
         }
 
-        sb.Append("</div></div>");
-        sb.Append("</div>");
+        sb.Append("</div></div></div>");
     }
 
     private static void AppendQuestListItem(
@@ -87,11 +85,9 @@ internal sealed class QuestBoardByMapViewRenderer
             sb.Append(" <span class='badge'>").Append(html(quest.Side.ToUpperInvariant())).Append("</span>");
         }
 
-        sb.Append("</div>");
-        sb.Append("<div class='qbQuestPaneMetaLevelLine'><span class='qbQuestPaneMetaLevel'>")
+        sb.Append("</div><div class='qbQuestPaneMetaLevelLine'><span class='qbQuestPaneMetaLevel'>")
             .Append(quest.MinLevel.HasValue ? $"Min Lv {quest.MinLevel.Value}+" : "Min Lv —")
-            .Append("</span></div>");
-        sb.Append("</div><div class='qbQuestPaneMetaPillRow'>");
+            .Append("</span></div></div><div class='qbQuestPaneMetaPillRow'>");
         sb.Append("<span class='qbQuestPaneMetaTrader qbQuestPaneMetaPill'>").Append(html(quest.TraderName)).Append("</span>");
         sb.Append("<span class='qbQuestPaneMetaMap qbQuestPaneMetaPill'>").Append(html(quest.SectionLabel)).Append("</span>");
         sb.Append("</div><span class='qbQuestPaneMetaObjectives' aria-label='Objective status'>");
@@ -111,14 +107,14 @@ internal sealed class QuestBoardByMapViewRenderer
             .Append(html(quest.QuestId))
             .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
             .Append(html(quest.QuestId))
-            .Append("'></span>");
-        sb.Append("</div></div></div>");
+            .Append("'></span></div></div></div>");
     }
 
     private static void AppendQuestDetail(
         StringBuilder sb,
         Func<string?, string> html,
         Func<string, string> mapDisplayName,
+        QuestPaneSectionLabelsModel labels,
         QuestBoardByMapDetailModel detail,
         bool isActive)
     {
@@ -150,10 +146,20 @@ internal sealed class QuestBoardByMapViewRenderer
         }
 
         sb.Append("</div><div class='qbQuestPaneDetailColumns'>");
-        AppendQuestLinkColumn(sb, html, "Prerequisites", detail.PrerequisiteLabels);
-        AppendQuestLinkColumn(sb, html, "Unlocks", detail.UnlockLabels);
-        AppendObjectiveColumn(sb, html, "Fail Conditions", detail.FailConditions, isFailColumn: true);
-        sb.Append("</div><div class='qbQuestPaneObjectiveList'>");
+        AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.PrerequisiteLabels);
+        AppendQuestLinkColumn(sb, html, labels.Unlocks, detail.UnlockLabels);
+        AppendObjectiveColumn(sb, html, labels.FailConditions, detail.FailConditions, isFailColumn: true);
+        sb.Append("</div>");
+
+        if (detail.StartingItems.Count > 0)
+        {
+            sb.Append("<div class='qbQuestPaneStartingItemsWrap'>");
+            AppendRewardColumn(sb, html, labels.InitialEquipment, detail.StartingItems);
+            sb.Append("</div>");
+        }
+
+        sb.Append("<div class='qbQuestPaneObjectiveSummary'>").Append(html(detail.ObjectiveProgressSummary)).Append("</div>");
+        sb.Append("<div class='qbQuestPaneObjectiveList'>");
         foreach (var objective in detail.Objectives)
         {
             sb.Append("<div class='qbQuestPaneObjective");
@@ -161,6 +167,7 @@ internal sealed class QuestBoardByMapViewRenderer
             {
                 sb.Append(" qbQuestPaneObjectiveOffMap");
             }
+
             sb.Append("'><div class='qbQuestPaneObjectiveLine'>");
             sb.Append("<span class='qbQuestConditionStatus'><span class='qbObjState' data-objective-id='")
                 .Append(html(objective.ObjectiveId))
@@ -184,19 +191,24 @@ internal sealed class QuestBoardByMapViewRenderer
                 sb.Append(" <span class='mono qbObjectiveIdCell'>").Append(html(objective.ConditionId)).Append("</span>");
             }
 
-            sb.Append("</span></div></div>");
+            sb.Append("</span></div>");
+            if (objective.ShowDividerAfter)
+            {
+                sb.Append("<div class='qbQuestPaneObjectiveDivider' aria-hidden='true'></div>");
+            }
+
+            sb.Append("</div>");
         }
 
         sb.Append("</div><div class='qbQuestPaneRewardsWrap'>");
-        AppendRewardColumn(sb, html, detail.Rewards);
+        AppendRewardColumn(sb, html, labels.Rewards, detail.Rewards);
         sb.Append("</div></section>");
     }
 
     private static void AppendQuestLinkColumn(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<string> labels)
     {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
-        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
-        sb.Append("<ul class='qbQuestPaneInfoList'>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
         if (labels.Count == 0)
         {
             sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
@@ -212,11 +224,10 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("</ul></section>");
     }
 
-    private static void AppendRewardColumn(StringBuilder sb, Func<string?, string> html, IReadOnlyList<QuestRewardDisplayModel> rewards)
+    private static void AppendRewardColumn(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<QuestRewardDisplayModel> rewards)
     {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
-        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>Rewards</h4>");
-        sb.Append("<ul class='qbQuestPaneInfoList'>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
         if (rewards.Count == 0)
         {
             sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
@@ -225,13 +236,16 @@ internal sealed class QuestBoardByMapViewRenderer
         {
             foreach (var reward in rewards)
             {
-                sb.Append("<li class='qbQuestPaneInfoItem'>");
+                sb.Append("<li class='qbQuestPaneInfoItem qbQuestPaneRewardItem qbRewardKind-")
+                    .Append(html(reward.Kind.ToString()))
+                    .Append("'>");
+                sb.Append("<span class='qbQuestRewardBadge'>").Append(html(reward.BadgeText)).Append("</span>");
                 if (!string.IsNullOrWhiteSpace(reward.Amount))
                 {
-                    sb.Append("<span class='mono'>").Append(html(reward.Amount)).Append("</span>");
+                    sb.Append("<span class='mono qbQuestRewardAmount'>").Append(html(reward.Amount)).Append("</span>");
                 }
 
-                sb.Append("<span>").Append(html(reward.Label)).Append("</span>");
+                sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
                 sb.Append("</li>");
             }
         }
@@ -247,8 +261,7 @@ internal sealed class QuestBoardByMapViewRenderer
         bool isFailColumn)
     {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
-        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
-        sb.Append("<ul class='qbQuestPaneInfoList'>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
         if (objectives.Count == 0)
         {
             sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
@@ -268,8 +281,7 @@ internal sealed class QuestBoardByMapViewRenderer
                     sb.Append("<span>").Append(html(objective.QuestType)).Append("</span>");
                 }
 
-                sb.Append("<span class='mono'>").Append(html(objective.Text)).Append("</span>");
-                sb.Append("</li>");
+                sb.Append("<span class='mono'>").Append(html(objective.Text)).Append("</span></li>");
             }
         }
 

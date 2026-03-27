@@ -38,6 +38,7 @@ internal static class QuestBoardUiEndpoints
             var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
+            var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
             var forceRebuild = QuestBoardEndpointUtilities.ParseBool(context.Request.Query["rebuild"].FirstOrDefault(), defaultValue: false);
             var url = context.Request.Path + context.Request.QueryString;
 
@@ -54,7 +55,7 @@ internal static class QuestBoardUiEndpoints
 
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsync(QuestBoardPageRenderer.Render(url, snapshot, mapLocale, traderLocale, traderAvatars, indexState: indexState));
+            await context.Response.WriteAsync(QuestBoardPageRenderer.Render(url, snapshot, mapLocale, traderLocale, traderAvatars, displayNameResolver, indexState: indexState));
         }
         catch (Exception ex)
         {

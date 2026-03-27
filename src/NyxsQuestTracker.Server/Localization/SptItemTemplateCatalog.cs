@@ -97,6 +97,7 @@ public sealed class SptItemTemplateCatalog
                 string? shortName = null;
                 string? internalName = null;
                 var questItem = false;
+                var hasStorageGrid = false;
 
                 if (obj.TryGetProperty("_name", out var n) && n.ValueKind == JsonValueKind.String)
                 {
@@ -111,6 +112,11 @@ public sealed class SptItemTemplateCatalog
                         questItem = qi.GetBoolean();
                     }
 
+                    if (props.TryGetProperty("Grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
+                    {
+                        hasStorageGrid = grids.GetArrayLength() > 0;
+                    }
+
                     if (props.TryGetProperty("Name", out var pn) && pn.ValueKind == JsonValueKind.String)
                     {
                         name = pn.GetString();
@@ -122,7 +128,7 @@ public sealed class SptItemTemplateCatalog
                     }
                 }
 
-                dict[tpl] = new ItemTemplateLocaleMetadata(name, shortName, internalName, questItem);
+                dict[tpl] = new ItemTemplateLocaleMetadata(name, shortName, internalName, questItem, hasStorageGrid);
             }
 
             return dict;
@@ -132,4 +138,9 @@ public sealed class SptItemTemplateCatalog
     }
 }
 
-public sealed record ItemTemplateLocaleMetadata(string? Name, string? ShortName, string? InternalName, bool QuestItem);
+public sealed record ItemTemplateLocaleMetadata(
+    string? Name,
+    string? ShortName,
+    string? InternalName,
+    bool QuestItem,
+    bool HasStorageGrid);

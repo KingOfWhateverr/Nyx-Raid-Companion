@@ -154,12 +154,17 @@ public sealed record QuestRewardDto
     [JsonPropertyName("amount")]
     public int? Amount { get; init; }
 
+    /// <summary>Optional source item tpl for item-backed rewards.</summary>
+    [JsonPropertyName("sourceItemTpl")]
+    public string? SourceItemTpl { get; init; }
+
     /// <summary>Creates a reward DTO.</summary>
     [JsonConstructor]
-    public QuestRewardDto(string type, string? label, int? amount)
+    public QuestRewardDto(string type, string? label, int? amount, string? sourceItemTpl = null)
     {
         Type = type;
         Label = label;
         Amount = amount;
+        SourceItemTpl = sourceItemTpl;
     }
 }

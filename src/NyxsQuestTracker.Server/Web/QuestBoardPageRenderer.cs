@@ -29,6 +29,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderAvatarResolver traderAvatars,
+        SptDisplayNameResolver displayNameResolver,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
         IReadOnlySet<string>? visibleQuestIds = null)
     {
@@ -174,6 +175,8 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             mapIds: mapIds,
             hasUnresolvedMapBucket: hasUnresolvedMapBucket,
             mapDisplayName: mapLocale.GetDisplayName,
+            globalLocaleValue: key => displayNameResolver.TryGetGlobalLocaleValue(key, out var value) ? value : null,
+            isSpecialItemTpl: tpl => displayNameResolver.IsSpecialItemTpl(tpl),
             traderAvatarById: traderAvatarById,
             indexState: indexState);
 

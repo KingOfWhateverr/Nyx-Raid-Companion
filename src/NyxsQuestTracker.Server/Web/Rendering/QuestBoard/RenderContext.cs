@@ -37,6 +37,8 @@ internal sealed class RenderContext
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState)
     {
@@ -62,6 +64,8 @@ internal sealed class RenderContext
         MapIds = mapIds;
         HasUnresolvedMapBucket = hasUnresolvedMapBucket;
         MapDisplayName = mapDisplayName;
+        GlobalLocaleValue = globalLocaleValue;
+        IsSpecialItemTpl = isSpecialItemTpl;
         TraderAvatarById = traderAvatarById;
 
         IndexState = indexState;
@@ -143,6 +147,10 @@ internal sealed class RenderContext
 
     public Func<string, string> MapDisplayName { get; }
 
+    public Func<string, string?> GlobalLocaleValue { get; }
+
+    public Func<string, bool> IsSpecialItemTpl { get; }
+
     public IReadOnlyDictionary<string, string> TraderAvatarById { get; }
 
     /// <summary>
@@ -167,6 +175,8 @@ internal sealed class RenderContext
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
     {
@@ -191,6 +201,8 @@ internal sealed class RenderContext
             mapIds: mapIds,
             hasUnresolvedMapBucket: hasUnresolvedMapBucket,
             mapDisplayName: mapDisplayName,
+            globalLocaleValue: globalLocaleValue,
+            isSpecialItemTpl: isSpecialItemTpl,
             traderAvatarById: traderAvatarById,
             indexState: indexState);
     }
@@ -220,6 +232,8 @@ internal sealed class RenderContext
             mapIds: Array.Empty<string>(),
             hasUnresolvedMapBucket: false,
             mapDisplayName: UnknownMapDisplayName,
+            globalLocaleValue: _ => null,
+            isSpecialItemTpl: _ => false,
             traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             indexState: state);
     }

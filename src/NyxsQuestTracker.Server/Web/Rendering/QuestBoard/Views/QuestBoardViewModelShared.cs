@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
@@ -72,6 +73,153 @@ internal static class QuestBoardViewModelShared
             }
         }
     }
+
+
+    internal static QuestPaneSectionLabelsModel BuildSectionLabels(Func<string, string?> globalLocaleValue)
+    {
+        string Resolve(string? localeKey, string fallback)
+        {
+            if (!string.IsNullOrWhiteSpace(localeKey))
+            {
+                var resolved = globalLocaleValue(localeKey!);
+                if (!string.IsNullOrWhiteSpace(resolved))
+                {
+                    return resolved!;
+                }
+            }
+
+            return fallback;
+        }
+
+        return new QuestPaneSectionLabelsModel(
+            Prerequisites: "Prerequisites",
+            Unlocks: "Unlocks",
+            FailConditions: "Fail Conditions",
+            InitialEquipment: Resolve("QuestInitialsEquipment", "Initial equipment"),
+            Rewards: "Rewards",
+            ProgressSummaryTemplate: "{0} / {1} complete");
+    }
+
+    internal static string BuildObjectiveProgressSummary(int completedCount, int totalCount, string template)
+        => string.Format(CultureInfo.InvariantCulture, template, completedCount, totalCount);
+
+    internal static bool ShouldShowObjectiveDividerAfter(int index, int totalCount, int interval = 5)
+        => interval > 0 && index < totalCount - 1 && ((index + 1) % interval) == 0;
+
+    internal static IReadOnlyList<QuestRewardDisplayModel> BuildRewardDisplayModels(
+        IReadOnlyList<QuestRewardDto>? rewards,
+        Func<string, bool> isSpecialItemTpl)
+    {
+        if (rewards is null || rewards.Count == 0)
+        {
+            return Array.Empty<QuestRewardDisplayModel>();
+        }
+
+        return rewards.Select(reward =>
+        {
+            var label = reward.Label ?? string.Empty;
+            var amount = FormatRewardAmount(reward.Amount);
+            var kind = ClassifyRewardKind(reward, isSpecialItemTpl);
+            if (kind is QuestRewardPresentationKind.TraderStandingPositive or QuestRewardPresentationKind.TraderStandingNegative)
+            {
+                amount = TryExtractTraderRepAmount(label) ?? string.Empty;
+                label = RemoveTraderRepAmount(label);
+            }
+
+            return new QuestRewardDisplayModel(kind, RewardBadgeText(kind), amount, label);
+        }).ToList();
+    }
+
+    private static QuestRewardPresentationKind ClassifyRewardKind(QuestRewardDto reward, Func<string, bool> isSpecialItemTpl)
+    {
+        var type = reward.Type ?? string.Empty;
+        if (LooksLikeCurrencyRoubles(reward))
+        {
+            return QuestRewardPresentationKind.CurrencyRoubles;
+        }
+
+        if (LooksLikeCurrencyDollars(reward))
+        {
+            return QuestRewardPresentationKind.CurrencyDollars;
+        }
+
+        if (LooksLikeCurrencyEuros(reward))
+        {
+            return QuestRewardPresentationKind.CurrencyEuros;
+        }
+
+        if (string.Equals(type, "Item", StringComparison.OrdinalIgnoreCase))
+        {
+            return !string.IsNullOrWhiteSpace(reward.SourceItemTpl) && isSpecialItemTpl(reward.SourceItemTpl!)
+                ? QuestRewardPresentationKind.SpecialItem
+                : QuestRewardPresentationKind.Item;
+        }
+
+        if (string.Equals(type, "Achievement", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.Achievement;
+        }
+
+        if (string.Equals(type, "Experience", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.SkillExperience;
+        }
+
+        if (string.Equals(type, "Skill", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.SkillExperience;
+        }
+
+        if (string.Equals(type, "TraderStanding", StringComparison.OrdinalIgnoreCase))
+        {
+            var label = reward.Label ?? string.Empty;
+            var amountText = TryExtractTraderRepAmount(label) ?? string.Empty;
+            return amountText.StartsWith('-') ? QuestRewardPresentationKind.TraderStandingNegative : QuestRewardPresentationKind.TraderStandingPositive;
+        }
+
+        if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "TraderUnlock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "CustomizationDirect", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "CustomizationUnlock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(type, "TraderServiceUnlock", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.Unlock;
+        }
+
+        return QuestRewardPresentationKind.Other;
+    }
+
+    private static bool LooksLikeCurrencyRoubles(QuestRewardDto reward)
+        => string.Equals(reward.Type, "Item", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(reward.SourceItemTpl, "5449016a4bdc2d6f028b456f", StringComparison.OrdinalIgnoreCase)
+               || (reward.Label?.IndexOf("Roubles", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0);
+
+    private static bool LooksLikeCurrencyDollars(QuestRewardDto reward)
+        => string.Equals(reward.Type, "Item", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(reward.SourceItemTpl, "569668774bdc2da2298b4568", StringComparison.OrdinalIgnoreCase)
+               || (reward.Label?.IndexOf("Dollars", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0);
+
+    private static bool LooksLikeCurrencyEuros(QuestRewardDto reward)
+        => string.Equals(reward.Type, "Item", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(reward.SourceItemTpl, "5696686a4bdc2da3298b456a", StringComparison.OrdinalIgnoreCase)
+               || (reward.Label?.IndexOf("Euros", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0);
+
+    internal static string RewardBadgeText(QuestRewardPresentationKind kind)
+        => kind switch
+        {
+            QuestRewardPresentationKind.Item => "ITEM",
+            QuestRewardPresentationKind.SpecialItem => "SPECIAL",
+            QuestRewardPresentationKind.Achievement => "ACH",
+            QuestRewardPresentationKind.CurrencyRoubles => "₽",
+            QuestRewardPresentationKind.CurrencyDollars => "$",
+            QuestRewardPresentationKind.CurrencyEuros => "€",
+            QuestRewardPresentationKind.SkillExperience => "XP",
+            QuestRewardPresentationKind.TraderStandingPositive => "REP+",
+            QuestRewardPresentationKind.TraderStandingNegative => "REP-",
+            QuestRewardPresentationKind.Unlock => "UNLOCK",
+            _ => "INFO"
+        };
 
     internal static string ResolveObjectiveMapName(MapRefDto? map)
     {

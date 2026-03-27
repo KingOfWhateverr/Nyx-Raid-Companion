@@ -102,4 +102,15 @@ public sealed class ItemDisplayNameResolver
         var tpl = itemTpl.Trim();
         return tpl.Length > 0 && _itemTemplateCatalog.TryGet(tpl, out var meta) && meta.QuestItem;
     }
+
+    public bool IsSpecialItemTpl(string? itemTpl)
+    {
+        if (string.IsNullOrWhiteSpace(itemTpl))
+        {
+            return false;
+        }
+
+        var tpl = itemTpl.Trim();
+        return tpl.Length > 0 && _itemTemplateCatalog.TryGet(tpl, out var meta) && meta.HasStorageGrid;
+    }
 }

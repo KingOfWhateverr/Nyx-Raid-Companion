@@ -51,7 +51,7 @@ public sealed class QuestIndexRewardExtractor
 
         void Add(QuestRewardDto r)
         {
-            var key = $"{r.Type}|{r.Label}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}";
+            var key = $"{r.Type}|{r.Label}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}|{r.SourceItemTpl}";
             if (seen.Add(key))
             {
                 merged.Add(r);
@@ -442,7 +442,7 @@ public sealed class QuestIndexRewardExtractor
 
         foreach (var kvp in byTpl)
         {
-            yield return new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count);
+            yield return new QuestRewardDto("Item", kvp.Value.Label, kvp.Value.Count, kvp.Key);
         }
     }
 }

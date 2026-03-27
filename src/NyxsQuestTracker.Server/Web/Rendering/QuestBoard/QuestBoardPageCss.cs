@@ -222,6 +222,20 @@ td { font-size: 15px; }
 .qbQuestPaneInfoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .qbQuestPaneInfoBadge { display: inline-block; padding: 2px 6px; border: 1px solid #2f2f2f; border-radius: 999px; background: #111827; color: #d1d5db; font-size: 11px; }
+.qbQuestPaneObjectiveSummary { margin-top: 12px; margin-bottom: 8px; font-size: 12px; color: #a9b1c1; font-variant-numeric: tabular-nums; }
+.qbQuestPaneRewardItem { align-items: center; }
+.qbQuestRewardBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; color: #dbe5f5; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.qbQuestRewardAmount { min-width: 44px; }
+.qbQuestRewardLabel { flex: 1 1 auto; }
+.qbRewardKind-Achievement .qbQuestRewardBadge,
+.qbRewardKind-SpecialItem .qbQuestRewardBadge { border-color: #4f46e5; color: #c7d2fe; }
+.qbRewardKind-CurrencyRoubles .qbQuestRewardBadge,
+.qbRewardKind-CurrencyDollars .qbQuestRewardBadge,
+.qbRewardKind-CurrencyEuros .qbQuestRewardBadge { border-color: #14532d; color: #bbf7d0; }
+.qbRewardKind-TraderStandingPositive .qbQuestRewardBadge { border-color: #166534; color: #86efac; }
+.qbRewardKind-TraderStandingNegative .qbQuestRewardBadge { border-color: #7f1d1d; color: #fca5a5; }
+.qbRewardKind-Unlock .qbQuestRewardBadge { border-color: #1d4ed8; color: #93c5fd; }
+.qbQuestPaneObjectiveDivider { margin-top: 8px; border-top: 1px solid #253042; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
 .qbQuestPaneStartingItemsWrap { margin-top: 12px; margin-bottom: 12px; }
 .qbQuestPaneRewardsWrap { margin-top: 12px; }

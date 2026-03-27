@@ -17,7 +17,9 @@ internal sealed class QuestBoardByMapViewModelBuilder
         IReadOnlyList<Row> rows,
         IReadOnlyList<Row> allRows,
         Func<string, string> mapDisplayName,
-        string? selectedMapFilter)
+        string? selectedMapFilter,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl)
     {
         var normalizedSelectedMap = QuestBoardRenderHelpers.NormalizeMapBucketId(selectedMapFilter);
         var orderedRows = rows.OrderBy(r => r.Order).ToList();
@@ -35,6 +37,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             .GroupBy(r => string.Concat(r.Quest.QuestId, "::", r.Objective.ConditionId), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().ObjectiveNumber ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
+        var labels = QuestBoardViewModelShared.BuildSectionLabels(globalLocaleValue);
         var sections = new List<QuestBoardByMapSectionModel>();
         var details = new List<QuestBoardByMapDetailModel>();
 
@@ -66,6 +69,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
                     IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                     ObjectiveIds: objectiveRows.Select(r => r.Objective.ObjectiveId ?? string.Empty).ToList()));
 
+                var objectiveLines = BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
                 details.Add(new QuestBoardByMapDetailModel(
                     PaneKey: paneKey,
                     QuestId: questId,
@@ -77,8 +81,10 @@ internal sealed class QuestBoardByMapViewModelBuilder
                     PrerequisiteLabels: ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
                     UnlockLabels: ResolveDependentLabels(questId, questById, dependentsByQuestId),
                     FailConditions: BuildObjectiveInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
-                    Objectives: BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey),
-                    Rewards: BuildRewards(quest.Rewards)));
+                    StartingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
+                    Objectives: objectiveLines,
+                    ObjectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectiveLines.Count, labels.ProgressSummaryTemplate),
+                    Rewards: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.Rewards, isSpecialItemTpl)));
             }
 
             if (quests.Count > 0)
@@ -87,7 +93,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             }
         }
 
-        return new QuestBoardByMapRenderModel(sections, details);
+        return new QuestBoardByMapRenderModel(labels, sections, details);
     }
 
     private static IReadOnlyList<QuestBoardByMapObjectiveLineModel> BuildObjectiveLines(
@@ -97,8 +103,10 @@ internal sealed class QuestBoardByMapViewModelBuilder
         string activeMapKey)
     {
         var lines = new List<QuestBoardByMapObjectiveLineModel>();
-        foreach (var objective in QuestBoardViewModelShared.FlattenObjectives(objectives))
+        var flattened = QuestBoardViewModelShared.FlattenObjectives(objectives).ToList();
+        for (var index = 0; index < flattened.Count; index++)
         {
+            var objective = flattened[index];
             var conditionId = objective.ConditionId ?? string.Empty;
             objectiveNumberByQuestAndCondition.TryGetValue(string.Concat(questId, "::", conditionId), out var objectiveNumber);
 
@@ -114,7 +122,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
                 Map: objective.Map,
                 Text: objective.ConditionText ?? "(No description)",
                 IsOptional: string.IsNullOrWhiteSpace(objectiveNumber),
-                IsOffMap: isOffMap));
+                IsOffMap: isOffMap,
+                ShowDividerAfter: QuestBoardViewModelShared.ShouldShowObjectiveDividerAfter(index, flattened.Count)));
         }
 
         return lines;
@@ -150,30 +159,6 @@ internal sealed class QuestBoardByMapViewModelBuilder
                 objective.QuestType,
                 objective.ConditionText ?? "(No description)"))
             .ToList();
-
-    private static IReadOnlyList<QuestRewardDisplayModel> BuildRewards(IReadOnlyList<QuestRewardDto>? rewards)
-    {
-        if (rewards is null || rewards.Count == 0)
-        {
-            return Array.Empty<QuestRewardDisplayModel>();
-        }
-
-        return rewards.Select(reward =>
-        {
-            var label = reward.Label ?? string.Empty;
-            var amount = QuestBoardViewModelShared.FormatRewardAmount(reward.Amount);
-            if (string.IsNullOrWhiteSpace(amount))
-            {
-                amount = QuestBoardViewModelShared.TryExtractTraderRepAmount(label) ?? string.Empty;
-                if (!string.IsNullOrWhiteSpace(amount))
-                {
-                    label = QuestBoardViewModelShared.RemoveTraderRepAmount(label);
-                }
-            }
-
-            return new QuestRewardDisplayModel(amount, label);
-        }).ToList();
-    }
 
     private static IReadOnlyList<(string SectionKey, string SectionLabel, List<string> QuestIds)> BuildMapSections(
         IReadOnlyList<string> orderedQuestIds,
@@ -259,7 +244,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             var rawIds = new List<string>();
             if (!string.IsNullOrWhiteSpace(map.Id))
             {
-                rawIds.Add(map.Id);
+                rawIds.Add(map.Id!);
             }
 
             if (map.Ids is not null)
@@ -267,36 +252,22 @@ internal sealed class QuestBoardByMapViewModelBuilder
                 rawIds.AddRange(map.Ids.Where(id => !string.IsNullOrWhiteSpace(id))!);
             }
 
-            var normalizedIds = rawIds
-                .Select(id => QuestBoardRenderHelpers.NormalizeMapBucketId(id) ?? id)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (normalizedIds.Count == 0)
+            foreach (var rawId in rawIds)
             {
-                continue;
-            }
-
-            if (normalizedIds.Any(id => string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
-                || (map.Source == MapSource.MultipleMaps && normalizedIds.Count >= 3))
-            {
-                hasAnyLocation = true;
-                continue;
-            }
-
-            foreach (var normalizedId in normalizedIds)
-            {
-                if (!string.Equals(normalizedId, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
+                var normalizedId = QuestBoardRenderHelpers.NormalizeMapBucketId(rawId) ?? rawId;
+                if (string.Equals(normalizedId, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
                 {
-                    concreteMapKeys.Add(normalizedId);
+                    hasAnyLocation = true;
+                    continue;
                 }
+
+                concreteMapKeys.Add(normalizedId);
             }
         }
 
-        if (concreteMapKeys.Count > 1)
+        if (concreteMapKeys.Count > 0)
         {
-            foreach (var key in concreteMapKeys.OrderBy(MapIdentityRegistry.GetUiOrderIndex).ThenBy(k => k, StringComparer.OrdinalIgnoreCase))
+            foreach (var key in concreteMapKeys)
             {
                 yield return key;
             }
@@ -304,84 +275,56 @@ internal sealed class QuestBoardByMapViewModelBuilder
             yield break;
         }
 
-        if (concreteMapKeys.Count == 1)
+        if (hasAnyLocation)
         {
-            yield return concreteMapKeys.First();
+            yield return MapConstants.AnyLocationId;
             yield break;
         }
 
-        yield return hasAnyLocation ? MapConstants.AnyLocationId : UnresolvedSectionKey;
+        yield return UnresolvedSectionKey;
     }
 
-    private static int GetSectionSortIndex(string key)
-    {
-        if (string.Equals(key, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 3;
-        if (string.Equals(key, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 3;
-        if (string.Equals(key, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 6;
-        if (string.Equals(key, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 5;
-        if (string.Equals(key, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 4;
-        if (string.Equals(key, MapConstants.SellId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 3;
-        if (string.Equals(key, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 2;
-        if (string.Equals(key, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)) return int.MaxValue - 1;
-        if (string.Equals(key, UnresolvedSectionKey, StringComparison.OrdinalIgnoreCase)) return int.MaxValue;
-        return MapIdentityRegistry.GetUiOrderIndex(key);
-    }
-
-    private static string ResolveSectionLabel(string key, Func<string, string> mapDisplayName)
-    {
-        if (string.Equals(key, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) return MapConstants.AnyLocationName;
-        if (string.Equals(key, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)) return MapConstants.SkillName;
-        if (string.Equals(key, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)) return MapConstants.QuestName;
-        if (string.Equals(key, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)) return MapConstants.LoyaltyName;
-        if (string.Equals(key, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)) return MapConstants.GunsmithName;
-        if (string.Equals(key, MapConstants.SellId, StringComparison.OrdinalIgnoreCase)) return MapConstants.SellName;
-        if (string.Equals(key, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase)) return MapConstants.EquipmentName;
-        if (string.Equals(key, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)) return MapConstants.HandInName;
-        if (string.Equals(key, UnresolvedSectionKey, StringComparison.OrdinalIgnoreCase)) return MapConstants.NoMapName;
-        return QuestBoardRenderHelpers.GetMapBucketLabel(key, mapDisplayName);
-    }
-
-    private static IEnumerable<string> ObjectiveMapKeys(MapRefDto? map)
+    private static bool ObjectiveContainsMapKey(MapRefDto? map, string activeMapKey)
     {
         if (map is null)
         {
-            yield return UnresolvedSectionKey;
-            yield break;
+            return false;
         }
 
-        var rawIds = new List<string>();
-        if (!string.IsNullOrWhiteSpace(map.Id))
+        if (!string.IsNullOrWhiteSpace(map.Id)
+            && string.Equals(QuestBoardRenderHelpers.NormalizeMapBucketId(map.Id) ?? map.Id, activeMapKey, StringComparison.OrdinalIgnoreCase))
         {
-            rawIds.Add(map.Id);
+            return true;
         }
 
-        if (map.Ids is not null)
+        if (map.Ids is null)
         {
-            rawIds.AddRange(map.Ids.Where(id => !string.IsNullOrWhiteSpace(id))!);
+            return false;
         }
 
-        if (rawIds.Count == 0)
-        {
-            yield return UnresolvedSectionKey;
-            yield break;
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var rawId in rawIds)
-        {
-            var normalized = QuestBoardRenderHelpers.NormalizeMapBucketId(rawId) ?? rawId;
-            if (string.Equals(normalized, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
-            {
-                normalized = UnresolvedSectionKey;
-            }
-
-            if (seen.Add(normalized))
-            {
-                yield return normalized;
-            }
-        }
+        return map.Ids.Any(id => string.Equals(QuestBoardRenderHelpers.NormalizeMapBucketId(id) ?? id, activeMapKey, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool ObjectiveContainsMapKey(MapRefDto? map, string sectionKey)
-        => ObjectiveMapKeys(map).Any(k => string.Equals(k, sectionKey, StringComparison.OrdinalIgnoreCase));
+    private static int GetSectionSortIndex(string sectionKey)
+    {
+        if (string.Equals(sectionKey, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) return 0;
+        if (string.Equals(sectionKey, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)) return 1;
+        if (string.Equals(sectionKey, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)) return 2;
+        if (string.Equals(sectionKey, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)) return 3;
+        if (string.Equals(sectionKey, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)) return 4;
+        if (string.Equals(sectionKey, UnresolvedSectionKey, StringComparison.OrdinalIgnoreCase)) return 5;
+        if (string.Equals(sectionKey, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)) return 6;
+        if (string.Equals(sectionKey, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase)) return 7;
+        return 100 + MapIdentityRegistry.GetUiOrderIndex(sectionKey);
+    }
+
+    private static string ResolveSectionLabel(string sectionKey, Func<string, string> mapDisplayName)
+    {
+        if (string.Equals(sectionKey, UnresolvedSectionKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return "No Location";
+        }
+
+        return mapDisplayName(sectionKey);
+    }
 }

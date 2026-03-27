@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
@@ -10,7 +9,11 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 internal sealed class QuestBoardByTraderViewModelBuilder
 {
-    internal QuestBoardByTraderRenderModel Build(IReadOnlyList<Row> rows, Func<string, string> mapDisplayName)
+    internal QuestBoardByTraderRenderModel Build(
+        IReadOnlyList<Row> rows,
+        Func<string, string> mapDisplayName,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl)
     {
         var orderedRows = rows.OrderBy(r => r.Order).ToList();
         var questById = QuestBoardViewModelShared.BuildQuestById(orderedRows);
@@ -21,9 +24,10 @@ internal sealed class QuestBoardByTraderViewModelBuilder
             .Select(g => g.OrderBy(r => r.Order).ToList())
             .ToList();
 
+        var labels = QuestBoardViewModelShared.BuildSectionLabels(globalLocaleValue);
         var sections = new List<QuestBoardByTraderSectionModel>();
         var details = new List<QuestBoardByTraderDetailModel>();
-        var activeSectionKey = (string?)null;
+        string? activeSectionKey = null;
         var activeSectionLabel = string.Empty;
         var currentQuests = new List<QuestBoardByTraderQuestListItemModel>();
 
@@ -59,6 +63,7 @@ internal sealed class QuestBoardByTraderViewModelBuilder
                 IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                 ObjectiveIds: objectiveRows.Select(r => r.Objective.ObjectiveId ?? string.Empty).ToList()));
 
+            var objectiveLines = BuildObjectiveLines(objectiveRows);
             details.Add(new QuestBoardByTraderDetailModel(
                 PaneKey: questId,
                 QuestId: questId,
@@ -70,9 +75,10 @@ internal sealed class QuestBoardByTraderViewModelBuilder
                 PrerequisiteLabels: ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
                 UnlockLabels: ResolveDependentLabels(questId, questById, dependentsByQuestId),
                 FailConditions: BuildObjectiveInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
-                StartingItems: BuildRewards(quest.StartingItems),
-                Objectives: objectiveRows.Select(BuildObjectiveLine).ToList(),
-                Rewards: BuildRewards(quest.Rewards)));
+                StartingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
+                Objectives: objectiveLines,
+                ObjectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectiveLines.Count, labels.ProgressSummaryTemplate),
+                Rewards: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.Rewards, isSpecialItemTpl)));
         }
 
         if (activeSectionKey is not null)
@@ -80,7 +86,7 @@ internal sealed class QuestBoardByTraderViewModelBuilder
             sections.Add(new QuestBoardByTraderSectionModel(activeSectionKey, activeSectionLabel, currentQuests));
         }
 
-        return new QuestBoardByTraderRenderModel(sections, details);
+        return new QuestBoardByTraderRenderModel(labels, sections, details);
     }
 
     private static IReadOnlyList<string> ResolveQuestLabels(
@@ -114,36 +120,22 @@ internal sealed class QuestBoardByTraderViewModelBuilder
                 objective.ConditionText ?? "(No description)"))
             .ToList();
 
-    private static QuestBoardObjectiveLineModel BuildObjectiveLine(Row row)
-        => new(
-            ObjectiveId: row.Objective.ObjectiveId ?? string.Empty,
-            ConditionId: row.Objective.ConditionId ?? string.Empty,
-            ObjectiveNumber: row.ObjectiveNumber ?? string.Empty,
-            Map: row.Objective.Map,
-            Text: row.Objective.ConditionText ?? "(No description)",
-            IsOptional: row.IsOptional);
-
-    private static IReadOnlyList<QuestRewardDisplayModel> BuildRewards(IReadOnlyList<QuestRewardDto>? rewards)
+    private static IReadOnlyList<QuestBoardObjectiveLineModel> BuildObjectiveLines(IReadOnlyList<Row> objectiveRows)
     {
-        if (rewards is null || rewards.Count == 0)
+        var lines = new List<QuestBoardObjectiveLineModel>(objectiveRows.Count);
+        for (var index = 0; index < objectiveRows.Count; index++)
         {
-            return Array.Empty<QuestRewardDisplayModel>();
+            var row = objectiveRows[index];
+            lines.Add(new QuestBoardObjectiveLineModel(
+                ObjectiveId: row.Objective.ObjectiveId ?? string.Empty,
+                ConditionId: row.Objective.ConditionId ?? string.Empty,
+                ObjectiveNumber: row.ObjectiveNumber ?? string.Empty,
+                Map: row.Objective.Map,
+                Text: row.Objective.ConditionText ?? "(No description)",
+                IsOptional: row.IsOptional,
+                ShowDividerAfter: QuestBoardViewModelShared.ShouldShowObjectiveDividerAfter(index, objectiveRows.Count)));
         }
 
-        return rewards.Select(reward =>
-        {
-            var label = reward.Label ?? string.Empty;
-            var amount = QuestBoardViewModelShared.FormatRewardAmount(reward.Amount);
-            if (string.IsNullOrWhiteSpace(amount))
-            {
-                amount = QuestBoardViewModelShared.TryExtractTraderRepAmount(label) ?? string.Empty;
-                if (!string.IsNullOrWhiteSpace(amount))
-                {
-                    label = QuestBoardViewModelShared.RemoveTraderRepAmount(label);
-                }
-            }
-
-            return new QuestRewardDisplayModel(amount, label);
-        }).ToList();
+        return lines;
     }
 }
