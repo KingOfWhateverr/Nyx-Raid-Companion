@@ -72,6 +72,8 @@ public sealed partial class QuestIndexBuilder
                     }
                 }
 
+                text = AugmentSkillObjectiveText(leaf, text);
+
                 updatedLeaves.Add(leaf with
                 {
                     ObjectiveLocaleKey = localeKey ?? leaf.ObjectiveLocaleKey,
@@ -83,6 +85,28 @@ public sealed partial class QuestIndexBuilder
         }
 
         return updatedObjectives;
+    }
+
+
+    internal static string? AugmentSkillObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    {
+        if (!string.Equals(leaf.ConditionType, "Skill", StringComparison.OrdinalIgnoreCase))
+        {
+            return currentText;
+        }
+
+        if (leaf.RequiredCount is null or <= 0 || string.IsNullOrWhiteSpace(currentText))
+        {
+            return currentText;
+        }
+
+        var trimmed = currentText.Trim();
+        if (trimmed.Any(char.IsDigit))
+        {
+            return trimmed;
+        }
+
+        return $"{trimmed} of {leaf.RequiredCount.Value}";
     }
 
     internal static string? TryBuildFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)

@@ -238,11 +238,17 @@ internal sealed class QuestBoardByTraderViewRenderer
                     .Append(html(reward.Kind.ToString()))
                     .Append("'>");
                 sb.Append("<span class='qbQuestRewardBadge'>").Append(html(reward.BadgeText)).Append("</span>");
+                sb.Append("<span class='mono qbQuestRewardAmount'>");
                 if (!string.IsNullOrWhiteSpace(reward.Amount))
                 {
-                    sb.Append("<span class='mono qbQuestRewardAmount'>").Append(html(reward.Amount)).Append("</span>");
+                    sb.Append(html(reward.Amount));
+                }
+                else
+                {
+                    sb.Append("&#160;");
                 }
 
+                sb.Append("</span>");
                 sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
                 sb.Append("</li>");
             }

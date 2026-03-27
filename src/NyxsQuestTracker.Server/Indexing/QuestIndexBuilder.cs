@@ -39,6 +39,7 @@ public sealed partial class QuestIndexBuilder
     internal readonly MapLocaleResolver _mapLocale;
     internal readonly TraderLocaleResolver _traderLocale;
     internal readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
+    internal readonly TraderQuestServiceUnlockIndex _questServiceUnlockIndex;
     internal readonly HideoutLocaleResolver _hideoutLocale;
     internal readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
     internal readonly QuestIndexSourceReader _questSourceReader;
@@ -57,6 +58,7 @@ public sealed partial class QuestIndexBuilder
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
+        TraderQuestServiceUnlockIndex questServiceUnlockIndex,
         HideoutLocaleResolver hideoutLocale,
         HideoutQuestProductionUnlockIndex questProductionUnlockIndex,
         QuestIndexSourceReader questSourceReader,
@@ -75,6 +77,7 @@ public sealed partial class QuestIndexBuilder
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
         _questAssortUnlockIndex = questAssortUnlockIndex;
+        _questServiceUnlockIndex = questServiceUnlockIndex;
         _hideoutLocale = hideoutLocale;
         _questProductionUnlockIndex = questProductionUnlockIndex;
         _questSourceReader = questSourceReader;

@@ -15,15 +15,18 @@ public sealed class QuestIndexTreeBuilder
 
     private readonly QuestIndexRewardExtractor _rewardExtractor;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
+    private readonly TraderQuestServiceUnlockIndex _questServiceUnlockIndex;
     private readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
 
     public QuestIndexTreeBuilder(
         QuestIndexRewardExtractor rewardExtractor,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
+        TraderQuestServiceUnlockIndex questServiceUnlockIndex,
         HideoutQuestProductionUnlockIndex questProductionUnlockIndex)
     {
         _rewardExtractor = rewardExtractor;
         _questAssortUnlockIndex = questAssortUnlockIndex;
+        _questServiceUnlockIndex = questServiceUnlockIndex;
         _questProductionUnlockIndex = questProductionUnlockIndex;
     }
 
@@ -331,8 +334,9 @@ public sealed class QuestIndexTreeBuilder
                         .ToList();
 
                     var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(q.QuestId);
+                    var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(q.QuestId);
                     var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
-                    var mergedRewards = _rewardExtractor.MergeRewards(q.Rewards, derivedAssortRewards, derivedProductionRewards);
+                    var mergedRewards = _rewardExtractor.MergeRewards(q.Rewards, derivedAssortRewards, derivedServiceRewards, derivedProductionRewards);
 
                     return new QuestBranchDto(
                         QuestId: q.QuestId,

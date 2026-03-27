@@ -118,8 +118,8 @@ internal static class QuestBoardViewModelShared
         return rewards.Select(reward =>
         {
             var label = reward.Label ?? string.Empty;
-            var amount = FormatRewardAmount(reward.Amount);
             var kind = ClassifyRewardKind(reward, isSpecialItemTpl);
+            var amount = FormatRewardAmount(reward, kind);
             if (kind is QuestRewardPresentationKind.TraderStandingPositive or QuestRewardPresentationKind.TraderStandingNegative)
             {
                 amount = TryExtractTraderRepAmount(label) ?? string.Empty;
@@ -197,12 +197,12 @@ internal static class QuestBoardViewModelShared
 
     private static bool LooksLikeCurrencyDollars(QuestRewardDto reward)
         => string.Equals(reward.Type, "Item", StringComparison.OrdinalIgnoreCase)
-           && (string.Equals(reward.SourceItemTpl, "569668774bdc2da2298b4568", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(reward.SourceItemTpl, "5696686a4bdc2da3298b456a", StringComparison.OrdinalIgnoreCase)
                || (reward.Label?.IndexOf("Dollars", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0);
 
     private static bool LooksLikeCurrencyEuros(QuestRewardDto reward)
         => string.Equals(reward.Type, "Item", StringComparison.OrdinalIgnoreCase)
-           && (string.Equals(reward.SourceItemTpl, "5696686a4bdc2da3298b456a", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(reward.SourceItemTpl, "569668774bdc2da2298b4568", StringComparison.OrdinalIgnoreCase)
                || (reward.Label?.IndexOf("Euros", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0);
 
     internal static string RewardBadgeText(QuestRewardPresentationKind kind)
@@ -211,9 +211,9 @@ internal static class QuestBoardViewModelShared
             QuestRewardPresentationKind.Item => "ITEM",
             QuestRewardPresentationKind.SpecialItem => "SPECIAL",
             QuestRewardPresentationKind.Achievement => "ACH",
-            QuestRewardPresentationKind.CurrencyRoubles => "₽",
-            QuestRewardPresentationKind.CurrencyDollars => "$",
-            QuestRewardPresentationKind.CurrencyEuros => "€",
+            QuestRewardPresentationKind.CurrencyRoubles => "RUB",
+            QuestRewardPresentationKind.CurrencyDollars => "USD",
+            QuestRewardPresentationKind.CurrencyEuros => "EUR",
             QuestRewardPresentationKind.SkillExperience => "XP",
             QuestRewardPresentationKind.TraderStandingPositive => "REP+",
             QuestRewardPresentationKind.TraderStandingNegative => "REP-",
@@ -369,6 +369,20 @@ internal static class QuestBoardViewModelShared
         return builder.ToString();
     }
 
-    internal static string FormatRewardAmount(decimal? amount)
-        => amount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+    internal static string FormatRewardAmount(QuestRewardDto reward, QuestRewardPresentationKind kind)
+    {
+        if (reward.Amount is null)
+        {
+            return string.Empty;
+        }
+
+        var formattedNumber = reward.Amount.Value.ToString("N0", CultureInfo.InvariantCulture);
+        return kind switch
+        {
+            QuestRewardPresentationKind.CurrencyRoubles => $"₽{formattedNumber} RUB",
+            QuestRewardPresentationKind.CurrencyDollars => $"${formattedNumber} USD",
+            QuestRewardPresentationKind.CurrencyEuros => $"€{formattedNumber} EUR",
+            _ => formattedNumber
+        };
+    }
 }

@@ -29,8 +29,9 @@ internal sealed class QuestRewardAssemblyService
             ? _owner._rewardExtractor.ExtractQuestSuccessRewards(questJson, definition.TraderId)
             : Array.Empty<QuestRewardDto>();
         var derivedAssortRewards = _owner._questAssortUnlockIndex.GetRewardsForQuest(definition.QuestId);
+        var derivedServiceRewards = _owner._questServiceUnlockIndex.GetRewardsForQuest(definition.QuestId);
         var derivedProductionRewards = _owner._questProductionUnlockIndex.GetRewardsForQuest(definition.QuestId);
-        rewards = _owner._rewardExtractor.MergeRewards(rewards, derivedAssortRewards, derivedProductionRewards);
+        rewards = _owner._rewardExtractor.MergeRewards(rewards, derivedAssortRewards, derivedServiceRewards, derivedProductionRewards);
 
         var startingItems = questJson.ValueKind == JsonValueKind.Object
             ? _owner._rewardExtractor.ExtractQuestStartedItemRewards(questJson)

@@ -15,7 +15,8 @@ internal enum QuestRewardPresentationKind
     SkillExperience,
     TraderStandingPositive,
     TraderStandingNegative,
-    Unlock
+    Unlock,
+    Service
 }
 
 internal sealed record QuestPaneSectionLabelsModel(

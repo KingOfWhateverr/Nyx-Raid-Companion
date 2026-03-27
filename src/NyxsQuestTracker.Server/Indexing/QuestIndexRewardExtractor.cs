@@ -5,6 +5,7 @@ using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Skills;
 using NyxsQuestTracker.Server.Traders;
 using SPTarkov.DI.Annotations;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
@@ -17,15 +18,18 @@ public sealed class QuestIndexRewardExtractor
     private readonly SptDisplayNameResolver _displayNameResolver;
     private readonly TraderLocaleResolver _traderLocale;
     private readonly HideoutLocaleResolver _hideoutLocale;
+    private readonly SkillDisplayNameResolver _skillDisplayNames;
 
     public QuestIndexRewardExtractor(
         SptDisplayNameResolver displayNameResolver,
         TraderLocaleResolver traderLocale,
-        HideoutLocaleResolver hideoutLocale)
+        HideoutLocaleResolver hideoutLocale,
+        SkillDisplayNameResolver skillDisplayNames)
     {
         _displayNameResolver = displayNameResolver;
         _traderLocale = traderLocale;
         _hideoutLocale = hideoutLocale;
+        _skillDisplayNames = skillDisplayNames;
     }
 
     public IReadOnlyList<QuestRewardDto> MergeRewards(params IReadOnlyList<QuestRewardDto>?[] rewardSets)
@@ -125,9 +129,9 @@ public sealed class QuestIndexRewardExtractor
 
             if (string.Equals(type, "Skill", StringComparison.OrdinalIgnoreCase))
             {
-                var skillName = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
-                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "skillName")
-                    ?? "Skill";
+                var skillId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "skillName");
+                var skillName = _skillDisplayNames.Resolve(skillId);
                 var amt = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
                 var label = string.IsNullOrWhiteSpace(skillName) ? "Skill Exp" : $"{skillName} Exp";
                 results.Add(new QuestRewardDto("Skill", label, amt));
