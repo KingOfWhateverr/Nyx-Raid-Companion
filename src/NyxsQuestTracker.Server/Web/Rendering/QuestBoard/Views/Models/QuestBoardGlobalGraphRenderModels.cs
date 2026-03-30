@@ -3,11 +3,13 @@ using System.Collections.Generic;
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 internal sealed record QuestBoardGlobalGraphRenderModel(
+    QuestPaneSectionLabelsModel SectionLabels,
     IReadOnlyList<QuestBoardGlobalGraphLaneModel> Lanes,
     IReadOnlyList<QuestBoardGlobalGraphDividerModel> Dividers,
     IReadOnlyList<QuestBoardGlobalGraphEdgeModel> Edges,
     IReadOnlyList<QuestBoardGlobalGraphNodeModel> Nodes,
-    IReadOnlyList<QuestBoardGlobalGraphMetaModel> Metadata,
+    IReadOnlyList<QuestBoardQuestDetailModel> Details,
+    string? InitialPaneKey,
     int SvgWidth,
     int SvgHeight);
 
@@ -45,7 +47,9 @@ internal sealed record QuestBoardGlobalGraphEdgeModel(
     int Y2);
 
 internal sealed record QuestBoardGlobalGraphNodeModel(
+    string PaneKey,
     string QuestId,
+    IReadOnlyList<string> StatusQuestIds,
     string Title,
     string Meta,
     bool IsCollector,
@@ -58,26 +62,3 @@ internal sealed record QuestBoardGlobalGraphNodeModel(
     int StatusBadgeY,
     int EventBadgeX,
     int EventBadgeY);
-
-internal sealed record QuestBoardGlobalGraphMetaModel(
-    string QuestId,
-    string Title,
-    string StartDelay,
-    bool IsEventQuest,
-    IReadOnlyList<QuestRewardMetaModel> Rewards,
-    IReadOnlyList<QuestObjectiveMetaModel> Objectives,
-    IReadOnlyList<QuestObjectiveMetaModel> FailObjectives,
-    IReadOnlyList<string> Prerequisites,
-    IReadOnlyList<string> Dependents);
-
-internal sealed record QuestRewardMetaModel(
-    string Type,
-    string Label,
-    decimal? Amount);
-
-internal sealed record QuestObjectiveMetaModel(
-    string Number,
-    string MapName,
-    string QuestType,
-    string Description,
-    string CompletionState);

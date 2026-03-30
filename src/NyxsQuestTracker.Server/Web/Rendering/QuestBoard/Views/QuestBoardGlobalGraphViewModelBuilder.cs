@@ -23,18 +23,27 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
     private const int MinLaneColumns = 3;
     private const int MaxLaneColumns = 10;
 
-    internal QuestBoardGlobalGraphRenderModel Build(QuestTreeIndexResponseDto snapshot)
+    internal QuestBoardGlobalGraphRenderModel Build(
+        QuestTreeIndexResponseDto snapshot,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl)
     {
         var traders = OrderTraders(snapshot);
         var graph = BuildGraphData(traders);
         var layout = BuildLayout(traders, graph);
+        var questById = QuestBoardViewModelShared.BuildQuestById(traders.SelectMany(t => t.Quests));
+        var dependentsByQuestId = QuestBoardViewModelShared.BuildDependentsByQuestId(questById);
+        var labels = QuestBoardViewModelShared.BuildSectionLabels(globalLocaleValue);
+        var details = BuildDetails(graph.Topo, questById, graph.QuestById, dependentsByQuestId, labels, isSpecialItemTpl);
 
         return new QuestBoardGlobalGraphRenderModel(
+            SectionLabels: labels,
             Lanes: layout.Lanes,
             Dividers: BuildDividerModels(layout.Lanes, layout.SvgHeight),
             Edges: BuildEdgeModels(graph.QuestById, graph.Outgoing, layout.Positions),
             Nodes: BuildNodeModels(graph.Topo, graph.QuestById, layout.Positions),
-            Metadata: BuildMetadata(graph.QuestById, graph.Outgoing),
+            Details: details,
+            InitialPaneKey: details.FirstOrDefault()?.PaneKey,
             SvgWidth: layout.SvgWidth,
             SvgHeight: layout.SvgHeight);
     }
@@ -121,24 +130,12 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                     quest.MinLevel,
                     quest.PrerequisiteQuestIds ?? Array.Empty<string>(),
                     quest.AcceptDelaySecondsMin,
-                    quest.AcceptDelaySecondsMax,
-                    quest.Rewards ?? Array.Empty<QuestRewardDto>(),
-                    BuildGraphObjectives(quest.Objectives),
-                    BuildGraphObjectives(quest.FailConditions));
+                    quest.AcceptDelaySecondsMax);
             }
         }
 
         return questById;
     }
-
-    private static List<GraphObjective> BuildGraphObjectives(IReadOnlyList<QuestConditionNodeDto>? objectives)
-        => QuestBoardViewModelShared.FlattenObjectives(objectives)
-            .Select(objective => new GraphObjective(
-                MapName: QuestBoardViewModelShared.ResolveObjectiveMapName(objective.Map),
-                QuestType: objective.QuestType,
-                ConditionText: objective.ConditionText,
-                CompletionState: objective.CompletionState))
-            .ToList();
 
     private static Dictionary<string, List<string>> BuildOutgoingEdges(
         IReadOnlyDictionary<string, GraphQuest> questById,
@@ -451,7 +448,9 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
             var quest = questById[questId];
             nodes.Add(new QuestBoardGlobalGraphNodeModel(
+                PaneKey: quest.QuestId,
                 QuestId: quest.QuestId,
+                StatusQuestIds: new[] { quest.QuestId },
                 Title: QuestBoardViewModelShared.Trunc(quest.Title ?? "(Unknown quest)", 46),
                 Meta: quest.MinLevel.HasValue
                     ? $"Lv {quest.MinLevel.Value.ToString(CultureInfo.InvariantCulture)}+"
@@ -588,54 +587,64 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         return dividers;
     }
 
-    private static List<QuestBoardGlobalGraphMetaModel> BuildMetadata(
-        IReadOnlyDictionary<string, GraphQuest> questById,
-        IReadOnlyDictionary<string, List<string>> outgoing)
+    private static List<QuestBoardQuestDetailModel> BuildDetails(
+        IReadOnlyList<string> topo,
+        IReadOnlyDictionary<string, QuestBranchDto> questById,
+        IReadOnlyDictionary<string, GraphQuest> graphQuestById,
+        IReadOnlyDictionary<string, List<string>> dependentsByQuestId,
+        QuestPaneSectionLabelsModel labels,
+        Func<string, bool> isSpecialItemTpl)
     {
-        var metadata = new List<QuestBoardGlobalGraphMetaModel>(questById.Count);
-        foreach (var entry in questById.OrderBy(kvp => kvp.Key, StringComparer.OrdinalIgnoreCase))
+        var details = new List<QuestBoardQuestDetailModel>(topo.Count);
+        foreach (var questId in topo)
         {
-            var questId = entry.Key;
-            var quest = entry.Value;
-            var prerequisites = quest.PrereqIds
-                .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-                .OrderBy(id => questById[id].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            IEnumerable<string> dependentSource = outgoing.TryGetValue(questId, out var rawDependents)
-                ? rawDependents
-                : Array.Empty<string>();
-            var dependents = dependentSource
-                .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-                .OrderBy(id => questById[id].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            if (!questById.TryGetValue(questId, out var quest)
+                || !graphQuestById.TryGetValue(questId, out var graphQuest))
+            {
+                continue;
+            }
 
-            metadata.Add(new QuestBoardGlobalGraphMetaModel(
-                QuestId: questId,
-                Title: quest.Title ?? "(Unknown quest)",
-                StartDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax) ?? string.Empty,
-                IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
-                Rewards: (quest.Rewards ?? Array.Empty<QuestRewardDto>())
-                    .Select(reward => new QuestRewardMetaModel(reward.Type ?? string.Empty, reward.Label ?? string.Empty, reward.Amount))
-                    .ToList(),
-                Objectives: quest.Objectives.Select((objective, index) => new QuestObjectiveMetaModel(
-                    Number: (index + 1).ToString(CultureInfo.InvariantCulture),
-                    MapName: objective.MapName,
-                    QuestType: objective.QuestType ?? string.Empty,
-                    Description: objective.ConditionText ?? string.Empty,
-                    CompletionState: objective.CompletionState ?? string.Empty)).ToList(),
-                FailObjectives: quest.FailObjectives.Select(objective => new QuestObjectiveMetaModel(
-                    Number: string.Empty,
-                    MapName: objective.MapName,
-                    QuestType: objective.QuestType ?? string.Empty,
-                    Description: objective.ConditionText ?? string.Empty,
-                    CompletionState: objective.CompletionState ?? string.Empty)).ToList(),
-                Prerequisites: prerequisites,
-                Dependents: dependents));
+            var objectives = BuildDetailObjectiveLines(quest.Objectives);
+            details.Add(QuestBoardViewModelShared.BuildQuestDetail(
+                paneKey: questId,
+                questId: questId,
+                title: quest.Title ?? "(Unknown quest)",
+                traderName: graphQuest.TraderName,
+                minLevel: quest.MinLevel,
+                isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
+                startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
+                prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
+                unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
+                failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+                startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
+                objectives: objectives,
+                objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
+                rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl),
+                statusQuestIds: new[] { questId }));
         }
 
-        return metadata;
+        return details;
+    }
+
+    private static IReadOnlyList<QuestBoardQuestObjectiveLineModel> BuildDetailObjectiveLines(IReadOnlyList<QuestConditionNodeDto>? objectives)
+    {
+        var flattened = QuestBoardViewModelShared.FlattenObjectives(objectives).ToList();
+        var lines = new List<QuestBoardQuestObjectiveLineModel>(flattened.Count);
+        for (var index = 0; index < flattened.Count; index++)
+        {
+            var objective = flattened[index];
+            lines.Add(new QuestBoardQuestObjectiveLineModel(
+                ObjectiveId: objective.ObjectiveId ?? string.Empty,
+                ConditionId: objective.ConditionId ?? string.Empty,
+                ObjectiveNumber: (index + 1).ToString(CultureInfo.InvariantCulture),
+                Map: objective.Map,
+                Text: objective.ConditionText ?? "(No description)",
+                IsOptional: false,
+                IsOffMap: false,
+                ShowDividerAfter: QuestBoardViewModelShared.ShouldShowObjectiveDividerAfter(index, flattened.Count)));
+        }
+
+        return lines;
     }
 
     private sealed record GraphBuildData(
@@ -746,14 +755,5 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         int? MinLevel,
         IReadOnlyList<string> PrereqIds,
         int? AcceptDelaySecondsMin,
-        int? AcceptDelaySecondsMax,
-        IReadOnlyList<QuestRewardDto> Rewards,
-        IReadOnlyList<GraphObjective> Objectives,
-        IReadOnlyList<GraphObjective> FailObjectives);
-
-    private sealed record GraphObjective(
-        string MapName,
-        string? QuestType,
-        string? ConditionText,
-        string? CompletionState);
+        int? AcceptDelaySecondsMax);
 }

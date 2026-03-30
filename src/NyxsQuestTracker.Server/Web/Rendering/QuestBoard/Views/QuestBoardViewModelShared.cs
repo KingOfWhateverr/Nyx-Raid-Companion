@@ -20,6 +20,13 @@ internal static class QuestBoardViewModelShared
             .Select(g => g.First().Quest)
             .ToDictionary(q => q.QuestId, q => q, StringComparer.OrdinalIgnoreCase);
 
+    internal static Dictionary<string, QuestBranchDto> BuildQuestById(IEnumerable<QuestBranchDto> quests)
+        => quests
+            .Where(q => !string.IsNullOrWhiteSpace(q.QuestId))
+            .GroupBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToDictionary(q => q.QuestId, q => q, StringComparer.OrdinalIgnoreCase);
+
     internal static Dictionary<string, List<string>> BuildDependentsByQuestId(
         IReadOnlyDictionary<string, QuestBranchDto> questById)
     {
@@ -75,6 +82,102 @@ internal static class QuestBoardViewModelShared
         }
     }
 
+
+    internal static IReadOnlyList<string> ResolveQuestLabels(
+        IReadOnlyList<string>? questIds,
+        IReadOnlyDictionary<string, QuestBranchDto> questById)
+        => (questIds ?? Array.Empty<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
+            .OrderBy(id => questById[id].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .Select(id => questById[id].Title ?? "(Unknown quest)")
+            .ToList();
+
+    internal static IReadOnlyList<string> ResolveDependentLabels(
+        string questId,
+        IReadOnlyDictionary<string, QuestBranchDto> questById,
+        IReadOnlyDictionary<string, List<string>> dependentsByQuestId)
+    {
+        if (!dependentsByQuestId.TryGetValue(questId, out var dependentList))
+        {
+            return Array.Empty<string>();
+        }
+
+        var sourceQuest = questById.TryGetValue(questId, out var resolvedSourceQuest)
+            ? resolvedSourceQuest
+            : null;
+        var collapseBtrVariantFamilies = sourceQuest is not null
+            && CanCollapseBtrVariantFamily(sourceQuest);
+
+        var dependentQuests = dependentList
+            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
+            .Select(id => questById[id]);
+
+        return collapseBtrVariantFamilies
+            ? dependentQuests
+                .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
+                .OrderBy(g => g.First().Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First().Title ?? "(Unknown quest)")
+                .ToList()
+            : dependentQuests
+                .OrderBy(q => q.Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
+                .Select(q => q.Title ?? "(Unknown quest)")
+                .ToList();
+    }
+
+    internal static IReadOnlyList<QuestBoardObjectiveInfoModel> BuildFailConditionInfo(IEnumerable<QuestConditionNodeDto> objectives)
+        => QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(objectives)
+            .Select(objective => new QuestBoardObjectiveInfoModel(
+                ResolveObjectiveMapName(objective.Map),
+                objective.QuestType,
+                objective.ConditionText ?? "(No description)"))
+            .ToList();
+
+    internal static QuestBoardQuestDetailModel BuildQuestDetail(
+        string paneKey,
+        string questId,
+        string title,
+        string traderName,
+        int? minLevel,
+        bool isEventQuest,
+        string? startDelay,
+        IReadOnlyList<string> prerequisiteLabels,
+        IReadOnlyList<string> unlockLabels,
+        IReadOnlyList<QuestBoardObjectiveInfoModel> failConditions,
+        IReadOnlyList<QuestRewardDisplayModel> startingItems,
+        IReadOnlyList<QuestBoardQuestObjectiveLineModel> objectives,
+        string objectiveProgressSummary,
+        IReadOnlyList<QuestRewardDisplayGroupModel> rewardGroups,
+        IReadOnlyList<string> statusQuestIds,
+        string? btrVariantFamilyKey = null,
+        bool isBtrVariantFamilySummary = false,
+        bool isBtrVariantFamilyMember = false)
+        => new(
+            PaneKey: paneKey,
+            QuestId: questId,
+            Title: title,
+            TraderName: traderName,
+            MinLevel: minLevel,
+            IsEventQuest: isEventQuest,
+            StartDelay: startDelay,
+            PrerequisiteLabels: prerequisiteLabels,
+            UnlockLabels: unlockLabels,
+            FailConditions: failConditions,
+            StartingItems: startingItems,
+            Objectives: objectives,
+            ObjectiveProgressSummary: objectiveProgressSummary,
+            RewardGroups: rewardGroups,
+            StatusQuestIds: statusQuestIds,
+            BtrVariantFamilyKey: btrVariantFamilyKey,
+            IsBtrVariantFamilySummary: isBtrVariantFamilySummary,
+            IsBtrVariantFamilyMember: isBtrVariantFamilyMember);
+
+    private static string GetDependentDisplayDedupKey(QuestBranchDto dependentQuest)
+        => CanCollapseBtrVariantFamily(dependentQuest)
+           ? string.Concat("btr-family::", dependentQuest.QuestName)
+           : dependentQuest.QuestId;
 
     internal static QuestPaneSectionLabelsModel BuildSectionLabels(Func<string, string?> globalLocaleValue)
     {

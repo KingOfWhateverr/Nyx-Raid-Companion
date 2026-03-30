@@ -211,6 +211,15 @@ internal sealed class QuestBoardScriptsRenderer
                 node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
                 node.classList.add(questStatusClass(status));
               }
+              var graphBadges=document.querySelectorAll('.graphStatusBadge[data-quest-id], .graphStatusBadge[data-quest-ids]');
+              for(var g=0;g<graphBadges.length;g++){
+                var badge=graphBadges[g];
+                var statusG=aggregateQuestStatus(getQuestIdsFromNode(badge));
+                badge.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                badge.classList.add(questStatusClass(statusG));
+                var textEl=badge.querySelector('.graphStatusBadgeText');
+                if(textEl) textEl.textContent=questStatusText(statusG);
+              }
               var dots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id], .qbQuestStatusDot[data-quest-ids]');
               for(var j=0;j<dots.length;j++){
                 var dot=dots[j];
@@ -230,6 +239,7 @@ internal sealed class QuestBoardScriptsRenderer
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
                 var ids=getQuestIdsFromNode(node);
+                if(node.classList.contains('qbQuestPaneDetail') && node.closest('.qbGraphPane')){ node.classList.remove('qbHidden'); continue; }
                 if(!ids.length){ node.classList.remove('qbHidden'); continue; }
                 var status=aggregateQuestStatus(ids);
                 node.classList.toggle('qbHidden', shouldHideQuest(status));
@@ -240,8 +250,8 @@ internal sealed class QuestBoardScriptsRenderer
               var panes=document.querySelectorAll('[data-qb-quest-pane]');
               for(var p=0;p<panes.length;p++){
                 var pane=panes[p];
-                var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids]');
-                var details=pane.querySelectorAll('.qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]');
+                var rows=pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]');
+                var details=pane.querySelectorAll('[data-qb-quest-detail="1"][data-quest-id], [data-qb-quest-detail="1"][data-quest-ids]');
                 var active=(pane.getAttribute('data-qb-active-pane-key')||'').toString();
                 var visibleActive=null;
                 for(var i=0;i<rows.length;i++){
@@ -265,11 +275,10 @@ internal sealed class QuestBoardScriptsRenderer
               }
             }
             function initQuestPaneLayout(){
-              if(!(view==='trader'||view==='map')) return;
               var panes=document.querySelectorAll('[data-qb-quest-pane]');
               for(var p=0;p<panes.length;p++){
                 (function(pane){
-                  var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id]');
+                  var rows=pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]');
                   for(var i=0;i<rows.length;i++){
                     rows[i].addEventListener('click', function(ev){
                       if(ev && ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;

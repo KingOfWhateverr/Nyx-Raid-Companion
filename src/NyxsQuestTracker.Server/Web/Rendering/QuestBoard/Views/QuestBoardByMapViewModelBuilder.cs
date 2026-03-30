@@ -40,7 +40,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
 
         var labels = QuestBoardViewModelShared.BuildSectionLabels(globalLocaleValue);
         var sections = new List<QuestBoardByMapSectionModel>();
-        var details = new List<QuestBoardByMapDetailModel>();
+        var details = new List<QuestBoardQuestDetailModel>();
 
         foreach (var section in sectionsData)
         {
@@ -223,7 +223,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             IsBtrVariantFamilySummary: isBtrVariantFamilySummary,
             IsBtrVariantFamilyMember: isBtrVariantFamilyMember);
 
-    private static QuestBoardByMapDetailModel BuildNormalDetail(
+    private static QuestBoardQuestDetailModel BuildNormalDetail(
         IReadOnlyList<Row> objectiveRows,
         IReadOnlyDictionary<string, string> objectiveNumberByQuestAndCondition,
         string activeMapKey,
@@ -236,7 +236,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var quest = first.Quest;
         var questId = quest.QuestId ?? string.Empty;
         var objectives = BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
-        return BuildQuestDetail(
+        return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", questId),
             questId: questId,
             title: quest.Title ?? "(Unknown quest)",
@@ -244,9 +244,9 @@ internal sealed class QuestBoardByMapViewModelBuilder
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: ResolveDependentLabels(questId, questById, dependentsByQuestId),
-            failConditions: BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
@@ -254,7 +254,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             statusQuestIds: new[] { questId });
     }
 
-    private static QuestBoardByMapDetailModel BuildSummaryDetail(
+    private static QuestBoardQuestDetailModel BuildSummaryDetail(
         IReadOnlyList<Row> representativeRows,
         QuestBoardBtrVariantFamilyPlan familyPlan,
         IReadOnlyDictionary<string, List<Row>> questRowsByQuestId,
@@ -271,7 +271,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var rewardSets = familyQuests.Select(q => q.Rewards).ToList();
         var failConditions = familyQuests.SelectMany(q => QuestBoardViewModelShared.FlattenObjectives(q.FailConditions)).ToList();
         var objectives = BuildObjectiveLines(familyPlan.SummaryQuestId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
-        return BuildQuestDetail(
+        return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", familyPlan.SummaryPaneKey),
             questId: familyPlan.SummaryQuestId,
             title: quest.Title ?? "(Unknown quest)",
@@ -279,9 +279,9 @@ internal sealed class QuestBoardByMapViewModelBuilder
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(familyPlan.SummaryQuestId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: ResolveDependentLabels(familyPlan.SummaryQuestId, questById, dependentsByQuestId),
-            failConditions: BuildFailConditionInfo(QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(failConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(familyPlan.SummaryQuestId, questById, dependentsByQuestId),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(failConditions)),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
@@ -291,7 +291,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
             isBtrVariantFamilySummary: true);
     }
 
-    private static QuestBoardByMapDetailModel BuildConcreteDetail(
+    private static QuestBoardQuestDetailModel BuildConcreteDetail(
         IReadOnlyList<Row> objectiveRows,
         string sectionKey,
         QuestBoardBtrVariantFamilyPlan familyPlan,
@@ -306,7 +306,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var quest = first.Quest;
         var questId = quest.QuestId ?? string.Empty;
         var objectives = BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
-        return BuildQuestDetail(
+        return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(sectionKey, "::", questId),
             questId: questId,
             title: quest.Title ?? "(Unknown quest)",
@@ -314,9 +314,9 @@ internal sealed class QuestBoardByMapViewModelBuilder
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: ResolveDependentLabels(questId, questById, dependentsByQuestId),
-            failConditions: BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
@@ -326,109 +326,13 @@ internal sealed class QuestBoardByMapViewModelBuilder
             isBtrVariantFamilyMember: true);
     }
 
-    private static QuestBoardByMapDetailModel BuildQuestDetail(
-        string paneKey,
-        string questId,
-        string title,
-        string traderName,
-        int? minLevel,
-        bool isEventQuest,
-        string? startDelay,
-        IReadOnlyList<string> prerequisiteLabels,
-        IReadOnlyList<string> unlockLabels,
-        IReadOnlyList<QuestBoardObjectiveInfoModel> failConditions,
-        IReadOnlyList<QuestRewardDisplayModel> startingItems,
-        IReadOnlyList<QuestBoardByMapObjectiveLineModel> objectives,
-        string objectiveProgressSummary,
-        IReadOnlyList<QuestRewardDisplayGroupModel> rewardGroups,
-        IReadOnlyList<string> statusQuestIds,
-        string? btrVariantFamilyKey = null,
-        bool isBtrVariantFamilySummary = false,
-        bool isBtrVariantFamilyMember = false)
-        => new(
-            PaneKey: paneKey,
-            QuestId: questId,
-            Title: title,
-            TraderName: traderName,
-            MinLevel: minLevel,
-            IsEventQuest: isEventQuest,
-            StartDelay: startDelay,
-            PrerequisiteLabels: prerequisiteLabels,
-            UnlockLabels: unlockLabels,
-            FailConditions: failConditions,
-            StartingItems: startingItems,
-            Objectives: objectives,
-            ObjectiveProgressSummary: objectiveProgressSummary,
-            RewardGroups: rewardGroups,
-            StatusQuestIds: statusQuestIds,
-            BtrVariantFamilyKey: btrVariantFamilyKey,
-            IsBtrVariantFamilySummary: isBtrVariantFamilySummary,
-            IsBtrVariantFamilyMember: isBtrVariantFamilyMember);
-
-    private static IReadOnlyList<string> ResolveQuestLabels(
-        IReadOnlyList<string>? questIds,
-        IReadOnlyDictionary<string, QuestBranchDto> questById)
-        => (questIds ?? Array.Empty<string>())
-            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-            .OrderBy(id => questById[id].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-            .Select(id => questById[id].Title ?? "(Unknown quest)")
-            .ToList();
-
-    private static IReadOnlyList<string> ResolveDependentLabels(
-        string questId,
-        IReadOnlyDictionary<string, QuestBranchDto> questById,
-        IReadOnlyDictionary<string, List<string>> dependentsByQuestId)
-    {
-        if (!dependentsByQuestId.TryGetValue(questId, out var dependentList))
-        {
-            return Array.Empty<string>();
-        }
-
-        var sourceQuest = questById.TryGetValue(questId, out var resolvedSourceQuest)
-            ? resolvedSourceQuest
-            : null;
-        var collapseBtrVariantFamilies = sourceQuest is not null
-            && QuestBoardViewModelShared.CanCollapseBtrVariantFamily(sourceQuest);
-
-        var dependentQuests = dependentList
-            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-            .Select(id => questById[id]);
-
-        return collapseBtrVariantFamilies
-            ? dependentQuests
-                .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
-                .OrderBy(g => g.First().Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.First().Title ?? "(Unknown quest)")
-                .ToList()
-            : dependentQuests
-                .OrderBy(q => q.Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-                .Select(q => q.Title ?? "(Unknown quest)")
-                .ToList();
-    }
-
-    private static string GetDependentDisplayDedupKey(QuestBranchDto dependentQuest)
-        => QuestBoardViewModelShared.CanCollapseBtrVariantFamily(dependentQuest)
-           ? string.Concat("btr-family::", dependentQuest.QuestName)
-           : dependentQuest.QuestId;
-
-    private static IReadOnlyList<QuestBoardObjectiveInfoModel> BuildFailConditionInfo(IEnumerable<QuestConditionNodeDto> objectives)
-        => QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(objectives)
-            .Select(objective => new QuestBoardObjectiveInfoModel(
-                QuestBoardViewModelShared.ResolveObjectiveMapName(objective.Map),
-                objective.QuestType,
-                objective.ConditionText ?? "(No description)"))
-            .ToList();
-
-    private static IReadOnlyList<QuestBoardByMapObjectiveLineModel> BuildObjectiveLines(
+    private static IReadOnlyList<QuestBoardQuestObjectiveLineModel> BuildObjectiveLines(
         string questId,
         IReadOnlyList<QuestConditionNodeDto>? objectives,
         IReadOnlyDictionary<string, string> objectiveNumberByQuestAndCondition,
         string activeMapKey)
     {
-        var lines = new List<QuestBoardByMapObjectiveLineModel>();
+        var lines = new List<QuestBoardQuestObjectiveLineModel>();
         var flattened = QuestBoardViewModelShared.FlattenObjectives(objectives).ToList();
         for (var index = 0; index < flattened.Count; index++)
         {
@@ -441,7 +345,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
                 && !string.Equals(activeMapKey, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase);
             var isOffMap = shouldApplyOffMapGray && !ObjectiveContainsMapKey(objective.Map, activeMapKey);
 
-            lines.Add(new QuestBoardByMapObjectiveLineModel(
+            lines.Add(new QuestBoardQuestObjectiveLineModel(
                 ObjectiveId: objective.ObjectiveId ?? string.Empty,
                 ConditionId: conditionId,
                 ObjectiveNumber: objectiveNumber ?? string.Empty,

@@ -130,6 +130,21 @@ td { font-size: 15px; }
 .graphStatusBadge.is-status-failed .graphStatusBadgeText { fill: #fecaca; }
 .graphEventBadgeRect { fill:#2e1065; stroke:#7c3aed; stroke-width:1; }
 .graphEventBadgeText { fill:#ddd6fe; font-size:10px; font-weight:700; text-anchor:middle; dominant-baseline:central; }
+.graphnodewrap { cursor: pointer; outline: none; }
+.graphnodewrap:hover .graphnode { filter: brightness(1.03); }
+.graphnodewrap.active .graphnode { stroke-width: 3; stroke: #3b82f6; }
+.graphnodewrap.collector .graphnode { stroke-dasharray: 6 4; }
+.qbGraphPane { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr); gap: 16px; align-items: start; }
+.qbGraphInspectorToggle { white-space: nowrap; margin-left: auto; }
+.qbGraphCanvasCard, .qbGraphInspector { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-width: 0; }
+.qbGraphCanvasCard { overflow: hidden; }
+.qbGraphCanvasCard .graphwrap { border: 0; border-radius: 12px; height: calc(100dvh - var(--qbhdr, 70px) - 190px); min-height: 520px; }
+.qbGraphInspector { min-height: 0; }
+.qbGraphInspector .qbQuestPaneInfoInner { max-height: calc(100dvh - var(--qbhdr, 70px) - 190px); overflow-y: auto; overflow-x: hidden; }
+.qbGraphPane.qbGraphPaneCollapsed { grid-template-columns: 1fr; }
+.qbGraphPane.qbGraphPaneCollapsed .qbGraphInspector { display: none; }
+.qbGraphPane.qbGraphPaneCollapsed .qbGraphCanvasCard .graphwrap { height: calc(100dvh - var(--qbhdr, 70px) - 150px); }
+.qbQuestPaneDetailEmpty { display: block; }
 
 .itemhdr { display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; }
 .itemhdr .itemname { font-weight: 600; }
@@ -316,6 +331,9 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
   .qbQuestPaneMetaPillRow, .qbQuestPaneMetaObjectives, .qbQuestPaneRowStatus { grid-column: 1; width: auto; justify-self: start; }
   .qbQuestPaneMetaObjectives { margin-right: 0; }
   .qbQuestPaneObjectiveLine { grid-template-columns: 1fr; gap: 4px; }
+  .qbGraphPane { grid-template-columns: 1fr; }
+  .qbGraphCanvasCard .graphwrap, .qbGraphInspector .qbQuestPaneInfoInner { height: auto; max-height: none; }
+  .qbGraphPane.qbGraphPaneCollapsed .qbGraphCanvasCard .graphwrap { height: calc(100dvh - var(--qbhdr, 70px) - 150px); }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
   .qbProgressUnlockRow { width: 100%; min-width: 0; }
   .qbProgressBody { grid-template-columns: 1fr; }
