@@ -35,6 +35,7 @@ public sealed record QuestIndexStatsDto(
 /// </summary>
 public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("questId")] string QuestId,
+    [property: JsonPropertyName("questName")] string QuestName,
     [property: JsonPropertyName("nameLocaleKey")] string? NameLocaleKey,
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("traderId")] string? TraderId,

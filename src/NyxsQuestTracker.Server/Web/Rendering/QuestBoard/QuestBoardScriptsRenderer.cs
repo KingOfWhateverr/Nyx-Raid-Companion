@@ -105,23 +105,116 @@ internal sealed class QuestBoardScriptsRenderer
                 default: return 'is-status-inactive';
               }
             }
-            function applyQuestStatusBadges(){
-              var nodes=document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestPaneDetailStatus[data-quest-id]');
+            function getQuestIdsFromNode(node){
+              if(!node) return [];
+              var ids=((node.getAttribute('data-quest-ids')||'').toString()).split(',').filter(Boolean);
+              if(ids.length) return ids;
+              var qid=(node.getAttribute('data-quest-id')||'').toString();
+              return qid?[qid]:[];
+            }
+            function aggregateQuestStatus(ids){
+              if(!ids||!ids.length) return 0;
+              var hasAvailable=0, failed=0, inProgress=0, ready=0, complete=0;
+              for(var i=0;i<ids.length;i++){
+                var status=lastQuestStatusById[ids[i]];
+                if(typeof status!=='number') status=0;
+                if(status===4) complete=4;
+                else if(status===3) ready=3;
+                else if(status===2) inProgress=2;
+                else if(status===5||status===6||status===7||status===8) failed=status;
+                else if(status===1||status===9) hasAvailable=status;
+              }
+              if(complete) return complete;
+              if(ready) return ready;
+              if(inProgress) return inProgress;
+              if(failed) return failed;
+              if(hasAvailable) return hasAvailable;
+              return 0;
+            }
+            function resolutionRank(status){
+              switch(status){
+                case 2: return 60;
+                case 3: return 50;
+                case 4: return 40;
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 30;
+                case 1:
+                case 9: return 20;
+                default: return 0;
+              }
+            }
+            function chooseResolvedFamilyQuestId(ids){
+              if(!ids||!ids.length) return '';
+              var bestId='';
+              var bestRank=0;
+              var positiveCount=0;
+              var ambiguous=false;
+              for(var i=0;i<ids.length;i++){
+                var id=ids[i];
+                var status=lastQuestStatusById[id];
+                if(typeof status!=='number') status=0;
+                if(status>0) positiveCount++;
+                var rank=resolutionRank(status);
+                if(rank>bestRank){
+                  bestRank=rank;
+                  bestId=id;
+                  ambiguous=false;
+                } else if(rank>0 && rank===bestRank){
+                  ambiguous=true;
+                }
+              }
+              if(bestRank>=30 && !ambiguous) return bestId;
+              if(positiveCount===1) return bestId;
+              return '';
+            }
+            function isQuestNodeHidden(node){
+              return !!(node && (node.classList.contains('qbHidden') || node.classList.contains('qbFamilyHidden')));
+            }
+            function applyBtrDriverQuestFamilies(){
+              var nodes=document.querySelectorAll('[data-qb-btr-family-key]');
+              var families={};
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
-                var qid=(node.getAttribute('data-quest-id')||'').toString();
-                var status=lastQuestStatusById[qid];
-                if(typeof status!=='number') status=0;
+                var key=(node.getAttribute('data-qb-btr-family-key')||'').toString();
+                if(!key) continue;
+                var role=(node.getAttribute('data-qb-btr-family-role')||'').toString();
+                if(!families[key]) families[key]={ summaries:[], members:[], ids:[] };
+                if(role==='summary') families[key].summaries.push(node);
+                else if(role==='member') families[key].members.push(node);
+                var ids=getQuestIdsFromNode(node);
+                for(var j=0;j<ids.length;j++) if(families[key].ids.indexOf(ids[j])<0) families[key].ids.push(ids[j]);
+              }
+              for(var famKey in families){
+                if(!Object.prototype.hasOwnProperty.call(families, famKey)) continue;
+                var fam=families[famKey];
+                var resolvedId=chooseResolvedFamilyQuestId(fam.ids);
+                if(resolvedId){
+                  for(var s=0;s<fam.summaries.length;s++) fam.summaries[s].classList.add('qbFamilyHidden');
+                  for(var m=0;m<fam.members.length;m++){
+                    var member=fam.members[m];
+                    member.classList.toggle('qbFamilyHidden', (member.getAttribute('data-quest-id')||'').toString()!==resolvedId);
+                  }
+                } else {
+                  for(var s2=0;s2<fam.summaries.length;s2++) fam.summaries[s2].classList.remove('qbFamilyHidden');
+                  for(var m2=0;m2<fam.members.length;m2++) fam.members[m2].classList.add('qbFamilyHidden');
+                }
+              }
+            }
+            function applyQuestStatusBadges(){
+              var nodes=document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestStatusLabel[data-quest-ids], .qbQuestPaneDetailStatus[data-quest-id], .qbQuestPaneDetailStatus[data-quest-ids]');
+              for(var i=0;i<nodes.length;i++){
+                var node=nodes[i];
+                var status=aggregateQuestStatus(getQuestIdsFromNode(node));
                 node.textContent=questStatusText(status);
                 node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
                 node.classList.add(questStatusClass(status));
               }
-              var dots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id]');
+              var dots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id], .qbQuestStatusDot[data-quest-ids]');
               for(var j=0;j<dots.length;j++){
                 var dot=dots[j];
-                var qid2=(dot.getAttribute('data-quest-id')||'').toString();
-                var status2=lastQuestStatusById[qid2];
-                if(typeof status2!=='number') status2=0;
+                var status2=aggregateQuestStatus(getQuestIdsFromNode(dot));
                 dot.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
                 dot.classList.add(questStatusClass(status2));
               }
@@ -133,13 +226,12 @@ internal sealed class QuestBoardScriptsRenderer
             }
             function applyQuestVisibility(){
               if(isProgress) return;
-              var nodes=document.querySelectorAll('tr[data-quest-id], .qbQuestPaneRow[data-quest-id], .qbQuestPaneDetail[data-quest-id]');
+              var nodes=document.querySelectorAll('tr[data-quest-id], tr[data-quest-ids], .qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids], .qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]');
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
-                var qid=node.getAttribute('data-quest-id');
-                if(!qid){ node.classList.remove('qbHidden'); continue; }
-                var status=lastQuestStatusById[qid];
-                if(typeof status!=='number') status=0;
+                var ids=getQuestIdsFromNode(node);
+                if(!ids.length){ node.classList.remove('qbHidden'); continue; }
+                var status=aggregateQuestStatus(ids);
                 node.classList.toggle('qbHidden', shouldHideQuest(status));
               }
               ensureQuestPane();
@@ -148,27 +240,27 @@ internal sealed class QuestBoardScriptsRenderer
               var panes=document.querySelectorAll('[data-qb-quest-pane]');
               for(var p=0;p<panes.length;p++){
                 var pane=panes[p];
-                var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id]');
-                var details=pane.querySelectorAll('.qbQuestPaneDetail[data-quest-id]');
+                var rows=pane.querySelectorAll('.qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids]');
+                var details=pane.querySelectorAll('.qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]');
                 var active=(pane.getAttribute('data-qb-active-pane-key')||'').toString();
                 var visibleActive=null;
                 for(var i=0;i<rows.length;i++){
                   var key=(rows[i].getAttribute('data-qb-pane-key')||rows[i].getAttribute('data-quest-id')||'').toString();
-                  if(!rows[i].classList.contains('qbHidden') && key===active){ visibleActive=key; break; }
+                  if(!isQuestNodeHidden(rows[i]) && key===active){ visibleActive=key; break; }
                 }
                 if(!visibleActive){
                   for(var j=0;j<rows.length;j++){
-                    if(!rows[j].classList.contains('qbHidden')){ visibleActive=(rows[j].getAttribute('data-qb-pane-key')||rows[j].getAttribute('data-quest-id')||'').toString(); break; }
+                    if(!isQuestNodeHidden(rows[j])){ visibleActive=(rows[j].getAttribute('data-qb-pane-key')||rows[j].getAttribute('data-quest-id')||'').toString(); break; }
                   }
                 }
                 pane.setAttribute('data-qb-active-pane-key', visibleActive||'');
                 for(var r=0;r<rows.length;r++){
                   var rk=(rows[r].getAttribute('data-qb-pane-key')||rows[r].getAttribute('data-quest-id')||'').toString();
-                  rows[r].classList.toggle('active', !!visibleActive && rk===visibleActive && !rows[r].classList.contains('qbHidden'));
+                  rows[r].classList.toggle('active', !!visibleActive && rk===visibleActive && !isQuestNodeHidden(rows[r]));
                 }
                 for(var d=0; d<details.length; d++){
                   var dk=(details[d].getAttribute('data-qb-pane-key')||details[d].getAttribute('data-quest-id')||'').toString();
-                  details[d].classList.toggle('active', !!visibleActive && dk===visibleActive && !details[d].classList.contains('qbHidden'));
+                  details[d].classList.toggle('active', !!visibleActive && dk===visibleActive && !isQuestNodeHidden(details[d]));
                 }
               }
             }
@@ -426,13 +518,14 @@ internal sealed class QuestBoardScriptsRenderer
                 lastQuestStatusById=qst; lastObjectiveStateById=obj; lastObjectiveProgressById=objp;
                 var stateEls=document.querySelectorAll('.qbObjState');
                 for(var s=0;s<stateEls.length;s++){ var el=stateEls[s]; var oid=el.getAttribute('data-objective-id'); var st=obj[oid]; if(typeof st!=='number') st=2; el.textContent=glyph(st); el.classList.remove('is-complete','is-inprogress','is-unknown'); el.classList.add(objClass(st)); }
+                applyBtrDriverQuestFamilies();
                 applyQuestStatusBadges();
                 applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats();
                 schedule(delayMs);
               }catch(e){ schedule(delayMs); }
             }
-            bindPersist('qbHideCompleted', applyQuestVisibility);
-            bindPersist('qbHideLocked', applyQuestVisibility);
+            bindPersist('qbHideCompleted', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
+            bindPersist('qbHideLocked', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
             initQuestPaneLayout();
             initItemsLayout();
             initSkills();

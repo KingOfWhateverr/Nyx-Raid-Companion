@@ -45,6 +45,7 @@ internal sealed class QuestDefinitionProjector
             }
         }
 
+        var internalQuestName = quest.QuestName ?? questId;
         var nameLocaleKey = quest.Name ?? quest.QuestName ?? questId;
         var displayQuestName = _owner._displayNameResolver.QuestNameOrId(questId, nameLocaleKey);
 
@@ -64,6 +65,7 @@ internal sealed class QuestDefinitionProjector
         return new QuestDefinitionBuildModel(
             quest,
             questId,
+            internalQuestName,
             nameLocaleKey,
             displayQuestName,
             traderId,

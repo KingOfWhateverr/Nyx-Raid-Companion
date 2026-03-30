@@ -22,7 +22,11 @@ internal sealed record QuestBoardByMapQuestListItemModel(
     string? Side,
     int? MinLevel,
     bool IsEventQuest,
-    IReadOnlyList<string> ObjectiveIds);
+    IReadOnlyList<string> ObjectiveIds,
+    IReadOnlyList<string> StatusQuestIds,
+    string? BtrVariantFamilyKey = null,
+    bool IsBtrVariantFamilySummary = false,
+    bool IsBtrVariantFamilyMember = false);
 
 internal sealed record QuestBoardByMapDetailModel(
     string PaneKey,
@@ -38,7 +42,11 @@ internal sealed record QuestBoardByMapDetailModel(
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardByMapObjectiveLineModel> Objectives,
     string ObjectiveProgressSummary,
-    IReadOnlyList<QuestRewardDisplayModel> Rewards);
+    IReadOnlyList<QuestRewardDisplayGroupModel> RewardGroups,
+    IReadOnlyList<string> StatusQuestIds,
+    string? BtrVariantFamilyKey = null,
+    bool IsBtrVariantFamilySummary = false,
+    bool IsBtrVariantFamilyMember = false);
 
 internal sealed record QuestBoardByMapObjectiveLineModel(
     string ObjectiveId,

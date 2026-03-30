@@ -16,6 +16,7 @@ internal sealed class QuestIndexDtoAssembler
     {
         return new QuestIndexQuestDto(
             QuestId: definition.QuestId,
+            QuestName: definition.InternalQuestName,
             NameLocaleKey: definition.NameLocaleKey,
             Name: definition.DisplayQuestName,
             TraderId: definition.TraderId,

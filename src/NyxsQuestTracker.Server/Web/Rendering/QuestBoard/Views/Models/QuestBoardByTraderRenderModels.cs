@@ -46,7 +46,11 @@ internal sealed record QuestBoardByTraderQuestListItemModel(
     string? Side,
     int? MinLevel,
     bool IsEventQuest,
-    IReadOnlyList<string> ObjectiveIds);
+    IReadOnlyList<string> ObjectiveIds,
+    IReadOnlyList<string> StatusQuestIds,
+    string? BtrVariantFamilyKey = null,
+    bool IsBtrVariantFamilySummary = false,
+    bool IsBtrVariantFamilyMember = false);
 
 internal sealed record QuestBoardByTraderDetailModel(
     string PaneKey,
@@ -62,7 +66,11 @@ internal sealed record QuestBoardByTraderDetailModel(
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardObjectiveLineModel> Objectives,
     string ObjectiveProgressSummary,
-    IReadOnlyList<QuestRewardDisplayModel> Rewards);
+    IReadOnlyList<QuestRewardDisplayGroupModel> RewardGroups,
+    IReadOnlyList<string> StatusQuestIds,
+    string? BtrVariantFamilyKey = null,
+    bool IsBtrVariantFamilySummary = false,
+    bool IsBtrVariantFamilyMember = false);
 
 internal sealed record QuestBoardObjectiveInfoModel(
     string MapName,
@@ -83,3 +91,7 @@ internal sealed record QuestRewardDisplayModel(
     string BadgeText,
     string Amount,
     string Label);
+
+internal sealed record QuestRewardDisplayGroupModel(
+    string? Heading,
+    IReadOnlyList<QuestRewardDisplayModel> Rewards);

@@ -218,6 +218,8 @@ td { font-size: 15px; }
 .qbQuestPaneDetailDelay { color: #a9b1c1; }
 .qbQuestPaneDetailColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .qbQuestPaneInfoSection { border: 1px solid #3b4558; border-radius: 10px; background: #0f1115; padding: 9px 10px; }
+.qbFamilyHidden { display: none !important; }
+.qbQuestPaneRewardGroupTitle { margin: 10px 0 6px 0; font-size: 11px; font-weight: 600; color: #a9b1c1; text-transform: uppercase; letter-spacing: 0.04em; }
 .qbQuestPaneInfoSectionTitle { margin: 0 0 8px 0; font-size: 13px; font-weight: 700; color: #c7d2fe; }
 .qbQuestPaneInfoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }

@@ -67,12 +67,28 @@ internal sealed class QuestBoardByMapViewRenderer
         bool isActive)
     {
         sb.Append("<div class='qbQuestPaneRow")
-            .Append(isActive ? " active" : string.Empty)
-            .Append("' data-qb-quest-row='1' data-qb-pane-key='")
+            .Append(isActive ? " active" : string.Empty);
+        if (quest.IsBtrVariantFamilyMember)
+        {
+            sb.Append(" qbFamilyHidden");
+        }
+
+        sb.Append("' data-qb-quest-row='1' data-qb-pane-key='")
             .Append(html(quest.PaneKey))
             .Append("' data-quest-id='")
             .Append(html(quest.QuestId))
-            .Append("' role='button' tabindex='0'>");
+            .Append("' data-quest-ids='")
+            .Append(html(string.Join(",", quest.StatusQuestIds)))
+            .Append("'");
+        if (!string.IsNullOrWhiteSpace(quest.BtrVariantFamilyKey))
+        {
+            sb.Append(" data-qb-btr-family-key='").Append(html(quest.BtrVariantFamilyKey)).Append("'");
+            sb.Append(" data-qb-btr-family-role='")
+                .Append(quest.IsBtrVariantFamilySummary ? "summary" : quest.IsBtrVariantFamilyMember ? "member" : string.Empty)
+                .Append("'");
+        }
+
+        sb.Append(" role='button' tabindex='0'>");
         sb.Append("<div class='qbQuestPaneRowTop'><div class='qbQuestPaneRowMain'><div class='qbQuestPaneRowTitle'>");
         sb.Append("<span class='qbQuestPaneTitleText'>").Append(html(quest.Title)).Append("</span>");
         if (quest.IsEventQuest)
@@ -105,8 +121,12 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("</span><div class='qbQuestPaneRowStatus'>");
         sb.Append("<span class='qbQuestStatusBadge qbQuestStatusLabel is-status-inactive' data-quest-id='")
             .Append(html(quest.QuestId))
+            .Append("' data-quest-ids='")
+            .Append(html(string.Join(",", quest.StatusQuestIds)))
             .Append("'>Locked</span><span class='qbQuestStatusDot is-status-inactive' data-quest-id='")
             .Append(html(quest.QuestId))
+            .Append("' data-quest-ids='")
+            .Append(html(string.Join(",", quest.StatusQuestIds)))
             .Append("'></span></div></div></div>");
     }
 
@@ -119,16 +139,34 @@ internal sealed class QuestBoardByMapViewRenderer
         bool isActive)
     {
         sb.Append("<section class='qbQuestPaneDetail")
-            .Append(isActive ? " active" : string.Empty)
-            .Append("' data-qb-quest-detail='1' data-qb-quest-row='1' data-qb-pane-key='")
+            .Append(isActive ? " active" : string.Empty);
+        if (detail.IsBtrVariantFamilyMember)
+        {
+            sb.Append(" qbFamilyHidden");
+        }
+
+        sb.Append("' data-qb-quest-detail='1' data-qb-quest-row='1' data-qb-pane-key='")
             .Append(html(detail.PaneKey))
             .Append("' data-quest-id='")
             .Append(html(detail.QuestId))
-            .Append("'>");
+            .Append("' data-quest-ids='")
+            .Append(html(string.Join(",", detail.StatusQuestIds)))
+            .Append("'");
+        if (!string.IsNullOrWhiteSpace(detail.BtrVariantFamilyKey))
+        {
+            sb.Append(" data-qb-btr-family-key='").Append(html(detail.BtrVariantFamilyKey)).Append("'");
+            sb.Append(" data-qb-btr-family-role='")
+                .Append(detail.IsBtrVariantFamilySummary ? "summary" : detail.IsBtrVariantFamilyMember ? "member" : string.Empty)
+                .Append("'");
+        }
+
+        sb.Append("'>");
         sb.Append("<div class='qbQuestPaneDetailTitle'><div class='name'>").Append(html(detail.Title)).Append("</div></div>");
         sb.Append("<div class='qbQuestPaneDetailMeta'>");
         sb.Append("<span class='qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive' data-quest-id='")
             .Append(html(detail.QuestId))
+            .Append("' data-quest-ids='")
+            .Append(html(string.Join(",", detail.StatusQuestIds)))
             .Append("'>Locked</span>");
         sb.Append("<span class='qbQuestPaneDetailTrader'>Trader: ").Append(html(detail.TraderName)).Append("</span>");
         sb.Append("<span class='qbQuestPaneDetailLevel'>Level: ")
@@ -201,7 +239,7 @@ internal sealed class QuestBoardByMapViewRenderer
         }
 
         sb.Append("</div><div class='qbQuestPaneRewardsWrap'>");
-        AppendRewardColumn(sb, html, labels.Rewards, detail.Rewards);
+        AppendRewardGroupsColumn(sb, html, labels.Rewards, detail.RewardGroups);
         sb.Append("</div></section>");
     }
 
@@ -259,6 +297,60 @@ internal sealed class QuestBoardByMapViewRenderer
         sb.Append("</ul></section>");
     }
 
+    private static void AppendRewardGroupsColumn(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<QuestRewardDisplayGroupModel> rewardGroups)
+    {
+        sb.Append("<section class='qbQuestPaneInfoSection'>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
+        if (rewardGroups.Count == 0)
+        {
+            sb.Append("<ul class='qbQuestPaneInfoList'><li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li></ul>");
+            sb.Append("</section>");
+            return;
+        }
+
+        foreach (var group in rewardGroups)
+        {
+            if (!string.IsNullOrWhiteSpace(group.Heading))
+            {
+                sb.Append("<div class='qbQuestPaneRewardGroupTitle'>").Append(html(group.Heading)).Append("</div>");
+            }
+
+            sb.Append("<ul class='qbQuestPaneInfoList'>");
+            if (group.Rewards.Count == 0)
+            {
+                sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
+            }
+            else
+            {
+                foreach (var reward in group.Rewards)
+                {
+                    sb.Append("<li class='qbQuestPaneInfoItem qbQuestPaneRewardItem qbRewardKind-")
+                        .Append(html(reward.Kind.ToString()))
+                        .Append("'>");
+                    sb.Append("<span class='qbQuestRewardBadge'>").Append(html(reward.BadgeText)).Append("</span>");
+                    sb.Append("<span class='mono qbQuestRewardAmount'>");
+                    if (!string.IsNullOrWhiteSpace(reward.Amount))
+                    {
+                        sb.Append(html(reward.Amount));
+                    }
+                    else
+                    {
+                        sb.Append("&#160;");
+                    }
+
+                    sb.Append("</span>");
+                    sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
+                    sb.Append("</li>");
+                }
+            }
+
+            sb.Append("</ul>");
+        }
+
+        sb.Append("</section>");
+    }
+
+
     private static void AppendObjectiveColumn(
         StringBuilder sb,
         Func<string?, string> html,
@@ -287,10 +379,12 @@ internal sealed class QuestBoardByMapViewRenderer
                     sb.Append("<span>").Append(html(objective.QuestType)).Append("</span>");
                 }
 
-                sb.Append("<span class='mono'>").Append(html(objective.Text)).Append("</span></li>");
+                sb.Append("<span class='mono'>").Append(html(objective.Text)).Append("</span>");
+                sb.Append("</li>");
             }
         }
 
         sb.Append("</ul></section>");
     }
+
 }

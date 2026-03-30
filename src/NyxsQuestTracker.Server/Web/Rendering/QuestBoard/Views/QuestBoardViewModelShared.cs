@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Core.Traders;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
@@ -129,6 +130,65 @@ internal static class QuestBoardViewModelShared
             return new QuestRewardDisplayModel(kind, RewardBadgeText(kind), amount, label);
         }).ToList();
     }
+
+    internal static IReadOnlyList<QuestRewardDisplayGroupModel> BuildRewardDisplayGroups(
+        IReadOnlyList<IReadOnlyList<QuestRewardDto>>? rewardSets,
+        Func<string, bool> isSpecialItemTpl)
+    {
+        if (rewardSets is null || rewardSets.Count == 0)
+        {
+            return new[] { new QuestRewardDisplayGroupModel(null, Array.Empty<QuestRewardDisplayModel>()) };
+        }
+
+        var distinct = new List<IReadOnlyList<QuestRewardDisplayModel>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rewardSet in rewardSets)
+        {
+            var rendered = BuildRewardDisplayModels(rewardSet, isSpecialItemTpl);
+            var key = string.Join("", rendered.Select(RenderRewardKey));
+            if (seen.Add(key))
+            {
+                distinct.Add(rendered);
+            }
+        }
+
+        if (distinct.Count <= 1)
+        {
+            return new[] { new QuestRewardDisplayGroupModel(null, distinct.Count == 1 ? distinct[0] : Array.Empty<QuestRewardDisplayModel>()) };
+        }
+
+        var groups = new List<QuestRewardDisplayGroupModel>(distinct.Count);
+        for (var i = 0; i < distinct.Count; i++)
+        {
+            groups.Add(new QuestRewardDisplayGroupModel($"Route {i + 1}", distinct[i]));
+        }
+
+        return groups;
+    }
+
+    internal static string NormalizeQuestTextKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var normalized = value!.Trim();
+        return normalized.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .ToUpperInvariant();
+    }
+
+    internal static bool CanCollapseBtrVariantFamily(QuestBranchDto quest)
+        => string.Equals(quest.TraderId, TraderIdentityRegistry.BtrDriver, StringComparison.OrdinalIgnoreCase)
+           && !string.IsNullOrWhiteSpace(quest.QuestName);
+
+    private static string RenderRewardKey(QuestRewardDisplayModel reward)
+        => string.Concat(
+            reward.Kind.ToString(),
+            "|", reward.BadgeText,
+            "|", reward.Amount,
+            "|", reward.Label);
 
     private static QuestRewardPresentationKind ClassifyRewardKind(QuestRewardDto reward, Func<string, bool> isSpecialItemTpl)
     {

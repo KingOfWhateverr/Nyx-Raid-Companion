@@ -340,6 +340,7 @@ public sealed class QuestIndexTreeBuilder
 
                     return new QuestBranchDto(
                         QuestId: q.QuestId,
+                        QuestName: q.QuestName,
                         Title: q.Name,
                         TraderId: traderId,
                         MinLevel: q.MinLevel,

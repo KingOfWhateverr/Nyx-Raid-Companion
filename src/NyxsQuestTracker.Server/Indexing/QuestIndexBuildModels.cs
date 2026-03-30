@@ -9,6 +9,7 @@ namespace NyxsQuestTracker.Server.Indexing;
 internal sealed record QuestDefinitionBuildModel(
     SptQuest Quest,
     string QuestId,
+    string InternalQuestName,
     string NameLocaleKey,
     string DisplayQuestName,
     string? TraderId,

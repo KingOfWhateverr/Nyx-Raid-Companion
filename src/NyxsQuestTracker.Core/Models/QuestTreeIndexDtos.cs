@@ -62,6 +62,7 @@ public sealed record QuestTreeTraderDto(
 /// </summary>
 public sealed record QuestBranchDto(
     [property: JsonPropertyName("questId")] string QuestId,
+    [property: JsonPropertyName("questName")] string QuestName,
     [property: JsonPropertyName("title")] string? Title,
     [property: JsonPropertyName("traderId")] string TraderId,
     [property: JsonPropertyName("minLevel")] int? MinLevel,
