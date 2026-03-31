@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
@@ -5,6 +7,10 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable]
 public sealed class ItemDisplayNameResolver
 {
+    private static readonly HashSet<string> SpecialRewardItemTpls = new(StringComparer.OrdinalIgnoreCase)
+    {
+    };
+
     private readonly SptLocaleCatalog _localeCatalog;
     private readonly SptItemTemplateCatalog _itemTemplateCatalog;
 
@@ -111,6 +117,6 @@ public sealed class ItemDisplayNameResolver
         }
 
         var tpl = itemTpl.Trim();
-        return tpl.Length > 0 && _itemTemplateCatalog.TryGet(tpl, out var meta) && meta.HasStorageGrid;
+        return tpl.Length > 0 && SpecialRewardItemTpls.Contains(tpl);
     }
 }

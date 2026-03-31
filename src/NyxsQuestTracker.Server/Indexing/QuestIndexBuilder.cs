@@ -123,7 +123,10 @@ public sealed partial class QuestIndexBuilder
             var questsFromDb = _questSourceReader.TryReadQuestsForIndexBuild();
             var questNameHintsById = questsFromDb
                 .Where(q => q is not null)
-                .ToDictionary(q => q.Id.ToString(), q => q.Name ?? q.QuestName, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(
+                    q => q.Id.ToString(),
+                    q => SelectQuestNameHint(q.Id.ToString(), q.Name, q.QuestName),
+                    StringComparer.OrdinalIgnoreCase);
 
             var builtQuests = new List<QuestIndexQuestDto>(questsFromDb.Count);
             var profileSide = GetSelectedProfileSideToken();
@@ -408,6 +411,53 @@ public sealed partial class QuestIndexBuilder
         return objectives.Any(o => o.Leaves.Any(HasArenaMapId))
             || failObjectives.Any(o => o.Leaves.Any(HasArenaMapId));
     }
+
+    private string? SelectQuestNameHint(string questId, string? localeKeyOrName, string? questName)
+    {
+        if (!string.IsNullOrWhiteSpace(localeKeyOrName))
+        {
+            var candidate = localeKeyOrName.Trim();
+            if (_displayNameResolver.TryGetGlobalLocaleValue(candidate, out var resolved)
+                && !string.IsNullOrWhiteSpace(resolved))
+            {
+                return candidate;
+            }
+
+            if (!LooksLikeQuestLocaleKey(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(questName))
+        {
+            return questName.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(localeKeyOrName) ? questId : localeKeyOrName.Trim();
+    }
+
+    private static bool LooksLikeQuestLocaleKey(string value)
+    {
+        var parts = value.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+
+        var id = parts[0].Replace("-", string.Empty, StringComparison.Ordinal);
+        if (id.Length < 20 || !id.All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        var suffix = parts[1];
+        return suffix.Equals("name", StringComparison.OrdinalIgnoreCase)
+               || suffix.Equals("title", StringComparison.OrdinalIgnoreCase)
+               || suffix.Equals("description", StringComparison.OrdinalIgnoreCase)
+               || suffix.EndsWith("MessageText", StringComparison.OrdinalIgnoreCase);
+    }
+
 
     internal static string NormalizeRequiredSide(string side)
     {

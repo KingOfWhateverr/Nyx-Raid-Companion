@@ -48,19 +48,9 @@ public sealed partial class QuestIndexBuilder
                     }
                 }
 
-                if (string.IsNullOrWhiteSpace(text) &&
-                    string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(leaf.Target))
+                if (string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
                 {
-                    var targetQuestId = leaf.Target.Trim();
-                    if (questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
-                    {
-                        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
-                        if (!string.IsNullOrWhiteSpace(targetTitle))
-                        {
-                            text = targetTitle;
-                        }
-                    }
+                    text = TryResolveQuestObjectiveText(leaf, text, questNameHintsById);
                 }
 
                 if (isFailObjectiveSet)
@@ -87,6 +77,45 @@ public sealed partial class QuestIndexBuilder
         return updatedObjectives;
     }
 
+
+
+    internal string? TryResolveQuestObjectiveText(
+        QuestIndexObjectiveLeafDto leaf,
+        string? currentText,
+        IReadOnlyDictionary<string, string?> questNameHintsById)
+    {
+        if (string.IsNullOrWhiteSpace(leaf.Target))
+        {
+            return currentText;
+        }
+
+        var targetQuestId = leaf.Target.Trim();
+        if (!questNameHintsById.TryGetValue(targetQuestId, out var targetNameHint))
+        {
+            return currentText;
+        }
+
+        var targetTitle = _displayNameResolver.QuestNameOrId(targetQuestId, targetNameHint);
+        if (string.IsNullOrWhiteSpace(targetTitle))
+        {
+            return currentText;
+        }
+
+        if (string.IsNullOrWhiteSpace(currentText))
+        {
+            return targetTitle;
+        }
+
+        var trimmed = currentText.Trim();
+        if (string.Equals(trimmed, targetQuestId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Quest", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Quest ", StringComparison.OrdinalIgnoreCase))
+        {
+            return targetTitle;
+        }
+
+        return currentText;
+    }
 
     internal static string? AugmentSkillObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
     {
@@ -188,9 +217,13 @@ public sealed partial class QuestIndexBuilder
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var genericTargetLabel = TryFormatGenericKillTargetLabel(leaf.Target);
+
         if (botRoles is null || botRoles.Count == 0)
         {
-            return "Do not kill the target";
+            return genericTargetLabel is not null
+                ? $"Do not kill {genericTargetLabel}"
+                : "Do not kill the target";
         }
 
         if (botRoles.Count == 1)
@@ -208,7 +241,28 @@ public sealed partial class QuestIndexBuilder
             return $"Do not kill {FormatHumanList(botRoles.Select(FormatBotRoleLabel))}";
         }
 
-        return "Do not kill any tracked target";
+        return genericTargetLabel is not null
+            ? $"Do not kill {genericTargetLabel}"
+            : "Do not kill any tracked target";
+    }
+
+
+    internal static string? TryFormatGenericKillTargetLabel(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return null;
+        }
+
+        return target.Trim() switch
+        {
+            "Savage" => "Scavs",
+            "Pmc" => "PMCs",
+            "AnyPmc" => "PMCs",
+            "Usec" => "USEC PMCs",
+            "Bear" => "BEAR PMCs",
+            _ => null,
+        };
     }
 
     internal static bool IsBossLikeBotRole(string role)

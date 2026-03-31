@@ -276,6 +276,7 @@ public sealed class QuestIndexTreeBuilder
                                 QuestId: q.QuestId,
                                 Map: x.Leaf.Map ?? mapFallback,
                                 QuestType: x.Leaf.ConditionType,
+                                TargetQuestId: x.Leaf.Target,
                                 ConditionText: x.Leaf.ObjectiveText,
                                 RequiredCount: x.Leaf.RequiredCount,
                                 RequiredItems: x.Leaf.RequiredItems,

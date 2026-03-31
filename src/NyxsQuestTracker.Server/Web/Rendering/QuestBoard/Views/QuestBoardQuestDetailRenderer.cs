@@ -195,21 +195,44 @@ internal static class QuestBoardQuestDetailRenderer
                 .Append(html(reward.Kind.ToString()))
                 .Append("'>");
             sb.Append("<span class='qbQuestRewardBadge'>").Append(html(reward.BadgeText)).Append("</span>");
-            sb.Append("<span class='mono qbQuestRewardAmount'>");
-            if (!string.IsNullOrWhiteSpace(reward.Amount))
+
+            if (ShouldInlineRewardAmount(reward))
             {
-                sb.Append(html(reward.Amount));
+                var inlineText = string.IsNullOrWhiteSpace(reward.Amount)
+                    ? reward.Label
+                    : $"{reward.Amount} {reward.Label}";
+                sb.Append("<span class='qbQuestRewardLabel qbQuestRewardLabelInline'>")
+                    .Append(html(inlineText))
+                    .Append("</span>");
             }
             else
             {
-                sb.Append("&#160;");
+                sb.Append("<span class='mono qbQuestRewardAmount'>");
+                if (!string.IsNullOrWhiteSpace(reward.Amount))
+                {
+                    sb.Append(html(reward.Amount));
+                }
+                else
+                {
+                    sb.Append("&#160;");
+                }
+
+                sb.Append("</span>");
+                sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
             }
 
-            sb.Append("</span>");
-            sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
             sb.Append("</li>");
         }
     }
+
+
+    private static bool ShouldInlineRewardAmount(QuestRewardDisplayModel reward)
+        => reward.Kind is QuestRewardPresentationKind.Item
+            or QuestRewardPresentationKind.SpecialItem
+            or QuestRewardPresentationKind.Achievement
+            or QuestRewardPresentationKind.Unlock
+            or QuestRewardPresentationKind.Other
+            or QuestRewardPresentationKind.Service;
 
     private static void AppendObjectiveColumn(
         StringBuilder sb,

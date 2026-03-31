@@ -85,18 +85,20 @@ internal static class QuestBoardViewModelShared
 
     internal static IReadOnlyList<string> ResolveQuestLabels(
         IReadOnlyList<string>? questIds,
-        IReadOnlyDictionary<string, QuestBranchDto> questById)
+        IReadOnlyDictionary<string, QuestBranchDto> questById,
+        Func<string, string?> globalLocaleValue)
         => (questIds ?? Array.Empty<string>())
             .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-            .OrderBy(id => questById[id].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => ResolveQuestDisplayName(id, questById[id].Title ?? questById[id].QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-            .Select(id => questById[id].Title ?? "(Unknown quest)")
+            .Select(id => ResolveQuestDisplayName(id, questById[id].Title ?? questById[id].QuestName, globalLocaleValue))
             .ToList();
 
     internal static IReadOnlyList<string> ResolveDependentLabels(
         string questId,
         IReadOnlyDictionary<string, QuestBranchDto> questById,
-        IReadOnlyDictionary<string, List<string>> dependentsByQuestId)
+        IReadOnlyDictionary<string, List<string>> dependentsByQuestId,
+        Func<string, string?> globalLocaleValue)
     {
         if (!dependentsByQuestId.TryGetValue(questId, out var dependentList))
         {
@@ -116,23 +118,25 @@ internal static class QuestBoardViewModelShared
         return collapseBtrVariantFamilies
             ? dependentQuests
                 .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
-                .OrderBy(g => g.First().Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => ResolveQuestDisplayName(g.First().QuestId, g.First().Title ?? g.First().QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
                 .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.First().Title ?? "(Unknown quest)")
+                .Select(g => ResolveQuestDisplayName(g.First().QuestId, g.First().Title ?? g.First().QuestName, globalLocaleValue))
                 .ToList()
             : dependentQuests
-                .OrderBy(q => q.Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(q => ResolveQuestDisplayName(q.QuestId, q.Title ?? q.QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
                 .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-                .Select(q => q.Title ?? "(Unknown quest)")
+                .Select(q => ResolveQuestDisplayName(q.QuestId, q.Title ?? q.QuestName, globalLocaleValue))
                 .ToList();
     }
 
-    internal static IReadOnlyList<QuestBoardObjectiveInfoModel> BuildFailConditionInfo(IEnumerable<QuestConditionNodeDto> objectives)
+    internal static IReadOnlyList<QuestBoardObjectiveInfoModel> BuildFailConditionInfo(
+        IEnumerable<QuestConditionNodeDto> objectives,
+        Func<string, string?> globalLocaleValue)
         => QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(objectives)
             .Select(objective => new QuestBoardObjectiveInfoModel(
                 ResolveObjectiveMapName(objective.Map),
                 objective.QuestType,
-                objective.ConditionText ?? "(No description)"))
+                ResolveFailConditionText(objective.ConditionText, globalLocaleValue)))
             .ToList();
 
     internal static QuestBoardQuestDetailModel BuildQuestDetail(
@@ -282,9 +286,105 @@ internal static class QuestBoardViewModelShared
             .ToUpperInvariant();
     }
 
+    internal static string ResolveQuestDisplayName(
+        string? questId,
+        string? questTitleOrLocaleKey,
+        Func<string, string?> globalLocaleValue,
+        string fallback = "(Unknown quest)")
+    {
+        var localizedById = TryResolveQuestNameFromLocale(questId, globalLocaleValue);
+        if (!string.IsNullOrWhiteSpace(localizedById))
+        {
+            return localizedById!;
+        }
+
+        if (!string.IsNullOrWhiteSpace(questTitleOrLocaleKey))
+        {
+            var candidate = questTitleOrLocaleKey.Trim();
+            var localizedCandidate = globalLocaleValue(candidate);
+            if (!string.IsNullOrWhiteSpace(localizedCandidate))
+            {
+                return localizedCandidate!;
+            }
+
+            if (!LooksLikeQuestLocaleKey(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(questId) ? questId! : fallback;
+    }
+
     internal static bool CanCollapseBtrVariantFamily(QuestBranchDto quest)
         => string.Equals(quest.TraderId, TraderIdentityRegistry.BtrDriver, StringComparison.OrdinalIgnoreCase)
            && !string.IsNullOrWhiteSpace(quest.QuestName);
+
+    private static string ResolveFailConditionText(string? conditionText, Func<string, string?> globalLocaleValue)
+    {
+        if (string.IsNullOrWhiteSpace(conditionText))
+        {
+            return "(No description)";
+        }
+
+        var trimmed = conditionText.Trim();
+        const string questFailPrefix = "Do not complete the quest ";
+        if (trimmed.StartsWith(questFailPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var targetQuestId = trimmed[questFailPrefix.Length..].Trim();
+            var resolvedQuestName = ResolveQuestDisplayName(targetQuestId, targetQuestId, globalLocaleValue, targetQuestId);
+            return string.Concat(questFailPrefix, resolvedQuestName);
+        }
+
+        if (LooksLikeQuestId(trimmed))
+        {
+            var resolvedQuestName = ResolveQuestDisplayName(trimmed, trimmed, globalLocaleValue, trimmed);
+            return string.Concat(questFailPrefix, resolvedQuestName);
+        }
+
+        return trimmed;
+    }
+
+    private static string? TryResolveQuestNameFromLocale(string? questId, Func<string, string?> globalLocaleValue)
+    {
+        if (string.IsNullOrWhiteSpace(questId))
+        {
+            return null;
+        }
+
+        foreach (var key in new[] { $"{questId} name", $"{questId} title" })
+        {
+            var localized = globalLocaleValue(key);
+            if (!string.IsNullOrWhiteSpace(localized))
+            {
+                return localized;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool LooksLikeQuestId(string value)
+        => !string.IsNullOrWhiteSpace(value)
+           && value.Length >= 20
+           && value.All(Uri.IsHexDigit);
+
+    private static bool LooksLikeQuestLocaleKey(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var parts = value.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2 || !LooksLikeQuestId(parts[0]))
+        {
+            return false;
+        }
+
+        return parts[1].Equals("name", StringComparison.OrdinalIgnoreCase)
+               || parts[1].Equals("title", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string RenderRewardKey(QuestRewardDisplayModel reward)
         => string.Concat(

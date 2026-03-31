@@ -119,8 +119,7 @@ public sealed class QuestIndexRewardExtractor
                 var label = nick is null ? "Trader Rep" : $"{nick} Rep";
                 if (v.HasValue)
                 {
-                    var sign = v.Value >= 0 ? "+" : string.Empty;
-                    label = $"{label} {sign}{v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
+                    label = $"{label} {FormatTraderStandingValue(v.Value)}";
                 }
 
                 results.Add(new QuestRewardDto("TraderStanding", label, null));
@@ -386,8 +385,7 @@ public sealed class QuestIndexRewardExtractor
                 var label = nick is null ? "Trader Rep" : $"{nick} Rep";
                 if (v.HasValue)
                 {
-                    var sign = v.Value >= 0 ? "+" : string.Empty;
-                    label = $"{label} {sign}{v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
+                    label = $"{label} {FormatTraderStandingValue(v.Value)}";
                 }
 
                 results.Add(new QuestRewardDto("TraderStanding", label, null));
@@ -419,6 +417,12 @@ public sealed class QuestIndexRewardExtractor
     public JsonElement SerializeQuest(SptQuest quest, Func<object, JsonElement> serializer)
     {
         return serializer(quest);
+    }
+
+    private static string FormatTraderStandingValue(double value)
+    {
+        var sign = value >= 0 ? "+" : string.Empty;
+        return string.Concat(sign, value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private IEnumerable<QuestRewardDto> AggregateItemRewards(JsonElement itemsArr)

@@ -32,14 +32,14 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         var questById = QuestBoardViewModelShared.BuildQuestById(traders.SelectMany(t => t.Quests));
         var dependentsByQuestId = QuestBoardViewModelShared.BuildDependentsByQuestId(questById);
         var labels = QuestBoardViewModelShared.BuildSectionLabels(globalLocaleValue);
-        var details = BuildDetails(graph.Topo, questById, graph.QuestById, dependentsByQuestId, labels, isSpecialItemTpl);
+        var details = BuildDetails(graph.Topo, questById, graph.QuestById, dependentsByQuestId, labels, isSpecialItemTpl, globalLocaleValue);
 
         return new QuestBoardGlobalGraphRenderModel(
             SectionLabels: labels,
             Lanes: layout.Lanes,
             Dividers: BuildDividerModels(layout.Lanes, layout.SvgHeight),
             Edges: BuildEdgeModels(graph, layout.Positions),
-            Nodes: BuildNodeModels(graph, layout.Positions),
+            Nodes: BuildNodeModels(graph, layout.Positions, globalLocaleValue),
             Details: details,
             InitialPaneKey: details.FirstOrDefault()?.PaneKey,
             SvgWidth: layout.SvgWidth,
@@ -1032,7 +1032,8 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
     private static List<QuestBoardGlobalGraphNodeModel> BuildNodeModels(
         GraphBuildData graph,
-        IReadOnlyDictionary<string, (int X, int Y)> positions)
+        IReadOnlyDictionary<string, (int X, int Y)> positions,
+        Func<string, string?> globalLocaleValue)
     {
         var nodes = new List<QuestBoardGlobalGraphNodeModel>(graph.Topo.Count);
         foreach (var questId in graph.Topo)
@@ -1048,7 +1049,9 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 PaneKey: quest.QuestId,
                 QuestId: quest.QuestId,
                 StatusQuestIds: new[] { quest.QuestId },
-                Title: QuestBoardViewModelShared.Trunc(quest.Title ?? "(Unknown quest)", 46),
+                Title: QuestBoardViewModelShared.Trunc(
+                    QuestBoardViewModelShared.ResolveQuestDisplayName(quest.QuestId, quest.Title, globalLocaleValue),
+                    46),
                 Meta: quest.MinLevel.HasValue
                     ? $"Lv {quest.MinLevel.Value.ToString(CultureInfo.InvariantCulture)}+"
                     : "Lv ?",
@@ -1232,7 +1235,8 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         IReadOnlyDictionary<string, GraphQuest> graphQuestById,
         IReadOnlyDictionary<string, List<string>> dependentsByQuestId,
         QuestPaneSectionLabelsModel labels,
-        Func<string, bool> isSpecialItemTpl)
+        Func<string, bool> isSpecialItemTpl,
+        Func<string, string?> globalLocaleValue)
     {
         var details = new List<QuestBoardQuestDetailModel>(topo.Count);
         foreach (var questId in topo)
@@ -1247,14 +1251,14 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
             details.Add(QuestBoardViewModelShared.BuildQuestDetail(
                 paneKey: questId,
                 questId: questId,
-                title: quest.Title ?? "(Unknown quest)",
+                title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title, globalLocaleValue),
                 traderName: graphQuest.TraderName,
                 minLevel: quest.MinLevel,
                 isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-                prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-                unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
-                failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+                prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById, globalLocaleValue),
+                unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
+                failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
                 startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
                 objectives: objectives,
                 objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),

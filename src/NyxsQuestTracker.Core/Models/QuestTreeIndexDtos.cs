@@ -91,6 +91,7 @@ public sealed record QuestConditionNodeDto(
     [property: JsonPropertyName("questId")] string QuestId,
     [property: JsonPropertyName("map")] MapRefDto? Map,
     [property: JsonPropertyName("questType")] string? QuestType,
+    [property: JsonPropertyName("targetQuestId")] string? TargetQuestId,
     [property: JsonPropertyName("conditionText")] string? ConditionText,
     [property: JsonPropertyName("requiredCount")] int? RequiredCount,
     [property: JsonPropertyName("requiredItems")] IReadOnlyList<QuestItemRequirementDto>? RequiredItems,

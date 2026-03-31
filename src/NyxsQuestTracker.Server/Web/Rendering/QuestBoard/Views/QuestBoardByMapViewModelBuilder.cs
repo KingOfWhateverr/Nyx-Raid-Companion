@@ -70,7 +70,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
                         ? normalizedSelectedMap!
                         : section.SectionKey;
 
-                    quests.Add(BuildSummaryListItem(representativeRows, section.SectionKey, section.SectionLabel, familyPlan));
+                    quests.Add(BuildSummaryListItem(representativeRows, section.SectionKey, section.SectionLabel, familyPlan, globalLocaleValue));
                     details.Add(BuildSummaryDetail(
                         representativeRows,
                         familyPlan,
@@ -80,7 +80,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
                         labels,
                         isSpecialItemTpl,
                         objectiveNumberByQuestAndCondition,
-                        activeMapKey));
+                        activeMapKey,
+                        globalLocaleValue));
 
                     foreach (var familyQuestId in familyPlan.QuestIds)
                     {
@@ -89,7 +90,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
                             continue;
                         }
 
-                        quests.Add(BuildConcreteListItem(familyRows, section.SectionKey, section.SectionLabel, familyPlan));
+                        quests.Add(BuildConcreteListItem(familyRows, section.SectionKey, section.SectionLabel, familyPlan, globalLocaleValue));
                         details.Add(BuildConcreteDetail(
                             familyRows,
                             section.SectionKey,
@@ -99,13 +100,14 @@ internal sealed class QuestBoardByMapViewModelBuilder
                             labels,
                             isSpecialItemTpl,
                             objectiveNumberByQuestAndCondition,
-                            activeMapKey));
+                            activeMapKey,
+                            globalLocaleValue));
                     }
 
                     continue;
                 }
 
-                quests.Add(BuildNormalListItem(objectiveRows, section.SectionKey, section.SectionLabel));
+                quests.Add(BuildNormalListItem(objectiveRows, section.SectionKey, section.SectionLabel, globalLocaleValue));
 
                 var activeMapKeyForQuest = !string.IsNullOrWhiteSpace(normalizedSelectedMap)
                     ? normalizedSelectedMap!
@@ -117,7 +119,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
                     questById,
                     dependentsByQuestId,
                     labels,
-                    isSpecialItemTpl));
+                    isSpecialItemTpl,
+                    globalLocaleValue));
             }
 
             if (quests.Count > 0)
@@ -129,7 +132,11 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return new QuestBoardByMapRenderModel(labels, sections, details);
     }
 
-    private static QuestBoardByMapQuestListItemModel BuildNormalListItem(IReadOnlyList<Row> objectiveRows, string sectionKey, string sectionLabel)
+    private static QuestBoardByMapQuestListItemModel BuildNormalListItem(
+        IReadOnlyList<Row> objectiveRows,
+        string sectionKey,
+        string sectionLabel,
+        Func<string, string?> globalLocaleValue)
     {
         var first = objectiveRows[0];
         var quest = first.Quest;
@@ -137,7 +144,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return BuildQuestListItem(
             paneKey: string.Concat(sectionKey, "::", questId),
             questId: questId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             sectionLabel: sectionLabel,
             side: quest.RequiredSide,
@@ -151,14 +158,15 @@ internal sealed class QuestBoardByMapViewModelBuilder
         IReadOnlyList<Row> representativeRows,
         string sectionKey,
         string sectionLabel,
-        QuestBoardBtrVariantFamilyPlan familyPlan)
+        QuestBoardBtrVariantFamilyPlan familyPlan,
+        Func<string, string?> globalLocaleValue)
     {
         var first = representativeRows[0];
         var quest = first.Quest;
         return BuildQuestListItem(
             paneKey: string.Concat(sectionKey, "::", familyPlan.SummaryPaneKey),
             questId: familyPlan.SummaryQuestId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(familyPlan.SummaryQuestId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             sectionLabel: sectionLabel,
             side: quest.RequiredSide,
@@ -174,7 +182,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
         IReadOnlyList<Row> objectiveRows,
         string sectionKey,
         string sectionLabel,
-        QuestBoardBtrVariantFamilyPlan familyPlan)
+        QuestBoardBtrVariantFamilyPlan familyPlan,
+        Func<string, string?> globalLocaleValue)
     {
         var first = objectiveRows[0];
         var quest = first.Quest;
@@ -182,7 +191,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return BuildQuestListItem(
             paneKey: string.Concat(sectionKey, "::", questId),
             questId: questId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             sectionLabel: sectionLabel,
             side: quest.RequiredSide,
@@ -230,7 +239,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
         IReadOnlyDictionary<string, QuestBranchDto> questById,
         IReadOnlyDictionary<string, List<string>> dependentsByQuestId,
         QuestPaneSectionLabelsModel labels,
-        Func<string, bool> isSpecialItemTpl)
+        Func<string, bool> isSpecialItemTpl,
+        Func<string, string?> globalLocaleValue)
     {
         var first = objectiveRows[0];
         var quest = first.Quest;
@@ -239,14 +249,14 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", questId),
             questId: questId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
-            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById, globalLocaleValue),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
@@ -263,7 +273,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
         QuestPaneSectionLabelsModel labels,
         Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> objectiveNumberByQuestAndCondition,
-        string activeMapKey)
+        string activeMapKey,
+        Func<string, string?> globalLocaleValue)
     {
         var first = representativeRows[0];
         var quest = first.Quest;
@@ -274,14 +285,14 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", familyPlan.SummaryPaneKey),
             questId: familyPlan.SummaryQuestId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(familyPlan.SummaryQuestId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(familyPlan.SummaryQuestId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(familyPlan.SummaryQuestId, questById, dependentsByQuestId),
-            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(failConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById, globalLocaleValue),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(familyPlan.SummaryQuestId, questById, dependentsByQuestId, globalLocaleValue),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(failConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
@@ -300,7 +311,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
         QuestPaneSectionLabelsModel labels,
         Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> objectiveNumberByQuestAndCondition,
-        string activeMapKey)
+        string activeMapKey,
+        Func<string, string?> globalLocaleValue)
     {
         var first = objectiveRows[0];
         var quest = first.Quest;
@@ -309,14 +321,14 @@ internal sealed class QuestBoardByMapViewModelBuilder
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(sectionKey, "::", questId),
             questId: questId,
-            title: quest.Title ?? "(Unknown quest)",
+            title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? "(Unknown trader)",
             minLevel: quest.MinLevel,
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId),
-            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions)),
+            prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById, globalLocaleValue),
+            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
+            failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
