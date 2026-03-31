@@ -48,6 +48,29 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("<button type=\"button\" class=\"secondary qbGraphInspectorToggle\" data-qb-graph-inspector-toggle=\"1\" aria-expanded=\"true\">Hide details</button>");
         sb.Append("</div>");
 
+        sb.Append("<div class=\"qbTraderNav\" data-qb-trader-nav=\"1\" aria-label=\"Trader navigation\">");
+        sb.Append("<div class=\"qbTraderNavLeading\">");
+        sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton\" data-qb-trader-nav-prev=\"1\">Previous</button>");
+        sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton\" data-qb-trader-nav-next=\"1\">Next</button>");
+        sb.Append("<span class=\"qbTraderNavDivider\" aria-hidden=\"true\">|</span>");
+        sb.Append("</div>");
+        sb.Append("<div class=\"qbTraderNavListWrap\">");
+        sb.Append("<div class=\"qbTraderNavList\" role=\"tablist\" aria-label=\"Trader list\">");
+        for (var i = 0; i < model.Lanes.Count; i++)
+        {
+            var lane = model.Lanes[i];
+            sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton qbTraderNavJump\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\" data-qb-trader-nav-target=\"")
+                .Append(html(lane.TraderSlug))
+                .Append("\" data-qb-trader-center=\"")
+                .Append(lane.CenterRailX)
+                .Append("\">")
+                .Append(html(lane.Label))
+                .Append("</button>");
+        }
+        sb.Append("</div>");
+        sb.Append("</div>");
+        sb.Append("</div>");
+
         sb.Append("<div class='qbGraphPane' data-qb-quest-pane='1'");
         if (!string.IsNullOrWhiteSpace(model.InitialPaneKey))
         {
@@ -74,6 +97,15 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                 .Append("\" y=\"28\">")
                 .Append(html(lane.Label))
                 .Append("</text>");
+            sb.Append("<line class=\"graphcenterrail trader-")
+                .Append(html(lane.TraderSlug))
+                .Append("\" x1=\"")
+                .Append(lane.CenterRailX)
+                .Append("\" y1=\"40\" x2=\"")
+                .Append(lane.CenterRailX)
+                .Append("\" y2=\"")
+                .Append(model.SvgHeight)
+                .Append("\" />");
         }
 
         foreach (var divider in model.Dividers)
@@ -107,14 +139,11 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             if (edge.IsNetworkProviderEdge) sb.Append(" edge-netprov");
             if (edge.IsNetworkProviderOwnerEdge) sb.Append(" edge-netprov-owner");
             if (edge.IsCrossTraderEdge) sb.Append(" edge-cross");
-            sb.Append("\" marker-end=\"url(#arrow)\" d=\"M ")
-                .Append(edge.X1).Append(' ').Append(edge.Y1)
-                .Append(" C ")
-                .Append(edge.C1X).Append(' ').Append(edge.C1Y)
-                .Append(", ")
-                .Append(edge.C2X).Append(' ').Append(edge.C2Y)
-                .Append(", ")
-                .Append(edge.X2).Append(' ').Append(edge.Y2)
+            if (edge.IsBackboneEdge) sb.Append(" edge-backbone");
+            else if (edge.IsPrimaryEdge) sb.Append(" edge-primary");
+            else if (edge.IsSecondarySameTraderEdge) sb.Append(" edge-secondary");
+            sb.Append("\" marker-end=\"url(#arrow)\" d=\"")
+                .Append(edge.PathData)
                 .Append("\" />");
         }
 
@@ -124,6 +153,23 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             if (node.IsCollector)
             {
                 sb.Append(" collector");
+            }
+
+            if (node.IsBackbone)
+            {
+                sb.Append(" node-backbone");
+            }
+            else if (node.IsChapterRoot)
+            {
+                sb.Append(" node-chapter-root");
+            }
+            else if (node.IsDetachedRoot)
+            {
+                sb.Append(" node-detached-root");
+            }
+            else
+            {
+                sb.Append(" node-branch");
             }
 
             sb.Append("' data-qb-quest-row='1' data-qb-pane-key='")
@@ -182,7 +228,11 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("function updateInspectorButton(btn,collapsed){if(!btn) return;btn.textContent=collapsed?'Show details':'Hide details';btn.setAttribute('aria-expanded',collapsed?'false':'true');}");
         sb.Append("function applyInspectorCollapsed(){var panes=document.querySelectorAll('.qbGraphPane');for(var i=0;i<panes.length;i++){var pane=panes[i];var collapsed=readFlag('qbGraphInspectorCollapsed');pane.classList.toggle('qbGraphPaneCollapsed',collapsed);var btn=pane.parentNode?pane.parentNode.querySelector('[data-qb-graph-inspector-toggle]'):null;updateInspectorButton(btn,collapsed);}}");
         sb.Append("function bindInspectorToggle(){var buttons=document.querySelectorAll('[data-qb-graph-inspector-toggle]');for(var i=0;i<buttons.length;i++){buttons[i].addEventListener('click',function(){var collapsed=!readFlag('qbGraphInspectorCollapsed');writeFlag('qbGraphInspectorCollapsed',collapsed);applyInspectorCollapsed();});}applyInspectorCollapsed();}");
-        sb.Append("bindPersist('qbToggleCollectorEdges',applyEdgeToggles);bindPersist('qbToggleNetworkProviderEdges',applyEdgeToggles);bindPersist('qbToggleCrossTraderEdges',applyEdgeToggles);applyEdgeToggles();bindInspectorToggle();");
+        sb.Append("function clamp(v,min,max){return Math.max(min,Math.min(max,v));}");
+        sb.Append("function syncTraderNav(nav,scroller,buttons,prevBtn,nextBtn){if(!nav||!scroller||!buttons.length) return;var viewportCenter=scroller.scrollLeft+(scroller.clientWidth/2);var activeIndex=0;var bestDistance=Infinity;for(var i=0;i<buttons.length;i++){var center=parseFloat(buttons[i].getAttribute('data-qb-trader-center')||'0');var distance=Math.abs(center-viewportCenter);if(distance<bestDistance){bestDistance=distance;activeIndex=i;}}for(var j=0;j<buttons.length;j++){var active=j===activeIndex;buttons[j].classList.toggle('is-active',active);buttons[j].setAttribute('aria-selected',active?'true':'false');buttons[j].setAttribute('tabindex',active?'0':'-1');}if(prevBtn){prevBtn.disabled=activeIndex<=0;}if(nextBtn){nextBtn.disabled=activeIndex>=buttons.length-1;}nav.setAttribute('data-qb-active-trader-index',String(activeIndex));buttons[activeIndex].scrollIntoView({block:'nearest',inline:'nearest'});}");
+        sb.Append("function scrollToTrader(scroller,button){if(!scroller||!button) return;var center=parseFloat(button.getAttribute('data-qb-trader-center')||'0');var target=clamp(center-(scroller.clientWidth/2),0,Math.max(0,scroller.scrollWidth-scroller.clientWidth));scroller.scrollTo({left:target,behavior:'smooth'});}");
+        sb.Append("function bindTraderNavigation(){var navs=document.querySelectorAll('[data-qb-trader-nav]');for(var i=0;i<navs.length;i++){(function(nav){var pane=nav.nextElementSibling;var scroller=pane?pane.querySelector('.graphwrap'):null;var buttons=Array.prototype.slice.call(nav.querySelectorAll('[data-qb-trader-nav-target]'));if(!scroller||!buttons.length) return;var prevBtn=nav.querySelector('[data-qb-trader-nav-prev]');var nextBtn=nav.querySelector('[data-qb-trader-nav-next]');var rafToken=0;function requestSync(){if(rafToken) return;rafToken=window.requestAnimationFrame(function(){rafToken=0;syncTraderNav(nav,scroller,buttons,prevBtn,nextBtn);});}function focusTrader(index){var clamped=Math.max(0,Math.min(buttons.length-1,index));var button=buttons[clamped];if(!button) return;button.focus();scrollToTrader(scroller,button);}for(var j=0;j<buttons.length;j++){buttons[j].addEventListener('click',function(){scrollToTrader(scroller,this);});buttons[j].addEventListener('keydown',function(event){var currentIndex=buttons.indexOf(this);if(currentIndex<0) return;var targetIndex=currentIndex;switch(event.key){case 'ArrowLeft':targetIndex=currentIndex-1;break;case 'ArrowRight':targetIndex=currentIndex+1;break;case 'Home':targetIndex=0;break;case 'End':targetIndex=buttons.length-1;break;default:return;}event.preventDefault();focusTrader(targetIndex);});}if(prevBtn){prevBtn.addEventListener('click',function(){var activeIndex=parseInt(nav.getAttribute('data-qb-active-trader-index')||'0',10);focusTrader(activeIndex-1);});}if(nextBtn){nextBtn.addEventListener('click',function(){var activeIndex=parseInt(nav.getAttribute('data-qb-active-trader-index')||'0',10);focusTrader(activeIndex+1);});}scroller.addEventListener('scroll',requestSync,{passive:true});window.addEventListener('resize',requestSync);requestSync();})(navs[i]);}}");
+        sb.Append("bindPersist('qbToggleCollectorEdges',applyEdgeToggles);bindPersist('qbToggleNetworkProviderEdges',applyEdgeToggles);bindPersist('qbToggleCrossTraderEdges',applyEdgeToggles);applyEdgeToggles();bindInspectorToggle();bindTraderNavigation();");
         sb.Append("}());</script>");
     }
 }

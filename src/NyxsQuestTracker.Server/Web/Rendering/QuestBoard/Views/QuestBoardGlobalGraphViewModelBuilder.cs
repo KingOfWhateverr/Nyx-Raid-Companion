@@ -19,9 +19,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
     private const int ColumnGap = 18;
     private const int LaneGap = 54;
     private const int RowHeight = 74;
-    private const int BandPadding = 24;
-    private const int MinLaneColumns = 3;
-    private const int MaxLaneColumns = 10;
+    private const int MinLaneHalfSpan = 1;
 
     internal QuestBoardGlobalGraphRenderModel Build(
         QuestTreeIndexResponseDto snapshot,
@@ -40,8 +38,8 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
             SectionLabels: labels,
             Lanes: layout.Lanes,
             Dividers: BuildDividerModels(layout.Lanes, layout.SvgHeight),
-            Edges: BuildEdgeModels(graph.QuestById, graph.Outgoing, layout.Positions),
-            Nodes: BuildNodeModels(graph.Topo, graph.QuestById, layout.Positions),
+            Edges: BuildEdgeModels(graph, layout.Positions),
+            Nodes: BuildNodeModels(graph, layout.Positions),
             Details: details,
             InitialPaneKey: details.FirstOrDefault()?.PaneKey,
             SvgWidth: layout.SvgWidth,
@@ -62,42 +60,578 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         var topo = BuildTopologicalOrder(questById.Keys, outgoing, indegree);
         var depth = ComputeDepths(topo, questById);
         var maxDepth = depth.Count == 0 ? 0 : depth.Values.Max();
-        var nodesByDepthByTrader = GroupNodesByDepthAndTrader(questById.Values, depth, maxDepth);
-        var outgoingSameTrader = BuildSameTraderOutgoingEdges(questById);
-
-        SortDepthBuckets(nodesByDepthByTrader, outgoingSameTrader);
+        var sameTraderOutgoing = BuildSameTraderOutgoingEdges(questById);
+        var sameTraderIncoming = BuildSameTraderIncomingEdges(questById);
+        var metrics = new GraphPathMetrics(sameTraderOutgoing);
+        var placementData = BuildPlacementPlans(traders, questById, sameTraderIncoming, sameTraderOutgoing, metrics, depth);
+        var depthBuckets = BuildDepthBuckets(questById.Values, depth, placementData.PlacementsByQuestId, metrics);
 
         return new GraphBuildData(
             QuestById: questById,
             Outgoing: outgoing,
             Topo: topo,
-            Depth: depth,
             MaxDepth: maxDepth,
-            NodesByDepthByTrader: nodesByDepthByTrader);
+            SameTraderOutgoing: sameTraderOutgoing,
+            SameTraderIncoming: sameTraderIncoming,
+            PlacementsByQuestId: placementData.PlacementsByQuestId,
+            MaxAbsRailByTrader: placementData.MaxAbsRailByTrader,
+            DepthBuckets: depthBuckets);
     }
+
+
+    private static GraphPlacementData BuildPlacementPlans(
+        IReadOnlyList<QuestTreeTraderDto> traders,
+        IReadOnlyDictionary<string, GraphQuest> questById,
+        IReadOnlyDictionary<string, List<string>> sameTraderIncoming,
+        IReadOnlyDictionary<string, List<string>> sameTraderOutgoing,
+        GraphPathMetrics metrics,
+        IReadOnlyDictionary<string, int> depth)
+    {
+        var placementsByQuestId = new Dictionary<string, GraphNodePlacementPlan>(StringComparer.OrdinalIgnoreCase);
+        var maxAbsRailByTrader = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var trader in traders)
+        {
+            var traderQuestIds = questById.Values
+                .Where(q => string.Equals(q.TraderId, trader.TraderId, StringComparison.OrdinalIgnoreCase))
+                .Select(q => q.QuestId)
+                .ToList();
+
+            if (traderQuestIds.Count == 0)
+            {
+                maxAbsRailByTrader[trader.TraderId] = MinLaneHalfSpan;
+                continue;
+            }
+
+            var orderedQuestIds = OrderQuestIdsByGraphScore(traderQuestIds, questById, metrics, depth);
+            var roots = traderQuestIds
+                .Where(questId => !sameTraderIncoming[questId].Any())
+                .ToList();
+            var orderedRoots = OrderQuestIdsByGraphScore(roots, questById, metrics, depth);
+            var backboneRootQuestId = orderedRoots.FirstOrDefault() ?? orderedQuestIds[0];
+            var backbonePath = BuildBackbonePath(backboneRootQuestId, sameTraderOutgoing, questById, metrics, depth);
+            var backboneIndex = backbonePath
+                .Select((questId, index) => new KeyValuePair<string, int>(questId, index))
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value, StringComparer.OrdinalIgnoreCase);
+
+            var primaryParentByQuestId = BuildPrimaryParentLookup(
+                traderQuestIds,
+                sameTraderIncoming,
+                questById,
+                metrics,
+                depth,
+                backbonePath,
+                backboneIndex);
+            var primaryChildrenByQuestId = traderQuestIds.ToDictionary(id => id, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
+            foreach (var kvp in primaryParentByQuestId)
+            {
+                if (!string.IsNullOrWhiteSpace(kvp.Value))
+                {
+                    primaryChildrenByQuestId[kvp.Value!].Add(kvp.Key);
+                }
+            }
+
+            foreach (var questId in primaryChildrenByQuestId.Keys.ToList())
+            {
+                primaryChildrenByQuestId[questId] = OrderQuestIdsByGraphScore(primaryChildrenByQuestId[questId], questById, metrics, depth);
+            }
+
+            var maxAbsRail = 0;
+            for (var index = 0; index < backbonePath.Count; index++)
+            {
+                var questId = backbonePath[index];
+                placementsByQuestId[questId] = new GraphNodePlacementPlan(
+                    Rail: 0,
+                    Role: GraphNodeRole.Backbone,
+                    BackboneOrder: index,
+                    PrimaryParentQuestId: index > 0 ? backbonePath[index - 1] : null);
+            }
+
+            var familySpecs = new List<GraphFamilySpec>();
+            var rootOrder = 0;
+
+            for (var index = 0; index < backbonePath.Count; index++)
+            {
+                var questId = backbonePath[index];
+                var nextBackboneQuestId = index + 1 < backbonePath.Count ? backbonePath[index + 1] : null;
+                var branchChildren = primaryChildrenByQuestId[questId]
+                    .Where(childQuestId => !string.Equals(childQuestId, nextBackboneQuestId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var preferredSides = BuildAlternatingSides(branchChildren.Count);
+                for (var branchIndex = 0; branchIndex < branchChildren.Count; branchIndex++)
+                {
+                    familySpecs.Add(new GraphFamilySpec(
+                        RootQuestId: branchChildren[branchIndex],
+                        RootRole: GraphNodeRole.Branch,
+                        PreferredSide: preferredSides[branchIndex],
+                        PrimaryParentQuestId: questId,
+                        RootOrder: rootOrder++));
+                }
+            }
+
+            var chapterRoots = orderedRoots
+                .Where(questId => !string.Equals(questId, backboneRootQuestId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var chapterSides = BuildAlternatingSides(chapterRoots.Count);
+            for (var chapterIndex = 0; chapterIndex < chapterRoots.Count; chapterIndex++)
+            {
+                familySpecs.Add(new GraphFamilySpec(
+                    RootQuestId: chapterRoots[chapterIndex],
+                    RootRole: GraphNodeRole.ChapterRoot,
+                    PreferredSide: chapterSides[chapterIndex],
+                    PrimaryParentQuestId: null,
+                    RootOrder: rootOrder++));
+            }
+
+            var familyBlocks = familySpecs
+                .Select(spec => BuildFamilyBlock(spec, primaryChildrenByQuestId, metrics, depth))
+                .ToList();
+
+            var coveredQuestIds = new HashSet<string>(backbonePath, StringComparer.OrdinalIgnoreCase);
+            foreach (var block in familyBlocks)
+            {
+                foreach (var memberQuestId in block.LocalRailOffsetByQuestId.Keys)
+                {
+                    coveredQuestIds.Add(memberQuestId);
+                }
+            }
+
+            var detachedRoots = orderedQuestIds
+                .Where(questId => !coveredQuestIds.Contains(questId))
+                .ToList();
+            var detachedSides = BuildAlternatingSides(detachedRoots.Count);
+            for (var detachedIndex = 0; detachedIndex < detachedRoots.Count; detachedIndex++)
+            {
+                familyBlocks.Add(BuildFamilyBlock(
+                    new GraphFamilySpec(
+                        RootQuestId: detachedRoots[detachedIndex],
+                        RootRole: GraphNodeRole.DetachedRoot,
+                        PreferredSide: detachedSides[detachedIndex],
+                        PrimaryParentQuestId: null,
+                        RootOrder: rootOrder++),
+                    primaryChildrenByQuestId,
+                    metrics,
+                    depth));
+            }
+
+            var baseRailByFamilyRoot = PackFamilyBlocks(familyBlocks);
+
+            foreach (var block in familyBlocks)
+            {
+                if (!baseRailByFamilyRoot.TryGetValue(block.RootQuestId, out var baseRail))
+                {
+                    baseRail = 1;
+                }
+
+                ApplyFamilyBlockPlacements(block, baseRail, placementsByQuestId, ref maxAbsRail);
+            }
+
+            maxAbsRailByTrader[trader.TraderId] = Math.Max(MinLaneHalfSpan, maxAbsRail);
+        }
+
+        return new GraphPlacementData(
+            PlacementsByQuestId: placementsByQuestId,
+            MaxAbsRailByTrader: maxAbsRailByTrader);
+    }
+
+
+    private static Dictionary<string, string?> BuildPrimaryParentLookup(
+        IReadOnlyList<string> traderQuestIds,
+        IReadOnlyDictionary<string, List<string>> sameTraderIncoming,
+        IReadOnlyDictionary<string, GraphQuest> questById,
+        GraphPathMetrics metrics,
+        IReadOnlyDictionary<string, int> depth,
+        IReadOnlyList<string> backbonePath,
+        IReadOnlyDictionary<string, int> backboneIndex)
+    {
+        var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var questId in OrderQuestIdsByGraphScore(traderQuestIds, questById, metrics, depth))
+        {
+            if (backboneIndex.TryGetValue(questId, out var indexOnBackbone) && indexOnBackbone > 0)
+            {
+                result[questId] = backbonePath[indexOnBackbone - 1];
+                continue;
+            }
+
+            var parents = sameTraderIncoming[questId];
+            if (parents.Count == 0)
+            {
+                result[questId] = null;
+                continue;
+            }
+
+            result[questId] = parents
+                .OrderByDescending(parentQuestId => backboneIndex.ContainsKey(parentQuestId))
+                .ThenByDescending(parentQuestId => backboneIndex.TryGetValue(parentQuestId, out var backboneParentIndex) ? backboneParentIndex : -1)
+                .ThenByDescending(parentQuestId => depth.TryGetValue(parentQuestId, out var parentDepth) ? parentDepth : 0)
+                .ThenByDescending(parentQuestId => metrics.ComputeLongestPath(parentQuestId))
+                .ThenByDescending(parentQuestId => metrics.ComputeDescendantCount(parentQuestId))
+                .ThenBy(parentQuestId => questById[parentQuestId].MinLevel ?? int.MaxValue)
+                .ThenBy(parentQuestId => questById[parentQuestId].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(parentQuestId => parentQuestId, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+
+        return result;
+    }
+
+    private static List<string> BuildBackbonePath(
+        string backboneRootQuestId,
+        IReadOnlyDictionary<string, List<string>> sameTraderOutgoing,
+        IReadOnlyDictionary<string, GraphQuest> questById,
+        GraphPathMetrics metrics,
+        IReadOnlyDictionary<string, int> depth)
+    {
+        var path = new List<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var currentQuestId = backboneRootQuestId;
+
+        while (!string.IsNullOrWhiteSpace(currentQuestId) && visited.Add(currentQuestId))
+        {
+            path.Add(currentQuestId);
+            if (!sameTraderOutgoing.TryGetValue(currentQuestId, out var children) || children.Count == 0)
+            {
+                break;
+            }
+
+            var nextQuestId = OrderQuestIdsByGraphScore(
+                children.Where(childQuestId => !visited.Contains(childQuestId)),
+                questById,
+                metrics,
+                depth)
+                .FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(nextQuestId))
+            {
+                break;
+            }
+
+            currentQuestId = nextQuestId;
+        }
+
+        return path;
+    }
+
+    private static GraphFamilyBlock BuildFamilyBlock(
+        GraphFamilySpec spec,
+        IReadOnlyDictionary<string, List<string>> primaryChildrenByQuestId,
+        GraphPathMetrics metrics,
+        IReadOnlyDictionary<string, int> depth)
+    {
+        var localRailOffsetByQuestId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var roleByQuestId = new Dictionary<string, GraphNodeRole>(StringComparer.OrdinalIgnoreCase);
+        var primaryParentByQuestId = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        AssignFamilyLocalOffsets(
+            spec.RootQuestId,
+            0,
+            spec.RootRole,
+            spec.PrimaryParentQuestId,
+            primaryChildrenByQuestId,
+            localRailOffsetByQuestId,
+            roleByQuestId,
+            primaryParentByQuestId,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        var memberQuestIds = localRailOffsetByQuestId.Keys.ToList();
+        var minDepth = memberQuestIds.Count == 0
+            ? 0
+            : memberQuestIds.Min(questId => depth.TryGetValue(questId, out var memberDepth) ? memberDepth : 0);
+        var maxDepth = memberQuestIds.Count == 0
+            ? 0
+            : memberQuestIds.Max(questId => depth.TryGetValue(questId, out var memberDepth) ? memberDepth : 0);
+        var width = localRailOffsetByQuestId.Count == 0 ? 1 : localRailOffsetByQuestId.Values.Max() + 1;
+
+        return new GraphFamilyBlock(
+            RootQuestId: spec.RootQuestId,
+            RootRole: spec.RootRole,
+            PreferredSide: spec.PreferredSide,
+            PrimaryParentQuestId: spec.PrimaryParentQuestId,
+            RootOrder: spec.RootOrder,
+            MinDepth: minDepth,
+            MaxDepth: maxDepth,
+            Width: width,
+            LongestPath: metrics.ComputeLongestPath(spec.RootQuestId),
+            DescendantCount: metrics.ComputeDescendantCount(spec.RootQuestId),
+            LocalRailOffsetByQuestId: localRailOffsetByQuestId,
+            RoleByQuestId: roleByQuestId,
+            PrimaryParentByQuestId: primaryParentByQuestId);
+    }
+
+    private static void AssignFamilyLocalOffsets(
+        string questId,
+        int localRailOffset,
+        GraphNodeRole currentRole,
+        string? primaryParentQuestId,
+        IReadOnlyDictionary<string, List<string>> primaryChildrenByQuestId,
+        IDictionary<string, int> localRailOffsetByQuestId,
+        IDictionary<string, GraphNodeRole> roleByQuestId,
+        IDictionary<string, string?> primaryParentByQuestId,
+        ISet<string> visited)
+    {
+        if (!visited.Add(questId))
+        {
+            return;
+        }
+
+        localRailOffsetByQuestId[questId] = localRailOffset;
+        roleByQuestId[questId] = currentRole;
+        primaryParentByQuestId[questId] = primaryParentQuestId;
+
+        if (!primaryChildrenByQuestId.TryGetValue(questId, out var children) || children.Count == 0)
+        {
+            return;
+        }
+
+        AssignFamilyLocalOffsets(
+            children[0],
+            localRailOffset,
+            GraphNodeRole.Branch,
+            questId,
+            primaryChildrenByQuestId,
+            localRailOffsetByQuestId,
+            roleByQuestId,
+            primaryParentByQuestId,
+            visited);
+
+        if (children.Count == 1)
+        {
+            return;
+        }
+
+        var outwardRailOffset = localRailOffset + 1;
+        for (var index = 1; index < children.Count; index++)
+        {
+            AssignFamilyLocalOffsets(
+                children[index],
+                outwardRailOffset,
+                GraphNodeRole.Branch,
+                questId,
+                primaryChildrenByQuestId,
+                localRailOffsetByQuestId,
+                roleByQuestId,
+                primaryParentByQuestId,
+                visited);
+        }
+    }
+
+    private static Dictionary<string, int> PackFamilyBlocks(IReadOnlyList<GraphFamilyBlock> familyBlocks)
+    {
+        var baseRailByFamilyRoot = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        PackFamilyBlocksForSide(
+            familyBlocks.Where(block => block.PreferredSide < 0).ToList(),
+            baseRailByFamilyRoot);
+        PackFamilyBlocksForSide(
+            familyBlocks.Where(block => block.PreferredSide > 0).ToList(),
+            baseRailByFamilyRoot);
+
+        return baseRailByFamilyRoot;
+    }
+
+    private static void PackFamilyBlocksForSide(
+        IReadOnlyList<GraphFamilyBlock> familyBlocks,
+        IDictionary<string, int> baseRailByFamilyRoot)
+    {
+        var activeBlocks = new List<GraphPackedBlockState>();
+        foreach (var block in familyBlocks
+                     .OrderBy(block => block.MinDepth)
+                     .ThenBy(block => GetPackedRoleOrder(block.RootRole))
+                     .ThenByDescending(block => block.Width)
+                     .ThenByDescending(block => block.LongestPath)
+                     .ThenByDescending(block => block.DescendantCount)
+                     .ThenBy(block => block.RootOrder))
+        {
+            activeBlocks.RemoveAll(active => active.MaxDepth < block.MinDepth);
+
+            var baseRail = 1;
+            while (true)
+            {
+                var nextBaseRail = FindNextCollidingBaseRail(baseRail, block.Width, activeBlocks);
+                if (nextBaseRail == baseRail)
+                {
+                    break;
+                }
+
+                baseRail = nextBaseRail;
+            }
+
+            baseRailByFamilyRoot[block.RootQuestId] = baseRail;
+            activeBlocks.Add(new GraphPackedBlockState(
+                MaxDepth: block.MaxDepth,
+                BaseRail: baseRail,
+                Width: block.Width));
+        }
+    }
+
+    private static int FindNextCollidingBaseRail(
+        int baseRail,
+        int width,
+        IReadOnlyList<GraphPackedBlockState> activeBlocks)
+    {
+        var proposedEnd = baseRail + width - 1;
+        foreach (var activeBlock in activeBlocks.OrderBy(active => active.BaseRail))
+        {
+            var activeEnd = activeBlock.BaseRail + activeBlock.Width - 1;
+            if (proposedEnd < activeBlock.BaseRail || baseRail > activeEnd)
+            {
+                continue;
+            }
+
+            return activeEnd + 1;
+        }
+
+        return baseRail;
+    }
+
+    private static int GetPackedRoleOrder(GraphNodeRole role)
+        => role switch
+        {
+            GraphNodeRole.Branch => 0,
+            GraphNodeRole.ChapterRoot => 1,
+            GraphNodeRole.DetachedRoot => 2,
+            _ => 3,
+        };
+
+    private static void ApplyFamilyBlockPlacements(
+        GraphFamilyBlock block,
+        int baseRail,
+        IDictionary<string, GraphNodePlacementPlan> placementsByQuestId,
+        ref int maxAbsRail)
+    {
+        foreach (var questId in block.LocalRailOffsetByQuestId.Keys)
+        {
+            var localRailOffset = block.LocalRailOffsetByQuestId[questId];
+            var railMagnitude = baseRail + localRailOffset;
+            var rail = block.PreferredSide < 0 ? -railMagnitude : railMagnitude;
+            var role = block.RoleByQuestId.TryGetValue(questId, out var configuredRole)
+                ? configuredRole
+                : GraphNodeRole.Branch;
+            var primaryParentQuestId = block.PrimaryParentByQuestId.TryGetValue(questId, out var configuredPrimaryParentQuestId)
+                ? configuredPrimaryParentQuestId
+                : block.PrimaryParentQuestId;
+
+            placementsByQuestId[questId] = new GraphNodePlacementPlan(
+                Rail: rail,
+                Role: role,
+                BackboneOrder: -1,
+                PrimaryParentQuestId: primaryParentQuestId);
+            maxAbsRail = Math.Max(maxAbsRail, Math.Abs(rail));
+        }
+    }
+
+    private static List<int> BuildAlternatingSides(int count)
+    {
+        var sides = new List<int>(count);
+        for (var index = 0; index < count; index++)
+        {
+            sides.Add(index % 2 == 0 ? -1 : 1);
+        }
+
+        return sides;
+    }
+
+    private static List<string> OrderQuestIdsByGraphScore(
+        IEnumerable<string> questIds,
+        IReadOnlyDictionary<string, GraphQuest> questById,
+        GraphPathMetrics metrics,
+        IReadOnlyDictionary<string, int> depth)
+        => questIds
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(questId => metrics.ComputeLongestPath(questId))
+            .ThenByDescending(questId => metrics.ComputeDescendantCount(questId))
+            .ThenBy(questId => depth.TryGetValue(questId, out var questDepth) ? questDepth : int.MaxValue)
+            .ThenBy(questId => questById[questId].MinLevel ?? int.MaxValue)
+            .ThenBy(questId => questById[questId].Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(questId => questId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static IReadOnlyDictionary<int, Dictionary<string, Dictionary<int, List<GraphQuest>>>> BuildDepthBuckets(
+        IEnumerable<GraphQuest> quests,
+        IReadOnlyDictionary<string, int> depth,
+        IReadOnlyDictionary<string, GraphNodePlacementPlan> placementsByQuestId,
+        GraphPathMetrics metrics)
+    {
+        var result = new Dictionary<int, Dictionary<string, Dictionary<int, List<GraphQuest>>>>();
+
+        foreach (var quest in quests)
+        {
+            if (!depth.TryGetValue(quest.QuestId, out var questDepth)
+                || !placementsByQuestId.TryGetValue(quest.QuestId, out var placement))
+            {
+                continue;
+            }
+
+            if (!result.TryGetValue(questDepth, out var traderBuckets))
+            {
+                traderBuckets = new Dictionary<string, Dictionary<int, List<GraphQuest>>>(StringComparer.OrdinalIgnoreCase);
+                result[questDepth] = traderBuckets;
+            }
+
+            if (!traderBuckets.TryGetValue(quest.TraderId, out var railBuckets))
+            {
+                railBuckets = new Dictionary<int, List<GraphQuest>>();
+                traderBuckets[quest.TraderId] = railBuckets;
+            }
+
+            if (!railBuckets.TryGetValue(placement.Rail, out var railBucket))
+            {
+                railBucket = new List<GraphQuest>();
+                railBuckets[placement.Rail] = railBucket;
+            }
+
+            railBucket.Add(quest);
+        }
+
+        foreach (var depthEntry in result.Values)
+        {
+            foreach (var traderEntry in depthEntry.Values)
+            {
+                foreach (var rail in traderEntry.Keys.ToList())
+                {
+                    traderEntry[rail] = traderEntry[rail]
+                        .OrderBy(quest => GetNodeRoleOrder(placementsByQuestId[quest.QuestId].Role))
+                        .ThenBy(quest => placementsByQuestId[quest.QuestId].BackboneOrder < 0 ? int.MaxValue : placementsByQuestId[quest.QuestId].BackboneOrder)
+                        .ThenByDescending(quest => metrics.ComputeLongestPath(quest.QuestId))
+                        .ThenByDescending(quest => metrics.ComputeDescendantCount(quest.QuestId))
+                        .ThenBy(quest => quest.MinLevel ?? int.MaxValue)
+                        .ThenBy(quest => quest.Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(quest => quest.QuestId, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static int GetNodeRoleOrder(GraphNodeRole role)
+        => role switch
+        {
+            GraphNodeRole.Backbone => 0,
+            GraphNodeRole.ChapterRoot => 1,
+            GraphNodeRole.Branch => 2,
+            _ => 3,
+        };
 
     private static GraphLayoutData BuildLayout(
         IReadOnlyList<QuestTreeTraderDto> traders,
         GraphBuildData graph)
     {
-        var laneColumnsByTrader = ComputeLaneColumns(traders, graph.QuestById);
-        var bandHeights = ComputeBandHeights(traders, graph.NodesByDepthByTrader, laneColumnsByTrader, graph.MaxDepth);
-        var baseYByDepth = ComputeBaseY(bandHeights);
+        var laneHalfSpanByTrader = graph.MaxAbsRailByTrader;
         var laneXByTrader = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var lanes = BuildLaneModels(traders, laneColumnsByTrader, laneXByTrader);
+        var lanes = BuildLaneModels(traders, laneHalfSpanByTrader, laneXByTrader);
         var positions = BuildPositions(
             traders,
-            graph.NodesByDepthByTrader,
-            laneColumnsByTrader,
-            laneXByTrader,
-            baseYByDepth,
-            graph.MaxDepth);
+            graph,
+            laneHalfSpanByTrader,
+            laneXByTrader);
 
         return new GraphLayoutData(
             Lanes: lanes,
             Positions: positions,
             SvgWidth: ComputeSvgWidth(lanes),
-            SvgHeight: ComputeSvgHeight(baseYByDepth, bandHeights));
+            SvgHeight: ComputeSvgHeight(positions));
     }
 
     private static int ComputeSvgWidth(IReadOnlyList<QuestBoardGlobalGraphLaneModel> lanes)
@@ -105,8 +639,10 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
             ? MarginX * 2
             : lanes[^1].LaneX + lanes[^1].LaneWidth + MarginX;
 
-    private static int ComputeSvgHeight(IReadOnlyList<int> baseYByDepth, IReadOnlyList<int> bandHeights)
-        => (baseYByDepth.Count == 0 ? 60 : baseYByDepth[^1] + bandHeights[^1]) + 26;
+    private static int ComputeSvgHeight(IReadOnlyDictionary<string, (int X, int Y)> positions)
+        => positions.Count == 0
+            ? 86
+            : positions.Values.Max(position => position.Y + NodeHeight) + 26;
 
     private static Dictionary<string, GraphQuest> BuildGraphQuestIndex(IReadOnlyList<QuestTreeTraderDto> traders)
     {
@@ -246,32 +782,6 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         return depth;
     }
 
-    private static Dictionary<int, Dictionary<string, List<GraphQuest>>> GroupNodesByDepthAndTrader(
-        IEnumerable<GraphQuest> quests,
-        IReadOnlyDictionary<string, int> depth,
-        int maxDepth)
-    {
-        var result = new Dictionary<int, Dictionary<string, List<GraphQuest>>>();
-        for (var d = 0; d <= maxDepth; d++)
-        {
-            result[d] = new Dictionary<string, List<GraphQuest>>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        foreach (var quest in quests)
-        {
-            var questDepth = depth[quest.QuestId];
-            if (!result[questDepth].TryGetValue(quest.TraderId, out var list))
-            {
-                list = new List<GraphQuest>();
-                result[questDepth][quest.TraderId] = list;
-            }
-
-            list.Add(quest);
-        }
-
-        return result;
-    }
-
     private static Dictionary<string, List<string>> BuildSameTraderOutgoingEdges(IReadOnlyDictionary<string, GraphQuest> questById)
     {
         var outgoingSameTrader = questById.Keys.ToDictionary(id => id, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
@@ -293,88 +803,154 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         return outgoingSameTrader;
     }
 
-    private static void SortDepthBuckets(
-        Dictionary<int, Dictionary<string, List<GraphQuest>>> nodesByDepthByTrader,
-        IReadOnlyDictionary<string, List<string>> outgoingSameTrader)
+    private static Dictionary<string, List<string>> BuildSameTraderIncomingEdges(IReadOnlyDictionary<string, GraphQuest> questById)
     {
-        var metrics = new GraphPathMetrics(outgoingSameTrader);
-
-        foreach (var depthEntry in nodesByDepthByTrader)
-        {
-            foreach (var traderId in depthEntry.Value.Keys.ToList())
-            {
-                depthEntry.Value[traderId] = depthEntry.Value[traderId]
-                    .OrderByDescending(q => metrics.ComputeLongestPath(q.QuestId))
-                    .ThenByDescending(q => metrics.ComputeDescendantCount(q.QuestId))
-                    .ThenBy(q => q.MinLevel ?? int.MaxValue)
-                    .ThenBy(q => q.Title ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            }
-        }
-    }
-
-    private static Dictionary<string, int> ComputeLaneColumns(
-        IReadOnlyList<QuestTreeTraderDto> traders,
-        IReadOnlyDictionary<string, GraphQuest> questById)
-    {
-        var rootCountByTrader = traders.ToDictionary(t => t.TraderId, _ => 0, StringComparer.OrdinalIgnoreCase);
+        var incomingSameTrader = questById.Keys.ToDictionary(id => id, _ => new List<string>(), StringComparer.OrdinalIgnoreCase);
 
         foreach (var quest in questById.Values)
         {
-            var hasAnyPrereqInGraph = quest.PrereqIds.Any(questById.ContainsKey);
-            if (!hasAnyPrereqInGraph)
+            foreach (var prerequisiteId in quest.PrereqIds)
             {
-                rootCountByTrader[quest.TraderId] = rootCountByTrader.TryGetValue(quest.TraderId, out var count) ? count + 1 : 1;
+                if (!questById.TryGetValue(prerequisiteId, out var prerequisiteQuest)
+                    || !string.Equals(prerequisiteQuest.TraderId, quest.TraderId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                incomingSameTrader[quest.QuestId].Add(prerequisiteId);
             }
         }
 
-        return traders.ToDictionary(
-            trader => trader.TraderId,
-            trader => Math.Clamp(rootCountByTrader.TryGetValue(trader.TraderId, out var roots) ? roots : 0, MinLaneColumns, MaxLaneColumns),
-            StringComparer.OrdinalIgnoreCase);
+        return incomingSameTrader;
     }
 
-    private static List<int> ComputeBandHeights(
+    private static Dictionary<string, Dictionary<int, int>> ComputeDepthTopByTrader(
         IReadOnlyList<QuestTreeTraderDto> traders,
-        IReadOnlyDictionary<int, Dictionary<string, List<GraphQuest>>> nodesByDepthByTrader,
-        IReadOnlyDictionary<string, int> laneColsByTrader,
-        int maxDepth)
+        GraphBuildData graph)
     {
-        var bandHeights = new List<int>(capacity: maxDepth + 1);
-        for (var depth = 0; depth <= maxDepth; depth++)
+        var result = new Dictionary<string, Dictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var trader in traders)
         {
-            var maxRowsNeeded = 1;
-            foreach (var trader in traders)
+            var depthEntries = new List<GraphTraderDepthBand>();
+            for (var depth = 0; depth <= graph.MaxDepth; depth++)
             {
-                var columns = laneColsByTrader[trader.TraderId];
-                var count = nodesByDepthByTrader[depth].TryGetValue(trader.TraderId, out var list) ? list.Count : 0;
-                count = Math.Max(count, 1);
-                maxRowsNeeded = Math.Max(maxRowsNeeded, (count + columns - 1) / columns);
+                if (!graph.DepthBuckets.TryGetValue(depth, out var traderBucketsAtDepth)
+                    || !traderBucketsAtDepth.TryGetValue(trader.TraderId, out var railBuckets)
+                    || railBuckets.Count == 0)
+                {
+                    continue;
+                }
+
+                depthEntries.Add(BuildTraderDepthBand(depth, railBuckets, graph));
             }
 
-            bandHeights.Add((maxRowsNeeded * RowHeight) + BandPadding);
+            if (depthEntries.Count == 0)
+            {
+                result[trader.TraderId] = new Dictionary<int, int>();
+                continue;
+            }
+
+            var topByDepth = new Dictionary<int, int>();
+            var currentTop = 60;
+            GraphTraderDepthBand? previousBand = null;
+            var previousBottom = 0;
+
+            foreach (var band in depthEntries)
+            {
+                if (previousBand is not null)
+                {
+                    currentTop = previousBottom + ComputeVerticalGap(previousBand, band);
+                }
+
+                topByDepth[band.Depth] = currentTop;
+                previousBottom = currentTop + ComputeBandContentHeight(band.RowCount);
+                previousBand = band;
+            }
+
+            result[trader.TraderId] = topByDepth;
         }
 
-        return bandHeights;
+        return result;
     }
 
-    private static List<int> ComputeBaseY(IReadOnlyList<int> bandHeights)
+    private static GraphTraderDepthBand BuildTraderDepthBand(
+        int depth,
+        IReadOnlyDictionary<int, List<GraphQuest>> railBuckets,
+        GraphBuildData graph)
     {
-        var values = new List<int>(bandHeights.Count);
-        var cursor = 60;
-        foreach (var bandHeight in bandHeights)
+        var rowCount = railBuckets.Count == 0 ? 1 : railBuckets.Values.Max(bucket => bucket.Count);
+        var questIds = railBuckets.Values
+            .SelectMany(bucket => bucket)
+            .Select(quest => quest.QuestId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var linearNodeCount = questIds.Count(questId => IsLinearQuestForVerticalCompaction(questId, graph));
+        var hasBackboneNode = questIds.Any(questId => graph.PlacementsByQuestId.TryGetValue(questId, out var placement) && placement.Role == GraphNodeRole.Backbone);
+        var hasDetachedNode = questIds.Any(questId => graph.PlacementsByQuestId.TryGetValue(questId, out var placement) && placement.Role == GraphNodeRole.DetachedRoot);
+
+        return new GraphTraderDepthBand(
+            Depth: depth,
+            RowCount: rowCount,
+            NodeCount: questIds.Count,
+            LinearNodeCount: linearNodeCount,
+            HasBackboneNode: hasBackboneNode,
+            HasDetachedNode: hasDetachedNode);
+    }
+
+    private static bool IsLinearQuestForVerticalCompaction(string questId, GraphBuildData graph)
+    {
+        if (!graph.QuestById.ContainsKey(questId))
         {
-            values.Add(cursor);
-            cursor += bandHeight;
+            return false;
         }
 
-        return values;
+        var incomingCount = graph.SameTraderIncoming.TryGetValue(questId, out var incoming) ? incoming.Count : 0;
+        var outgoingCount = graph.SameTraderOutgoing.TryGetValue(questId, out var outgoing) ? outgoing.Count : 0;
+        if (incomingCount > 1 || outgoingCount > 1)
+        {
+            return false;
+        }
+
+        if (!graph.PlacementsByQuestId.TryGetValue(questId, out var placement))
+        {
+            return false;
+        }
+
+        return placement.Role != GraphNodeRole.DetachedRoot;
     }
+
+    private static int ComputeVerticalGap(GraphTraderDepthBand previousBand, GraphTraderDepthBand currentBand)
+    {
+        if (previousBand.IsPureLinear && currentBand.IsPureLinear)
+        {
+            return 6;
+        }
+
+        if (previousBand.IsCompact && currentBand.IsCompact)
+        {
+            return 10;
+        }
+
+        if (previousBand.RowCount == 1 && currentBand.RowCount == 1)
+        {
+            return 12;
+        }
+
+        if (previousBand.RowCount <= 2 && currentBand.RowCount <= 2)
+        {
+            return 16;
+        }
+
+        return 22;
+    }
+
+    private static int ComputeBandContentHeight(int rowCount)
+        => NodeHeight + Math.Max(0, rowCount - 1) * RowHeight;
 
     private static List<QuestBoardGlobalGraphLaneModel> BuildLaneModels(
         IReadOnlyList<QuestTreeTraderDto> traders,
-        IReadOnlyDictionary<string, int> laneColsByTrader,
+        IReadOnlyDictionary<string, int> laneHalfSpanByTrader,
         IDictionary<string, int> laneXByTrader)
     {
         var lanes = new List<QuestBoardGlobalGraphLaneModel>(traders.Count);
@@ -382,8 +958,14 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
         foreach (var trader in traders)
         {
-            var laneWidth = (laneColsByTrader[trader.TraderId] * NodeWidth) + ((laneColsByTrader[trader.TraderId] - 1) * ColumnGap);
+            var halfSpan = laneHalfSpanByTrader.TryGetValue(trader.TraderId, out var configuredHalfSpan)
+                ? configuredHalfSpan
+                : MinLaneHalfSpan;
+            var laneColumns = (halfSpan * 2) + 1;
+            var laneWidth = (laneColumns * NodeWidth) + ((laneColumns - 1) * ColumnGap);
             var headerX = xCursor + (laneWidth / 2);
+            var centerRailX = xCursor + (halfSpan * (NodeWidth + ColumnGap)) + (NodeWidth / 2);
+
             laneXByTrader[trader.TraderId] = xCursor;
             lanes.Add(new QuestBoardGlobalGraphLaneModel(
                 TraderId: trader.TraderId,
@@ -391,6 +973,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 HeaderX: headerX,
                 LaneX: xCursor,
                 LaneWidth: laneWidth,
+                CenterRailX: centerRailX,
                 TraderSlug: QuestBoardViewModelShared.TraderCssSlug(trader.Name)));
             xCursor += laneWidth + LaneGap;
         }
@@ -400,32 +983,46 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
     private static Dictionary<string, (int X, int Y)> BuildPositions(
         IReadOnlyList<QuestTreeTraderDto> traders,
-        IReadOnlyDictionary<int, Dictionary<string, List<GraphQuest>>> nodesByDepthByTrader,
-        IReadOnlyDictionary<string, int> laneColsByTrader,
-        IReadOnlyDictionary<string, int> laneXByTrader,
-        IReadOnlyList<int> baseY,
-        int maxDepth)
+        GraphBuildData graph,
+        IReadOnlyDictionary<string, int> laneHalfSpanByTrader,
+        IReadOnlyDictionary<string, int> laneXByTrader)
     {
         var positions = new Dictionary<string, (int X, int Y)>(StringComparer.OrdinalIgnoreCase);
+        var depthTopByTrader = ComputeDepthTopByTrader(traders, graph);
+
         foreach (var trader in traders)
         {
             var laneX = laneXByTrader[trader.TraderId];
-            var laneColumns = laneColsByTrader[trader.TraderId];
+            var laneHalfSpan = laneHalfSpanByTrader.TryGetValue(trader.TraderId, out var configuredHalfSpan)
+                ? configuredHalfSpan
+                : MinLaneHalfSpan;
+            var topByDepth = depthTopByTrader.TryGetValue(trader.TraderId, out var configuredTopByDepth)
+                ? configuredTopByDepth
+                : null;
 
-            for (var depth = 0; depth <= maxDepth; depth++)
+            for (var depth = 0; depth <= graph.MaxDepth; depth++)
             {
-                if (!nodesByDepthByTrader[depth].TryGetValue(trader.TraderId, out var quests))
+                if (!graph.DepthBuckets.TryGetValue(depth, out var traderBucketsAtDepth)
+                    || !traderBucketsAtDepth.TryGetValue(trader.TraderId, out var railBuckets))
                 {
                     continue;
                 }
 
-                for (var index = 0; index < quests.Count; index++)
+                var bandTop = topByDepth is not null && topByDepth.TryGetValue(depth, out var configuredBandTop)
+                    ? configuredBandTop
+                    : 60;
+
+                foreach (var railEntry in railBuckets.OrderBy(kvp => kvp.Key))
                 {
-                    var column = index % laneColumns;
-                    var row = index / laneColumns;
-                    positions[quests[index].QuestId] = (
-                        laneX + (column * (NodeWidth + ColumnGap)),
-                        baseY[depth] + (row * RowHeight));
+                    var columnIndex = railEntry.Key + laneHalfSpan;
+                    var x = laneX + (columnIndex * (NodeWidth + ColumnGap));
+
+                    for (var row = 0; row < railEntry.Value.Count; row++)
+                    {
+                        positions[railEntry.Value[row].QuestId] = (
+                            x,
+                            bandTop + (row * RowHeight));
+                    }
                 }
             }
         }
@@ -434,19 +1031,19 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
     }
 
     private static List<QuestBoardGlobalGraphNodeModel> BuildNodeModels(
-        IReadOnlyList<string> topo,
-        IReadOnlyDictionary<string, GraphQuest> questById,
+        GraphBuildData graph,
         IReadOnlyDictionary<string, (int X, int Y)> positions)
     {
-        var nodes = new List<QuestBoardGlobalGraphNodeModel>(topo.Count);
-        foreach (var questId in topo)
+        var nodes = new List<QuestBoardGlobalGraphNodeModel>(graph.Topo.Count);
+        foreach (var questId in graph.Topo)
         {
-            if (!positions.TryGetValue(questId, out var position))
+            if (!positions.TryGetValue(questId, out var position)
+                || !graph.QuestById.TryGetValue(questId, out var quest)
+                || !graph.PlacementsByQuestId.TryGetValue(questId, out var placement))
             {
                 continue;
             }
 
-            var quest = questById[questId];
             nodes.Add(new QuestBoardGlobalGraphNodeModel(
                 PaneKey: quest.QuestId,
                 QuestId: quest.QuestId,
@@ -457,6 +1054,9 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                     : "Lv ?",
                 IsCollector: string.Equals(quest.QuestId, CollectorQuestId, StringComparison.OrdinalIgnoreCase),
                 IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(quest.QuestId),
+                IsBackbone: placement.Role == GraphNodeRole.Backbone,
+                IsChapterRoot: placement.Role == GraphNodeRole.ChapterRoot,
+                IsDetachedRoot: placement.Role == GraphNodeRole.DetachedRoot,
                 X: position.X,
                 Y: position.Y,
                 Width: NodeWidth,
@@ -471,15 +1071,15 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
     }
 
     private static List<QuestBoardGlobalGraphEdgeModel> BuildEdgeModels(
-        IReadOnlyDictionary<string, GraphQuest> questById,
-        IReadOnlyDictionary<string, List<string>> outgoing,
+        GraphBuildData graph,
         IReadOnlyDictionary<string, (int X, int Y)> positions)
     {
         var edges = new List<QuestBoardGlobalGraphEdgeModel>();
-        foreach (var prerequisite in outgoing)
+        foreach (var prerequisite in graph.Outgoing)
         {
             if (!positions.TryGetValue(prerequisite.Key, out var sourcePosition)
-                || !questById.TryGetValue(prerequisite.Key, out var sourceQuest))
+                || !graph.QuestById.TryGetValue(prerequisite.Key, out var sourceQuest)
+                || !graph.PlacementsByQuestId.TryGetValue(prerequisite.Key, out var sourcePlacement))
             {
                 continue;
             }
@@ -487,13 +1087,14 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
             foreach (var targetQuestId in prerequisite.Value)
             {
                 if (!positions.TryGetValue(targetQuestId, out var targetPosition)
-                    || !questById.TryGetValue(targetQuestId, out var targetQuest))
+                    || !graph.QuestById.TryGetValue(targetQuestId, out var targetQuest)
+                    || !graph.PlacementsByQuestId.TryGetValue(targetQuestId, out var targetPlacement))
                 {
                     continue;
                 }
 
-                var edgeFlags = BuildEdgeFlags(prerequisite.Key, targetQuestId, sourceQuest, targetQuest);
-                var curve = BuildEdgeCurve(sourcePosition, targetPosition);
+                var edgeFlags = BuildEdgeFlags(prerequisite.Key, targetQuestId, sourceQuest, targetQuest, sourcePlacement, targetPlacement);
+                var pathData = BuildEdgePathData(sourcePosition, targetPosition, sourcePlacement, targetPlacement, edgeFlags);
 
                 edges.Add(new QuestBoardGlobalGraphEdgeModel(
                     SourceQuestId: prerequisite.Key,
@@ -504,31 +1105,43 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                     IsNetworkProviderEdge: edgeFlags.IsNetworkProviderEdge,
                     IsNetworkProviderOwnerEdge: edgeFlags.IsNetworkProviderOwnerEdge,
                     IsCrossTraderEdge: edgeFlags.IsCrossTraderEdge,
-                    X1: curve.X1,
-                    Y1: curve.Y1,
-                    C1X: curve.C1X,
-                    C1Y: curve.C1Y,
-                    C2X: curve.C2X,
-                    C2Y: curve.C2Y,
-                    X2: curve.X2,
-                    Y2: curve.Y2));
+                    IsPrimaryEdge: edgeFlags.IsPrimaryEdge,
+                    IsBackboneEdge: edgeFlags.IsBackboneEdge,
+                    IsSecondarySameTraderEdge: edgeFlags.IsSecondarySameTraderEdge,
+                    PathData: pathData));
             }
         }
 
         return edges;
     }
 
-    private static GraphEdgeFlags BuildEdgeFlags(string sourceQuestId, string targetQuestId, GraphQuest sourceQuest, GraphQuest targetQuest)
+    private static GraphEdgeFlags BuildEdgeFlags(
+        string sourceQuestId,
+        string targetQuestId,
+        GraphQuest sourceQuest,
+        GraphQuest targetQuest,
+        GraphNodePlacementPlan sourcePlacement,
+        GraphNodePlacementPlan targetPlacement)
     {
         var isCollectorEdge = IsSpecialQuestEdge(sourceQuestId, targetQuestId, CollectorQuestId);
         var isNetworkProviderEdge = IsSpecialQuestEdge(sourceQuestId, targetQuestId, NetworkProviderPart1QuestId);
+        var isCrossTraderEdge = !string.Equals(sourceQuest.TraderId, targetQuest.TraderId, StringComparison.OrdinalIgnoreCase);
+        var isPrimaryEdge = !isCrossTraderEdge
+            && string.Equals(targetPlacement.PrimaryParentQuestId, sourceQuestId, StringComparison.OrdinalIgnoreCase);
+        var isBackboneEdge = isPrimaryEdge
+            && sourcePlacement.Role == GraphNodeRole.Backbone
+            && targetPlacement.Role == GraphNodeRole.Backbone
+            && targetPlacement.BackboneOrder == sourcePlacement.BackboneOrder + 1;
 
         return new GraphEdgeFlags(
             IsCollectorEdge: isCollectorEdge,
             IsCollectorOwnerEdge: isCollectorEdge && IsOwnerEdge(targetQuestId, CollectorQuestId, sourceQuest, targetQuest, "Fence"),
             IsNetworkProviderEdge: isNetworkProviderEdge,
             IsNetworkProviderOwnerEdge: isNetworkProviderEdge && IsOwnerEdge(targetQuestId, NetworkProviderPart1QuestId, sourceQuest, targetQuest, "Mechanic"),
-            IsCrossTraderEdge: !string.Equals(sourceQuest.TraderId, targetQuest.TraderId, StringComparison.OrdinalIgnoreCase));
+            IsCrossTraderEdge: isCrossTraderEdge,
+            IsPrimaryEdge: isPrimaryEdge,
+            IsBackboneEdge: isBackboneEdge,
+            IsSecondarySameTraderEdge: !isCrossTraderEdge && !isPrimaryEdge);
     }
 
     private static bool IsSpecialQuestEdge(string sourceQuestId, string targetQuestId, string specialQuestId)
@@ -549,22 +1162,48 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         return string.Equals(ownerQuest.TraderName, ownerTraderName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static GraphEdgeCurve BuildEdgeCurve((int X, int Y) sourcePosition, (int X, int Y) targetPosition)
+    private static string BuildEdgePathData(
+        (int X, int Y) sourcePosition,
+        (int X, int Y) targetPosition,
+        GraphNodePlacementPlan sourcePlacement,
+        GraphNodePlacementPlan targetPlacement,
+        GraphEdgeFlags edgeFlags)
     {
-        var x1 = sourcePosition.X + (NodeWidth / 2);
-        var y1 = sourcePosition.Y + NodeHeight;
-        var x2 = targetPosition.X + (NodeWidth / 2);
-        var y2 = targetPosition.Y;
+        var sourceCenterX = sourcePosition.X + (NodeWidth / 2);
+        var sourceLeftX = sourcePosition.X;
+        var sourceRightX = sourcePosition.X + NodeWidth;
+        var sourceTopY = sourcePosition.Y;
+        var sourceMidY = sourcePosition.Y + (NodeHeight / 2);
+        var sourceBottomY = sourcePosition.Y + NodeHeight;
 
-        return new GraphEdgeCurve(
-            X1: x1,
-            Y1: y1,
-            C1X: x1,
-            C1Y: y1 + 26,
-            C2X: x2,
-            C2Y: y2 - 26,
-            X2: x2,
-            Y2: y2);
+        var targetCenterX = targetPosition.X + (NodeWidth / 2);
+        var targetLeftX = targetPosition.X;
+        var targetRightX = targetPosition.X + NodeWidth;
+        var targetTopY = targetPosition.Y;
+        var targetMidY = targetPosition.Y + (NodeHeight / 2);
+
+        if (edgeFlags.IsBackboneEdge || (edgeFlags.IsPrimaryEdge && sourcePlacement.Rail == targetPlacement.Rail))
+        {
+            return FormattableString.Invariant($"M {sourceCenterX} {sourceBottomY} C {sourceCenterX} {sourceBottomY + 26}, {targetCenterX} {targetTopY - 26}, {targetCenterX} {targetTopY}");
+        }
+
+        if (edgeFlags.IsPrimaryEdge || edgeFlags.IsSecondarySameTraderEdge)
+        {
+            var isRightward = targetPlacement.Rail > sourcePlacement.Rail;
+            var x1 = isRightward ? sourceRightX : sourceLeftX;
+            var x2 = isRightward ? targetLeftX : targetRightX;
+            var deltaX = Math.Abs(x2 - x1);
+            var controlOffset = Math.Max(56, deltaX / 2);
+            var c1X = isRightward ? x1 + controlOffset : x1 - controlOffset;
+            var c2X = isRightward ? x2 - controlOffset : x2 + controlOffset;
+
+            return FormattableString.Invariant($"M {x1} {sourceMidY} C {c1X} {sourceMidY}, {c2X} {targetMidY}, {x2} {targetMidY}");
+        }
+
+        var overlayOffset = Math.Max(72, Math.Abs(targetCenterX - sourceCenterX) / 3);
+        var sourceControlX = sourceCenterX < targetCenterX ? sourceCenterX + overlayOffset : sourceCenterX - overlayOffset;
+        var targetControlX = sourceCenterX < targetCenterX ? targetCenterX - overlayOffset : targetCenterX + overlayOffset;
+        return FormattableString.Invariant($"M {sourceCenterX} {sourceBottomY} C {sourceControlX} {sourceBottomY + 38}, {targetControlX} {targetTopY - 38}, {targetCenterX} {targetTopY}");
     }
 
     private static List<QuestBoardGlobalGraphDividerModel> BuildDividerModels(
@@ -651,9 +1290,16 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         IReadOnlyDictionary<string, GraphQuest> QuestById,
         IReadOnlyDictionary<string, List<string>> Outgoing,
         IReadOnlyList<string> Topo,
-        IReadOnlyDictionary<string, int> Depth,
         int MaxDepth,
-        IReadOnlyDictionary<int, Dictionary<string, List<GraphQuest>>> NodesByDepthByTrader);
+        IReadOnlyDictionary<string, List<string>> SameTraderOutgoing,
+        IReadOnlyDictionary<string, List<string>> SameTraderIncoming,
+        IReadOnlyDictionary<string, GraphNodePlacementPlan> PlacementsByQuestId,
+        IReadOnlyDictionary<string, int> MaxAbsRailByTrader,
+        IReadOnlyDictionary<int, Dictionary<string, Dictionary<int, List<GraphQuest>>>> DepthBuckets);
+
+    private sealed record GraphPlacementData(
+        IReadOnlyDictionary<string, GraphNodePlacementPlan> PlacementsByQuestId,
+        IReadOnlyDictionary<string, int> MaxAbsRailByTrader);
 
     private sealed record GraphLayoutData(
         IReadOnlyList<QuestBoardGlobalGraphLaneModel> Lanes,
@@ -666,17 +1312,65 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         bool IsCollectorOwnerEdge,
         bool IsNetworkProviderEdge,
         bool IsNetworkProviderOwnerEdge,
-        bool IsCrossTraderEdge);
+        bool IsCrossTraderEdge,
+        bool IsPrimaryEdge,
+        bool IsBackboneEdge,
+        bool IsSecondarySameTraderEdge);
 
-    private sealed record GraphEdgeCurve(
-        int X1,
-        int Y1,
-        int C1X,
-        int C1Y,
-        int C2X,
-        int C2Y,
-        int X2,
-        int Y2);
+    private enum GraphNodeRole
+    {
+        Backbone,
+        ChapterRoot,
+        Branch,
+        DetachedRoot,
+    }
+
+    private sealed record GraphNodePlacementPlan(
+        int Rail,
+        GraphNodeRole Role,
+        int BackboneOrder,
+        string? PrimaryParentQuestId);
+
+    private sealed record GraphFamilySpec(
+        string RootQuestId,
+        GraphNodeRole RootRole,
+        int PreferredSide,
+        string? PrimaryParentQuestId,
+        int RootOrder);
+
+    private sealed record GraphFamilyBlock(
+        string RootQuestId,
+        GraphNodeRole RootRole,
+        int PreferredSide,
+        string? PrimaryParentQuestId,
+        int RootOrder,
+        int MinDepth,
+        int MaxDepth,
+        int Width,
+        int LongestPath,
+        int DescendantCount,
+        IReadOnlyDictionary<string, int> LocalRailOffsetByQuestId,
+        IReadOnlyDictionary<string, GraphNodeRole> RoleByQuestId,
+        IReadOnlyDictionary<string, string?> PrimaryParentByQuestId);
+
+    private sealed record GraphPackedBlockState(
+        int MaxDepth,
+        int BaseRail,
+        int Width);
+
+
+    private sealed record GraphTraderDepthBand(
+        int Depth,
+        int RowCount,
+        int NodeCount,
+        int LinearNodeCount,
+        bool HasBackboneNode,
+        bool HasDetachedNode)
+    {
+        public bool IsPureLinear => NodeCount == 1 && LinearNodeCount == 1 && !HasDetachedNode;
+
+        public bool IsCompact => RowCount == 1 && NodeCount <= 2 && LinearNodeCount == NodeCount;
+    }
 
     private sealed class GraphPathMetrics
     {

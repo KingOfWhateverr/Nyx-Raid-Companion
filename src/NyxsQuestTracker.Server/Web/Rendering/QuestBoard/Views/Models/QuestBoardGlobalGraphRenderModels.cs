@@ -19,6 +19,7 @@ internal sealed record QuestBoardGlobalGraphLaneModel(
     int HeaderX,
     int LaneX,
     int LaneWidth,
+    int CenterRailX,
     string TraderSlug);
 
 internal sealed record QuestBoardGlobalGraphDividerModel(
@@ -37,14 +38,10 @@ internal sealed record QuestBoardGlobalGraphEdgeModel(
     bool IsNetworkProviderEdge,
     bool IsNetworkProviderOwnerEdge,
     bool IsCrossTraderEdge,
-    int X1,
-    int Y1,
-    int C1X,
-    int C1Y,
-    int C2X,
-    int C2Y,
-    int X2,
-    int Y2);
+    bool IsPrimaryEdge,
+    bool IsBackboneEdge,
+    bool IsSecondarySameTraderEdge,
+    string PathData);
 
 internal sealed record QuestBoardGlobalGraphNodeModel(
     string PaneKey,
@@ -54,6 +51,9 @@ internal sealed record QuestBoardGlobalGraphNodeModel(
     string Meta,
     bool IsCollector,
     bool IsEventQuest,
+    bool IsBackbone,
+    bool IsChapterRoot,
+    bool IsDetachedRoot,
     int X,
     int Y,
     int Width,
