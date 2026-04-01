@@ -3,11 +3,38 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 internal static class QuestBoardPageCss
 {
     internal static string Css => @"
-:root { color-scheme: dark; }
-body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: #0f1115; color: #e6e6e6; }
+:root {
+  color-scheme: dark;
+  --qb-page-pad-inline: 20px;
+  --qb-main-pad-block: 12px;
+  --qb-pane-gap: 16px;
+  --qb-pane-list-min: 280px;
+  --qb-pane-detail-min: 420px;
+  --qb-pane-meta-width: 14.25rem;
+  --qb-objective-status-width: 28px;
+  --qb-objective-map-width: 170px;
+  --qb-objective-qty-width: 86px;
+  --qb-pick-width: 106px;
+  --qb-pane-detail-pad: 14px;
+  --qb-pane-sticky-top: calc(var(--qbhdr, 70px) + var(--qb-main-pad-block) + 8px);
+  --qb-pick-padding: 9px;
+  --qb-pick-image-size: 55px;
+  --qb-map-pick-image-width: 88px;
+  --qb-map-pick-image-height: 53px;
+}
+html { height: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  background: #0f1115;
+  color: #e6e6e6;
+}
 a { color: #9ecbff; text-decoration: none; }
 a:hover { text-decoration: underline; }
-header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; }
+header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; flex: 0 0 auto; }
 
 /* Unified header */
 .qbHeaderTop { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
@@ -21,7 +48,14 @@ header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; backgro
 .qbProfileChip { display: inline-flex; align-items: center; border: 1px solid #334155; border-radius: 999px; padding: 1px 8px; font-size: 11px; color: #cbd5e1; background: #111827; }
 .qbProfileMeta { font-size: 12px; color: #8f99ad; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-main { padding: 12px 20px 12px 20px; }
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--qb-main-pad-block) var(--qb-page-pad-inline);
+}
 /* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
 body.qb-prehide main { visibility: hidden; }
 
@@ -45,12 +79,12 @@ button.secondary { background: transparent; border: 1px solid #2a2f3a; color: #e
 .qbToggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #a9b1c1; margin: 0; }
 .qbToggle input[type=checkbox] { min-width:auto; width: 16px; height: 16px; padding: 0; border-radius: 4px; }
 
-.qbPickBar { width: 100%; display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 2px 0; }
-.qbPick { flex: 0 0 auto; width: 106px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: 9px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.qbPickBar { width: 100%; display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 2px 0; scrollbar-gutter: stable both-edges; }
+.qbPick { flex: 0 0 auto; width: var(--qb-pick-width); border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; text-decoration: none; padding: var(--qb-pick-padding); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qbPick:hover { border-color: #3b4252; text-decoration: none; }
 .qbPick.active { border-color: #1d4ed8; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbPickImg { width: 55px; height: 55px; border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
-.qbPickBar[aria-label='Map filter'] .qbPickImg { width: 88px; height: 53px; border-radius: 10px; }
+.qbPickImg { width: var(--qb-pick-image-size); height: var(--qb-pick-image-size); border-radius: 12px; display:block; object-fit: cover; background: #0f1115; }
+.qbPickBar[aria-label='Map filter'] .qbPickImg { width: var(--qb-map-pick-image-width); height: var(--qb-map-pick-image-height); border-radius: 10px; }
 .qbPickLbl { font-size: 12px; color: #e6e6e6; text-align: center; line-height: 1.15; }
 
 .qbHidden { display: none !important; }
@@ -180,7 +214,7 @@ td { font-size: 15px; }
 .qbItemProgressPercent { font-size: 15px; font-weight: 600; color: #a9b1c1; }
 .qbItemProgressCount { font-size: 15px; color: #a9b1c1; }
 
-.qbItemsLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
+.qbItemsLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(var(--qb-pane-list-min), 1fr) minmax(var(--qb-pane-detail-min), 1.4fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .qbItemsList, .qbItemsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
 .qbItemsGroups { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
@@ -205,17 +239,17 @@ td { font-size: 15px; }
 .qbItemFirCell { color: #fbbf24; font-weight: 700; }
 
 /* Trader/Map quest pane layout */
-.qbQuestPane { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
+.qbQuestPane { margin-top: 10px; display: grid; grid-template-columns: minmax(var(--qb-pane-list-min), 1fr) minmax(var(--qb-pane-detail-min), 1.4fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-height: 0; display: flex; flex-direction: column; }
 .qbQuestPaneList { overflow: hidden; }
-.qbQuestPaneInfo { overflow: visible; }
+.qbQuestPaneInfo { overflow: hidden; position: sticky; top: var(--qb-pane-sticky-top); align-self: start; height: calc(100dvh - var(--qb-pane-sticky-top) - var(--qb-main-pad-block)); max-height: calc(100dvh - var(--qb-pane-sticky-top) - var(--qb-main-pad-block)); }
 .qbQuestPaneListHeader { padding: 12px 14px; border-bottom: 2px solid #3b4558; font-weight: 600; flex: 0 0 auto; }
 .qbQuestPaneRows { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .qbQuestPaneSectionHeader { position: sticky; top: 0; z-index: 1; padding: 8px 12px; border-top: 1px solid #344055; border-bottom: 1px solid #344055; background: #1a2233; color: #c7d2fe; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .qbQuestPaneRow { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #344055; background: transparent; color: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
 .qbQuestPaneRow:hover { background: #0f1115; }
 .qbQuestPaneRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbQuestPaneRowTop { display: grid; grid-template-columns: minmax(0, 1fr) calc(12em + 36px); align-items: start; column-gap: 12px; }
+.qbQuestPaneRowTop { display: grid; grid-template-columns: minmax(0, 1fr) var(--qb-pane-meta-width); align-items: start; column-gap: 12px; }
 .qbQuestPaneRowMain { min-width: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow: hidden; }
 .qbQuestPaneRowTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
 .qbQuestPaneMinLevel { font-size: 13px; color: #a9b1c1; }
@@ -234,23 +268,26 @@ td { font-size: 15px; }
 .qbQuestPaneRowMetaTop { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .qbQuestPaneRowMetaBottom { display: flex; align-items: center; gap: 10px; }
 .qbQuestPaneMetaMap, .qbQuestPaneMetaTrader, .qbQuestPaneMetaLevel { white-space: nowrap; font-size: 12px; color: #a9b1c1; }
-.qbQuestPaneMetaPillRow { grid-column: 2; width: calc(12em + 36px); display: inline-flex; gap: 8px; justify-content: flex-start; justify-self: end; align-items: center; margin-bottom: 4px; }
+.qbQuestPaneMetaPillRow { grid-column: 2; width: var(--qb-pane-meta-width); display: inline-flex; gap: 8px; justify-content: flex-end; justify-self: end; align-items: center; align-content: flex-start; margin-bottom: 4px; flex-wrap: wrap; }
 .qbQuestPaneMetaLevelLine { font-size: 12px; color: #a9b1c1; margin-top: -1px; }
 .qbQuestPaneMetaPill { display: inline-flex; align-items: center; justify-content: center; min-height: 22px; padding: 4px 9px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; font-size: 13px; line-height: 1; }
 .qbQuestPaneMetaTrader.qbQuestPaneMetaPill { min-width: clamp(63px, 6vw, 84px); }
 .qbQuestPaneMetaMap.qbQuestPaneMetaPill { min-width: clamp(78px, 8vw, 102px); }
-.qbQuestPaneMetaObjectives { grid-column: 2; display: grid; grid-template-columns: repeat(10, 1.2em); gap: 2px 4px; width: calc(12em + 36px); align-items: center; justify-items: start; justify-self: end; }
+.qbQuestPaneMetaObjectives { grid-column: 2; display: grid; grid-template-columns: repeat(10, 1.2em); gap: 2px 4px; width: var(--qb-pane-meta-width); align-items: center; justify-items: start; justify-self: end; }
 .qbQuestPaneMetaObjectiveState { display: inline-block; width: 1.2em; text-align: center; }
-.qbQuestPaneInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: visible; min-height: 0; }
-.qbQuestPaneDetail { display: none; }
-.qbQuestPaneDetail.active { display: block; }
+.qbQuestPaneInfoInner { padding: var(--qb-pane-detail-pad); display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; min-height: 0; scrollbar-gutter: stable; }
+.qbQuestPaneDetail { display: none; min-height: 0; }
+.qbQuestPaneDetail.active { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
 .qbQuestPaneDetailTitle { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 6px; }
 .qbQuestPaneDetailTitle .name { font-size: 18px; font-weight: 700; margin-right: 6px; }
 .qbQuestPaneDetailMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #a9b1c1; }
 .qbQuestPaneDetailMeta .qbQuestStatusBadge { margin-left: 0; padding: 0; border: 0; background: transparent; font-size: 13px; }
 .qbQuestPaneDetailQuestId { opacity: 0.8; }
 .qbQuestPaneDetailDelay { color: #a9b1c1; }
-.qbQuestPaneDetailColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.qbQuestPaneDetailHeader { display: flex; flex-direction: column; gap: 12px; position: sticky; top: calc(-1 * var(--qb-pane-detail-pad)); z-index: 2; margin: calc(-1 * var(--qb-pane-detail-pad)) calc(-1 * var(--qb-pane-detail-pad)) 0; padding: var(--qb-pane-detail-pad) var(--qb-pane-detail-pad) 12px; background: linear-gradient(180deg, #121622 0%, #121622 82%, rgba(18, 22, 34, 0.96) 100%); border-bottom: 1px solid #253042; }
+.qbQuestPaneDetailBody { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 2px; }
+.qbQuestPaneDetailColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: stretch; }
+.qbQuestPaneDetailColumns > .qbQuestPaneInfoSection { height: 100%; box-sizing: border-box; }
 .qbQuestPaneInfoSection { border: 1px solid #3b4558; border-radius: 10px; background: #0f1115; padding: 9px 10px; }
 .qbFamilyHidden { display: none !important; }
 .qbQuestPaneRewardGroupTitle { margin: 10px 0 6px 0; font-size: 11px; font-weight: 600; color: #a9b1c1; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -258,7 +295,7 @@ td { font-size: 15px; }
 .qbQuestPaneInfoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .qbQuestPaneInfoBadge { display: inline-block; padding: 2px 6px; border: 1px solid #2f2f2f; border-radius: 999px; background: #111827; color: #d1d5db; font-size: 11px; }
-.qbQuestPaneObjectiveSummary { margin-top: 12px; margin-bottom: 8px; font-size: 12px; color: #a9b1c1; font-variant-numeric: tabular-nums; }
+.qbQuestPaneObjectiveSummary { margin: 0; font-size: 12px; color: #a9b1c1; font-variant-numeric: tabular-nums; }
 .qbQuestPaneRewardItem { align-items: center; }
 .qbQuestRewardBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; color: #dbe5f5; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .qbQuestRewardAmount { display: inline-block; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -272,11 +309,11 @@ td { font-size: 15px; }
 .qbRewardKind-Service .qbQuestRewardBadge { border-color: #0f766e; color: #99f6e4; }
 .qbQuestPaneObjectiveDivider { margin-top: 8px; border-top: 1px solid #253042; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }
-.qbQuestPaneStartingItemsWrap { margin-top: 12px; margin-bottom: 12px; }
-.qbQuestPaneRewardsWrap { margin-top: 12px; }
+.qbQuestPaneStartingItemsWrap { margin: 0; }
+.qbQuestPaneRewardsWrap { margin-top: 0; }
 .qbQuestPaneObjective { border: 1px solid #3b4558; border-radius: 10px; padding: 9px 10px; background: #0f1115; }
 .qbQuestPaneObjective.qbQuestPaneObjectiveOffMap { opacity: 0.48; }
-.qbQuestPaneObjectiveLine { display: grid; grid-template-columns: 28px 170px 86px 1fr; gap: 8px; align-items: center; font-size: 14px; }
+.qbQuestPaneObjectiveLine { display: grid; grid-template-columns: var(--qb-objective-status-width) minmax(120px, var(--qb-objective-map-width)) minmax(72px, var(--qb-objective-qty-width)) minmax(0, 1fr); gap: 8px; align-items: center; font-size: 14px; }
 .qbQuestConditionStatus { color: #a9b1c1; font-size: 13px; display: inline-flex; justify-content: center; align-items: center; }
 .qbObjectiveQuantity { display: inline-block; min-width: 86px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .qbQuestConditionMap { color: #ffffff; font-size: 16px; line-height: 1.2; display: inline-flex; justify-content: center; align-items: center; text-align: center; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; }
@@ -332,6 +369,45 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 .qbProgressUnlockFill { background: linear-gradient(90deg, #2563eb, #38bdf8); }
 .qbProgressPercent { font-weight: 600; font-size: 14px; }
 .qbProgressCount { font-size: 12px; color: #a9b1c1; }
+@media (max-width: 1600px) {
+  :root {
+    --qb-page-pad-inline: 16px;
+    --qb-pane-gap: 14px;
+    --qb-pane-meta-width: 13.25rem;
+    --qb-objective-map-width: 152px;
+    --qb-objective-qty-width: 80px;
+    --qb-pick-width: 98px;
+    --qb-pick-image-size: 52px;
+    --qb-map-pick-image-width: 78px;
+    --qb-map-pick-image-height: 47px;
+  }
+}
+
+@media (max-width: 1366px) {
+  :root {
+    --qb-page-pad-inline: 14px;
+    --qb-pane-gap: 12px;
+    --qb-pane-list-min: 260px;
+    --qb-pane-detail-min: 360px;
+    --qb-pane-meta-width: 11.75rem;
+    --qb-objective-map-width: 136px;
+    --qb-objective-qty-width: 72px;
+    --qb-pick-width: 90px;
+    --qb-pick-padding: 8px;
+    --qb-pick-image-size: 46px;
+    --qb-map-pick-image-width: 70px;
+    --qb-map-pick-image-height: 42px;
+    --qb-pane-detail-pad: 12px;
+  }
+
+  .qbPickLbl { font-size: 11px; }
+  .qbQuestPaneRow { padding: 9px 10px; }
+  .qbQuestPaneListHeader { padding-left: 12px; padding-right: 12px; }
+  .qbQuestPaneDetailTitle .name { font-size: 17px; }
+  .qbQuestConditionMap { font-size: 14px; }
+  .qbQuestConditionDesc { font-size: 14px; }
+}
+
 @media (max-width: 1200px) {
   .qbQuestPaneMetaPill { min-height: 21px; padding: 4px 8px; }
   .qbQuestPaneMetaTrader.qbQuestPaneMetaPill { min-width: 66px; }
@@ -343,10 +419,11 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
   .qbHeaderTop { align-items: stretch; }
   .qbBrand { width: 100%; }
   .qbProfileCard { margin-left: 0; width: 100%; min-width: 0; }
-  .qbItemsLayout { grid-template-columns: 1fr; height: auto; }
+  .qbItemsLayout { grid-template-columns: 1fr; flex: 0 0 auto; }
   .qbItemsList, .qbItemsInfo { max-height: none; }
   .qbItemsGroups, .qbItemsInfoInner { overflow: visible; }
-  .qbQuestPane { grid-template-columns: 1fr; height: auto; }
+  .qbQuestPane { grid-template-columns: 1fr; flex: 0 0 auto; }
+  .qbQuestPaneInfo { position: static; top: auto; align-self: stretch; height: auto; max-height: none; }
   .qbQuestPaneRows, .qbQuestPaneInfoInner { overflow-y: visible; overflow-x: hidden; }
   .qbQuestPaneMetaPillRow, .qbQuestPaneMetaObjectives, .qbQuestPaneRowStatus { grid-column: 1; width: auto; justify-self: start; }
   .qbQuestPaneMetaObjectives { margin-right: 0; }
@@ -365,7 +442,7 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 }
 
 /* Progress view (Hideout) */
-.qbHideoutLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.4fr); gap: 16px; align-items: stretch; height: calc(100dvh - var(--qbhdr, 70px) - 140px); min-height: 460px; }
+.qbHideoutLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(var(--qb-pane-list-min), 1fr) minmax(var(--qb-pane-detail-min), 1.4fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .qbHideoutList, .qbHideoutInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .qbHideoutListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; flex: 0 0 auto; }
 .qbHideoutAreas { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
@@ -404,7 +481,7 @@ body.qb-hide-quest-type[data-qb-view='trader'] .qbQuestPaneObjective .qbQuestTyp
 .qbHideoutReq .text { font-size: 14px; }
 .qbHideoutReq .rhs { font-size: 12px; color: #a9b1c1; white-space: nowrap; }
 @media (max-width: 900px) {
-  .qbHideoutLayout { grid-template-columns: 1fr; height: auto; }
+  .qbHideoutLayout { grid-template-columns: 1fr; flex: 0 0 auto; }
   .qbHideoutList, .qbHideoutInfo { max-height: none; }
   .qbHideoutAreas, .qbHideoutInfoInner { overflow: visible; }
 }

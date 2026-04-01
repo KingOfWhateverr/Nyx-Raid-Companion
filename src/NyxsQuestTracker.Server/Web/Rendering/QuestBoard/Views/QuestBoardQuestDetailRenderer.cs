@@ -39,6 +39,7 @@ internal static class QuestBoardQuestDetailRenderer
         }
 
         sb.Append(">\n");
+        sb.Append("<div class='qbQuestPaneDetailHeader'>");
         sb.Append("<div class='qbQuestPaneDetailTitle'><div class='name'>").Append(html(detail.Title)).Append("</div></div>");
         sb.Append("<div class='qbQuestPaneDetailMeta'>");
         sb.Append("<span class='qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive' data-quest-id='")
@@ -74,6 +75,8 @@ internal static class QuestBoardQuestDetailRenderer
             sb.Append("</div>");
         }
 
+        sb.Append("</div>");
+        sb.Append("<div class='qbQuestPaneDetailBody'>");
         sb.Append("<div class='qbQuestPaneObjectiveSummary'>").Append(html(detail.ObjectiveProgressSummary)).Append("</div>");
         sb.Append("<div class='qbQuestPaneObjectiveList'>");
         foreach (var objective in detail.Objectives)
@@ -118,7 +121,7 @@ internal static class QuestBoardQuestDetailRenderer
 
         sb.Append("</div><div class='qbQuestPaneRewardsWrap'>");
         AppendRewardGroupsColumn(sb, html, labels.Rewards, detail.RewardGroups);
-        sb.Append("</div></section>");
+        sb.Append("</div></div></section>");
     }
 
     internal static void AppendEmptyState(StringBuilder sb, Func<string?, string> html, string title, string message)

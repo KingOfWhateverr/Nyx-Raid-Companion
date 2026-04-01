@@ -274,6 +274,28 @@ internal sealed class QuestBoardScriptsRenderer
                 }
               }
             }
+            function prefersReducedMotion(){
+              return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            }
+            function isQuestPaneStacked(){
+              return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+            }
+            function revealQuestPaneSelection(pane,row){
+              if(!pane) return;
+              var infoInner=pane.querySelector('.qbQuestPaneInfoInner');
+              if(infoInner){
+                if(typeof infoInner.scrollTo==='function') infoInner.scrollTo({ top:0, behavior:'auto' });
+                else infoInner.scrollTop=0;
+              }
+              if(row && row.scrollIntoView){
+                row.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'auto' });
+              }
+              if(!isQuestPaneStacked()) return;
+              var activeDetail=pane.querySelector('[data-qb-quest-detail="1"].active');
+              if(activeDetail && activeDetail.scrollIntoView){
+                activeDetail.scrollIntoView({ block:'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+              }
+            }
             function initQuestPaneLayout(){
               var panes=document.querySelectorAll('[data-qb-quest-pane]');
               for(var p=0;p<panes.length;p++){
@@ -285,6 +307,7 @@ internal sealed class QuestBoardScriptsRenderer
                       var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
                       pane.setAttribute('data-qb-active-pane-key', key);
                       ensureQuestPane();
+                      revealQuestPaneSelection(pane, this);
                     });
                     rows[i].addEventListener('keydown', function(ev){
                       if(!ev) return;
@@ -295,6 +318,7 @@ internal sealed class QuestBoardScriptsRenderer
                       var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
                       pane.setAttribute('data-qb-active-pane-key', key);
                       ensureQuestPane();
+                      revealQuestPaneSelection(pane, this);
                     });
                   }
                 })(panes[p]);
