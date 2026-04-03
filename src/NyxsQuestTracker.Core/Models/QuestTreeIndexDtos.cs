@@ -68,6 +68,7 @@ public sealed record QuestBranchDto(
     [property: JsonPropertyName("minLevel")] int? MinLevel,
     [property: JsonPropertyName("requiredSide")] string RequiredSide,
     [property: JsonPropertyName("prerequisiteQuestIds")] IReadOnlyList<string> PrerequisiteQuestIds,
+    [property: JsonPropertyName("startRequirements")] IReadOnlyList<QuestStartRequirementDto> StartRequirements,
     [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards,
     [property: JsonPropertyName("startingItems")] IReadOnlyList<QuestRewardDto> StartingItems,
     [property: JsonPropertyName("failRewards")] IReadOnlyList<QuestRewardDto> FailRewards,

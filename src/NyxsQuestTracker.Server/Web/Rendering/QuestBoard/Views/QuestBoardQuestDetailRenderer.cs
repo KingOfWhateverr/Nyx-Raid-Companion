@@ -49,8 +49,10 @@ internal static class QuestBoardQuestDetailRenderer
             .Append("'>Locked</span>");
         sb.Append("<span class='qbQuestPaneDetailTrader'>Trader: ").Append(html(detail.TraderName)).Append("</span>");
         sb.Append("<span class='qbQuestPaneDetailLevel'>Level: ")
-            .Append(detail.MinLevel.HasValue ? detail.MinLevel.Value.ToString(CultureInfo.InvariantCulture) : "—")
-            .Append("+</span>");
+            .Append(detail.MinLevel.HasValue
+                ? string.Concat(detail.MinLevel.Value.ToString(CultureInfo.InvariantCulture), "+")
+                : "—")
+            .Append("</span>");
         sb.Append("<span class='mono qbQuestPaneDetailQuestId qbQuestIdCell'>").Append(html(detail.QuestId)).Append("</span>");
         if (detail.IsEventQuest)
         {

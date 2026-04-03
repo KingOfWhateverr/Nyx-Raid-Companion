@@ -347,6 +347,7 @@ public sealed class QuestIndexTreeBuilder
                         MinLevel: q.MinLevel,
                         RequiredSide: q.RequiredSide,
                         PrerequisiteQuestIds: prereqs,
+                        StartRequirements: q.StartRequirements,
                         StartingItems: q.StartingItems,
                         Rewards: mergedRewards,
                         FailRewards: q.FailRewards,

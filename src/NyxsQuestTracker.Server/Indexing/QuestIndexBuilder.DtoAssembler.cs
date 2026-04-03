@@ -24,6 +24,7 @@ internal sealed class QuestIndexDtoAssembler
             DbLocation: definition.DbLocation,
             DisplayLocation: objectiveBuild.DisplayLocation,
             MinLevel: definition.MinLevel,
+            StartRequirements: prerequisiteBuild.StartRequirements,
             RequiredSide: definition.RequiredSide,
             AcceptDelaySecondsMin: prerequisiteBuild.AcceptDelaySecondsMin,
             AcceptDelaySecondsMax: prerequisiteBuild.AcceptDelaySecondsMax,

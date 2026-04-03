@@ -43,6 +43,7 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("dbLocation")] string? DbLocation,
     [property: JsonPropertyName("displayLocation")] QuestDisplayLocationDto DisplayLocation,
     [property: JsonPropertyName("minLevel")] int? MinLevel,
+    [property: JsonPropertyName("startRequirements")] IReadOnlyList<QuestStartRequirementDto> StartRequirements,
     [property: JsonPropertyName("requiredSide")] string RequiredSide,
     [property: JsonPropertyName("acceptDelaySecondsMin")] int? AcceptDelaySecondsMin,
     [property: JsonPropertyName("acceptDelaySecondsMax")] int? AcceptDelaySecondsMax,
@@ -72,6 +73,20 @@ public sealed record QuestLinkDto(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("targetQuestId")] string TargetQuestId,
     [property: JsonPropertyName("targetStatuses")] IReadOnlyList<int>? TargetStatuses = null
+);
+
+/// <summary>
+/// Normalized quest start requirement extracted from <c>conditions.AvailableForStart</c>.
+/// </summary>
+public sealed record QuestStartRequirementDto(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("compareMethod")] string? CompareMethod = null,
+    [property: JsonPropertyName("value")] double? Value = null,
+    [property: JsonPropertyName("questId")] string? QuestId = null,
+    [property: JsonPropertyName("traderId")] string? TraderId = null,
+    [property: JsonPropertyName("statuses")] IReadOnlyList<int>? Statuses = null,
+    [property: JsonPropertyName("availableAfterSecondsMin")] int? AvailableAfterSecondsMin = null,
+    [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null
 );
 
 /// <summary>

@@ -14,8 +14,9 @@ internal sealed class QuestPrerequisiteExtractor
 
     public QuestPrerequisiteBuildModel Extract(QuestDefinitionBuildModel definition, Dictionary<string, int> unknownConditionTypes)
     {
+        var startRequirements = _owner.ExtractStartRequirements(definition.QuestId, definition.StartConditions.Cast<object?>().ToList(), unknownConditionTypes);
         var links = _owner.ExtractQuestLinks(definition.QuestId, definition.StartConditions.Cast<object?>().ToList(), definition.FailConditions, unknownConditionTypes);
         var (acceptDelayMinSeconds, acceptDelayMaxSeconds) = _owner.ExtractAcceptDelaySecondsRange(definition.QuestId, definition.StartConditions.Cast<object?>().ToList(), unknownConditionTypes);
-        return new QuestPrerequisiteBuildModel(links, acceptDelayMinSeconds, acceptDelayMaxSeconds);
+        return new QuestPrerequisiteBuildModel(startRequirements, links, acceptDelayMinSeconds, acceptDelayMaxSeconds);
     }
 }

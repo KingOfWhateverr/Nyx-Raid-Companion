@@ -28,6 +28,7 @@ internal sealed record QuestObjectiveBuildModel(
     QuestDisplayLocationDto DisplayLocation);
 
 internal sealed record QuestPrerequisiteBuildModel(
+    IReadOnlyList<QuestStartRequirementDto> StartRequirements,
     IReadOnlyList<QuestLinkDto> Links,
     int? AcceptDelaySecondsMin,
     int? AcceptDelaySecondsMax);

@@ -1256,7 +1256,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 minLevel: quest.MinLevel,
                 isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-                prerequisiteLabels: QuestBoardViewModelShared.ResolveQuestLabels(quest.PrerequisiteQuestIds, questById, globalLocaleValue),
+                prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
                 unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
                 failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
                 startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),

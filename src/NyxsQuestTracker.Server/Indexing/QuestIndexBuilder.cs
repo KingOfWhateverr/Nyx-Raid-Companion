@@ -257,6 +257,15 @@ public sealed partial class QuestIndexBuilder
             .ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
     }
 
+    internal IReadOnlyList<QuestStartRequirementDto> ExtractStartRequirements(
+        string questId,
+        IReadOnlyList<object?> startConditions,
+        Dictionary<string, int> unknownConditionTypes)
+    {
+        return new QuestConditionTreeScanner(this)
+            .ExtractStartRequirements(questId, startConditions, unknownConditionTypes);
+    }
+
     internal IEnumerable<JsonElement> SafeSerializeConditionRoots(
         IReadOnlyList<object?> conditions,
         Dictionary<string, int> unknownConditionTypes,
@@ -270,6 +279,11 @@ public sealed partial class QuestIndexBuilder
     internal static void ScanForQuestLinks(JsonElement element, string kind, Action<string, string, IReadOnlyList<int>?> emit)
     {
         QuestConditionTreeScanner.ScanForQuestLinks(element, kind, emit);
+    }
+
+    internal static void ScanForStartRequirements(JsonElement element, Action<QuestStartRequirementDto> emit)
+    {
+        QuestConditionTreeScanner.ScanForStartRequirements(element, emit);
     }
 
     internal (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRange(

@@ -68,6 +68,41 @@ internal sealed class QuestConditionTreeScanner
             .ToList();
     }
 
+    public IReadOnlyList<QuestStartRequirementDto> ExtractStartRequirements(
+            string questId,
+            IReadOnlyList<object?> startConditions,
+            Dictionary<string, int> unknownConditionTypes)
+    {
+        var requirements = new List<QuestStartRequirementDto>();
+        var dedupe = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddRequirement(QuestStartRequirementDto requirement)
+        {
+            var key = string.Join(
+                "|",
+                requirement.Kind,
+                requirement.CompareMethod ?? string.Empty,
+                requirement.Value?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                requirement.QuestId ?? string.Empty,
+                requirement.TraderId ?? string.Empty,
+                requirement.Statuses is null ? string.Empty : string.Join(',', requirement.Statuses.OrderBy(x => x)),
+                requirement.AvailableAfterSecondsMin?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                requirement.AvailableAfterSecondsMax?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+
+            if (dedupe.Add(key))
+            {
+                requirements.Add(requirement);
+            }
+        }
+
+        foreach (var root in _owner.SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
+        {
+            QuestIndexBuilder.ScanForStartRequirements(root, AddRequirement);
+        }
+
+        return requirements;
+    }
+
     public IEnumerable<JsonElement> SafeSerializeConditionRoots(
             IReadOnlyList<object?> conditions,
             Dictionary<string, int> unknownConditionTypes,
@@ -227,6 +262,88 @@ internal sealed class QuestConditionTreeScanner
         }
     }
 
+    public static void ScanForStartRequirements(JsonElement element, Action<QuestStartRequirementDto> emit)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var conditionType = QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "conditionType");
+            if (!string.IsNullOrWhiteSpace(conditionType))
+            {
+                if (conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
+                {
+                    var statuses = ReadStatuses(element);
+                    var availableAfterMin = QuestIndexJsonElementReader.TryGetIntIgnoreCase(element, "availableAfter");
+                    var dispersion = QuestIndexJsonElementReader.TryGetIntIgnoreCase(element, "dispersion") ?? 0;
+                    var availableAfterMax = availableAfterMin.HasValue
+                        ? availableAfterMin.Value + Math.Max(0, dispersion)
+                        : (int?)null;
+
+                    foreach (var questId in ReadTargetStrings(element))
+                    {
+                        emit(new QuestStartRequirementDto(
+                            Kind: "Quest",
+                            QuestId: questId,
+                            Statuses: statuses,
+                            AvailableAfterSecondsMin: availableAfterMin,
+                            AvailableAfterSecondsMax: availableAfterMax));
+                    }
+                }
+                else if (conditionType.Equals("Level", StringComparison.OrdinalIgnoreCase))
+                {
+                    var value = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(element, "value");
+                    if (value.HasValue)
+                    {
+                        emit(new QuestStartRequirementDto(
+                            Kind: "Level",
+                            CompareMethod: QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "compareMethod"),
+                            Value: value.Value));
+                    }
+                }
+                else if (conditionType.Equals("TraderStanding", StringComparison.OrdinalIgnoreCase))
+                {
+                    var traderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "target");
+                    var value = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(element, "value");
+                    if (!string.IsNullOrWhiteSpace(traderId) && value.HasValue)
+                    {
+                        emit(new QuestStartRequirementDto(
+                            Kind: "TraderStanding",
+                            CompareMethod: QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "compareMethod"),
+                            Value: value.Value,
+                            TraderId: traderId));
+                    }
+                }
+                else if (conditionType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase))
+                {
+                    var traderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "target");
+                    var value = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(element, "value");
+                    if (!string.IsNullOrWhiteSpace(traderId) && value.HasValue)
+                    {
+                        emit(new QuestStartRequirementDto(
+                            Kind: "TraderLoyalty",
+                            CompareMethod: QuestIndexJsonElementReader.TryGetStringIgnoreCase(element, "compareMethod"),
+                            Value: value.Value,
+                            TraderId: traderId));
+                    }
+                }
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                QuestIndexBuilder.ScanForStartRequirements(prop.Value, emit);
+            }
+
+            return;
+        }
+
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                QuestIndexBuilder.ScanForStartRequirements(item, emit);
+            }
+        }
+    }
+
     public static void ScanForAcceptDelayRanges(JsonElement element, Action<int, int> emit)
     {
         static bool TryGetInt(JsonElement e, out int value)
@@ -293,6 +410,64 @@ internal sealed class QuestConditionTreeScanner
             foreach (var item in element.EnumerateArray())
             {
                 QuestIndexBuilder.ScanForAcceptDelayRanges(item, emit);
+            }
+        }
+    }
+
+    private static IReadOnlyList<int>? ReadStatuses(JsonElement element)
+    {
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(element, "status", out var statusElement)
+            || statusElement.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var statuses = new List<int>();
+        foreach (var item in statusElement.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var status))
+            {
+                statuses.Add(status);
+            }
+        }
+
+        return statuses.Count == 0 ? null : statuses.OrderBy(x => x).ToArray();
+    }
+
+    private static IEnumerable<string> ReadTargetStrings(JsonElement element)
+    {
+        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(element, "target", out var targetElement))
+        {
+            yield break;
+        }
+
+        if (targetElement.ValueKind == JsonValueKind.String)
+        {
+            var value = targetElement.GetString();
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                yield return value.Trim();
+            }
+
+            yield break;
+        }
+
+        if (targetElement.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+
+        foreach (var item in targetElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var value = item.GetString();
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                yield return value.Trim();
             }
         }
     }
