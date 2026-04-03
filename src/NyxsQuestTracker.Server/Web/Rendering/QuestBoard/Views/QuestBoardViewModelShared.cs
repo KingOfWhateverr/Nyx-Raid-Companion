@@ -161,7 +161,7 @@ internal static class QuestBoardViewModelShared
             .ToList();
     }
 
-    internal static IReadOnlyList<string> ResolveDependentLabels(
+    internal static IReadOnlyList<QuestRewardDisplayModel> BuildDependentUnlockRewards(
         string questId,
         IReadOnlyDictionary<string, QuestBranchDto> questById,
         IReadOnlyDictionary<string, List<string>> dependentsByQuestId,
@@ -169,7 +169,7 @@ internal static class QuestBoardViewModelShared
     {
         if (!dependentsByQuestId.TryGetValue(questId, out var dependentList))
         {
-            return Array.Empty<string>();
+            return Array.Empty<QuestRewardDisplayModel>();
         }
 
         var sourceQuest = questById.TryGetValue(questId, out var resolvedSourceQuest)
@@ -182,7 +182,7 @@ internal static class QuestBoardViewModelShared
             .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
             .Select(id => questById[id]);
 
-        return collapseBtrVariantFamilies
+        var labels = collapseBtrVariantFamilies
             ? dependentQuests
                 .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
                 .OrderBy(g => ResolveQuestDisplayName(g.First().QuestId, g.First().Title ?? g.First().QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
@@ -194,6 +194,14 @@ internal static class QuestBoardViewModelShared
                 .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
                 .Select(q => ResolveQuestDisplayName(q.QuestId, q.Title ?? q.QuestName, globalLocaleValue))
                 .ToList();
+
+        return labels
+            .Select(label => new QuestRewardDisplayModel(
+                QuestRewardPresentationKind.QuestUnlock,
+                RewardBadgeText(QuestRewardPresentationKind.QuestUnlock),
+                string.Empty,
+                label))
+            .ToList();
     }
 
     internal static IReadOnlyList<QuestBoardObjectiveInfoModel> BuildFailConditionInfo(
@@ -215,7 +223,6 @@ internal static class QuestBoardViewModelShared
         bool isEventQuest,
         string? startDelay,
         IReadOnlyList<string> prerequisiteLabels,
-        IReadOnlyList<string> unlockLabels,
         IReadOnlyList<QuestBoardObjectiveInfoModel> failConditions,
         IReadOnlyList<QuestRewardDisplayModel> startingItems,
         IReadOnlyList<QuestBoardQuestObjectiveLineModel> objectives,
@@ -234,7 +241,6 @@ internal static class QuestBoardViewModelShared
             IsEventQuest: isEventQuest,
             StartDelay: startDelay,
             PrerequisiteLabels: prerequisiteLabels,
-            UnlockLabels: unlockLabels,
             FailConditions: failConditions,
             StartingItems: startingItems,
             Objectives: objectives,
@@ -311,7 +317,6 @@ internal static class QuestBoardViewModelShared
 
         return new QuestPaneSectionLabelsModel(
             Prerequisites: "Prerequisites",
-            Unlocks: "Unlocks",
             FailConditions: "Fail Conditions",
             InitialEquipment: Resolve("QuestInitialsEquipment", "Initial equipment"),
             Rewards: "Rewards",
@@ -350,16 +355,13 @@ internal static class QuestBoardViewModelShared
 
     internal static IReadOnlyList<QuestRewardDisplayGroupModel> BuildRewardDisplayGroups(
         IReadOnlyList<IReadOnlyList<QuestRewardDto>>? rewardSets,
-        Func<string, bool> isSpecialItemTpl)
+        Func<string, bool> isSpecialItemTpl,
+        IReadOnlyList<QuestRewardDisplayModel>? supplementalRewards = null,
+        string? supplementalHeading = null)
     {
-        if (rewardSets is null || rewardSets.Count == 0)
-        {
-            return new[] { new QuestRewardDisplayGroupModel(null, Array.Empty<QuestRewardDisplayModel>()) };
-        }
-
         var distinct = new List<IReadOnlyList<QuestRewardDisplayModel>>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var rewardSet in rewardSets)
+        foreach (var rewardSet in rewardSets ?? Array.Empty<IReadOnlyList<QuestRewardDto>>())
         {
             var rendered = BuildRewardDisplayModels(rewardSet, isSpecialItemTpl);
             var key = string.Join("", rendered.Select(RenderRewardKey));
@@ -369,18 +371,85 @@ internal static class QuestBoardViewModelShared
             }
         }
 
+        var supplemental = supplementalRewards is null
+            ? Array.Empty<QuestRewardDisplayModel>()
+            : DeduplicateRewardDisplays(supplementalRewards);
+
         if (distinct.Count <= 1)
         {
-            return new[] { new QuestRewardDisplayGroupModel(null, distinct.Count == 1 ? distinct[0] : Array.Empty<QuestRewardDisplayModel>()) };
+            var primaryRewards = distinct.Count == 1 ? distinct[0] : Array.Empty<QuestRewardDisplayModel>();
+            return new[]
+            {
+                new QuestRewardDisplayGroupModel(
+                    null,
+                    AppendRewardDisplays(primaryRewards, supplemental))
+            };
         }
 
-        var groups = new List<QuestRewardDisplayGroupModel>(distinct.Count);
+        var groups = new List<QuestRewardDisplayGroupModel>(distinct.Count + (supplemental.Count > 0 ? 1 : 0));
+        if (supplemental.Count > 0)
+        {
+            groups.Add(new QuestRewardDisplayGroupModel(supplementalHeading, supplemental));
+        }
+
         for (var i = 0; i < distinct.Count; i++)
         {
             groups.Add(new QuestRewardDisplayGroupModel($"Route {i + 1}", distinct[i]));
         }
 
         return groups;
+    }
+
+
+    private static IReadOnlyList<QuestRewardDisplayModel> AppendRewardDisplays(
+        IReadOnlyList<QuestRewardDisplayModel> primaryRewards,
+        IReadOnlyList<QuestRewardDisplayModel> supplementalRewards)
+    {
+        if (supplementalRewards.Count == 0)
+        {
+            return primaryRewards;
+        }
+
+        var combined = new List<QuestRewardDisplayModel>(primaryRewards.Count + supplementalRewards.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reward in primaryRewards)
+        {
+            if (seen.Add(RenderRewardKey(reward)))
+            {
+                combined.Add(reward);
+            }
+        }
+
+        foreach (var reward in supplementalRewards)
+        {
+            if (seen.Add(RenderRewardKey(reward)))
+            {
+                combined.Add(reward);
+            }
+        }
+
+        return combined;
+    }
+
+    private static IReadOnlyList<QuestRewardDisplayModel> DeduplicateRewardDisplays(
+        IReadOnlyList<QuestRewardDisplayModel> rewards)
+    {
+        if (rewards.Count <= 1)
+        {
+            return rewards;
+        }
+
+        var distinct = new List<QuestRewardDisplayModel>(rewards.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reward in rewards)
+        {
+            if (seen.Add(RenderRewardKey(reward)))
+            {
+                distinct.Add(reward);
+            }
+        }
+
+        return distinct;
     }
 
     internal static string NormalizeQuestTextKey(string? value)
@@ -550,9 +619,13 @@ internal static class QuestBoardViewModelShared
             return amountText.StartsWith('-') ? QuestRewardPresentationKind.TraderStandingNegative : QuestRewardPresentationKind.TraderStandingPositive;
         }
 
+        if (string.Equals(type, "TraderUnlock", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.TraderUnlock;
+        }
+
         if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(type, "TraderUnlock", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "CustomizationDirect", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "CustomizationUnlock", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "TraderServiceUnlock", StringComparison.OrdinalIgnoreCase))
@@ -591,6 +664,8 @@ internal static class QuestBoardViewModelShared
             QuestRewardPresentationKind.TraderStandingPositive => "REP+",
             QuestRewardPresentationKind.TraderStandingNegative => "REP-",
             QuestRewardPresentationKind.Unlock => "UNLOCK",
+            QuestRewardPresentationKind.QuestUnlock => "QUESTS",
+            QuestRewardPresentationKind.TraderUnlock => "TRADER",
             _ => "INFO"
         };
 

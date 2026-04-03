@@ -66,7 +66,6 @@ internal static class QuestBoardQuestDetailRenderer
 
         sb.Append("</div><div class='qbQuestPaneDetailColumns'>");
         AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.PrerequisiteLabels);
-        AppendQuestLinkColumn(sb, html, labels.Unlocks, detail.UnlockLabels);
         AppendObjectiveColumn(sb, html, labels.FailConditions, detail.FailConditions, isFailColumn: true);
         sb.Append("</div>");
 
@@ -236,6 +235,8 @@ internal static class QuestBoardQuestDetailRenderer
             or QuestRewardPresentationKind.SpecialItem
             or QuestRewardPresentationKind.Achievement
             or QuestRewardPresentationKind.Unlock
+            or QuestRewardPresentationKind.QuestUnlock
+            or QuestRewardPresentationKind.TraderUnlock
             or QuestRewardPresentationKind.Other
             or QuestRewardPresentationKind.Service;
 

@@ -306,6 +306,8 @@ td { font-size: 15px; }
 .qbRewardKind-TraderStandingPositive .qbQuestRewardBadge { border-color: #166534; color: #86efac; }
 .qbRewardKind-TraderStandingNegative .qbQuestRewardBadge { border-color: #7f1d1d; color: #fca5a5; }
 .qbRewardKind-Unlock .qbQuestRewardBadge { border-color: #1d4ed8; color: #93c5fd; }
+.qbRewardKind-QuestUnlock .qbQuestRewardBadge { border-color: #c2410c; color: #fdba74; }
+.qbRewardKind-TraderUnlock .qbQuestRewardBadge { border-color: #7c3aed; color: #ddd6fe; }
 .qbRewardKind-Service .qbQuestRewardBadge { border-color: #0f766e; color: #99f6e4; }
 .qbQuestPaneObjectiveDivider { margin-top: 8px; border-top: 1px solid #253042; }
 .qbQuestPaneObjectiveList { display: flex; flex-direction: column; gap: 8px; }

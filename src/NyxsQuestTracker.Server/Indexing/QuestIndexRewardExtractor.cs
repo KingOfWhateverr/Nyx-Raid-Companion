@@ -287,7 +287,25 @@ public sealed class QuestIndexRewardExtractor
                     ?? string.Empty;
                 var traderName = string.IsNullOrWhiteSpace(unlockTraderId)
                     ? null
-                    : _displayNameResolver.TraderNameOrId(unlockTraderId);
+                    : _traderLocale.GetNickname(unlockTraderId);
+                if (string.IsNullOrWhiteSpace(traderName) || string.Equals(traderName, unlockTraderId, StringComparison.OrdinalIgnoreCase))
+                {
+                    traderName = _displayNameResolver.TraderNameOrId(unlockTraderId);
+                }
+
+                if (string.Equals(traderName, "caretaker", StringComparison.OrdinalIgnoreCase))
+                {
+                    traderName = "Lightkeeper";
+                }
+                else if (string.Equals(traderName, "arena", StringComparison.OrdinalIgnoreCase))
+                {
+                    traderName = "Ref";
+                }
+                else if (string.Equals(traderName, "БТР", StringComparison.OrdinalIgnoreCase) || string.Equals(traderName, "BTR", StringComparison.OrdinalIgnoreCase))
+                {
+                    traderName = "BTR Driver";
+                }
+
                 var label = string.IsNullOrWhiteSpace(traderName)
                     ? "Unlocks trader"
                     : $"Unlocks {traderName} as trader";

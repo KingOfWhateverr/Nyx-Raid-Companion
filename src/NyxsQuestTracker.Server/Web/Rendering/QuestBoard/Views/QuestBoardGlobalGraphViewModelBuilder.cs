@@ -1248,6 +1248,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
             }
 
             var objectives = BuildDetailObjectiveLines(quest.Objectives);
+            var dependentUnlockRewards = QuestBoardViewModelShared.BuildDependentUnlockRewards(questId, questById, dependentsByQuestId, globalLocaleValue);
             details.Add(QuestBoardViewModelShared.BuildQuestDetail(
                 paneKey: questId,
                 questId: questId,
@@ -1257,12 +1258,11 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
                 prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
-                unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
                 failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
                 startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
                 objectives: objectives,
                 objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
-                rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl),
+                rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl, dependentUnlockRewards),
                 statusQuestIds: new[] { questId }));
         }
 

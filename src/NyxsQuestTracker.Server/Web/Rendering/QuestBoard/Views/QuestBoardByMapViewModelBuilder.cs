@@ -246,6 +246,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var quest = first.Quest;
         var questId = quest.QuestId ?? string.Empty;
         var objectives = BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
+        var dependentUnlockRewards = QuestBoardViewModelShared.BuildDependentUnlockRewards(questId, questById, dependentsByQuestId, globalLocaleValue);
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", questId),
             questId: questId,
@@ -255,12 +256,11 @@ internal sealed class QuestBoardByMapViewModelBuilder
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
             prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
             failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
-            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl),
+            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl, dependentUnlockRewards),
             statusQuestIds: new[] { questId });
     }
 
@@ -282,6 +282,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var rewardSets = familyQuests.Select(q => q.Rewards).ToList();
         var failConditions = familyQuests.SelectMany(q => QuestBoardViewModelShared.FlattenObjectives(q.FailConditions)).ToList();
         var objectives = BuildObjectiveLines(familyPlan.SummaryQuestId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
+        var dependentUnlockRewards = QuestBoardViewModelShared.BuildDependentUnlockRewards(familyPlan.SummaryQuestId, questById, dependentsByQuestId, globalLocaleValue);
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(activeMapKey, "::", familyPlan.SummaryPaneKey),
             questId: familyPlan.SummaryQuestId,
@@ -291,12 +292,11 @@ internal sealed class QuestBoardByMapViewModelBuilder
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(familyPlan.SummaryQuestId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
             prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(familyPlan.SummaryQuestId, questById, dependentsByQuestId, globalLocaleValue),
             failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardBtrVariantFamilySupport.GetDistinctFailConditions(failConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
-            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(rewardSets, isSpecialItemTpl),
+            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(rewardSets, isSpecialItemTpl, dependentUnlockRewards, "Unlocks"),
             statusQuestIds: familyPlan.QuestIds,
             btrVariantFamilyKey: familyPlan.FamilyKey,
             isBtrVariantFamilySummary: true);
@@ -318,6 +318,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         var quest = first.Quest;
         var questId = quest.QuestId ?? string.Empty;
         var objectives = BuildObjectiveLines(questId, quest.Objectives, objectiveNumberByQuestAndCondition, activeMapKey);
+        var dependentUnlockRewards = QuestBoardViewModelShared.BuildDependentUnlockRewards(questId, questById, dependentsByQuestId, globalLocaleValue);
         return QuestBoardViewModelShared.BuildQuestDetail(
             paneKey: string.Concat(sectionKey, "::", questId),
             questId: questId,
@@ -327,12 +328,11 @@ internal sealed class QuestBoardByMapViewModelBuilder
             isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
             prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
-            unlockLabels: QuestBoardViewModelShared.ResolveDependentLabels(questId, questById, dependentsByQuestId, globalLocaleValue),
             failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
             startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
             objectives: objectives,
             objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),
-            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl),
+            rewardGroups: QuestBoardViewModelShared.BuildRewardDisplayGroups(new[] { quest.Rewards }, isSpecialItemTpl, dependentUnlockRewards),
             statusQuestIds: new[] { questId },
             btrVariantFamilyKey: familyPlan.FamilyKey,
             isBtrVariantFamilyMember: true);

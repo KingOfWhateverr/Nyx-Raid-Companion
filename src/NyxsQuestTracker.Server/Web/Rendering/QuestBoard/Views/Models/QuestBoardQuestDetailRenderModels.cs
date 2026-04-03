@@ -16,12 +16,13 @@ internal enum QuestRewardPresentationKind
     TraderStandingPositive,
     TraderStandingNegative,
     Unlock,
+    QuestUnlock,
+    TraderUnlock,
     Service
 }
 
 internal sealed record QuestPaneSectionLabelsModel(
     string Prerequisites,
-    string Unlocks,
     string FailConditions,
     string InitialEquipment,
     string Rewards,
@@ -61,7 +62,6 @@ internal sealed record QuestBoardQuestDetailModel(
     bool IsEventQuest,
     string? StartDelay,
     IReadOnlyList<string> PrerequisiteLabels,
-    IReadOnlyList<string> UnlockLabels,
     IReadOnlyList<QuestBoardObjectiveInfoModel> FailConditions,
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardQuestObjectiveLineModel> Objectives,
