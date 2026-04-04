@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -52,9 +53,6 @@ public sealed partial class QuestIndexProvider
 
     // Quest-zone (TriggerWithId) disambiguation requires client-supplied data; no server-side overrides yet.
     internal readonly JsonUtil _jsonUtil;
-    private readonly QuestIndexProviderOrchestrator _orchestrator;
-    private readonly QuestIndexPersistenceService _persistence;
-
 
     /// <summary>Stable snapshot of the index build state for diagnostics and UI polling.</summary>
     /// <param name="State">One of: NotStarted, Building, Ready, Failed.</param>
@@ -135,8 +133,6 @@ public sealed partial class QuestIndexProvider
         _questIndexBuilder = questIndexBuilder;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
-        _persistence = new QuestIndexPersistenceService(this);
-        _orchestrator = new QuestIndexProviderOrchestrator(this, _persistence);
         // Intentionally no zone override config; server-side location DB does not contain quest trigger zones.
     }
 
@@ -158,7 +154,32 @@ public sealed partial class QuestIndexProvider
         Task.Run(() => WarmAndPersistOnStartup());
     }
 
-    private void RebuildAndPersist(string trigger) => _orchestrator.RebuildAndPersist(trigger);
+    private void RebuildAndPersist(string trigger)
+    {
+        try
+        {
+            if (string.Equals(trigger, "manual", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (manual).");
+            }
+
+            var index = GetOrBuild(forceRebuild: true, trigger: trigger);
+            if (index.Quests.Count == 0)
+            {
+                _logger.Error("[Nyx''s Quest Tracker] Quest index rebuild produced zero quests. DB may not be ready; rebuild aborted.");
+                _runtimeState.MarkNotStarted();
+                return;
+            }
+
+            PersistIndex(index, "Rebuild");
+            _runtimeState.MarkReady();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"[Nyx''s Quest Tracker] Quest index rebuild failed: {ex}");
+            _runtimeState.MarkFailed(ex.ToString());
+        }
+    }
 
 
     /// <summary>
@@ -167,7 +188,46 @@ public sealed partial class QuestIndexProvider
     /// This method is intentionally idempotent and safe to call from multiple lifecycle/capture points.
     /// </para>
     /// </summary>
-    public void WarmAndPersistOnStartup() => _orchestrator.WarmAndPersistOnStartup();
+    public void WarmAndPersistOnStartup()
+    {
+        _runtimeState.MarkBuildStarted();
+
+        if (!_runtimeState.TryMarkStartupWarmCompleted())
+        {
+            _runtimeState.MarkReady();
+            return;
+        }
+
+        try
+        {
+            if (_runtimeState.ShouldLogStartupRebuildWarning() && !SnapshotPresent())
+            {
+                _logger.Warning("[Nyx''s Quest Tracker] Quest index snapshot not found on disk; a full rebuild will run (async).");
+            }
+
+            var index = GetOrBuild(forceRebuild: false, trigger: "startup");
+            if (index.Quests.Count == 0)
+            {
+                if (_runtimeState.ShouldLogDbNotReady())
+                {
+                    _logger.Info("[Nyx''s Quest Tracker] Startup warm skipped: DB not ready yet. Will retry when invoked later (e.g., PostDBModLoader).");
+                }
+
+                _runtimeState.MarkNotStarted();
+                _runtimeState.ResetStartupWarmCompleted();
+                return;
+            }
+
+            PersistIndex(index, "Startup warm");
+            _runtimeState.MarkReady();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
+            _runtimeState.MarkFailed(ex.ToString());
+            _runtimeState.ResetStartupWarmCompleted();
+        }
+    }
 
 
     /// <summary>
@@ -218,7 +278,63 @@ public sealed partial class QuestIndexProvider
     /// <summary>
     /// Get the cached quest index, or build it on-demand.
     /// </summary>
-    public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger) => _orchestrator.GetOrBuild(forceRebuild, trigger);
+    public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
+    {
+        var filterSignature = GetCurrentFilterSignature();
+
+        if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var cachedIndex))
+        {
+            return cachedIndex;
+        }
+
+        if (!forceRebuild && _runtimeState.HasCachedIndexForDifferentFilter(filterSignature))
+        {
+            forceRebuild = true;
+            trigger = string.IsNullOrWhiteSpace(trigger) ? "filter_changed" : trigger;
+        }
+
+        lock (_runtimeState.Gate)
+        {
+            if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out cachedIndex))
+            {
+                return cachedIndex;
+            }
+
+            if (forceRebuild)
+            {
+                _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (forceRebuild=true).");
+            }
+
+            var cachePresentBeforeBuild = _runtimeState.HasCachedIndex;
+            var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
+            var buildResult = _questIndexBuilder.Build(new QuestIndexBuildContext(CurrentApiVersion, MaxValidQuestLevel));
+            var dto = buildResult.Dto;
+            var unknownConditionTypes = buildResult.UnknownConditionTypes;
+            var success = buildResult.Success;
+            var contentHash = buildResult.ContentHash;
+
+            if (_runtimeState.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
+            {
+                dto = cachedIndex;
+            }
+
+            if (success)
+            {
+                _runtimeState.StoreSuccessfulBuild(dto, contentHash, filterSignature, buildResult.ConditionDiagnostics, buildResult.MinLevelDiagnostics);
+            }
+
+            var triggerLabel = trigger ?? (forceRebuild ? "rebuild" : "request");
+            var unknownTop = unknownConditionTypes.Count == 0
+                ? "none"
+                : string.Join(", ", unknownConditionTypes.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}={kv.Value}"));
+
+            _logger.Info(
+                $"[Nyx''s Quest Tracker] Quest index build {(success ? "succeeded" : "failed")} " +
+                $"(trigger={triggerLabel}, cachePresent={cachePresentBeforeBuild}, rebuildReason={rebuildReason}, forceRebuild={forceRebuild}, quests={dto.Stats.QuestCount}, roots={dto.Stats.ObjectiveRootCount}, leaves={dto.Stats.ObjectiveLeafCount}, ms={dto.BuildDurationMs}, unknownTypesTop={unknownTop}).");
+
+            return dto;
+        }
+    }
 
 
     /// <summary>
@@ -391,6 +507,26 @@ public sealed partial class QuestIndexProvider
             CatalogAvailable: false,
             LocationsDirectory: null,
             MapCount: MapIdentityRegistry.CanonicalIdsInUiOrder.Count);
+    }
+
+
+    private bool SnapshotPresent()
+    {
+        var (indexPath, hashPath) = QuestIndexDiskCache.GetPaths();
+        return File.Exists(indexPath) && File.Exists(hashPath);
+    }
+
+    private void PersistIndex(QuestIndexResponseDto index, string contextLabel)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(index, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            WriteIndented = false
+        });
+
+        var hash = QuestIndexDiskCache.ComputeSha256Hex(bytes);
+        var wrote = QuestIndexDiskCache.WriteIfChanged(bytes, hash);
+        _logger.Debug($"[Nyx''s Quest Tracker] {contextLabel} persisted index to disk (changed={wrote}, sha256={hash}).");
+        _runtimeState.UpdatePersistedIndexContentHash(hash);
     }
 
 

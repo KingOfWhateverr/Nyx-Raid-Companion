@@ -109,7 +109,6 @@ public sealed partial class QuestIndexBuilder
             var definitionProjector = new QuestDefinitionProjector(this);
             var objectiveExtractor = new QuestObjectiveExtractor(this);
             var prerequisiteExtractor = new QuestPrerequisiteExtractor(this);
-            var rewardAssemblyService = new QuestRewardAssemblyService(this);
             var dtoAssembler = new QuestIndexDtoAssembler();
 
             // Ensure the shipped/runtime quest zone catalog exists and is loaded for this build.
@@ -164,7 +163,7 @@ public sealed partial class QuestIndexBuilder
                 }
 
                 var prerequisites = prerequisiteExtractor.Extract(definition, diagnostics.UnknownConditionTypes);
-                var rewards = rewardAssemblyService.Assemble(definition);
+                var rewards = AssembleRewards(definition);
                 var questDto = dtoAssembler.AssembleQuest(
                     definition,
                     extractedObjectives,
@@ -518,6 +517,37 @@ public sealed partial class QuestIndexBuilder
         var pretty = _mapLocale.GetDisplayName(canonicalId);
 
         return map with { Id = canonicalId, Name = pretty };
+    }
+
+    private QuestRewardBuildModel AssembleRewards(QuestDefinitionBuildModel definition)
+    {
+        JsonElement questJson;
+        try
+        {
+            questJson = _rewardExtractor.SerializeQuest(definition.Quest, SerializeToJsonElement);
+        }
+        catch
+        {
+            questJson = default;
+        }
+
+        var rewards = questJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractQuestSuccessRewards(questJson, definition.TraderId)
+            : Array.Empty<QuestRewardDto>();
+        var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(definition.QuestId);
+        var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(definition.QuestId);
+        var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(definition.QuestId);
+        rewards = _rewardExtractor.MergeRewards(rewards, derivedAssortRewards, derivedServiceRewards, derivedProductionRewards);
+
+        var startingItems = questJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractQuestStartedItemRewards(questJson)
+            : Array.Empty<QuestRewardDto>();
+
+        var failRewards = questJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractQuestFailRewards(questJson, definition.TraderId)
+            : Array.Empty<QuestRewardDto>();
+
+        return new QuestRewardBuildModel(startingItems, rewards, failRewards);
     }
 
 }

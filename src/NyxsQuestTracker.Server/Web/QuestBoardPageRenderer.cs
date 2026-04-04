@@ -190,7 +190,7 @@ internal sealed class QuestBoardPageRenderer
 
         sb.Append("<main>");
 
-        QuestBoardMainRenderer.RenderMain(sb, ctx);
+        QuestBoardMainRenderer.RenderContent(sb, ctx);
 
         sb.Append("</main>");
 

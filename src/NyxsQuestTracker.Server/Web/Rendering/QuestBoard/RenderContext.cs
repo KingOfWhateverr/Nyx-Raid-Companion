@@ -207,37 +207,6 @@ internal sealed class RenderContext
             indexState: indexState);
     }
 
-    internal static RenderContext ForSettingsPage(
-        string url,
-        string css,
-        QuestIndexProvider.IndexBuildStateSnapshot state)
-    {
-        var flags = RenderFlags.FromUrl(url);
-
-        return new RenderContext(
-            url: url,
-            css: css,
-            bodyClass: "",
-            flags: flags,
-            hideCompleted: true,
-            hideLocked: true,
-            snapshot: null,
-            allRows: Array.Empty<Row>(),
-            rows: Array.Empty<Row>(),
-            viewSelection: QuestBoardViewSelection.Parse("settings", null),
-            trader: null,
-            map: null,
-            traderIds: Array.Empty<string>(),
-            traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            mapIds: Array.Empty<string>(),
-            hasUnresolvedMapBucket: false,
-            mapDisplayName: UnknownMapDisplayName,
-            globalLocaleValue: _ => null,
-            isSpecialItemTpl: _ => false,
-            traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            indexState: state);
-    }
-
     private static string AppendFlagBodyClasses(string baseBodyClass, RenderFlags flags)
     {
         if (!flags.HasAny)

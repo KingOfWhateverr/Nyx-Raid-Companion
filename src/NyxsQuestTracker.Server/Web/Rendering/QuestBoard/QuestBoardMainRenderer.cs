@@ -5,12 +5,11 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal sealed class QuestBoardMainRenderer
 {
-    internal static void RenderMain(StringBuilder sb, RenderContext ctx)
-        => new QuestBoardMainRenderer().RenderMainCore(sb, ctx);
+    internal static void RenderContent(StringBuilder sb, RenderContext ctx)
+        => new QuestBoardMainRenderer().RenderContentCore(sb, ctx);
 
-    private void RenderMainCore(StringBuilder sb, RenderContext ctx)
+    private void RenderContentCore(StringBuilder sb, RenderContext ctx)
     {
-        sb.Append("<main>");
 
         var selection = ctx.ViewSelection;
         var snapshot = ctx.Snapshot;
@@ -97,6 +96,5 @@ internal sealed class QuestBoardMainRenderer
                 break;
         }
 
-        sb.Append("</main>");
     }
 }
