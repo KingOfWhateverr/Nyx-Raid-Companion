@@ -617,6 +617,18 @@
             }
           }
         },
+        "Wrong_wheels": {
+          "quests": {
+            "673f4e956f1b89c7bc0f56ef": {
+              "673f5065cdfe082966842575": {
+                "conditionId": "673f5065cdfe082966842575"
+              },
+              "673f5069fd98c4d6d89e7a4c": {
+                "conditionId": "673f5069fd98c4d6d89e7a4c"
+              }
+            }
+          }
+        },
         "zone_battlefield": {
           "quests": {
             "66d9cbb67b491f9d5304f6e6": {
@@ -2917,18 +2929,6 @@
               },
               "66ab9c914a7cba3ea786ce58": {
                 "conditionId": "66ab9c914a7cba3ea786ce58"
-              }
-            }
-          }
-        },
-        "Wrong_wheels": {
-          "quests": {
-            "673f4e956f1b89c7bc0f56ef": {
-              "673f5065cdfe082966842575": {
-                "conditionId": "673f5065cdfe082966842575"
-              },
-              "673f5069fd98c4d6d89e7a4c": {
-                "conditionId": "673f5069fd98c4d6d89e7a4c"
               }
             }
           }

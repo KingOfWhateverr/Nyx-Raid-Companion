@@ -28,10 +28,15 @@ internal sealed record QuestPaneSectionLabelsModel(
     string Rewards,
     string ProgressSummaryTemplate);
 
-internal sealed record QuestBoardObjectiveInfoModel(
-    string MapName,
-    string? QuestType,
-    string Text);
+internal sealed record QuestBoardFailRuleModel(
+    string TriggerBadge,
+    string EffectBadge,
+    string PrimaryText,
+    string? MetaText);
+
+internal sealed record QuestBoardFailRuleGroupModel(
+    string Heading,
+    IReadOnlyList<QuestBoardFailRuleModel> Rules);
 
 internal sealed record QuestBoardQuestObjectiveLineModel(
     string ObjectiveId,
@@ -62,7 +67,7 @@ internal sealed record QuestBoardQuestDetailModel(
     bool IsEventQuest,
     string? StartDelay,
     IReadOnlyList<string> PrerequisiteLabels,
-    IReadOnlyList<QuestBoardObjectiveInfoModel> FailConditions,
+    IReadOnlyList<QuestBoardFailRuleGroupModel> FailRuleGroups,
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardQuestObjectiveLineModel> Objectives,
     string ObjectiveProgressSummary,

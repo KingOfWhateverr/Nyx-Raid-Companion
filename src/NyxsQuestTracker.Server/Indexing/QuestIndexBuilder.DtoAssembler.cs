@@ -36,7 +36,8 @@ internal sealed class QuestIndexDtoAssembler
             ObjectiveLeafCount: objectiveBuild.LeafCount,
             Status: 0,
             Objectives: objectiveBuild.Objectives,
-            FailObjectives: objectiveBuild.FailObjectives);
+            FailObjectives: objectiveBuild.FailObjectives,
+            FailRules: objectiveBuild.FailRules);
     }
 
     public List<QuestIndexQuestDto> FinalizeQuestOrdering(List<QuestIndexQuestDto> quests)

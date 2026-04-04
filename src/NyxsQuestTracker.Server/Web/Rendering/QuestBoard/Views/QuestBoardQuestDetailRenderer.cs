@@ -66,7 +66,7 @@ internal static class QuestBoardQuestDetailRenderer
 
         sb.Append("</div><div class='qbQuestPaneDetailColumns'>");
         AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.PrerequisiteLabels);
-        AppendObjectiveColumn(sb, html, labels.FailConditions, detail.FailConditions, isFailColumn: true);
+        AppendFailRuleGroupsColumn(sb, html, labels.FailConditions, detail.FailRuleGroups);
         sb.Append("</div>");
 
         if (detail.StartingItems.Count > 0)
@@ -240,39 +240,47 @@ internal static class QuestBoardQuestDetailRenderer
             or QuestRewardPresentationKind.Other
             or QuestRewardPresentationKind.Service;
 
-    private static void AppendObjectiveColumn(
+    private static void AppendFailRuleGroupsColumn(
         StringBuilder sb,
         Func<string?, string> html,
         string title,
-        IReadOnlyList<QuestBoardObjectiveInfoModel> objectives,
-        bool isFailColumn)
+        IReadOnlyList<QuestBoardFailRuleGroupModel> failRuleGroups)
     {
-        sb.Append("<section class='qbQuestPaneInfoSection'>");
-        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
-        if (objectives.Count == 0)
+        sb.Append("<section class='qbQuestPaneInfoSection qbQuestPaneFailSection'>");
+        sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
+        if (failRuleGroups.Count == 0)
         {
-            sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
+            sb.Append("<ul class='qbQuestPaneInfoList'><li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li></ul>");
+            sb.Append("</section>");
+            return;
         }
-        else
+
+        foreach (var group in failRuleGroups)
         {
-            foreach (var objective in objectives)
+            if (!string.IsNullOrWhiteSpace(group.Heading))
             {
-                sb.Append("<li class='qbQuestPaneInfoItem'>");
-                if (!isFailColumn)
+                sb.Append("<div class='qbQuestPaneFailGroupTitle'>").Append(html(group.Heading)).Append("</div>");
+            }
+
+            sb.Append("<ul class='qbQuestPaneInfoList qbQuestPaneFailGroupList'>");
+            foreach (var rule in group.Rules)
+            {
+                sb.Append("<li class='qbQuestPaneInfoItem qbQuestPaneFailRuleItem'>");
+                sb.Append("<div class='qbQuestPaneFailRuleBadges'>");
+                sb.Append("<span class='qbQuestPaneInfoBadge qbQuestPaneFailBadge qbQuestPaneFailBadgeTrigger'>").Append(html(rule.TriggerBadge)).Append("</span>");
+                sb.Append("<span class='qbQuestPaneInfoBadge qbQuestPaneFailBadge qbQuestPaneFailBadgeEffect'>").Append(html(rule.EffectBadge)).Append("</span>");
+                sb.Append("</div>");
+                sb.Append("<div class='qbQuestPaneFailRulePrimary'>").Append(html(rule.PrimaryText)).Append("</div>");
+                if (!string.IsNullOrWhiteSpace(rule.MetaText))
                 {
-                    sb.Append("<span class='qbQuestPaneInfoBadge'>").Append(html(objective.MapName)).Append("</span>");
+                    sb.Append("<div class='qbQuestPaneFailRuleMeta'>").Append(html(rule.MetaText)).Append("</div>");
                 }
 
-                if (!isFailColumn && !string.IsNullOrWhiteSpace(objective.QuestType))
-                {
-                    sb.Append("<span>").Append(html(objective.QuestType)).Append("</span>");
-                }
-
-                sb.Append("<span class='mono'>").Append(html(objective.Text)).Append("</span>");
                 sb.Append("</li>");
             }
+            sb.Append("</ul>");
         }
 
-        sb.Append("</ul></section>");
+        sb.Append("</section>");
     }
 }

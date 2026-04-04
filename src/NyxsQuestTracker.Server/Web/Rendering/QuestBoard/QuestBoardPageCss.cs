@@ -295,6 +295,16 @@ td { font-size: 15px; }
 .qbQuestPaneInfoList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .qbQuestPaneInfoItem { font-size: 13px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .qbQuestPaneInfoBadge { display: inline-block; padding: 2px 6px; border: 1px solid #2f2f2f; border-radius: 999px; background: #111827; color: #d1d5db; font-size: 11px; }
+.qbQuestPaneFailSection { display: flex; flex-direction: column; gap: 8px; }
+.qbQuestPaneFailGroupTitle { margin: 2px 0 0 0; font-size: 11px; font-weight: 700; color: #a9b1c1; text-transform: uppercase; letter-spacing: 0.04em; }
+.qbQuestPaneFailGroupList { gap: 8px; }
+.qbQuestPaneFailRuleItem { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; border: 1px solid #253042; border-radius: 8px; background: #0c1016; }
+.qbQuestPaneFailRuleBadges { display: flex; flex-wrap: wrap; gap: 6px; }
+.qbQuestPaneFailBadge { font-weight: 700; letter-spacing: 0.02em; }
+.qbQuestPaneFailBadgeTrigger { border-color: #92400e; color: #fdba74; }
+.qbQuestPaneFailBadgeEffect { border-color: #1d4ed8; color: #93c5fd; }
+.qbQuestPaneFailRulePrimary { font-size: 13px; line-height: 1.45; color: #e5ecf5; }
+.qbQuestPaneFailRuleMeta { font-size: 11px; line-height: 1.35; color: #93a4b8; }
 .qbQuestPaneObjectiveSummary { margin: 0; font-size: 12px; color: #a9b1c1; font-variant-numeric: tabular-nums; }
 .qbQuestPaneRewardItem { align-items: center; }
 .qbQuestRewardBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; color: #dbe5f5; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }

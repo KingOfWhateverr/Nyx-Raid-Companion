@@ -23,6 +23,7 @@ internal sealed record QuestDefinitionBuildModel(
 internal sealed record QuestObjectiveBuildModel(
     IReadOnlyList<QuestIndexObjectiveDto> Objectives,
     IReadOnlyList<QuestIndexObjectiveDto> FailObjectives,
+    IReadOnlyList<QuestFailRuleDto> FailRules,
     int RootCount,
     int LeafCount,
     QuestDisplayLocationDto DisplayLocation);

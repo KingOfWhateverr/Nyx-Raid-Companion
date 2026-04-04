@@ -105,7 +105,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
             var orderedQuestIds = OrderQuestIdsByGraphScore(traderQuestIds, questById, metrics, depth);
             var roots = traderQuestIds
-                .Where(questId => !sameTraderIncoming[questId].Any())
+                .Where(questId => sameTraderIncoming[questId].Count == 0)
                 .ToList();
             var orderedRoots = OrderQuestIdsByGraphScore(roots, questById, metrics, depth);
             var backboneRootQuestId = orderedRoots.FirstOrDefault() ?? orderedQuestIds[0];
@@ -1258,7 +1258,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
                 prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
-                failConditions: QuestBoardViewModelShared.BuildFailConditionInfo(QuestBoardViewModelShared.FlattenObjectives(quest.FailConditions), globalLocaleValue),
+                failRuleGroups: QuestBoardViewModelShared.BuildFailRuleGroups(new[] { quest }, questById, globalLocaleValue),
                 startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
                 objectives: objectives,
                 objectiveProgressSummary: QuestBoardViewModelShared.BuildObjectiveProgressSummary(0, objectives.Count, labels.ProgressSummaryTemplate),

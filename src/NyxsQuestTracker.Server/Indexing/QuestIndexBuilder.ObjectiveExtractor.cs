@@ -11,6 +11,7 @@ namespace NyxsQuestTracker.Server.Indexing;
 internal sealed class QuestObjectiveExtractor
 {
     private readonly QuestIndexBuilder _owner;
+    private readonly QuestFailRuleExtractor _failRuleExtractor = new();
 
     public QuestObjectiveExtractor(QuestIndexBuilder owner)
     {
@@ -29,6 +30,7 @@ internal sealed class QuestObjectiveExtractor
 
         var objectives = BuildObjectives(finishRoots, definition.QuestId, "Finish", diagnostics);
         var failObjectives = BuildObjectives(failRoots, definition.QuestId, "Fail", diagnostics);
+        var failRules = _failRuleExtractor.Extract(failRoots);
 
         WarnOnEmptyRoots(definition.QuestId, objectives, failObjectives);
 
@@ -41,6 +43,7 @@ internal sealed class QuestObjectiveExtractor
         return new QuestObjectiveBuildModel(
             objectives,
             failObjectives,
+            failRules,
             objectives.Count,
             objectives.Sum(o => o.Leaves.Count),
             QuestIndexBuilder.DeriveDisplayLocation(objectives));

@@ -358,7 +358,8 @@ public sealed class QuestIndexTreeBuilder
                         UnlockedBy: unlockedBy,
                         LinkedOtherTraderQuests: linked,
                         Objectives: objectives,
-                        FailConditions: failConditions);
+                        FailConditions: failConditions,
+                        FailRules: q.FailRules);
                 }).ToList();
 
                 return new QuestTreeTraderDto(TraderId: traderId, Name: traderName, Quests: branches);

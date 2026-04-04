@@ -79,7 +79,8 @@ public sealed record QuestBranchDto(
     [property: JsonPropertyName("unlockedBy")] IReadOnlyList<QuestLinkDtoV2> UnlockedBy,
     [property: JsonPropertyName("linkedOtherTraderQuests")] IReadOnlyList<QuestLinkDtoV2> LinkedOtherTraderQuests,
     [property: JsonPropertyName("objectives")] IReadOnlyList<QuestConditionNodeDto> Objectives,
-    [property: JsonPropertyName("failConditions")] IReadOnlyList<QuestConditionNodeDto> FailConditions
+    [property: JsonPropertyName("failConditions")] IReadOnlyList<QuestConditionNodeDto> FailConditions,
+    [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules
 );
 
 /// <summary>
