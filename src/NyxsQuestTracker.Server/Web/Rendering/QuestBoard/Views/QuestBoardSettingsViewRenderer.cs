@@ -4,12 +4,9 @@ using NyxsQuestTracker.Server.Web.Rendering;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
-internal sealed class QuestBoardSettingsViewRenderer
+internal static class QuestBoardSettingsViewRenderer
 {
     internal static void Render(StringBuilder sb, RenderContext ctx)
-        => new QuestBoardSettingsViewRenderer().RenderCore(sb, ctx);
-
-    private void RenderCore(StringBuilder sb, RenderContext ctx)
     {
         if (ctx.IndexState is null)
         {

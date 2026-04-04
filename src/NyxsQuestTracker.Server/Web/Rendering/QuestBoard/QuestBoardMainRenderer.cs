@@ -3,14 +3,10 @@ using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
-internal sealed class QuestBoardMainRenderer
+internal static class QuestBoardMainRenderer
 {
     internal static void RenderContent(StringBuilder sb, RenderContext ctx)
-        => new QuestBoardMainRenderer().RenderContentCore(sb, ctx);
-
-    private void RenderContentCore(StringBuilder sb, RenderContext ctx)
     {
-
         var selection = ctx.ViewSelection;
         var snapshot = ctx.Snapshot;
         var rows = ctx.Rows;
