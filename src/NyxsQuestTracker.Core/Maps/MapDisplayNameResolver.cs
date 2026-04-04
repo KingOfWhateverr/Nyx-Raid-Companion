@@ -5,8 +5,8 @@ using System.Linq;
 namespace NyxsQuestTracker.Core.Maps;
 
 /// <summary>
-/// Centralized map display-name resolver. This is the single source of truth for UI-friendly map names
-/// when the SPT location DB catalog is unavailable or does not contain a name for a given map id.
+/// Centralized resolver for UI-friendly map names when the SPT location catalog is unavailable
+/// or missing a name for a map id.
 /// </summary>
 public static class MapDisplayNameResolver
 {
@@ -91,8 +91,7 @@ public static class MapDisplayNameResolver
         };
 
     // Canonical ids for common human-facing names.
-    // IMPORTANT: This is intentionally small and conservative; it exists to support
-    // best-effort locale-hint parsing when the SPT location DB catalog is unavailable.
+    // This stays intentionally small because it is only a best-effort fallback for locale-hint parsing.
     private static readonly IReadOnlyDictionary<string, string> s_canonicalByPrettyName =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -121,7 +120,7 @@ public static class MapDisplayNameResolver
         };
 
     /// <summary>
-    /// Returns a pretty display name for a map id when known; otherwise null.
+    /// Returns a display name for a map id when known; otherwise <c>null</c>.
     /// </summary>
     public static string? TryGetDisplayName(string? mapId)
     {
@@ -134,8 +133,8 @@ public static class MapDisplayNameResolver
     }
 
     /// <summary>
-    /// Best-effort canonical-map-id resolution from a human name or alias.
-    /// Returns null when the input cannot be mapped.
+    /// Best-effort canonical map id resolution from a human name or alias.
+    /// Returns <c>null</c> when the input cannot be mapped.
     /// </summary>
     public static string? TryGetCanonicalMapId(string? nameOrAlias)
     {

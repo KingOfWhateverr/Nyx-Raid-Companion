@@ -4,19 +4,14 @@ using System.Collections.Generic;
 namespace NyxsQuestTracker.Core.Traders;
 
 /// <summary>
-/// Canonical trader identity registry for vanilla Tarkov traders.
-///
-/// This is intended to become the single source of truth for:
-/// - Vanilla trader mongo ids
-/// - Known aliases (e.g. caretaker -> Lightkeeper)
-/// - Stable UI ordering
-///
-/// Modded traders are intentionally not handled here yet.
+/// Trader ids, aliases, and UI ordering for vanilla Tarkov traders.
 /// </summary>
+/// <remarks>
+/// Modded traders are not registered here yet.
+/// </remarks>
 public static class TraderIdentityRegistry
 {
-    // Vanilla trader ids.
-    // These are the ids used by EFT/SPT in quest data and locale keys.
+    // Vanilla trader ids used by EFT/SPT quest data and locale keys.
     /// <summary>Prapor trader id.</summary>
     public const string Prapor = "54cb50c76803fa8b248b4571";
     /// <summary>Therapist trader id.</summary>
@@ -43,7 +38,7 @@ public static class TraderIdentityRegistry
     public const string Ref = "6617beeaa9cfa777ca915b7c";
 
     /// <summary>
-    /// Vanilla trader ids in the desired stable UI ordering.
+    /// Vanilla trader ids in stable UI order.
     /// </summary>
     public static readonly IReadOnlyList<string> VanillaIdsInUiOrder = new List<string>
     {
@@ -82,8 +77,8 @@ public static class TraderIdentityRegistry
         };
 
     /// <summary>
-    /// Attempts to resolve a canonical trader id from an id or known alias.
-    /// Returns null when the input cannot be resolved.
+    /// Attempts to resolve a trader id from an id or known alias.
+    /// Returns <c>null</c> when the input cannot be resolved.
     /// </summary>
     public static string? TryResolveTraderId(string? traderIdOrAlias)
     {
@@ -109,7 +104,7 @@ public static class TraderIdentityRegistry
     }
 
     /// <summary>
-    /// Returns a stable UI ordering index for a trader id (or alias).
+    /// Returns a stable UI ordering index for a trader id or alias.
     /// Unknown ids are sorted after known ids.
     /// </summary>
     public static int GetUiOrderIndex(string? traderIdOrAlias)

@@ -5,17 +5,13 @@ using System.Text.Json.Serialization;
 namespace NyxsQuestTracker.Core.Models;
 
 /// <summary>
-/// A best-effort zone-to-map catalog derived from quest templates and locale strings.
-/// <para>
-/// This catalog is NOT authoritative. It exists to provide a deterministic, inspectable fallback
-/// that can reduce "(unresolved)" grouping noise when objective locale strings explicitly name
-/// a map (e.g., "... on Woods").
-/// </para>
-/// <para>
-/// The authoritative catalog remains the client-supplied zone catalog, because quest trigger
-/// zones are runtime client scene objects (e.g., <c>TriggerWithId</c> instances).
-/// </para>
+/// Best-effort zone-to-map catalog derived from quest templates and locale strings.
 /// </summary>
+/// <remarks>
+/// This snapshot is fallback data only. It helps reduce unresolved grouping when locale text names
+/// a map explicitly, but the authoritative source is still the client-supplied zone catalog because
+/// quest trigger zones are runtime client scene objects.
+/// </remarks>
 public sealed record DerivedZoneCatalogSnapshotDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("zoneCandidateCount")] int ZoneCandidateCount,

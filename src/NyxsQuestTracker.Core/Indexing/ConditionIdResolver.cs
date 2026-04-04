@@ -8,15 +8,14 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// Resolves stable condition identifiers from raw quest condition JSON.
 /// </summary>
 /// <remarks>
-/// EFT quest condition objects contain a stable identifier under the <c>id</c> field.
-/// Some debug/derived shapes may also expose <c>_id</c> or typed sub-object ids.
-/// Nyx's Quest Tracker treats the raw quest DB as authoritative and therefore does not
-/// synthesize identifiers when missing.
+/// EFT quest conditions usually expose a stable identifier under <c>id</c>. Some derived or debug shapes
+/// also expose <c>_id</c> or typed sub-object ids. Nyx's Quest Tracker treats the raw quest DB as
+/// authoritative and fails fast when a condition id is missing.
 /// </remarks>
 public static class ConditionIdResolver
 {
     /// <summary>
-    /// Indicates where a resolved condition identifier was sourced from.
+    /// Indicates where a resolved condition identifier came from.
     /// </summary>
     public enum IdSource
     {
@@ -24,9 +23,9 @@ public static class ConditionIdResolver
         Id,
         /// <summary>Identifier was parsed from the condition's <c>_id</c> field.</summary>
         MongoId,
-        /// <summary>Identifier was parsed from a typed sub-object (e.g. <c>{conditionType}.id</c>).</summary>
+        /// <summary>Identifier was parsed from a typed sub-object such as <c>{conditionType}.id</c>.</summary>
         TypedSubId,
-        /// <summary>Identifier was parsed from a <c>counter.id</c> field under a <c>CounterCreator</c> container.</summary>
+        /// <summary>Identifier was parsed from <c>counter.id</c> under a <c>CounterCreator</c> container.</summary>
         CounterId,
     }
 
@@ -44,11 +43,11 @@ public static class ConditionIdResolver
             IsSynthetic = isSynthetic;
         }
 
-        /// <summary>Resolved condition GUID in canonical <c>D</c> format.</summary>
+        /// <summary>Resolved condition identifier in canonical <c>D</c> format when the source was a GUID.</summary>
         public string ConditionId { get; }
 
         /// <summary>
-        /// Raw token that produced <see cref="ConditionId"/> (may be <c>null</c> when derived from structured content).
+        /// Raw token that produced <see cref="ConditionId"/>.
         /// </summary>
         public string? Raw { get; }
 
@@ -63,21 +62,20 @@ public static class ConditionIdResolver
     /// Resolves the condition identifier for the given condition JSON node.
     /// </summary>
     /// <param name="node">Raw condition JSON object.</param>
-    /// <param name="conditionType">Condition type string (used for typed sub-id lookup).</param>
+    /// <param name="conditionType">Condition type string used for typed sub-id lookup.</param>
     /// <returns>A resolved identifier plus diagnostics about its origin.</returns>
     public static Resolved Resolve(JsonElement node, string conditionType)
     {
         // 1) Preferred: "id". Historically this was a GUID, but newer quest content frequently uses
-        //    Mongo-style ObjectIds (24-hex) or other stable strings.
-        //    Structural relationships (parentId + visibilityConditions.target) reference these raw ids,
-        //    so we must preserve them verbatim when present.
+        //    Mongo-style ObjectIds (24-hex) or other stable strings. Structural relationships such as
+        //    parentId and visibilityConditions.target reference these raw ids, so preserve them verbatim.
         var raw = TryGetScalarString(node, "id");
         if (!string.IsNullOrWhiteSpace(raw))
         {
             return new Resolved(conditionId: NormalizeId(raw), raw: raw, source: IdSource.Id, isSynthetic: false);
         }
 
-        // 2) Alternate: "_id" (sometimes present in DB exports / debug shapes).
+        // 2) Alternate: "_id" (seen in some DB exports and debug shapes).
         raw = TryGetScalarString(node, "_id");
         if (!string.IsNullOrWhiteSpace(raw))
         {
@@ -95,7 +93,7 @@ public static class ConditionIdResolver
             }
         }
 
-        // 3b) CounterCreator wrapper: counter.id (container concept; leaves still need identity)
+        // 3b) CounterCreator wrapper: counter.id
         if (node.TryGetProperty("counter", out var counter) && counter.ValueKind == JsonValueKind.Object)
         {
             raw = TryGetScalarString(counter, "id");
@@ -120,8 +118,7 @@ public static class ConditionIdResolver
         return Guid.TryParse(t, out var g) ? g.ToString("D") : t;
     }
 
-    // NOTE: No synthetic ID creation. If the DB violates the invariant "every condition has an id",
-    // we fail fast.
+    // NOTE: No synthetic ID creation. Missing ids are treated as invalid quest data.
 
     private static string ToCamelCase(string s)
     {

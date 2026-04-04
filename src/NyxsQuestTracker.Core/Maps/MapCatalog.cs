@@ -3,20 +3,18 @@ using System.Collections.Generic;
 namespace NyxsQuestTracker.Core.Maps;
 
 /// <summary>
-/// Minimal catalog of Tarkov locations used to normalize map identifiers and resolve display names.
-/// <para>
-/// This type is intentionally "plain" so it can live in the Core project (no SPT references).
-/// The Server project is responsible for building this catalog from SPT's location database.
-/// </para>
-/// <para>
-/// Important: this catalog intentionally does <b>not</b> contain quest zone geometry or quest trigger IDs.
-/// Quest "zones" (place/visit/in-zone/flare areas) are backed by client runtime scene objects
-/// (e.g., <c>TriggerWithId</c>) and must be supplied by a client-side exporter if we want deterministic
-/// zone-to-map resolution.
-/// </para>
+/// Minimal catalog of Tarkov locations used for map id normalization and display-name lookup.
 /// </summary>
-/// <param name="MapsById">Map ID -&gt; catalog entry.</param>
-/// <param name="AliasToMapId">Alias text (usually a human name) -&gt; map ID lookup.</param>
+/// <remarks>
+/// This stays in Core and does not depend on SPT types. The server layer is responsible for building
+/// the catalog from SPT location data.
+///
+/// Quest zone geometry and trigger ids are intentionally out of scope. Runtime quest zones come from
+/// client scene objects such as <c>TriggerWithId</c> and need a separate source if we want zone-to-map
+/// resolution.
+/// </remarks>
+/// <param name="MapsById">Map id to catalog entry.</param>
+/// <param name="AliasToMapId">Alias text to map id lookup.</param>
 public sealed record MapCatalog(
     IReadOnlyDictionary<string, MapCatalogEntry> MapsById,
     IReadOnlyDictionary<string, string> AliasToMapId
@@ -25,8 +23,8 @@ public sealed record MapCatalog(
 /// <summary>
 /// One map entry within a <see cref="MapCatalog"/>.
 /// </summary>
-/// <param name="MapId">Concrete SPT location (map) ID.</param>
-/// <param name="Name">Optional human-friendly name from the location DB.</param>
+/// <param name="MapId">Concrete SPT location id.</param>
+/// <param name="Name">Optional display name from the location database.</param>
 public sealed record MapCatalogEntry(
     string MapId,
     string? Name
