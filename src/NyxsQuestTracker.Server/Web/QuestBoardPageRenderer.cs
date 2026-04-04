@@ -18,8 +18,9 @@ namespace NyxsQuestTracker.Server.Web;
 /// This renderer emits plain HTML and CSS only.
 /// </para>
 /// </summary>
-internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
+internal sealed class QuestBoardPageRenderer
 {
+    private const string UnresolvedMapBucketKey = "__unresolved__";
     /// <summary>
     /// Renders the main QuestBoard page.
     /// </summary>
@@ -83,7 +84,7 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
                 return new[] { QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id! };
             }
 
-            return new[] { "__unresolved__" };
+            return new[] { UnresolvedMapBucketKey };
         }
 
         if (viewSelection.ViewKey == QuestBoardViewKey.Map && !string.IsNullOrWhiteSpace(map))
@@ -143,18 +144,14 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             return 100 + MapIdentityRegistry.GetUiOrderIndex(normalized);
         }
 
-        var mapIds = allRows
-            .SelectMany(KeysFor)
-            .Where(id => !string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var mapMetadata = BuildMapFilterMetadata(allRows, KeysFor);
+        var mapIds = mapMetadata.MapIds
             .OrderBy(MapTabOrderIndex)
             .ThenBy(id => mapLocale.GetDisplayName(id), StringComparer.OrdinalIgnoreCase)
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var hasUnresolvedMapBucket = allRows
-            .SelectMany(KeysFor)
-            .Any(id => string.Equals(id, "__unresolved__", StringComparison.OrdinalIgnoreCase));
+        var hasUnresolvedMapBucket = mapMetadata.HasUnresolvedMapBucket;
 
         var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(viewSelection.CanonicalViewValue)}";
 
@@ -180,10 +177,10 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
             traderAvatarById: traderAvatarById,
             indexState: indexState);
 
-        return ((IQuestBoardPageRenderer)new QuestBoardPageRenderer()).Render(ctx);
+        return RenderCore(ctx);
     }
 
-    string IQuestBoardPageRenderer.Render(RenderContext ctx)
+    private static string RenderCore(RenderContext ctx)
     {
         var w = new HtmlWriter(64 * 1024);
         var sb = w.Builder;
@@ -203,4 +200,31 @@ internal sealed class QuestBoardPageRenderer : IQuestBoardPageRenderer
         return w.ToString();
     }
 
+
+
+    private static MapFilterMetadata BuildMapFilterMetadata(
+        IReadOnlyList<Row> rows,
+        Func<Row, IReadOnlyList<string>> keySelector)
+    {
+        var mapIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hasUnresolvedMapBucket = false;
+
+        foreach (var row in rows)
+        {
+            foreach (var key in keySelector(row))
+            {
+                if (string.Equals(key, UnresolvedMapBucketKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    hasUnresolvedMapBucket = true;
+                    continue;
+                }
+
+                mapIds.Add(key);
+            }
+        }
+
+        return new MapFilterMetadata(mapIds.ToList(), hasUnresolvedMapBucket);
+    }
+
+    private sealed record MapFilterMetadata(IReadOnlyList<string> MapIds, bool HasUnresolvedMapBucket);
 }

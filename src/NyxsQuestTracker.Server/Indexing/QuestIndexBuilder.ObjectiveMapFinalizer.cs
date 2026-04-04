@@ -234,8 +234,9 @@ internal sealed class QuestObjectiveMapFinalizer
         //  1) explicit Location leaves (when present), and
         //  2) any comma-delimited LocationId hints that expand to multiple concrete maps.
         var eligibleMapIds = new List<string>();
+        var eligibleMapIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        static void AddEligibleMapsFromCommaList(string commaList, List<string> sink)
+        static void AddEligibleMapsFromCommaList(string commaList, List<string> sink, HashSet<string> sinkSet)
         {
             if (string.IsNullOrWhiteSpace(commaList))
             {
@@ -243,6 +244,7 @@ internal sealed class QuestObjectiveMapFinalizer
             }
 
             var canonicalIds = new List<string>();
+            var canonicalIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var raw in commaList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
@@ -251,7 +253,7 @@ internal sealed class QuestObjectiveMapFinalizer
                     continue;
                 }
 
-                if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
+                if (canonicalIdSet.Add(c))
                 {
                     canonicalIds.Add(c);
                 }
@@ -264,7 +266,7 @@ internal sealed class QuestObjectiveMapFinalizer
 
             foreach (var id in canonicalIds)
             {
-                if (!sink.Contains(id, StringComparer.OrdinalIgnoreCase))
+                if (sinkSet.Add(id))
                 {
                     sink.Add(id);
                 }
@@ -288,7 +290,7 @@ internal sealed class QuestObjectiveMapFinalizer
                             continue;
                         }
 
-                        if (!eligibleMapIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+                        if (eligibleMapIdSet.Add(id))
                         {
                             eligibleMapIds.Add(id);
                         }
@@ -299,7 +301,7 @@ internal sealed class QuestObjectiveMapFinalizer
 
                 if (!string.IsNullOrWhiteSpace(leaf.LocationId) && leaf.LocationId.Contains(','))
                 {
-                    AddEligibleMapsFromCommaList(leaf.LocationId, eligibleMapIds);
+                    AddEligibleMapsFromCommaList(leaf.LocationId, eligibleMapIds, eligibleMapIdSet);
                 }
             }
         }

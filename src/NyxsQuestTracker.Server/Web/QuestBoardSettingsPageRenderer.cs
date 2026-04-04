@@ -13,7 +13,7 @@ namespace NyxsQuestTracker.Server.Web;
 /// This renderer emits plain HTML and CSS only (inline script is embedded in the HTML response).
 /// </para>
 /// </summary>
-internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
+internal sealed class QuestBoardSettingsPageRenderer
 {
     internal static string Render(string url, QuestIndexProvider.IndexBuildStateSnapshot state)
     {
@@ -22,10 +22,10 @@ internal sealed class QuestBoardSettingsPageRenderer : IQuestBoardPageRenderer
             css: QuestBoardPageCss.Css,
             state: state);
 
-        return ((IQuestBoardPageRenderer)new QuestBoardSettingsPageRenderer()).Render(ctx);
+        return RenderCore(ctx);
     }
 
-    string IQuestBoardPageRenderer.Render(RenderContext ctx)
+    private static string RenderCore(RenderContext ctx)
     {
         if (ctx.IndexState is null)
         {

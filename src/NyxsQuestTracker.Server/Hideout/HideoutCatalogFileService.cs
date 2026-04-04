@@ -14,7 +14,12 @@ namespace NyxsQuestTracker.Server.Hideout;
 [Injectable]
 public sealed class HideoutCatalogFileService
 {
+    private readonly object _gate = new();
     private readonly SptHideoutDatabasePathResolver _paths;
+    private string? _cachedSourceFilePath;
+    private long _cachedLastWriteUtcTicks;
+    private bool _hasCachedAreas;
+    private IReadOnlyList<HideoutAreaDefinition> _cachedAreas = Array.Empty<HideoutAreaDefinition>();
 
     /// <summary>
     /// Creates a hideout catalog loader.
@@ -46,6 +51,32 @@ public sealed class HideoutCatalogFileService
             return Array.Empty<HideoutAreaDefinition>();
         }
 
+        var lastWriteUtcTicks = File.GetLastWriteTimeUtc(file).Ticks;
+
+        lock (_gate)
+        {
+            if (_hasCachedAreas
+                && string.Equals(_cachedSourceFilePath, file, StringComparison.OrdinalIgnoreCase)
+                && _cachedLastWriteUtcTicks == lastWriteUtcTicks)
+            {
+                return _cachedAreas;
+            }
+        }
+
+        var parsed = ParseAreas(file);
+
+        lock (_gate)
+        {
+            _cachedSourceFilePath = file;
+            _cachedLastWriteUtcTicks = lastWriteUtcTicks;
+            _cachedAreas = parsed;
+            _hasCachedAreas = true;
+            return _cachedAreas;
+        }
+    }
+
+    private static IReadOnlyList<HideoutAreaDefinition> ParseAreas(string file)
+    {
         using var stream = File.OpenRead(file);
         using var doc = JsonDocument.Parse(stream);
 
@@ -115,7 +146,7 @@ public sealed class HideoutCatalogFileService
 
         return list
             .OrderBy(a => a.Type)
-            .ToList();
+            .ToArray();
     }
 }
 

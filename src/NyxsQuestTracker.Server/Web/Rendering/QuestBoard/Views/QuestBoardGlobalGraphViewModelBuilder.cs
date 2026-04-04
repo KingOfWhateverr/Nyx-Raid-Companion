@@ -10,7 +10,6 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 internal sealed class QuestBoardGlobalGraphViewModelBuilder
 {
-    internal const string CollectorQuestId = "5c51aac186f77432ea65c552";
     internal const string NetworkProviderPart1QuestId = "625d6ff5ddc94657c21a1625";
 
     private const int MarginX = 26;
@@ -1055,7 +1054,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
                 Meta: quest.MinLevel.HasValue
                     ? $"Lv {quest.MinLevel.Value.ToString(CultureInfo.InvariantCulture)}+"
                     : "Lv ?",
-                IsCollector: string.Equals(quest.QuestId, CollectorQuestId, StringComparison.OrdinalIgnoreCase),
+                IsCollector: string.Equals(quest.QuestId, CollectorItemsFilter.CollectorQuestId, StringComparison.OrdinalIgnoreCase),
                 IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(quest.QuestId),
                 IsBackbone: placement.Role == GraphNodeRole.Backbone,
                 IsChapterRoot: placement.Role == GraphNodeRole.ChapterRoot,
@@ -1126,7 +1125,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
         GraphNodePlacementPlan sourcePlacement,
         GraphNodePlacementPlan targetPlacement)
     {
-        var isCollectorEdge = IsSpecialQuestEdge(sourceQuestId, targetQuestId, CollectorQuestId);
+        var isCollectorEdge = IsSpecialQuestEdge(sourceQuestId, targetQuestId, CollectorItemsFilter.CollectorQuestId);
         var isNetworkProviderEdge = IsSpecialQuestEdge(sourceQuestId, targetQuestId, NetworkProviderPart1QuestId);
         var isCrossTraderEdge = !string.Equals(sourceQuest.TraderId, targetQuest.TraderId, StringComparison.OrdinalIgnoreCase);
         var isPrimaryEdge = !isCrossTraderEdge
@@ -1138,7 +1137,7 @@ internal sealed class QuestBoardGlobalGraphViewModelBuilder
 
         return new GraphEdgeFlags(
             IsCollectorEdge: isCollectorEdge,
-            IsCollectorOwnerEdge: isCollectorEdge && IsOwnerEdge(targetQuestId, CollectorQuestId, sourceQuest, targetQuest, "Fence"),
+            IsCollectorOwnerEdge: isCollectorEdge && IsOwnerEdge(targetQuestId, CollectorItemsFilter.CollectorQuestId, sourceQuest, targetQuest, "Fence"),
             IsNetworkProviderEdge: isNetworkProviderEdge,
             IsNetworkProviderOwnerEdge: isNetworkProviderEdge && IsOwnerEdge(targetQuestId, NetworkProviderPart1QuestId, sourceQuest, targetQuest, "Mechanic"),
             IsCrossTraderEdge: isCrossTraderEdge,

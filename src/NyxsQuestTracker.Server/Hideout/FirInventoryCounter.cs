@@ -1,8 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
-
+using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
@@ -34,28 +33,28 @@ public sealed class FirInventoryCounter
                 continue;
             }
 
-            var tpl = GetString(item, "_tpl") ?? GetString(item, "Tpl") ?? GetString(item, "tpl");
+            var tpl = ProfileValueReader.GetString(item, "_tpl", "Tpl", "tpl");
             if (string.IsNullOrWhiteSpace(tpl))
             {
                 continue;
             }
 
-            var upd = GetObject(item, "upd") ?? GetObject(item, "Upd") ?? GetObject(item, "upd".ToUpperInvariant());
-            var spawned = GetBool(upd, "SpawnedInSession") ?? GetBool(upd, "spawnedInSession") ?? false;
+            var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
+            var spawned = ProfileValueReader.TryGetBool(upd, "SpawnedInSession", "spawnedInSession") ?? false;
             if (!spawned)
             {
                 continue;
             }
 
-            var stack = GetInt(upd, "StackObjectsCount") ?? GetInt(upd, "stackObjectsCount") ?? 1;
+            var stack = ProfileValueReader.TryGetInt(upd, "StackObjectsCount", "stackObjectsCount") ?? 1;
             if (stack < 1)
             {
                 stack = 1;
             }
 
-            if (map.TryGetValue(tpl, out var cur))
+            if (map.TryGetValue(tpl, out var current))
             {
-                map[tpl] = cur + stack;
+                map[tpl] = current + stack;
             }
             else
             {
@@ -64,81 +63,5 @@ public sealed class FirInventoryCounter
         }
 
         return map;
-    }
-
-    private static object? GetObject(object? obj, string propName)
-    {
-        if (obj is null)
-        {
-            return null;
-        }
-
-        var t = obj.GetType();
-        var p = t.GetProperty(propName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        return p?.GetValue(obj);
-    }
-
-    private static string? GetString(object obj, string propName)
-    {
-        var t = obj.GetType();
-        var p = t.GetProperty(propName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        var v = p?.GetValue(obj);
-        return v?.ToString();
-    }
-
-    private static int? GetInt(object? obj, string propName)
-    {
-        if (obj is null)
-        {
-            return null;
-        }
-
-        var t = obj.GetType();
-        var p = t.GetProperty(propName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        var v = p?.GetValue(obj);
-        if (v is null)
-        {
-            return null;
-        }
-
-        if (v is int i)
-        {
-            return i;
-        }
-
-        if (int.TryParse(v.ToString(), out var parsed))
-        {
-            return parsed;
-        }
-
-        return null;
-    }
-
-    private static bool? GetBool(object? obj, string propName)
-    {
-        if (obj is null)
-        {
-            return null;
-        }
-
-        var t = obj.GetType();
-        var p = t.GetProperty(propName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
-        var v = p?.GetValue(obj);
-        if (v is null)
-        {
-            return null;
-        }
-
-        if (v is bool b)
-        {
-            return b;
-        }
-
-        if (bool.TryParse(v.ToString(), out var parsed))
-        {
-            return parsed;
-        }
-
-        return null;
     }
 }

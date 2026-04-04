@@ -186,16 +186,22 @@ public sealed class QuestIndexTreeBuilder
                     return string.Compare(a.QuestId, b.QuestId, StringComparison.OrdinalIgnoreCase);
                 }
 
-                var ready = new List<QuestIndexQuestDto>(traderQuests.Where(q => indegree.TryGetValue(q.QuestId, out var d) && d == 0));
-                ready.Sort(CompareReady);
+                var ready = new SortedSet<QuestIndexQuestDto>(Comparer<QuestIndexQuestDto>.Create(CompareReady));
+                foreach (var quest in traderQuests)
+                {
+                    if (indegree.TryGetValue(quest.QuestId, out var d) && d == 0)
+                    {
+                        ready.Add(quest);
+                    }
+                }
 
                 var orderedQuests = new List<QuestIndexQuestDto>(traderQuests.Count);
                 var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 while (ready.Count > 0)
                 {
-                    var next = ready[0];
-                    ready.RemoveAt(0);
+                    var next = ready.Min!;
+                    ready.Remove(next);
 
                     if (!emitted.Add(next.QuestId))
                     {
@@ -212,14 +218,12 @@ public sealed class QuestIndexTreeBuilder
                             ready.Add(dstReady);
                         }
                     }
-
-                    ready.Sort(CompareReady);
                 }
 
                 if (orderedQuests.Count < traderQuests.Count)
                 {
                     var remaining = traderQuests
-                        .Where(q => !orderedQuests.Any(x => string.Equals(x.QuestId, q.QuestId, StringComparison.OrdinalIgnoreCase)))
+                        .Where(q => !emitted.Contains(q.QuestId))
                         .ToList();
                     remaining.Sort(CompareReady);
                     orderedQuests.AddRange(remaining);
