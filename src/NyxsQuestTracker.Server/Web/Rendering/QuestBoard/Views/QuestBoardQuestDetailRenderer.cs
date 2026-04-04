@@ -202,12 +202,18 @@ internal static class QuestBoardQuestDetailRenderer
 
             if (ShouldInlineRewardAmount(reward))
             {
-                var inlineText = string.IsNullOrWhiteSpace(reward.Amount)
-                    ? reward.Label
-                    : $"{reward.Amount} {reward.Label}";
-                sb.Append("<span class='qbQuestRewardLabel qbQuestRewardLabelInline'>")
-                    .Append(html(inlineText))
-                    .Append("</span>");
+                sb.Append("<span class='mono qbQuestRewardAmount qbQuestRewardAmountInline'>");
+                if (!string.IsNullOrWhiteSpace(reward.Amount))
+                {
+                    sb.Append(html(reward.Amount));
+                }
+                else
+                {
+                    sb.Append("&#160;");
+                }
+
+                sb.Append("</span>");
+                sb.Append("<span class='qbQuestRewardLabel qbQuestRewardLabelInline'>").Append(html(reward.Label)).Append("</span>");
             }
             else
             {

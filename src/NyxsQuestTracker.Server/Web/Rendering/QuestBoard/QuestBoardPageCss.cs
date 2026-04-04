@@ -309,6 +309,7 @@ td { font-size: 15px; }
 .qbQuestPaneRewardItem { align-items: center; }
 .qbQuestRewardBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; color: #dbe5f5; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .qbQuestRewardAmount { display: inline-block; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.qbQuestRewardAmountInline { min-width: 20px; text-align: left; }
 .qbQuestRewardLabel { flex: 1 1 auto; }
 .qbQuestRewardLabelInline { flex: 0 1 auto; }
 .qbRewardKind-Achievement .qbQuestRewardBadge { border-color: #4f46e5; color: #c7d2fe; }

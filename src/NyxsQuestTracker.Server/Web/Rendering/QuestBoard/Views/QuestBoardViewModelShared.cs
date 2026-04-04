@@ -514,7 +514,6 @@ internal static class QuestBoardViewModelShared
 
         return rule.TriggerKind switch
         {
-            "Extract" => true,
             "UseItem" => true,
             "Shots" => true,
             "ArenaPlacement" => true,
@@ -1307,11 +1306,15 @@ internal static class QuestBoardViewModelShared
             return QuestRewardPresentationKind.TraderUnlock;
         }
 
+        if (string.Equals(type, "TraderServiceUnlock", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuestRewardPresentationKind.Service;
+        }
+
         if (string.Equals(type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "ProductionScheme", StringComparison.OrdinalIgnoreCase)
             || string.Equals(type, "CustomizationDirect", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(type, "CustomizationUnlock", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(type, "TraderServiceUnlock", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(type, "CustomizationUnlock", StringComparison.OrdinalIgnoreCase))
         {
             return QuestRewardPresentationKind.Unlock;
         }
@@ -1349,6 +1352,7 @@ internal static class QuestBoardViewModelShared
             QuestRewardPresentationKind.Unlock => "UNLOCK",
             QuestRewardPresentationKind.QuestUnlock => "QUESTS",
             QuestRewardPresentationKind.TraderUnlock => "TRADER",
+            QuestRewardPresentationKind.Service => "SERVICE",
             _ => "INFO"
         };
 
@@ -1510,9 +1514,9 @@ internal static class QuestBoardViewModelShared
         var formattedNumber = reward.Amount.Value.ToString("N0", CultureInfo.InvariantCulture);
         return kind switch
         {
-            QuestRewardPresentationKind.CurrencyRoubles => $"₽{formattedNumber} RUB",
-            QuestRewardPresentationKind.CurrencyDollars => $"${formattedNumber} USD",
-            QuestRewardPresentationKind.CurrencyEuros => $"€{formattedNumber} EUR",
+            QuestRewardPresentationKind.CurrencyRoubles => $"₽{formattedNumber}",
+            QuestRewardPresentationKind.CurrencyDollars => $"${formattedNumber}",
+            QuestRewardPresentationKind.CurrencyEuros => $"€{formattedNumber}",
             _ => formattedNumber
         };
     }

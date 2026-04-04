@@ -90,6 +90,7 @@ public sealed class QuestIndexRewardExtractor
             return Array.Empty<QuestRewardDto>();
         }
 
+        var notificationPopupSummaries = ExtractNotificationPopupSummaries(successArr);
         var results = new List<QuestRewardDto>(8);
         foreach (var reward in successArr.EnumerateArray())
         {
@@ -313,6 +314,30 @@ public sealed class QuestIndexRewardExtractor
                 continue;
             }
 
+            if (string.Equals(type, "TraderStandingRestore", StringComparison.OrdinalIgnoreCase))
+            {
+                var targetTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
+                    ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId")
+                    ?? traderId
+                    ?? string.Empty;
+                var traderName = ResolveTraderDisplayName(targetTraderId);
+                var restoreValue = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value") ?? 0d;
+                var valueText = FormatNumericValue(restoreValue);
+                var label = $"Restores {traderName} reputation to {valueText} if it is below {valueText} (not currently implemented by the SPT server)";
+                results.Add(new QuestRewardDto("TraderStandingRestore", label, null));
+                continue;
+            }
+
+            if (string.Equals(type, "WebPromoCode", StringComparison.OrdinalIgnoreCase))
+            {
+                var promoSummary = notificationPopupSummaries.FirstOrDefault(summary => !string.IsNullOrWhiteSpace(summary));
+                var label = string.IsNullOrWhiteSpace(promoSummary)
+                    ? "Web promo reward (not currently implemented by the SPT server)"
+                    : $"{promoSummary} (not currently implemented by the SPT server)";
+                results.Add(new QuestRewardDto("WebPromoCode", label, null));
+                continue;
+            }
+
             if (string.Equals(type, "NotificationPopup", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -436,6 +461,76 @@ public sealed class QuestIndexRewardExtractor
     {
         return serializer(quest);
     }
+
+    private IReadOnlyList<string> ExtractNotificationPopupSummaries(JsonElement rewards)
+    {
+        var summaries = new List<string>();
+        foreach (var reward in rewards.EnumerateArray())
+        {
+            if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var type = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? string.Empty;
+            if (!string.Equals(type, "NotificationPopup", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var messageId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "message");
+            var summary = TryResolveNotificationPopupSummary(messageId);
+            if (!string.IsNullOrWhiteSpace(summary))
+            {
+                summaries.Add(summary);
+            }
+        }
+
+        return summaries;
+    }
+
+    private string? TryResolveNotificationPopupSummary(string? messageId)
+    {
+        if (string.IsNullOrWhiteSpace(messageId))
+        {
+            return null;
+        }
+
+        foreach (var key in new[]
+                 {
+                     $"{messageId} Name",
+                     $"{messageId} name",
+                     messageId,
+                 })
+        {
+            if (_displayNameResolver.TryGetGlobalLocaleValue(key, out var value)
+                && !string.IsNullOrWhiteSpace(value))
+            {
+                return value.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private string ResolveTraderDisplayName(string? traderId)
+    {
+        if (string.IsNullOrWhiteSpace(traderId))
+        {
+            return "the trader";
+        }
+
+        var nickname = _traderLocale.GetNickname(traderId);
+        if (!string.IsNullOrWhiteSpace(nickname) && !string.Equals(nickname, traderId, StringComparison.OrdinalIgnoreCase))
+        {
+            return nickname;
+        }
+
+        return _displayNameResolver.TraderNameOrId(traderId);
+    }
+
+    private static string FormatNumericValue(double value)
+        => value.ToString(value % 1 == 0 ? "0" : "0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string FormatTraderStandingValue(double value)
     {
