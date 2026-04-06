@@ -35,7 +35,6 @@ internal sealed record QuestBoardFailRuleModel(
     string? MetaText);
 
 internal sealed record QuestBoardFailRuleGroupModel(
-    string Heading,
     IReadOnlyList<QuestBoardFailRuleModel> Rules);
 
 internal sealed record QuestBoardQuestObjectiveLineModel(

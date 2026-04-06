@@ -263,11 +263,6 @@ internal static class QuestBoardQuestDetailRenderer
 
         foreach (var group in failRuleGroups)
         {
-            if (!string.IsNullOrWhiteSpace(group.Heading))
-            {
-                sb.Append("<div class='qbQuestPaneFailGroupTitle'>").Append(html(group.Heading)).Append("</div>");
-            }
-
             sb.Append("<ul class='qbQuestPaneInfoList qbQuestPaneFailGroupList'>");
             foreach (var rule in group.Rules)
             {

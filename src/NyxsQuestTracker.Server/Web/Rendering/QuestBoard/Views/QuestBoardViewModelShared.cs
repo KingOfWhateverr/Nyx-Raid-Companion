@@ -306,12 +306,12 @@ internal static class QuestBoardViewModelShared
         var groups = new List<QuestBoardFailRuleGroupModel>(2);
         if (consequenceRules.Count > 0)
         {
-            groups.Add(new QuestBoardFailRuleGroupModel(string.Empty, consequenceRules));
+            groups.Add(new QuestBoardFailRuleGroupModel(consequenceRules));
         }
 
         if (failureRules.Count > 0)
         {
-            groups.Add(new QuestBoardFailRuleGroupModel("Fail Conditions", failureRules));
+            groups.Add(new QuestBoardFailRuleGroupModel(failureRules));
         }
 
         return groups;
