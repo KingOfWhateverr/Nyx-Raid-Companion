@@ -3,7 +3,7 @@
   Deterministic verification wrapper for Codex agents.
 
 .DESCRIPTION
-  Runs lint, build, and renderer tests in a fixed order and exits non-zero on first failure.
+  Runs lint, build, and any repository test projects in a fixed order and exits non-zero on first failure.
   Prints a short pass/fail summary suitable for agent logs.
 
 .EXAMPLE
@@ -21,17 +21,12 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $solution = Join-Path $repoRoot 'NyxsQuestTracker.sln'
-$rendererTestsProject = Join-Path $repoRoot 'src/NyxsQuestTracker.RendererTests/NyxsQuestTracker.RendererTests.csproj'
-
 if (-not (Test-Path $solution)) {
   Write-Host 'SUMMARY: FAIL (solution file not found).' -ForegroundColor Red
   exit 1
 }
 
-if (-not (Test-Path $rendererTestsProject)) {
-  Write-Host 'SUMMARY: FAIL (renderer tests project not found).' -ForegroundColor Red
-  exit 1
-}
+$testProjects = @(Get-ChildItem -Path (Join-Path $repoRoot 'src') -Recurse -Filter '*.csproj' | Where-Object { $_.BaseName -match '(?i)test(s)?$' })
 
 function Invoke-Step {
   param(
@@ -63,11 +58,17 @@ try {
     dotnet build $solution -c $Configuration -p:NyxAutoDeploy=false
   }
 
-  Invoke-Step -Name 'renderer-tests' -Action {
-    dotnet test $rendererTestsProject -c $Configuration -p:NyxAutoDeploy=false --no-build
-  }
+  if ($testProjects.Count -gt 0) {
+    Invoke-Step -Name 'tests' -Action {
+      dotnet test $solution -c $Configuration -p:NyxAutoDeploy=false --no-build
+    }
 
-  Write-Host 'SUMMARY: PASS (lint -> build -> renderer-tests).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (lint -> build -> tests).' -ForegroundColor Green
+  }
+  else {
+    Write-Host '[tests] SKIP (no test projects found)' -ForegroundColor Yellow
+    Write-Host 'SUMMARY: PASS (lint -> build).' -ForegroundColor Green
+  }
   exit 0
 }
 finally {

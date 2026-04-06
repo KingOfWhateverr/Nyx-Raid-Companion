@@ -7,7 +7,7 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Thin compatibility façade over quest-zone catalog persistence and resolution.
+/// Thread-safe wrapper over quest-zone catalog persistence and resolution.
 /// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogFileService
@@ -28,7 +28,7 @@ public sealed class QuestZoneCatalogFileService
 
     /// <summary>Gets a defensive copy of the current in-memory catalog.</summary>
     /// <remarks>
-    /// The facade retains snapshot cloning so downstream diagnostics or tooling can inspect catalog data
+    /// The service retains snapshot cloning so downstream diagnostics or tooling can inspect catalog data
     /// without mutating the shared in-memory instance used for resolution.
     /// </remarks>
     public QuestZoneCatalogFileDto GetSnapshot()
@@ -49,28 +49,6 @@ public sealed class QuestZoneCatalogFileService
         {
             _catalog = _repository.LoadOrCreate();
         }
-    }
-
-    /// <summary>
-    /// Finalizes deterministic auto-assignments for zones that have exactly one distinct suggested map
-    /// across all observed occurrences in <c>unassignedZones</c>.
-    /// <para>
-    /// This should be called <em>after</em> a full harvest pass so later occurrences can contribute
-    /// additional suggestions before promotion.
-    /// </para>
-    /// </summary>
-    public bool FinalizeSingleSuggestionAutoAssignments()
-    {
-        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
-    }
-
-    /// <summary>
-    /// Returns the count of newly discovered zones observed since the last <see cref="LoadOrCreate"/> call
-    /// and resets the counter.
-    /// </summary>
-    public int ConsumeNewZoneAdditionsCount()
-    {
-        return 0;
     }
 
     /// <summary>
@@ -118,52 +96,6 @@ public sealed class QuestZoneCatalogFileService
         {
             return _resolver.TryResolveMapIds(_catalog, zoneId, questId, conditionId);
         }
-    }
-
-    /// <summary>
-    /// Observes a discovered zone token produced by a specific objective/condition.
-    /// Suggestions are only recorded for zones not already assigned under a map.
-    /// </summary>
-    public bool ObserveDiscoveredZone(
-        string zoneId,
-        string zoneType,
-        string questId,
-        string objectiveId,
-        IReadOnlyCollection<string>? suggestedMaps = null,
-        bool? questItem = null)
-    {
-        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
-    }
-
-    /// <summary>
-    /// Observes a discovered zone token without quest/objective provenance.
-    /// This is primarily used for static map-scoped tokens such as exits.
-    /// </summary>
-    public bool ObserveDiscoveredZoneWithoutProvenance(
-        string zoneId,
-        string zoneType,
-        IReadOnlyCollection<string>? suggestedMaps = null,
-        bool? questItem = null)
-    {
-        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
-    }
-
-    /// <summary>
-    /// Ensures a zone token is explicitly mapped under a concrete map id.
-    /// This is used for static catalog entries (for example, map extracts) that do not carry quest/objective provenance.
-    /// </summary>
-    public bool EnsureMappedZone(string mapId, string zoneId, string zoneType)
-    {
-        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
-    }
-
-    /// <summary>
-    /// Ensures the catalog contains empty map buckets for every canonical EFT location id.
-    /// Structural only (no guessing) and makes manual curation easier.
-    /// </summary>
-    public bool EnsureMapBuckets(IEnumerable<string> canonicalMapIds)
-    {
-        throw new NotSupportedException("Runtime mutation of quest-zones.json is disabled.");
     }
 
     /// <summary>Derives a stable zone type hint from a quest condition type.</summary>

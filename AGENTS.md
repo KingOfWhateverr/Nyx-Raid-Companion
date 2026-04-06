@@ -36,25 +36,25 @@ tooling, without assuming perfect semantic mapping of all SPT quest conditions.
 pwd
 rg --files
 rg -n "Map(Get|Post|Put|Delete)|NyxsQuestTrackerWebAppEndpoints" src/NyxsQuestTracker.Server
-rg -n "^#|^##" docs/README.md docs/API.md docs/architecture docs/domain docs/dev 2>/dev/null
-rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTracker.Server
+rg -n "^#|^##" docs/*.md
+rg -n "ASP.NET|StaticRouter|DynamicRouter" README.md AGENTS.md src/NyxsQuestTracker.Server
 ```
 
 ### Change-type matrix
 
 | Task type | Required files/docs to update or verify |
 | --- | --- |
-| Endpoint changes | `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`, `docs/API.md`, `docs/api-index.md` |
-| DTO changes | `src/NyxsQuestTracker.Core/Models/*`, corresponding serializers/callers, API docs (`docs/API.md`, `docs/api-index.md`) |
-| Renderer changes | `src/NyxsQuestTracker.Server/Web/Rendering/**`, `src/NyxsQuestTracker.RendererTests/**` |
-| Domain parsing changes | relevant parsing/indexing code and matching docs under `docs/domain/` and `docs/architecture/` |
+| Endpoint changes | `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`, `src/NyxsQuestTracker.Server/Web/Endpoints/**`, and any matching docs under `docs/` |
+| DTO changes | `src/NyxsQuestTracker.Core/Models/*`, corresponding serializers/callers, and any matching docs under `docs/` |
+| Renderer changes | `src/NyxsQuestTracker.Server/Web/Rendering/**` and any matching docs under `docs/` |
+| Domain parsing changes | relevant parsing/indexing code and the matching notes in `docs/conditions.md`, `docs/rewards.md`, `docs/edge-cases.md`, or `docs/DATA_FORMATS.md` as applicable |
 
 ### Done criteria
 
 - Endpoint changes: project builds, endpoint registration remains idempotent, and docs are synced.
-- DTO changes: core/server build passes, DTO + serializer + caller contracts stay aligned, and API docs are synced.
-- Renderer changes: renderer tests pass, server build passes, and rendered contract changes are documented.
-- Parsing/indexing changes: deterministic behavior is preserved and domain docs reflect new guarantees or limits.
+- DTO changes: core/server build passes, DTO + serializer + caller contracts stay aligned, and docs are synced.
+- Renderer changes: server build passes, any repo tests that exist still pass, and rendered contract changes are documented.
+- Parsing/indexing changes: deterministic behavior is preserved and docs reflect new guarantees or limits.
 
 ### Do not do
 
@@ -68,7 +68,6 @@ rg -n "ASP.NET|StaticRouter|DynamicRouter" docs/HTTP_ROUTING.md src/NyxsQuestTra
 
 - `/src/NyxsQuestTracker.Server` — SPT server mod (net9.0), ASP.NET endpoints + HTML rendering
 - `/src/NyxsQuestTracker.Core` — core logic (no direct SPT references)
-- `/src/NyxsQuestTracker.RendererTests` — renderer baseline tests
 - `/docs` — architecture, domain, API, UI, and development documentation
 - `/scripts` — PowerShell automation scripts
 

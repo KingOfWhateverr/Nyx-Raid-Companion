@@ -130,7 +130,7 @@ public static partial class ConditionFlattener
             foreach (var item in value.EnumerateArray())
             {
                 // If someone embeds comma-delimited strings inside arrays, keep them as-is;
-                // MapResolver is responsible for splitting on commas.
+                // downstream normalization handles any later token splitting.
                 var extracted = ExtractScalarString(item);
                 if (!string.IsNullOrWhiteSpace(extracted))
                 {

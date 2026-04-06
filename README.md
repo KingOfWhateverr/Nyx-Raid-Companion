@@ -14,16 +14,15 @@ Quest Board UI.
 
 - `src/NyxsQuestTracker.Server/` - mod host, SPT integration, endpoint registration, HTML rendering
 - `src/NyxsQuestTracker.Core/` - DTOs and core logic with no direct SPT runtime references
-- `src/NyxsQuestTracker.RendererTests/` - renderer baselines
-- `docs/` - architecture, domain, API, UI, and development documentation
+- `docs/` - supporting project and domain documentation
 - `scripts/` - local automation
 
 ## What to read first
 
-- `docs/README.md` - documentation map
-- `docs/architecture/overview.md` - system boundaries and runtime model
-- `docs/API.md` - route summary
-- `docs/api-index.md` - v1 index contract details
+- `docs/DEVELOPMENT.md` - local workflow, automation entrypoints, and environment notes
+- `docs/DATA_FORMATS.md` - DTO and file-format reference points
+- `docs/conditions.md` - quest-condition handling notes
+- `docs/rewards.md` - reward modeling and presentation notes
 
 ## Route source of truth
 
@@ -80,7 +79,7 @@ Task policy notes:
 These wrappers provide deterministic pass/fail output for automation agents.
 
 ```powershell
-# Lint -> build -> renderer tests
+# Lint -> build -> solution tests (if any)
 pwsh -File ./scripts/codex-verify.ps1
 
 # Contract-doc guardrail for route/DTO edits
