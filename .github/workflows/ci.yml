@@ -1,9 +1,17 @@
 name: CI
 
 on:
-  push:
-    branches: [ "**" ]
   pull_request:
+    branches:
+      - development
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
@@ -15,6 +23,15 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+          cache: true
+          cache-dependency-path: |
+            src/NyxsQuestTracker.Core/packages.lock.json
+            src/NyxsQuestTracker.Server/packages.lock.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Run canonical CI script
         shell: pwsh

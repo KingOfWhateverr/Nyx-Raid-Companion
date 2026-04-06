@@ -46,7 +46,7 @@ pwsh -File .\scripts\clean-working-tree.ps1
 - `development`: integration branch
 - `main`: stable releases and tagged snapshots
 
-See `CONTRIBUTING.md` for PR targeting and checks.
+See `CONTRIBUTING.md` for PR targeting, release validation, and checks.
 
 ## Build + lint
 
@@ -62,14 +62,18 @@ pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 
 # CI-style run (lint + build + test, deploy disabled)
 pwsh -File .\scripts\tasks.ps1 -Task ci
+
+# Release verification/build + packaged mod zip
+pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
 ```
 
 Task policy notes:
 
-- `lint` is a fast local hygiene gate: verify/fix formatting + markdown, then a Debug build with deploy disabled and
-  no test run.
+- `lint` is a fast local hygiene gate: restore + verify/fix formatting + markdown, then a Debug build with deploy
+  disabled and no test run.
 - `ci` is the strict automation gate: restore + verify-only lint, then Release build with warnings-as-errors, deploy
   disabled, and tests always executed.
+- `release` verifies/builds in Release, publishes server output, and writes the packaged mod zip to `dist/`.
 
 ## Codex wrappers
 
@@ -98,4 +102,4 @@ Commit the generated `packages.lock.json` files. Once committed, CI will restore
 
 ## Releases (tags)
 
-Pushing a tag like `v0.5.0` triggers the Release workflow, which builds in Release mode and uploads a zip artifact.
+Pushing a tag like `v0.5.0` triggers the Release workflow. Release tags should point at commits already contained in `main`; the workflow verifies that guard, builds in Release mode, and uploads the packaged mod zip from `dist/`.

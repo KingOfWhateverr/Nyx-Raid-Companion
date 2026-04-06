@@ -4,10 +4,15 @@
 
 This repo uses two long-lived branches:
 
-- `development`: integration branch for day-to-day work
+- `development`: day-to-day integration branch; direct pushes are allowed and checked manually
 - `main`: stable releases and tagged snapshots
 
-Unless the change is a release or branch-management update, open PRs against `development`.
+Validation policy:
+
+- pull requests targeting `development` are validated by GitHub Actions
+- pull requests targeting `main` are validated by GitHub Actions
+- merges/pushes to `main` are validated by GitHub Actions as release attempts
+- direct pushes to `development` are intentionally not auto-validated
 
 ## Pull requests
 
