@@ -12,6 +12,7 @@ internal enum QuestRewardPresentationKind
     CurrencyRoubles,
     CurrencyDollars,
     CurrencyEuros,
+    Experience,
     SkillExperience,
     TraderStandingPositive,
     TraderStandingNegative,

@@ -240,6 +240,7 @@ internal static class QuestBoardQuestDetailRenderer
         => reward.Kind is QuestRewardPresentationKind.Item
             or QuestRewardPresentationKind.SpecialItem
             or QuestRewardPresentationKind.Achievement
+            or QuestRewardPresentationKind.SkillExperience
             or QuestRewardPresentationKind.Unlock
             or QuestRewardPresentationKind.QuestUnlock
             or QuestRewardPresentationKind.TraderUnlock

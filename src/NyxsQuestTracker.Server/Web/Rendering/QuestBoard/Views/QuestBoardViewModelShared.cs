@@ -1286,7 +1286,7 @@ internal static class QuestBoardViewModelShared
 
         if (string.Equals(type, "Experience", StringComparison.OrdinalIgnoreCase))
         {
-            return QuestRewardPresentationKind.SkillExperience;
+            return QuestRewardPresentationKind.Experience;
         }
 
         if (string.Equals(type, "Skill", StringComparison.OrdinalIgnoreCase))
@@ -1346,7 +1346,8 @@ internal static class QuestBoardViewModelShared
             QuestRewardPresentationKind.CurrencyRoubles => "RUB",
             QuestRewardPresentationKind.CurrencyDollars => "USD",
             QuestRewardPresentationKind.CurrencyEuros => "EUR",
-            QuestRewardPresentationKind.SkillExperience => "XP",
+            QuestRewardPresentationKind.Experience => "XP",
+            QuestRewardPresentationKind.SkillExperience => "SKILL",
             QuestRewardPresentationKind.TraderStandingPositive => "REP+",
             QuestRewardPresentationKind.TraderStandingNegative => "REP-",
             QuestRewardPresentationKind.Unlock => "UNLOCK",
