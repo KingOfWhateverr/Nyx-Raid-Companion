@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -12,52 +13,55 @@ internal static class QuestBoardAdminEndpoints
 {
     public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
     {
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/admin/rebuild"), async context =>
-        {
-            try
-            {
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var started = provider.TryKickoffRebuildAsync("manual");
+        app.MapPost(QuestBoardRoutes.UnderRoot("api/admin/rebuild"), context => HandleManualRebuildAsync(context, logger));
+        app.MapGet(QuestBoardRoutes.UnderRoot("api/admin/rebuild/status"), context => HandleRebuildStatusAsync(context, logger));
+    }
 
-                context.Response.Headers["Cache-Control"] = "no-store";
-                context.Response.StatusCode = 202;
-                var state = QuestBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    started,
-                    state
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                logger.Error($"[Nyx''s Quest Tracker] Manual rebuild endpoint failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-        });
-
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/admin/rebuild/status"), async context =>
+    private static async Task HandleManualRebuildAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
         {
-            try
+            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var started = provider.TryKickoffRebuildAsync("manual");
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.StatusCode = 202;
+            var state = QuestBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
+            await context.Response.WriteAsJsonAsync(new
             {
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                context.Response.Headers["Cache-Control"] = "no-store";
-                var state = QuestBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    state
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-            catch (Exception ex)
+                ok = true,
+                started,
+                state
+            }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] Manual rebuild endpoint failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static async Task HandleRebuildStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            context.Response.Headers["Cache-Control"] = "no-store";
+            var state = QuestBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
+            await context.Response.WriteAsJsonAsync(new
             {
-                logger.Error($"[Nyx''s Quest Tracker] Rebuild status endpoint failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_status_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-        });
+                ok = true,
+                state
+            }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] Rebuild status endpoint failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_status_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
     }
 }

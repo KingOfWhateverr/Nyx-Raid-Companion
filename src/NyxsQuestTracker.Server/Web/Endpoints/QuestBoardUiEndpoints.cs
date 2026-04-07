@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -16,21 +17,11 @@ internal static class QuestBoardUiEndpoints
     public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         app.MapGet(QuestBoardRoutes.Root, context => RenderQuestBoardPageAsync(context, logger));
-
-        app.MapGet(QuestBoardRoutes.UnderRoot("css/site.css"), async context =>
-        {
-            context.Response.ContentType = "text/css; charset=utf-8";
-            context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
-            await context.Response.WriteAsync(QuestBoardPageCss.Css);
-        });
-
-        app.MapGet(QuestBoardRoutes.UnderRoot("ping"), async context =>
-        {
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = true, nowUtc = DateTime.UtcNow.ToString("O") });
-        });
+        app.MapGet(QuestBoardRoutes.UnderRoot("css/site.css"), WriteSiteCssAsync);
+        app.MapGet(QuestBoardRoutes.UnderRoot("ping"), WritePingAsync);
     }
-    private static async System.Threading.Tasks.Task RenderQuestBoardPageAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+
+    private static async Task RenderQuestBoardPageAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -42,9 +33,7 @@ internal static class QuestBoardUiEndpoints
             var forceRebuild = QuestBoardEndpointUtilities.ParseBool(context.Request.Query["rebuild"].FirstOrDefault(), defaultValue: false);
             var url = context.Request.Path + context.Request.QueryString;
 
-            var view = context.Request.Query["view"].FirstOrDefault();
-            var progress = context.Request.Query["progress"].FirstOrDefault();
-            var selection = QuestBoardViewSelection.Parse(view, progress);
+            var selection = ReadViewSelection(context);
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
             {
@@ -55,7 +44,15 @@ internal static class QuestBoardUiEndpoints
 
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsync(QuestBoardPageRenderer.Render(url, snapshot, mapLocale, traderLocale, traderAvatars, displayNameResolver, indexState: indexState));
+            await context.Response.WriteAsync(
+                QuestBoardPageRenderer.Render(
+                    url,
+                    snapshot,
+                    mapLocale,
+                    traderLocale,
+                    traderAvatars,
+                    displayNameResolver,
+                    indexState: indexState));
         }
         catch (Exception ex)
         {
@@ -66,4 +63,23 @@ internal static class QuestBoardUiEndpoints
         }
     }
 
+    private static Task WriteSiteCssAsync(HttpContext context)
+    {
+        context.Response.ContentType = "text/css; charset=utf-8";
+        context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+        return context.Response.WriteAsync(QuestBoardPageCss.Css);
+    }
+
+    private static Task WritePingAsync(HttpContext context)
+    {
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = true, nowUtc = DateTime.UtcNow.ToString("O") });
+    }
+
+    private static QuestBoardViewSelection ReadViewSelection(HttpContext context)
+    {
+        var view = context.Request.Query["view"].FirstOrDefault();
+        var progress = context.Request.Query["progress"].FirstOrDefault();
+        return QuestBoardViewSelection.Parse(view, progress);
+    }
 }

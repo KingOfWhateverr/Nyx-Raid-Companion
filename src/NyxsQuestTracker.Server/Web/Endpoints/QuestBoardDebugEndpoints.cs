@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -12,6 +14,7 @@ using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
+using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
 
@@ -19,168 +22,179 @@ internal static class QuestBoardDebugEndpoints
 {
     public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
     {
-        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/raw-quest-db"), new[] { HttpMethods.Get, HttpMethods.Post }, async context =>
+        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/raw-quest-db"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleRawQuestDbAsync(context, logger));
+        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/location-hints"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleLocationHintsAsync(context, logger));
+    }
+
+    private static async Task HandleRawQuestDbAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
         {
-            try
+            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+
+            var idParam = QuestBoardEndpointUtilities.GetStringParam(context, body, "ids", "questIds", "questId", "id");
+            var questIds = QuestBoardEndpointUtilities.ParseCommaSeparatedIds(idParam);
+            var writeFile =
+                QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
+                QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+
+            if (questIds.Count == 0)
             {
-                using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
-
-                var idParam = QuestBoardEndpointUtilities.GetStringParam(context, body, "ids", "questIds", "questId", "id");
-                var questIds = QuestBoardEndpointUtilities.ParseCommaSeparatedIds(idParam);
-                var writeFile =
-                    QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
-                    QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
-
-                if (questIds.Count == 0)
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = false,
-                        error = "missing_quest_ids",
-                        hint = "use ?ids=<id1,id2> (also accepts POST JSON body)"
-                    }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                    return;
-                }
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var jsonUtil = context.RequestServices.GetRequiredService<JsonUtil>();
-                var rawDb = provider.GetRawQuestsFromDb();
-
-                var questIndex = rawDb
-                    .Select(q => new { Quest = q, Id = q.Id.ToString() ?? string.Empty })
-                    .Where(x => !string.IsNullOrWhiteSpace(x.Id))
-                    .ToDictionary(x => x.Id, x => x.Quest, StringComparer.OrdinalIgnoreCase);
-
-                var found = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.OrdinalIgnoreCase);
-                var missing = new List<string>();
-
-                foreach (var id in questIds)
-                {
-                    if (!questIndex.TryGetValue(id, out var quest))
-                    {
-                        missing.Add(id);
-                        continue;
-                    }
-
-                    var json = jsonUtil.Serialize(quest) ?? "null";
-                    using var doc = System.Text.Json.JsonDocument.Parse(json);
-                    found[id] = doc.RootElement.Clone();
-                }
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync("raw-quest-db", new
-                    {
-                        ok = true,
-                        requestedCount = questIds.Count,
-                        foundCount = found.Count,
-                        missing,
-                        quests = found
-                    }, QuestBoardEndpointUtilities.DumpJsonOptions);
-
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        requestedCount = questIds.Count,
-                        foundCount = found.Count,
-                        missingCount = missing.Count
-                    }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                    return;
-                }
-
+                context.Response.StatusCode = 400;
                 context.Response.Headers["Cache-Control"] = "no-store";
                 await context.Response.WriteAsJsonAsync(new
                 {
+                    ok = false,
+                    error = "missing_quest_ids",
+                    hint = "use ?ids=<id1,id2> (also accepts POST JSON body)"
+                }, QuestBoardEndpointUtilities.DumpJsonOptions);
+                return;
+            }
+
+            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var jsonUtil = context.RequestServices.GetRequiredService<JsonUtil>();
+            var rawDb = provider.GetRawQuestsFromDb();
+            var questIndex = BuildRawQuestIndex(rawDb);
+            var result = CollectRawQuestDb(questIds, questIndex, jsonUtil);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+
+            if (writeFile)
+            {
+                var filePath = await DebugDumpWriter.WriteJsonAsync("raw-quest-db", new
+                {
                     ok = true,
                     requestedCount = questIds.Count,
-                    foundCount = found.Count,
-                    missing,
-                    quests = found
+                    foundCount = result.Found.Count,
+                    missing = result.Missing,
+                    quests = result.Found
                 }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-            catch (Exception ex)
-            {
-                logger.Error($"[Nyx''s Quest Tracker] /debug/raw-quest-db failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_raw_quest_db_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-        });
 
-        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/location-hints"), new[] { HttpMethods.Get, HttpMethods.Post }, async context =>
-        {
-            try
-            {
-                using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
-                var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
-                                QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
-
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
-                var index = provider.GetOrBuild(forceRebuild: false);
-
-                var rows = BuildLocationHintRows(index, mapLocale);
-                var groupedByMap = rows
-                    .Where(r => !string.IsNullOrWhiteSpace(r.MapId))
-                    .GroupBy(r => r.MapId!, StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(g => MapIdentityRegistry.GetUiOrderIndex(g.Key))
-                    .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => new
-                    {
-                        mapId = g.Key,
-                        mapName = mapLocale.GetDisplayName(g.Key),
-                        hints = g.Select(ToLocationHintDto).ToList()
-                    })
-                    .ToList();
-
-                var unresolved = rows
-                    .Where(r => string.IsNullOrWhiteSpace(r.MapId))
-                    .Select(ToLocationHintDto)
-                    .ToList();
-
-                var payload = new
+                await context.Response.WriteAsJsonAsync(new
                 {
                     ok = true,
-                    generatedAtUtc = DateTime.UtcNow.ToString("O"),
+                    wroteFile = true,
+                    filePath,
+                    requestedCount = questIds.Count,
+                    foundCount = result.Found.Count,
+                    missingCount = result.Missing.Count
+                }, QuestBoardEndpointUtilities.DumpJsonOptions);
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                requestedCount = questIds.Count,
+                foundCount = result.Found.Count,
+                missing = result.Missing,
+                quests = result.Found
+            }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] /debug/raw-quest-db failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_raw_quest_db_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static async Task HandleLocationHintsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
+                            QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+
+            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
+            var index = provider.GetOrBuild(forceRebuild: false);
+
+            var rows = BuildLocationHintRows(index, mapLocale);
+            var groupedByMap = rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.MapId))
+                .GroupBy(r => r.MapId!, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => MapIdentityRegistry.GetUiOrderIndex(g.Key))
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    mapId = g.Key,
+                    mapName = mapLocale.GetDisplayName(g.Key),
+                    hints = g.Select(ToLocationHintDto).ToList()
+                })
+                .ToList();
+
+            var unresolved = rows
+                .Where(r => string.IsNullOrWhiteSpace(r.MapId))
+                .Select(ToLocationHintDto)
+                .ToList();
+
+            var payload = new
+            {
+                ok = true,
+                generatedAtUtc = DateTime.UtcNow.ToString("O"),
+                entryCount = rows.Count,
+                categorizedMapCount = groupedByMap.Count,
+                unresolvedCount = unresolved.Count,
+                maps = groupedByMap,
+                unresolved
+            };
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+
+            if (writeFile)
+            {
+                var filePath = await DebugDumpWriter.WriteJsonAsync("location-hints", payload, QuestBoardEndpointUtilities.DumpJsonOptions);
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    ok = true,
+                    wroteFile = true,
+                    filePath,
                     entryCount = rows.Count,
                     categorizedMapCount = groupedByMap.Count,
-                    unresolvedCount = unresolved.Count,
-                    maps = groupedByMap,
-                    unresolved
-                };
-
-                context.Response.Headers["Cache-Control"] = "no-store";
-
-                if (writeFile)
-                {
-                    var filePath = await DebugDumpWriter.WriteJsonAsync("location-hints", payload, QuestBoardEndpointUtilities.DumpJsonOptions);
-                    await context.Response.WriteAsJsonAsync(new
-                    {
-                        ok = true,
-                        wroteFile = true,
-                        filePath,
-                        entryCount = rows.Count,
-                        categorizedMapCount = groupedByMap.Count,
-                        unresolvedCount = unresolved.Count
-                    }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                    return;
-                }
-
-                await context.Response.WriteAsJsonAsync(payload, QuestBoardEndpointUtilities.DumpJsonOptions);
+                    unresolvedCount = unresolved.Count
+                }, QuestBoardEndpointUtilities.DumpJsonOptions);
+                return;
             }
-            catch (Exception ex)
+
+            await context.Response.WriteAsJsonAsync(payload, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] /debug/location-hints failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "location_hints_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static Dictionary<string, SptQuest> BuildRawQuestIndex(IReadOnlyList<SptQuest> rawDb)
+        => rawDb
+            .Select(q => new { Quest = q, Id = q.Id.ToString() ?? string.Empty })
+            .Where(x => !string.IsNullOrWhiteSpace(x.Id))
+            .ToDictionary(x => x.Id, x => x.Quest, StringComparer.OrdinalIgnoreCase);
+
+    private static RawQuestDbResult CollectRawQuestDb(IReadOnlyList<string> questIds, IReadOnlyDictionary<string, SptQuest> questIndex, JsonUtil jsonUtil)
+    {
+        var found = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        var missing = new List<string>();
+
+        foreach (var id in questIds)
+        {
+            if (!questIndex.TryGetValue(id, out var quest))
             {
-                logger.Error($"[Nyx''s Quest Tracker] /debug/location-hints failed: {ex}");
-                context.Response.StatusCode = 500;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "location_hints_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+                missing.Add(id);
+                continue;
             }
-        });
+
+            var json = jsonUtil.Serialize(quest) ?? "null";
+            using var doc = JsonDocument.Parse(json);
+            found[id] = doc.RootElement.Clone();
+        }
+
+        return new RawQuestDbResult(found, missing);
     }
 
     private static List<LocationHintRow> BuildLocationHintRows(QuestIndexResponseDto index, MapLocaleResolver mapLocale)
@@ -310,6 +324,10 @@ internal static class QuestBoardDebugEndpoints
         hintMaps = row.HintMaps,
         mapId = row.MapId
     };
+
+    private sealed record RawQuestDbResult(
+        IReadOnlyDictionary<string, JsonElement> Found,
+        IReadOnlyList<string> Missing);
 
     private sealed record LocationHintRow(
         string QuestId,
