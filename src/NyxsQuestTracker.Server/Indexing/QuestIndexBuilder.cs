@@ -86,17 +86,6 @@ public sealed partial class QuestIndexBuilder
         _displayNameResolver = displayNameResolver;
     }
 
-    private static MapCatalogDiagnosticsDto BuildNoMapCatalogDiagnostics()
-    {
-        // Location DB map catalog provider has been removed in favor of a deterministic identity registry + locale.
-        // Diagnostics keep the response shape stable for existing endpoints.
-        return new MapCatalogDiagnosticsDto(
-            CatalogAvailable: false,
-            LocationsDirectory: null,
-            MapCount: MapIdentityRegistry.CanonicalIdsInUiOrder.Count);
-    }
-
-
     internal QuestIndexBuildResult Build(QuestIndexBuildContext context)
     {
         try
@@ -104,7 +93,7 @@ public sealed partial class QuestIndexBuilder
             var sw = Stopwatch.StartNew();
             var diagnostics = new QuestIndexDiagnosticsCollector();
             MapCatalog? mapCatalog = null;
-            var mapCatalogDiagnostics = BuildNoMapCatalogDiagnostics();
+            var mapCatalogDiagnostics = QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics();
             var mapResolutionCounters = new MapResolutionCounters();
             var definitionProjector = new QuestDefinitionProjector(this);
             var objectiveExtractor = new QuestObjectiveExtractor(this);
@@ -229,7 +218,7 @@ public sealed partial class QuestIndexBuilder
 
             var conditionDiagnostics = new ConditionDiagnosticsResponseDto(
                 GeneratedAtUtc: dto.GeneratedAtUtc,
-                MapCatalog: BuildNoMapCatalogDiagnostics(),
+                MapCatalog: QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics(),
                 ConditionTypes: [],
                 UnknownConditionTypes: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], [])

@@ -10,14 +10,8 @@ public sealed partial class QuestIndexProvider
     /// </summary>
     public bool TryGetCached([NotNullWhen(true)] out QuestIndexResponseDto? cached)
     {
-        if (_runtimeState.CachedIndex is not null)
-        {
-            cached = _runtimeState.CachedIndex;
-            return true;
-        }
-
-        cached = null;
-        return false;
+        cached = _runtimeState.CachedIndex;
+        return cached is not null;
     }
 
     /// <summary>
@@ -25,13 +19,7 @@ public sealed partial class QuestIndexProvider
     /// </summary>
     public bool TryGetCachedTree([NotNullWhen(true)] out QuestTreeIndexResponseDto? cachedTree)
     {
-        if (_runtimeState.CachedTree is not null)
-        {
-            cachedTree = _runtimeState.CachedTree;
-            return true;
-        }
-
-        cachedTree = null;
-        return false;
+        cachedTree = _runtimeState.CachedTree;
+        return cachedTree is not null;
     }
 }
