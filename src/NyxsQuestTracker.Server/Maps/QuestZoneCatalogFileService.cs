@@ -7,41 +7,24 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Thread-safe wrapper over quest-zone catalog persistence and resolution.
+/// Holds the currently loaded file-backed quest-zone catalog snapshot.
 /// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogFileService
 {
     private readonly object _gate = new();
     private readonly QuestZoneCatalogRepository _repository;
-    private readonly QuestZoneCatalogResolver _resolver;
 
     private QuestZoneCatalogFileDto _catalog = new();
 
-    public QuestZoneCatalogFileService(
-        QuestZoneCatalogRepository repository,
-        QuestZoneCatalogResolver resolver)
+    public QuestZoneCatalogFileService(QuestZoneCatalogRepository repository)
     {
         _repository = repository;
-        _resolver = resolver;
-    }
-
-    /// <summary>Gets a defensive copy of the current in-memory catalog.</summary>
-    /// <remarks>
-    /// The service retains snapshot cloning so downstream diagnostics or tooling can inspect catalog data
-    /// without mutating the shared in-memory instance used for resolution.
-    /// </remarks>
-    public QuestZoneCatalogFileDto GetSnapshot()
-    {
-        lock (_gate)
-        {
-            return CloneCatalog(_catalog);
-        }
     }
 
     /// <summary>
-    /// Loads the runtime catalog.
-    /// This method is safe to call multiple times.
+    /// Loads the runtime catalog from disk.
+    /// This method is safe to call multiple times and refreshes the in-memory snapshot.
     /// </summary>
     public void LoadOrCreate()
     {
@@ -52,56 +35,27 @@ public sealed class QuestZoneCatalogFileService
     }
 
     /// <summary>
-    /// Attempts to resolve a zone id to a single concrete map id.
-    /// Returns <c>null</c> when the catalog has no match or when multiple maps still match.
+    /// Gets a defensive copy of the current in-memory catalog.
     /// </summary>
-    public string? TryResolveMapId(string zoneId)
+    public QuestZoneCatalogFileDto GetSnapshot()
     {
         lock (_gate)
         {
-            return _resolver.TryResolveMapId(_catalog, zoneId);
+            return CloneCatalog(_catalog);
         }
     }
 
     /// <summary>
-    /// Returns every candidate map bucket that contains the supplied zone token.
-    /// Use this when ambiguity itself is meaningful and should not be collapsed to failure.
+    /// Reads the current in-memory catalog snapshot under the service lock.
     /// </summary>
-    public IReadOnlyList<string> TryResolveMapIds(string zoneId)
+    internal TResult Read<TResult>(Func<QuestZoneCatalogFileDto, TResult> reader)
     {
+        ArgumentNullException.ThrowIfNull(reader);
+
         lock (_gate)
         {
-            return _resolver.TryResolveMapIds(_catalog, zoneId);
+            return reader(_catalog);
         }
-    }
-
-    /// <summary>
-    /// Attempts to resolve a zone id using quest and condition provenance to break ties.
-    /// This is mainly for reusable quest-item tpl tokens that can legitimately appear under multiple maps.
-    /// </summary>
-    public string? TryResolveMapId(string zoneId, string questId, string conditionId)
-    {
-        lock (_gate)
-        {
-            return _resolver.TryResolveMapId(_catalog, zoneId, questId, conditionId);
-        }
-    }
-
-    /// <summary>
-    /// Attempts to resolve a zone id to all candidate map ids using quest/condition provenance.
-    /// </summary>
-    public IReadOnlyList<string> TryResolveMapIds(string zoneId, string questId, string conditionId)
-    {
-        lock (_gate)
-        {
-            return _resolver.TryResolveMapIds(_catalog, zoneId, questId, conditionId);
-        }
-    }
-
-    /// <summary>Derives a stable zone type hint from a quest condition type.</summary>
-    public string DeriveZoneTypeFromConditionType(string? conditionType)
-    {
-        return _resolver.DeriveZoneTypeFromConditionType(conditionType);
     }
 
     private static QuestZoneCatalogFileDto CloneCatalog(QuestZoneCatalogFileDto src)
