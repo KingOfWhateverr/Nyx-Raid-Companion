@@ -4,37 +4,20 @@ using System.Text.Json;
 
 namespace NyxsQuestTracker.Core.Indexing;
 
-/// <summary>
-/// Resolves stable condition identifiers from raw quest condition JSON.
-/// </summary>
-/// <remarks>
-/// EFT quest conditions usually expose a stable identifier under <c>id</c>. Some derived or debug shapes
-/// also expose <c>_id</c> or typed sub-object ids. Nyx's Quest Tracker treats the raw quest DB as
-/// authoritative and fails fast when a condition id is missing.
-/// </remarks>
+// The raw quest DB is authoritative for condition ids.
+// If an id is missing, fail fast instead of inventing one and drifting from parent/visibility references.
 public static class ConditionIdResolver
 {
-    /// <summary>
-    /// Indicates where a resolved condition identifier came from.
-    /// </summary>
     public enum IdSource
     {
-        /// <summary>Identifier was parsed from the condition's <c>id</c> field.</summary>
         Id,
-        /// <summary>Identifier was parsed from the condition's <c>_id</c> field.</summary>
         MongoId,
-        /// <summary>Identifier was parsed from a typed sub-object such as <c>{conditionType}.id</c>.</summary>
         TypedSubId,
-        /// <summary>Identifier was parsed from <c>counter.id</c> under a <c>CounterCreator</c> container.</summary>
         CounterId,
     }
 
-    /// <summary>
-    /// Result of resolving a condition identifier.
-    /// </summary>
     public readonly struct Resolved
     {
-        /// <summary>Creates a resolved identifier result.</summary>
         public Resolved(string conditionId, string? raw, IdSource source, bool isSynthetic)
         {
             ConditionId = conditionId;
@@ -43,27 +26,15 @@ public static class ConditionIdResolver
             IsSynthetic = isSynthetic;
         }
 
-        /// <summary>Resolved condition identifier in canonical <c>D</c> format when the source was a GUID.</summary>
         public string ConditionId { get; }
 
-        /// <summary>
-        /// Raw token that produced <see cref="ConditionId"/>.
-        /// </summary>
         public string? Raw { get; }
 
-        /// <summary>Where the identifier was sourced from.</summary>
         public IdSource Source { get; }
 
-        /// <summary>True when the identifier was synthesized deterministically.</summary>
         public bool IsSynthetic { get; }
     }
 
-    /// <summary>
-    /// Resolves the condition identifier for the given condition JSON node.
-    /// </summary>
-    /// <param name="node">Raw condition JSON object.</param>
-    /// <param name="conditionType">Condition type string used for typed sub-id lookup.</param>
-    /// <returns>A resolved identifier plus diagnostics about its origin.</returns>
     public static Resolved Resolve(JsonElement node, string conditionType)
     {
         // 1) Preferred: "id". Historically this was a GUID, but newer quest content frequently uses

@@ -6,9 +6,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Holds the currently loaded file-backed quest-zone catalog snapshot.
-/// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogFileService
 {
@@ -22,10 +19,6 @@ public sealed class QuestZoneCatalogFileService
         _repository = repository;
     }
 
-    /// <summary>
-    /// Loads the runtime catalog from disk.
-    /// This method is safe to call multiple times and refreshes the in-memory snapshot.
-    /// </summary>
     public void LoadOrCreate()
     {
         lock (_gate)
@@ -34,9 +27,6 @@ public sealed class QuestZoneCatalogFileService
         }
     }
 
-    /// <summary>
-    /// Gets a defensive copy of the current in-memory catalog.
-    /// </summary>
     public QuestZoneCatalogFileDto GetSnapshot()
     {
         lock (_gate)
@@ -45,9 +35,7 @@ public sealed class QuestZoneCatalogFileService
         }
     }
 
-    /// <summary>
-    /// Reads the current in-memory catalog snapshot under the service lock.
-    /// </summary>
+    // Use the service lock so callers can inspect a consistent in-memory snapshot without cloning.
     internal TResult Read<TResult>(Func<QuestZoneCatalogFileDto, TResult> reader)
     {
         ArgumentNullException.ThrowIfNull(reader);

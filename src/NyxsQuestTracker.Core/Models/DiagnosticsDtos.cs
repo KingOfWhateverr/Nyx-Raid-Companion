@@ -4,9 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Response returned by <c>/questboard/api/debug/conditions</c>.
-/// </summary>
 public sealed record ConditionDiagnosticsResponseDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("mapCatalog")] MapCatalogDiagnosticsDto MapCatalog,
@@ -15,9 +12,6 @@ public sealed record ConditionDiagnosticsResponseDto(
     [property: JsonPropertyName("mapResolutionStats")] MapResolutionStatsDto MapResolutionStats
 );
 
-/// <summary>
-/// Response returned by <c>/questboard/api/debug/min-levels</c>.
-/// </summary>
 public sealed record MinLevelDiagnosticsResponseDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("maxValidLevel")] int MaxValidLevel,
@@ -25,18 +19,12 @@ public sealed record MinLevelDiagnosticsResponseDto(
     [property: JsonPropertyName("invalidExtracted")] IReadOnlyList<MinLevelAnomalyDto> InvalidExtracted
 );
 
-/// <summary>
-/// Captures a min-level value extracted from quest data that falls outside the accepted range.
-/// </summary>
 public sealed record MinLevelAnomalyDto(
     [property: JsonPropertyName("questId")] string QuestId,
     [property: JsonPropertyName("questName")] string QuestName,
     [property: JsonPropertyName("extractedLevel")] int ExtractedLevel
 );
 
-/// <summary>
-/// High-level map catalog stats.
-/// </summary>
 public sealed record MapCatalogDiagnosticsDto(
     [property: JsonPropertyName("catalogAvailable")] bool CatalogAvailable,
     [property: JsonPropertyName("locationsDirectory")] string? LocationsDirectory,
@@ -51,9 +39,6 @@ public sealed record MapCatalogDiagnosticsDto(
     [property: JsonPropertyName("aliasCount")] int? AliasCount = null
 );
 
-/// <summary>
-/// Diagnostics for one condition type.
-/// </summary>
 public sealed record ConditionTypeDiagnosticsDto(
     [property: JsonPropertyName("conditionType")] string ConditionType,
     [property: JsonPropertyName("count")] int Count,
@@ -62,9 +47,6 @@ public sealed record ConditionTypeDiagnosticsDto(
     [property: JsonPropertyName("exampleJson")] string? ExampleJson
 );
 
-/// <summary>
-/// Aggregate map resolution stats across flattened objective leaves.
-/// </summary>
 public sealed record MapResolutionStatsDto(
     [property: JsonPropertyName("resolvedLeafCount")] int ResolvedLeafCount,
     [property: JsonPropertyName("unresolvedLeafCount")] int UnresolvedLeafCount,
@@ -76,9 +58,6 @@ public sealed record MapResolutionStatsDto(
     [property: JsonPropertyName("topUnresolvedLocationIds")] IReadOnlyList<KeyValuePair<string, int>> TopUnresolvedLocationIds
 );
 
-/// <summary>
-/// Response returned by <c>/questboard/api/debug/quest</c>.
-/// </summary>
 public sealed record QuestDiagnosticsResponseDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("questId")] string QuestId,
@@ -91,9 +70,6 @@ public sealed record QuestDiagnosticsResponseDto(
     [property: JsonPropertyName("objectives")] IReadOnlyList<QuestIndexObjectiveDto> Objectives
 );
 
-/// <summary>
-/// Response returned by <c>/questboard/api/debug/quest-tree</c>.
-/// </summary>
 public sealed record QuestTreeDebugDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("questId")] string QuestId,
@@ -105,9 +81,6 @@ public sealed record QuestTreeDebugDto(
     [property: JsonPropertyName("roots")] object? Roots
 );
 
-/// <summary>
-/// Debug representation of a traversed quest condition node.
-/// </summary>
 public sealed record QuestTreeDebugNodeDto
 {
     [JsonPropertyName("path")]
@@ -128,9 +101,7 @@ public sealed record QuestTreeDebugNodeDto
     [JsonPropertyName("resolvedId")]
     public string ResolvedId { get; init; }
 
-    /// <summary>
-    /// Where <see cref="ResolvedId"/> originated.
-    /// </summary>
+    // This preserves whether the final id came from id, _id, or fallback synthesis.
     [JsonPropertyName("idSource")]
     public string IdSource { get; init; }
 

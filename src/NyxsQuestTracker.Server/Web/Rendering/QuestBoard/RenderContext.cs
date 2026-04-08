@@ -8,9 +8,6 @@ using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
-/// <summary>
-/// Render-time inputs shared across the QuestBoard UI renderers.
-/// </summary>
 internal sealed class RenderContext
 {
     private static readonly Func<string, string> UnknownMapDisplayName = _ => "Unknown";
@@ -73,19 +70,10 @@ internal sealed class RenderContext
 
     public string Url { get; }
 
-    /// <summary>
-    /// CSS applied to the rendered page. Kept on the context so layout renderers do not need an extra parameter list.
-    /// </summary>
     public string Css { get; }
 
-    /// <summary>
-    /// Body class applied to the rendered page.
-    /// </summary>
     public string BodyClass { get; }
 
-    /// <summary>
-    /// Optional query-driven render flags.
-    /// </summary>
     public RenderFlags Flags { get; }
 
     public bool DenseMode => Flags.DenseMode;
@@ -96,45 +84,24 @@ internal sealed class RenderContext
 
     public bool GraphCompactMode => Flags.GraphCompactMode;
 
-    /// <summary>
-    /// Whether the UI should hide completed quests (default on).
-    /// </summary>
     public bool HideCompleted { get; }
 
-    /// <summary>
-    /// Whether the UI should hide locked/not-started quests (default on).
-    /// </summary>
     public bool HideLocked { get; }
 
-    /// <summary>
-    /// Quest tree snapshot used by the main QuestBoard UI.
-    /// </summary>
     public QuestTreeIndexResponseDto? Snapshot { get; }
 
-    /// <summary>
-    /// Full flattened objective list (before filtering).
-    /// </summary>
     public IReadOnlyList<Row> AllRows { get; }
 
-    /// <summary>
-    /// Filtered working set used by the current view.
-    /// </summary>
     public IReadOnlyList<Row> Rows { get; }
 
     public QuestBoardViewSelection ViewSelection { get; }
 
-    /// <summary>
-    /// Current canonical view key (map/trader/name/globalgraph/progress/settings).
-    /// </summary>
     public string View { get; }
 
     public string? Trader { get; }
 
     public string? Map { get; }
 
-    /// <summary>
-    /// Progress sub-tab key when <see cref="View"/> is "progress".
-    /// </summary>
     public string? ProgressTab { get; }
 
     public IReadOnlyList<string> TraderIds { get; }
@@ -153,9 +120,6 @@ internal sealed class RenderContext
 
     public IReadOnlyDictionary<string, string> TraderAvatarById { get; }
 
-    /// <summary>
-    /// Index build state snapshot used by the Settings page.
-    /// </summary>
     public QuestIndexProvider.IndexBuildStateSnapshot? IndexState { get; }
 
     internal static RenderContext ForQuestBoardPage(

@@ -10,13 +10,8 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Traders;
 
-/// <summary>
-/// Derives quest-linked trader unlocks into quest reward DTOs at runtime.
-/// <para>
-/// Some quest "unlocks" (including trader clothing/suit availability) are not encoded in the quest's rewards block.
-/// In SPT, these are represented in trader DB files (e.g. questassort.json and suits*.json).
-/// </para>
-/// </summary>
+// Some unlocks never appear in the quest reward block.
+// Derive them from the trader DB so the reward pane reflects what SPT will actually unlock.
 [Injectable]
 public sealed class TraderQuestAssortUnlockIndex
 {
@@ -30,12 +25,6 @@ public sealed class TraderQuestAssortUnlockIndex
     private Dictionary<string, string>? _cachedAssortUnlockLabelByAssortId;
     private Dictionary<string, string>? _cachedCustomizationLabelById;
 
-    /// <summary>
-    /// Creates a trader quest assort unlock index.
-    /// </summary>
-    /// <param name="logger">SPT logger.</param>
-    /// <param name="traderLocale">Trader locale resolver.</param>
-    /// <param name="displayNameResolver">Display name resolver for items/templates.</param>
     public TraderQuestAssortUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
         TraderLocaleResolver traderLocale,
@@ -46,10 +35,6 @@ public sealed class TraderQuestAssortUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
-    /// <summary>
-    /// Gets derived trader unlock rewards for a quest id.
-    /// </summary>
-    /// <param name="questId">Quest id.</param>
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
     {
         if (string.IsNullOrWhiteSpace(questId))
@@ -66,11 +51,6 @@ public sealed class TraderQuestAssortUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
-    /// <summary>
-    /// Tries to resolve a human-readable label for an assort unlock id.
-    /// </summary>
-    /// <param name="assortId">Assort item id.</param>
-    /// <param name="label">Resolved label when successful.</param>
     public bool TryGetAssortmentUnlockLabel(string assortId, out string label)
     {
         label = string.Empty;
@@ -91,11 +71,6 @@ public sealed class TraderQuestAssortUnlockIndex
         return false;
     }
 
-    /// <summary>
-    /// Tries to resolve a human-readable label for a customization unlock id.
-    /// </summary>
-    /// <param name="customizationId">Customization id.</param>
-    /// <param name="label">Resolved label when successful.</param>
     public bool TryGetCustomizationUnlockLabel(string customizationId, out string label)
     {
         label = string.Empty;

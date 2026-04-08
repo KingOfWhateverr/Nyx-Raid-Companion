@@ -3,11 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Normalized fail-rule metadata extracted from raw quest fail roots.
-/// This preserves consequence semantics that are otherwise lost when fail conditions
-/// are flattened into plain objective text.
-/// </summary>
+// Preserve normalized fail-rule semantics here so UI and tooling do not lose consequence data when
+// raw fail conditions are flattened into ordinary objective text.
 public sealed record QuestFailRuleDto(
     [property: JsonPropertyName("rootConditionId")] string RootConditionId,
     [property: JsonPropertyName("rootConditionType")] string? RootConditionType,

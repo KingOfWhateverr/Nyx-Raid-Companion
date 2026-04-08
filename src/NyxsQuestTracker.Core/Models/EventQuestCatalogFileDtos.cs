@@ -2,9 +2,6 @@ using System.Collections.Generic;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Event quest catalog persisted on disk and loaded by server status providers.
-/// </summary>
 public sealed class EventQuestCatalogFileDto
 {
     public int Version { get; set; } = 2;
@@ -12,15 +9,10 @@ public sealed class EventQuestCatalogFileDto
     public List<string> ChristmasQuestIds { get; set; } = [];
     public List<string> GeneralQuestIds { get; set; } = [];
 
-    /// <summary>
-    /// Curated bucket for quests not sourced directly from SPT quest.json.
-    /// </summary>
+    // Curated bucket for quests that do not come from SPT quest.json.
     public List<string> MortarStrikesQuestIds { get; set; } = [];
 }
 
-/// <summary>
-/// Supported event quest categories used by filtering and visibility settings.
-/// </summary>
 public enum EventQuestCategory
 {
     None = 0,

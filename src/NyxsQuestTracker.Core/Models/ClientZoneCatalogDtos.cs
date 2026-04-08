@@ -4,11 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Client-supplied quest-zone catalog payload.
-/// Unity trigger objects only exist on the client, so the server accepts this payload to map runtime
-/// zone identifiers back to canonical EFT map ids.
-/// </summary>
+// Unity trigger objects only exist on the client, so the server accepts this payload to map
+// runtime zone identifiers back to canonical EFT map ids.
 public sealed class ClientZoneCatalogEnvelopeDto
 {
     [JsonPropertyName("clientId")]
@@ -32,9 +29,6 @@ public sealed class ClientZoneCatalogEnvelopeDto
     public IReadOnlyList<ClientZoneCatalogMapDto>? Maps { get; init; }
 }
 
-/// <summary>
-/// Per-map zone capture block.
-/// </summary>
 public sealed class ClientZoneCatalogMapDto
 {
     [JsonPropertyName("mapId")]
@@ -44,9 +38,6 @@ public sealed class ClientZoneCatalogMapDto
     public IReadOnlyList<ClientZoneEntryDto>? Zones { get; init; }
 }
 
-/// <summary>
-/// One quest trigger captured from the client runtime.
-/// </summary>
 public sealed class ClientZoneEntryDto
 {
     [JsonPropertyName("zoneId")]
@@ -83,9 +74,6 @@ public sealed class ClientWorldBoundsDto
     public ClientWorldPosDto? Extents { get; init; }
 }
 
-/// <summary>
-/// Server-side snapshot of the currently loaded zone catalog.
-/// </summary>
 public sealed class QuestZoneCatalogSnapshotDto
 {
     [JsonPropertyName("receivedAtUtc")]

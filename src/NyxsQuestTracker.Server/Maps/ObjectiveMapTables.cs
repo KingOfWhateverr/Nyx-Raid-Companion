@@ -7,21 +7,14 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Placeholder lookup tables used for zone-to-map and exit-to-map resolution.
-/// </summary>
-/// <remarks>
-/// At this stage, zone-based lookups intentionally return <c>Unresolved</c> so missing/unknown zone mappings
-/// are visible in the UI. These tables exist so the indexer and UI can be built against stable contracts
-/// while a client-supplied quest zone catalog is introduced later.
-/// </remarks>
+// Resolve zone and exit tokens through the quest-zone catalog.
+// Unknown tokens intentionally stay unresolved so missing mappings remain visible in the UI.
 [Injectable]
 public sealed class ObjectiveMapTables
 {
     private readonly QuestZoneCatalogService _questZones;
     private readonly MapLocaleResolver _mapLocale;
 
-    /// <summary>Creates the objective map lookup tables.</summary>
     public ObjectiveMapTables(
         QuestZoneCatalogService questZones,
         MapLocaleResolver mapLocale)
@@ -30,7 +23,6 @@ public sealed class ObjectiveMapTables
         _mapLocale = mapLocale;
     }
 
-    /// <summary>Resolves a zone id used by place/beacon conditions to a map reference.</summary>
     public MapRefDto ResolvePlaceItemZoneId(string? zoneId, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(zoneId))
@@ -50,7 +42,7 @@ public sealed class ObjectiveMapTables
         var candidates = _questZones.TryResolveMapIds(zoneId, questId, conditionId);
         return ResolveMultipleMaps(candidates);
     }
-    /// <summary>Resolves a zone id used by visit conditions to a map reference.</summary>
+
     public MapRefDto ResolveVisitZoneId(string? target, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(target))
@@ -69,13 +61,12 @@ public sealed class ObjectiveMapTables
         var candidates = _questZones.TryResolveMapIds(target, questId, conditionId);
         return ResolveMultipleMaps(candidates);
     }
-    /// <summary>Resolves an exfil identifier to a map reference.</summary>
+
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
     {
         return ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null);
     }
 
-    /// <summary>Resolves an exfil identifier to a map reference, using a preferred canonical map id to break ties.</summary>
     public MapRefDto ResolveExfilId(string? exfilIdOrName, string? preferredCanonicalMapId)
     {
         if (string.IsNullOrWhiteSpace(exfilIdOrName))
@@ -105,7 +96,7 @@ public sealed class ObjectiveMapTables
         var candidates = _questZones.TryResolveMapIds(token);
         return ResolveMultipleMaps(candidates);
     }
-    /// <summary>Resolves a zone id used by in-zone conditions to a map reference.</summary>
+
     public MapRefDto ResolveInZoneZoneId(string? zoneId, string questId, string conditionId)
     {
         if (string.IsNullOrWhiteSpace(zoneId))
@@ -138,13 +129,8 @@ public sealed class ObjectiveMapTables
         return ResolveMultipleMaps(candidates);
     }
 
-    /// <summary>
-    /// Resolves a kill target bot role (from Kills.savageRole[]) to a map reference using the quest-zones catalog.
-    /// <para>
-    /// Bot roles are curated by hand in <c>Assets/quest-zones.master.json</c> under the <c>bot</c> bucket for each map.
-    /// If no roles are mapped, this returns Any Location.
-    /// </para>
-    /// </summary>
+    // Bot roles are curated by hand in Assets/quest-zones.master.json.
+    // If none resolve, keep this as Any Location instead of guessing.
     public MapRefDto ResolveBotRoles(IReadOnlyList<string>? botRoles, string questId, string conditionId)
     {
         if (botRoles is null || botRoles.Count == 0)
@@ -251,39 +237,27 @@ public sealed class ObjectiveMapTables
         return new MapRefDto(Id: null, Name: null, Source: MapSource.MultipleMaps, Ids: ids, Names: names);
     }
 
-    /// <summary>Creates an Unresolved map reference.</summary>
     public static MapRefDto Unresolved() => new(Id: null, Name: null, Source: MapSource.Unresolved);
 
-    /// <summary>Creates an Any Location synthetic map reference.</summary>
     public static MapRefDto AnyLocation() => new(Id: MapConstants.AnyLocationId, Name: "Any Location", Source: MapSource.RuleBased);
 
-    /// <summary>Creates a skill-progress synthetic map reference.</summary>
     public static MapRefDto Skill() => new(Id: MapConstants.SkillId, Name: MapConstants.SkillName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates a quest-progress synthetic map reference.</summary>
     public static MapRefDto Quest() => new(Id: MapConstants.QuestId, Name: MapConstants.QuestName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates a loyalty-progress synthetic map reference.</summary>
     public static MapRefDto Loyalty() => new(Id: MapConstants.LoyaltyId, Name: MapConstants.LoyaltyName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates a gunsmith-progress synthetic map reference.</summary>
     public static MapRefDto Gunsmith() => new(Id: MapConstants.GunsmithId, Name: MapConstants.GunsmithName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates a sell-progress synthetic map reference.</summary>
     public static MapRefDto Sell() => new(Id: MapConstants.SellId, Name: MapConstants.SellName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates an equipment-progress synthetic map reference.</summary>
     public static MapRefDto Equipment() => new(Id: MapConstants.EquipmentId, Name: MapConstants.EquipmentName, Source: MapSource.RuleBased);
 
-    /// <summary>Creates a No Map synthetic map reference.</summary>
     public static MapRefDto NoMap() => new(Id: MapConstants.NoMapId, Name: "No Location", Source: MapSource.RuleBased);
 
-    /// <summary>Creates a Hideout synthetic map reference.</summary>
     public static MapRefDto Hideout() => new(Id: MapConstants.HideoutId, Name: "Hideout", Source: MapSource.RuleBased);
 
-    /// <summary>Creates an Arena synthetic map reference.</summary>
     public static MapRefDto Arena() => new(Id: MapConstants.ArenaId, Name: "Arena", Source: MapSource.RuleBased);
 
-    /// <summary>Creates a Hand In synthetic map reference.</summary>
     public static MapRefDto HandIn() => new(Id: MapConstants.HandInId, Name: "Hand In", Source: MapSource.RuleBased);
 }

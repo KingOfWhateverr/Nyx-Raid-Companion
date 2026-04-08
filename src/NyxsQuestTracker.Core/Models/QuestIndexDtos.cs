@@ -3,9 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Response returned by <c>/questboard/api/v1/index</c>.
-/// </summary>
 public sealed record QuestIndexResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
@@ -15,9 +12,6 @@ public sealed record QuestIndexResponseDto(
     [property: JsonPropertyName("quests")] IReadOnlyList<QuestIndexQuestDto> Quests
 );
 
-/// <summary>
-/// Aggregate counts across the generated index.
-/// </summary>
 public sealed record QuestIndexStatsDto(
     [property: JsonPropertyName("questCount")] int QuestCount,
     [property: JsonPropertyName("objectiveRootCount")] int ObjectiveRootCount,
@@ -30,9 +24,6 @@ public sealed record QuestIndexStatsDto(
     [property: JsonPropertyName("mapResolvedByTargetCount")] int MapResolvedByTargetCount = 0
 );
 
-/// <summary>
-/// Minimal quest entry used by the index endpoint.
-/// </summary>
 public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("questId")] string QuestId,
     [property: JsonPropertyName("questName")] string QuestName,
@@ -59,26 +50,17 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules
 );
 
-/// <summary>
-/// Derived quest location for UI display.
-/// </summary>
 public sealed record QuestDisplayLocationDto(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("map")] MapRefDto? Map = null
 );
 
-/// <summary>
-/// A quest-to-quest relationship derived from start or fail conditions.
-/// </summary>
 public sealed record QuestLinkDto(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("targetQuestId")] string TargetQuestId,
     [property: JsonPropertyName("targetStatuses")] IReadOnlyList<int>? TargetStatuses = null
 );
 
-/// <summary>
-/// Normalized quest start requirement extracted from <c>conditions.AvailableForStart</c>.
-/// </summary>
 public sealed record QuestStartRequirementDto(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("compareMethod")] string? CompareMethod = null,
@@ -90,19 +72,13 @@ public sealed record QuestStartRequirementDto(
     [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null
 );
 
-/// <summary>
-/// One objective root plus its flattened leaf conditions.
-/// </summary>
 public sealed record QuestIndexObjectiveDto(
     [property: JsonPropertyName("rootConditionId")] string RootConditionId,
     [property: JsonPropertyName("rootConditionType")] string? RootConditionType,
     [property: JsonPropertyName("leaves")] IReadOnlyList<QuestIndexObjectiveLeafDto> Leaves
 );
 
-/// <summary>
-/// Flattened terminal condition node used for indexing, diagnostics, and UI rendering.
-/// Synthetic ids and best-effort hints are expected here because the raw quest payloads are not uniform.
-/// </summary>
+// Synthetic ids and best-effort hints are expected here because the raw quest payloads are not uniform.
 public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("conditionId")] string ConditionId,
@@ -127,10 +103,7 @@ public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string>? VisibilityConditionTargets = null
 );
 
-/// <summary>
-/// Item requirement attached to an objective condition.
-/// Multiple target tpl values should be interpreted as an any-of match.
-/// </summary>
+// Multiple target tpl values should be interpreted as an any-of match.
 public sealed record QuestItemRequirementDto(
     [property: JsonPropertyName("targetItemTpls")] IReadOnlyList<string> TargetItemTpls,
     [property: JsonPropertyName("targetItemLabels")] IReadOnlyList<string>? TargetItemLabels,

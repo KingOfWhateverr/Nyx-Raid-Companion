@@ -3,9 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-/// <summary>
-/// Indicates how an objective leaf's map was resolved.
-/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum MapSource
 {
@@ -27,10 +24,7 @@ public enum MapSource
     ObjectiveSequenceInference = 13,
 }
 
-/// <summary>
-/// Client-facing map reference.
-/// When multiple concrete maps remain valid, <see cref="Ids"/> and <see cref="Names"/> carry the set.
-/// </summary>
+// When multiple concrete maps remain valid, Ids and Names carry the remaining set.
 public sealed record MapRefDto(
     [property: JsonPropertyName("id")] string? Id,
     [property: JsonPropertyName("name")] string? Name,

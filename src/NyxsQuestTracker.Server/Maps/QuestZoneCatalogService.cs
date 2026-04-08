@@ -8,13 +8,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Orchestrates zone resolution across the client runtime overlay, the file-backed catalog, and derived fallback data.
-/// <para>
-/// Quest trigger zones are defined in client runtime scenes (Unity objects such as TriggerWithId).
-/// The server does not have authoritative spatial data for these triggers.
-/// </para>
-/// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogService
 {
@@ -22,10 +15,6 @@ public sealed class QuestZoneCatalogService
     private readonly QuestZoneCatalogResolver _resolver;
     private readonly QuestZoneCatalogRuntimeState _runtimeState;
 
-    /// <summary>Creates the zone catalog service.</summary>
-    /// <param name="fileCatalog">Loaded file-backed catalog snapshot cache.</param>
-    /// <param name="resolver">Catalog lookup/query logic.</param>
-    /// <param name="runtimeState">Mutable in-session overlay and derived fallback state.</param>
     public QuestZoneCatalogService(
         QuestZoneCatalogFileService fileCatalog,
         QuestZoneCatalogResolver resolver,
@@ -38,10 +27,6 @@ public sealed class QuestZoneCatalogService
         _fileCatalog.LoadOrCreate();
     }
 
-    /// <summary>
-    /// Attempts to resolve a quest zone identifier to a map id.
-    /// Returns <c>null</c> when unknown or ambiguous.
-    /// </summary>
     public string? TryResolveMapId(string zoneId)
     {
         var key = Normalize(zoneId);
@@ -71,9 +56,6 @@ public sealed class QuestZoneCatalogService
         return derivedCandidates.Count == 1 ? derivedCandidates[0] : null;
     }
 
-    /// <summary>
-    /// Attempts to resolve a quest zone identifier to all candidate map ids.
-    /// </summary>
     public IReadOnlyList<string> TryResolveMapIds(string zoneId)
     {
         var key = Normalize(zoneId);
@@ -97,10 +79,6 @@ public sealed class QuestZoneCatalogService
         return _runtimeState.GetDerivedCandidates(key);
     }
 
-    /// <summary>
-    /// Attempts to resolve a quest zone identifier to a map id, using quest/condition provenance to break ties.
-    /// Returns <c>null</c> when unknown or ambiguous.
-    /// </summary>
     public string? TryResolveMapId(string zoneId, string questId, string conditionId)
     {
         var key = Normalize(zoneId);
@@ -136,9 +114,6 @@ public sealed class QuestZoneCatalogService
         return derivedCandidates.Count == 1 ? derivedCandidates[0] : null;
     }
 
-    /// <summary>
-    /// Attempts to resolve a quest zone identifier to all candidate map ids, using quest/condition provenance.
-    /// </summary>
     public IReadOnlyList<string> TryResolveMapIds(string zoneId, string questId, string conditionId)
     {
         var key = Normalize(zoneId);
@@ -168,33 +143,21 @@ public sealed class QuestZoneCatalogService
         return _runtimeState.GetDerivedCandidates(key);
     }
 
-    /// <summary>
-    /// Gets a stable snapshot of the current client overlay.
-    /// </summary>
     public QuestZoneCatalogSnapshotDto GetSnapshot()
     {
         return _runtimeState.GetSnapshot();
     }
 
-    /// <summary>
-    /// Gets the last derived catalog snapshot, if any.
-    /// </summary>
     public DerivedZoneCatalogSnapshotDto? GetDerivedSnapshot()
     {
         return _runtimeState.GetDerivedSnapshot();
     }
 
-    /// <summary>
-    /// Replaces the derived (locale-based) zone catalog.
-    /// </summary>
     public void ReplaceDerived(DerivedZoneCatalogSnapshotDto snapshot)
     {
         _runtimeState.ReplaceDerived(snapshot);
     }
 
-    /// <summary>
-    /// Replaces the current client overlay with the provided payload.
-    /// </summary>
     public QuestZoneCatalogApplyResult Apply(ClientZoneCatalogEnvelopeDto payload)
     {
         var result = _runtimeState.Apply(payload);
@@ -236,25 +199,15 @@ public sealed class QuestZoneCatalogService
     }
 }
 
-/// <summary>Result of applying a client-supplied zone catalog payload.</summary>
-/// <param name="Ok">True when the payload was accepted and a new snapshot was published.</param>
-/// <param name="Error">Stable error code when <paramref name="Ok"/> is false.</param>
-/// <param name="Snapshot">Published snapshot when successful.</param>
-/// <param name="InvalidEntries">Non-fatal validation errors captured while parsing the payload.</param>
 public sealed record QuestZoneCatalogApplyResult(
     bool Ok,
     string? Error,
     QuestZoneCatalogSnapshotDto? Snapshot,
     IReadOnlyList<string> InvalidEntries)
 {
-    /// <summary>Creates a successful apply result.</summary>
-    /// <param name="snapshot">Published snapshot.</param>
-    /// <param name="invalidEntries">Non-fatal validation errors captured while parsing the payload.</param>
     public static QuestZoneCatalogApplyResult Success(QuestZoneCatalogSnapshotDto snapshot, IReadOnlyList<string> invalidEntries)
         => new(true, null, snapshot, invalidEntries);
 
-    /// <summary>Creates a failed apply result.</summary>
-    /// <param name="error">Stable error code.</param>
     public static QuestZoneCatalogApplyResult Failure(string error)
         => new(false, error, null, Array.Empty<string>());
 }

@@ -7,10 +7,6 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
-
-/// <summary>
-/// Loads SPT quest config overrides for side-restricted quests.
-/// </summary>
 [Injectable]
 public sealed class SptQuestConfigProvider
 {
@@ -20,18 +16,11 @@ public sealed class SptQuestConfigProvider
 
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
 
-    /// <summary>
-    /// Creates an SPT quest config provider.
-    /// </summary>
-    /// <param name="logger">SPT logger.</param>
     public SptQuestConfigProvider(ISptLogger<NyxsQuestTrackerMod> logger)
     {
         _logger = logger;
     }
 
-    /// <summary>
-    /// Gets the current quest config snapshot, loading from disk on first access.
-    /// </summary>
     public QuestConfigSnapshot GetOrLoad()
     {
         lock (Gate)
@@ -75,9 +64,6 @@ public sealed class SptQuestConfigProvider
         }
     }
 
-    /// <summary>
-    /// Resolves quest config file path.
-    /// </summary>
     public static string GetQuestConfigPath()
     {
         return Path.Combine(AppContext.BaseDirectory, "SPT_Data", "configs", "quest.json");
@@ -108,24 +94,14 @@ public sealed class SptQuestConfigProvider
         return set;
     }
 
-    /// <summary>
-    /// Snapshot of side-restricted quest id sets.
-    /// </summary>
-    /// <param name="UsecOnlyQuestIds">Quest ids restricted to USEC.</param>
-    /// <param name="BearOnlyQuestIds">Quest ids restricted to BEAR.</param>
     public sealed record QuestConfigSnapshot(
         IReadOnlySet<string> UsecOnlyQuestIds,
         IReadOnlySet<string> BearOnlyQuestIds)
     {
-        /// <summary>Empty snapshot with no side overrides.</summary>
         public static QuestConfigSnapshot Empty => new(
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
-        /// <summary>
-        /// Tries to resolve required side override for a quest id.
-        /// </summary>
-        /// <param name="questId">Quest id.</param>
         public string? TryGetRequiredSideOverride(string questId)
         {
             if (string.IsNullOrWhiteSpace(questId))

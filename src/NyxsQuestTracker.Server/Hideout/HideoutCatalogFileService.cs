@@ -8,9 +8,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Loads hideout area definitions from the SPT database (areas.json).
-/// </summary>
 [Injectable]
 public sealed class HideoutCatalogFileService
 {
@@ -21,20 +18,11 @@ public sealed class HideoutCatalogFileService
     private bool _hasCachedAreas;
     private IReadOnlyList<HideoutAreaDefinition> _cachedAreas = Array.Empty<HideoutAreaDefinition>();
 
-    /// <summary>
-    /// Creates a hideout catalog loader.
-    /// </summary>
-    /// <param name="paths">Resolver for hideout database directories.</param>
     public HideoutCatalogFileService(SptHideoutDatabasePathResolver paths)
     {
         _paths = paths;
     }
 
-    /// <summary>
-    /// Loads hideout area definitions from the resolved SPT database location.
-    /// </summary>
-    /// <param name="sourceFilePath">Resolved source file path when found.</param>
-    /// <param name="probedDirectories">Directories probed while resolving the database path.</param>
     public IReadOnlyList<HideoutAreaDefinition> LoadAreas(out string? sourceFilePath, out IReadOnlyList<string> probedDirectories)
     {
         var dir = _paths.FindHideoutDirectory(out probedDirectories);
@@ -150,29 +138,16 @@ public sealed class HideoutCatalogFileService
     }
 }
 
-/// <summary>
-/// Parsed hideout area definition with normalized stage data.
-/// </summary>
-/// <param name="Type">Area type identifier.</param>
-/// <param name="MaxLevel">Maximum stage level observed for the area.</param>
-/// <param name="Stages">Stage definitions keyed by level.</param>
 public sealed record HideoutAreaDefinition(
     int Type,
     int MaxLevel,
     IReadOnlyDictionary<int, HideoutStageDefinition> Stages);
 
-/// <summary>
-/// Parsed hideout stage definition.
-/// </summary>
-/// <param name="Level">Stage level.</param>
-/// <param name="Requirements">Raw requirement entries for this stage.</param>
 public sealed record HideoutStageDefinition(
     int Level,
     IReadOnlyList<HideoutRequirementRaw> Requirements);
 
-/// <summary>
-/// Raw requirement entry from the DB. We retain the JSON payload so the evaluator can remain tolerant.
-/// </summary>
+// Keep the raw JSON payload so requirement evaluation can stay tolerant of DB drift.
 public sealed record HideoutRequirementRaw(
     string Kind,
     JsonElement Payload);
