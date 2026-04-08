@@ -164,7 +164,7 @@ public static class MapDisplayNameResolver
         }
 
         // Direct id/alias match.
-        if (s_names.ContainsKey(token))
+        if (s_names.TryGetValue(token, out _))
         {
             // If the token is a known canonical id, keep it; otherwise treat it as an alias.
             return s_knownCanonicalIds.Contains(token)

@@ -40,30 +40,42 @@ public sealed class ProfileSkillProgressSnapshotProvider
         var (_, pmc) = _profileResolver.Resolve(requestedProfileId);
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
-        var questLookup = tree.Traders
-            .SelectMany(t => t.Quests.Select(q => new QuestLookupEntry(t.Name ?? string.Empty, q)))
-            .GroupBy(x => x.Quest.QuestId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var questLookup = BuildQuestLookup(tree);
 
-        var requirements = _skillRequirementCatalog
-            .LoadAll()
-            .Where(r => questLookup.ContainsKey(r.QuestId))
-            .Select(r =>
+        var requirementKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var requirements = new List<SkillRequirement>();
+        foreach (var requirement in _skillRequirementCatalog.LoadAll())
+        {
+            if (!questLookup.TryGetValue(requirement.QuestId, out var questInfo))
             {
-                var questInfo = questLookup[r.QuestId];
-                var quest = questInfo.Quest;
-                return new SkillRequirement(
-                    SkillId: r.SkillId,
-                    QuestId: r.QuestId,
-                    QuestTitle: quest.Title ?? quest.QuestId,
-                    TraderName: questInfo.TraderName ?? string.Empty,
-                    ObjectiveId: r.ObjectiveId,
-                    RequiredLevel: r.RequiredLevel,
-                    ConditionSection: r.ConditionSection);
-            })
-            .GroupBy(x => $"{x.SkillId}|{x.QuestId}|{x.ObjectiveId}|{x.RequiredLevel}|{x.ConditionSection}", StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToList();
+                continue;
+            }
+
+            var dedupeKey = string.Concat(
+                requirement.SkillId,
+                "|",
+                requirement.QuestId,
+                "|",
+                requirement.ObjectiveId,
+                "|",
+                requirement.RequiredLevel,
+                "|",
+                requirement.ConditionSection);
+            if (!requirementKeys.Add(dedupeKey))
+            {
+                continue;
+            }
+
+            var quest = questInfo.Quest;
+            requirements.Add(new SkillRequirement(
+                SkillId: requirement.SkillId,
+                QuestId: requirement.QuestId,
+                QuestTitle: quest.Title ?? quest.QuestId,
+                TraderName: questInfo.TraderName ?? string.Empty,
+                ObjectiveId: requirement.ObjectiveId,
+                RequiredLevel: requirement.RequiredLevel,
+                ConditionSection: requirement.ConditionSection));
+        }
 
         var groups = requirements
             .GroupBy(r => r.SkillId, StringComparer.OrdinalIgnoreCase)
@@ -103,6 +115,27 @@ public sealed class ProfileSkillProgressSnapshotProvider
             .ToList();
 
         return new SkillProgressResponseDto(groups);
+    }
+
+    private static Dictionary<string, QuestLookupEntry> BuildQuestLookup(QuestTreeIndexResponseDto tree)
+    {
+        var questLookup = new Dictionary<string, QuestLookupEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trader in tree.Traders)
+        {
+            var traderName = trader.Name ?? string.Empty;
+            foreach (var quest in trader.Quests)
+            {
+                var questId = quest.QuestId;
+                if (string.IsNullOrWhiteSpace(questId) || questLookup.TryGetValue(questId, out _))
+                {
+                    continue;
+                }
+
+                questLookup[questId] = new QuestLookupEntry(traderName, quest);
+            }
+        }
+
+        return questLookup;
     }
 
     private static Dictionary<string, int> ExtractSkillXp(object? pmc)

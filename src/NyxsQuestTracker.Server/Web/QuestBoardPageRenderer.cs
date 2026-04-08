@@ -36,6 +36,8 @@ internal sealed class QuestBoardPageRenderer
     {
         var (trader, map, progress, view, hideCompleted, hideLocked) = QuestBoardPageFilters.Parse(url);
         var viewSelection = QuestBoardViewSelection.Parse(view, progress);
+        var mapDisplayName = CreateCachedLookup(mapLocale.GetDisplayName);
+        var globalLocaleValue = CreateCachedNullableLookup(key => displayNameResolver.TryGetGlobalLocaleValue(key, out var value) ? value : null);
 
         map = QuestBoardRenderHelpers.NormalizeMapBucketId(map);
 
@@ -92,12 +94,7 @@ internal sealed class QuestBoardPageRenderer
             rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         // Build filter lists from snapshot
-        var traderNameById = snapshot.Traders
-            .GroupBy(t => t.TraderId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(
-                g => g.Key,
-                g => traderLocale.GetNickname(g.Key),
-                StringComparer.OrdinalIgnoreCase);
+        var traderNameById = BuildTraderNameMap(snapshot, traderLocale);
 
         var traderAvatarById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in traderNameById.Keys)
@@ -147,7 +144,7 @@ internal sealed class QuestBoardPageRenderer
         var mapMetadata = BuildMapFilterMetadata(allRows, KeysFor);
         var mapIds = mapMetadata.MapIds
             .OrderBy(MapTabOrderIndex)
-            .ThenBy(id => mapLocale.GetDisplayName(id), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(mapDisplayName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -171,8 +168,8 @@ internal sealed class QuestBoardPageRenderer
             traderNameById: traderNameById,
             mapIds: mapIds,
             hasUnresolvedMapBucket: hasUnresolvedMapBucket,
-            mapDisplayName: mapLocale.GetDisplayName,
-            globalLocaleValue: key => displayNameResolver.TryGetGlobalLocaleValue(key, out var value) ? value : null,
+            mapDisplayName: mapDisplayName,
+            globalLocaleValue: globalLocaleValue,
             isSpecialItemTpl: tpl => displayNameResolver.IsSpecialItemTpl(tpl),
             traderAvatarById: traderAvatarById,
             indexState: indexState);
@@ -224,6 +221,67 @@ internal sealed class QuestBoardPageRenderer
         }
 
         return new MapFilterMetadata(mapIds.ToList(), hasUnresolvedMapBucket);
+    }
+
+    private static Dictionary<string, string> BuildTraderNameMap(
+        QuestTreeIndexResponseDto snapshot,
+        TraderLocaleResolver traderLocale)
+    {
+        var traderNameById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trader in snapshot.Traders)
+        {
+            var traderId = trader.TraderId;
+            if (string.IsNullOrWhiteSpace(traderId) || traderNameById.TryGetValue(traderId, out _))
+            {
+                continue;
+            }
+
+            traderNameById[traderId] = traderLocale.GetNickname(traderId);
+        }
+
+        return traderNameById;
+    }
+
+    private static Func<string, string> CreateCachedLookup(Func<string, string> resolver)
+    {
+        var cache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        return key =>
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return resolver(key);
+            }
+
+            if (cache.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            var resolved = resolver(key);
+            cache[key] = resolved;
+            return resolved;
+        };
+    }
+
+    private static Func<string, string?> CreateCachedNullableLookup(Func<string, string?> resolver)
+    {
+        var cache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        return key =>
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return resolver(key);
+            }
+
+            if (cache.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            var resolved = resolver(key);
+            cache[key] = resolved;
+            return resolved;
+        };
     }
 
     private sealed record MapFilterMetadata(IReadOnlyList<string> MapIds, bool HasUnresolvedMapBucket);

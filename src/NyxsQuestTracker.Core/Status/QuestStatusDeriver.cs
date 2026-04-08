@@ -309,7 +309,7 @@ public sealed class QuestStatusDeriver
         for (var i = 0; i < objectives.Count; i++)
         {
             var id = objectives[i].ObjectiveId;
-            if (!string.IsNullOrWhiteSpace(id) && !byObjectiveId.ContainsKey(id))
+            if (!string.IsNullOrWhiteSpace(id) && !byObjectiveId.TryGetValue(id, out _))
             {
                 byObjectiveId.Add(id, i);
             }

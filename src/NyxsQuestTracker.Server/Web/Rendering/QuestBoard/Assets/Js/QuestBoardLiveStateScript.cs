@@ -20,20 +20,64 @@ internal static class QuestBoardLiveStateScript
             var lastIndexVersion='';
             var delayMs=5000;
             var timer=null;
+            var dom=null;
 
             if(document.body){ document.body.classList.remove('qb-prehide'); }
 
             function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+            function toArray(nodes){ return nodes ? Array.prototype.slice.call(nodes) : []; }
             function schedule(ms){ if(timer) clearTimeout(timer); timer=setTimeout(tick, ms); }
             function pkey(id){ return 'qb:cb:'+id; }
             function restoreCb(id){ var el=document.getElementById(id); if(!el) return null; try{ var v=sessionStorage.getItem(pkey(id)); if(v==='1') el.checked=true; else if(v==='0') el.checked=false; }catch(e){} return el; }
             function bindPersist(id,onChange){ var el=restoreCb(id); if(!el) return; el.addEventListener('change', function(){ try{ sessionStorage.setItem(pkey(id), el.checked?'1':'0'); }catch(e){} if(onChange) onChange(); }); }
             function uiFlag(id, def){ var el=document.getElementById(id); return el ? !!el.checked : def; }
+            function createDomCache(){
+              var panes=toArray(document.querySelectorAll('[data-qb-quest-pane]')).map(function(pane){
+                return {
+                  pane:pane,
+                  rows:toArray(pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]')),
+                  details:toArray(pane.querySelectorAll('[data-qb-quest-detail="1"][data-quest-id], [data-qb-quest-detail="1"][data-quest-ids]'))
+                };
+              });
+              var itemGroupCountHolders=toArray(document.querySelectorAll('[data-qb-item-group-count]'));
+              var itemGroups=toArray(document.querySelectorAll('[data-qb-item-group-progress]')).map(function(group){
+                var detail=group.closest('[data-qb-item-detail]');
+                var itemGroup=group.closest('[data-qb-item-group]');
+                return {
+                  element:group,
+                  countHolders:itemGroupCountHolders.filter(function(holder){
+                    return holder.closest('[data-qb-item-group-progress]')===group || holder.closest('[data-qb-item-detail]')===detail || holder.closest('[data-qb-item-group]')===itemGroup;
+                  })
+                };
+              });
+              return {
+                profileName:document.getElementById('qbProfileName'),
+                profileMeta:document.getElementById('qbProfileMeta'),
+                profileSide:document.getElementById('qbProfileSide'),
+                profileLevel:document.getElementById('qbProfileLevel'),
+                btrFamilyNodes:toArray(document.querySelectorAll('[data-qb-btr-family-key]')),
+                questStatusNodes:toArray(document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestStatusLabel[data-quest-ids], .qbQuestPaneDetailStatus[data-quest-id], .qbQuestPaneDetailStatus[data-quest-ids]')),
+                graphStatusBadges:toArray(document.querySelectorAll('.graphStatusBadge[data-quest-id], .graphStatusBadge[data-quest-ids]')),
+                questStatusDots:toArray(document.querySelectorAll('.qbQuestStatusDot[data-quest-id], .qbQuestStatusDot[data-quest-ids]')),
+                questNodes:toArray(document.querySelectorAll('tr[data-quest-id], tr[data-quest-ids], .qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids], .qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]')),
+                panes:panes,
+                objectiveStateEls:toArray(document.querySelectorAll('.qbObjState')),
+                traderLoyaltyEls:toArray(document.querySelectorAll('[data-qb-trader-loyalty]')),
+                progressQuestCards:toArray(document.querySelectorAll('[data-qb-progress-quest]')),
+                progressUnlockCards:toArray(document.querySelectorAll('[data-qb-unlock-quest]')),
+                itemObjectiveRows:toArray(document.querySelectorAll('[data-qb-item-objective-progress]')),
+                itemGroups:itemGroups,
+                itemRows:toArray(document.querySelectorAll('[data-qb-item-group]')),
+                itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]'))
+              };
+            }
+            function getDom(){ if(!dom) dom=createDomCache(); return dom; }
             function setProfileLabel(p){
-              var n=document.getElementById('qbProfileName');
-              var m=document.getElementById('qbProfileMeta');
-              var s=document.getElementById('qbProfileSide');
-              var l=document.getElementById('qbProfileLevel');
+              var cache=getDom();
+              var n=cache.profileName;
+              var m=cache.profileMeta;
+              var s=cache.profileSide;
+              var l=cache.profileLevel;
               if(!n||!m||!s||!l) return;
               if(!p){ n.textContent='—'; s.textContent='—'; l.textContent='Lvl —'; m.textContent='Active profile'; return; }
               n.textContent=(p.nickname||'—').toString();
@@ -137,7 +181,7 @@ internal static class QuestBoardLiveStateScript
               return !!(node && (node.classList.contains('qbHidden') || node.classList.contains('qbFamilyHidden')));
             }
             function applyBtrDriverQuestFamilies(){
-              var nodes=document.querySelectorAll('[data-qb-btr-family-key]');
+              var nodes=getDom().btrFamilyNodes;
               var families={};
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
@@ -167,7 +211,8 @@ internal static class QuestBoardLiveStateScript
               }
             }
             function applyQuestStatusBadges(){
-              var nodes=document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestStatusLabel[data-quest-ids], .qbQuestPaneDetailStatus[data-quest-id], .qbQuestPaneDetailStatus[data-quest-ids]');
+              var cache=getDom();
+              var nodes=cache.questStatusNodes;
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
                 var status=aggregateQuestStatus(getQuestIdsFromNode(node));
@@ -175,7 +220,7 @@ internal static class QuestBoardLiveStateScript
                 node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
                 node.classList.add(questStatusClass(status));
               }
-              var graphBadges=document.querySelectorAll('.graphStatusBadge[data-quest-id], .graphStatusBadge[data-quest-ids]');
+              var graphBadges=cache.graphStatusBadges;
               for(var g=0;g<graphBadges.length;g++){
                 var badge=graphBadges[g];
                 var statusG=aggregateQuestStatus(getQuestIdsFromNode(badge));
@@ -184,7 +229,7 @@ internal static class QuestBoardLiveStateScript
                 var textEl=badge.querySelector('.graphStatusBadgeText');
                 if(textEl) textEl.textContent=questStatusText(statusG);
               }
-              var dots=document.querySelectorAll('.qbQuestStatusDot[data-quest-id], .qbQuestStatusDot[data-quest-ids]');
+              var dots=cache.questStatusDots;
               for(var j=0;j<dots.length;j++){
                 var dot=dots[j];
                 var status2=aggregateQuestStatus(getQuestIdsFromNode(dot));
@@ -199,7 +244,7 @@ internal static class QuestBoardLiveStateScript
             }
             function applyQuestVisibility(){
               if(isProgress) return;
-              var nodes=document.querySelectorAll('tr[data-quest-id], tr[data-quest-ids], .qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids], .qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]');
+              var nodes=getDom().questNodes;
               for(var i=0;i<nodes.length;i++){
                 var node=nodes[i];
                 var ids=getQuestIdsFromNode(node);
@@ -211,11 +256,12 @@ internal static class QuestBoardLiveStateScript
               ensureQuestPane();
             }
             function ensureQuestPane(){
-              var panes=document.querySelectorAll('[data-qb-quest-pane]');
+              var panes=getDom().panes;
               for(var p=0;p<panes.length;p++){
-                var pane=panes[p];
-                var rows=pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]');
-                var details=pane.querySelectorAll('[data-qb-quest-detail="1"][data-quest-id], [data-qb-quest-detail="1"][data-quest-ids]');
+                var paneEntry=panes[p];
+                var pane=paneEntry.pane;
+                var rows=paneEntry.rows;
+                var details=paneEntry.details;
                 var active=(pane.getAttribute('data-qb-active-pane-key')||'').toString();
                 var visibleActive=null;
                 for(var i=0;i<rows.length;i++){
@@ -261,10 +307,11 @@ internal static class QuestBoardLiveStateScript
               }
             }
             function initQuestPaneLayout(){
-              var panes=document.querySelectorAll('[data-qb-quest-pane]');
+              var panes=getDom().panes;
               for(var p=0;p<panes.length;p++){
-                (function(pane){
-                  var rows=pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]');
+                (function(paneEntry){
+                  var pane=paneEntry.pane;
+                  var rows=paneEntry.rows;
                   for(var i=0;i<rows.length;i++){
                     rows[i].addEventListener('click', function(ev){
                       if(ev && ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;
@@ -296,7 +343,7 @@ internal static class QuestBoardLiveStateScript
                 var t=traders[i]||{}; var id=(t.traderId||'').toString(); if(id) map[id]=t;
               }
               lastTraderInfoById=map;
-              var labels=document.querySelectorAll('[data-qb-trader-loyalty]');
+              var labels=getDom().traderLoyaltyEls;
               for(var j=0;j<labels.length;j++){
                 var el=labels[j]; var id2=(el.getAttribute('data-trader-id')||'').toString(); var info=map[id2];
                 var lvl=(info&&info.loyaltyLevel); el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';
@@ -309,7 +356,7 @@ internal static class QuestBoardLiveStateScript
             }
             function applyProgressQuestStats(){
               if(!isProgress || progressTab!=='quests') return;
-              var cards=document.querySelectorAll('[data-qb-progress-quest]');
+              var cards=getDom().progressQuestCards;
               for(var i=0;i<cards.length;i++){
                 var card=cards[i];
                 var ids=((card.getAttribute('data-quest-ids')||'').toString()).split(',').filter(Boolean);
@@ -326,7 +373,7 @@ internal static class QuestBoardLiveStateScript
             }
             function applyProgressUnlockStats(){
               if(!isProgress || progressTab!=='quests') return;
-              var cards=document.querySelectorAll('[data-qb-unlock-quest]');
+              var cards=getDom().progressUnlockCards;
               for(var i=0;i<cards.length;i++){
                 var card=cards[i];
                 var ids=((card.getAttribute('data-unlock-quest-ids')||'').toString()).split(',').filter(Boolean);
@@ -344,7 +391,8 @@ internal static class QuestBoardLiveStateScript
             }
             function applyProgressItemStats(){
               if(!isProgress || progressTab!=='items') return;
-              var rows=document.querySelectorAll('[data-qb-item-objective-progress]');
+              var cache=getDom();
+              var rows=cache.itemObjectiveRows;
               for(var i=0;i<rows.length;i++){
                 var row=rows[i]; var oid=(row.getAttribute('data-objective-id')||'').toString();
                 var pr=parseProgress(lastObjectiveProgressById[oid]);
@@ -353,9 +401,9 @@ internal static class QuestBoardLiveStateScript
                 var pctEl=row.querySelector('[data-qb-item-objective-percent]'); if(pctEl) pctEl.textContent=pr.percent+'%';
                 var cntEl=row.querySelector('[data-qb-item-objective-count]'); if(cntEl) cntEl.textContent=(pr.required>0?pr.current+'/'+pr.required:'—');
               }
-              var groups=document.querySelectorAll('[data-qb-item-group-progress]');
+              var groups=cache.itemGroups;
               for(var g=0;g<groups.length;g++){
-                var grp=groups[g];
+                var grp=groups[g].element;
                 var ids=((grp.getAttribute('data-objective-ids')||'').toString()).split(',').filter(Boolean);
                 var total=parseInt(grp.getAttribute('data-objective-count')||ids.length||0,10)||0;
                 var weighted=0; var complete=0;
@@ -368,17 +416,17 @@ internal static class QuestBoardLiveStateScript
                 var fill2=grp.querySelector('.qbItemProgressFill'); if(fill2) fill2.style.width=pct+'%';
                 var bar2=grp.querySelector('.qbItemProgressBar'); if(bar2) bar2.setAttribute('aria-valuenow', pct.toString());
                 var pctEl2=grp.querySelector('[data-qb-item-group-percent]'); if(pctEl2) pctEl2.textContent=pct+'%';
-                var countNodes=document.querySelectorAll('[data-qb-item-group-count]');
+                var countNodes=groups[g].countHolders;
                 for(var c=0;c<countNodes.length;c++){
-                  var holder=countNodes[c];
-                  if(holder.closest('[data-qb-item-group-progress]')===grp || holder.closest('[data-qb-item-detail]')===grp.closest('[data-qb-item-detail]') || holder.closest('[data-qb-item-group]')===grp.closest('[data-qb-item-group]')) holder.textContent=complete+'/'+total;
+                  countNodes[c].textContent=complete+'/'+total;
                 }
               }
             }
             function initItemsLayout(){
               if(!isProgress || progressTab!=='items') return;
-              var rows=document.querySelectorAll('[data-qb-item-group]');
-              var details=document.querySelectorAll('[data-qb-item-detail]');
+              var cache=getDom();
+              var rows=cache.itemRows;
+              var details=cache.itemDetails;
               var collectorToggle=document.getElementById('qbCollectorToggle');
               var collectorOnly=false;
               function firstVisible(){ for(var i=0;i<rows.length;i++){ if(!rows[i].classList.contains('qbHidden')) return rows[i]; } return null; }
@@ -513,7 +561,7 @@ internal static class QuestBoardLiveStateScript
                   for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId){ obj[o.objectiveId]=o.state; if(o.progress && typeof o.progress.current!=='undefined' && typeof o.progress.required!=='undefined' && typeof o.progress.percent!=='undefined'){ objp[o.objectiveId]=o.progress.current+'/'+o.progress.required+'/'+o.progress.percent; } } }
                 }
                 lastQuestStatusById=qst; lastObjectiveStateById=obj; lastObjectiveProgressById=objp;
-                var stateEls=document.querySelectorAll('.qbObjState');
+                var stateEls=getDom().objectiveStateEls;
                 for(var s=0;s<stateEls.length;s++){ var el=stateEls[s]; var oid=el.getAttribute('data-objective-id'); var st=obj[oid]; if(typeof st!=='number') st=2; el.textContent=glyph(st); el.classList.remove('is-complete','is-inprogress','is-unknown'); el.classList.add(objClass(st)); }
                 applyBtrDriverQuestFamilies();
                 applyQuestStatusBadges();
@@ -527,6 +575,7 @@ internal static class QuestBoardLiveStateScript
             initItemsLayout();
             initSkills();
             initHideout();
+            getDom();
             document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') schedule(0); });
             schedule(0);
             }());

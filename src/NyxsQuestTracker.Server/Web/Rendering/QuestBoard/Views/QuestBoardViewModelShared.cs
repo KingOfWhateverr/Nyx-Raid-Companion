@@ -22,11 +22,21 @@ internal static class QuestBoardViewModelShared
             .ToDictionary(q => q.QuestId, q => q, StringComparer.OrdinalIgnoreCase);
 
     internal static Dictionary<string, QuestBranchDto> BuildQuestById(IEnumerable<QuestBranchDto> quests)
-        => quests
-            .Where(q => !string.IsNullOrWhiteSpace(q.QuestId))
-            .GroupBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
-            .ToDictionary(q => q.QuestId, q => q, StringComparer.OrdinalIgnoreCase);
+    {
+        var questById = new Dictionary<string, QuestBranchDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var quest in quests)
+        {
+            var questId = quest.QuestId;
+            if (string.IsNullOrWhiteSpace(questId) || questById.ContainsKey(questId))
+            {
+                continue;
+            }
+
+            questById[questId] = quest;
+        }
+
+        return questById;
+    }
 
     internal static Dictionary<string, List<string>> BuildDependentsByQuestId(
         IReadOnlyDictionary<string, QuestBranchDto> questById)

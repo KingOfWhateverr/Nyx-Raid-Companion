@@ -13,12 +13,26 @@ internal static class QuestDisplayNameFormatter
         IReadOnlyList<string>? questIds,
         IReadOnlyDictionary<string, QuestBranchDto> questById,
         Func<string, string?> globalLocaleValue)
-        => (questIds ?? Array.Empty<string>())
-            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-            .OrderBy(id => ResolveQuestDisplayName(id, questById[id].Title ?? questById[id].QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
-            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-            .Select(id => ResolveQuestDisplayName(id, questById[id].Title ?? questById[id].QuestName, globalLocaleValue))
+    {
+        var resolved = new List<(string QuestId, string Label)>();
+        foreach (var questId in questIds ?? Array.Empty<string>())
+        {
+            if (string.IsNullOrWhiteSpace(questId) || !questById.TryGetValue(questId, out var quest))
+            {
+                continue;
+            }
+
+            resolved.Add((
+                questId,
+                ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue)));
+        }
+
+        return resolved
+            .OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(entry => entry.QuestId, StringComparer.OrdinalIgnoreCase)
+            .Select(entry => entry.Label)
             .ToList();
+    }
 
     internal static string NormalizeQuestTextKey(string? value)
     {
@@ -147,13 +161,16 @@ internal static class QuestDisplayNameFormatter
             return null;
         }
 
-        foreach (var key in new[] { $"{questId} name", $"{questId} title" })
+        var localized = globalLocaleValue($"{questId} name");
+        if (!string.IsNullOrWhiteSpace(localized))
         {
-            var localized = globalLocaleValue(key);
-            if (!string.IsNullOrWhiteSpace(localized))
-            {
-                return localized;
-            }
+            return localized;
+        }
+
+        localized = globalLocaleValue($"{questId} title");
+        if (!string.IsNullOrWhiteSpace(localized))
+        {
+            return localized;
         }
 
         return null;

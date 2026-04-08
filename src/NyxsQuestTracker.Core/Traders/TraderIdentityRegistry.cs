@@ -90,7 +90,7 @@ public static class TraderIdentityRegistry
         var token = traderIdOrAlias.Trim();
 
         // Direct id.
-        if (s_uiOrderIndex.ContainsKey(token))
+        if (s_uiOrderIndex.TryGetValue(token, out _))
         {
             return token;
         }

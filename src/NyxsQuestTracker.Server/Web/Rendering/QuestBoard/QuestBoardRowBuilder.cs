@@ -253,7 +253,7 @@ internal static class QuestBoardRowBuilder
             }
 
             // Keep the first-seen FindItem for this signature (flat has already been normalized).
-            if (!findBySignature.ContainsKey(sig))
+            if (!findBySignature.TryGetValue(sig, out _))
             {
                 findBySignature[sig] = node.ConditionId;
             }
@@ -346,7 +346,7 @@ internal static class QuestBoardRowBuilder
             }
 
             // Non-grouped node OR already-emitted member of a group: emit only if it wasn't part of a signature group.
-            if (!signatureByIndex.ContainsKey(i))
+            if (!signatureByIndex.TryGetValue(i, out _))
             {
                 yield return flat[i];
             }
@@ -443,7 +443,7 @@ internal static class QuestBoardRowBuilder
         var originalDepthById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var (node, depth) in flat)
         {
-            if (!string.IsNullOrWhiteSpace(node.ConditionId) && !originalDepthById.ContainsKey(node.ConditionId))
+            if (!string.IsNullOrWhiteSpace(node.ConditionId) && !originalDepthById.TryGetValue(node.ConditionId, out _))
             {
                 originalDepthById[node.ConditionId] = depth;
             }
@@ -467,7 +467,7 @@ internal static class QuestBoardRowBuilder
 
             if (syntheticParentByConditionId.TryGetValue(conditionId, out var parentId)
                 && !string.IsNullOrWhiteSpace(parentId)
-                && originalDepthById.ContainsKey(parentId))
+                && originalDepthById.TryGetValue(parentId, out _))
             {
                 depth = Resolve(parentId, visiting) + 1;
             }

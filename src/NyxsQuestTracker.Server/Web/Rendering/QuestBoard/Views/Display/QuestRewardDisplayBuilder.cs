@@ -27,21 +27,43 @@ internal static class QuestRewardDisplayBuilder
         var collapseBtrVariantFamilies = sourceQuest is not null
             && QuestDisplayNameFormatter.CanCollapseBtrVariantFamily(sourceQuest);
 
-        var dependentQuests = dependentList
-            .Where(id => !string.IsNullOrWhiteSpace(id) && questById.ContainsKey(id))
-            .Select(id => questById[id]);
+        var dependentQuests = new List<QuestBranchDto>(dependentList.Count);
+        foreach (var dependentQuestId in dependentList)
+        {
+            if (string.IsNullOrWhiteSpace(dependentQuestId) || !questById.TryGetValue(dependentQuestId, out var dependentQuest))
+            {
+                continue;
+            }
+
+            dependentQuests.Add(dependentQuest);
+        }
+
+        var dependentLabelByQuestId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string ResolveDependentLabel(QuestBranchDto quest)
+        {
+            if (dependentLabelByQuestId.TryGetValue(quest.QuestId, out var label))
+            {
+                return label;
+            }
+
+            label = QuestDisplayNameFormatter.ResolveQuestDisplayName(quest.QuestId, quest.Title ?? quest.QuestName, globalLocaleValue);
+            dependentLabelByQuestId[quest.QuestId] = label;
+            return label;
+        }
 
         var labels = collapseBtrVariantFamilies
             ? dependentQuests
                 .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
-                .OrderBy(g => QuestDisplayNameFormatter.ResolveQuestDisplayName(g.First().QuestId, g.First().Title ?? g.First().QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
-                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(g => QuestDisplayNameFormatter.ResolveQuestDisplayName(g.First().QuestId, g.First().Title ?? g.First().QuestName, globalLocaleValue))
+                .Select(group => (Key: group.Key, Label: ResolveDependentLabel(group.First())))
+                .OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => entry.Label)
                 .ToList()
             : dependentQuests
-                .OrderBy(q => QuestDisplayNameFormatter.ResolveQuestDisplayName(q.QuestId, q.Title ?? q.QuestName, globalLocaleValue), StringComparer.OrdinalIgnoreCase)
-                .ThenBy(q => q.QuestId, StringComparer.OrdinalIgnoreCase)
-                .Select(q => QuestDisplayNameFormatter.ResolveQuestDisplayName(q.QuestId, q.Title ?? q.QuestName, globalLocaleValue))
+                .Select(quest => (QuestId: quest.QuestId, Label: ResolveDependentLabel(quest)))
+                .OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(entry => entry.QuestId, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => entry.Label)
                 .ToList();
 
         return labels
