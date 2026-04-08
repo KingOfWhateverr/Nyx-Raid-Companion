@@ -1,10 +1,13 @@
 <#+
 .SYNOPSIS
-  Ensures docs are updated when route/DTO contracts change.
+  Ensures current docs move with route or DTO contract changes.
 
 .DESCRIPTION
-  Checks git diff against a base ref. If endpoint or DTO sources changed, requires related
-  docs to be changed in the same diff.
+  Checks git diff against a base ref. If route registration or DTO model files changed,
+  requires at least one current maintainer-facing doc to change in the same diff.
+
+  This is intentionally a light guardrail. The repo no longer has dedicated API contract
+  docs, so the check looks for updates to the docs that actually exist today.
 
 .EXAMPLE
   pwsh -File ./scripts/codex-doc-contract-check.ps1
@@ -20,18 +23,41 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-$routeSources = @(
-  'src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs'
+$routeSourcePrefixes = @(
+  'src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs',
+  'src/NyxsQuestTracker.Server/Web/Endpoints/'
 )
 
-$dtoSourceGlobs = @(
+$dtoSourcePrefixes = @(
   'src/NyxsQuestTracker.Core/Models/'
 )
 
-$requiredDocs = @(
-  'docs/API.md',
-  'docs/api-index.md'
+$docPrefixes = @(
+  'README.md',
+  'docs/'
 )
+
+function Test-PathPrefixMatch {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$Path,
+
+    [Parameter(Mandatory = $true)]
+    [string[]]$Prefixes
+  )
+
+  foreach ($prefix in $Prefixes) {
+    if ($Path.Equals($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $true
+    }
+
+    if ($Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $true
+    }
+  }
+
+  return $false
+}
 
 Push-Location $repoRoot
 try {
@@ -52,54 +78,50 @@ try {
     exit 1
   }
 
-  $changedSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+  $normalizedChangedFiles = @()
   foreach ($file in $changedFiles) {
     if (-not [string]::IsNullOrWhiteSpace($file)) {
-      [void]$changedSet.Add($file.Trim())
+      $normalizedChangedFiles += $file.Trim()
     }
+  }
+
+  if ($normalizedChangedFiles.Count -eq 0) {
+    Write-Host 'SUMMARY: PASS (no changed files detected).' -ForegroundColor Green
+    exit 0
   }
 
   $routeChanged = $false
-  foreach ($routeFile in $routeSources) {
-    if ($changedSet.Contains($routeFile)) {
-      $routeChanged = $true
-      break
-    }
-  }
-
   $dtoChanged = $false
-  foreach ($file in $changedSet) {
-    foreach ($prefix in $dtoSourceGlobs) {
-      if ($file.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
-        $dtoChanged = $true
-        break
-      }
+  $docChanged = $false
+
+  foreach ($file in $normalizedChangedFiles) {
+    if (-not $routeChanged -and (Test-PathPrefixMatch -Path $file -Prefixes $routeSourcePrefixes)) {
+      $routeChanged = $true
     }
 
-    if ($dtoChanged) {
-      break
+    if (-not $dtoChanged -and (Test-PathPrefixMatch -Path $file -Prefixes $dtoSourcePrefixes)) {
+      $dtoChanged = $true
+    }
+
+    if (-not $docChanged -and (Test-PathPrefixMatch -Path $file -Prefixes $docPrefixes)) {
+      $docChanged = $true
     }
   }
 
   if (-not $routeChanged -and -not $dtoChanged) {
-    Write-Host 'SUMMARY: PASS (no route/DTO source changes detected).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (no route or DTO source changes detected).' -ForegroundColor Green
     exit 0
   }
 
-  $missingDocs = @()
-  foreach ($doc in $requiredDocs) {
-    if (-not $changedSet.Contains($doc)) {
-      $missingDocs += $doc
-    }
-  }
-
-  if ($missingDocs.Count -gt 0) {
-    $missingDisplay = $missingDocs -join ', '
-    Write-Host "SUMMARY: FAIL (route/DTO changes detected; missing docs: $missingDisplay)." -ForegroundColor Red
+  if (-not $docChanged) {
+    Write-Host (
+      'SUMMARY: FAIL (route or DTO changes detected, but no current maintainer docs changed. ' +
+      'Update README.md or a file under docs/ when the public contract meaning changes.)'
+    ) -ForegroundColor Red
     exit 1
   }
 
-  Write-Host 'SUMMARY: PASS (route/DTO docs updated with source changes).' -ForegroundColor Green
+  Write-Host 'SUMMARY: PASS (route or DTO changes detected and current docs were updated).' -ForegroundColor Green
   exit 0
 }
 finally {

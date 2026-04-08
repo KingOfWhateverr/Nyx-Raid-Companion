@@ -7,12 +7,12 @@ This repo uses two long-lived branches:
 - `development`: day-to-day integration branch; direct pushes are allowed and checked manually
 - `main`: stable releases and tagged snapshots
 
-Validation policy:
+Validation:
 
-- pull requests targeting `development` are validated by GitHub Actions
-- pull requests targeting `main` are validated by GitHub Actions
-- merges/pushes to `main` are validated by GitHub Actions as release attempts
-- direct pushes to `development` are intentionally not auto-validated
+- pull requests into `development` are validated by GitHub Actions
+- pull requests into `main` are validated by GitHub Actions
+- merges and pushes to `main` are treated as release attempts and validated by GitHub Actions
+- direct pushes to `development` are intentionally checked manually
 
 ## Pull requests
 
@@ -30,7 +30,7 @@ Before opening a PR, run:
 pwsh -File .\scripts\tasks.ps1 -Task ci
 ```
 
-That verifies:
+That runs:
 
 - NuGet restore, using locked mode when `packages.lock.json` is present
 - C# formatting via `dotnet format --verify-no-changes`

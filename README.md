@@ -26,9 +26,10 @@ Quest Board UI.
 
 ## Route source of truth
 
-The authoritative route list is the current ASP.NET registration code:
+Routes are owned by the current ASP.NET registration code:
 
-- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`
+- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs` for top-level wiring
+- `src/NyxsQuestTracker.Server/Web/Endpoints/` for the per-area endpoint classes
 
 ## Local base URL
 
