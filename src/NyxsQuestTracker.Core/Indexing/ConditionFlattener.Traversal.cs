@@ -109,9 +109,8 @@ public static partial class ConditionFlattener
                 }
             }
 
-            // CounterCreator child conditions often include ExitName/InZone siblings that carry the
-            // real location hints for an ExitStatus primary condition. Preserve those hints on the
-            // CounterCreator leaf so downstream map resolution can remain deterministic.
+            // CounterCreator children often carry the location hints that an ExitStatus leaf needs.
+            // Keep those hints on the CounterCreator leaf so later map resolution still has them.
             var siblingChildHintFill = LocationHints.Empty;
             for (var c = 0; c < children.Count; c++)
             {

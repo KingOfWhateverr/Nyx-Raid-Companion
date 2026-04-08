@@ -8,7 +8,7 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 // Resolve zone and exit tokens through the quest-zone catalog.
-// Unknown tokens intentionally stay unresolved so missing mappings remain visible in the UI.
+// Leave unknown tokens unresolved so missing mappings stay visible in the UI.
 [Injectable]
 public sealed class ObjectiveMapTables
 {
@@ -38,7 +38,7 @@ public sealed class ObjectiveMapTables
             return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
         }
 
-        // Ambiguous zone token: return a deterministic multiple-maps ref.
+        // If the zone token maps to more than one place, return MultipleMaps.
         var candidates = _questZones.TryResolveMapIds(zoneId, questId, conditionId);
         return ResolveMultipleMaps(candidates);
     }
@@ -92,7 +92,7 @@ public sealed class ObjectiveMapTables
             }
         }
 
-        // Ambiguous exit token: return a deterministic multiple-maps ref.
+        // If the exit token maps to more than one place, return MultipleMaps.
         var candidates = _questZones.TryResolveMapIds(token);
         return ResolveMultipleMaps(candidates);
     }
@@ -104,8 +104,8 @@ public sealed class ObjectiveMapTables
             return Unresolved();
         }
 
-        // ConditionFlattener tokenizes zoneIds into a comma-delimited string.
-        // Only resolve when a single zoneId is present (deterministic).
+        // ConditionFlattener stores zoneIds as a comma-delimited string.
+        // Only resolve a single zone here. Multiple zoneIds stay unresolved.
         var token = zoneId.Trim();
         if (token.Length == 0)
         {
@@ -153,7 +153,7 @@ public sealed class ObjectiveMapTables
                 continue;
             }
 
-            // Prefer unique resolution for the role.
+            // Prefer a single mapped role when one exists.
             var mapId = _questZones.TryResolveMapId(key, questId, conditionId);
             if (!string.IsNullOrWhiteSpace(mapId))
             {
@@ -166,7 +166,7 @@ public sealed class ObjectiveMapTables
                 continue;
             }
 
-            // Fall back to all candidates (supports multi-map roles like cultists/raiders).
+            // Otherwise keep all mapped candidates, including multi-map roles like cultists/raiders.
             foreach (var c in _questZones.TryResolveMapIds(key, questId, conditionId))
             {
                 var canonical = MapIdentityRegistry.TryResolveCanonicalId(c) ?? c;

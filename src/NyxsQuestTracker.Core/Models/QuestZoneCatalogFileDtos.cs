@@ -57,8 +57,8 @@ public sealed class QuestZoneCatalogFileOccurrenceDto
 
     public string ObjectiveId { get; set; } = string.Empty;
 
-    // Non-authoritative candidates derived from deterministic signals. Only written
-    // when the zone is not already assigned under a concrete map.
+    // Best-effort candidates from other stable hints. Only write these when the zone is not
+    // already assigned under a concrete map.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? SuggestedMaps { get; set; }
 }

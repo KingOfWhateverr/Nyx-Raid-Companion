@@ -2,17 +2,17 @@
 
 ## Quest
 
-A quest record sourced from SPT quest data.
+A quest record from SPT quest data.
 
 ## Condition
 
-A raw SPT quest condition object. Conditions are the primary source material for requirements, unlocks, and
+A raw SPT quest condition object. Conditions are the main source material for requirements, unlocks, and
 progress rules.
 
 ## Objective
 
-A user-facing requirement derived from one or more raw conditions. Objectives are stable presentation and API
-units, not raw SPT objects.
+A user-facing requirement derived from one or more raw conditions. Objectives are stable API/display units, not raw
+SPT objects.
 
 ## Objective leaf
 
@@ -20,23 +20,21 @@ A flattened condition row that becomes part of an objective payload in the index
 
 ## Container condition
 
-A condition that groups child conditions rather than directly becoming a leaf. `CounterCreator` is the main
-special-cased example.
+A condition that groups child conditions instead of directly becoming a leaf. `CounterCreator` is the main special
+case.
 
 ## Location
 
-A canonical playable map or synthetic location bucket used by the tracker, such as a named raid map, `Any
-Location`, or `Hideout`.
+A playable map id or tracker-defined location bucket, such as a named raid map, `Any Location`, or `Hideout`.
 
 ## Zone
 
-A more granular place reference within a map, often carried by `zoneId`, `zoneIds`, visit targets, or related
+A more specific place reference inside a map, usually carried by `zoneId`, `zoneIds`, visit targets, or related
 SPT fields.
 
 ## Resolution
 
-The tracker outcome for a field that may or may not be mapped cleanly from SPT source data. Typical states are
-resolved, unresolved, or unknown.
+The result of trying to map a field from SPT source data. Typical states are resolved, unresolved, or unknown.
 
 ## Reward
 
@@ -45,9 +43,9 @@ standing, unlocks, services, or customization-related values.
 
 ## Profile snapshot
 
-A read-only, derived view over profile data used to expose quest status, hideout progress, or skill progress.
+A read-only derived view over profile data used to expose quest status, hideout progress, or skill progress.
 
 ## Contract
 
-The documented shape and behavior of data exposed by the mod. Contracts are defined by the current code and the
-matching docs, not by historical planning notes.
+The documented shape and behavior of data exposed by the mod. In practice, the current code and matching docs are
+what matter.

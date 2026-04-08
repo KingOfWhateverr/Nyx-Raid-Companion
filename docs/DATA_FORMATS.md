@@ -1,72 +1,72 @@
 # Data formats and parsing rules
 
-This document describes the current parsing contract used by the indexer.
+This file describes how the indexer currently reads quest data.
 
 ## Parsing stance
 
-- A quest or objective is treated as fully parsed or explicitly broken.
-- Unknown condition types are preserved and surfaced.
-- Parsing failures should not silently change identity, ordering, or resolution state.
+- Parse a quest or objective enough to index it, or treat it as broken.
+- Keep unknown condition types visible.
+- Do not let parse failures silently change ids, ordering, or resolution state.
 
 ## Raw quest objects
 
-Quests are sourced from the SPT quest database. The indexer expects a strict shape for the fields it uses:
+Quests come from the SPT quest database. The indexer only relies on the fields it actually reads:
 
 - `name` (string): includes the quest id prefix in the form `"{questId} ..."`
-  - `questId` is parsed from the prefix token
+  - `questId` is read from the prefix token
 - `traderId` (string): trader identifier
-- `conditions` (object): contains known top-level condition groups
-  - the indexer currently reads `AvailableForFinish` conditions for objective rows
+- `conditions` (object): contains the known top-level condition groups
+  - the indexer currently reads `AvailableForFinish` to build objective rows
 
-If `questId` cannot be parsed from `name`, the quest is treated as broken and excluded from the index.
+If `questId` cannot be read from `name`, the quest is treated as broken and skipped.
 
 ## Objective rows
 
-Objective rows are produced by flattening the quest's `conditions.AvailableForFinish` tree.
+Objective rows come from flattening the quest's `conditions.AvailableForFinish` tree.
 
 ### Containers versus leaves
 
 - **Leaf**: a condition object that becomes one objective row
 - **Container**: a condition object that groups sub-conditions and does not itself become a row
 
-Currently the only container treated specially is:
+Right now the only special-case container is:
 
 - `CounterCreator`
-  - sub-conditions appear under `counter`
+  - child conditions live under `counter`
   - the container itself never becomes a row
 
 ### CounterCreator inheritance
 
-When flattening a `CounterCreator`, the flattener attempts to resolve map context from child conditions. If a map
-can be determined, that map may be inherited by leaves within the same container.
+When flattening a `CounterCreator`, the flattener may pick up map context from child conditions. If it can,
+that context may be reused for leaves in the same container.
 
-This inheritance is intentionally narrow and should not be generalized into a promise that all nested condition
-shapes share context.
+This is narrow on purpose. Do not assume every nested shape shares context the same way.
 
 ## Condition identity
 
-Every objective row is linked to a condition GUID.
+Every objective row is tied back to a condition id from the source data.
 
-Resolution order is implemented in `ConditionIdResolver`:
+`ConditionIdResolver` checks ids in this order:
 
 1. `id` (preferred)
 2. `_id`
 3. typed sub-object: `{conditionTypeCamel}.id`
 4. `counter.id` for `CounterCreator` shapes
-5. deterministic synthesized GUID when no parseable GUID exists
 
-Synthesized GUIDs are stable and deterministic. The origin is tracked via `IdSource` and `IsSynthetic`.
+If none of those are present, parsing fails. The tracker does not synthesize replacement ids here.
+
+GUIDs are normalized to `D` format. Other ids are kept as-is after trimming. The chosen source is still tracked
+through `IdSource`.
 
 ## Map resolution
 
-Map resolution is rule-based and intentionally incomplete.
+Map resolution is rule-based and conservative on purpose.
 
-- Some condition types resolve directly to synthetic maps, such as `Any Location`, `No Map`, `Hideout`, and
-  `Arena`.
-- Zone- or exfil-based conditions query lookup tables such as:
+- Some condition types map directly to tracker buckets such as `Any Location`, `No Map`, `Hideout`, and `Arena`.
+- Zone- and exfil-based conditions look through tables such as:
   - `placeItemZoneId`
   - `visitZoneId`
   - `inZone.zoneIds`
   - `exfilIds`
 
-Unknown or missing zone IDs should remain unresolved so incorrect mappings stay visible during review.
+If a zone id or similar token cannot be mapped cleanly, leave it unresolved instead of guessing.

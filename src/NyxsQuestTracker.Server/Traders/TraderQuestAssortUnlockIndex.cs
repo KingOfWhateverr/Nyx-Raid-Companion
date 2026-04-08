@@ -10,8 +10,8 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Traders;
 
-// Some unlocks never appear in the quest reward block.
-// Derive them from the trader DB so the reward pane reflects what SPT will actually unlock.
+// Some unlocks never show up in the quest reward block.
+// Pull them from the trader DB so the reward pane matches what SPT will unlock.
 [Injectable]
 public sealed class TraderQuestAssortUnlockIndex
 {
@@ -156,7 +156,7 @@ public sealed class TraderQuestAssortUnlockIndex
             TryIndexSuitUnlocks(byQuest, customizationLabelById, traderId, traderDir, customizationById);
         }
 
-        // Stabilize for renderer snapshots + deterministic API output.
+        // Keep ordering stable for renderer snapshots and API output.
         var finalized = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
         foreach (var kvp in byQuest)
         {

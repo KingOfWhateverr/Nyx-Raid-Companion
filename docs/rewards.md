@@ -1,11 +1,10 @@
 # Reward handling
 
-## Source of truth
+## Source data
 
-Rewards are read from SPT quest reward data.
+Rewards come from SPT quest reward data.
 
-The tracker resolves reward information into stable categories suitable for UI display and tooling while keeping
-unknown or partially resolved rewards explicit.
+The tracker groups rewards into UI/tooling categories and keeps partially resolved or unknown rewards visible.
 
 ## Common reward categories
 
@@ -21,19 +20,19 @@ unknown or partially resolved rewards explicit.
 Reward handling is category-first:
 
 1. identify the reward type from source data
-2. extract stable fields used by the tracker
+2. pull out the fields the tracker actually uses
 3. resolve display names and labels where possible
-4. keep partially resolved rewards visible when full labeling is unavailable
+4. if full labeling is unavailable, still show the reward instead of hiding it
 
 ## Unknown rewards
 
-Unknown reward shapes are not treated as impossible. They are surfaced so they can be inspected and added to the
-tracker deliberately.
+Unknown reward shapes are not treated as impossible. They stay visible so they can be reviewed and added
+intentionally.
 
 ## Display guarantees
 
-The tracker aims to provide readable reward output, but it does not guarantee that every reward can always be
-expanded into a perfect human description.
+The tracker aims to give readable reward output, but it does not guarantee that every reward can always be turned
+into a perfect human description.
 
 Examples of intentionally imperfect areas include:
 

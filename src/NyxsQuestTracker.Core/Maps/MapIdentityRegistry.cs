@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace NyxsQuestTracker.Core.Maps;
 
-// Canonical map ids, alias collapse rules, and stable UI order live here.
-// Locale/display names are resolved elsewhere so identity stays deterministic.
+// Map ids, alias collapse rules, and UI order live here.
+// Display names are resolved elsewhere so this file stays focused on identity.
 public static class MapIdentityRegistry
 {
     public static readonly IReadOnlyList<string> CanonicalIdsInUiOrder = new List<string>
@@ -51,7 +51,7 @@ public static class MapIdentityRegistry
             ["labyrinth"] = "labyrinth",
         };
 
-    // Exposed so server-side catalogs can seed deterministic alias maps without copying this table.
+    // Exposed so server-side catalogs can reuse this alias table without copying it.
     public static IReadOnlyDictionary<string, string> AliasToCanonicalId => s_aliasToCanonicalId;
 
     // MongoId-style location ids appear in some quest data and in some SPT location DB folders.
@@ -74,10 +74,10 @@ public static class MapIdentityRegistry
             ["6733700029c367a3d40b02af"] = "labyrinth",
         };
 
-    // Exposed so server-side catalogs can seed deterministic location-id maps without copying this table.
+    // Exposed so server-side catalogs can reuse this location-id table without copying it.
     public static IReadOnlyDictionary<string, string> MongoIdToCanonicalId => s_mongoIdToCanonicalId;
 
-    // Map locale keys are usually the canonical short id. Ground Zero is a notable exception.
+    // Most maps use their short id as the locale key. Ground Zero is the main exception.
     private static readonly Dictionary<string, string> s_canonicalToLocaleKey =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {

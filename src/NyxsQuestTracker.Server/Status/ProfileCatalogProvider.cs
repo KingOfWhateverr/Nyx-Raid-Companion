@@ -9,7 +9,7 @@ namespace NyxsQuestTracker.Server.Status;
 
 
 /// <summary>
-/// Builds profile catalog payloads for quest board profile selection.
+/// Builds the profile list used by the quest board profile picker.
 /// </summary>
 [Injectable]
 public sealed class ProfileCatalogProvider
@@ -18,10 +18,10 @@ public sealed class ProfileCatalogProvider
     private readonly SelectedProfileStore _selection;
 
     /// <summary>
-    /// Creates a profile catalog provider.
+    /// Creates the provider.
     /// </summary>
     /// <param name="profileHelper">SPT profile helper.</param>
-    /// <param name="selection">Persisted selected profile store.</param>
+    /// <param name="selection">Stored profile selection.</param>
     public ProfileCatalogProvider(ProfileHelper profileHelper, SelectedProfileStore selection)
     {
         _profileHelper = profileHelper;
@@ -29,7 +29,7 @@ public sealed class ProfileCatalogProvider
     }
 
     /// <summary>
-    /// Builds a deterministic list of profiles and selected profile id.
+    /// Builds the sorted profile list and selected profile id.
     /// </summary>
     public QuestBoardProfilesResponseDto Build()
     {

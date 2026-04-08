@@ -8,8 +8,8 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 /// <summary>
-/// Determines the synthetic or concrete map reference for an objective leaf based on its <c>conditionType</c>
-/// and a small set of well-known parameters (zoneId/target/locationId/exitName).
+/// Picks the synthetic or concrete map reference for an objective leaf from its <c>conditionType</c>
+/// and the usual location hints (zoneId, target, locationId, exitName).
 /// </summary>
 [Injectable]
 public sealed class ObjectiveMapAssigner
@@ -17,7 +17,7 @@ public sealed class ObjectiveMapAssigner
     private readonly ObjectiveMapTables _tables;
     private readonly MapLocaleResolver _mapLocale;
 
-    /// <summary>Creates a map assigner backed by zone and exit lookup tables.</summary>
+    /// <summary>Creates a map assigner that uses the zone and exit lookup tables.</summary>
     public ObjectiveMapAssigner(ObjectiveMapTables tables, MapLocaleResolver mapLocale)
     {
         _tables = tables;
@@ -49,7 +49,7 @@ public sealed class ObjectiveMapAssigner
             case "CollectItem":
                 // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) either in ZoneId
                 // or in RequiredItems.TargetItemTpls when IsQuestItem=true.
-                // When present, resolve via the quest-zones catalog so the objective becomes deterministic once curated.
+                // If present, resolve through the quest-zones catalog once that token has been curated.
                 {
                     var token = !string.IsNullOrWhiteSpace(leaf.ZoneId)
                         ? leaf.ZoneId
@@ -151,9 +151,8 @@ public sealed class ObjectiveMapAssigner
 
                 case "ExitStatus":
                     // Do not infer from objective text for general extract objectives.
-                    // ExitStatus is frequently paired with other CounterCreator siblings that provide a deterministic
-                    // location scope (ExitName, InZone/VisitPlace, Location).
-                    // Prefer those explicit hints when present.
+                    // ExitStatus is often paired with sibling conditions that already narrow the map
+                    // (ExitName, InZone/VisitPlace, Location). Use those hints first.
                     if (!string.IsNullOrWhiteSpace(leaf.ExitName))
                     {
                         var preferred = ResolveFromLocationIdHint(leaf, leaf.LocationId)?.Id;
@@ -298,8 +297,8 @@ public sealed class ObjectiveMapAssigner
         }
 
         // Comma-delimited hints (e.g. Location.target: ["Sandbox_high","Sandbox"]).
-        // If all tokens collapse to the same canonical id, return that single map.
-        // If multiple canonical maps are present, return MultipleMaps (unless this is a transit objective,
+        // If all tokens collapse to the same map id, return that map.
+        // If they point at different maps, return MultipleMaps instead (unless this is a transit objective,
         // in which case we prefer to map to the originating map).
         if (token.Contains(','))
         {
@@ -336,7 +335,7 @@ public sealed class ObjectiveMapAssigner
                 return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: MapSource.Alias);
             }
 
-            // Multiple maps: return a deterministic list of candidates.
+            // Multiple maps: return a stable candidate list.
             var names = canonicalIds
                 .Select(id => _mapLocale.GetDisplayName(id) ?? id)
                 .ToList();

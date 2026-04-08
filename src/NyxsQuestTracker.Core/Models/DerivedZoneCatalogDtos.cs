@@ -5,8 +5,8 @@ using System.Text.Json.Serialization;
 namespace NyxsQuestTracker.Core.Models;
 
 // Fallback data only. This can reduce unresolved grouping when locale text names a map
-// explicitly, but the client-supplied zone catalog remains authoritative because quest
-// trigger zones are runtime client scene objects.
+// directly, but the client-supplied zone catalog still wins because quest trigger zones are
+// runtime client scene objects.
 public sealed record DerivedZoneCatalogSnapshotDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("zoneCandidateCount")] int ZoneCandidateCount,

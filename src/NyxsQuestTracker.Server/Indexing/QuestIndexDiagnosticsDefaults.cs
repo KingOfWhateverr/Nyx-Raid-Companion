@@ -7,8 +7,8 @@ internal static class QuestIndexDiagnosticsDefaults
 {
     public static MapCatalogDiagnosticsDto BuildNoMapCatalogDiagnostics()
     {
-        // Location DB map catalog provider has been removed in favor of a deterministic identity registry + locale.
-        // Diagnostics keep the response shape stable for existing endpoints.
+        // The location DB map catalog provider is gone; map identity now comes from the registry + locale.
+        // Keep the diagnostics shape the same for existing endpoints.
         return new MapCatalogDiagnosticsDto(
             CatalogAvailable: false,
             LocationsDirectory: null,

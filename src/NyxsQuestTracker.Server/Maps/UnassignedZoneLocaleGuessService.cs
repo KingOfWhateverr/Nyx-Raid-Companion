@@ -8,7 +8,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-// Debug helper for reviewing unassigned zone tokens without mutating the runtime catalog.
+// Debug helper for reviewing unassigned zone tokens without changing the runtime catalog.
 [Injectable]
 public sealed class UnassignedZoneLocaleGuessService
 {
@@ -40,14 +40,13 @@ public sealed class UnassignedZoneLocaleGuessService
                 Zones: Array.Empty<ZoneLocaleGuessZone>());
         }
 
-        // Use the existing quest index (cached); do not rebuild unless missing.
+        // Use the existing cached quest index; only rebuild if it is missing.
         var index = _questIndexProvider.GetOrBuild(forceRebuild: false, trigger: "debug_zone_locale_guess");
         var objectiveTextByObjectiveId = BuildObjectiveTextIndex(index);
 
-        // IMPORTANT:
-        // We intentionally do NOT depend on SPT's location DB at runtime for this debug report.
-        // The server's base behavior uses a fixed canonical map list; we mirror that here by
-        // building pretty-name candidates from MapDisplayNameResolver only.
+        // Keep this report independent from the SPT location DB at runtime.
+        // Match the server's normal map list behavior by building pretty-name candidates from
+        // MapDisplayNameResolver only.
         var prettyNameCandidatesIndex = BuildPrettyNameCandidatesIndexFromDisplayNames();
 
         var zones = new List<ZoneLocaleGuessZone>(unassigned.Count);
@@ -229,7 +228,7 @@ public sealed class UnassignedZoneLocaleGuessService
             }
         }
 
-        // Also allow canonical ids directly (useful for objectives that embed ids).
+        // Also allow direct map ids for objectives that already embed them.
         foreach (var id in MapIdentityRegistry.CanonicalIdsInUiOrder)
         {
             Add(id, id);

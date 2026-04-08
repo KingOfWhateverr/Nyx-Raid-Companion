@@ -10,11 +10,10 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal static class QuestBoardRowBuilder
 {
-    // Some quests interleave FindItem/HandoverItem conditions (and may even place HandoverItem before FindItem).
-    // The SPT quest DB does not provide explicit parent/child links for these pairs; we derive a stable
-    // grouping signature and render deterministically.
+    // Some quests interleave FindItem/HandoverItem conditions and may even put Hand-in before Find.
+    // The SPT quest DB does not link these pairs directly, so we derive a stable grouping signature.
     //
-    // This is intentionally conservative and UI-focused: it only affects ordering/numbering for Find/Hand-in
+    // Keep this conservative and UI-only. It should only affect ordering and numbering for Find/Hand-in
     // objectives with structured RequiredItems.
     private static readonly Regex DurabilityRangeRegex = new(@"(?i)(?:durability\s*)?(?<min>\d{1,3})\s*-\s*(?<max>\d{1,3})\s*%?", RegexOptions.Compiled);
     private static readonly Regex DurabilityLessThanRegex = new(@"(?i)(?:durability\s*)?<\s*(?<max>\d{1,3})\s*%?", RegexOptions.Compiled);
@@ -68,18 +67,16 @@ internal static class QuestBoardRowBuilder
                     }
                 }
 
-                // Determine a conservative "required" set using only explicit gating edges.
+                // Build a conservative "required" set using only visibility-condition edges.
                 //
                 // Notes:
-                // - We intentionally do NOT use isNecessary (non-authoritative).
-                // - We intentionally do NOT assume all roots are required; only nodes that are
-                //   (a) terminals themselves, or (b) prerequisites of terminals via visibilityConditions.
-                // - Optionality is then assigned only to non-root nodes not in the required set.
+                // - Ignore isNecessary here; it is not reliable enough.
+                // - Do not assume every root is required. Only mark nodes that are terminals
+                //   themselves or prerequisites of terminals through visibilityConditions.
+                // - Mark optionality only on non-root nodes outside that set.
                 //
-                // This yields the correct behavior for common patterns like:
-                // - Chemical P1 optional sleeping place (child node, not on gated path)
-                // - Saving the Mole optional sub-visits (child nodes, not on gated path)
-                // while avoiding false-"optional" labeling on independent required roots.
+                // This keeps common cases right, like Chemical P1's optional sleeping place or
+                // Saving the Mole's optional sub-visits, without falsely marking unrelated roots optional.
                 var required = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 // Reverse adjacency (unlocker -> unlocked): already built as unlocksByTarget.
@@ -159,14 +156,14 @@ internal static class QuestBoardRowBuilder
                     unlocks ??= new List<string>();
                     var isGating = unlocks.Count > 0;
 
-                    // Optionality is structural and conservative: only nested nodes (depth > 0) that are NOT required.
+                    // Optionality is structural on purpose: only nested nodes (depth > 0) outside the required set.
                     //
-                    // Why depth (vs parentId)?
-                    // - parentId is present in canonical SPT JSON, but can be absent/empty in some serialized shapes.
-                    // - depth is derived from the actual built nesting tree, so it is the most reliable indicator that
+                    // Why depth instead of parentId?
+                    // - parentId exists in normal SPT JSON, but some serialized shapes drop it.
+                    // - depth comes from the built nesting tree, so it is the most reliable sign that
                     //   a node is a child objective.
                     //
-                    // isNecessary is intentionally ignored (non-authoritative).
+                    // Ignore isNecessary here; it is not reliable enough.
                     var isOptional = effectiveDepth > 0 && !required.Contains(node.ConditionId);
                     var isHandIn = IsHandInObjective(node.QuestType);
                     string objectiveNumberLabel;
@@ -286,7 +283,7 @@ internal static class QuestBoardRowBuilder
         IReadOnlyList<(QuestConditionNodeDto Node, int Depth)> flat)
     {
         // Group FindItem + HandoverItem objectives by a stable signature and emit each group once at the
-        // position of its earliest member. This keeps ordering deterministic while co-locating related
+        // position of its earliest member. This keeps ordering stable while co-locating related
         // objectives for numbering.
         var signatureByIndex = new Dictionary<int, string>(flat.Count);
         var indicesBySignature = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -323,7 +320,7 @@ internal static class QuestBoardRowBuilder
                 && indicesBySignature.TryGetValue(sig, out var groupIndices)
                 && emittedSignatures.Add(sig))
             {
-                // Emit the group in deterministic order: Find first, then Hand-in, preserving original order within each kind.
+                // Emit the group in stable order: Find first, then Hand-in, while preserving original order within each kind.
                 foreach (var idx in groupIndices)
                 {
                     var (node, depth) = flat[idx];
@@ -376,7 +373,7 @@ internal static class QuestBoardRowBuilder
 
             var targetsKey = string.Join(',', targets);
 
-            // FoundInRaid is the authoritative discriminator for FiR vs non-FiR.
+            // FoundInRaid is the real FiR vs non-FiR split here.
             // Durability is extracted heuristically from condition text to support "same item" split patterns.
             parts.Add(string.Concat(
                 "t=", targetsKey,
@@ -562,7 +559,7 @@ internal static class QuestBoardRowBuilder
     {
         if (roots is null || roots.Count == 0) yield break;
 
-        // Stack for deterministic pre-order traversal.
+        // Stack for stable pre-order traversal.
         // Push children in reverse so the first child is processed first.
         var stack = new Stack<(QuestConditionNodeDto Node, int Depth)>();
         for (var i = roots.Count - 1; i >= 0; i--)

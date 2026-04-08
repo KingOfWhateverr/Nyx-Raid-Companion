@@ -101,7 +101,7 @@ public sealed partial class QuestIndexBuilder
             var dtoAssembler = new QuestIndexDtoAssembler();
 
             // Ensure the shipped/runtime quest zone catalog exists and is loaded for this build.
-            // This catalog is the single source of truth for zoneId -> mapId until a future client scraper updates it.
+            // Use this catalog for zoneId -> mapId lookups unless a later client scrape replaces it.
             _questZoneCatalogFile.LoadOrCreate();
 
             // Ensure the shipped/runtime event quest catalog exists and is loaded for this build.

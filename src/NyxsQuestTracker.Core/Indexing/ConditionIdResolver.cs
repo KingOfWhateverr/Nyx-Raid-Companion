@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace NyxsQuestTracker.Core.Indexing;
 
-// The raw quest DB is authoritative for condition ids.
-// If an id is missing, fail fast instead of inventing one and drifting from parent/visibility references.
+// Condition ids come from the raw quest data.
+// If one is missing, fail fast instead of inventing ids that would break parent/visibility references.
 public static class ConditionIdResolver
 {
     public enum IdSource
@@ -89,7 +89,7 @@ public static class ConditionIdResolver
         return Guid.TryParse(t, out var g) ? g.ToString("D") : t;
     }
 
-    // NOTE: No synthetic ID creation. Missing ids are treated as invalid quest data.
+    // No synthetic ids here. Missing ids are treated as invalid quest data.
 
     private static string ToCamelCase(string s)
     {

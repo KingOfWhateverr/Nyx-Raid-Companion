@@ -9,10 +9,8 @@ namespace NyxsQuestTracker.Core.Indexing;
 
 /// <summary>
 /// Flattens quest condition trees into leaf rows.
-/// <para>
-/// The quest DB is treated as authoritative. If required invariants are violated (e.g., missing
-/// condition id / conditionType), this flattener throws a <see cref="QuestDataBoundsException"/>.
-/// </para>
+/// Missing required source fields such as condition ids or <c>conditionType</c> are treated as bad quest data and
+/// raise <see cref="QuestDataBoundsException"/>.
 /// </summary>
 public static partial class ConditionFlattener
 {
@@ -56,14 +54,11 @@ public static partial class ConditionFlattener
     }
 
     /// <summary>
-    /// Converts the quest's <c>AvailableForFinish</c> conditions into objective roots and leaf rows.
+    /// Converts <c>AvailableForFinish</c> conditions into objective roots and leaf rows.
     /// </summary>
-    /// <param name="availableForFinishRoots">Serialized root conditions (each element is one objective root).</param>
-    /// <param name="unknownConditionTypesOut">A dictionary that will be incremented for unknown condition types.</param>
-    /// <param name="diagnosticsSink">
-    /// Optional sink that will observe every condition node the flattener visits.
-    /// Used by debug endpoints to report condition type "shapes".
-    /// </param>
+    /// <param name="availableForFinishRoots">Serialized root conditions; each element is one objective root.</param>
+    /// <param name="unknownConditionTypesOut">Incremented for unknown condition types.</param>
+    /// <param name="diagnosticsSink">Optional observer used by debug endpoints.</param>
     public static IReadOnlyList<QuestIndexObjectiveDto> BuildObjectives(
         IReadOnlyList<JsonElement> availableForFinishRoots,
         IDictionary<string, int> unknownConditionTypesOut,

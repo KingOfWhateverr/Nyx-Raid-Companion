@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace NyxsQuestTracker.Core.Models;
 
 // Unity trigger objects only exist on the client, so the server accepts this payload to map
-// runtime zone identifiers back to canonical EFT map ids.
+// runtime zone ids back to EFT map ids.
 public sealed class ClientZoneCatalogEnvelopeDto
 {
     [JsonPropertyName("clientId")]

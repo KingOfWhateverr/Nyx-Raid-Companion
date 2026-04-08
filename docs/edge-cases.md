@@ -1,33 +1,32 @@
-# Known edge cases and explicit non-goals
+# Known edge cases and non-goals
 
-This file captures recurring SPT data irregularities that should remain visible in design and review work.
+This file calls out recurring SPT data quirks we do not want to paper over during design or review.
 
 ## Principle
 
-When the source data is incomplete, the tracker should prefer an explicit limitation over a fabricated semantic
-claim.
+When the source data is incomplete, prefer a visible limitation over a polished but wrong explanation.
 
 ## Known edge-case areas
 
 ### Zone and map resolution
 
-Some quests reference zones or place identifiers that do not map cleanly to a canonical display location using
+Some quests point at zones or place identifiers that do not map cleanly to a single display location from
 server-side data alone.
 
 ### Reward labeling
 
-Some reward types, especially customization or service-related values, may require best-effort labels rather
-than exact user-facing names.
+Some reward types, especially customization or service-related values, may need best-effort labels instead of exact
+user-facing names.
 
 ### Condition display asymmetry
 
-Different quests can express similar gameplay requirements through different raw condition shapes. The display
-layer should normalize where safe, but not by discarding meaningful structural differences.
+Different quests can describe similar gameplay requirements with different raw condition shapes. Normalize where it
+is safe, but not by flattening away meaningful structural differences.
 
 ### Profile-derived progress
 
-Profile data can expose completed state, partial condition progress, and inventory state differently across
-condition families. Progress derivation should stay conservative when certainty is low.
+Profile data exposes completed state, partial condition progress, and inventory state differently across condition
+families. Progress derivation should stay conservative when certainty is low.
 
 ## Non-goals
 
