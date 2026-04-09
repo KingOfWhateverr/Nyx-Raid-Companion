@@ -8,13 +8,13 @@ using SPTarkov.Server.Core.Models.Utils;
 namespace NyxsQuestTracker.Server.Indexing;
 
 [Injectable]
-public sealed class QuestIndexCacheService
+public sealed class QuestIndexBuildCache
 {
     private readonly QuestIndexRuntimeState _runtimeState;
     private readonly QuestIndexBuilder _questIndexBuilder;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
 
-    public QuestIndexCacheService(
+    public QuestIndexBuildCache(
         QuestIndexRuntimeState runtimeState,
         QuestIndexBuilder questIndexBuilder,
         ISptLogger<NyxsQuestTrackerMod> logger)
@@ -28,7 +28,6 @@ public sealed class QuestIndexCacheService
     {
         return _runtimeState.TryGetCachedIndex(filterSignature, out cachedIndex);
     }
-
 
     public bool HasCachedIndexForDifferentFilter(string filterSignature)
     {
@@ -46,7 +45,6 @@ public sealed class QuestIndexCacheService
     {
         return _runtimeState.TryGetCachedTree(contentHash, out cachedTree);
     }
-
 
     public void StoreSuccessfulBuild(
         QuestIndexResponseDto dto,

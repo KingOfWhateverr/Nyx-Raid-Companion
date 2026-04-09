@@ -10,18 +10,18 @@ public sealed class QuestIndexWarmupService
 {
     private readonly QuestIndexRuntimeState _runtimeState;
     private readonly QuestIndexBuildPipeline _buildPipeline;
-    private readonly QuestIndexCacheService _cacheService;
+    private readonly QuestIndexBuildCache _buildCache;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
 
     public QuestIndexWarmupService(
         QuestIndexRuntimeState runtimeState,
         QuestIndexBuildPipeline buildPipeline,
-        QuestIndexCacheService cacheService,
+        QuestIndexBuildCache buildCache,
         ISptLogger<NyxsQuestTrackerMod> logger)
     {
         _runtimeState = runtimeState;
         _buildPipeline = buildPipeline;
-        _cacheService = cacheService;
+        _buildCache = buildCache;
         _logger = logger;
     }
 
@@ -58,7 +58,7 @@ public sealed class QuestIndexWarmupService
 
         try
         {
-            if (_runtimeState.ShouldLogStartupRebuildWarning() && !_cacheService.SnapshotPresent())
+            if (_runtimeState.ShouldLogStartupRebuildWarning() && !_buildCache.SnapshotPresent())
             {
                 _logger.Warning("[Nyx''s Quest Tracker] Quest index snapshot not found on disk; a full rebuild will run (async).");
             }
@@ -76,7 +76,7 @@ public sealed class QuestIndexWarmupService
                 return;
             }
 
-            _cacheService.PersistIndex(index, "Startup warm");
+            _buildCache.PersistIndex(index, "Startup warm");
             _runtimeState.MarkReady();
         }
         catch (Exception ex)
@@ -104,7 +104,7 @@ public sealed class QuestIndexWarmupService
                 return;
             }
 
-            _cacheService.PersistIndex(index, "Rebuild");
+            _buildCache.PersistIndex(index, "Rebuild");
             _runtimeState.MarkReady();
         }
         catch (Exception ex)

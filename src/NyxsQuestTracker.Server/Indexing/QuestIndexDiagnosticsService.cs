@@ -10,26 +10,26 @@ namespace NyxsQuestTracker.Server.Indexing;
 public sealed class QuestIndexDiagnosticsService
 {
     private readonly QuestIndexBuildPipeline _buildPipeline;
-    private readonly QuestIndexCacheService _cacheService;
+    private readonly QuestIndexBuildCache _buildCache;
 
     public QuestIndexDiagnosticsService(
         QuestIndexBuildPipeline buildPipeline,
-        QuestIndexCacheService cacheService)
+        QuestIndexBuildCache buildCache)
     {
         _buildPipeline = buildPipeline;
-        _cacheService = cacheService;
+        _buildCache = buildCache;
     }
 
     public ConditionDiagnosticsResponseDto GetOrBuildConditionDiagnostics(bool forceRebuild = false)
     {
         _buildPipeline.GetOrBuild(forceRebuild);
-        return _cacheService.GetConditionDiagnosticsOrDefault(QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics());
+        return _buildCache.GetConditionDiagnosticsOrDefault(QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics());
     }
 
     public MinLevelDiagnosticsResponseDto GetOrBuildMinLevelDiagnostics(bool forceRebuild = false)
     {
         _buildPipeline.GetOrBuild(forceRebuild);
-        return _cacheService.GetMinLevelDiagnosticsOrDefault(QuestIndexProvider.MaxValidQuestLevel);
+        return _buildCache.GetMinLevelDiagnosticsOrDefault(QuestIndexProvider.MaxValidQuestLevel);
     }
 
     public QuestDiagnosticsResponseDto? TryGetQuestDiagnostics(string questId, bool forceRebuild = false)
