@@ -4,7 +4,7 @@
 
 Raw condition data comes from the SPT quest database.
 
-The tracker does not re-implement quest logic from scratch. It reads the subset of source data needed for
+The tracker does not try to rebuild quest logic from scratch. It reads the parts of the source data it needs for
 indexing, display, and progress.
 
 ## Working model
@@ -33,15 +33,15 @@ A container groups child conditions and is traversed to produce leaves. `Counter
 When flattening a `CounterCreator`, the flattener may infer context such as map information from child conditions
 and reuse it for sibling leaves in the same container.
 
-This is a targeted rule, not a promise that every container or nesting shape carries shared meaning.
+This is a targeted rule, not a general promise about every container or nesting shape.
 
 ## Unknown and unsupported shapes
 
-Unknown condition types are kept and surfaced. They should not silently change ids, ordering, or resolution state.
+Unknown condition types stay visible. They should not silently change ids, ordering, or resolution state.
 
 ## Display versus semantics
 
 The tracker can often label a condition clearly without claiming it fully reproduces the game's logic.
 
-That limit is intentional. Use a readable summary where the source data supports it. Otherwise, keep the structure
-visible and do not infer more than the source data provides.
+That limit is intentional. Use a readable summary when the source data supports it. Otherwise keep the structure
+visible and do not infer more meaning than the source data provides.

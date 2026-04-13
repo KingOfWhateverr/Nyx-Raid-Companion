@@ -11,8 +11,8 @@ progress rules.
 
 ## Objective
 
-A user-facing requirement derived from one or more raw conditions. Objectives are stable API/display units, not raw
-SPT objects.
+A user-facing requirement derived from one or more raw conditions. Objectives are stable API and display units, not
+raw SPT objects.
 
 ## Objective leaf
 
@@ -25,7 +25,7 @@ case.
 
 ## Location
 
-A playable map id or tracker-defined location bucket, such as a named raid map, `Any Location`, or `Hideout`.
+A playable map id or a tracker-defined location bucket, such as a named raid map, `Any Location`, or `Hideout`.
 
 ## Zone
 
@@ -45,7 +45,7 @@ standing, unlocks, services, or customization-related values.
 
 A read-only derived view over profile data used to expose quest status, hideout progress, or skill progress.
 
-## Contract
+## Data shape
 
 The documented shape and behavior of data exposed by the mod. In practice, the current code and matching docs are
 what matter.
