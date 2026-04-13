@@ -9,9 +9,6 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Owns file-backed lifecycle concerns for the runtime quest-zone catalog.
-/// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogRepository
 {
@@ -25,9 +22,6 @@ public sealed class QuestZoneCatalogRepository
         _logger = logger;
     }
 
-    /// <summary>
-    /// Ensures the runtime quest-zone catalog exists and returns the loaded catalog document.
-    /// </summary>
     public QuestZoneCatalogFileDto LoadOrCreate()
     {
         var runtimePath = EnsureRuntimeFileExists();

@@ -5,9 +5,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Owns catalog-backed zone lookup and map-resolution behavior.
-/// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogResolver
 {

@@ -8,28 +8,16 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Loads hideout production recipe definitions from the SPT database (production.json).
-/// </summary>
 [Injectable]
 public sealed class HideoutProductionCatalogFileService
 {
     private readonly SptHideoutDatabasePathResolver _paths;
 
-    /// <summary>
-    /// Creates a hideout production catalog loader.
-    /// </summary>
-    /// <param name="paths">Resolver for hideout database directories.</param>
     public HideoutProductionCatalogFileService(SptHideoutDatabasePathResolver paths)
     {
         _paths = paths;
     }
 
-    /// <summary>
-    /// Loads production recipes from the resolved SPT database location.
-    /// </summary>
-    /// <param name="sourceFilePath">Resolved source file path when found.</param>
-    /// <param name="probedDirectories">Directories probed while resolving the database path.</param>
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string? sourceFilePath, out IReadOnlyList<string> probedDirectories)
     {
         var dir = _paths.FindHideoutDirectory(out probedDirectories);
@@ -214,9 +202,6 @@ public sealed class HideoutProductionCatalogFileService
     }
 }
 
-/// <summary>
-/// Parsed hideout production recipe definition with normalized requirement data.
-/// </summary>
 public sealed record HideoutProductionRecipeDefinition(
     string Section,
     string RecipeId,
@@ -228,9 +213,8 @@ public sealed record HideoutProductionRecipeDefinition(
     IReadOnlyList<string> QuestIds,
     IReadOnlyList<HideoutProductionRequirementDefinition> Requirements);
 
-/// <summary>
-/// Raw hideout production requirement entry retained for tolerant downstream evaluation.
-/// </summary>
+// Keep the raw requirement payload because the SPT schema drifts and downstream checks still
+// need fields we do not normalize yet.
 public sealed record HideoutProductionRequirementDefinition(
     string Kind,
     string? QuestId,

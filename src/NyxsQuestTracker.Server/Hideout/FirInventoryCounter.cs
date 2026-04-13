@@ -6,17 +6,9 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Counts items in a profile inventory with a strict FIR-only rule:
-/// only items with upd.SpawnedInSession == true contribute.
-/// </summary>
 [Injectable]
 public sealed class FirInventoryCounter
 {
-    /// <summary>
-    /// Counts found-in-raid stack quantities keyed by item template id.
-    /// </summary>
-    /// <param name="inventoryItems">Inventory item collection from profile PMC data.</param>
     public IReadOnlyDictionary<string, int> CountFirStacksByTpl(object? inventoryItems)
     {
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -40,6 +32,7 @@ public sealed class FirInventoryCounter
             }
 
             var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
+            // For this pass, FIR means upd.SpawnedInSession only.
             var spawned = ProfileValueReader.TryGetBool(upd, "SpawnedInSession", "spawnedInSession") ?? false;
             if (!spawned)
             {

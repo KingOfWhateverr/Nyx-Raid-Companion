@@ -7,18 +7,12 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Best-effort resolver for on-disk SPT hideout database paths.
-/// </summary>
 [Injectable]
 public sealed class SptHideoutDatabasePathResolver
 {
-    /// <summary>
-    /// Attempts to resolve the SPT hideout database directory.
-    /// </summary>
-    /// <param name="probedDirectories">Directories checked during resolution.</param>
     public string? FindHideoutDirectory(out IReadOnlyList<string> probedDirectories)
     {
+        // Allow local dev runs to pin the SPT root instead of relying on directory walking.
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");
         var starts = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory, ModPathResolver.GetAssemblyDirectory() };
 

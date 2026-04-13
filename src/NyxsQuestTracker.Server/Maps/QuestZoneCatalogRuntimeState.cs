@@ -6,9 +6,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Holds the mutable in-session zone overlay captured from the client along with best-effort derived fallback data.
-/// </summary>
 [Injectable]
 public sealed class QuestZoneCatalogRuntimeState
 {
@@ -17,9 +14,6 @@ public sealed class QuestZoneCatalogRuntimeState
     private OverlayState _overlay = OverlayState.Empty;
     private DerivedState _derived = DerivedState.Empty;
 
-    /// <summary>
-    /// Returns the client-overlay candidate map ids for the supplied zone token.
-    /// </summary>
     public IReadOnlyList<string> GetOverlayCandidates(string? zoneId)
     {
         var key = Normalize(zoneId);
@@ -37,6 +31,7 @@ public sealed class QuestZoneCatalogRuntimeState
 
             if (_overlay.AmbiguousZones.Contains(key) && _overlay.MapToZones.Count > 0)
             {
+                // The overlay only keeps the ambiguous zone ids, so rebuild the candidate list on demand.
                 var candidates = _overlay.MapToZones
                     .Where(kv => kv.Value.Contains(key))
                     .Select(kv => kv.Key)
@@ -53,9 +48,6 @@ public sealed class QuestZoneCatalogRuntimeState
         }
     }
 
-    /// <summary>
-    /// Returns the derived-fallback candidate map ids for the supplied zone token.
-    /// </summary>
     public IReadOnlyList<string> GetDerivedCandidates(string? zoneId)
     {
         var key = Normalize(zoneId);
@@ -80,9 +72,6 @@ public sealed class QuestZoneCatalogRuntimeState
         }
     }
 
-    /// <summary>
-    /// Gets a stable snapshot of the current client overlay.
-    /// </summary>
     public QuestZoneCatalogSnapshotDto GetSnapshot()
     {
         lock (_gate)
@@ -91,9 +80,6 @@ public sealed class QuestZoneCatalogRuntimeState
         }
     }
 
-    /// <summary>
-    /// Gets the last derived catalog snapshot, if any.
-    /// </summary>
     public DerivedZoneCatalogSnapshotDto? GetDerivedSnapshot()
     {
         lock (_gate)
@@ -102,13 +88,11 @@ public sealed class QuestZoneCatalogRuntimeState
         }
     }
 
-    /// <summary>
-    /// Replaces the derived (locale-based) zone catalog.
-    /// </summary>
     public void ReplaceDerived(DerivedZoneCatalogSnapshotDto snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        // Keep ambiguous candidates sorted so snapshots and lookups stay stable.
         var zoneToMap = new Dictionary<string, string>(snapshot.ZoneToMap, StringComparer.OrdinalIgnoreCase);
         var ambiguousZones = snapshot.AmbiguousZones.ToDictionary(
             kv => kv.Key,
@@ -121,9 +105,6 @@ public sealed class QuestZoneCatalogRuntimeState
         }
     }
 
-    /// <summary>
-    /// Replaces the current client overlay with a newly supplied payload.
-    /// </summary>
     public QuestZoneCatalogApplyResult Apply(ClientZoneCatalogEnvelopeDto payload)
     {
         if (payload is null)

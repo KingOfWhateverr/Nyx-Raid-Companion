@@ -5,27 +5,8 @@ using NyxsQuestTracker.Core.Models;
 
 namespace NyxsQuestTracker.Core.Status;
 
-/// <summary>
-/// Derives a simplified quest/objective status snapshot from the quest tree index and profile quest state.
-/// </summary>
 public sealed class QuestStatusDeriver
 {
-    /// <summary>
-    /// Produces a <see cref="QuestStatusResponseDto"/> for the current quest tree and profile state.
-    /// </summary>
-    /// <param name="tree">Quest tree index snapshot.</param>
-    /// <param name="apiVersion">API contract version string.</param>
-    /// <param name="indexVersion">Stable version identifier for the index snapshot.</param>
-    /// <param name="statusVersion">Stable version identifier for the status snapshot.</param>
-    /// <param name="generatedAtUtc">Timestamp used for <c>generatedAtUtc</c>.</param>
-    /// <param name="profileId">Selected profile identifier.</param>
-    /// <param name="profileNickname">Selected profile nickname.</param>
-    /// <param name="profileSide">Selected profile side string.</param>
-    /// <param name="profileLevel">Selected profile level.</param>
-    /// <param name="traderInfos">Trader loyalty info for the selected profile.</param>
-    /// <param name="questStatusById">Quest status mapping keyed by quest id.</param>
-    /// <param name="completedConditionIdsByQuestId">Completed condition ids keyed by quest id.</param>
-    /// <param name="taskConditionCounterByConditionId">Best-effort task condition counters keyed by condition id.</param>
     public static QuestStatusResponseDto Derive(
         QuestTreeIndexResponseDto tree,
         string apiVersion,
@@ -67,7 +48,7 @@ public sealed class QuestStatusDeriver
                 yield break;
             }
 
-            // Pre-order traversal (parent -> children) with deterministic sibling order already applied upstream.
+            // Pre-order traversal (parent -> children) with sibling order already applied upstream.
             var stack = new Stack<QuestConditionNodeDto>();
             for (var i = roots.Count - 1; i >= 0; i--)
             {
