@@ -1,11 +1,10 @@
 <#+
 .SYNOPSIS
-  Creates a mod patch zip with SPT root-relative folder structure.
+  Creates the mod zip in SPT root-relative folders.
 
 .DESCRIPTION
-  Builds a deterministic package layout under a temporary staging directory and zips
-  it into dist/<name>-<version>.zip. The resulting archive can be extracted directly
-  into the SPT root directory.
+  Stages the files under a temporary folder, then writes dist/<name>-<version>.zip.
+  You can extract the archive directly into the SPT root.
 
 .EXAMPLE
   pwsh -File .\scripts\package-mod.ps1 -Configuration Release
@@ -79,5 +78,4 @@ if (Test-Path $archivePath) {
 }
 
 Compress-Archive -Path (Join-Path $tmpDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
-Write-Host "Wrote: $archivePath" -ForegroundColor Green
-
+Write-Host "Created package: $archivePath" -ForegroundColor Green

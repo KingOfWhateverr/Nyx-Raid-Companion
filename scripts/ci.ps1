@@ -1,9 +1,9 @@
 <#+
 .SYNOPSIS
-  Canonical CI entrypoint.
+  Runs the same checks used in CI.
 
 .DESCRIPTION
-  Runs the repository CI orchestration task.
+  Calls the shared ci task from tasks.ps1.
 
 .EXAMPLE
   pwsh -File .\scripts\ci.ps1

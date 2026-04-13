@@ -1,105 +1,93 @@
 # Nyx's Quest Tracker
 
-Nyx's Quest Tracker is an SPT server mod (.NET 9) that exposes deterministic quest data and a server-rendered
-Quest Board UI.
+Nyx's Quest Tracker is an SPT server mod written in C# on .NET 9.
 
-## Scope
+It builds quest and profile data from SPT, exposes that data through ASP.NET endpoints inside the SPT host,
+and renders the Quest Board UI on the server. There is no separate frontend app to build or deploy.
 
-- Server-rendered HTML/CSS from C# with no shipped JS/TS application bundle
-- Deterministic quest and profile-derived DTOs for UI and tooling
-- ASP.NET endpoint routing inside the SPT C# host
-- Explicit, inspectable transformations over imperfect SPT quest data
+## Repository layout
 
-## Project layout
-
-- `src/NyxsQuestTracker.Server/` - mod host, SPT integration, endpoint registration, HTML rendering
+- `src/NyxsQuestTracker.Server/` - the mod entrypoints, SPT integration, endpoint registration,
+  HTML rendering, and runtime asset files
 - `src/NyxsQuestTracker.Core/` - DTOs and core logic with no direct SPT runtime references
-- `docs/` - supporting project and domain documentation
-- `scripts/` - local automation
+- `docs/` - focused notes on development workflow, data shapes, conditions, rewards, and edge cases
+- `scripts/` - local build, validation, packaging, and cleanup scripts
 
-## What to read first
+If you are trying to find route ownership, start with:
 
-- `docs/DEVELOPMENT.md` - local workflow, automation entrypoints, and environment notes
-- `docs/DATA_FORMATS.md` - DTO and file-format reference points
-- `docs/conditions.md` - quest-condition handling notes
-- `docs/rewards.md` - reward modeling and presentation notes
+- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`
+- `src/NyxsQuestTracker.Server/Web/Endpoints/`
+- `src/NyxsQuestTracker.Server/Web/Endpoints/QuestBoardRoutes.cs`
 
-## Route source of truth
+## Build and validation
 
-Routes are owned by the current ASP.NET registration code:
+### Prerequisites
 
-- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs` for top-level wiring
-- `src/NyxsQuestTracker.Server/Web/Endpoints/` for the per-area endpoint classes
+- .NET SDK 9.x
+- SPT 4.0.10
+- Node.js on `PATH` for Markdown linting through `npx`
 
-## Local base URL
-
-- `https://127.0.0.1:6969/questboard`
-
-## Repo hygiene
+### Common commands
 
 ```powershell
-pwsh -File .\scripts\clean-working-tree.ps1
-```
-
-## Branches
-
-- `development`: integration branch
-- `main`: stable releases and tagged snapshots
-
-See `CONTRIBUTING.md` for PR targeting, release validation, and checks.
-
-## Build + lint
-
-```powershell
-# Build (deploys into SPT user\mods when NYX_SPT_ROOT is set)
+# Build from repo root
 pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
 
-# Lint/format verification (fails if formatting differs)
+# Fast local verification
 pwsh -File .\scripts\tasks.ps1 -Task lint
 
-# Apply formatting changes
+# Apply formatting and Markdown fixes
 pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 
-# CI-style run (lint + build + test, deploy disabled)
+# CI-style validation
 pwsh -File .\scripts\tasks.ps1 -Task ci
 
-# Release verification/build + packaged mod zip
+# Release verification, publish, and package zip
 pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
 ```
 
-Task policy notes:
+Useful behavior to know:
 
-- `lint` is a fast local hygiene gate: restore + verify/fix formatting + markdown, then a Debug build with deploy
-  disabled and no test run.
-- `ci` is the strict automation gate: restore + verify-only lint, then Release build with warnings-as-errors, deploy
-  disabled, and tests always executed.
-- `release` verifies/builds in Release, publishes server output, and writes the packaged mod zip to `dist/`.
+- `build` and `lint` run restore, C# formatting, Markdown linting, and a build.
+- `ci` runs the stricter verification path used by automation.
+- `release` publishes the server project and writes a packaged mod zip to `dist/`.
+- Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
+  `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
 
-## Codex wrappers
+Local Quest Board root:
 
-These wrappers provide deterministic pass/fail output for automation agents.
+- `https://127.0.0.1:6969/questboard`
 
-```powershell
-# Lint -> build -> solution tests (if any)
-pwsh -File ./scripts/codex-verify.ps1
+## Where to start reading
 
-# Contract-doc guardrail for route/DTO edits
-pwsh -File ./scripts/codex-doc-contract-check.ps1
+Read these first if you are opening the repo cold:
 
-# Read-only static audit (no build/test)
-pwsh -File ./scripts/codex-readonly-audit.ps1
-```
+- `docs/DEVELOPMENT.md` - local environment and build/deploy setup
+- `docs/DATA_FORMATS.md` - main DTO and file shapes
+- `docs/conditions.md` - quest condition handling notes
+- `docs/rewards.md` - reward modeling and display notes
 
-## NuGet lock files
+If you are changing routes, server UI flow, or request handling, read the endpoint files in
+`src/NyxsQuestTracker.Server/Web/Endpoints/` before changing docs.
 
-This repo enables NuGet lock file generation (`packages.lock.json`). To generate them the first time:
+## Important project constraints
 
-```powershell
-dotnet restore
-```
+- The UI is server-rendered from C#. No separate JS or TS frontend.
+- Endpoint routing lives in the ASP.NET C# host used by SPT.
+- `NyxsQuestTracker.Core` should stay free of direct SPT runtime references.
+- Packaged mod output must not include `.js` or `.ts` files. SPT mod validation rejects them. :(
 
-Commit the generated `packages.lock.json` files. Once committed, CI will restore with `--locked-mode`.
+## Branches and releases
 
-## Releases (tags)
+- `development` is the integration branch.
+- `main` is the stable branch used for release snapshots and tags.
 
-Pushing a tag like `v0.5.0` triggers the Release workflow. Release tags should point at commits already contained in `main`; the workflow verifies that guard, builds in Release mode, and uploads the packaged mod zip from `dist/`.
+GitHub Actions runs CI for pull requests into `development` and `main`, and for pushes to `main`.
+
+Pushing a tag that matches `v*` triggers the release workflow. Release tags are expected to
+point at a commit already contained in `main`.
+
+## Automation note
+
+`AGENTS.md` contains the short repo-specific notes for automation agents and scripted review
+passes. Start there if you are running an agent against this repo.

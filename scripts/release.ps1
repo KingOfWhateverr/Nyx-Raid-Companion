@@ -1,9 +1,9 @@
 <#+
 .SYNOPSIS
-  Canonical release verification/build entrypoint.
+  Builds the release package.
 
 .DESCRIPTION
-  Runs restore, format verification, build, and publish for release workflows.
+  Runs the shared release task from tasks.ps1.
 
 .EXAMPLE
   pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors

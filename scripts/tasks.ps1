@@ -1,12 +1,12 @@
 <#+
 .SYNOPSIS
-  Unified task orchestrator for local development and CI.
+  Runs the common repo tasks.
 
 .DESCRIPTION
-  Runs repository automation tasks from a single entrypoint.
+  Uses one script to run the usual local and CI tasks.
 
 .NOTES
-  Task Matrix (deterministic and explicit)
+  Tasks
     build   : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build
     lint    : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build with deploy disabled
     ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
@@ -25,23 +25,23 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true, HelpMessage = 'Deterministic task selector: build, lint, ci, release, or clean.')]
+  [Parameter(Mandatory = $true, HelpMessage = 'Task to run: build, lint, ci, release, or clean.')]
   [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
   [string]$Task,
 
-  [Parameter(HelpMessage = 'Build configuration override. Defaults are task-specific: lint=Debug; build/ci/release=Release.')]
+  [Parameter(HelpMessage = 'Build configuration override. Defaults depend on the task: lint=Debug; build/ci/release=Release.')]
   [ValidateSet('Debug', 'Release')]
   [string]$Configuration,
 
-  [Parameter(HelpMessage = 'Skip restore where supported by the selected task (build, lint, and release).')]
+  [Parameter(HelpMessage = 'Skip restore for tasks that support it: build, lint, and release.')]
   [switch]$SkipRestore,
-  [Parameter(HelpMessage = 'Disable auto-deploy behavior during build/test/publish steps when supported by the selected task.')]
+  [Parameter(HelpMessage = 'Turn off auto-deploy for steps that support it.')]
   [switch]$NoDeploy,
-  [Parameter(HelpMessage = 'Treat compiler warnings as errors for build steps when supported by the selected task.')]
+  [Parameter(HelpMessage = 'Treat compiler warnings as errors where supported.')]
   [switch]$WarningsAsErrors,
-  [Parameter(HelpMessage = 'For build/lint tasks only: apply format and markdown lint fixes instead of verify-only mode.')]
+  [Parameter(HelpMessage = 'For build and lint only: apply format and markdown fixes instead of verify-only mode.')]
   [switch]$Fix,
-  [Parameter(HelpMessage = 'Publish output directory for release task (passed to dotnet publish -o).')]
+  [Parameter(HelpMessage = 'Publish output directory for the release task.')]
   [string]$PublishOutput = 'publish'
 )
 
@@ -158,7 +158,7 @@ function Invoke-Restore {
     return
   }
 
-  Write-Warning 'No packages.lock.json found; running restore without --locked-mode.'
+  Write-Warning 'No packages.lock.json found. Running restore without --locked-mode.'
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution))
   dotnet restore $Solution | Out-Host
 }
@@ -188,7 +188,7 @@ function Invoke-MarkdownLint {
 
   $npx = Get-Command npx -ErrorAction SilentlyContinue
   if (-not $npx) {
-    throw 'npx was not found. Install Node.js (or ensure it is on PATH) to run Markdown linting.'
+    throw 'npx was not found. Install Node.js, or make sure it is on PATH, to run Markdown linting.'
   }
 
   if ($Fix) {
@@ -271,23 +271,23 @@ function Assert-TaskPolicy {
   switch ($TaskName) {
     'ci' {
       if ($FixRequested) {
-        throw 'ci task must stay verify-only. Remove -Fix and run ci again.'
+        throw 'The ci task is verify-only. Remove -Fix and run it again.'
       }
 
       if ($EffectiveConfiguration -ne 'Release') {
-        throw 'ci task must run in Release configuration.'
+        throw 'The ci task must run in Release configuration.'
       }
     }
 
     'release' {
       if ($FixRequested) {
-        throw 'release task must stay verify-only. Remove -Fix and run release again.'
+        throw 'The release task is verify-only. Remove -Fix and run it again.'
       }
     }
 
     'clean' {
       if ($NoDeployRequested -or $WarningsAsErrorsRequested -or $FixRequested) {
-        Write-Warning 'clean task ignores -NoDeploy/-WarningsAsErrors/-Fix.'
+        Write-Warning 'The clean task ignores -NoDeploy, -WarningsAsErrors, and -Fix.'
       }
     }
   }
