@@ -16,7 +16,7 @@ raw SPT objects.
 
 ## Objective leaf
 
-A flattened condition row that becomes part of an objective payload in the index.
+A flattened condition row that becomes part of the indexed objective output.
 
 ## Container condition
 
@@ -25,7 +25,7 @@ case.
 
 ## Location
 
-A playable map id or a tracker-defined location bucket, such as a named raid map, `Any Location`, or `Hideout`.
+A playable map id or tracker-defined location bucket, such as a named raid map, `Any Location`, or `Hideout`.
 
 ## Zone
 
@@ -45,7 +45,7 @@ standing, unlocks, services, or customization-related values.
 
 A read-only derived view over profile data used to expose quest status, hideout progress, or skill progress.
 
-## Data shape
+## Documented data shape
 
 The documented shape and behavior of data exposed by the mod. In practice, the current code and matching docs are
 what matter.

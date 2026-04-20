@@ -1,49 +1,50 @@
-# Data formats and parsing rules
+# Data formats and parsing notes
 
-This file explains how the indexer currently reads quest data.
+These are the data shapes the indexer actually reads.
 
-## Parsing rules
+## How strict parsing is
 
-- Parse a quest or objective far enough to index it, or treat it as broken.
+- Either parse a quest or objective well enough to index it, or treat it as broken.
 - Keep unknown condition types visible.
 - Do not let parse failures silently change ids, ordering, or resolution state.
 
 ## Raw quest objects
 
-Quests come from the SPT quest database. The indexer only depends on the fields it actually reads:
+Quests come from the SPT quest database. The indexer only depends on the fields it actually uses:
 
 - `name` (string): includes the quest id prefix in the form `"{questId} ..."`
   - `questId` is read from the prefix token
 - `traderId` (string): trader identifier
-- `conditions` (object): contains the top-level condition groups
+- `conditions` (object): contains the known top-level condition groups
   - the indexer currently reads `AvailableForFinish` to build objective rows
 
-If `questId` cannot be read from `name`, the quest is treated as broken and skipped.
+If `questId` cannot be read from `name`, skip the quest as broken.
 
 ## Objective rows
 
-Objective rows come from flattening the `conditions.AvailableForFinish` tree.
+Objective rows come from flattening the quest's `conditions.AvailableForFinish` tree.
 
-### Containers and leaves
+### Containers versus leaves
 
 - **Leaf**: a condition object that becomes one objective row
-- **Container**: a condition object that groups child conditions and does not itself become a row
+- **Container**: a condition object that groups sub-conditions and does not itself become a row
 
-Right now the only special-case container is `CounterCreator`:
+Right now the only special-case container is:
 
-- child conditions live under `counter`
-- the container itself never becomes a row
+- `CounterCreator`
+  - child conditions live under `counter`
+  - the container itself never becomes a row
 
-### `CounterCreator` inheritance
+### CounterCreator context sharing
 
 When flattening a `CounterCreator`, the flattener may pick up map context from child conditions. If it can,
 that context may be reused for leaves in the same container.
 
-This rule is intentionally narrow. Do not assume every nested shape shares context the same way.
+This is narrow on purpose. Do not treat it as a general rule for every nested shape.
 
-## Condition identity
+## How condition ids are chosen
 
-Every objective row stays tied to a condition id from the source data.
+Every objective row is tied back to a condition id from the source data.
 
 `ConditionIdResolver` checks ids in this order:
 
@@ -52,14 +53,14 @@ Every objective row stays tied to a condition id from the source data.
 3. typed sub-object: `{conditionTypeCamel}.id`
 4. `counter.id` for `CounterCreator` shapes
 
-If none of those are present, parsing fails. The tracker does not make up replacement ids here.
+If none of those are present, parsing fails. The tracker does not invent replacement ids.
 
-GUIDs are normalized to `D` format. Other ids are trimmed and otherwise left alone. The chosen source is still
-tracked through `IdSource`.
+GUIDs are normalized to `D` format. Other ids are kept as-is after trimming. The chosen source is still tracked
+through `IdSource`.
 
 ## Map resolution
 
-Map resolution is rule-based and conservative on purpose.
+Map resolution uses a fixed set of rules and stays conservative on purpose.
 
 - Some condition types map directly to tracker buckets such as `Any Location`, `No Map`, `Hideout`, and `Arena`.
 - Zone- and exfil-based conditions look through tables such as:

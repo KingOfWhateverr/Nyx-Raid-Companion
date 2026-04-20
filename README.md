@@ -2,7 +2,7 @@
 
 Nyx's Quest Tracker is an SPT server mod written in C# on .NET 9.
 
-It builds quest and profile data from SPT, exposes that data through ASP.NET endpoints inside the SPT host,
+It reads quest and profile data from SPT, exposes that data through ASP.NET endpoints inside the SPT host,
 and renders the Quest Board UI on the server. There is no separate frontend app to build or deploy.
 
 ## Repository layout
@@ -46,7 +46,7 @@ pwsh -File .\scripts\tasks.ps1 -Task ci
 pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
 ```
 
-Useful behavior to know:
+A few details that matter:
 
 - `build` and `lint` run restore, C# formatting, Markdown linting, and a build.
 - `ci` runs the stricter verification path used by automation.
@@ -75,7 +75,7 @@ If you are changing routes, server UI flow, or request handling, read the endpoi
 - The UI is server-rendered from C#. No separate JS or TS frontend.
 - Endpoint routing lives in the ASP.NET C# host used by SPT.
 - `NyxsQuestTracker.Core` should stay free of direct SPT runtime references.
-- Packaged mod output must not include `.js` or `.ts` files. SPT mod validation rejects them. :(
+- Packaged mod output must not include `.js` or `.ts` files. SPT mod validation rejects them.
 
 ## Branches and releases
 

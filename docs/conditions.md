@@ -1,20 +1,20 @@
-# Quest condition handling
+# Quest condition notes
 
 ## Source data
 
 Raw condition data comes from the SPT quest database.
 
-The tracker does not try to rebuild quest logic from scratch. It reads the parts of the source data it needs for
+The tracker does not try to rebuild quest logic from scratch. It reads the subset of source data needed for
 indexing, display, and progress.
 
 ## Working model
 
-Conditions are handled in two layers:
+Think about conditions in two layers:
 
 - raw SPT condition objects
 - tracker-derived objective structures used by the API and UI
 
-That split matters because one raw condition does not always turn into one player-facing row.
+That split matters because one raw condition does not always become one player-facing row.
 
 ## Flattening
 
@@ -43,5 +43,5 @@ Unknown condition types stay visible. They should not silently change ids, order
 
 The tracker can often label a condition clearly without claiming it fully reproduces the game's logic.
 
-That limit is intentional. Use a readable summary when the source data supports it. Otherwise keep the structure
-visible and do not infer more meaning than the source data provides.
+Use a readable summary when the source data supports it. Otherwise, keep the structure visible and do not infer
+more meaning than the source data provides.

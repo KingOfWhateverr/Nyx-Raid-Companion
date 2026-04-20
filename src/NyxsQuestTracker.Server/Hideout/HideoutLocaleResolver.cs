@@ -27,7 +27,7 @@ public sealed class HideoutLocaleResolver
 
     private string TryGetOrFallback(string key, string fallback)
     {
-        // Some locale keys exist but resolve to blank strings. Treat those like a miss.
+        // Some locale keys exist but resolve to blank strings. Treat those as missing.
         if (_locale.TryGet(key, out var v) && !string.IsNullOrWhiteSpace(v))
         {
             return v;

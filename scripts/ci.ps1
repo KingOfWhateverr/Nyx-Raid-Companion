@@ -3,7 +3,7 @@
   Runs the same checks used in CI.
 
 .DESCRIPTION
-  Calls the shared ci task from tasks.ps1.
+  Calls the shared ci task in tasks.ps1.
 
 .EXAMPLE
   pwsh -File .\scripts\ci.ps1

@@ -32,7 +32,7 @@ public sealed class FirInventoryCounter
             }
 
             var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
-            // For this pass, FIR means upd.SpawnedInSession only.
+            // For now, FIR means upd.SpawnedInSession only.
             var spawned = ProfileValueReader.TryGetBool(upd, "SpawnedInSession", "spawnedInSession") ?? false;
             if (!spawned)
             {

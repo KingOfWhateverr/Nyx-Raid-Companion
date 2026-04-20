@@ -3,7 +3,7 @@
   Builds the release package.
 
 .DESCRIPTION
-  Runs the shared release task from tasks.ps1.
+  Calls the shared release task in tasks.ps1.
 
 .EXAMPLE
   pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors

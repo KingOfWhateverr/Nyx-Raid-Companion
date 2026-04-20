@@ -1,10 +1,10 @@
 <#+
 .SYNOPSIS
-  Creates the mod zip in SPT root-relative folders.
+  Creates the mod zip.
 
 .DESCRIPTION
-  Stages the files under a temporary folder, then writes dist/<name>-<version>.zip.
-  You can extract the archive directly into the SPT root.
+  Stages the files in a temporary folder, then writes dist/<name>-<version>.zip.
+  You can extract the archive straight into the SPT root.
 
 .EXAMPLE
   pwsh -File .\scripts\package-mod.ps1 -Configuration Release
@@ -78,4 +78,4 @@ if (Test-Path $archivePath) {
 }
 
 Compress-Archive -Path (Join-Path $tmpDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
-Write-Host "Created package: $archivePath" -ForegroundColor Green
+Write-Host "Created mod zip: $archivePath" -ForegroundColor Green

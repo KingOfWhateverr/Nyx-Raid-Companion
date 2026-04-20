@@ -149,8 +149,8 @@ public sealed class QuestStatusDeriver
                         Quantity: quantity));
                 }
 
-                // Pair FindItem conditions to their related hand-in objectives so we can avoid inventory scanning.
-                // Prefer explicit numbering relationships (e.g., 1 -> 1.1), then fall back to nearest preceding FindItem.
+                // Match FindItem conditions to related hand-in objectives so hand-ins do not rescan inventory.
+                // Prefer numbering links (e.g., 1 -> 1.1), then fall back to the nearest preceding FindItem.
                 ApplyFindItemStateOverrides(tmpObjectives);
 
                 var objectiveDtos = new List<QuestStatusObjectiveDto>(tmpObjectives.Count);
@@ -263,7 +263,7 @@ public sealed class QuestStatusDeriver
             return false;
         }
 
-        // Keep this tolerant: the quest DB / docs are inconsistent across versions.
+        // Stay tolerant here: the quest DB and docs disagree across versions.
         return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
                || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
                || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
@@ -308,7 +308,7 @@ public sealed class QuestStatusDeriver
 
             int? findIndex = null;
 
-            // Preferred: 1 -> 1.1 style numbering.
+            // First choice: 1 -> 1.1 style numbering.
             var handId = hand.ObjectiveId;
             if (!string.IsNullOrWhiteSpace(handId))
             {

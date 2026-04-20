@@ -3,14 +3,14 @@
   Runs the common repo tasks.
 
 .DESCRIPTION
-  Uses one script to run the usual local and CI tasks.
+  Runs the usual local, CI, and release tasks from one script.
 
 .NOTES
   Tasks
     build   : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build
     lint    : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build with deploy disabled
     ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
-    release : restore (optional via -SkipRestore), format (verify), build, publish, then package zip
+    release : restore (optional via -SkipRestore), format (verify), build, publish, then package the mod zip
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -25,23 +25,23 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true, HelpMessage = 'Task to run: build, lint, ci, release, or clean.')]
+  [Parameter(Mandatory = $true, HelpMessage = 'Task to run.')]
   [ValidateSet('build', 'lint', 'ci', 'release', 'clean')]
   [string]$Task,
 
-  [Parameter(HelpMessage = 'Build configuration override. Defaults depend on the task: lint=Debug; build/ci/release=Release.')]
+  [Parameter(HelpMessage = 'Build configuration. Defaults: lint=Debug; build, ci, and release=Release.')]
   [ValidateSet('Debug', 'Release')]
   [string]$Configuration,
 
-  [Parameter(HelpMessage = 'Skip restore for tasks that support it: build, lint, and release.')]
+  [Parameter(HelpMessage = 'Skip restore for build, lint, and release.')]
   [switch]$SkipRestore,
-  [Parameter(HelpMessage = 'Turn off auto-deploy for steps that support it.')]
+  [Parameter(HelpMessage = 'Turn off auto-deploy where supported.')]
   [switch]$NoDeploy,
-  [Parameter(HelpMessage = 'Treat compiler warnings as errors where supported.')]
+  [Parameter(HelpMessage = 'Treat compiler warnings as errors.')]
   [switch]$WarningsAsErrors,
-  [Parameter(HelpMessage = 'For build and lint only: apply format and markdown fixes instead of verify-only mode.')]
+  [Parameter(HelpMessage = 'For build and lint only, apply format and Markdown fixes instead of checking for changes.')]
   [switch]$Fix,
-  [Parameter(HelpMessage = 'Publish output directory for the release task.')]
+  [Parameter(HelpMessage = 'Publish output directory for release.')]
   [string]$PublishOutput = 'publish'
 )
 
@@ -158,7 +158,7 @@ function Invoke-Restore {
     return
   }
 
-  Write-Warning 'No packages.lock.json found. Running restore without --locked-mode.'
+  Write-Warning 'No packages.lock.json files found. Restoring without --locked-mode.'
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution))
   dotnet restore $Solution | Out-Host
 }
@@ -287,7 +287,7 @@ function Assert-TaskPolicy {
 
     'clean' {
       if ($NoDeployRequested -or $WarningsAsErrorsRequested -or $FixRequested) {
-        Write-Warning 'The clean task ignores -NoDeploy, -WarningsAsErrors, and -Fix.'
+        Write-Warning 'clean ignores -NoDeploy, -WarningsAsErrors, and -Fix.'
       }
     }
   }

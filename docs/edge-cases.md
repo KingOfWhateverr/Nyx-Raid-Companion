@@ -1,6 +1,7 @@
 # Known edge cases and non-goals
 
-This file calls out recurring SPT data quirks that should stay visible during design and review.
+These are the recurring SPT quirks worth keeping in mind. The goal is to keep them visible instead of polishing
+them away.
 
 ## Principle
 
@@ -21,7 +22,7 @@ user-facing names.
 ### Condition display asymmetry
 
 Different quests can describe similar gameplay requirements with different raw condition shapes. Normalize where it
-is safe, but do not flatten away structural differences that still matter.
+is safe, but do not flatten away meaningful structural differences.
 
 ### Profile-derived progress
 

@@ -31,7 +31,7 @@ public sealed class QuestZoneCatalogRuntimeState
 
             if (_overlay.AmbiguousZones.Contains(key) && _overlay.MapToZones.Count > 0)
             {
-                // The overlay only keeps the ambiguous zone ids, so rebuild the candidate list on demand.
+                // Overlay snapshots only keep ambiguous zone ids, so rebuild map candidates when needed.
                 var candidates = _overlay.MapToZones
                     .Where(kv => kv.Value.Contains(key))
                     .Select(kv => kv.Key)
