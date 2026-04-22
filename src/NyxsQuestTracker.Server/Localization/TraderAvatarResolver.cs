@@ -6,8 +6,10 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-#pragma warning disable CS1591
 
+/// <summary>
+/// Resolves trader avatar image paths/data URIs from SPT trader database files.
+/// </summary>
 [Injectable]
 public sealed class TraderAvatarResolver
 {
@@ -15,6 +17,11 @@ public sealed class TraderAvatarResolver
     private static readonly Dictionary<string, string?> AvatarByTraderId = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, string?> DataUriByTraderId = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Attempts to resolve a trader avatar as a data URI.
+    /// </summary>
+    /// <param name="traderId">Trader id.</param>
+    /// <param name="dataUri">Data URI when successful.</param>
     public bool TryGetAvatarDataUri(string? traderId, out string? dataUri)
     {
         dataUri = null;
@@ -59,6 +66,11 @@ public sealed class TraderAvatarResolver
         }
     }
 
+    /// <summary>
+    /// Attempts to resolve a trader avatar file path.
+    /// </summary>
+    /// <param name="traderId">Trader id.</param>
+    /// <param name="filePath">Avatar file path when successful.</param>
     public bool TryGetAvatarFilePath(string? traderId, out string? filePath)
     {
         filePath = null;
@@ -75,7 +87,7 @@ public sealed class TraderAvatarResolver
             }
         }
 
-        foreach (var dbRoot in EnumerateDatabaseRoots())
+        foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())
         {
             var traderDir = Path.Combine(dbRoot, "traders", traderId);
             var baseJson = Path.Combine(traderDir, "base.json");
@@ -208,15 +220,6 @@ public sealed class TraderAvatarResolver
         return Path.Combine(parent.FullName, "images", "trader", "avatar");
     }
 
-    private static IEnumerable<string> EnumerateDatabaseRoots()
-    {
-        var root = AppContext.BaseDirectory;
-
-        yield return Path.Combine(root, "SPT_Data", "database");
-        yield return Path.Combine(root, "Aki_Data", "Server", "database");
-        yield return Path.Combine(root, "SPT_Data", "Server", "database");
-        yield return Path.Combine(root, "database");
-    }
 
     private static string GetImageContentType(string path)
     {

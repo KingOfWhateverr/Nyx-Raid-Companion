@@ -1,0 +1,26 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace NyxsQuestTracker.Core.Models;
+
+public sealed record SkillProgressResponseDto(
+    [property: JsonPropertyName("groups")] IReadOnlyList<SkillProgressGroupDto> Groups);
+
+public sealed record SkillProgressGroupDto(
+    [property: JsonPropertyName("skillId")] string SkillId,
+    [property: JsonPropertyName("skillName")] string SkillName,
+    [property: JsonPropertyName("currentXp")] int CurrentXp,
+    [property: JsonPropertyName("currentLevel")] int CurrentLevel,
+    [property: JsonPropertyName("currentLevelStartXp")] int CurrentLevelStartXp,
+    [property: JsonPropertyName("nextLevelXp")] int NextLevelXp,
+    [property: JsonPropertyName("isElite")] bool IsElite,
+    [property: JsonPropertyName("requirements")] IReadOnlyList<SkillRequirementProgressDto> Requirements);
+
+public sealed record SkillRequirementProgressDto(
+    [property: JsonPropertyName("questId")] string QuestId,
+    [property: JsonPropertyName("questTitle")] string QuestTitle,
+    [property: JsonPropertyName("traderName")] string TraderName,
+    [property: JsonPropertyName("objectiveId")] string ObjectiveId,
+    [property: JsonPropertyName("requiredLevel")] int RequiredLevel,
+    [property: JsonPropertyName("requiredTotalXp")] int RequiredTotalXp,
+    [property: JsonPropertyName("conditionSection")] string ConditionSection);

@@ -8,9 +8,6 @@ using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
-/// <summary>
-/// Render-time inputs shared across the QuestBoard UI renderers.
-/// </summary>
 internal sealed class RenderContext
 {
     private static readonly Func<string, string> UnknownMapDisplayName = _ => "Unknown";
@@ -29,14 +26,16 @@ internal sealed class RenderContext
         QuestTreeIndexResponseDto? snapshot,
         IReadOnlyList<Row> allRows,
         IReadOnlyList<Row> rows,
-        string view,
+        QuestBoardViewSelection viewSelection,
         string? trader,
         string? map,
-        string? progressTab,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState)
     {
@@ -52,14 +51,18 @@ internal sealed class RenderContext
         Snapshot = snapshot;
         AllRows = allRows;
         Rows = rows;
-        View = view;
+        ViewSelection = viewSelection;
+        View = viewSelection.CanonicalViewValue;
         Trader = trader;
         Map = map;
-        ProgressTab = progressTab;
+        ProgressTab = viewSelection.CanonicalProgressTabValue;
         TraderIds = traderIds;
         TraderNameById = traderNameById;
         MapIds = mapIds;
+        HasUnresolvedMapBucket = hasUnresolvedMapBucket;
         MapDisplayName = mapDisplayName;
+        GlobalLocaleValue = globalLocaleValue;
+        IsSpecialItemTpl = isSpecialItemTpl;
         TraderAvatarById = traderAvatarById;
 
         IndexState = indexState;
@@ -67,19 +70,10 @@ internal sealed class RenderContext
 
     public string Url { get; }
 
-    /// <summary>
-    /// CSS applied to the rendered page. Kept on the context so layout renderers do not need an extra parameter list.
-    /// </summary>
     public string Css { get; }
 
-    /// <summary>
-    /// Body class applied to the rendered page.
-    /// </summary>
     public string BodyClass { get; }
 
-    /// <summary>
-    /// Optional query-driven render flags.
-    /// </summary>
     public RenderFlags Flags { get; }
 
     public bool DenseMode => Flags.DenseMode;
@@ -90,43 +84,24 @@ internal sealed class RenderContext
 
     public bool GraphCompactMode => Flags.GraphCompactMode;
 
-    /// <summary>
-    /// Whether the UI should hide completed quests (default on).
-    /// </summary>
     public bool HideCompleted { get; }
 
-    /// <summary>
-    /// Whether the UI should hide locked/not-started quests (default on).
-    /// </summary>
     public bool HideLocked { get; }
 
-    /// <summary>
-    /// Quest tree snapshot used by the main QuestBoard UI.
-    /// </summary>
     public QuestTreeIndexResponseDto? Snapshot { get; }
 
-    /// <summary>
-    /// Full flattened objective list (before filtering).
-    /// </summary>
     public IReadOnlyList<Row> AllRows { get; }
 
-    /// <summary>
-    /// Filtered working set used by the current view.
-    /// </summary>
     public IReadOnlyList<Row> Rows { get; }
 
-    /// <summary>
-    /// Current view key (map/trader/name/items/globalgraph).
-    /// </summary>
+    public QuestBoardViewSelection ViewSelection { get; }
+
     public string View { get; }
 
     public string? Trader { get; }
 
     public string? Map { get; }
 
-    /// <summary>
-    /// Progress sub-tab key when <see cref="View"/> is "progress".
-    /// </summary>
     public string? ProgressTab { get; }
 
     public IReadOnlyList<string> TraderIds { get; }
@@ -135,13 +110,16 @@ internal sealed class RenderContext
 
     public IReadOnlyList<string> MapIds { get; }
 
+    public bool HasUnresolvedMapBucket { get; }
+
     public Func<string, string> MapDisplayName { get; }
+
+    public Func<string, string?> GlobalLocaleValue { get; }
+
+    public Func<string, bool> IsSpecialItemTpl { get; }
 
     public IReadOnlyDictionary<string, string> TraderAvatarById { get; }
 
-    /// <summary>
-    /// Index build state snapshot used by the Settings page.
-    /// </summary>
     public QuestIndexProvider.IndexBuildStateSnapshot? IndexState { get; }
 
     internal static RenderContext ForQuestBoardPage(
@@ -153,14 +131,16 @@ internal sealed class RenderContext
         QuestTreeIndexResponseDto snapshot,
         IReadOnlyList<Row> allRows,
         IReadOnlyList<Row> rows,
-        string view,
+        QuestBoardViewSelection viewSelection,
         string? trader,
         string? map,
-        string? progressTab,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyList<string> mapIds,
+        bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
+        Func<string, string?> globalLocaleValue,
+        Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
     {
@@ -177,45 +157,18 @@ internal sealed class RenderContext
             snapshot: snapshot,
             allRows: allRows,
             rows: rows,
-            view: view,
+            viewSelection: viewSelection,
             trader: trader,
             map: map,
-            progressTab: progressTab,
             traderIds: traderIds,
             traderNameById: traderNameById,
             mapIds: mapIds,
+            hasUnresolvedMapBucket: hasUnresolvedMapBucket,
             mapDisplayName: mapDisplayName,
+            globalLocaleValue: globalLocaleValue,
+            isSpecialItemTpl: isSpecialItemTpl,
             traderAvatarById: traderAvatarById,
             indexState: indexState);
-    }
-
-    internal static RenderContext ForSettingsPage(
-        string url,
-        string css,
-        QuestIndexProvider.IndexBuildStateSnapshot state)
-    {
-        var flags = RenderFlags.FromUrl(url);
-
-        return new RenderContext(
-            url: url,
-            css: css,
-            bodyClass: "",
-            flags: flags,
-            hideCompleted: true,
-            hideLocked: true,
-            snapshot: null,
-            allRows: Array.Empty<Row>(),
-            rows: Array.Empty<Row>(),
-            view: "",
-            trader: null,
-            map: null,
-            progressTab: null,
-            traderIds: Array.Empty<string>(),
-            traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            mapIds: Array.Empty<string>(),
-            mapDisplayName: UnknownMapDisplayName,
-            traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            indexState: state);
     }
 
     private static string AppendFlagBodyClasses(string baseBodyClass, RenderFlags flags)

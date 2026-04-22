@@ -1,68 +1,72 @@
-# Data formats and parsing rules
+# Data formats and parsing notes
 
-This document describes the **current** parsing contract used by the indexer. The goal for Milestone 3+ is **determinism**:
+These are the data shapes the indexer actually reads.
 
-- A quest/objective is treated as **fully parsed** or **explicitly broken** (tracked via diagnostics).
-- Unknown condition types are preserved and surfaced; they do not silently change ordering or identity.
+## How strict parsing is
+
+- Either parse a quest or objective well enough to index it, or treat it as broken.
+- Keep unknown condition types visible.
+- Do not let parse failures silently change ids, ordering, or resolution state.
 
 ## Raw quest objects
 
-Quests are sourced from the SPT quest DB. The indexer expects a strict shape for the fields it uses:
+Quests come from the SPT quest database. The indexer only depends on the fields it actually uses:
 
-- `name` (string): includes the quest id prefix in the form `"{questId} ..."`.
-  - `questId` is parsed from the prefix token.
-- `traderId` (string): trader identifier.
-- `conditions` (object): contains known top-level condition groups.
-  - This indexer currently reads **AvailableForFinish** conditions for objective rows.
+- `name` (string): includes the quest id prefix in the form `"{questId} ..."`
+  - `questId` is read from the prefix token
+- `traderId` (string): trader identifier
+- `conditions` (object): contains the known top-level condition groups
+  - the indexer currently reads `AvailableForFinish` to build objective rows
 
-If `questId` cannot be parsed from `name`, the quest is treated as broken and excluded from the index.
+If `questId` cannot be read from `name`, skip the quest as broken.
 
 ## Objective rows
 
-Objective rows are produced by flattening the quest’s `conditions.AvailableForFinish` tree.
+Objective rows come from flattening the quest's `conditions.AvailableForFinish` tree.
 
-### Containers vs leaves
+### Containers versus leaves
 
-- **Leaf**: a condition object that becomes one objective row.
-- **Container**: a condition object that groups sub-conditions and does not itself become a row.
+- **Leaf**: a condition object that becomes one objective row
+- **Container**: a condition object that groups sub-conditions and does not itself become a row
 
-Currently the only container treated specially is:
+Right now the only special-case container is:
 
-- `CounterCreator` (container)
-  - sub-conditions appear under `counter`
-  - `CounterCreator` itself never becomes a row
+- `CounterCreator`
+  - child conditions live under `counter`
+  - the container itself never becomes a row
 
-### CounterCreator inheritance (map only)
+### CounterCreator context sharing
 
-When flattening a `CounterCreator` container, the flattener attempts to resolve map context from the container’s sub-conditions. If a map can be determined (e.g. a `Location` sub-condition), that map is inherited by **all** leaves within the same container.
+When flattening a `CounterCreator`, the flattener may pick up map context from child conditions. If it can,
+that context may be reused for leaves in the same container.
 
-This inheritance is **not** applied outside `CounterCreator`.
+This is narrow on purpose. Do not treat it as a general rule for every nested shape.
 
-## Condition identity
+## How condition ids are chosen
 
-Every objective row is linked to a **condition GUID**.
+Every objective row is tied back to a condition id from the source data.
 
-Resolution order is implemented in `ConditionIdResolver`:
+`ConditionIdResolver` checks ids in this order:
 
 1. `id` (preferred)
 2. `_id`
 3. typed sub-object: `{conditionTypeCamel}.id`
-4. `counter.id` (for CounterCreator shapes)
-5. deterministic synthesized GUID when no parseable GUID exists
+4. `counter.id` for `CounterCreator` shapes
 
-Synthesized GUIDs are stable and deterministic (hash → GUID). The origin is tracked via `IdSource` and `IsSynthetic`.
+If none of those are present, parsing fails. The tracker does not invent replacement ids.
+
+GUIDs are normalized to `D` format. Other ids are kept as-is after trimming. The chosen source is still tracked
+through `IdSource`.
 
 ## Map resolution
 
-Map resolution is currently rule-based and intentionally incomplete.
+Map resolution uses a fixed set of rules and stays conservative on purpose.
 
-- Some condition types resolve directly to synthetic maps:
-  - `Any Location`, `No Map`, `Hideout`, `Arena`
-- Zone/exfil-based conditions query placeholder lookup tables:
+- Some condition types map directly to tracker buckets such as `Any Location`, `No Map`, `Hideout`, and `Arena`.
+- Zone- and exfil-based conditions look through tables such as:
   - `placeItemZoneId`
   - `visitZoneId`
   - `inZone.zoneIds`
   - `exfilIds`
 
-At this stage, those tables intentionally return **Unresolved** for unknown/missing zone IDs so incorrect mappings are visible in the UI.
-Populating these tables requires a client-side quest zone exporter (quest triggers are not described by the server locations DB).
+If a zone id or similar token cannot be mapped cleanly, leave it unresolved instead of guessing.

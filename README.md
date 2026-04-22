@@ -1,291 +1,93 @@
-# Nyx’s Quest Tracker
+# Nyx's Quest Tracker
 
-Server-side quest parsing and a localhost Web UI for **SPT Tarkov (SPT-AKI) 4.0.10**.
+Nyx's Quest Tracker is an SPT server mod written in C# on .NET 9.
 
-Nyx’s Quest Tracker focuses on extracting, normalizing, and exposing quest and objective data from SPT in a deterministic, UI-friendly format, with explicit handling of unknown or ambiguous quest conditions.
+It reads quest and profile data from SPT, exposes that data through ASP.NET endpoints inside the SPT host,
+and renders the Quest Board UI on the server. There is no separate frontend app to build or deploy.
 
----
+## Repository layout
 
-## Repo layout
+- `src/NyxsQuestTracker.Server/` - the mod entrypoints, SPT integration, endpoint registration,
+  HTML rendering, and runtime asset files
+- `src/NyxsQuestTracker.Core/` - DTOs and core logic with no direct SPT runtime references
+- `docs/` - focused notes on development workflow, data shapes, conditions, rewards, and edge cases
+- `scripts/` - local build, validation, packaging, and cleanup scripts
 
-- `src/NyxsQuestTracker.Server/` — SPT server mod (.NET 9)
-- `src/NyxsQuestTracker.Core/` — pure logic/types (netstandard2.1 or .NET 9; **no SPT runtime references**)
-- `ui/` — UI sources (not shipped in SPT runtime; SPT ModValidator blocks `.js/.ts`)
-- `docs/` — architecture, API docs, ADRs
-- `scripts/` — local dev/build helpers
+If you are trying to find route ownership, start with:
 
----
+- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`
+- `src/NyxsQuestTracker.Server/Web/Endpoints/`
+- `src/NyxsQuestTracker.Server/Web/Endpoints/QuestBoardRoutes.cs`
 
-## Project status & roadmap
+## Build and validation
 
-Project progress is tracked via explicit milestones. Completed milestones are marked **[Done]**.
+### Prerequisites
 
----
+- .NET SDK 9.x
+- SPT 4.0.10
+- Node.js on `PATH` for Markdown linting through `npx`
 
-### **[Done] Milestone 0 — Repo + standards + build scaffolding**
-
-**Deliverables**
-- GitHub repo created with:
-  - `/src/NyxsQuestTracker.Server` (.NET 9)
-  - `/src/NyxsQuestTracker.Core` (.NET 9; no SPT references)
-  - `/docs` (Architecture, API, ADRs)
-  - `/docs` (Architecture, API, ADRs)
-- `build.json` / `build.mjs` bundler adapted from AQC
-- `.editorconfig`, analyzers enabled, nullable enabled
-- XML documentation for all public APIs
-
-**Acceptance**
-- Server mod builds and loads in SPT
-- One endpoint returns `OK` JSON
-
----
-
-### **[Done] Milestone 1 — Quest catalog + condition flattening**
-
-**Deliverables**
-- Build quest index from `QuestHelper.GetQuestsFromDb()`
-- Flatten `AvailableForFinish` conditions into objective rows
-- Track unknown condition types without failing index generation
-
-**Acceptance**
-- `GET /questboard/api/index` returns quests and objective counts
-
----
-
-### **[Done] Milestone 2 — Map resolution v1 + diagnostics**
-
-**Deliverables**
-- `MapResolver` backed by the locations database for map IDs + display names (locationId/alias only; quest zone IDs remain unresolved until a client exporter exists)
-- Debug endpoints for:
-  - condition types and shapes
-  - per-quest objective inspection
-
-**Acceptance**
-- At least some objectives resolve to concrete map IDs
-- Unknown or unresolved objectives are visible and countable
-
----
-
-### **[Done] Milestone 2.5 — Index identity, versioning, and determinism**
-
-**Purpose**  
-Lock down the data contract before UI work begins. Prevents UI churn, enables diffing, and simplifies later live updates.
-
-**Deliverables**
-- Stable identifiers:
-  - `QuestId`
-  - `ObjectiveId = "{QuestId}:{ConditionId}"`
-- Index metadata:
-  - `IndexVersion` (monotonic integer or GUID)
-  - `GeneratedAtUtc`
-  - `BuildDurationMs`
-- Explicit ordering guarantees for:
-  - quests
-  - objectives within quests
-- Guarantees documented in `docs/API.md`
-
-**Acceptance**
-- Repeated calls to `/questboard/api/index` with no underlying data changes produce:
-  - identical ordering
-  - identical IDs
-  - unchanged `IndexVersion`
-- UI / clients can safely skip re-render when `IndexVersion` is unchanged
-
----
-
-### **Milestone 3 — Web UI MVP**
-
-**Purpose**  
-Deliver a working UI and JSON APIs.
-
-**Deliverables**
-- Server-rendered HTML UI (no external JS/TS bundles; SPT ModValidator blocks `.js/.ts`):
-  - `GET /questboard`
-  - `GET /questboard/settings`
-  - `GET /questboard/css/site.css`
-- UI features:
-  - Views: By Trader / By Map / By Name / Items / Global graph
-  - Basic filters via querystring (deterministic; rendering only)
-
-**Acceptance**
-- UI loads in Firefox at `https://127.0.0.1:6969/questboard`
-- JSON APIs return readable JSON for standard clients
-- No new endpoints beyond the stable `/questboard` UI + `/questboard/api/...` APIs
-
----
-
-### **Milestone 4 — Quest status overlay with explicit completion semantics**
- — Quest status overlay with explicit completion semantics**
-
-**Purpose**  
-Expose quest progress safely, without pretending all conditions map cleanly to objectives.
-
-**Deliverables**
-- `/questboard/api/status` endpoint exposing:
-  - quest status
-  - completed condition IDs
-  - per-objective state:
-    - `Complete`
-    - `InProgress`
-    - `Unknown`
-- Documented completion rules:
-  - condition → objective mapping
-  - OR / grouped / counter condition handling
-- Telemetry:
-  - count of objectives with unknown or partial mappings
-- Status metadata:
-  - `StatusVersion`
-  - `GeneratedAtUtc`
-
-**Acceptance**
-- Changing quest progress in-game updates `/api/status`
-- UI reflects completed, in-progress, and unknown objectives explicitly
-- Polling-based refresh is sufficient
-
----
-
-### **Milestone 5A — Current map context**
-
-**Purpose**  
-Solve “where am I right now?” independently of live transport.
-
-**Deliverables**
-- Reliable detection of:
-  - current profile
-  - current map
-  - in-raid vs out-of-raid
-- `/questboard/api/context` endpoint:
-  - `profileId`
-  - `currentMapId`
-  - `inRaid`
-  - `ContextVersion`
-  - `UpdatedAtUtc`
-- UI behavior:
-  - auto-focus current map when context changes
-
-**Acceptance**
-- Enter raid on map X → `/api/context` updates quickly
-- UI focuses map X without manual refresh
-
----
-
-### **Milestone 5B — Live update transport**
-
-**Purpose**  
-Improve responsiveness without coupling the UI to heavy polling.
-
-**Deliverables**
-- Optional SSE or WebSocket transport
-- Push version-change notifications only:
-  - `IndexVersion`
-  - `StatusVersion`
-  - `ContextVersion`
-- UI selectively refetches affected endpoints
-
-**Acceptance**
-- UI updates without tight polling loops
-- Polling remains as a fallback if transport is unavailable
-
----
-
-### **Milestone 6 — Core test harness + fixtures (revised)**
-
-**Purpose**  
-Make CI feasible and meaningful before wiring it up.
-
-**Deliverables**
-- Core decoupled from SPT runtime types via interfaces
-- Test fixtures:
-  - quest DB snapshots
-  - location DB subset
-  - profile quest-status samples
-- Unit tests for:
-  - condition flattening
-  - map resolution rules
-  - unknown / custom condition handling
-  - objective completion derivation logic
-
-**Acceptance**
-- Core tests run without SPT present
-- Tests cover both happy-path and unknown cases
-
----
-
-### **Milestone 7 — CI + bundled artifacts**
-
-**Purpose**  
-Automate validation once the test surface is real.
-
-**Deliverables**
-- GitHub Actions:
-  - build Core + Server
-  - run Core tests
-  - bundle mod artifact ZIP
-- Artifact naming and versioning tied to commit or tag
-
-**Acceptance**
-- PR builds produce a downloadable ZIP
-- CI failures are deterministic and actionable
-
----
-
-## Endpoints
-
-Base path:
-
-- `/questboard...`
-
-UI:
-
-- `GET /questboard`
-- `GET /questboard/settings`
-- `GET /questboard/css/site.css`
-
-Operational:
-
-- `GET /questboard/ping`
-
-Index APIs:
-
-- `GET|POST /questboard/api/index` (tree format; supports `rebuild`, `includeUnresolved*`, `writeFile`)
-- `GET|POST /questboard/api/v1/index` (versioned v1 DTO)
-
-Status APIs (Milestone 4):
-
-- `GET /questboard/api/profiles`
-- `GET /questboard/api/status?profileId=<id>`
-
-Admin:
-
-- `POST /questboard/api/admin/rebuild`
-- `GET /questboard/api/admin/rebuild/status`
-
-Debug:
-
-- `GET|POST /questboard/api/debug/conditions`
-- `GET|POST /questboard/api/debug/quest-locales`
-- `GET|POST /questboard/api/debug/condition-locale-trace`
-- `GET /questboard/api/v1/debug/derived-zones`
-- `GET /questboard/api/v1/debug/quest-zones`
-- `GET|POST /questboard/api/v1/client/zones`
-
-See `docs/API.md`, `docs/api-index.md`, and `docs/DEV_TESTING.md` for contracts and testing helpers.
-
----
-
-## Dev note: SPT root vs server root
-
-This repo uses the following conventions:
-
-- `NYX_SPT_ROOT` = **SPT root** (e.g. `C:\SPT-Dev`)
-- Server root = `<NYX_SPT_ROOT>\SPT`  
-  (contains `user\mods`, `Aki_Data` / `SPT_Data`, etc.)
-
----
-
-## Public repo hygiene
-
-This project is intended to be public. Before committing (and periodically thereafter), remove local build outputs and IDE caches to avoid committing files that may embed absolute paths.
+### Common commands
 
 ```powershell
-pwsh -File .\scripts\clean-working-tree.ps1
+# Build from repo root
+pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
+
+# Fast local verification
+pwsh -File .\scripts\tasks.ps1 -Task lint
+
+# Apply formatting and Markdown fixes
+pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
+
+# CI-style validation
+pwsh -File .\scripts\tasks.ps1 -Task ci
+
+# Release verification, publish, and package zip
+pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErrors
+```
+
+A few details that matter:
+
+- `build` and `lint` run restore, C# formatting, Markdown linting, and a build.
+- `ci` runs the stricter verification path used by automation.
+- `release` publishes the server project and writes a packaged mod zip to `dist/`.
+- Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
+  `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
+
+Local Quest Board root:
+
+- `https://127.0.0.1:6969/questboard`
+
+## Where to start reading
+
+Read these first if you are opening the repo cold:
+
+- `docs/DEVELOPMENT.md` - local environment and build/deploy setup
+- `docs/DATA_FORMATS.md` - main DTO and file shapes
+- `docs/conditions.md` - quest condition handling notes
+- `docs/rewards.md` - reward modeling and display notes
+
+If you are changing routes, server UI flow, or request handling, read the endpoint files in
+`src/NyxsQuestTracker.Server/Web/Endpoints/` before changing docs.
+
+## Important project constraints
+
+- The UI is server-rendered from C#. No separate JS or TS frontend.
+- Endpoint routing lives in the ASP.NET C# host used by SPT.
+- `NyxsQuestTracker.Core` should stay free of direct SPT runtime references.
+- Packaged mod output must not include `.js` or `.ts` files. SPT mod validation rejects them.
+
+## Branches and releases
+
+- `development` is the integration branch.
+- `main` is the stable branch used for release snapshots and tags.
+
+GitHub Actions runs CI for pull requests into `development` and `main`, and for pushes to `main`.
+
+Pushing a tag that matches `v*` triggers the release workflow. Release tags are expected to
+point at a commit already contained in `main`.
+
+## Automation note
+
+`AGENTS.md` contains the short repo-specific notes for automation agents and scripted review
+passes. Start there if you are running an agent against this repo.

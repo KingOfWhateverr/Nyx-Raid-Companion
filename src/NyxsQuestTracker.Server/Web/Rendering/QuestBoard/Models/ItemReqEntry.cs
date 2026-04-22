@@ -4,6 +4,7 @@ using NyxsQuestTracker.Core.Models;
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 internal sealed record ItemReqEntry(
+    string QuestId,
     string TraderName,
     string QuestTitle,
     string ObjectiveId,

@@ -3,20 +3,10 @@ using System.Collections.Generic;
 
 namespace NyxsQuestTracker.Core.Traders;
 
-/// <summary>
-/// Canonical trader identity registry for vanilla Tarkov traders.
-///
-/// This is intended to become the single source of truth for:
-/// - Vanilla trader mongo ids
-/// - Known aliases (e.g. caretaker -> Lightkeeper)
-/// - Stable UI ordering
-///
-/// Modded traders are intentionally not handled here yet.
-/// </summary>
+// Vanilla trader ids and stable UI order. Modded traders are intentionally not registered here yet.
 public static class TraderIdentityRegistry
 {
-    // Vanilla trader ids.
-    // These are the ids used by EFT/SPT in quest data and locale keys.
+    // Vanilla trader ids used by EFT/SPT quest data and locale keys.
     public const string Prapor = "54cb50c76803fa8b248b4571";
     public const string Therapist = "54cb57776803fa99248b456e";
     public const string Fence = "579dc571d53a0658a154fbec";
@@ -31,9 +21,6 @@ public static class TraderIdentityRegistry
     public const string BtrDriver = "656f0f98d80a697f855d34b1";
     public const string Ref = "6617beeaa9cfa777ca915b7c";
 
-    /// <summary>
-    /// Vanilla trader ids in the desired stable UI ordering.
-    /// </summary>
     public static readonly IReadOnlyList<string> VanillaIdsInUiOrder = new List<string>
     {
         Prapor,
@@ -51,7 +38,7 @@ public static class TraderIdentityRegistry
 
     private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToTraderId =
+    private static readonly Dictionary<string, string> s_aliasToTraderId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Common short aliases.
@@ -70,10 +57,6 @@ public static class TraderIdentityRegistry
             ["ref"] = Ref,
         };
 
-    /// <summary>
-    /// Attempts to resolve a canonical trader id from an id or known alias.
-    /// Returns null when the input cannot be resolved.
-    /// </summary>
     public static string? TryResolveTraderId(string? traderIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(traderIdOrAlias))
@@ -84,7 +67,7 @@ public static class TraderIdentityRegistry
         var token = traderIdOrAlias.Trim();
 
         // Direct id.
-        if (s_uiOrderIndex.ContainsKey(token))
+        if (s_uiOrderIndex.TryGetValue(token, out _))
         {
             return token;
         }
@@ -97,10 +80,6 @@ public static class TraderIdentityRegistry
         return null;
     }
 
-    /// <summary>
-    /// Returns a stable UI ordering index for a trader id (or alias).
-    /// Unknown ids are sorted after known ids.
-    /// </summary>
     public static int GetUiOrderIndex(string? traderIdOrAlias)
     {
         var id = TryResolveTraderId(traderIdOrAlias);

@@ -46,11 +46,6 @@ internal static class QuestBoardPageFilters
             view = string.IsNullOrWhiteSpace(view) ? null : view;
             progress = string.IsNullOrWhiteSpace(progress) ? null : progress;
 
-            if (string.Equals(view, "progress", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(progress))
-            {
-                progress = "items";
-            }
-
             return (trader, map, progress, view, hideCompleted, hideLocked);
         }
         catch

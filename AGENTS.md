@@ -1,121 +1,60 @@
-# Nyx’s Quest Tracker (QuestBoard) — Agent Instructions
+# Nyx's Quest Tracker — Agent Notes
 
-## Project overview
-Nyx’s Quest Tracker is a mod for Single Player Tarkov (SPT / SPT-AKI).
-Primary stack: C# (.NET 9) with a small Vite-based web UI.
-Runs as an SPT server mod; uses BepInEx + Harmony on the client.
-Architecture: clean, documented, IoC-oriented design.
+## What this repo is
 
-Goal: expose quest data, objectives, status, and context in a deterministic, inspectable way suitable for UI and tooling, without assuming perfect semantic mapping of all SPT quest conditions.
+Nyx's Quest Tracker is an SPT mod built mainly in C# (.NET 9).
 
-## Repository structure
-- /src/QuestBoard.Server — SPT server mod (net9.0)
-- /src/QuestBoard.Core — core logic (no direct SPT references)
-- /ui — web UI (Vite-based)
-- /docs — architecture, API contracts, ADRs, milestones
+The current repo is centered on:
 
-Authoritative milestone definition: docs/MILESTONES.md
+- `src/NyxsQuestTracker.Server` for the mod, ASP.NET endpoint registration, and server-rendered UI
+- `src/NyxsQuestTracker.Core` for DTOs and core logic without direct SPT runtime references
 
-## Development environment & testing
+The UI is rendered by the server. Do not assume a separate frontend app or a TypeScript routing layer.
+
+## Working rules
+
+- Preserve existing behavior unless the task explicitly allows a simplification.
+- Keep edits small and reviewable.
+- Do not introduce future-milestone abstractions.
+- Keep comments practical for human maintainers.
+- If docs and code conflict, the repository wins.
+
+## Routing and runtime assumptions
+
+- Endpoints are registered through ASP.NET endpoint routing in the current C# host.
+- Do not assume legacy `StaticRouter` or `DynamicRouter` behavior.
+- When checking routes, use the current files under
+  `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs` and
+  `src/NyxsQuestTracker.Server/Web/Endpoints/`.
+
+## Local environment details
+
 - Shell: PowerShell 7.5.4
 - Browser: Firefox
-- API testing: Bruno
+- API client: Bruno
+- Common test endpoint format: `https://127.0.0.1:6969/<endpoint>`
+- Common Bruno headers:
+  - `responsecompressed: 0`
+  - `Accept: application/json`
 
-Bruno defaults:
-- Headers:
-  - responsecompressed: 0
-  - Accept: application/json
+## SPT paths used in this project
 
-When giving test endpoints, always format as:
-- https://127.0.0.1:6969/<endpoint>
+- SPT root: `C:/SPT-Dev`
+- Server root: `C:/SPT-Dev/SPT`
+- Server mods: `C:/SPT-Dev/SPT/user/mods`
+- Client mods: `C:/SPT-Dev/BepInEx/plugins`
 
-## Paths / SPT layout
-- SPT root: C:/SPT-Dev
-- Server root: C:/SPT-Dev/SPT
-- Server mods: C:/SPT-Dev/SPT/user/mods
-- Client mods: C:/SPT-Dev/BepInEx/plugins
+## References worth checking during changes
 
-## Inputs & references
-After each completed milestone, a ZIP is provided:
-- milestone_<N>.zip (full repo snapshot for that milestone)
+- `docs/DEVELOPMENT.md` for local workflow
+- `docs/DATA_FORMATS.md` for DTO and parsing shape notes
+- `docs/conditions.md` and `docs/rewards.md` for domain-specific behavior notes
 
-Additional reference inputs may include:
-- spt-folder-structure.txt
-- SPT server and modules source zips
+## Change delivery
 
-External references:
-- Quest values: SPT wiki (quest-values)
-- Location/map IDs: SPT wiki (location-information)
-- Community modding resources: SPT wiki modding resources
+Prefer either:
 
-## Change delivery preference
-When suggesting or implementing changes:
-- Prefer code replacement snippets OR a patch ZIP containing only modified files, placed in correct directories.
-- Avoid full-repo rewrites unless explicitly requested.
+- a focused patch zip with the modified files in place, or
+- small replacement snippets when only a file or two changed
 
-## Milestone model
-The project is milestone-gated. Scope, intent, deliverables, and acceptance criteria are defined in docs/MILESTONES.md.
-Milestones are hard boundaries: do not introduce future-milestone features, abstractions, or coupling early.
-
-High-level progression:
-- M0–M2.5 (Done): repo scaffolding, quest catalog, map resolution v1, deterministic index identity/versioning
-- M3 (Done): Web UI MVP + explicit HTTP compatibility with SPT’s zlib-first stack
-- M4 (In progress): quest status overlay, context detection, and UI-driven state inspection
-- M5–M7 (Planned): live updates, test harness, CI, bundled artifacts, and polish
-
-
-## Execution rules
-
-### ZIP & archive handling
-Milestone ZIPs are authoritative inputs. Always:
-1) Fully extract
-2) Enumerate the complete directory tree
-3) Identify relevant projects/files
-4) Then begin analysis
-
-Never skip files, summarize code, or use ellipses (...) in code.
-
-If output limits are hit:
-- PAUSED — NEXT FILE: <full path>
-…and resume deterministically.
-
-### Code reading & analysis
-- Read files verbatim, top-to-bottom.
-- Preserve structure, ordering, and DTO shapes.
-- Large files may be processed in deterministic chunks.
-- Do not infer or “fill in” missing logic.
-
-### SPT-specific
-- Treat SPT server behavior as authoritative.
-- Clearly distinguish: StaticRouter, DynamicRouter, ASP.NET endpoints.
-- Avoid speculation; tie conclusions to concrete server code.
-
-### Code modification & patches
-Do not rewrite files inline unless explicitly asked.
-
-Default workflow:
-1) List files to be changed
-2) Explain intent and constraints
-3) Apply changes file-by-file
-4) Ensure the result is build-ready
-
-Never partially apply a refactor across turns unless instructed.
-
-### Output expectations
-- Patch/ZIP outputs must be build-ready.
-- No TODOs or commented-out placeholders.
-- DTOs, callers, serializers, and contracts must align.
-- If correctness cannot be guaranteed: stop and explain the blocking issue.
-
-### Thinking model
-Operate as a deterministic build system, not a summarizer.
-
-Priority order:
-1) Correctness
-2) Completeness
-3) Milestone alignment
-4) Determinism
-5) Verbosity
-6) Brevity
-
-If unsure whether to continue or pause: pause and ask.
+Avoid full-repo rewrites unless the task explicitly asks for them.

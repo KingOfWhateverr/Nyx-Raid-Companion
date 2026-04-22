@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
@@ -8,53 +8,57 @@ using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Status;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
-using SPTarkov.Server.Core.Helpers;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
-
+/// <summary>
+/// Builds quest status snapshots for selected profiles.
+/// </summary>
 [Injectable]
 public sealed class ProfileQuestStatusSnapshotProvider
 {
     private const string ApiVersion = "1";
 
-    private readonly ProfileHelper _profileHelper;
+    private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
-    private readonly SelectedProfileStore _selection;
-    private readonly QuestStatusDeriver _deriver;
+    private readonly QuestStatusVersionCache _statusVersionCache;
 
+    /// <summary>
+    /// Creates a profile quest status snapshot provider.
+    /// </summary>
     public ProfileQuestStatusSnapshotProvider(
-        ProfileHelper profileHelper,
+        SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
-        SelectedProfileStore selection)
+        QuestStatusVersionCache statusVersionCache)
     {
-        _profileHelper = profileHelper;
+        _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
-        _selection = selection;
-        _deriver = new QuestStatusDeriver();
+        _statusVersionCache = statusVersionCache;
     }
 
+    /// <summary>
+    /// Builds a quest status snapshot for requested/selected profile.
+    /// </summary>
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
-        var (profileId, nickname, side, level, pmcQuests, traderInfos) = SelectProfileAndGetPmcQuests(requestedProfileId);
+        var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);
 
         var questStatusById = new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase);
         var completedByQuestId = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var q in pmcQuests)
+        foreach (var quest in pmcQuests)
         {
-            // In SPT, QId is typically a non-nullable MongoId-like value type. Avoid null-conditional usage.
-            var questId = q.QId.ToString() ?? string.Empty;
+            var questId = quest.QId.ToString() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(questId))
             {
                 continue;
             }
 
-            questStatusById[questId] = (QuestStatus)(int)q.Status;
+            questStatusById[questId] = (QuestStatus)(int)quest.Status;
 
-            var completed = (q.CompletedConditions ?? new List<string>())
+            var completed = (quest.CompletedConditions ?? new List<string>())
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Select(x => x.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -63,12 +67,12 @@ public sealed class ProfileQuestStatusSnapshotProvider
             completedByQuestId[questId] = completed;
         }
 
-        // Build the tree snapshot first, then hash only the quest ids/conditions relevant to our index.
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
         var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
-        var statusVersion = ComputeStatusVersion(tree, questStatusById, completedByQuestId, indexState.CompletedUtc);
+        var statusVersionInputs = _statusVersionCache.GetOrCreate(tree);
+        var statusVersion = ComputeStatusVersion(statusVersionInputs, questStatusById, completedByQuestId, taskConditionCounters, indexState.CompletedUtc);
 
-        return _deriver.Derive(
+        return QuestStatusDeriver.Derive(
             tree: tree,
             apiVersion: ApiVersion,
             indexVersion: tree.IndexVersion,
@@ -80,64 +84,60 @@ public sealed class ProfileQuestStatusSnapshotProvider
             profileLevel: level,
             traderInfos: traderInfos,
             questStatusById: questStatusById,
-            completedConditionIdsByQuestId: completedByQuestId);
+            completedConditionIdsByQuestId: completedByQuestId,
+            taskConditionCounterByConditionId: taskConditionCounters);
     }
 
-    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos)
+    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos, IReadOnlyDictionary<string, int> TaskConditionCounters)
         SelectProfileAndGetPmcQuests(string? requestedProfileId)
     {
-        var profiles = _profileHelper.GetProfiles()!;
-        if (profiles.Count == 0)
+        var (profileId, pmc) = _profileResolver.Resolve(requestedProfileId);
+        if (string.IsNullOrWhiteSpace(profileId))
         {
-            return ("", "", "", 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>());
+            return (string.Empty, string.Empty, string.Empty, 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>(), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
         }
 
-        var preferredId = !string.IsNullOrWhiteSpace(requestedProfileId)
-            ? requestedProfileId
-            : _selection.TryGetSelectedProfileId();
+        var info = ProfileValueReader.GetObject(pmc, "Info");
+        return (
+            profileId,
+            ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
+            ProfileValueReader.GetString(info, "Side") ?? string.Empty,
+            ProfileValueReader.GetInt(info, "Level"),
+            ExtractPmcQuests(pmc),
+            ExtractTraderInfos(pmc),
+            ExtractTaskConditionCounters(pmc));
+    }
 
-        if (!string.IsNullOrWhiteSpace(preferredId))
+    private static IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> ExtractPmcQuests(object? pmcData)
+    {
+        var quests = ProfileValueReader.GetObject(pmcData, "Quests");
+        if (quests is IEnumerable<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedEnumerable)
         {
-            var match = profiles.FirstOrDefault(p => string.Equals(p.Key!.ToString(), preferredId, StringComparison.OrdinalIgnoreCase));
-            if (match.Value is not null)
-            {
-                if (!string.IsNullOrWhiteSpace(requestedProfileId))
-                {
-                    _selection.SaveSelectedProfileId(match.Key!.ToString());
-                }
+            return typedEnumerable.ToList();
+        }
 
-                var pmc = match.Value!.CharacterData?.PmcData;
-                var info = pmc?.Info;
-                return (
-                    match.Key!.ToString(),
-                    info?.Nickname ?? "",
-                    info is null ? "" : info.Side.ToString(),
-                    info?.Level ?? 0,
-                    pmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
-                    ExtractTraderInfos(pmc));
+        if (quests is not IEnumerable enumerable)
+        {
+            return Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>();
+        }
+
+        var results = new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>();
+        foreach (var quest in enumerable)
+        {
+            if (quest is SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus typedQuest)
+            {
+                results.Add(typedQuest);
             }
         }
 
-        // Deterministic selection: first profile id when sorted.
-        var selected = profiles
-            .OrderBy(p => p.Key!.ToString(), StringComparer.OrdinalIgnoreCase)
-            .First();
-
-        var selectedPmc = selected.Value!.CharacterData?.PmcData;
-        var selectedInfo = selectedPmc?.Info;
-        return (
-            selected.Key!.ToString(),
-            selectedInfo?.Nickname ?? "",
-            selectedInfo is null ? "" : selectedInfo.Side.ToString(),
-            selectedInfo?.Level ?? 0,
-            selectedPmc?.Quests?.ToList() ?? new List<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(),
-            ExtractTraderInfos(selectedPmc));
+        return results;
     }
 
     private static string ComputeStatusVersion(
-        NyxsQuestTracker.Core.Models.QuestTreeIndexResponseDto tree,
+        IReadOnlyList<PreparedQuestStatusVersionEntry> preparedEntries,
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId,
+        IReadOnlyDictionary<string, int> taskConditionCounters,
         string? indexCompletedUtc)
     {
         using var sha = SHA256.Create();
@@ -152,157 +152,125 @@ public sealed class ProfileQuestStatusSnapshotProvider
         Add(indexCompletedUtc ?? string.Empty);
         Add("|");
 
-        // Hash only quests that appear in the current index snapshot (deterministic ordering).
-        foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
+        foreach (var entry in preparedEntries)
         {
-            foreach (var quest in trader.Quests ?? Array.Empty<QuestBranchDto>())
+            var questId = entry.QuestId ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(questId))
             {
-                var questId = quest.QuestId ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(questId))
+                continue;
+            }
+
+            Add("Q|");
+            Add(questId);
+            Add("|");
+
+            var status = questStatusById.TryGetValue(questId, out var resolvedStatus) ? resolvedStatus : QuestStatus.Locked;
+            Add(((int)status).ToString(CultureInfo.InvariantCulture));
+            Add("|");
+
+            if (completedByQuestId.TryGetValue(questId, out var completed) && completed.Count > 0)
+            {
+                foreach (var conditionId in completed.Where(x => !string.IsNullOrWhiteSpace(x)).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    Add(conditionId);
+                    Add(",");
+                }
+            }
+
+            foreach (var conditionId in entry.ConditionIds)
+            {
+                if (string.IsNullOrWhiteSpace(conditionId))
                 {
                     continue;
                 }
 
-                Add("Q|");
-                Add(questId);
-                Add("|");
-
-                var status = questStatusById.TryGetValue(questId, out var s) ? s : QuestStatus.Locked;
-                Add(((int)status).ToString());
-                Add("|");
-
-                if (completedByQuestId.TryGetValue(questId, out var completed) && completed.Count > 0)
+                if (taskConditionCounters.TryGetValue(conditionId, out var counter))
                 {
-                    foreach (var cid in completed.Where(x => !string.IsNullOrWhiteSpace(x)).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-                    {
-                        Add(cid);
-                        Add(",");
-                    }
+                    Add("C|");
+                    Add(conditionId);
+                    Add("|");
+                    Add(counter.ToString(CultureInfo.InvariantCulture));
+                    Add(";");
                 }
-
-                Add(";");
             }
+
+            Add(";");
         }
 
         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
         return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
+    private static IReadOnlyDictionary<string, int> ExtractTaskConditionCounters(object? pmcData)
+    {
+        var counters = ProfileValueReader.GetObject(pmcData, "TaskConditionCounters");
+        if (counters is null)
+        {
+            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var results = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(counters))
+        {
+            if (string.IsNullOrWhiteSpace(entry.Key))
+            {
+                continue;
+            }
+
+            var count = ExtractCounterValue(entry.Value);
+            if (count < 0)
+            {
+                count = 0;
+            }
+
+            results[entry.Key.Trim()] = count;
+        }
+
+        return results;
+    }
+
+    private static int ExtractCounterValue(object? value)
+    {
+        if (value is null)
+        {
+            return 0;
+        }
+
+        return value switch
+        {
+            int i => i,
+            long l => (int)l,
+            double d => (int)d,
+            float f => (int)f,
+            decimal m => (int)m,
+            _ => ProfileValueReader.TryGetInt(value, "value", "Value", "count", "Count") ?? 0,
+        };
+    }
+
     private static IReadOnlyList<QuestStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
     {
-        if (pmcData is null)
-        {
-            return Array.Empty<QuestStatusTraderInfoDto>();
-        }
-
-        var tradersInfo = GetPropertyValue(pmcData, "TradersInfo");
-        if (tradersInfo is null)
-        {
-            return Array.Empty<QuestStatusTraderInfoDto>();
-        }
-
-        if (tradersInfo is not IEnumerable enumerable)
-        {
-            return Array.Empty<QuestStatusTraderInfoDto>();
-        }
-
+        var tradersInfo = ProfileValueReader.GetObject(pmcData, "TradersInfo");
         var results = new List<QuestStatusTraderInfoDto>();
 
-        foreach (var entry in enumerable)
+        foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(tradersInfo))
         {
-            string? traderId = null;
-            object? info = null;
-
-            if (entry is DictionaryEntry dictEntry)
-            {
-                traderId = dictEntry.Key?.ToString();
-                info = dictEntry.Value;
-            }
-            else
-            {
-                traderId = GetPropertyValue(entry, "Key")?.ToString();
-                info = GetPropertyValue(entry, "Value");
-            }
-
-            if (string.IsNullOrWhiteSpace(traderId) || info is null)
+            if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null)
             {
                 continue;
             }
 
             results.Add(new QuestStatusTraderInfoDto(
-                TraderId: traderId,
-                LoyaltyLevel: GetInt(info, "LoyaltyLevel"),
-                SalesSum: GetDouble(info, "SalesSum"),
-                Standing: GetDouble(info, "Standing"),
-                NextResupply: GetLong(info, "NextResupply"),
-                Unlocked: GetBool(info, "Unlocked"),
-                Disabled: GetBool(info, "Disabled")));
+                TraderId: entry.Key,
+                LoyaltyLevel: ProfileValueReader.GetInt(entry.Value, "LoyaltyLevel"),
+                SalesSum: ProfileValueReader.GetDouble(entry.Value, "SalesSum"),
+                Standing: ProfileValueReader.GetDouble(entry.Value, "Standing"),
+                NextResupply: ProfileValueReader.GetLong(entry.Value, "NextResupply"),
+                Unlocked: ProfileValueReader.GetBool(entry.Value, "Unlocked"),
+                Disabled: ProfileValueReader.GetBool(entry.Value, "Disabled")));
         }
 
         return results
             .OrderBy(x => x.TraderId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
-
-    private static object? GetPropertyValue(object? target, string propertyName)
-    {
-        if (target is null || string.IsNullOrWhiteSpace(propertyName))
-        {
-            return null;
-        }
-
-        var type = target.GetType();
-        var prop = type.GetProperty(propertyName);
-        if (prop is null)
-        {
-            prop = type.GetProperty(propertyName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.IgnoreCase);
-        }
-        return prop?.GetValue(target);
-    }
-
-    private static int GetInt(object target, string propertyName)
-    {
-        var value = GetPropertyValue(target, propertyName);
-        if (value is null)
-        {
-            return 0;
-        }
-
-        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
-    }
-
-    private static long GetLong(object target, string propertyName)
-    {
-        var value = GetPropertyValue(target, propertyName);
-        if (value is null)
-        {
-            return 0;
-        }
-
-        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
-    }
-
-    private static double GetDouble(object target, string propertyName)
-    {
-        var value = GetPropertyValue(target, propertyName);
-        if (value is null)
-        {
-            return 0;
-        }
-
-        return Convert.ToDouble(value, CultureInfo.InvariantCulture);
-    }
-
-    private static bool GetBool(object target, string propertyName)
-    {
-        var value = GetPropertyValue(target, propertyName);
-        if (value is null)
-        {
-            return false;
-        }
-
-        return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-    }
 }
-
-#pragma warning restore CS1591

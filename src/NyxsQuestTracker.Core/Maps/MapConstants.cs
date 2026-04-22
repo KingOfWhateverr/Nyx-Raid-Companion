@@ -1,35 +1,29 @@
 namespace NyxsQuestTracker.Core.Maps;
 
-/// <summary>
-/// Well-known synthetic map identifiers and display names used by the QuestBoard UI.
-/// </summary>
-/// <remarks>
-/// These identifiers are emitted by the server for objectives that do not resolve to a concrete EFT location.
-/// The UI treats these as first-class filter values.
-/// </remarks>
+// These synthetic ids are server-emitted UI filter values for objectives that do not map cleanly to an EFT location.
 public static class MapConstants
 {
-    /// <summary>Objective can be completed on any location (map context is irrelevant).</summary>
     public const string AnyLocationId = "any_location";
-
-    /// <summary>Objective has no meaningful map (skill, loyalty, weapon assembly, etc.).</summary>
+    public const string SkillId = "skill_progress";
+    public const string QuestId = "quest_progress";
+    public const string LoyaltyId = "loyalty_progress";
+    public const string GunsmithId = "gunsmith_progress";
+    public const string SellId = "sell_progress";
+    public const string EquipmentId = "equipment_progress";
     public const string NoMapId = "no_map";
-
-    /// <summary>Objective is tied to the player's hideout.</summary>
     public const string HideoutId = "hideout";
-
-    /// <summary>Objective is tied to Escape from Tarkov: Arena content.</summary>
     public const string ArenaId = "arena";
+    public const string HandInId = "hand_in";
 
-    /// <summary>Display name for <see cref="AnyLocationId"/>.</summary>
     public const string AnyLocationName = "Any Location";
-
-    /// <summary>Display name for <see cref="NoMapId"/>.</summary>
+    public const string SkillName = "Skills";
+    public const string QuestName = "Quest";
+    public const string LoyaltyName = "Loyalty";
+    public const string GunsmithName = "Gunsmith";
+    public const string SellName = "Sell";
+    public const string EquipmentName = "Equipment";
     public const string NoMapName = "No Location";
-
-    /// <summary>Display name for <see cref="HideoutId"/>.</summary>
     public const string HideoutName = "Hideout";
-
-    /// <summary>Display name for <see cref="ArenaId"/>.</summary>
     public const string ArenaName = "Arena";
+    public const string HandInName = "Hand In";
 }

@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
-#pragma warning disable CS1591
-
 public sealed record QuestStatusResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
@@ -51,7 +49,18 @@ public sealed record QuestStatusQuestDto(
 public sealed record QuestStatusObjectiveDto(
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("conditionId")] string ConditionId,
-    [property: JsonPropertyName("state")] ObjectiveProgressState State
+    [property: JsonPropertyName("state")] ObjectiveProgressState State,
+    [property: JsonPropertyName("progress")] QuestStatusObjectiveProgressDto? Progress,
+    [property: JsonPropertyName("quantity")] QuestStatusObjectiveQuantityDto? Quantity
 );
 
-#pragma warning restore CS1591
+public sealed record QuestStatusObjectiveProgressDto(
+    [property: JsonPropertyName("current")] int Current,
+    [property: JsonPropertyName("required")] int Required,
+    [property: JsonPropertyName("percent")] int Percent
+);
+
+public sealed record QuestStatusObjectiveQuantityDto(
+    [property: JsonPropertyName("current")] int Current,
+    [property: JsonPropertyName("required")] int Required
+);

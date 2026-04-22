@@ -3,21 +3,10 @@ using System.Collections.Generic;
 
 namespace NyxsQuestTracker.Core.Maps;
 
-/// <summary>
-/// Canonical map identity registry.
-///
-/// This is intended to become the single source of truth for:
-/// - Canonical map ids (shortnames)
-/// - Alias/collapse rules (e.g. sandbox_high -> sandbox)
-/// - Stable UI ordering
-///
-/// Locale is not resolved here yet; display names are handled separately.
-/// </summary>
+// Map ids, alias collapse rules, and UI order live here.
+// Display names are resolved elsewhere so this file stays focused on identity.
 public static class MapIdentityRegistry
 {
-    /// <summary>
-    /// Canonical ids in the desired stable UI ordering.
-    /// </summary>
     public static readonly IReadOnlyList<string> CanonicalIdsInUiOrder = new List<string>
     {
         // Common early-game maps first.
@@ -40,7 +29,7 @@ public static class MapIdentityRegistry
 
     private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToCanonicalId =
+    private static readonly Dictionary<string, string> s_aliasToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Common aliases
@@ -62,14 +51,11 @@ public static class MapIdentityRegistry
             ["labyrinth"] = "labyrinth",
         };
 
-    /// <summary>
-    /// Known alias/collapse rules (alias -&gt; canonical map id).
-    /// Exposed so server-side catalogs can seed deterministic alias maps without duplicating tables.
-    /// </summary>
+    // Exposed so server-side catalogs can reuse this alias table without copying it.
     public static IReadOnlyDictionary<string, string> AliasToCanonicalId => s_aliasToCanonicalId;
 
     // MongoId-style location ids appear in some quest data and in some SPT location DB folders.
-    private static readonly IReadOnlyDictionary<string, string> s_mongoIdToCanonicalId =
+    private static readonly Dictionary<string, string> s_mongoIdToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["56f40101d2720b2a4d8b45d6"] = "bigmap",
@@ -88,14 +74,11 @@ public static class MapIdentityRegistry
             ["6733700029c367a3d40b02af"] = "labyrinth",
         };
 
-    /// <summary>
-    /// Known MongoId-style location ids (MongoId -&gt; canonical map id).
-    /// Exposed so server-side catalogs can seed deterministic alias maps without duplicating tables.
-    /// </summary>
+    // Exposed so server-side catalogs can reuse this location-id table without copying it.
     public static IReadOnlyDictionary<string, string> MongoIdToCanonicalId => s_mongoIdToCanonicalId;
 
-    // Map locale keys are usually the canonical short id. Ground Zero is a notable exception.
-    private static readonly IReadOnlyDictionary<string, string> s_canonicalToLocaleKey =
+    // Most maps use their short id as the locale key. Ground Zero is the main exception.
+    private static readonly Dictionary<string, string> s_canonicalToLocaleKey =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // locale keys:
@@ -107,10 +90,6 @@ public static class MapIdentityRegistry
             ["labyrinth"] = "Labyrinth",
         };
 
-    /// <summary>
-    /// Attempts to resolve a canonical map id from a map id, alias, or variant.
-    /// Returns null when the input cannot be resolved.
-    /// </summary>
     public static string? TryResolveCanonicalId(string? mapIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(mapIdOrAlias))
@@ -142,9 +121,6 @@ public static class MapIdentityRegistry
         return null;
     }
 
-    /// <summary>
-    /// Attempts to resolve a canonical map id from a MongoId-style location id.
-    /// </summary>
     public static bool TryResolveCanonicalIdFromMongoId(string? mongoId, out string? canonicalMapId)
     {
         canonicalMapId = null;
@@ -164,9 +140,6 @@ public static class MapIdentityRegistry
         return false;
     }
 
-    /// <summary>
-    /// Resolve the global-locale key for a canonical map id.
-    /// </summary>
     public static string? TryGetLocaleKey(string? canonicalMapId)
     {
         if (string.IsNullOrWhiteSpace(canonicalMapId))
@@ -184,10 +157,6 @@ public static class MapIdentityRegistry
         return id;
     }
 
-    /// <summary>
-    /// Returns a stable UI ordering index for a map id (canonical or alias).
-    /// Unknown ids are sorted after known ids.
-    /// </summary>
     public static int GetUiOrderIndex(string? mapIdOrAlias)
     {
         var canonical = TryResolveCanonicalId(mapIdOrAlias);

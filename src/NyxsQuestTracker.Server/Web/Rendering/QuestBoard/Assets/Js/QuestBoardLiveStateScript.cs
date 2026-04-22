@@ -1,0 +1,583 @@
+namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
+
+/// <summary>
+/// Shared QuestBoard runtime updates, polling, and client-side visibility logic.
+/// </summary>
+internal static class QuestBoardLiveStateScript
+{
+    internal const string Value = """
+(function(){
+            var root='/questboard';
+            var header={ 'Accept':'application/json' };
+            var view=(document.body.getAttribute('data-qb-view')||'').toLowerCase();
+            var progressTab=(document.body.getAttribute('data-qb-progress-tab')||'').toLowerCase();
+            var isProgress=(view==='progress') || !!progressTab;
+            var isTableView=(view==='trader'||view==='map'||view==='name');
+            var lastQuestStatusById={};
+            var lastObjectiveStateById={};
+            var lastObjectiveProgressById={};
+            var lastTraderInfoById={};
+            var lastIndexVersion='';
+            var delayMs=5000;
+            var timer=null;
+            var dom=null;
+
+            if(document.body){ document.body.classList.remove('qb-prehide'); }
+
+            function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+            function toArray(nodes){ return nodes ? Array.prototype.slice.call(nodes) : []; }
+            function schedule(ms){ if(timer) clearTimeout(timer); timer=setTimeout(tick, ms); }
+            function pkey(id){ return 'qb:cb:'+id; }
+            function restoreCb(id){ var el=document.getElementById(id); if(!el) return null; try{ var v=sessionStorage.getItem(pkey(id)); if(v==='1') el.checked=true; else if(v==='0') el.checked=false; }catch(e){} return el; }
+            function bindPersist(id,onChange){ var el=restoreCb(id); if(!el) return; el.addEventListener('change', function(){ try{ sessionStorage.setItem(pkey(id), el.checked?'1':'0'); }catch(e){} if(onChange) onChange(); }); }
+            function uiFlag(id, def){ var el=document.getElementById(id); return el ? !!el.checked : def; }
+            function createDomCache(){
+              var panes=toArray(document.querySelectorAll('[data-qb-quest-pane]')).map(function(pane){
+                return {
+                  pane:pane,
+                  rows:toArray(pane.querySelectorAll('[data-qb-quest-row="1"][data-quest-id], [data-qb-quest-row="1"][data-quest-ids]')),
+                  details:toArray(pane.querySelectorAll('[data-qb-quest-detail="1"][data-quest-id], [data-qb-quest-detail="1"][data-quest-ids]'))
+                };
+              });
+              var itemGroupCountHolders=toArray(document.querySelectorAll('[data-qb-item-group-count]'));
+              var itemGroups=toArray(document.querySelectorAll('[data-qb-item-group-progress]')).map(function(group){
+                var detail=group.closest('[data-qb-item-detail]');
+                var itemGroup=group.closest('[data-qb-item-group]');
+                return {
+                  element:group,
+                  countHolders:itemGroupCountHolders.filter(function(holder){
+                    return holder.closest('[data-qb-item-group-progress]')===group || holder.closest('[data-qb-item-detail]')===detail || holder.closest('[data-qb-item-group]')===itemGroup;
+                  })
+                };
+              });
+              return {
+                profileName:document.getElementById('qbProfileName'),
+                profileMeta:document.getElementById('qbProfileMeta'),
+                profileSide:document.getElementById('qbProfileSide'),
+                profileLevel:document.getElementById('qbProfileLevel'),
+                btrFamilyNodes:toArray(document.querySelectorAll('[data-qb-btr-family-key]')),
+                questStatusNodes:toArray(document.querySelectorAll('.qbQuestStatusLabel[data-quest-id], .qbQuestStatusLabel[data-quest-ids], .qbQuestPaneDetailStatus[data-quest-id], .qbQuestPaneDetailStatus[data-quest-ids]')),
+                graphStatusBadges:toArray(document.querySelectorAll('.graphStatusBadge[data-quest-id], .graphStatusBadge[data-quest-ids]')),
+                questStatusDots:toArray(document.querySelectorAll('.qbQuestStatusDot[data-quest-id], .qbQuestStatusDot[data-quest-ids]')),
+                questNodes:toArray(document.querySelectorAll('tr[data-quest-id], tr[data-quest-ids], .qbQuestPaneRow[data-quest-id], .qbQuestPaneRow[data-quest-ids], .qbQuestPaneDetail[data-quest-id], .qbQuestPaneDetail[data-quest-ids]')),
+                panes:panes,
+                objectiveStateEls:toArray(document.querySelectorAll('.qbObjState')),
+                traderLoyaltyEls:toArray(document.querySelectorAll('[data-qb-trader-loyalty]')),
+                progressQuestCards:toArray(document.querySelectorAll('[data-qb-progress-quest]')),
+                progressUnlockCards:toArray(document.querySelectorAll('[data-qb-unlock-quest]')),
+                itemObjectiveRows:toArray(document.querySelectorAll('[data-qb-item-objective-progress]')),
+                itemGroups:itemGroups,
+                itemRows:toArray(document.querySelectorAll('[data-qb-item-group]')),
+                itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]'))
+              };
+            }
+            function getDom(){ if(!dom) dom=createDomCache(); return dom; }
+            function setProfileLabel(p){
+              var cache=getDom();
+              var n=cache.profileName;
+              var m=cache.profileMeta;
+              var s=cache.profileSide;
+              var l=cache.profileLevel;
+              if(!n||!m||!s||!l) return;
+              if(!p){ n.textContent='—'; s.textContent='—'; l.textContent='Lvl —'; m.textContent='Active profile'; return; }
+              n.textContent=(p.nickname||'—').toString();
+              s.textContent=((p.side||'Unknown').toString()).toUpperCase();
+              l.textContent='Lvl '+(typeof p.level==='number' ? p.level : (parseInt(p.level||'0',10)||0));
+              m.textContent='Active profile';
+            }
+            function glyph(s){ return s===0?'✓':(s===1?'◐':'✕'); }
+            function objClass(s){ return s===0?'is-complete':(s===1?'is-inprogress':'is-unknown'); }
+            function questStatusText(status){
+              switch(status){
+                case 4: return 'Complete';
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 'Failed';
+                case 2: return 'In Progress';
+                case 3: return 'Ready';
+                case 1:
+                case 9: return 'Available';
+                default: return 'Locked';
+              }
+            }
+            function questStatusClass(status){
+              switch(status){
+                case 4: return 'is-status-complete';
+                case 2:
+                case 3: return 'is-status-active';
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 'is-status-failed';
+                default: return 'is-status-inactive';
+              }
+            }
+            function getQuestIdsFromNode(node){
+              if(!node) return [];
+              var ids=((node.getAttribute('data-quest-ids')||'').toString()).split(',').filter(Boolean);
+              if(ids.length) return ids;
+              var qid=(node.getAttribute('data-quest-id')||'').toString();
+              return qid?[qid]:[];
+            }
+            function aggregateQuestStatus(ids){
+              if(!ids||!ids.length) return 0;
+              var hasAvailable=0, failed=0, inProgress=0, ready=0, complete=0;
+              for(var i=0;i<ids.length;i++){
+                var status=lastQuestStatusById[ids[i]];
+                if(typeof status!=='number') status=0;
+                if(status===4) complete=4;
+                else if(status===3) ready=3;
+                else if(status===2) inProgress=2;
+                else if(status===5||status===6||status===7||status===8) failed=status;
+                else if(status===1||status===9) hasAvailable=status;
+              }
+              if(complete) return complete;
+              if(ready) return ready;
+              if(inProgress) return inProgress;
+              if(failed) return failed;
+              if(hasAvailable) return hasAvailable;
+              return 0;
+            }
+            function resolutionRank(status){
+              switch(status){
+                case 2: return 60;
+                case 3: return 50;
+                case 4: return 40;
+                case 5:
+                case 6:
+                case 7:
+                case 8: return 30;
+                case 1:
+                case 9: return 20;
+                default: return 0;
+              }
+            }
+            function chooseResolvedFamilyQuestId(ids){
+              if(!ids||!ids.length) return '';
+              var bestId='';
+              var bestRank=0;
+              var positiveCount=0;
+              var ambiguous=false;
+              for(var i=0;i<ids.length;i++){
+                var id=ids[i];
+                var status=lastQuestStatusById[id];
+                if(typeof status!=='number') status=0;
+                if(status>0) positiveCount++;
+                var rank=resolutionRank(status);
+                if(rank>bestRank){
+                  bestRank=rank;
+                  bestId=id;
+                  ambiguous=false;
+                } else if(rank>0 && rank===bestRank){
+                  ambiguous=true;
+                }
+              }
+              if(bestRank>=30 && !ambiguous) return bestId;
+              if(positiveCount===1) return bestId;
+              return '';
+            }
+            function isQuestNodeHidden(node){
+              return !!(node && (node.classList.contains('qbHidden') || node.classList.contains('qbFamilyHidden')));
+            }
+            function applyBtrDriverQuestFamilies(){
+              var nodes=getDom().btrFamilyNodes;
+              var families={};
+              for(var i=0;i<nodes.length;i++){
+                var node=nodes[i];
+                var key=(node.getAttribute('data-qb-btr-family-key')||'').toString();
+                if(!key) continue;
+                var role=(node.getAttribute('data-qb-btr-family-role')||'').toString();
+                if(!families[key]) families[key]={ summaries:[], members:[], ids:[] };
+                if(role==='summary') families[key].summaries.push(node);
+                else if(role==='member') families[key].members.push(node);
+                var ids=getQuestIdsFromNode(node);
+                for(var j=0;j<ids.length;j++) if(families[key].ids.indexOf(ids[j])<0) families[key].ids.push(ids[j]);
+              }
+              for(var famKey in families){
+                if(!Object.prototype.hasOwnProperty.call(families, famKey)) continue;
+                var fam=families[famKey];
+                var resolvedId=chooseResolvedFamilyQuestId(fam.ids);
+                if(resolvedId){
+                  for(var s=0;s<fam.summaries.length;s++) fam.summaries[s].classList.add('qbFamilyHidden');
+                  for(var m=0;m<fam.members.length;m++){
+                    var member=fam.members[m];
+                    member.classList.toggle('qbFamilyHidden', (member.getAttribute('data-quest-id')||'').toString()!==resolvedId);
+                  }
+                } else {
+                  for(var s2=0;s2<fam.summaries.length;s2++) fam.summaries[s2].classList.remove('qbFamilyHidden');
+                  for(var m2=0;m2<fam.members.length;m2++) fam.members[m2].classList.add('qbFamilyHidden');
+                }
+              }
+            }
+            function applyQuestStatusBadges(){
+              var cache=getDom();
+              var nodes=cache.questStatusNodes;
+              for(var i=0;i<nodes.length;i++){
+                var node=nodes[i];
+                var status=aggregateQuestStatus(getQuestIdsFromNode(node));
+                node.textContent=questStatusText(status);
+                node.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                node.classList.add(questStatusClass(status));
+              }
+              var graphBadges=cache.graphStatusBadges;
+              for(var g=0;g<graphBadges.length;g++){
+                var badge=graphBadges[g];
+                var statusG=aggregateQuestStatus(getQuestIdsFromNode(badge));
+                badge.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                badge.classList.add(questStatusClass(statusG));
+                var textEl=badge.querySelector('.graphStatusBadgeText');
+                if(textEl) textEl.textContent=questStatusText(statusG);
+              }
+              var dots=cache.questStatusDots;
+              for(var j=0;j<dots.length;j++){
+                var dot=dots[j];
+                var status2=aggregateQuestStatus(getQuestIdsFromNode(dot));
+                dot.classList.remove('is-status-complete','is-status-active','is-status-inactive','is-status-failed');
+                dot.classList.add(questStatusClass(status2));
+              }
+            }
+            function shouldHideQuest(status){
+              if(uiFlag('qbHideCompleted', true) && status===4) return true;
+              if(uiFlag('qbHideLocked', true) && (status===0 || status===1 || status===9)) return true;
+              return false;
+            }
+            function applyQuestVisibility(){
+              if(isProgress) return;
+              var nodes=getDom().questNodes;
+              for(var i=0;i<nodes.length;i++){
+                var node=nodes[i];
+                var ids=getQuestIdsFromNode(node);
+                if(node.classList.contains('qbQuestPaneDetail') && node.closest('.qbGraphPane')){ node.classList.remove('qbHidden'); continue; }
+                if(!ids.length){ node.classList.remove('qbHidden'); continue; }
+                var status=aggregateQuestStatus(ids);
+                node.classList.toggle('qbHidden', shouldHideQuest(status));
+              }
+              ensureQuestPane();
+            }
+            function ensureQuestPane(){
+              var panes=getDom().panes;
+              for(var p=0;p<panes.length;p++){
+                var paneEntry=panes[p];
+                var pane=paneEntry.pane;
+                var rows=paneEntry.rows;
+                var details=paneEntry.details;
+                var active=(pane.getAttribute('data-qb-active-pane-key')||'').toString();
+                var visibleActive=null;
+                for(var i=0;i<rows.length;i++){
+                  var key=(rows[i].getAttribute('data-qb-pane-key')||rows[i].getAttribute('data-quest-id')||'').toString();
+                  if(!isQuestNodeHidden(rows[i]) && key===active){ visibleActive=key; break; }
+                }
+                if(!visibleActive){
+                  for(var j=0;j<rows.length;j++){
+                    if(!isQuestNodeHidden(rows[j])){ visibleActive=(rows[j].getAttribute('data-qb-pane-key')||rows[j].getAttribute('data-quest-id')||'').toString(); break; }
+                  }
+                }
+                pane.setAttribute('data-qb-active-pane-key', visibleActive||'');
+                for(var r=0;r<rows.length;r++){
+                  var rk=(rows[r].getAttribute('data-qb-pane-key')||rows[r].getAttribute('data-quest-id')||'').toString();
+                  rows[r].classList.toggle('active', !!visibleActive && rk===visibleActive && !isQuestNodeHidden(rows[r]));
+                }
+                for(var d=0; d<details.length; d++){
+                  var dk=(details[d].getAttribute('data-qb-pane-key')||details[d].getAttribute('data-quest-id')||'').toString();
+                  details[d].classList.toggle('active', !!visibleActive && dk===visibleActive && !isQuestNodeHidden(details[d]));
+                }
+              }
+            }
+            function prefersReducedMotion(){
+              return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            }
+            function isQuestPaneStacked(){
+              return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+            }
+            function revealQuestPaneSelection(pane,row){
+              if(!pane) return;
+              var infoInner=pane.querySelector('.qbQuestPaneInfoInner');
+              if(infoInner){
+                if(typeof infoInner.scrollTo==='function') infoInner.scrollTo({ top:0, behavior:'auto' });
+                else infoInner.scrollTop=0;
+              }
+              if(row && row.scrollIntoView){
+                row.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'auto' });
+              }
+              if(!isQuestPaneStacked()) return;
+              var activeDetail=pane.querySelector('[data-qb-quest-detail="1"].active');
+              if(activeDetail && activeDetail.scrollIntoView){
+                activeDetail.scrollIntoView({ block:'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+              }
+            }
+            function initQuestPaneLayout(){
+              var panes=getDom().panes;
+              for(var p=0;p<panes.length;p++){
+                (function(paneEntry){
+                  var pane=paneEntry.pane;
+                  var rows=paneEntry.rows;
+                  for(var i=0;i<rows.length;i++){
+                    rows[i].addEventListener('click', function(ev){
+                      if(ev && ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;
+                      var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
+                      pane.setAttribute('data-qb-active-pane-key', key);
+                      ensureQuestPane();
+                      revealQuestPaneSelection(pane, this);
+                    });
+                    rows[i].addEventListener('keydown', function(ev){
+                      if(!ev) return;
+                      var keyName=(ev.key||'').toString();
+                      if(keyName!=='Enter' && keyName!==' ' && keyName!=='Spacebar') return;
+                      if(ev.target && ev.target.closest && ev.target.closest('.qbQuestLink')) return;
+                      ev.preventDefault();
+                      var key=(this.getAttribute('data-qb-pane-key')||this.getAttribute('data-quest-id')||'').toString();
+                      pane.setAttribute('data-qb-active-pane-key', key);
+                      ensureQuestPane();
+                      revealQuestPaneSelection(pane, this);
+                    });
+                  }
+                })(panes[p]);
+              }
+              ensureQuestPane();
+            }
+            function applyTraderInfo(traders){
+              var map={};
+              traders=traders||[];
+              for(var i=0;i<traders.length;i++){
+                var t=traders[i]||{}; var id=(t.traderId||'').toString(); if(id) map[id]=t;
+              }
+              lastTraderInfoById=map;
+              var labels=getDom().traderLoyaltyEls;
+              for(var j=0;j<labels.length;j++){
+                var el=labels[j]; var id2=(el.getAttribute('data-trader-id')||'').toString(); var info=map[id2];
+                var lvl=(info&&info.loyaltyLevel); el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';
+              }
+            }
+            function parseProgress(value){
+              if(!value) return { current:0, required:0, percent:0 };
+              var parts=value.split('/');
+              return { current:parseInt(parts[0]||'0',10)||0, required:parseInt(parts[1]||'0',10)||0, percent:parseInt(parts[2]||'0',10)||0 };
+            }
+            function applyProgressQuestStats(){
+              if(!isProgress || progressTab!=='quests') return;
+              var cards=getDom().progressQuestCards;
+              for(var i=0;i<cards.length;i++){
+                var card=cards[i];
+                var ids=((card.getAttribute('data-quest-ids')||'').toString()).split(',').filter(Boolean);
+                var total=parseInt(card.getAttribute('data-quest-count')||ids.length||0,10)||0;
+                var done=0;
+                for(var j=0;j<ids.length;j++){ if(lastQuestStatusById[ids[j]]===4) done++; }
+                var pct=total>0?Math.round((done/total)*100):0;
+                var fill=card.querySelector('.qbProgressBarFill'); if(fill) fill.style.width=pct+'%';
+                var bar=card.querySelector('.qbProgressBar'); if(bar) bar.setAttribute('aria-valuenow', pct.toString());
+                var pctEl=card.querySelector('[data-qb-progress-percent]'); if(pctEl) pctEl.textContent=pct+'%';
+                var countEl=card.querySelector('[data-qb-progress-count]'); if(countEl) countEl.textContent=done+'/'+total;
+                card.classList.toggle('qbProgressLocked', card.getAttribute('data-qb-unlock-complete')==='0');
+              }
+            }
+            function applyProgressUnlockStats(){
+              if(!isProgress || progressTab!=='quests') return;
+              var cards=getDom().progressUnlockCards;
+              for(var i=0;i<cards.length;i++){
+                var card=cards[i];
+                var ids=((card.getAttribute('data-unlock-quest-ids')||'').toString()).split(',').filter(Boolean);
+                var total=parseInt(card.getAttribute('data-unlock-count')||ids.length||0,10)||0;
+                var done=0;
+                for(var j=0;j<ids.length;j++){ if(lastQuestStatusById[ids[j]]===4) done++; }
+                var pct=total>0?Math.round((done/total)*100):0;
+                var fill=card.querySelector('.qbProgressUnlockFill'); if(fill) fill.style.width=pct+'%';
+                var bar=card.querySelector('.qbProgressUnlockBar'); if(bar) bar.setAttribute('aria-valuenow', pct.toString());
+                var pctEl=card.querySelector('[data-qb-unlock-percent]'); if(pctEl) pctEl.textContent=pct+'%';
+                var countEl=card.querySelector('[data-qb-unlock-count]'); if(countEl) countEl.textContent=done+'/'+total;
+                card.setAttribute('data-qb-unlock-complete', (total>0 && done>=total) ? '1' : '0');
+                card.classList.toggle('qbProgressLocked', total>0 && done<total);
+              }
+            }
+            function applyProgressItemStats(){
+              if(!isProgress || progressTab!=='items') return;
+              var cache=getDom();
+              var rows=cache.itemObjectiveRows;
+              for(var i=0;i<rows.length;i++){
+                var row=rows[i]; var oid=(row.getAttribute('data-objective-id')||'').toString();
+                var pr=parseProgress(lastObjectiveProgressById[oid]);
+                var fill=row.querySelector('.qbItemProgressFill'); if(fill) fill.style.width=pr.percent+'%';
+                var bar=row.querySelector('.qbItemProgressBar'); if(bar) bar.setAttribute('aria-valuenow', pr.percent.toString());
+                var pctEl=row.querySelector('[data-qb-item-objective-percent]'); if(pctEl) pctEl.textContent=pr.percent+'%';
+                var cntEl=row.querySelector('[data-qb-item-objective-count]'); if(cntEl) cntEl.textContent=(pr.required>0?pr.current+'/'+pr.required:'—');
+              }
+              var groups=cache.itemGroups;
+              for(var g=0;g<groups.length;g++){
+                var grp=groups[g].element;
+                var ids=((grp.getAttribute('data-objective-ids')||'').toString()).split(',').filter(Boolean);
+                var total=parseInt(grp.getAttribute('data-objective-count')||ids.length||0,10)||0;
+                var weighted=0; var complete=0;
+                for(var j=0;j<ids.length;j++){
+                  var pr2=parseProgress(lastObjectiveProgressById[ids[j]]);
+                  if(pr2.required>0){ weighted += Math.min(pr2.current/pr2.required,1); if(pr2.current>=pr2.required) complete++; }
+                  else { var st=lastObjectiveStateById[ids[j]]; if(st===0){ weighted+=1; complete++; } else if(st===1){ weighted+=0.5; } }
+                }
+                var pct=total>0?Math.round((weighted/total)*100):0;
+                var fill2=grp.querySelector('.qbItemProgressFill'); if(fill2) fill2.style.width=pct+'%';
+                var bar2=grp.querySelector('.qbItemProgressBar'); if(bar2) bar2.setAttribute('aria-valuenow', pct.toString());
+                var pctEl2=grp.querySelector('[data-qb-item-group-percent]'); if(pctEl2) pctEl2.textContent=pct+'%';
+                var countNodes=groups[g].countHolders;
+                for(var c=0;c<countNodes.length;c++){
+                  countNodes[c].textContent=complete+'/'+total;
+                }
+              }
+            }
+            function initItemsLayout(){
+              if(!isProgress || progressTab!=='items') return;
+              var cache=getDom();
+              var rows=cache.itemRows;
+              var details=cache.itemDetails;
+              var collectorToggle=document.getElementById('qbCollectorToggle');
+              var collectorOnly=false;
+              function firstVisible(){ for(var i=0;i<rows.length;i++){ if(!rows[i].classList.contains('qbHidden')) return rows[i]; } return null; }
+              function setActive(key){
+                for(var i=0;i<rows.length;i++){ var row=rows[i]; row.classList.toggle('active', !row.classList.contains('qbHidden') && (row.getAttribute('data-qb-item-group')||'')===key); }
+                for(var j=0;j<details.length;j++){ var detail=details[j]; detail.classList.toggle('active', !detail.classList.contains('qbHidden') && (detail.getAttribute('data-qb-item-detail')||'')===key); }
+              }
+              function applyCollectorFilter(){
+                for(var i=0;i<rows.length;i++){ var isCollector=rows[i].getAttribute('data-qb-collector-group')==='1'; rows[i].classList.toggle('qbHidden', collectorOnly && !isCollector); }
+                for(var j=0;j<details.length;j++){ var isCollectorDetail=details[j].getAttribute('data-qb-collector-group')==='1'; details[j].classList.toggle('qbHidden', collectorOnly && !isCollectorDetail); }
+                if(collectorToggle){ collectorToggle.classList.toggle('active', collectorOnly); collectorToggle.setAttribute('aria-pressed', collectorOnly?'true':'false'); }
+                var first=firstVisible(); setActive(first ? (first.getAttribute('data-qb-item-group')||'') : '');
+              }
+              for(var r=0;r<rows.length;r++){ rows[r].addEventListener('click', function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); }); }
+              if(collectorToggle){ collectorToggle.addEventListener('click', function(){ collectorOnly=!collectorOnly; applyCollectorFilter(); }); }
+              applyCollectorFilter();
+            }
+            async function initSkills(){
+              if(!isProgress || progressTab!=='skills') return;
+              var listEl=document.getElementById('qbSkillsGroups');
+              var infoEl=document.getElementById('qbSkillsInfo');
+              if(!listEl || !infoEl) return;
+              try{
+                var r=await fetch(root+'/api/skills',{cache:'no-store',headers:header});
+                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
+                var d=await r.json();
+                var groups=(d&&d.groups)||[];
+                if(!groups.length){ listEl.innerHTML='<div class="dim">No skill requirements found.</div>'; infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">No skill requirements found.</div></section>'; return; }
+                var selected=(groups[0]&&groups[0].skillId)||'';
+                function pct(cur, req){ if(!req || req<=0) return 0; var p=Math.round((cur/req)*100); if(p<0) p=0; if(p>100) p=100; return p; }
+                function renderList(){
+                  var html='';
+                  for(var i=0;i<groups.length;i++){
+                    var g=groups[i]||{}; var active=(g.skillId===selected); var reqs=g.requirements||[]; var maxReq=0;
+                    for(var j=0;j<reqs.length;j++){ var rl=(reqs[j]&&reqs[j].requiredLevel)||0; if(rl>maxReq) maxReq=rl; }
+                    html+='<div class="qbSkillsGroupRow'+(active?' active':'')+'" data-skill-id="'+esc(g.skillId||'')+'">';
+                    html+='<div class="qbSkillsGroupTop"><div class="qbSkillsGroupName">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="qbSkillsGroupMeta">Lvl '+(g.currentLevel||0)+'/'+maxReq+'</div></div>';
+                    html+='<div class="qbSkillsGroupSub">'+(reqs.length||0)+' quest requirement'+((reqs.length||0)===1?'':'s')+'</div></div>';
+                  }
+                  listEl.innerHTML=html;
+                  var rows=listEl.querySelectorAll('[data-skill-id]');
+                  for(var k=0;k<rows.length;k++){ rows[k].addEventListener('click', function(){ selected=(this.getAttribute('data-skill-id')||'').toString(); renderList(); renderInfo(); }); }
+                }
+                function renderInfo(){
+                  var g=null; for(var i=0;i<groups.length;i++){ if((groups[i]||{}).skillId===selected){ g=groups[i]; break; } }
+                  if(!g){ infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">Select a skill.</div></section>'; return; }
+                  var reqs=g.requirements||[]; var curXp=(g.currentXp||0); var curLvl=(g.currentLevel||0); var curStart=(g.currentLevelStartXp||0); var nextXp=(g.nextLevelXp||curStart); var levelPct=(g.isElite?100:pct(curXp-curStart, Math.max(1,nextXp-curStart)));
+                  var html='';
+                  html+='<section class="qbSkillsDetail active">';
+                  html+='<div class="qbHideoutInfoTitle"><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><span class="qbHideoutChip">Total XP '+curXp+'</span></div>';
+                  html+='<div class="qbSkillsDetailProgress"><div class="qbItemProgressBar qbItemProgressBarGroup" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+levelPct+'"><div class="qbItemProgressFill" style="width:'+levelPct+'%"></div></div><div class="qbHideoutProgressPercent">'+levelPct+'%</div></div>';
+                  html+='<div class="sub">Current level: Lvl '+curLvl+(g.isElite?' (Elite)':' • Next level at '+nextXp+' XP')+'</div>';
+                  html+='<table class="qbItemSubTable qbSkillsReqTable"><colgroup><col/><col class="qbItemCol-trader"/><col class="qbItemCol-progress"/></colgroup><thead><tr><th>Quest</th><th>Trader</th><th>Progress</th></tr></thead><tbody>';
+                  for(var j=0;j<reqs.length;j++){
+                    var rq=reqs[j]||{}; var reqLvl=(rq.requiredLevel||0); var reqXp=(rq.requiredTotalXp||0); var rp=pct(curXp, reqXp);
+                    html+='<tr><td><div class="qbSkillsQuestName">'+esc(rq.questTitle||'Quest')+'</div><div class="qbSkillsQuestMeta">Lvl '+curLvl+'/'+reqLvl+'</div></td><td>'+esc(rq.traderName||'')+'</td><td><div class="qbItemProgressRow"><div class="qbItemProgressBar qbItemProgressBarObjective" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rp+'"><div class="qbItemProgressFill" style="width:'+rp+'%"></div></div><span class="qbItemProgressPercent">'+rp+'%</span><span class="qbItemProgressCount">'+curXp+'/'+reqXp+'</span></div></td></tr>';
+                  }
+                  html+='</tbody></table></section>';
+                  infoEl.innerHTML=html;
+                }
+                renderList(); renderInfo();
+              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; }
+            }
+            async function initHideout(){
+              if(!isProgress || progressTab!=='hideout') return;
+              var listEl=document.getElementById('qbHideoutAreas');
+              var infoEl=document.getElementById('qbHideoutInfo');
+              if(!listEl || !infoEl) return;
+              try{
+                var r=await fetch(root+'/api/hideout',{cache:'no-store',headers:header});
+                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
+                var d=await r.json(); var areas=(d&&d.areas)||[];
+                if(!areas.length){ listEl.innerHTML='<div class="dim">No hideout data.</div>'; return; }
+                var selected=(areas[0]&&areas[0].type)||0;
+                function pct01(x){ if(typeof x!=='number') return 0; if(x<0) return 0; if(x>1) return 1; return x; }
+                function renderList(){
+                  var html='';
+                  for(var i=0;i<areas.length;i++){
+                    var a=areas[i]||{}; var t=(a.type||0); var active=(t===selected); var lvl=(a.currentLevel||0); var max=(a.maxLevel||0); var p=Math.round(pct01(a.progress01)*100); var constructing=!!a.isConstructing;
+                    html+='<div class="qbHideoutAreaRow'+(active?' active':'')+'" data-area-type="'+t+'"><div class="qbHideoutAreaTop"><div class="qbHideoutAreaName">'+esc(a.name||('Area '+t))+'</div><div class="qbHideoutAreaMeta">Lv '+lvl+'/'+max+(constructing?' • constructing':'')+'</div></div><div class="qbHideoutProgressRow"><div class="qbHideoutBar"><div class="qbHideoutFill" style="width:'+p+'%"></div></div><div class="qbHideoutProgressPercent">'+p+'%</div></div></div>';
+                  }
+                  listEl.innerHTML=html;
+                  var rows=listEl.querySelectorAll('[data-area-type]');
+                  for(var j=0;j<rows.length;j++){ rows[j].addEventListener('click', function(){ selected=parseInt(this.getAttribute('data-area-type')||'0',10)||0; renderList(); renderInfo(); }); }
+                }
+                function renderInfo(){
+                  var a=null; for(var i=0;i<areas.length;i++){ if((areas[i]||{}).type===selected){ a=areas[i]; break; } }
+                  if(!a){ infoEl.innerHTML='<div class="dim">Select an area.</div>'; return; }
+                  var lvl=(a.currentLevel||0); var max=(a.maxLevel||0); var p=Math.round(pct01(a.progress01)*100); var stages=(a.upcomingStages&&a.upcomingStages.length)?a.upcomingStages:(a.nextStage?[a.nextStage]:[]); var html='';
+                  html+='<section class="qbHideoutDetail active"><div class="qbHideoutInfoTitle"><div class="name">'+esc(a.name||'')+'</div><span class="qbHideoutChip">Level '+lvl+' / '+max+'</span>'+(a.isConstructing?'<span class="qbHideoutChip is-constructing">Currently constructing</span>':'')+'</div>';
+                  html+='<div class="qbHideoutDetailProgress"><div class="qbHideoutBar"><div class="qbHideoutFill" style="width:'+p+'%"></div></div><div class="qbHideoutProgressPercent">'+p+'%</div></div>';
+                  if(a.currentStageDescription) html+='<div class="sub">'+esc(a.currentStageDescription)+'</div>';
+                  if(stages.length){
+                    html+='<div class="qbHideoutStageList">';
+                    for(var si=0;si<stages.length;si++){
+                      var st=stages[si]||{}; var reqs=st.requirements||[];
+                      html+='<div class="qbHideoutStage"><div class="qbHideoutStageHdr"><div class="qbHideoutStageTitle">Upgrade: Level '+(st.level||0)+'</div><span class="qbHideoutChip">'+reqs.length+' requirement'+(reqs.length===1?'':'s')+'</span></div>';
+                      if(st.description) html+='<div class="sub">'+esc(st.description)+'</div>';
+                      var groups=[{ key:'TraderLoyalty', label:'Trader Loyalty' },{ key:'Skill', label:'Skills' },{ key:'Area', label:'Upgrades' },{ key:'Item', label:'Items' }];
+                      for(var gi=0;gi<groups.length;gi++){
+                        var g=groups[gi]; var items=[]; for(var rj=0;rj<reqs.length;rj++){ var rq=reqs[rj]||{}; if((rq.kind||'').toString()===g.key) items.push(rq); }
+                        if(!items.length) continue;
+                        html+='<div class="qbHideoutStageSection"><div class="qbHideoutSectionTitle">'+g.label+'</div><div class="qbHideoutReqs">';
+                        for(var ii=0;ii<items.length;ii++){
+                          var rq2=items[ii]||{}; var cur=(typeof rq2.current==='number')?rq2.current:null; var req=(typeof rq2.required==='number')?rq2.required:null; var prefix=(cur!==null && req!==null)?(cur+'/'+req+' '):''; var fir=!!rq2.requiresFoundInRaid;
+                          html+='<div class="qbHideoutReq'+(rq2.isMet?' is-met':'')+'"><div class="qbHideoutReqText">'+esc(prefix+(rq2.display||''))+(fir?'<span class="qbHideoutFirCheck" title="Found in raid required">✓</span>':'')+'</div></div>';
+                        }
+                        html+='</div></div>';
+                      }
+                      html+='</div>';
+                    }
+                    html+='</div>';
+                  } else { html+='<div class="dim">Max level reached.</div>'; }
+                  html+='</section>'; infoEl.innerHTML=html;
+                }
+                renderList(); renderInfo();
+              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; }
+            }
+            async function tick(){
+              try{
+                if(document.visibilityState==='hidden'){ schedule(15000); return; }
+                var r=await fetch(root+'/api/status',{cache:'no-store',headers:header});
+                if(!r.ok){ schedule(delayMs); return; }
+                var d=await r.json();
+                setProfileLabel((d&&d.profile)||null);
+                applyTraderInfo((d&&d.traders)||[]);
+                var iv=(d&&d.indexVersion)||'';
+                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
+                for(var i=0;i<qs.length;i++){
+                  var q=qs[i]||{}; if(q.questId) qst[q.questId]=q.status; var os=q.objectives||[];
+                  for(var j=0;j<os.length;j++){ var o=os[j]||{}; if(o.objectiveId){ obj[o.objectiveId]=o.state; if(o.progress && typeof o.progress.current!=='undefined' && typeof o.progress.required!=='undefined' && typeof o.progress.percent!=='undefined'){ objp[o.objectiveId]=o.progress.current+'/'+o.progress.required+'/'+o.progress.percent; } } }
+                }
+                lastQuestStatusById=qst; lastObjectiveStateById=obj; lastObjectiveProgressById=objp;
+                var stateEls=getDom().objectiveStateEls;
+                for(var s=0;s<stateEls.length;s++){ var el=stateEls[s]; var oid=el.getAttribute('data-objective-id'); var st=obj[oid]; if(typeof st!=='number') st=2; el.textContent=glyph(st); el.classList.remove('is-complete','is-inprogress','is-unknown'); el.classList.add(objClass(st)); }
+                applyBtrDriverQuestFamilies();
+                applyQuestStatusBadges();
+                applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats();
+                schedule(delayMs);
+              }catch(e){ schedule(delayMs); }
+            }
+            bindPersist('qbHideCompleted', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
+            bindPersist('qbHideLocked', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
+            initQuestPaneLayout();
+            initItemsLayout();
+            initSkills();
+            initHideout();
+            getDom();
+            document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') schedule(0); });
+            schedule(0);
+            }());
+""";
+}

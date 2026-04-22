@@ -7,23 +7,39 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
 
+/// <summary>
+/// Builds the profile list used by the quest board profile picker.
+/// </summary>
 [Injectable]
 public sealed class ProfileCatalogProvider
 {
     private readonly ProfileHelper _profileHelper;
     private readonly SelectedProfileStore _selection;
 
+    /// <summary>
+    /// Creates the provider.
+    /// </summary>
+    /// <param name="profileHelper">SPT profile helper.</param>
+    /// <param name="selection">Stored profile selection.</param>
     public ProfileCatalogProvider(ProfileHelper profileHelper, SelectedProfileStore selection)
     {
         _profileHelper = profileHelper;
         _selection = selection;
     }
 
+    /// <summary>
+    /// Builds the sorted profile list and selected profile id.
+    /// </summary>
     public QuestBoardProfilesResponseDto Build()
     {
-        var profiles = _profileHelper.GetProfiles()!;
+        var profiles = _profileHelper.GetProfiles();
+        if (profiles is null || profiles.Count == 0)
+        {
+            return new QuestBoardProfilesResponseDto(
+                SelectedProfileId: string.Empty,
+                Profiles: Array.Empty<QuestBoardProfileSummaryDto>());
+        }
 
         var summaries = new List<QuestBoardProfileSummaryDto>(profiles.Count);
 
@@ -34,7 +50,7 @@ public sealed class ProfileCatalogProvider
             var info = pmc?.Info;
 
             var nickname = info?.Nickname ?? "";
-            var side = info is null ? "" : info.Side.ToString();
+            var side = info?.Side?.ToString() ?? string.Empty;
             var level = info?.Level ?? 0;
 
             summaries.Add(new QuestBoardProfileSummaryDto(
@@ -76,4 +92,3 @@ public sealed class ProfileCatalogProvider
     }
 }
 
-#pragma warning restore CS1591

@@ -7,6 +7,8 @@
   (.vs/), and transient packaging artifacts often contain absolute local paths (e.g.
   C:\Users\<name>\...) and should never be committed.
 
+  JS dependency folders (node_modules/) are transient and can be safely removed.
+
   Run this before creating the initial public commit, and periodically before opening PRs.
 
 .EXAMPLE
@@ -26,6 +28,9 @@ $paths = @(
   '**/*.user',
   '**/*.suo',
   '**/*.rsuser',
+  'node_modules',
+  '**/node_modules',
+  'npm-debug.log*',
   '*.zip',
   '*.7z',
   '*.rar'
@@ -41,6 +46,7 @@ foreach ($p in $paths) {
         '**/bin' { $full -match '\\bin$' -or $full -match '/bin$' }
         '**/obj' { $full -match '\\obj$' -or $full -match '/obj$' }
         '**/.idea' { $full -match '\\\.idea$' -or $full -match '/\.idea$' }
+        '**/node_modules' { $full -match '\\node_modules$' -or $full -match '/node_modules$' }
         default { $_.Name -like $p -or $full -like (Join-Path (Get-Location) $p) }
       }
     }

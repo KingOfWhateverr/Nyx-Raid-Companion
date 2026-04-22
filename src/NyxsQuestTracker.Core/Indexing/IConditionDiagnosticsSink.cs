@@ -4,12 +4,11 @@ namespace NyxsQuestTracker.Core.Indexing;
 
 /// <summary>
 /// Optional hook used by the condition flattener to report condition node shapes.
-/// <para>
-/// This interface intentionally uses <see cref="JsonElement"/> so implementations can extract
-/// whatever diagnostic data they need (e.g. key names and value kinds) without the flattener
-/// having to understand every condition schema.
-/// </para>
 /// </summary>
+/// <remarks>
+/// <see cref="JsonElement"/> is passed through directly so implementations can inspect whatever
+/// diagnostics they need without forcing the flattener to understand every condition schema.
+/// </remarks>
 public interface IConditionDiagnosticsSink
 {
     /// <summary>

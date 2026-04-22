@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using NyxsQuestTracker.Core.Models;
+using SPTarkov.Server.Core.Models.Utils;
+using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
+using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition;
+
+namespace NyxsQuestTracker.Server.Indexing;
+
+internal sealed record QuestDefinitionBuildModel(
+    SptQuest Quest,
+    string QuestId,
+    string InternalQuestName,
+    string NameLocaleKey,
+    string DisplayQuestName,
+    string? TraderId,
+    string? DbLocation,
+    string RequiredSide,
+    int? MinLevel,
+    IReadOnlyList<SptQuestCondition> StartConditions,
+    IReadOnlyList<object?> FinishConditions,
+    IReadOnlyList<object?> FailConditions);
+
+internal sealed record QuestObjectiveBuildModel(
+    IReadOnlyList<QuestIndexObjectiveDto> Objectives,
+    IReadOnlyList<QuestIndexObjectiveDto> FailObjectives,
+    IReadOnlyList<QuestFailRuleDto> FailRules,
+    int RootCount,
+    int LeafCount,
+    QuestDisplayLocationDto DisplayLocation);
+
+internal sealed record QuestPrerequisiteBuildModel(
+    IReadOnlyList<QuestStartRequirementDto> StartRequirements,
+    IReadOnlyList<QuestLinkDto> Links,
+    int? AcceptDelaySecondsMin,
+    int? AcceptDelaySecondsMax);
+
+internal sealed record QuestRewardBuildModel(
+    IReadOnlyList<QuestRewardDto> StartingItems,
+    IReadOnlyList<QuestRewardDto> Rewards,
+    IReadOnlyList<QuestRewardDto> FailRewards);

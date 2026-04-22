@@ -18,12 +18,10 @@ internal sealed class QuestBoardLayoutRenderer
 
     internal static void RenderDocumentStart(HtmlWriter w, RenderContext ctx)
     {
-        var view = (ctx.View ?? string.Empty).Trim();
+        var view = ctx.ViewSelection.CanonicalViewValue;
+        var progressTab = ctx.ViewSelection.CanonicalProgressTabValue ?? string.Empty;
 
-        var isTableView =
-            view.Equals("trader", StringComparison.OrdinalIgnoreCase) ||
-            view.Equals("map", StringComparison.OrdinalIgnoreCase) ||
-            view.Equals("name", StringComparison.OrdinalIgnoreCase);
+        var isTableView = ctx.ViewSelection.IsTableView;
 
         var bodyClass = ctx.BodyClass;
         if (isTableView)
@@ -44,7 +42,7 @@ internal sealed class QuestBoardLayoutRenderer
             .Append("\" data-qb-view=\"")
             .AppendEscaped(view)
             .Append("\" data-qb-progress-tab=\"")
-            .AppendEscaped(ctx.ProgressTab ?? "")
+            .AppendEscaped(progressTab)
             .Append("\">");
 
         // Optional, query-driven render flags. Default (no flags) must remain byte-identical to the baseline output.

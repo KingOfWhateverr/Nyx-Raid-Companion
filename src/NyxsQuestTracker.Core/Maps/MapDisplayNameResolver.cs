@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NyxsQuestTracker.Core.Maps;
 
 /// <summary>
-/// Centralized map display-name resolver. This is the single source of truth for UI-friendly map names
-/// when the SPT location DB catalog is unavailable or does not contain a name for a given map id.
+/// Fallback map-name resolver for places where the SPT location catalog is missing or unavailable.
 /// </summary>
 public static class MapDisplayNameResolver
 {
@@ -26,7 +26,7 @@ public static class MapDisplayNameResolver
         "labyrinth",
     };
 
-    private static readonly IReadOnlyDictionary<string, string> s_aliasToCanonicalId =
+    private static readonly Dictionary<string, string> s_aliasToCanonicalId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["custom"] = "bigmap",
@@ -36,17 +36,17 @@ public static class MapDisplayNameResolver
             ["lab"] = "laboratory",
             ["streets"] = "tarkovstreets",
             ["groundzero"] = "sandbox",
-            // Collapse Ground Zero variants to a single logical identifier.
+            // Treat Ground Zero variants as the same map.
             ["sandbox_high"] = "sandbox",
-            // Labyrinth: canonical id is "labyrinth"; a MongoId-style id may appear in some sources.
+            // Labyrinth sometimes shows up as a MongoId-style token in source data.
             ["labyrinth"] = "labyrinth",
             ["6733700029c367a3d40b02af"] = "labyrinth",
             ["terminal"] = "terminal",
         };
-    private static readonly IReadOnlyDictionary<string, string> s_names =
+    private static readonly Dictionary<string, string> s_names =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            // EFT main game maps (canonical SPT location ids / common short ids)
+            // Main EFT maps (SPT ids and common short ids)
             ["bigmap"] = "Customs",
             ["factory4_day"] = "Factory (Day)",
             ["factory4_night"] = "Factory (Night)",
@@ -56,7 +56,7 @@ public static class MapDisplayNameResolver
             ["rezervbase"] = "Reserve",
             ["lighthouse"] = "Lighthouse",
             ["tarkovstreets"] = "Streets of Tarkov",
-            // Ground Zero is treated as a single map for quest resolution.
+            // Ground Zero is handled as one map for quest resolution.
             ["sandbox"] = "Ground Zero",
             ["sandbox_high"] = "Ground Zero",
             ["laboratory"] = "The Lab",
@@ -81,7 +81,6 @@ public static class MapDisplayNameResolver
             ["custom"] = "Customs",
             ["customs"] = "Customs",
             ["reserve"] = "Reserve",
-            ["interchange"] = "Interchange",
             ["labs"] = "The Lab",
             ["lab"] = "The Lab",
             ["streets"] = "Streets of Tarkov",
@@ -90,9 +89,8 @@ public static class MapDisplayNameResolver
             ["terminal"] = "Terminal",
         };
 
-    // Canonical ids for common human-facing names.
-    // IMPORTANT: This is intentionally small and conservative; it exists to support
-    // best-effort locale-hint parsing when the SPT location DB catalog is unavailable.
+    // Map ids for common display names.
+    // Keep this list small; it is only a fallback for locale-hint parsing.
     private static readonly IReadOnlyDictionary<string, string> s_canonicalByPrettyName =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -121,7 +119,7 @@ public static class MapDisplayNameResolver
         };
 
     /// <summary>
-    /// Returns a pretty display name for a map id when known; otherwise null.
+    /// Returns a display name for a map id when known; otherwise <c>null</c>.
     /// </summary>
     public static string? TryGetDisplayName(string? mapId)
     {
@@ -134,8 +132,8 @@ public static class MapDisplayNameResolver
     }
 
     /// <summary>
-    /// Best-effort canonical-map-id resolution from a human name or alias.
-    /// Returns null when the input cannot be mapped.
+    /// Tries to map a display name or alias back to a map id.
+    /// Returns <c>null</c> when the input does not match anything known.
     /// </summary>
     public static string? TryGetCanonicalMapId(string? nameOrAlias)
     {
@@ -146,34 +144,34 @@ public static class MapDisplayNameResolver
 
         var token = nameOrAlias.Trim();
 
-        // Ground Zero: collapse high/low variants.
+        // Treat Ground Zero high/low variants as the same map.
         if (token.Equals("sandbox_high", StringComparison.OrdinalIgnoreCase))
         {
             return "sandbox";
         }
 
-        // Direct canonical id.
+        // Direct map id.
         if (s_knownCanonicalIds.Contains(token))
         {
             return token;
         }
 
-        // Common short aliases.
+        // Common aliases.
         if (s_aliasToCanonicalId.TryGetValue(token, out var byAlias) && !string.IsNullOrWhiteSpace(byAlias))
         {
             return byAlias;
         }
 
-        // Direct id/alias match.
-        if (s_names.ContainsKey(token))
+        // Direct id or alias match.
+        if (s_names.TryGetValue(token, out _))
         {
-            // If the token is a known canonical id, keep it; otherwise treat it as an alias.
+            // Keep direct ids as-is. Otherwise, use the alias map.
             return s_knownCanonicalIds.Contains(token)
                 ? token
                 : (s_aliasToCanonicalId.TryGetValue(token, out var c) ? c : token);
         }
 
-        // Pretty-name -> canonical id.
+        // Display name -> map id.
         if (s_canonicalByPrettyName.TryGetValue(token, out var canonical) && !string.IsNullOrWhiteSpace(canonical))
         {
             return canonical;
@@ -193,7 +191,7 @@ public static class MapDisplayNameResolver
     }
 
     /// <summary>
-    /// Returns all pretty display names known to the resolver.
+    /// Returns all display names known to the resolver.
     /// </summary>
     public static IReadOnlyList<string> AllDisplayNames()
         => s_canonicalByPrettyName.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();

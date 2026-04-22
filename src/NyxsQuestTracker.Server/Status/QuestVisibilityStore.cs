@@ -5,8 +5,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-#pragma warning disable CS1591
-
 [Injectable]
 public sealed class QuestVisibilityStore
 {
@@ -41,12 +39,14 @@ public sealed class QuestVisibilityStore
         bool ShowAllEventQuests,
         bool ShowChristmasEventQuests,
         bool ShowHalloweenEventQuests,
-        bool ShowMortarStrikesEventQuests)
+        bool ShowMortarStrikesEventQuests,
+        bool ShowArenaQuests)
     {
         public static QuestVisibilitySettingsDto Default => new(
             ShowAllEventQuests: true,
             ShowChristmasEventQuests: true,
             ShowHalloweenEventQuests: true,
-            ShowMortarStrikesEventQuests: false);
+            ShowMortarStrikesEventQuests: false,
+            ShowArenaQuests: true);
     }
 }

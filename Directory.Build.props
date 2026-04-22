@@ -1,16 +1,17 @@
 <Project>
   <PropertyGroup>
-    <LangVersion>latest</LangVersion>
+    <!-- Enable code-style enforcement during builds (respects .editorconfig). -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Generate NuGet lock files (packages.lock.json) during restore. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+
+    <!-- Enable modern C# defaults across the solution. -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <!-- Keep warnings visible early; switch to WarningsAsErrors once the project stabilizes. -->
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-
+    <!-- Keep analyzer coverage focused on determinism/readability rather than broad performance churn. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
-
-    <!-- Generate XML docs; missing-doc warnings are acceptable during Milestone 0. -->
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 </Project>

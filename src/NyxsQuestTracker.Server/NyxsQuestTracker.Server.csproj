@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-        <!-- SPT loads this assembly; it is NOT a standalone web host -->
+    <!-- SPT loads this assembly into its existing host; this project is not a standalone app. -->
     <OutputType>Library</OutputType>
-    <!-- Not a standalone host. SPT loads this assembly. -->
     <GenerateProgramFile>false</GenerateProgramFile>
-<TargetFramework>net9.0</TargetFramework>
-    <!-- Prevent implicit inclusion of static web assets (wwwroot). -->
+
+    <TargetFramework>net9.0</TargetFramework>
+
+    <!-- Prevent implicit static web asset discovery; the mod serves server-rendered HTML/CSS only. -->
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
+
     <RootNamespace>NyxsQuestTracker</RootNamespace>
     <AssemblyName>NyxsQuestTracker-Server</AssemblyName>
     <AssemblyVersion>0.0.1</AssemblyVersion>
@@ -21,9 +23,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Assets\all-extracts.master.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <None Include="Assets\quest-zones.master.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
@@ -32,15 +31,7 @@
     </None>
   </ItemGroup>
 
-  <!-- Files from the old DynamicRouter-based HTTP path (no longer used). -->
-  <ItemGroup>
-    <Compile Remove="Routing\NyxsQuestTrackerRouter.cs" />
-    <Compile Remove="Http\HttpOutputUtil.cs" />
-    <Compile Remove="Http\QueryStringUtil.cs" />
-    <Compile Remove="Maps/SptLocationDbMapCatalogProvider.cs" />
-  </ItemGroup>
-
-  <!-- Use ASP.NET Core types without treating this project as a web host. -->
+  <!-- Use ASP.NET Core types without treating this project as a standalone web host. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
@@ -54,11 +45,7 @@
   </ItemGroup>
 
   <!--
-    IMPORTANT:
-    Do not ship *.js/*.ts anywhere under the deployed mod folder.
-    SPT's ModValidator rejects mods containing those extensions.
-
-    The Milestone 3 UI is served as server-rendered HTML/CSS (CSS is embedded in code).
+    Do not deploy *.js or *.ts files under the mod folder.
+    SPT's ModValidator rejects those extensions anywhere in the package.
   -->
 </Project>
-

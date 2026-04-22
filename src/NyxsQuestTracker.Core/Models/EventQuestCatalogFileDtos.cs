@@ -5,16 +5,11 @@ namespace NyxsQuestTracker.Core.Models;
 public sealed class EventQuestCatalogFileDto
 {
     public int Version { get; set; } = 2;
-
     public List<string> HalloweenQuestIds { get; set; } = [];
-
     public List<string> ChristmasQuestIds { get; set; } = [];
-
     public List<string> GeneralQuestIds { get; set; } = [];
 
-    /// <summary>
-    /// Custom event bucket for curated quests (not sourced from SPT quest.json).
-    /// </summary>
+    // Curated bucket for quests that do not come from SPT quest.json.
     public List<string> MortarStrikesQuestIds { get; set; } = [];
 }
 

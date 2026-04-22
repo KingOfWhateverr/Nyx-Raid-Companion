@@ -1,8 +1,9 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
-using NyxsQuestTracker.Server.IO;
 using System.Text;
+using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
@@ -43,7 +44,7 @@ internal static class QuestIndexDiskCache
         var sb = new StringBuilder(h.Length * 2);
         foreach (var b in h)
         {
-            sb.Append(b.ToString("x2"));
+            sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
         }
         return sb.ToString();
     }
