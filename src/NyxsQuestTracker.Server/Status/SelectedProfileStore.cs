@@ -9,7 +9,7 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Persists the selected profile id for API/UI calls.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SelectedProfileStore
 {
     private static readonly object Gate = new();

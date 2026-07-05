@@ -16,7 +16,7 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Builds quest status snapshots for selected profiles.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileQuestStatusSnapshotProvider
 {
     private const string ApiVersion = "1";

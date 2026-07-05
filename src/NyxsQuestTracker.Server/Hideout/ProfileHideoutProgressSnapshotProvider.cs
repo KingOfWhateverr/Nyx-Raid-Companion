@@ -14,7 +14,7 @@ namespace NyxsQuestTracker.Server.Hideout;
 /// <summary>
 /// Builds hideout progress snapshots for the Progress -> Hideout tab.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
     private readonly SelectedPmcProfileResolver _profileResolver;

@@ -24,7 +24,7 @@ using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCon
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed partial class QuestIndexBuilder
 {
     internal readonly ObjectiveMapAssigner _objectiveMapAssigner;

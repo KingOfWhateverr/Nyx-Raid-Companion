@@ -11,20 +11,23 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Builds the profile list used by the quest board profile picker.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileCatalogProvider
 {
     private readonly ProfileHelper _profileHelper;
+    private readonly ActiveProfileTracker _activeProfile;
     private readonly SelectedProfileStore _selection;
 
     /// <summary>
     /// Creates the provider.
     /// </summary>
     /// <param name="profileHelper">SPT profile helper.</param>
+    /// <param name="activeProfile">Latest profile observed from SPT launcher/client traffic.</param>
     /// <param name="selection">Stored profile selection.</param>
-    public ProfileCatalogProvider(ProfileHelper profileHelper, SelectedProfileStore selection)
+    public ProfileCatalogProvider(ProfileHelper profileHelper, ActiveProfileTracker activeProfile, SelectedProfileStore selection)
     {
         _profileHelper = profileHelper;
+        _activeProfile = activeProfile;
         _selection = selection;
     }
 
@@ -74,6 +77,12 @@ public sealed class ProfileCatalogProvider
 
     private string SelectProfileId(IReadOnlyList<QuestBoardProfileSummaryDto> summaries)
     {
+        var active = _activeProfile.TryGetActiveProfileId();
+        if (!string.IsNullOrWhiteSpace(active) && summaries.Any(p => string.Equals(p.ProfileId, active, StringComparison.OrdinalIgnoreCase)))
+        {
+            return active;
+        }
+
         var stored = _selection.TryGetSelectedProfileId();
         if (!string.IsNullOrWhiteSpace(stored) && summaries.Any(p => string.Equals(p.ProfileId, stored, StringComparison.OrdinalIgnoreCase)))
         {

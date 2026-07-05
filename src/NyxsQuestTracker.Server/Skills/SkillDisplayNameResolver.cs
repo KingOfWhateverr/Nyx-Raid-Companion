@@ -4,7 +4,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SkillDisplayNameResolver
 {
     private readonly SptDisplayNameResolver _display;

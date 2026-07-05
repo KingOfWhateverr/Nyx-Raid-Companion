@@ -13,7 +13,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// Owns SPT global locale loading, caching, and load-state diagnostics.
 /// This keeps raw locale ownership separate from domain-specific name resolution.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptLocaleCatalog
 {
     private const string FallbackLanguage = "en";

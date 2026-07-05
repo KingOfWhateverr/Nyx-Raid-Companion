@@ -9,7 +9,7 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 // Debug helper for reviewing unassigned zone tokens without changing the runtime catalog.
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class UnassignedZoneLocaleGuessService
 {
     private readonly QuestZoneCatalogFileService _questZoneCatalogFile;

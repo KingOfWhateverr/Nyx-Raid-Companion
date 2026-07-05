@@ -5,7 +5,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestVisibilityStore
 {
     private static readonly object Gate = new();

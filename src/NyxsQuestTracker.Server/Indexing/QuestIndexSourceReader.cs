@@ -7,7 +7,7 @@ using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexSourceReader
 {
     private readonly QuestHelper _questHelper;

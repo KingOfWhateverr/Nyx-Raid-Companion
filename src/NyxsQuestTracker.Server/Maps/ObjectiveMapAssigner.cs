@@ -11,7 +11,7 @@ namespace NyxsQuestTracker.Server.Maps;
 /// Picks the synthetic or concrete map reference for an objective leaf from its <c>conditionType</c>
 /// and the usual location hints (zoneId, target, locationId, exitName).
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class ObjectiveMapAssigner
 {
     private readonly ObjectiveMapTables _tables;

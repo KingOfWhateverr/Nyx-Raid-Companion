@@ -12,7 +12,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// Loads and caches item template metadata used by display-name resolution.
 /// This keeps item-source ownership separate from locale catalog loading.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptItemTemplateCatalog
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;

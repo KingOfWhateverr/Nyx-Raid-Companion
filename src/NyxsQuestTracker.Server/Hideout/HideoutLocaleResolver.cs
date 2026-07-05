@@ -3,7 +3,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class HideoutLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;

@@ -7,7 +7,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexBuildPipeline
 {
     private readonly QuestIndexBuildCache _buildCache;
@@ -41,6 +41,7 @@ public sealed class QuestIndexBuildPipeline
 
         if (!forceRebuild && _buildCache.TryGetCachedIndex(filterSignature, out var cachedIndex))
         {
+            _runtimeState.MarkReadyIfNotReady();
             return cachedIndex;
         }
 
@@ -54,6 +55,7 @@ public sealed class QuestIndexBuildPipeline
         {
             if (!forceRebuild && _buildCache.TryGetCachedIndex(filterSignature, out cachedIndex))
             {
+                _runtimeState.MarkReadyIfNotReady();
                 return cachedIndex;
             }
 
@@ -62,34 +64,49 @@ public sealed class QuestIndexBuildPipeline
                 _logger.Warning("[Nyx''s Quest Tracker] Quest index rebuild requested (forceRebuild=true).");
             }
 
-            var cachePresentBeforeBuild = _buildCache.HasCachedIndex;
-            var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
-            var buildResult = _questIndexBuilder.Build(new QuestIndexBuildContext(QuestIndexProvider.CurrentApiVersion, QuestIndexProvider.MaxValidQuestLevel));
-            var dto = buildResult.Dto;
-            var unknownConditionTypes = buildResult.UnknownConditionTypes;
-            var success = buildResult.Success;
-            var contentHash = buildResult.ContentHash;
+            _runtimeState.MarkBuildStarted();
 
-            if (_buildCache.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
+            try
             {
-                dto = cachedIndex;
-            }
+                var cachePresentBeforeBuild = _buildCache.HasCachedIndex;
+                var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
+                var buildResult = _questIndexBuilder.Build(new QuestIndexBuildContext(QuestIndexProvider.CurrentApiVersion, QuestIndexProvider.MaxValidQuestLevel));
+                var dto = buildResult.Dto;
+                var unknownConditionTypes = buildResult.UnknownConditionTypes;
+                var success = buildResult.Success;
+                var contentHash = buildResult.ContentHash;
 
-            if (success)
+                if (_buildCache.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
+                {
+                    dto = cachedIndex;
+                }
+
+                if (success)
+                {
+                    _buildCache.StoreSuccessfulBuild(dto, contentHash, filterSignature, buildResult.ConditionDiagnostics, buildResult.MinLevelDiagnostics);
+                    _runtimeState.MarkReady();
+                }
+                else
+                {
+                    _runtimeState.MarkFailed("Quest index build returned an unsuccessful result.");
+                }
+
+                var triggerLabel = trigger ?? (forceRebuild ? "rebuild" : "request");
+                var unknownTop = unknownConditionTypes.Count == 0
+                    ? "none"
+                    : string.Join(", ", unknownConditionTypes.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}={kv.Value}"));
+
+                _logger.Info(
+                    $"[Nyx''s Quest Tracker] Quest index build {(success ? "succeeded" : "failed")} " +
+                    $"(trigger={triggerLabel}, cachePresent={cachePresentBeforeBuild}, rebuildReason={rebuildReason}, forceRebuild={forceRebuild}, quests={dto.Stats.QuestCount}, roots={dto.Stats.ObjectiveRootCount}, leaves={dto.Stats.ObjectiveLeafCount}, ms={dto.BuildDurationMs}, unknownTypesTop={unknownTop}).");
+
+                return dto;
+            }
+            catch (Exception ex)
             {
-                _buildCache.StoreSuccessfulBuild(dto, contentHash, filterSignature, buildResult.ConditionDiagnostics, buildResult.MinLevelDiagnostics);
+                _runtimeState.MarkFailed(ex.ToString());
+                throw;
             }
-
-            var triggerLabel = trigger ?? (forceRebuild ? "rebuild" : "request");
-            var unknownTop = unknownConditionTypes.Count == 0
-                ? "none"
-                : string.Join(", ", unknownConditionTypes.OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key}={kv.Value}"));
-
-            _logger.Info(
-                $"[Nyx''s Quest Tracker] Quest index build {(success ? "succeeded" : "failed")} " +
-                $"(trigger={triggerLabel}, cachePresent={cachePresentBeforeBuild}, rebuildReason={rebuildReason}, forceRebuild={forceRebuild}, quests={dto.Stats.QuestCount}, roots={dto.Stats.ObjectiveRootCount}, leaves={dto.Stats.ObjectiveLeafCount}, ms={dto.BuildDurationMs}, unknownTypesTop={unknownTop}).");
-
-            return dto;
         }
     }
 

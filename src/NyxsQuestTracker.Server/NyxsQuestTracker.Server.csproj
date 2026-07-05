@@ -11,7 +11,7 @@
 
     <RootNamespace>NyxsQuestTracker</RootNamespace>
     <AssemblyName>NyxsQuestTracker-Server</AssemblyName>
-    <AssemblyVersion>0.0.1</AssemblyVersion>
+    <AssemblyVersion>0.0.2</AssemblyVersion>
     <Version>$(AssemblyVersion)</Version>
     <Title>Nyx's Quest Tracker</Title>
     <Authors>KingofWhateverr</Authors>

@@ -7,7 +7,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptHideoutDatabasePathResolver
 {
     public string? FindHideoutDirectory(out IReadOnlyList<string> probedDirectories)

@@ -8,7 +8,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// <summary>
 /// Locale-backed trader display-name resolver.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;

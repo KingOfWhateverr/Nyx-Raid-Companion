@@ -12,7 +12,7 @@ namespace NyxsQuestTracker.Server.Traders;
 
 // Some unlocks never show up in the quest reward block.
 // Pull them from the trader DB so the reward pane matches what SPT will unlock.
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderQuestAssortUnlockIndex
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;

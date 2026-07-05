@@ -30,6 +30,9 @@ internal static class QuestBoardWebAppRegistrar
 
             endpoints.RegisterEndpoints(app);
 
+            var provider = scope.ServiceProvider.GetRequiredService<QuestIndexProvider>();
+            provider.KickoffStartupWarmAsync();
+
             log?.Invoke("[Nyx''s Quest Tracker] QuestBoard endpoints registered (capture).");
         }
         catch (Exception ex)

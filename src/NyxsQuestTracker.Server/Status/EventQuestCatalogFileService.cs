@@ -15,7 +15,7 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Loads and serves event-quest catalog data used by quest visibility filters.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class EventQuestCatalogFileService
 {
     private const string RuntimeFileName = "event-quests.json";

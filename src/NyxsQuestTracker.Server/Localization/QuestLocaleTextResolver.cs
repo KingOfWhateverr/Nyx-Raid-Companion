@@ -6,7 +6,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestLocaleTextResolver
 {
     private readonly SptLocaleCatalog _catalog;

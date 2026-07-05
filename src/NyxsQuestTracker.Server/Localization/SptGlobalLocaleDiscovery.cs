@@ -8,7 +8,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// <summary>
 /// Discovers available global locale packs under the SPT database.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptGlobalLocaleDiscovery
 {
     /// <summary>

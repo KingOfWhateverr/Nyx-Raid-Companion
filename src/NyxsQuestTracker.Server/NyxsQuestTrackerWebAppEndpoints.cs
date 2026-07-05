@@ -10,7 +10,7 @@ namespace NyxsQuestTracker.Server;
 /// <summary>
 /// Web-app build hook used by SPT to allow mods to register web UI endpoints.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;

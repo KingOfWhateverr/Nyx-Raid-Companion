@@ -10,7 +10,7 @@ namespace NyxsQuestTracker.Server.Traders;
 /// <summary>
 /// Loads trader service definitions from trader database folders (services.json).
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderServiceCatalogFileService
 {
     /// <summary>

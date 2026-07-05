@@ -15,7 +15,7 @@ The UI is rendered by the server. Do not assume a separate frontend app or a Typ
 
 - Preserve existing behavior unless the task explicitly allows a simplification.
 - Keep edits small and reviewable.
-- Do not introduce future-milestone abstractions.
+- Do not introduce speculative future abstractions.
 - Keep comments practical for human maintainers.
 - If docs and code conflict, the repository wins.
 

@@ -7,7 +7,7 @@ namespace NyxsQuestTracker.Server.Traders;
 /// <summary>
 /// Resolves human-readable trader service labels for reward display.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderServiceRewardLabelResolver
 {
     private static readonly Dictionary<string, string> ServiceLabelByType =

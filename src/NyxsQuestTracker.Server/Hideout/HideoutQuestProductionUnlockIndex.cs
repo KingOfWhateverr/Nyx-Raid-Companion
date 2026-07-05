@@ -11,7 +11,7 @@ namespace NyxsQuestTracker.Server.Hideout;
 /// <summary>
 /// Derives quest-linked hideout craft unlocks into quest reward DTOs at runtime.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class HideoutQuestProductionUnlockIndex
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;

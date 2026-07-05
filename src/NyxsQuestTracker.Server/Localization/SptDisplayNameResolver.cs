@@ -8,7 +8,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// Compatibility façade over the decomposed localization/display-name services.
 /// Preserves existing call sites while delegating domain-specific work to focused resolvers.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptDisplayNameResolver
 {
     private readonly SptLocaleCatalog _catalog;

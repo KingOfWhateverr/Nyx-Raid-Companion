@@ -6,7 +6,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// <summary>
 /// Server adapter that exposes SPT global locale entries via a small core interface.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptGlobalLocaleCatalog : IGlobalLocaleCatalog
 {
     private readonly SptLocaleCatalog _catalog;

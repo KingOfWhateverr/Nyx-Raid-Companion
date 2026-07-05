@@ -10,7 +10,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// <summary>
 /// Resolves trader avatar image paths/data URIs from SPT trader database files.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderAvatarResolver
 {
     private static readonly object Gate = new();

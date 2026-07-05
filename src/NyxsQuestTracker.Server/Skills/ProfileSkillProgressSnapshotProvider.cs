@@ -12,7 +12,7 @@ namespace NyxsQuestTracker.Server.Skills;
 /// <summary>
 /// Builds grouped skill progress data for the Progress -> Skills tab.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileSkillProgressSnapshotProvider
 {
     private readonly SelectedPmcProfileResolver _profileResolver;

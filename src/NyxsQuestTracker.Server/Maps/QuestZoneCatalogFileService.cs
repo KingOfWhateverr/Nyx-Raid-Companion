@@ -6,7 +6,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestZoneCatalogFileService
 {
     private readonly object _gate = new();

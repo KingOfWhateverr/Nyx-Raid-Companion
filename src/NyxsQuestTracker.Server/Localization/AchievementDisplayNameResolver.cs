@@ -3,7 +3,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class AchievementDisplayNameResolver
 {
     private static readonly string[] AchievementLocaleSuffixes =

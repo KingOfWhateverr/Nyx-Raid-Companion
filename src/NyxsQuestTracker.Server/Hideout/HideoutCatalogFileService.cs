@@ -8,7 +8,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class HideoutCatalogFileService
 {
     private readonly object _gate = new();

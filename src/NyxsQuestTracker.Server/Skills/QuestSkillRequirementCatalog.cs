@@ -11,7 +11,7 @@ namespace NyxsQuestTracker.Server.Skills;
 /// <summary>
 /// Caches skill requirement extraction from the live SPT quests database.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestSkillRequirementCatalog
 {
     private static readonly string[] ConditionSections = ["AvailableForStart", "AvailableForFinish", "Fail"];

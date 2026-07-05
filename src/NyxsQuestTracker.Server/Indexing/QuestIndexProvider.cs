@@ -9,7 +9,7 @@ using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed partial class QuestIndexProvider
 {
     internal const string CurrentApiVersion = "1";

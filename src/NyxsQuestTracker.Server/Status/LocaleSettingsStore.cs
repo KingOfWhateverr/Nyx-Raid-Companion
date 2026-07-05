@@ -9,7 +9,7 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Persisted UI locale selection.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class LocaleSettingsStore
 {
     private static readonly object Gate = new();

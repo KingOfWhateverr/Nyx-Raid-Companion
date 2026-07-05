@@ -8,7 +8,7 @@ namespace NyxsQuestTracker.Server.Localization;
 /// <summary>
 /// Locale-backed map display-name resolver.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class MapLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;

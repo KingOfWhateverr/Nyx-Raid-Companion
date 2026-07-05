@@ -34,13 +34,12 @@ internal static class QuestBoardUiEndpoints
             var url = context.Request.Path + context.Request.QueryString;
 
             var selection = ReadViewSelection(context);
+            var snapshot = provider.GetOrBuildTree(forceRebuild);
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
             {
                 indexState = provider.GetIndexBuildStateSnapshot();
             }
-
-            var snapshot = provider.GetOrBuildTree(forceRebuild);
 
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.Headers["Cache-Control"] = "no-store";

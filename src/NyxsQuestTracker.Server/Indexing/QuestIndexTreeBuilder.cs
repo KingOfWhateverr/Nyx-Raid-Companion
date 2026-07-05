@@ -8,7 +8,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexTreeBuilder
 {
     private const string CurrentTreeApiVersion = "2";

@@ -2,7 +2,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderDisplayNameResolver
 {
     private readonly SptTraderCatalog _traderCatalog;

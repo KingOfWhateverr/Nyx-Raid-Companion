@@ -8,7 +8,7 @@ namespace NyxsQuestTracker.Server.Status;
 /// <summary>
 /// Caches index-derived quest and condition inputs used when computing status versions.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestStatusVersionCache
 {
     private readonly object _gate = new();

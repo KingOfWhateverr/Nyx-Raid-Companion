@@ -9,7 +9,7 @@ namespace NyxsQuestTracker.Server.Maps;
 
 // Resolve zone and exit tokens through the quest-zone catalog.
 // Leave unknown tokens unresolved so missing mappings stay visible in the UI.
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class ObjectiveMapTables
 {
     private readonly QuestZoneCatalogService _questZones;

@@ -11,7 +11,7 @@ namespace NyxsQuestTracker.Server.Traders;
 /// <summary>
 /// Derives quest-linked trader service unlocks into quest reward DTOs at runtime.
 /// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderQuestServiceUnlockIndex
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
