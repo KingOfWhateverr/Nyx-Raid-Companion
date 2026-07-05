@@ -11,9 +11,6 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// </summary>
 public static class QuestConditionTypes
 {
-    /// <summary>
-    /// Set of known condition type identifiers (case-insensitive).
-    /// </summary>
     public static readonly ISet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         // Common quest condition types (expand over time; unknowns are logged but do not fail).
@@ -86,9 +83,6 @@ public static class QuestConditionTypes
         "Time",
     };
 
-    /// <summary>
-    /// Returns true if the condition type is known (including Arena-prefixed types).
-    /// </summary>
     public static bool IsKnown(string? conditionType)
     {
         if (string.IsNullOrWhiteSpace(conditionType))

@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Items progress toolbar styling.
-/// </summary>
 internal static class QuestBoardItemsProgressCss
 {
     internal const string Value = """

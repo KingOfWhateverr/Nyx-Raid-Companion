@@ -8,9 +8,6 @@ using SPTarkov.Server.Core.Helpers;
 namespace NyxsQuestTracker.Server.Status;
 
 
-/// <summary>
-/// Builds the profile list used by the quest board profile picker.
-/// </summary>
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileCatalogProvider
 {
@@ -18,12 +15,6 @@ public sealed class ProfileCatalogProvider
     private readonly ActiveProfileTracker _activeProfile;
     private readonly SelectedProfileStore _selection;
 
-    /// <summary>
-    /// Creates the provider.
-    /// </summary>
-    /// <param name="profileHelper">SPT profile helper.</param>
-    /// <param name="activeProfile">Latest profile observed from SPT launcher/client traffic.</param>
-    /// <param name="selection">Stored profile selection.</param>
     public ProfileCatalogProvider(ProfileHelper profileHelper, ActiveProfileTracker activeProfile, SelectedProfileStore selection)
     {
         _profileHelper = profileHelper;
@@ -31,9 +22,6 @@ public sealed class ProfileCatalogProvider
         _selection = selection;
     }
 
-    /// <summary>
-    /// Builds the sorted profile list and selected profile id.
-    /// </summary>
     public QuestBoardProfilesResponseDto Build()
     {
         var profiles = _profileHelper.GetProfiles();

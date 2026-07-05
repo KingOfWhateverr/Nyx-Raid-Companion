@@ -13,9 +13,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-/// <summary>
-/// Builds quest status snapshots for selected profiles.
-/// </summary>
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileQuestStatusSnapshotProvider
 {
@@ -25,9 +22,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly QuestStatusVersionCache _statusVersionCache;
 
-    /// <summary>
-    /// Creates a profile quest status snapshot provider.
-    /// </summary>
     public ProfileQuestStatusSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
@@ -38,9 +32,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
         _statusVersionCache = statusVersionCache;
     }
 
-    /// <summary>
-    /// Builds a quest status snapshot for requested/selected profile.
-    /// </summary>
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
         var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);

@@ -9,10 +9,6 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-/// <summary>
-/// Owns SPT global locale loading, caching, and load-state diagnostics.
-/// This keeps raw locale ownership separate from domain-specific name resolution.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class SptLocaleCatalog
 {

@@ -6,9 +6,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-/// <summary>
-/// Resolves the live SPT quest database path from the current server/mod runtime location.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class SptQuestDatabasePathResolver
 {

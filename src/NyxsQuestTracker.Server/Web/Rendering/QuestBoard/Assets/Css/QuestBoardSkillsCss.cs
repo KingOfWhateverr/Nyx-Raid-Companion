@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Skills progress layout and detail styling.
-/// </summary>
 internal static class QuestBoardSkillsCss
 {
     internal const string Value = """

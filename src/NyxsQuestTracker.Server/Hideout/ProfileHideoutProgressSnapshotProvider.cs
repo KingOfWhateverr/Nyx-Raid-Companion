@@ -11,9 +11,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Builds hideout progress snapshots for the Progress -> Hideout tab.
-/// </summary>
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
@@ -40,9 +37,6 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         _skillDisplayNames = skillDisplayNames;
     }
 
-    /// <summary>
-    /// Builds the hideout progress payload for the selected PMC profile.
-    /// </summary>
     public HideoutProgressResponseDto Build(string? requestedProfileId = null)
     {
         var (_, pmc) = _profileResolver.Resolve(requestedProfileId);

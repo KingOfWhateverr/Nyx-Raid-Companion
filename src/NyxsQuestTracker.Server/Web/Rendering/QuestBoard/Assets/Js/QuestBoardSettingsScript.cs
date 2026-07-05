@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
-/// <summary>
-/// Settings page client behavior for profile, locale, event, and rebuild controls.
-/// </summary>
 internal static class QuestBoardSettingsScript
 {
     internal const string Value = """

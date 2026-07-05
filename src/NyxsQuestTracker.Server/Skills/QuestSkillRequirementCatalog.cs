@@ -8,9 +8,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-/// <summary>
-/// Caches skill requirement extraction from the live SPT quests database.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class QuestSkillRequirementCatalog
 {
@@ -25,9 +22,6 @@ public sealed class QuestSkillRequirementCatalog
         _questPathResolver = questPathResolver;
     }
 
-    /// <summary>
-    /// Loads all cached skill requirements from the quest database.
-    /// </summary>
     public IReadOnlyList<QuestSkillRequirementCatalogEntry> LoadAll()
     {
         var path = _questPathResolver.FindQuestDatabasePath(out _);
@@ -162,9 +156,6 @@ public sealed class QuestSkillRequirementCatalog
     }
 }
 
-/// <summary>
-/// Cached quest skill requirement entry parsed from the raw SPT quests database.
-/// </summary>
 public sealed record QuestSkillRequirementCatalogEntry(
     string SkillId,
     string QuestId,

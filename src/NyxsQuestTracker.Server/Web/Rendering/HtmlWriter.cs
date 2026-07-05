@@ -4,9 +4,6 @@ using System.Text;
 
 namespace NyxsQuestTracker.Server.Web.Rendering;
 
-/// <summary>
-/// Minimal HTML writer that centralizes escaping and avoids large interpolated string blocks.
-/// </summary>
 internal sealed class HtmlWriter
 {
     private readonly StringBuilder _sb;

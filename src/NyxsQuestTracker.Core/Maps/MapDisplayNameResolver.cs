@@ -118,9 +118,6 @@ public static class MapDisplayNameResolver
             ["Terminal"] = "terminal",
         };
 
-    /// <summary>
-    /// Returns a display name for a map id when known; otherwise <c>null</c>.
-    /// </summary>
     public static string? TryGetDisplayName(string? mapId)
     {
         if (string.IsNullOrWhiteSpace(mapId))
@@ -131,10 +128,6 @@ public static class MapDisplayNameResolver
         return s_names.TryGetValue(mapId.Trim(), out var name) ? name : null;
     }
 
-    /// <summary>
-    /// Tries to map a display name or alias back to a map id.
-    /// Returns <c>null</c> when the input does not match anything known.
-    /// </summary>
     public static string? TryGetCanonicalMapId(string? nameOrAlias)
     {
         if (string.IsNullOrWhiteSpace(nameOrAlias))
@@ -190,9 +183,6 @@ public static class MapDisplayNameResolver
         return null;
     }
 
-    /// <summary>
-    /// Returns all display names known to the resolver.
-    /// </summary>
     public static IReadOnlyList<string> AllDisplayNames()
         => s_canonicalByPrettyName.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
 }

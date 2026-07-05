@@ -3,10 +3,7 @@ using Microsoft.AspNetCore.Builder;
 
 namespace NyxsQuestTracker.Server.Web;
 
-/// <summary>
-/// Stores the ASP.NET <see cref="WebApplication"/> instance once it is built.
-/// We use this as a reliable integration point because SPT does not provide the WebApplication directly to mods.
-/// </summary>
+// SPT does not pass WebApplication to mods directly; the capture patch stores it here once built.
 internal static class SptWebApplicationHolder
 {
     private static WebApplication? s_instance;

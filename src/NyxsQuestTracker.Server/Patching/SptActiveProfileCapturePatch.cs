@@ -11,9 +11,7 @@ using SPTarkov.Server.Core.Models.Eft.Launcher;
 
 namespace NyxsQuestTracker.Server.Patching;
 
-/// <summary>
-/// Captures the active SPT profile after launcher/client session traffic establishes it.
-/// </summary>
+// Launcher/client traffic is the first reliable signal for the selected SPT profile.
 internal static class SptActiveProfileCapturePatch
 {
     private static int s_patched;

@@ -6,18 +6,12 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Status;
 
 
-/// <summary>
-/// Persists the selected profile id for API/UI calls.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class SelectedProfileStore
 {
     private static readonly object Gate = new();
     private const string FileName = "profile-selection.json";
 
-    /// <summary>
-    /// Gets the currently selected profile id when available.
-    /// </summary>
     public string? TryGetSelectedProfileId()
     {
         lock (Gate)
@@ -29,10 +23,6 @@ public sealed class SelectedProfileStore
         }
     }
 
-    /// <summary>
-    /// Saves the selected profile id.
-    /// </summary>
-    /// <param name="profileId">Profile id to persist.</param>
     public void SaveSelectedProfileId(string profileId)
     {
         if (string.IsNullOrWhiteSpace(profileId))

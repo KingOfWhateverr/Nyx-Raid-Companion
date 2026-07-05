@@ -5,9 +5,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-/// <summary>
-/// Caches index-derived quest and condition inputs used when computing status versions.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class QuestStatusVersionCache
 {
@@ -15,9 +12,6 @@ public sealed class QuestStatusVersionCache
     private string? _indexVersion;
     private IReadOnlyList<PreparedQuestStatusVersionEntry> _entries = Array.Empty<PreparedQuestStatusVersionEntry>();
 
-    /// <summary>
-    /// Gets cached prepared entries for the supplied quest tree index.
-    /// </summary>
     public IReadOnlyList<PreparedQuestStatusVersionEntry> GetOrCreate(QuestTreeIndexResponseDto tree)
     {
         var indexVersion = tree.IndexVersion ?? string.Empty;
@@ -93,7 +87,4 @@ public sealed class QuestStatusVersionCache
     }
 }
 
-/// <summary>
-/// Prepared index-derived status-version input for a single quest.
-/// </summary>
 public sealed record PreparedQuestStatusVersionEntry(string QuestId, IReadOnlyList<string> ConditionIds);

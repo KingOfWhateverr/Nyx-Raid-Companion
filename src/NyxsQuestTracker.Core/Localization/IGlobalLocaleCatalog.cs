@@ -8,8 +8,5 @@ namespace NyxsQuestTracker.Core.Localization;
 /// </remarks>
 public interface IGlobalLocaleCatalog
 {
-    /// <summary>
-    /// Tries to resolve a value for a locale key.
-    /// </summary>
     bool TryGet(string key, out string value);
 }

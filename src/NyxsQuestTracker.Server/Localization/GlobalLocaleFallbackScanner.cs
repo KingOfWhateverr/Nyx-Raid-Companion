@@ -6,10 +6,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-/// <summary>
-/// Scans all global locale files when a name must be resolved outside the currently loaded language.
-/// Preserves the previous broad fallback behavior while keeping low-level file traversal out of domain resolvers.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class GlobalLocaleFallbackScanner
 {

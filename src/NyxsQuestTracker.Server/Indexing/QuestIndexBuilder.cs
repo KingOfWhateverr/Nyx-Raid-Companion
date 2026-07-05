@@ -300,20 +300,13 @@ public sealed partial class QuestIndexBuilder
     }
 
 
-
     internal void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
     {
         // Runtime quest-zone catalog mutation is intentionally disabled.
     }
 
 
-    /// <summary>
-    /// Serialize a quest condition (SPT runtime object) into a <see cref="JsonElement"/>.
-    /// <para>
-    /// IMPORTANT: Use SPT's <see cref="JsonUtil"/> rather than <see cref="System.Text.Json.JsonSerializer"/>
-    /// so MongoId/ObjectId fields (e.g. <c>id</c>) serialize as their native string representations.
-    /// </para>
-    /// </summary>
+    // SPT's JsonUtil preserves MongoId/ObjectId fields that System.Text.Json would flatten incorrectly.
     internal JsonElement SerializeToJsonElement(object value)
     {
         var json = _jsonUtil.Serialize(value) ?? "null";
@@ -477,7 +470,6 @@ public sealed partial class QuestIndexBuilder
         if (string.Equals(requiredSide, "bear", StringComparison.OrdinalIgnoreCase)) return 2;
         return 0;
     }
-
 
 
     internal MapRefDto NormalizeMapRef(MapRefDto map)

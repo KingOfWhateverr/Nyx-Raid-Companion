@@ -3,18 +3,12 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-/// <summary>
-/// Tracks the profile id most recently observed from SPT launcher/client traffic.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class ActiveProfileTracker
 {
     private static readonly object Gate = new();
     private static string? s_activeProfileId;
 
-    /// <summary>
-    /// Gets the latest observed active profile id, when one has been captured.
-    /// </summary>
     public string? TryGetActiveProfileId()
     {
         lock (Gate)
@@ -23,11 +17,6 @@ public sealed class ActiveProfileTracker
         }
     }
 
-    /// <summary>
-    /// Records a profile id observed from launcher/client session traffic.
-    /// </summary>
-    /// <param name="profileId">SPT session/profile id.</param>
-    /// <returns>True when the active profile changed.</returns>
     public bool ObserveProfileId(string? profileId)
     {
         var normalized = Normalize(profileId);

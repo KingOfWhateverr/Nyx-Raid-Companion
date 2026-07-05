@@ -9,9 +9,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-/// <summary>
-/// Builds grouped skill progress data for the Progress -> Skills tab.
-/// </summary>
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileSkillProgressSnapshotProvider
 {
@@ -32,9 +29,6 @@ public sealed class ProfileSkillProgressSnapshotProvider
         _skillDisplayNames = skillDisplayNames;
     }
 
-    /// <summary>
-    /// Builds the grouped skill progress payload for the selected PMC profile.
-    /// </summary>
     public SkillProgressResponseDto Build(string? requestedProfileId = null)
     {
         var (_, pmc) = _profileResolver.Resolve(requestedProfileId);

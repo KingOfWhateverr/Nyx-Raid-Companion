@@ -12,10 +12,6 @@ using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
-/// <summary>
-/// Shared helpers for QuestBoard HTML rendering.
-/// Kept here so multiple renderers can share stable behavior without duplicating logic.
-/// </summary>
 internal static class QuestBoardRenderHelpers
 {
     internal const string FactoryDayMapId = "factory4_day";

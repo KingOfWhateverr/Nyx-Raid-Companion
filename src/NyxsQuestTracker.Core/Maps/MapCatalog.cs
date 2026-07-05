@@ -20,11 +20,6 @@ public sealed record MapCatalog(
     IReadOnlyDictionary<string, string> AliasToMapId
 );
 
-/// <summary>
-/// One map entry within a <see cref="MapCatalog"/>.
-/// </summary>
-/// <param name="MapId">Concrete SPT location id.</param>
-/// <param name="Name">Optional display name from the location database.</param>
 public sealed record MapCatalogEntry(
     string MapId,
     string? Name

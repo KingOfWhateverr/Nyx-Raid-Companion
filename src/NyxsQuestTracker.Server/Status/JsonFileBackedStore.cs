@@ -5,10 +5,6 @@ using System.Text.Json;
 namespace NyxsQuestTracker.Server.Status;
 
 
-/// <summary>
-/// Small helper for persisted JSON state stored under the mod data directory.
-/// Intentionally minimal; locking and path selection remain the responsibility of callers.
-/// </summary>
 internal static class JsonFileBackedStore
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

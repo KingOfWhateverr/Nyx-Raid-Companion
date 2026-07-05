@@ -4,16 +4,9 @@ using System.Reflection;
 
 namespace NyxsQuestTracker.Server.IO;
 
-/// <summary>
-/// Resolves file-system paths relative to the loaded server-mod assembly.
-/// This avoids relying on the process working directory or AppContext.BaseDirectory,
-/// which can vary between dev builds and SPT runtime.
-/// </summary>
+// SPT runtime and dev builds can disagree about CWD/BaseDirectory; anchor paths to the loaded mod assembly.
 internal static class ModPathResolver
 {
-    /// <summary>
-    /// Returns the directory that contains the loaded server mod assembly (the .dll).
-    /// </summary>
     public static string GetAssemblyDirectory()
     {
         var asm = typeof(NyxsQuestTrackerMod).Assembly;
@@ -28,9 +21,6 @@ internal static class ModPathResolver
         return Path.GetDirectoryName(loc) ?? AppContext.BaseDirectory;
     }
 
-    /// <summary>
-    /// Returns a subdirectory under the assembly directory and ensures it exists.
-    /// </summary>
     public static string EnsureSubdirectory(string name)
     {
         var dir = Path.Combine(GetAssemblyDirectory(), name);

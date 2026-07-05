@@ -8,10 +8,6 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-/// <summary>
-/// Loads and caches trader name metadata used by trader display-name resolution.
-/// This keeps trader-source ownership separate from locale catalog loading.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class SptTraderCatalog
 {

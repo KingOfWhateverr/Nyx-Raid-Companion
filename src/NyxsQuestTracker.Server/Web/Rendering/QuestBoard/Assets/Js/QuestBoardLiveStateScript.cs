@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
-/// <summary>
-/// Shared QuestBoard runtime updates, polling, and client-side visibility logic.
-/// </summary>
 internal static class QuestBoardLiveStateScript
 {
     internal const string Value = """

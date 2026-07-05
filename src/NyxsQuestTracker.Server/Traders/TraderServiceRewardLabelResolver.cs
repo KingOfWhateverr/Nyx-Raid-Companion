@@ -4,9 +4,6 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Traders;
 
-/// <summary>
-/// Resolves human-readable trader service labels for reward display.
-/// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderServiceRewardLabelResolver
 {
@@ -18,9 +15,6 @@ public sealed class TraderServiceRewardLabelResolver
             ["ZryachiyAid"] = "Zryachiy support",
         };
 
-    /// <summary>
-    /// Resolves a display label for a trader service.
-    /// </summary>
     public string ResolveServiceLabel(string serviceType, IReadOnlyList<string>? itemsToReceive, Func<string, string> itemNameResolver)
     {
         if (!string.IsNullOrWhiteSpace(serviceType)

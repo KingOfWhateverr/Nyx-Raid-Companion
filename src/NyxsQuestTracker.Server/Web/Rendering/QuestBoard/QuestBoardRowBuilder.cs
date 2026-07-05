@@ -553,7 +553,7 @@ internal static class QuestBoardRowBuilder
     }
 
     // Flatten objectives with quest + trader context.
-    // IMPORTANT: Objectives are a nested tree; render ordering must be derived from a pre-order traversal
+    // Objectives are a nested tree; render ordering must come from a pre-order traversal
     // (parent -> children) with siblings already sorted upstream by conditionIndex.
     private static IEnumerable<(QuestConditionNodeDto Node, int Depth)> FlattenObjectiveTree(IReadOnlyList<QuestConditionNodeDto>? roots)
     {
