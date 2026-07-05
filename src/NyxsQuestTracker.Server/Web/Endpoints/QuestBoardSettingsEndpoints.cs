@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Util;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -21,6 +22,7 @@ internal static class QuestBoardSettingsEndpoints
         app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/quest-visibility"), context => HandleQuestVisibilityPostAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/settings/locale"), context => HandleLocaleGetAsync(context, logger));
         app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/locale"), context => HandleLocalePostAsync(context, logger));
+        app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/profile"), context => HandleProfilePostAsync(context, logger));
     }
 
     private static async Task HandleQuestVisibilityGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
@@ -144,6 +146,53 @@ internal static class QuestBoardSettingsEndpoints
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "locale_post_failed" });
+        }
+    }
+
+    private static async Task HandleProfilePostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(context.Request.Body);
+            var root = doc.RootElement;
+            var profileId = ReadString(root, "profileId", string.Empty);
+
+            var resolver = context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>();
+            if (!resolver.SetSelectedProfileId(profileId, out var resolved))
+            {
+                context.Response.StatusCode = 404;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_not_found" });
+                return;
+            }
+
+            var info = ProfileValueReader.GetObject(resolved.PmcData, "Info");
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                profile = new
+                {
+                    profileId = resolved.ProfileId,
+                    nickname = ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
+                    side = ProfileValueReader.GetString(info, "Side") ?? string.Empty,
+                    level = ProfileValueReader.GetInt(info, "Level")
+                }
+            });
+        }
+        catch (JsonException)
+        {
+            context.Response.StatusCode = 400;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] profile POST failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_post_failed" });
         }
     }
 

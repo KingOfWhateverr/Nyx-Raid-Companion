@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Profile;
 
 namespace NyxsQuestTracker.Server.Util;
 
@@ -21,6 +24,30 @@ public sealed class SelectedPmcProfileResolver
     }
 
     public (string ProfileId, object? PmcData) Resolve(string? requestedProfileId = null)
+        => string.IsNullOrWhiteSpace(requestedProfileId)
+            ? ResolveSelected()
+            : ResolveRequested(requestedProfileId);
+
+    public (string ProfileId, object? PmcData) ResolveSelected()
+        => ResolveCore(requestedProfileId: null, includeRequested: false);
+
+    public (string ProfileId, object? PmcData) ResolveRequested(string? requestedProfileId)
+        => ResolveCore(requestedProfileId, includeRequested: true);
+
+    public bool SetSelectedProfileId(string? profileId, out (string ProfileId, object? PmcData) resolved)
+    {
+        var profiles = _profileHelper.GetProfiles()!;
+        if (profiles.Count == 0 || !TryResolveProfile(profiles, profileId, out resolved))
+        {
+            resolved = (string.Empty, null);
+            return false;
+        }
+
+        _selection.SaveSelectedProfileId(resolved.ProfileId);
+        return true;
+    }
+
+    private (string ProfileId, object? PmcData) ResolveCore(string? requestedProfileId, bool includeRequested)
     {
         var profiles = _profileHelper.GetProfiles()!;
         if (profiles.Count == 0)
@@ -28,9 +55,8 @@ public sealed class SelectedPmcProfileResolver
             return (string.Empty, null);
         }
 
-        if (TryResolveProfile(profiles, requestedProfileId, out var requested))
+        if (includeRequested && TryResolveProfile(profiles, requestedProfileId, out var requested))
         {
-            _selection.SaveSelectedProfileId(requested.ProfileId);
             return requested;
         }
 
@@ -44,12 +70,18 @@ public sealed class SelectedPmcProfileResolver
             return stored;
         }
 
+        if (profiles.Count == 1)
+        {
+            var only = profiles.First();
+            return (only.Key!.ToString(), only.Value!.CharacterData?.PmcData);
+        }
+
         var selected = profiles.OrderBy(p => p.Key!.ToString(), StringComparer.OrdinalIgnoreCase).First();
         return (selected.Key!.ToString(), selected.Value!.CharacterData?.PmcData);
     }
 
     private static bool TryResolveProfile(
-        System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<SPTarkov.Server.Core.Models.Common.MongoId, SPTarkov.Server.Core.Models.Eft.Profile.SptProfile>> profiles,
+        IEnumerable<KeyValuePair<MongoId, SptProfile>> profiles,
         string? profileId,
         out (string ProfileId, object? PmcData) resolved)
     {

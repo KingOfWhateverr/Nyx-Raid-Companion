@@ -115,13 +115,7 @@ internal static class SptActiveProfileCapturePatch
         try
         {
             using var scope = app.Services.CreateScope();
-            var tracker = scope.ServiceProvider.GetService<ActiveProfileTracker>();
-            var changed = tracker?.ObserveProfileId(profileIdText) == true;
-
-            if (changed)
-            {
-                scope.ServiceProvider.GetService<SelectedProfileStore>()?.SaveSelectedProfileId(profileIdText);
-            }
+            scope.ServiceProvider.GetService<ActiveProfileTracker>()?.ObserveProfileId(profileIdText);
         }
         catch
         {

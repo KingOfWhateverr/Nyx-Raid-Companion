@@ -285,16 +285,19 @@ internal static class QuestBoardSettingsScript
     var id = (profSel.value || '').toString();
     if(!id) return;
     try {
-      // This request both selects and persists the profile server-side.
-      var r = await fetch('/questboard/api/status?profileId=' + encodeURIComponent(id), { cache:'no-store', headers: hdr });
+      profSel.disabled = true;
+      var body = JSON.stringify({ profileId: id });
+      var r = await fetch('/questboard/api/settings/profile', { method:'POST', cache:'no-store', headers: Object.assign({ 'Content-Type':'application/json' }, hdr), body: body });
       if(r.ok) {
         try {
           var j = await r.json();
           var p = (j && j.profile) || null;
           setProfilePreview(p);
+          setHeaderProfile(p);
         } catch(_){ setProfilePreview({ nickname: id }); }
       }
     } catch(_){ }
+    finally { profSel.disabled = false; }
   })
 
   if(localeSel){ localeSel.addEventListener('change', function(){ saveLocaleSettings(); }); }

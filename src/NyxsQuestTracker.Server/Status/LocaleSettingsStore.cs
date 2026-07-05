@@ -12,12 +12,15 @@ public sealed class LocaleSettingsStore
     private static readonly object Gate = new();
     private const string FileName = "locale.json";
 
+    private bool _loaded;
+    private LocaleSettingsDto _settings = LocaleSettingsDto.Default;
+
     public LocaleSettingsDto Get()
     {
         lock (Gate)
         {
-            var path = GetPath();
-            return JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize);
+            EnsureLoaded();
+            return _settings;
         }
     }
 
@@ -25,9 +28,24 @@ public sealed class LocaleSettingsStore
     {
         lock (Gate)
         {
+            EnsureLoaded();
+            _settings = Sanitize(settings) ?? LocaleSettingsDto.Default;
+
             var path = GetPath();
-            JsonFileBackedStore.Save(path, settings, Sanitize);
+            JsonFileBackedStore.Save(path, _settings, Sanitize);
         }
+    }
+
+    private void EnsureLoaded()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        var path = GetPath();
+        _settings = JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize);
+        _loaded = true;
     }
 
     private static LocaleSettingsDto? Sanitize(LocaleSettingsDto? dto)

@@ -12,14 +12,15 @@ public sealed class SelectedProfileStore
     private static readonly object Gate = new();
     private const string FileName = "profile-selection.json";
 
+    private bool _loaded;
+    private string? _selectedProfileId;
+
     public string? TryGetSelectedProfileId()
     {
         lock (Gate)
         {
-            var path = GetPath();
-            var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize);
-            var id = dto?.ProfileId;
-            return string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+            EnsureLoaded();
+            return _selectedProfileId;
         }
     }
 
@@ -32,10 +33,29 @@ public sealed class SelectedProfileStore
 
         lock (Gate)
         {
+            EnsureLoaded();
+
+            var normalized = profileId.Trim();
+            _selectedProfileId = normalized;
+
             var path = GetPath();
-            var dto = new SelectionDto { ProfileId = profileId.Trim() };
+            var dto = new SelectionDto { ProfileId = normalized };
             JsonFileBackedStore.Save(path, dto, Sanitize);
         }
+    }
+
+    private void EnsureLoaded()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        var path = GetPath();
+        var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize);
+        var id = dto?.ProfileId;
+        _selectedProfileId = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        _loaded = true;
     }
 
     private static SelectionDto? Sanitize(SelectionDto? dto)
@@ -60,4 +80,3 @@ public sealed class SelectedProfileStore
         public string? ProfileId { get; set; }
     }
 }
-
