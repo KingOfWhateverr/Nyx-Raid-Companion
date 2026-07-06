@@ -1,5 +1,6 @@
 using System;
 using NyxsQuestTracker.Server.Web.Rendering;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
@@ -11,7 +12,7 @@ internal sealed class QuestBoardLayoutRenderer
         w.Append("<meta charset=\"utf-8\"/>");
         w.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>");
         w.Append("<title>Nyx's Quest Tracker</title>");
-        w.Append("<style>").Append(css).Append("</style>");
+        w.Append("<link rel=\"stylesheet\" href=\"/questboard/css/site.css").Append(QuestBoardAssetVersion.Query).Append("\"/>");
 
         w.Append("</head><body class=\"").AppendEscaped(bodyClass).Append("\">");
     }
@@ -35,7 +36,7 @@ internal sealed class QuestBoardLayoutRenderer
         w.Append("<meta charset=\"utf-8\"/>");
         w.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>");
         w.Append("<title>Nyx's Quest Tracker</title>");
-        w.Append("<style>").Append(ctx.Css).Append("</style>");
+        w.Append("<link rel=\"stylesheet\" href=\"/questboard/css/site.css").Append(QuestBoardAssetVersion.Query).Append("\"/>");
 
         w.Append("</head><body class=\"")
             .AppendEscaped(bodyClass)
@@ -45,7 +46,7 @@ internal sealed class QuestBoardLayoutRenderer
             .AppendEscaped(progressTab)
             .Append("\">");
 
-        // Optional, query-driven render flags. Default (no flags) must remain byte-identical to the baseline output.
+        // Optional, query-driven render flags.
         if (ctx.DenseMode)
         {
             w.Append("<style>");

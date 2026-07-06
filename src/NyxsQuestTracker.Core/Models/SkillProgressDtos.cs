@@ -6,6 +6,21 @@ namespace NyxsQuestTracker.Core.Models;
 public sealed record SkillProgressResponseDto(
     [property: JsonPropertyName("groups")] IReadOnlyList<SkillProgressGroupDto> Groups);
 
+public sealed record SkillProgressVersionResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
+    [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+
+public sealed record SkillProgressUnchangedResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
+    [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("unchanged")] bool Unchanged,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+
 public sealed record SkillProgressGroupDto(
     [property: JsonPropertyName("skillId")] string SkillId,
     [property: JsonPropertyName("skillName")] string SkillName,

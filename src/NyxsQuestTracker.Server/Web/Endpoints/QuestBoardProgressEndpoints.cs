@@ -19,7 +19,9 @@ internal static class QuestBoardProgressEndpoints
         app.MapGet(QuestBoardRoutes.UnderRoot("api/profiles"), context => HandleProfilesAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/status/version"), context => HandleStatusVersionAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/status"), context => HandleStatusAsync(context, logger));
+        app.MapGet(QuestBoardRoutes.UnderRoot("api/hideout/version"), context => HandleHideoutVersionAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/hideout"), context => HandleHideoutAsync(context, logger));
+        app.MapGet(QuestBoardRoutes.UnderRoot("api/skills/version"), context => HandleSkillsVersionAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/skills"), context => HandleSkillsAsync(context, logger));
     }
 
@@ -95,12 +97,45 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    private static async Task HandleHideoutVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
             var profileId = ReadProfileId(context);
             var provider = context.RequestServices.GetRequiredService<ProfileHideoutProgressSnapshotProvider>();
+            var dto = provider.BuildVersion(profileId);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] Hideout version endpoint failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "hideout_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownHideoutVersion = ReadKnownHideoutVersion(context);
+            var provider = context.RequestServices.GetRequiredService<ProfileHideoutProgressSnapshotProvider>();
+
+            if (!string.IsNullOrWhiteSpace(knownHideoutVersion))
+            {
+                var version = provider.BuildVersion(profileId);
+                if (string.Equals(version.HideoutVersion, knownHideoutVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                    return;
+                }
+            }
+
             var dto = provider.Build(profileId);
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -115,12 +150,45 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleSkillsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    private static async Task HandleSkillsVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
             var profileId = ReadProfileId(context);
             var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
+            var dto = provider.BuildVersion(profileId);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] Skills version endpoint failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "skills_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static async Task HandleSkillsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownSkillsVersion = ReadKnownSkillsVersion(context);
+            var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
+
+            if (!string.IsNullOrWhiteSpace(knownSkillsVersion))
+            {
+                var version = provider.BuildVersion(profileId);
+                if (string.Equals(version.SkillsVersion, knownSkillsVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                    return;
+                }
+            }
+
             var dto = provider.Build(profileId);
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -140,4 +208,10 @@ internal static class QuestBoardProgressEndpoints
 
     private static string? ReadKnownStatusVersion(HttpContext context)
         => context.Request.Query["knownStatusVersion"].FirstOrDefault();
+
+    private static string? ReadKnownHideoutVersion(HttpContext context)
+        => context.Request.Query["knownHideoutVersion"].FirstOrDefault();
+
+    private static string? ReadKnownSkillsVersion(HttpContext context)
+        => context.Request.Query["knownSkillsVersion"].FirstOrDefault();
 }

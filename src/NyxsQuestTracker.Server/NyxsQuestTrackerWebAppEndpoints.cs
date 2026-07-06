@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Routing;
+using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Web.Endpoints;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.External;
@@ -11,10 +12,14 @@ namespace NyxsQuestTracker.Server;
 public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    private readonly QuestBoardRuntimeSettingsStore _runtimeSettings;
 
-    public NyxsQuestTrackerWebAppEndpoints(ISptLogger<NyxsQuestTrackerMod> logger)
+    public NyxsQuestTrackerWebAppEndpoints(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        QuestBoardRuntimeSettingsStore runtimeSettings)
     {
         _logger = logger;
+        _runtimeSettings = runtimeSettings;
     }
 
     public void Register(IEndpointRouteBuilder endpoints)
@@ -34,6 +39,10 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
         QuestBoardAdminEndpoints.Register(app, _logger);
         QuestBoardIndexEndpoints.Register(app, _logger);
         QuestBoardProgressEndpoints.Register(app, _logger);
-        QuestBoardDebugEndpoints.Register(app, _logger);
+
+        if (_runtimeSettings.Get().EnableDebugEndpoints)
+        {
+            QuestBoardDebugEndpoints.Register(app, _logger);
+        }
     }
 }

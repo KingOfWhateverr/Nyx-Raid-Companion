@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -18,6 +19,7 @@ internal static class QuestBoardUiEndpoints
     {
         app.MapGet(QuestBoardRoutes.Root, context => RenderQuestBoardPageAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("css/site.css"), WriteSiteCssAsync);
+        app.MapGet(QuestBoardRoutes.UnderRoot("js/{asset}"), WriteScriptAssetAsync);
         app.MapGet(QuestBoardRoutes.UnderRoot("ping"), WritePingAsync);
     }
 
@@ -67,6 +69,32 @@ internal static class QuestBoardUiEndpoints
         context.Response.ContentType = "text/css; charset=utf-8";
         context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
         return context.Response.WriteAsync(QuestBoardPageCss.Css);
+    }
+
+
+    private static Task WriteScriptAssetAsync(HttpContext context)
+    {
+        var asset = context.Request.RouteValues["asset"]?.ToString();
+        var script = asset switch
+        {
+            "preference.js" => QuestBoardPreferenceScript.Value,
+            "header-offset.js" => QuestBoardHeaderOffsetScript.Value,
+            "live-state.js" => QuestBoardLiveStateScript.Value,
+            "settings.js" => QuestBoardSettingsScript.Value,
+            "graph.js" => QuestBoardGraphScript.Value,
+            _ => null
+        };
+
+        if (script is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            return context.Response.WriteAsJsonAsync(new { ok = false, error = "asset_not_found" });
+        }
+
+        context.Response.ContentType = "application/javascript; charset=utf-8";
+        context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+        return context.Response.WriteAsync(script);
     }
 
     private static Task WritePingAsync(HttpContext context)

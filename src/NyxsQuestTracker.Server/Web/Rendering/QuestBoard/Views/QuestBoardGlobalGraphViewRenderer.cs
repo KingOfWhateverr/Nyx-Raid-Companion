@@ -3,7 +3,6 @@ using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
@@ -223,6 +222,6 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
 
     private static void AppendClientScript(StringBuilder sb)
     {
-        QuestBoardInlineAssetRenderer.AppendScript(sb, QuestBoardGraphScript.Value);
+        QuestBoardInlineAssetRenderer.AppendScriptReference(sb, "/questboard/js/graph.js");
     }
 }

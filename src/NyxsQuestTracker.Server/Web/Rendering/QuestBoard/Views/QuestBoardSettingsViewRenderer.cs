@@ -2,7 +2,6 @@ using System;
 using System.Text;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
@@ -71,6 +70,6 @@ internal static class QuestBoardSettingsViewRenderer
         w.Append("</section>");
         w.Append("</div>");
         w.Append("</section>");
-        QuestBoardInlineAssetRenderer.AppendScript(w, QuestBoardSettingsScript.Value);
+        QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/settings.js");
     }
 }
