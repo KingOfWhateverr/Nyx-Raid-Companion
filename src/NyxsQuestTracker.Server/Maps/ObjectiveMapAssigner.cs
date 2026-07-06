@@ -7,28 +7,18 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-/// <summary>
-/// Picks the synthetic or concrete map reference for an objective leaf from its <c>conditionType</c>
-/// and the usual location hints (zoneId, target, locationId, exitName).
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class ObjectiveMapAssigner
 {
     private readonly ObjectiveMapTables _tables;
     private readonly MapLocaleResolver _mapLocale;
 
-    /// <summary>Creates a map assigner that uses the zone and exit lookup tables.</summary>
     public ObjectiveMapAssigner(ObjectiveMapTables tables, MapLocaleResolver mapLocale)
     {
         _tables = tables;
         _mapLocale = mapLocale;
     }
 
-    /// <summary>
-    /// Resolves a map reference for an objective leaf when enough hints are available.
-    /// </summary>
-    /// <param name="questId">Owning quest id for the leaf.</param>
-    /// <param name="leaf">Objective leaf to map.</param>
     public MapRefDto ResolveMap(string questId, QuestIndexObjectiveLeafDto leaf)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();

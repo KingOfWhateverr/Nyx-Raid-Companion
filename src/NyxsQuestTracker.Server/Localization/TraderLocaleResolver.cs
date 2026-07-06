@@ -5,27 +5,16 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-/// <summary>
-/// Locale-backed trader display-name resolver.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;
 
-    /// <summary>
-    /// Creates a trader locale resolver.
-    /// </summary>
-    /// <param name="locale">Locale catalog used for trader nickname lookups.</param>
     public TraderLocaleResolver(IGlobalLocaleCatalog locale)
     {
         _locale = locale;
     }
 
-    /// <summary>
-    /// Resolves a trader nickname for display.
-    /// </summary>
-    /// <param name="traderIdOrAlias">Trader id or alias.</param>
     public string GetNickname(string? traderIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(traderIdOrAlias))

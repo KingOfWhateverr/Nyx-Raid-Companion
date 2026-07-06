@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Hideout progress layout and requirement styling.
-/// </summary>
 internal static class QuestBoardHideoutCss
 {
     internal const string Value = """

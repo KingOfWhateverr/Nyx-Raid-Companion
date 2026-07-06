@@ -8,10 +8,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Traders;
 
-/// <summary>
-/// Derives quest-linked trader service unlocks into quest reward DTOs at runtime.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderQuestServiceUnlockIndex
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
@@ -37,9 +34,6 @@ public sealed class TraderQuestServiceUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
-    /// <summary>
-    /// Gets derived trader service unlock rewards for a quest id.
-    /// </summary>
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
     {
         if (string.IsNullOrWhiteSpace(questId))

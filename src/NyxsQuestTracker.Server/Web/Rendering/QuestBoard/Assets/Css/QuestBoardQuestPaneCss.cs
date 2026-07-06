@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Trader and map quest list/detail pane styling.
-/// </summary>
 internal static class QuestBoardQuestPaneCss
 {
     internal const string Value = """

@@ -7,10 +7,6 @@ using NyxsQuestTracker.Core.Models;
 
 namespace NyxsQuestTracker.Server.Diagnostics;
 
-/// <summary>
-/// Collects condition type counts and shape information (observed keys/value kinds) during
-/// quest condition flattening.
-/// </summary>
 internal sealed class ConditionDiagnosticsCollector : IConditionDiagnosticsSink
 {
     private sealed class Accumulator
@@ -29,7 +25,6 @@ internal sealed class ConditionDiagnosticsCollector : IConditionDiagnosticsSink
         _maxExampleChars = Math.Max(64, maxExampleChars);
     }
 
-    /// <inheritdoc />
     public void Observe(JsonElement node, string conditionType)
     {
         if (!_byType.TryGetValue(conditionType, out var acc))

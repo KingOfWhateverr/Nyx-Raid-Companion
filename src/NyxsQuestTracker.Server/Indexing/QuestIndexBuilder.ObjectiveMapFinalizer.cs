@@ -31,7 +31,6 @@ internal sealed class QuestObjectiveMapFinalizer
         var finalized = new List<QuestIndexObjectiveDto>(objectives.Count);
 
 
-
         // Preserve the DB array order for objective roots (AvailableForFinish order).
         // We do this in two phases so ExitStatus can infer map scope from prerequisite gating.
         var provisionalObjectives = new List<(QuestIndexObjectiveDto Objective, List<QuestIndexObjectiveLeafDto> Leaves)>(objectives.Count);
@@ -114,7 +113,7 @@ internal sealed class QuestObjectiveMapFinalizer
         }
 
 
-        // Phase 1: resolve each leaf independently.
+        // First pass: resolve each leaf independently.
         foreach (var objective in objectives)
         {
             var provisional = new List<QuestIndexObjectiveLeafDto>(objective.Leaves.Count);
@@ -174,7 +173,7 @@ internal sealed class QuestObjectiveMapFinalizer
             }
         }
 
-        // Phase 1.5: parent-scope inference for tokenless child leaves.
+        // Mid-pass: infer parent scope for tokenless child leaves.
         // Some quest structures (notably VisitPlace) omit any zone/location hint and rely on being grouped under
         // a parent condition that DOES carry a zone/location. When the leaf has a parentId and the parent resolved
         // deterministically (single or multiple maps), inherit that scope.
@@ -347,7 +346,7 @@ internal sealed class QuestObjectiveMapFinalizer
             objectiveScopeIds.Add(ids.Count == 1 ? ids[0] : null);
         }
 
-        // Phase 2: ExitStatus needs special location inference.
+        // Second pass: infer ExitStatus map scope.
         // 1) If paired with ExitName, resolve the ExitName via quest-zones exit entries.
         // 2) Otherwise, infer from the (unique) resolved map of other sibling leaves in the same objective.
         // 3) Otherwise, if ExitStatus is gated by CompleteCondition(target), infer from the (unique) resolved map
@@ -541,7 +540,7 @@ internal sealed class QuestObjectiveMapFinalizer
                 // In those cases, leaving ExitStatus as Unresolved is misleading; treat it as the synthetic
                 // Any Location map.
                 //
-                // IMPORTANT: Only apply this when the quest itself provides no deterministic concrete map scope.
+                // Only apply this when the quest itself provides no deterministic concrete map scope.
                 // If the quest has other map-scoped objectives, keep ExitStatus unresolved so the UI continues
                 // to surface missing inference/mapping rather than silently broadening the scope.
                 if (inferred is null)

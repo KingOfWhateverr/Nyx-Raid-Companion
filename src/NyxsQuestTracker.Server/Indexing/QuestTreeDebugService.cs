@@ -11,7 +11,7 @@ using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestTreeDebugService
 {
     private readonly QuestHelper _questHelper;

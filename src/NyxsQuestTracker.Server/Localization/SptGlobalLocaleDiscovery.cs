@@ -5,15 +5,9 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-/// <summary>
-/// Discovers available global locale packs under the SPT database.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptGlobalLocaleDiscovery
 {
-    /// <summary>
-    /// Discovers available global locale codes from the SPT locales folder.
-    /// </summary>
     public IReadOnlyList<string> DiscoverGlobalLocaleCodes()
     {
         foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())

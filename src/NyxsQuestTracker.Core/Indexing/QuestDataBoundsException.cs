@@ -7,9 +7,6 @@ namespace NyxsQuestTracker.Core.Indexing;
 /// </summary>
 public sealed class QuestDataBoundsException : Exception
 {
-    /// <summary>
-    /// Creates a bounds exception with optional quest-condition diagnostics.
-    /// </summary>
     public QuestDataBoundsException(
         string message,
         string? questId = null,

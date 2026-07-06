@@ -4,7 +4,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class ItemDisplayNameResolver
 {
     private static readonly HashSet<string> SpecialRewardItemTpls = new(StringComparer.OrdinalIgnoreCase)

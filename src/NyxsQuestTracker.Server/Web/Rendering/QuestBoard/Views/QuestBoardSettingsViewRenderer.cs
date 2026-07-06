@@ -2,7 +2,6 @@ using System;
 using System.Text;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
@@ -20,7 +19,6 @@ internal static class QuestBoardSettingsViewRenderer
 
         var w = new HtmlWriter(sb);
 
-        // Profile selection (server-side profiles; no client-side mod required).
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Active profile</h2>");
         w.Append("<div class=\"row\">");
@@ -29,7 +27,6 @@ internal static class QuestBoardSettingsViewRenderer
         w.Append("</div>");
         w.Append("</section>");
 
-        // Locale selection (detected options; only English is enabled for now).
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Language</h2>");
         w.Append("<div class=\"row\">");
@@ -37,7 +34,6 @@ internal static class QuestBoardSettingsViewRenderer
         w.Append("</div>");
         w.Append("</section>");
 
-        // Quest visibility
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Quest visibility</h2>");
         w.Append("<div class=\"row\">");
@@ -48,7 +44,6 @@ internal static class QuestBoardSettingsViewRenderer
         w.Append("<div><label class=\"qbToggle\" id=\"qbLblShowAllEvents\"><input type=\"checkbox\" id=\"qbShowAllEvents\"/> Misc Event Quests</label></div>");
         w.Append("</div>");
         w.Append("</section>");
-        // Advanced settings
         w.Append("<section class=\"card\" style=\"margin-top:12px;\">\n");
         w.Append("<h2 style=\"margin:0 0 10px 0; font-size:16px;\">Advanced settings</h2>");
         w.Append("<div class=\"row\">");
@@ -75,6 +70,6 @@ internal static class QuestBoardSettingsViewRenderer
         w.Append("</section>");
         w.Append("</div>");
         w.Append("</section>");
-        QuestBoardInlineAssetRenderer.AppendScript(w, QuestBoardSettingsScript.Value);
+        QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/settings.js");
     }
 }

@@ -7,21 +7,13 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Localization;
 
 
-/// <summary>
-/// Resolves trader avatar image paths/data URIs from SPT trader database files.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderAvatarResolver
 {
     private static readonly object Gate = new();
     private static readonly Dictionary<string, string?> AvatarByTraderId = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, string?> DataUriByTraderId = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Attempts to resolve a trader avatar as a data URI.
-    /// </summary>
-    /// <param name="traderId">Trader id.</param>
-    /// <param name="dataUri">Data URI when successful.</param>
     public bool TryGetAvatarDataUri(string? traderId, out string? dataUri)
     {
         dataUri = null;
@@ -66,11 +58,6 @@ public sealed class TraderAvatarResolver
         }
     }
 
-    /// <summary>
-    /// Attempts to resolve a trader avatar file path.
-    /// </summary>
-    /// <param name="traderId">Trader id.</param>
-    /// <param name="filePath">Avatar file path when successful.</param>
     public bool TryGetAvatarFilePath(string? traderId, out string? filePath)
     {
         filePath = null;

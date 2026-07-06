@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NyxsQuestTracker.Core", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NyxsQuestTracker.Server", "src\NyxsQuestTracker.Server\NyxsQuestTracker.Server.csproj", "{FDE7B0AE-52BD-4C1B-BE59-31A98A458780}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NyxsQuestTracker.Core.Tests", "tests\NyxsQuestTracker.Core.Tests\NyxsQuestTracker.Core.Tests.csproj", "{80CE1B90-3F0B-4F95-8B37-5D0EC8475CB1}"
+EndProject
 Global
     GlobalSection(SolutionConfigurationPlatforms) = preSolution
         Debug|Any CPU = Debug|Any CPU
@@ -20,6 +22,10 @@ Global
         {FDE7B0AE-52BD-4C1B-BE59-31A98A458780}.Debug|Any CPU.Build.0 = Debug|Any CPU
         {FDE7B0AE-52BD-4C1B-BE59-31A98A458780}.Release|Any CPU.ActiveCfg = Release|Any CPU
         {FDE7B0AE-52BD-4C1B-BE59-31A98A458780}.Release|Any CPU.Build.0 = Release|Any CPU
+        {80CE1B90-3F0B-4F95-8B37-5D0EC8475CB1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+        {80CE1B90-3F0B-4F95-8B37-5D0EC8475CB1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+        {80CE1B90-3F0B-4F95-8B37-5D0EC8475CB1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+        {80CE1B90-3F0B-4F95-8B37-5D0EC8475CB1}.Release|Any CPU.Build.0 = Release|Any CPU
     EndGlobalSection
     GlobalSection(SolutionProperties) = preSolution
         HideSolutionNode = FALSE

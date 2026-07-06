@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestZoneCatalogRepository
 {
     private const string RuntimeFileName = "quest-zones.json";

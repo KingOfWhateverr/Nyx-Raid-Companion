@@ -11,19 +11,10 @@ using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web;
 
-/// <summary>
-/// Server-rendered HTML/CSS for the QuestBoard UI.
-/// <para>
-/// IMPORTANT: SPT's mod validator rejects any mod folder that contains *.js or *.ts.
-/// This renderer emits plain HTML and CSS only.
-/// </para>
-/// </summary>
+// SPT rejects packaged .js/.ts files, so client behavior stays embedded in C# strings.
 internal sealed class QuestBoardPageRenderer
 {
     private const string UnresolvedMapBucketKey = "__unresolved__";
-    /// <summary>
-    /// Renders the main QuestBoard page.
-    /// </summary>
     internal static string Render(
         string url,
         QuestTreeIndexResponseDto snapshot,
@@ -50,7 +41,7 @@ internal sealed class QuestBoardPageRenderer
 
         var allRows = QuestBoardRowBuilder.BuildRows(snapshot);
 
-        // Filtered working set
+        // Start with the full row set.
         var rows = allRows;
 
         // Apply filters only to the corresponding views.
@@ -93,7 +84,7 @@ internal sealed class QuestBoardPageRenderer
         {
             rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
-        // Build filter lists from snapshot
+        // Build filter lists from the current snapshot.
         var traderNameById = BuildTraderNameMap(snapshot, traderLocale);
 
         var traderAvatarById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -112,7 +103,7 @@ internal sealed class QuestBoardPageRenderer
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // IMPORTANT: map options should be stable and not collapse when filtering by (Unresolved).
+        // Keep map options stable when filtering by the unresolved bucket.
         static int MapTabOrderIndex(string mapId)
         {
             var normalized = QuestBoardRenderHelpers.NormalizeMapBucketId(mapId) ?? mapId;
@@ -196,7 +187,6 @@ internal sealed class QuestBoardPageRenderer
 
         return w.ToString();
     }
-
 
 
     private static MapFilterMetadata BuildMapFilterMetadata(

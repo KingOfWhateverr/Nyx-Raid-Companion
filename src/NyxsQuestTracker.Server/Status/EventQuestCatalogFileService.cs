@@ -12,10 +12,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
-/// <summary>
-/// Loads and serves event-quest catalog data used by quest visibility filters.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class EventQuestCatalogFileService
 {
     private const string RuntimeFileName = "event-quests.json";
@@ -46,18 +43,11 @@ public sealed class EventQuestCatalogFileService
     private HashSet<string> _generalQuestIds = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _mortarStrikesQuestIds = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Creates an event quest catalog service.
-    /// </summary>
-    /// <param name="logger">SPT logger.</param>
     public EventQuestCatalogFileService(ISptLogger<NyxsQuestTrackerMod> logger)
     {
         _logger = logger;
     }
 
-    /// <summary>
-    /// Loads the event quest catalog from disk, creating it when missing.
-    /// </summary>
     public void LoadOrCreate()
     {
         lock (_gate)
@@ -90,9 +80,6 @@ public sealed class EventQuestCatalogFileService
             && (dto.MortarStrikesQuestIds?.Count ?? 0) == 0;
     }
 
-    /// <summary>
-    /// Gets the current in-memory event quest catalog snapshot.
-    /// </summary>
     public EventQuestCatalogFileDto GetSnapshot()
     {
         lock (_gate)
@@ -101,10 +88,6 @@ public sealed class EventQuestCatalogFileService
         }
     }
 
-    /// <summary>
-    /// Gets event category for a quest id.
-    /// </summary>
-    /// <param name="questId">Quest id.</param>
     public EventQuestCategory GetCategory(string questId)
     {
         if (string.IsNullOrWhiteSpace(questId))

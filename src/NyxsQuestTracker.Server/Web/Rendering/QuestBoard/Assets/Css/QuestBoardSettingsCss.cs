@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Settings view card and state styling.
-/// </summary>
 internal static class QuestBoardSettingsCss
 {
     internal const string Value = """

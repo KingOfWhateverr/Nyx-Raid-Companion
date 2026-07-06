@@ -2,15 +2,7 @@ using System;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-/// <summary>
-/// Converts between cumulative SPT skill XP and displayed skill levels.
-/// </summary>
-/// <remarks>
-/// <para>Level 0 starts at 0 XP.</para>
-/// <para>Levels 0-10 increase by 10 XP per level step (10, 20, ..., 100).</para>
-/// <para>Levels 10-51 each cost 100 XP per step.</para>
-/// <para>Level 51 is treated as the elite / max level.</para>
-/// </remarks>
+// SPT stores skills as cumulative XP: early levels ramp by 10 XP per step, then 100 XP until level 51.
 internal static class SkillProgressMath
 {
     internal const int MaxLevel = 51;

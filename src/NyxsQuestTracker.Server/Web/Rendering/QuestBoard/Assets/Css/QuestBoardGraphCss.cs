@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Global graph view layout, navigation, and node styling.
-/// </summary>
 internal static class QuestBoardGraphCss
 {
     internal const string Value = """

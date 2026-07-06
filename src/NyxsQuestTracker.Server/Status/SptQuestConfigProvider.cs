@@ -7,7 +7,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class SptQuestConfigProvider
 {
     private static readonly object Gate = new();

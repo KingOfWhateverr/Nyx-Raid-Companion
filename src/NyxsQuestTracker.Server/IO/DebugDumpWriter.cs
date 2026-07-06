@@ -7,9 +7,6 @@ using System.Threading.Tasks;
 
 namespace NyxsQuestTracker.Server.IO;
 
-/// <summary>
-/// Writes debug payloads to disk under the mod's <c>debug/</c> directory.
-/// </summary>
 internal static class DebugDumpWriter
 {
     public static async Task<string> WriteJsonAsync(string fileStem, object payload, JsonSerializerOptions jsonOptions)

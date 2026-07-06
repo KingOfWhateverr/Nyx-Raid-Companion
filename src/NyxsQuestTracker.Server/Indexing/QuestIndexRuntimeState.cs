@@ -5,7 +5,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexRuntimeState
 {
     public enum BuildState
@@ -206,6 +206,17 @@ public sealed class QuestIndexRuntimeState
     {
         System.Threading.Volatile.Write(ref s_indexBuildState, (int)BuildState.Ready);
         System.Threading.Volatile.Write(ref s_indexBuildCompletedUtcTicks, DateTime.UtcNow.Ticks);
+    }
+
+    public void MarkReadyIfNotReady()
+    {
+        var state = (BuildState)System.Threading.Volatile.Read(ref s_indexBuildState);
+        if (state is BuildState.Ready or BuildState.Building)
+        {
+            return;
+        }
+
+        MarkReady();
     }
 
     public void MarkFailed(string error)

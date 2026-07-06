@@ -7,7 +7,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexBuildCache
 {
     private readonly QuestIndexRuntimeState _runtimeState;

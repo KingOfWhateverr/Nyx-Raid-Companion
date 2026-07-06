@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
@@ -11,12 +14,11 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Builds hideout progress snapshots for the Progress -> Hideout tab.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
+    private const string ApiVersion = "1";
+
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly HideoutCatalogFileService _db;
     private readonly HideoutLocaleResolver _hideoutLocale;
@@ -40,12 +42,31 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         _skillDisplayNames = skillDisplayNames;
     }
 
-    /// <summary>
-    /// Builds the hideout progress payload for the selected PMC profile.
-    /// </summary>
+    public HideoutProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
+    {
+        var (_, pmc, profile) = ResolveProfile(requestedProfileId);
+        var areaStateByType = ExtractAreaStates(pmc);
+        var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
+        var version = ComputeHideoutVersion(profile, areaStateByType, firByTpl, pmc);
+
+        return new HideoutProgressVersionResponseDto(
+            ApiVersion: ApiVersion,
+            HideoutVersion: version,
+            GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
+            Profile: profile);
+    }
+
+    public HideoutProgressUnchangedResponseDto BuildUnchanged(HideoutProgressVersionResponseDto version)
+        => new(
+            ApiVersion: version.ApiVersion,
+            HideoutVersion: version.HideoutVersion,
+            GeneratedAtUtc: version.GeneratedAtUtc,
+            Unchanged: true,
+            Profile: version.Profile);
+
     public HideoutProgressResponseDto Build(string? requestedProfileId = null)
     {
-        var (_, pmc) = _profileResolver.Resolve(requestedProfileId);
+        var (_, pmc, _) = ResolveProfile(requestedProfileId);
         var defs = _db.LoadAreas(out _, out _);
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
@@ -89,6 +110,106 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         return new HideoutProgressResponseDto(areas);
+    }
+
+    private (string ProfileId, object? Pmc, QuestStatusProfileDto Profile) ResolveProfile(string? requestedProfileId)
+    {
+        var (profileId, pmc) = _profileResolver.Resolve(requestedProfileId);
+        var info = ProfileValueReader.GetObject(pmc, "Info");
+        return (
+            ProfileId: profileId ?? string.Empty,
+            Pmc: pmc,
+            Profile: new QuestStatusProfileDto(
+                ProfileId: profileId ?? string.Empty,
+                Nickname: ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
+                Side: ProfileValueReader.GetString(info, "Side") ?? string.Empty,
+                Level: ProfileValueReader.GetInt(info, "Level")));
+    }
+
+    private static string ComputeHideoutVersion(
+        QuestStatusProfileDto profile,
+        IDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
+        IReadOnlyDictionary<string, int> firByTpl,
+        object? pmc)
+    {
+        using var sha = SHA256.Create();
+
+        void Add(string value)
+        {
+            var bytes = Encoding.UTF8.GetBytes(value);
+            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+        }
+
+        Add("P|");
+        Add(profile.ProfileId ?? string.Empty);
+        Add("|");
+        Add(profile.Nickname ?? string.Empty);
+        Add("|");
+        Add(profile.Side ?? string.Empty);
+        Add("|");
+        Add(profile.Level.ToString(CultureInfo.InvariantCulture));
+        Add("|");
+
+        foreach (var area in areaStateByType.OrderBy(x => x.Key))
+        {
+            Add("A|");
+            Add(area.Key.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(area.Value.Level.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(area.Value.IsConstructing ? "1" : "0");
+            Add(";");
+        }
+
+        foreach (var item in firByTpl.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            Add("I|");
+            Add(item.Key ?? string.Empty);
+            Add("|");
+            Add(item.Value.ToString(CultureInfo.InvariantCulture));
+            Add(";");
+        }
+
+        var traders = ProfileValueReader.GetObject(pmc, "TradersInfo");
+        foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(traders).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            Add("T|");
+            Add(entry.Key ?? string.Empty);
+            Add("|");
+            Add(ProfileValueReader.GetInt(entry.Value, "LoyaltyLevel").ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(ProfileValueReader.GetDouble(entry.Value, "Standing").ToString("R", CultureInfo.InvariantCulture));
+            Add(";");
+        }
+
+        var common = ProfileValueReader.GetObject(ProfileValueReader.GetObject(pmc, "Skills"), "Common");
+        if (common is IEnumerable skills)
+        {
+            var skillRows = new List<(string Id, int Xp)>();
+            foreach (var skill in skills)
+            {
+                var id = ProfileValueReader.GetString(skill, "Id", "Name", "name") ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    continue;
+                }
+
+                var progress = ProfileValueReader.TryGetDouble(skill, "Progress") ?? 0d;
+                skillRows.Add((id.Trim(), (int)Math.Round(progress, MidpointRounding.AwayFromZero)));
+            }
+
+            foreach (var skill in skillRows.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                Add("S|");
+                Add(skill.Id);
+                Add("|");
+                Add(skill.Xp.ToString(CultureInfo.InvariantCulture));
+                Add(";");
+            }
+        }
+
+        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
     private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(

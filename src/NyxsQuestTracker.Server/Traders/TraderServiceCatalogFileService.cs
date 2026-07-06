@@ -7,16 +7,9 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Traders;
 
-/// <summary>
-/// Loads trader service definitions from trader database folders (services.json).
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class TraderServiceCatalogFileService
 {
-    /// <summary>
-    /// Loads all trader service definitions available in the resolved SPT traders database.
-    /// </summary>
-    /// <param name="tradersRoot">Resolved traders root when found.</param>
     public IReadOnlyList<TraderServiceDefinition> LoadServices(out string? tradersRoot)
     {
         tradersRoot = ResolveTradersRootOrNull();
@@ -182,9 +175,6 @@ public sealed class TraderServiceCatalogFileService
     }
 }
 
-/// <summary>
-/// Normalized trader service definition.
-/// </summary>
 public sealed record TraderServiceDefinition(
     string TraderId,
     string ServiceType,

@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Shared item progress and item details pane styling.
-/// </summary>
 internal static class QuestBoardItemsPaneCss
 {
     internal const string Value = """

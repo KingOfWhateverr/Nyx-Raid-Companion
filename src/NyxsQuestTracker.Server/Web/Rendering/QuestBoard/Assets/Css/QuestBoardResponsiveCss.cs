@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Responsive layout adjustments across common QuestBoard views.
-/// </summary>
 internal static class QuestBoardResponsiveCss
 {
     internal const string Value = """

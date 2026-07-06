@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
-/// <summary>
-/// Global graph view edge toggles, inspector collapse state, and trader navigation behavior.
-/// </summary>
 internal static class QuestBoardGraphScript
 {
     internal const string Value = """

@@ -8,9 +8,8 @@ namespace NyxsQuestTracker.Core.Status;
 public sealed class QuestStatusDeriver
 {
     public static QuestStatusResponseDto Derive(
-        QuestTreeIndexResponseDto tree,
+        QuestStatusProjection projection,
         string apiVersion,
-        string indexVersion,
         string statusVersion,
         DateTimeOffset generatedAtUtc,
         string profileId,
@@ -22,9 +21,8 @@ public sealed class QuestStatusDeriver
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId,
         IReadOnlyDictionary<string, int> taskConditionCounterByConditionId)
     {
-        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(apiVersion);
-        ArgumentNullException.ThrowIfNull(indexVersion);
         ArgumentNullException.ThrowIfNull(statusVersion);
         ArgumentNullException.ThrowIfNull(profileId);
         ArgumentNullException.ThrowIfNull(profileNickname);
@@ -34,155 +32,116 @@ public sealed class QuestStatusDeriver
         ArgumentNullException.ThrowIfNull(completedConditionIdsByQuestId);
         ArgumentNullException.ThrowIfNull(taskConditionCounterByConditionId);
 
-        var quests = new List<QuestStatusQuestDto>(tree.Stats.QuestCount);
+        var quests = new List<QuestStatusQuestDto>(projection.QuestCount);
 
         var totalObjectives = 0;
         var completeObjectives = 0;
         var inProgressObjectives = 0;
         var unknownObjectives = 0;
 
-        static IEnumerable<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
+        foreach (var quest in projection.Quests)
         {
-            if (roots is null || roots.Count == 0)
+            var questId = quest.QuestId ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(questId))
             {
-                yield break;
+                continue;
             }
 
-            // Pre-order traversal (parent -> children) with sibling order already applied upstream.
-            var stack = new Stack<QuestConditionNodeDto>();
-            for (var i = roots.Count - 1; i >= 0; i--)
+            var status = questStatusById.TryGetValue(questId, out var s) ? s : QuestStatus.Locked;
+
+            var completed = completedConditionIdsByQuestId.TryGetValue(questId, out var cc)
+                ? cc.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+
+            var completedSet = completed.Count == 0
+                ? null
+                : new HashSet<string>(completed, StringComparer.OrdinalIgnoreCase);
+
+            var tmpObjectives = new List<TempObjective>(quest.Objectives.Count);
+
+            foreach (var obj in quest.Objectives)
             {
-                stack.Push(roots[i]);
-            }
+                totalObjectives++;
 
-            while (stack.Count > 0)
-            {
-                var n = stack.Pop();
-                yield return n;
+                var objectiveId = obj.ObjectiveId ?? string.Empty;
+                var conditionId = obj.ConditionId ?? string.Empty;
 
-                if (n.Children is null || n.Children.Count == 0)
+                var state = DeriveObjectiveState(status, conditionId, completedSet);
+
+                QuestStatusObjectiveProgressDto? progress = null;
+                QuestStatusObjectiveQuantityDto? quantity = null;
+
+                var required = obj.RequiredCount;
+                if (required > 0)
                 {
-                    continue;
-                }
+                    var current = taskConditionCounterByConditionId.TryGetValue(conditionId, out var c) ? c : 0;
+                    if (current < 0) current = 0;
+                    if (current > required) current = required;
 
-                for (var i = n.Children.Count - 1; i >= 0; i--)
-                {
-                    stack.Push(n.Children[i]);
-                }
-            }
-        }
-
-        foreach (var trader in tree.Traders ?? Array.Empty<QuestTreeTraderDto>())
-        {
-            foreach (var quest in trader.Quests ?? Array.Empty<QuestBranchDto>())
-            {
-                var questId = quest.QuestId ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(questId))
-                {
-                    continue;
-                }
-
-                var status = questStatusById.TryGetValue(questId, out var s) ? s : QuestStatus.Locked;
-
-                var completed = completedConditionIdsByQuestId.TryGetValue(questId, out var cc)
-                    ? cc.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-                    : new List<string>();
-
-                var completedSet = completed.Count == 0
-                    ? null
-                    : new HashSet<string>(completed, StringComparer.OrdinalIgnoreCase);
-
-                var tmpObjectives = new List<TempObjective>(quest.Objectives?.Count ?? 0);
-
-                foreach (var obj in FlattenObjectives(quest.Objectives))
-                {
-                    totalObjectives++;
-
-                    var objectiveId = obj.ObjectiveId ?? string.Empty;
-                    var conditionId = obj.ConditionId ?? string.Empty;
-
-                    var state = DeriveObjectiveState(status, conditionId, completedSet);
-
-                    QuestStatusObjectiveProgressDto? progress = null;
-                    QuestStatusObjectiveQuantityDto? quantity = null;
-
-                    var required = ResolveRequiredCount(obj);
-                    if (required > 0)
+                    if (state != ObjectiveProgressState.Unknown && current >= required)
                     {
-                        var current = taskConditionCounterByConditionId.TryGetValue(conditionId, out var c) ? c : 0;
-                        if (current < 0) current = 0;
-                        if (current > required) current = required;
-
-                        // Treat satisfied counters as complete even if the quest does not persist
-                        // the condition id in completedConditions.
-                        if (state != ObjectiveProgressState.Unknown && current >= required)
-                        {
-                            state = ObjectiveProgressState.Complete;
-                        }
-
-                        // Completed objectives should display as total/total in the UI.
-                        if (state == ObjectiveProgressState.Complete)
-                        {
-                            current = required;
-                        }
-
-                        var percent = (int)Math.Floor(((double)current / required) * 100.0);
-                        if (percent < 0) percent = 0;
-                        if (percent > 100) percent = 100;
-
-                        progress = new QuestStatusObjectiveProgressDto(
-                            Current: current,
-                            Required: required,
-                            Percent: percent);
-
-                        quantity = new QuestStatusObjectiveQuantityDto(
-                            Current: current,
-                            Required: required);
+                        state = ObjectiveProgressState.Complete;
                     }
 
-                    tmpObjectives.Add(new TempObjective(
-                        ObjectiveId: objectiveId,
-                        ConditionId: conditionId,
-                        QuestType: obj.QuestType,
-                        State: state,
-                        Progress: progress,
-                        Quantity: quantity));
-                }
-
-                // Match FindItem conditions to related hand-in objectives so hand-ins do not rescan inventory.
-                // Prefer numbering links (e.g., 1 -> 1.1), then fall back to the nearest preceding FindItem.
-                ApplyFindItemStateOverrides(tmpObjectives);
-
-                var objectiveDtos = new List<QuestStatusObjectiveDto>(tmpObjectives.Count);
-                foreach (var t in tmpObjectives)
-                {
-                    switch (t.State)
+                    if (state == ObjectiveProgressState.Complete)
                     {
-                        case ObjectiveProgressState.Complete:
-                            completeObjectives++;
-                            break;
-                        case ObjectiveProgressState.InProgress:
-                            inProgressObjectives++;
-                            break;
-                        default:
-                            unknownObjectives++;
-                            break;
+                        current = required;
                     }
 
-                    objectiveDtos.Add(new QuestStatusObjectiveDto(
-                        ObjectiveId: t.ObjectiveId,
-                        ConditionId: t.ConditionId,
-                        State: t.State,
-                        Progress: t.Progress,
-                        Quantity: t.Quantity));
+                    var percent = (int)Math.Floor(((double)current / required) * 100.0);
+                    if (percent < 0) percent = 0;
+                    if (percent > 100) percent = 100;
+
+                    progress = new QuestStatusObjectiveProgressDto(
+                        Current: current,
+                        Required: required,
+                        Percent: percent);
+
+                    quantity = new QuestStatusObjectiveQuantityDto(
+                        Current: current,
+                        Required: required);
                 }
 
-                quests.Add(new QuestStatusQuestDto(
-                    QuestId: questId,
-                    Status: status,
-                    CompletedConditionIds: completed,
-                    Objectives: objectiveDtos));
+                tmpObjectives.Add(new TempObjective(
+                    ObjectiveId: objectiveId,
+                    ConditionId: conditionId,
+                    QuestType: obj.QuestType,
+                    State: state,
+                    Progress: progress,
+                    Quantity: quantity));
             }
+
+            ApplyFindItemStateOverrides(tmpObjectives);
+
+            var objectiveDtos = new List<QuestStatusObjectiveDto>(tmpObjectives.Count);
+            foreach (var t in tmpObjectives)
+            {
+                switch (t.State)
+                {
+                    case ObjectiveProgressState.Complete:
+                        completeObjectives++;
+                        break;
+                    case ObjectiveProgressState.InProgress:
+                        inProgressObjectives++;
+                        break;
+                    default:
+                        unknownObjectives++;
+                        break;
+                }
+
+                objectiveDtos.Add(new QuestStatusObjectiveDto(
+                    ObjectiveId: t.ObjectiveId,
+                    ConditionId: t.ConditionId,
+                    State: t.State,
+                    Progress: t.Progress,
+                    Quantity: t.Quantity));
+            }
+
+            quests.Add(new QuestStatusQuestDto(
+                QuestId: questId,
+                Status: status,
+                CompletedConditionIds: completed,
+                Objectives: objectiveDtos));
         }
 
         var stats = new QuestStatusStatsDto(
@@ -194,7 +153,7 @@ public sealed class QuestStatusDeriver
 
         return new QuestStatusResponseDto(
             ApiVersion: apiVersion,
-            IndexVersion: indexVersion,
+            IndexVersion: projection.IndexVersion,
             StatusVersion: statusVersion,
             GeneratedAtUtc: generatedAtUtc.UtcDateTime.ToString("O"),
             Stats: stats,
@@ -205,32 +164,6 @@ public sealed class QuestStatusDeriver
                 Level: profileLevel),
             Traders: traderInfos,
             Quests: quests);
-    }
-
-    private static int ResolveRequiredCount(QuestConditionNodeDto objective)
-    {
-        if (objective.RequiredCount is > 0)
-        {
-            return objective.RequiredCount.Value;
-        }
-
-        if (objective.RequiredItems is null || objective.RequiredItems.Count == 0)
-        {
-            return 0;
-        }
-
-        var required = 0;
-        foreach (var req in objective.RequiredItems)
-        {
-            if (req is null || req.Quantity <= 0)
-            {
-                continue;
-            }
-
-            required += req.Quantity;
-        }
-
-        return required;
     }
 
     private static ObjectiveProgressState DeriveObjectiveState(
@@ -263,7 +196,6 @@ public sealed class QuestStatusDeriver
             return false;
         }
 
-        // Stay tolerant here: the quest DB and docs disagree across versions.
         return questType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
                || questType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
                || questType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
@@ -308,7 +240,6 @@ public sealed class QuestStatusDeriver
 
             int? findIndex = null;
 
-            // First choice: 1 -> 1.1 style numbering.
             var handId = hand.ObjectiveId;
             if (!string.IsNullOrWhiteSpace(handId))
             {
@@ -326,7 +257,6 @@ public sealed class QuestStatusDeriver
                 }
             }
 
-            // Fallback: nearest preceding unpaired FindItem.
             if (findIndex is null)
             {
                 for (var j = handIndex - 1; j >= 0; j--)
@@ -354,7 +284,6 @@ public sealed class QuestStatusDeriver
             var fi = findIndex.Value;
             pairedFindIndexes.Add(fi);
 
-            // Mirror the hand-in state onto the FindItem objective.
             var find = objectives[fi];
             objectives[fi] = find with
             {

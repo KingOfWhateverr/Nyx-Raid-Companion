@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
-/// <summary>
-/// Shared QuestBoard runtime updates, polling, and client-side visibility logic.
-/// </summary>
 internal static class QuestBoardLiveStateScript
 {
     internal const string Value = """
@@ -18,6 +15,10 @@ internal static class QuestBoardLiveStateScript
             var lastObjectiveProgressById={};
             var lastTraderInfoById={};
             var lastIndexVersion='';
+            var lastStatusVersion='';
+            var lastProfileId='';
+            var lastSkillsVersion='';
+            var lastHideoutVersion='';
             var delayMs=5000;
             var timer=null;
             var dom=null;
@@ -450,12 +451,24 @@ internal static class QuestBoardLiveStateScript
               var infoEl=document.getElementById('qbSkillsInfo');
               if(!listEl || !infoEl) return;
               try{
-                var r=await fetch(root+'/api/skills',{cache:'no-store',headers:header});
+                var sv='';
+                var vr=await fetch(root+'/api/skills/version',{cache:'no-store',headers:header});
+                if(vr.ok){
+                  var vd=await vr.json();
+                  sv=(vd&&vd.skillsVersion)||'';
+                  if(sv && lastSkillsVersion && sv===lastSkillsVersion) return;
+                }
+                var url=root+'/api/skills';
+                if(lastSkillsVersion) url+='?knownSkillsVersion='+encodeURIComponent(lastSkillsVersion);
+                var r=await fetch(url,{cache:'no-store',headers:header});
                 if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
                 var d=await r.json();
+                if(d&&d.unchanged){ lastSkillsVersion=(d.skillsVersion||sv||lastSkillsVersion); return; }
+                if(sv) lastSkillsVersion=sv;
                 var groups=(d&&d.groups)||[];
                 if(!groups.length){ listEl.innerHTML='<div class="dim">No skill requirements found.</div>'; infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">No skill requirements found.</div></section>'; return; }
-                var selected=(groups[0]&&groups[0].skillId)||'';
+                var currentActive=listEl.querySelector('.qbSkillsGroupRow.active');
+                var selected=(currentActive&&currentActive.getAttribute('data-skill-id'))||(groups[0]&&groups[0].skillId)||'';
                 function pct(cur, req){ if(!req || req<=0) return 0; var p=Math.round((cur/req)*100); if(p<0) p=0; if(p>100) p=100; return p; }
                 function renderList(){
                   var html='';
@@ -496,11 +509,24 @@ internal static class QuestBoardLiveStateScript
               var infoEl=document.getElementById('qbHideoutInfo');
               if(!listEl || !infoEl) return;
               try{
-                var r=await fetch(root+'/api/hideout',{cache:'no-store',headers:header});
+                var hv='';
+                var vr=await fetch(root+'/api/hideout/version',{cache:'no-store',headers:header});
+                if(vr.ok){
+                  var vd=await vr.json();
+                  hv=(vd&&vd.hideoutVersion)||'';
+                  if(hv && lastHideoutVersion && hv===lastHideoutVersion) return;
+                }
+                var url=root+'/api/hideout';
+                if(lastHideoutVersion) url+='?knownHideoutVersion='+encodeURIComponent(lastHideoutVersion);
+                var r=await fetch(url,{cache:'no-store',headers:header});
                 if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
-                var d=await r.json(); var areas=(d&&d.areas)||[];
+                var d=await r.json();
+                if(d&&d.unchanged){ lastHideoutVersion=(d.hideoutVersion||hv||lastHideoutVersion); return; }
+                if(hv) lastHideoutVersion=hv;
+                var areas=(d&&d.areas)||[];
                 if(!areas.length){ listEl.innerHTML='<div class="dim">No hideout data.</div>'; return; }
-                var selected=(areas[0]&&areas[0].type)||0;
+                var currentActive=listEl.querySelector('.qbHideoutAreaRow.active');
+                var selected=(currentActive?parseInt(currentActive.getAttribute('data-area-type')||'0',10):0)||(areas[0]&&areas[0].type)||0;
                 function pct01(x){ if(typeof x!=='number') return 0; if(x<0) return 0; if(x>1) return 1; return x; }
                 function renderList(){
                   var html='';
@@ -548,13 +574,30 @@ internal static class QuestBoardLiveStateScript
             async function tick(){
               try{
                 if(document.visibilityState==='hidden'){ schedule(15000); return; }
-                var r=await fetch(root+'/api/status',{cache:'no-store',headers:header});
+                await initSkills();
+                await initHideout();
+                var vr=await fetch(root+'/api/status/version',{cache:'no-store',headers:header});
+                if(!vr.ok){ schedule(delayMs); return; }
+                var vd=await vr.json();
+                var profile=(vd&&vd.profile)||null;
+                setProfileLabel(profile);
+                var iv=(vd&&vd.indexVersion)||'';
+                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var sv=(vd&&vd.statusVersion)||'';
+                var pid=(profile&&profile.profileId)||'';
+                if(sv && lastStatusVersion && sv===lastStatusVersion && pid===lastProfileId){ schedule(delayMs); return; }
+                var url=root+'/api/status';
+                if(lastStatusVersion) url+='?knownStatusVersion='+encodeURIComponent(lastStatusVersion);
+                var r=await fetch(url,{cache:'no-store',headers:header});
                 if(!r.ok){ schedule(delayMs); return; }
                 var d=await r.json();
-                setProfileLabel((d&&d.profile)||null);
+                if(d&&d.unchanged){ lastStatusVersion=(d.statusVersion||sv||lastStatusVersion); lastProfileId=pid||lastProfileId; schedule(delayMs); return; }
+                setProfileLabel((d&&d.profile)||profile||null);
                 applyTraderInfo((d&&d.traders)||[]);
-                var iv=(d&&d.indexVersion)||'';
-                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var div=(d&&d.indexVersion)||iv;
+                if(div){ if(!lastIndexVersion) lastIndexVersion=div; else if(div!==lastIndexVersion){ window.location.reload(); return; } }
+                lastStatusVersion=(d&&d.statusVersion)||sv||lastStatusVersion;
+                lastProfileId=((d&&d.profile&&d.profile.profileId)||pid||lastProfileId);
                 var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
                 for(var i=0;i<qs.length;i++){
                   var q=qs[i]||{}; if(q.questId) qst[q.questId]=q.status; var os=q.objectives||[];
@@ -573,8 +616,6 @@ internal static class QuestBoardLiveStateScript
             bindPersist('qbHideLocked', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
             initQuestPaneLayout();
             initItemsLayout();
-            initSkills();
-            initHideout();
             getDom();
             document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') schedule(0); });
             schedule(0);

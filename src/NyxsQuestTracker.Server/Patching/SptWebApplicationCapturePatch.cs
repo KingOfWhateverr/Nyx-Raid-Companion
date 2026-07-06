@@ -7,10 +7,7 @@ using NyxsQuestTracker.Server.Web;
 
 namespace NyxsQuestTracker.Server.Patching;
 
-/// <summary>
-/// Captures the host <see cref="WebApplication"/> as soon as it is built so we can register QuestBoard endpoints
-/// using ASP.NET endpoint routing (Option 1).
-/// </summary>
+// Capture the ASP.NET host early enough to attach QuestBoard endpoint routing.
 internal static class SptWebApplicationCapturePatch
 {
     private static int s_patched;
@@ -28,14 +25,14 @@ internal static class SptWebApplicationCapturePatch
         {
             var harmony = new Harmony("nyxsquesttracker.webapp.capture");
 
-            // Primary: WebApplicationBuilder.Build()
+            // Prefer WebApplicationBuilder.Build().
             PatchIfFound(
                 harmony,
                 typeName: "Microsoft.AspNetCore.Builder.WebApplicationBuilder",
                 methodName: "Build",
                 postfixName: nameof(WebApplicationBuilder_Build_Postfix));
 
-            // Fallback: WebApplication.Create(string[] args)
+            // Also handle WebApplication.Create(string[] args).
             PatchIfFound(
                 harmony,
                 typeName: "Microsoft.AspNetCore.Builder.WebApplication",

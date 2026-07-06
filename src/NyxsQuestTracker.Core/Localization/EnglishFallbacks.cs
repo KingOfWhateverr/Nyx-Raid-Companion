@@ -51,11 +51,6 @@ public static class EnglishFallbacks
             [TraderIdentityRegistry.Ref] = "Ref",
         };
 
-    /// <summary>
-    /// Attempts to resolve an English fallback display name for a canonical map id.
-    /// </summary>
-    /// <param name="canonicalMapId">Map id or alias.</param>
-    /// <param name="name">Resolved fallback display name when successful.</param>
     public static bool TryGetMapName(string? canonicalMapId, out string name)
     {
         name = string.Empty;
@@ -69,11 +64,6 @@ public static class EnglishFallbacks
         return s_mapNames.TryGetValue(canonical, out name!) && !string.IsNullOrWhiteSpace(name);
     }
 
-    /// <summary>
-    /// Attempts to resolve an English fallback trader nickname.
-    /// </summary>
-    /// <param name="traderIdOrAlias">Trader id or known alias.</param>
-    /// <param name="nickname">Resolved fallback nickname when successful.</param>
     public static bool TryGetTraderNickname(string? traderIdOrAlias, out string nickname)
     {
         nickname = string.Empty;

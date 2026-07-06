@@ -6,7 +6,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class FirInventoryCounter
 {
     public IReadOnlyDictionary<string, int> CountFirStacksByTpl(object? inventoryItems)

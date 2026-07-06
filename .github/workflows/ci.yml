@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: |
             src/NyxsQuestTracker.Core/packages.lock.json
             src/NyxsQuestTracker.Server/packages.lock.json
+            tests/NyxsQuestTracker.Core.Tests/packages.lock.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

@@ -7,9 +7,6 @@ using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-/// <summary>
-/// Persists the built quest index to disk so it can be inspected and compared across runs.
-/// </summary>
 internal static class QuestIndexDiskCache
 {
     private const string ModFolderName = "NyxsQuestTracker";

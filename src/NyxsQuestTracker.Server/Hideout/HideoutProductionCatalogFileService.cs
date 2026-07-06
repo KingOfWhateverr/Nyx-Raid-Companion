@@ -8,10 +8,15 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class HideoutProductionCatalogFileService
 {
+    private readonly object _gate = new();
     private readonly SptHideoutDatabasePathResolver _paths;
+    private string? _cachedSourceFilePath;
+    private long _cachedLastWriteUtcTicks;
+    private bool _hasCachedRecipes;
+    private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
 
     public HideoutProductionCatalogFileService(SptHideoutDatabasePathResolver paths)
     {
@@ -34,6 +39,32 @@ public sealed class HideoutProductionCatalogFileService
             return Array.Empty<HideoutProductionRecipeDefinition>();
         }
 
+        var lastWriteUtcTicks = File.GetLastWriteTimeUtc(file).Ticks;
+
+        lock (_gate)
+        {
+            if (_hasCachedRecipes
+                && string.Equals(_cachedSourceFilePath, file, StringComparison.OrdinalIgnoreCase)
+                && _cachedLastWriteUtcTicks == lastWriteUtcTicks)
+            {
+                return _cachedRecipes;
+            }
+        }
+
+        var parsed = ParseRecipes(file);
+
+        lock (_gate)
+        {
+            _cachedSourceFilePath = file;
+            _cachedLastWriteUtcTicks = lastWriteUtcTicks;
+            _cachedRecipes = parsed;
+            _hasCachedRecipes = true;
+            return _cachedRecipes;
+        }
+    }
+
+    private static IReadOnlyList<HideoutProductionRecipeDefinition> ParseRecipes(string file)
+    {
         using var stream = File.OpenRead(file);
         using var doc = JsonDocument.Parse(stream);
 

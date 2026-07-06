@@ -5,7 +5,7 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestZoneCatalogResolver
 {
     public string? TryResolveMapId(QuestZoneCatalogFileDto catalog, string zoneId)

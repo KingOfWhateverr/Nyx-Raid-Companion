@@ -226,6 +226,14 @@ function Invoke-BuildAndTest {
     $testCommandArgs = @('test', $Solution) + $configurationArgs + $testProps
     Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $testCommandArgs))
     dotnet @testCommandArgs | Out-Host
+
+    $repoRoot = Split-Path -Parent $Solution
+    $coreTestRunner = Join-Path $repoRoot 'tests/NyxsQuestTracker.Core.Tests/NyxsQuestTracker.Core.Tests.csproj'
+    if (Test-Path $coreTestRunner) {
+      $runCommandArgs = @('run', '--project', $coreTestRunner) + $configurationArgs + @('--no-build')
+      Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $runCommandArgs))
+      dotnet @runCommandArgs | Out-Host
+    }
   }
 }
 

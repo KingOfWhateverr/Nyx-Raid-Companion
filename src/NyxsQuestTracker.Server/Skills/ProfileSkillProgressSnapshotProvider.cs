@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Util;
@@ -9,12 +12,11 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Skills;
 
-/// <summary>
-/// Builds grouped skill progress data for the Progress -> Skills tab.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Scoped)]
 public sealed class ProfileSkillProgressSnapshotProvider
 {
+    private const string ApiVersion = "1";
+
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly QuestSkillRequirementCatalog _skillRequirementCatalog;
@@ -32,12 +34,34 @@ public sealed class ProfileSkillProgressSnapshotProvider
         _skillDisplayNames = skillDisplayNames;
     }
 
-    /// <summary>
-    /// Builds the grouped skill progress payload for the selected PMC profile.
-    /// </summary>
+    public SkillProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
+    {
+        var (_, pmc, profile) = ResolveProfile(requestedProfileId);
+        var skillXpById = ExtractSkillXp(pmc);
+        var tree = _questIndexProvider.GetOrBuildTree(false);
+        var requirements = _skillRequirementCatalog.LoadAll();
+        var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, requirements);
+
+        return new SkillProgressVersionResponseDto(
+            ApiVersion: ApiVersion,
+            IndexVersion: tree.IndexVersion,
+            SkillsVersion: version,
+            GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
+            Profile: profile);
+    }
+
+    public SkillProgressUnchangedResponseDto BuildUnchanged(SkillProgressVersionResponseDto version)
+        => new(
+            ApiVersion: version.ApiVersion,
+            IndexVersion: version.IndexVersion,
+            SkillsVersion: version.SkillsVersion,
+            GeneratedAtUtc: version.GeneratedAtUtc,
+            Unchanged: true,
+            Profile: version.Profile);
+
     public SkillProgressResponseDto Build(string? requestedProfileId = null)
     {
-        var (_, pmc) = _profileResolver.Resolve(requestedProfileId);
+        var (_, pmc, _) = ResolveProfile(requestedProfileId);
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
         var questLookup = BuildQuestLookup(tree);
@@ -115,6 +139,80 @@ public sealed class ProfileSkillProgressSnapshotProvider
             .ToList();
 
         return new SkillProgressResponseDto(groups);
+    }
+
+    private (string ProfileId, object? Pmc, QuestStatusProfileDto Profile) ResolveProfile(string? requestedProfileId)
+    {
+        var (profileId, pmc) = _profileResolver.Resolve(requestedProfileId);
+        var info = ProfileValueReader.GetObject(pmc, "Info");
+        return (
+            ProfileId: profileId ?? string.Empty,
+            Pmc: pmc,
+            Profile: new QuestStatusProfileDto(
+                ProfileId: profileId ?? string.Empty,
+                Nickname: ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
+                Side: ProfileValueReader.GetString(info, "Side") ?? string.Empty,
+                Level: ProfileValueReader.GetInt(info, "Level")));
+    }
+
+    private static string ComputeSkillsVersion(
+        QuestStatusProfileDto profile,
+        string indexVersion,
+        IReadOnlyDictionary<string, int> skillXpById,
+        IReadOnlyList<QuestSkillRequirementCatalogEntry> requirements)
+    {
+        using var sha = SHA256.Create();
+
+        void Add(string value)
+        {
+            var bytes = Encoding.UTF8.GetBytes(value);
+            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+        }
+
+        Add("IDX|");
+        Add(indexVersion ?? string.Empty);
+        Add("|");
+        Add("P|");
+        Add(profile.ProfileId ?? string.Empty);
+        Add("|");
+        Add(profile.Nickname ?? string.Empty);
+        Add("|");
+        Add(profile.Side ?? string.Empty);
+        Add("|");
+        Add(profile.Level.ToString(CultureInfo.InvariantCulture));
+        Add("|");
+
+        foreach (var skill in skillXpById.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            Add("S|");
+            Add(skill.Key ?? string.Empty);
+            Add("|");
+            Add(skill.Value.ToString(CultureInfo.InvariantCulture));
+            Add(";");
+        }
+
+        foreach (var requirement in requirements
+            .OrderBy(x => x.SkillId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.ObjectiveId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.RequiredLevel)
+            .ThenBy(x => x.ConditionSection, StringComparer.OrdinalIgnoreCase))
+        {
+            Add("R|");
+            Add(requirement.SkillId ?? string.Empty);
+            Add("|");
+            Add(requirement.QuestId ?? string.Empty);
+            Add("|");
+            Add(requirement.ObjectiveId ?? string.Empty);
+            Add("|");
+            Add(requirement.RequiredLevel.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(requirement.ConditionSection ?? string.Empty);
+            Add(";");
+        }
+
+        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
     private static Dictionary<string, QuestLookupEntry> BuildQuestLookup(QuestTreeIndexResponseDto tree)

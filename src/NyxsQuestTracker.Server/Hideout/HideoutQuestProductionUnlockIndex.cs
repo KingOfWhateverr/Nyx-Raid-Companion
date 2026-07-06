@@ -8,10 +8,7 @@ using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
-/// <summary>
-/// Derives quest-linked hideout craft unlocks into quest reward DTOs at runtime.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class HideoutQuestProductionUnlockIndex
 {
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
@@ -22,9 +19,6 @@ public sealed class HideoutQuestProductionUnlockIndex
     private readonly object _gate = new();
     private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
 
-    /// <summary>
-    /// Creates a hideout quest production unlock index.
-    /// </summary>
     public HideoutQuestProductionUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
         HideoutProductionCatalogFileService productionCatalog,
@@ -37,9 +31,6 @@ public sealed class HideoutQuestProductionUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
-    /// <summary>
-    /// Gets derived hideout craft unlock rewards for a quest id.
-    /// </summary>
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
     {
         if (string.IsNullOrWhiteSpace(questId))

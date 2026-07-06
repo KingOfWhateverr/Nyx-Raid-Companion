@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 
-/// <summary>
-/// Cross-page quest display preference synchronization.
-/// </summary>
 internal static class QuestBoardPreferenceScript
 {
     internal const string Value = """

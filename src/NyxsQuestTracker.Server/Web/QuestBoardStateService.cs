@@ -6,7 +6,7 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Web;
 
 // UI components read in-process snapshots from here instead of coupling themselves to HTTP response behavior.
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestBoardStateService
 {
     private readonly QuestIndexProvider _indexProvider;

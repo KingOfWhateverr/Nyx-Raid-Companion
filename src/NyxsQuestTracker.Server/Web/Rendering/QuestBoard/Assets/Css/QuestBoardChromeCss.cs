@@ -1,8 +1,5 @@
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 
-/// <summary>
-/// Core page chrome, header, filters, table primitives, and shared badges.
-/// </summary>
 internal static class QuestBoardChromeCss
 {
     internal const string Value = """

@@ -5,18 +5,21 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Status;
 
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class QuestVisibilityStore
 {
     private static readonly object Gate = new();
     private const string FileName = "quest-visibility.json";
 
+    private bool _loaded;
+    private QuestVisibilitySettingsDto _settings = QuestVisibilitySettingsDto.Default;
+
     public QuestVisibilitySettingsDto Get()
     {
         lock (Gate)
         {
-            var path = GetPath();
-            return JsonFileBackedStore.LoadOrDefault(path, QuestVisibilitySettingsDto.Default);
+            EnsureLoaded();
+            return _settings;
         }
     }
 
@@ -24,9 +27,24 @@ public sealed class QuestVisibilityStore
     {
         lock (Gate)
         {
+            EnsureLoaded();
+            _settings = settings;
+
             var path = GetPath();
-            JsonFileBackedStore.Save(path, settings);
+            JsonFileBackedStore.Save(path, _settings);
         }
+    }
+
+    private void EnsureLoaded()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        var path = GetPath();
+        _settings = JsonFileBackedStore.LoadOrDefault(path, QuestVisibilitySettingsDto.Default);
+        _loaded = true;
     }
 
     private static string GetPath()

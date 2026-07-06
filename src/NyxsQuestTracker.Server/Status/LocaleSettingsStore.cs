@@ -6,38 +6,46 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Status;
 
 
-/// <summary>
-/// Persisted UI locale selection.
-/// </summary>
-[Injectable]
+[Injectable(InjectionType.Singleton)]
 public sealed class LocaleSettingsStore
 {
     private static readonly object Gate = new();
     private const string FileName = "locale.json";
 
-    /// <summary>
-    /// Loads locale settings from disk.
-    /// </summary>
+    private bool _loaded;
+    private LocaleSettingsDto _settings = LocaleSettingsDto.Default;
+
     public LocaleSettingsDto Get()
     {
         lock (Gate)
         {
-            var path = GetPath();
-            return JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize);
+            EnsureLoaded();
+            return _settings;
         }
     }
 
-    /// <summary>
-    /// Persists locale settings to disk.
-    /// </summary>
-    /// <param name="settings">Settings payload to save.</param>
     public void Save(LocaleSettingsDto settings)
     {
         lock (Gate)
         {
+            EnsureLoaded();
+            _settings = Sanitize(settings) ?? LocaleSettingsDto.Default;
+
             var path = GetPath();
-            JsonFileBackedStore.Save(path, settings, Sanitize);
+            JsonFileBackedStore.Save(path, _settings, Sanitize);
         }
+    }
+
+    private void EnsureLoaded()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+
+        var path = GetPath();
+        _settings = JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize);
+        _loaded = true;
     }
 
     private static LocaleSettingsDto? Sanitize(LocaleSettingsDto? dto)
@@ -62,13 +70,8 @@ public sealed class LocaleSettingsStore
         return Path.Combine(dir, FileName);
     }
 
-    /// <summary>
-    /// Locale settings payload.
-    /// </summary>
-    /// <param name="LocaleCode">Selected locale code.</param>
     public sealed record LocaleSettingsDto(string LocaleCode)
     {
-        /// <summary>Default locale settings payload.</summary>
         public static LocaleSettingsDto Default => new(LocaleCode: "en");
     }
 }

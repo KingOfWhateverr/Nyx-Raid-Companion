@@ -14,6 +14,23 @@ public sealed record QuestStatusResponseDto(
     [property: JsonPropertyName("quests")] IReadOnlyList<QuestStatusQuestDto> Quests
 );
 
+public sealed record QuestStatusVersionResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
+    [property: JsonPropertyName("statusVersion")] string StatusVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile
+);
+
+public sealed record QuestStatusUnchangedResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
+    [property: JsonPropertyName("statusVersion")] string StatusVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("unchanged")] bool Unchanged,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile
+);
+
 public sealed record QuestStatusStatsDto(
     [property: JsonPropertyName("questCount")] int QuestCount,
     [property: JsonPropertyName("objectiveCount")] int ObjectiveCount,
