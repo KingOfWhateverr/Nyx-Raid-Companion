@@ -28,10 +28,14 @@ internal sealed class QuestBoardByNameViewRenderer
         Func<string, string> mapDisplayName)
     {
         var questGroups = rows
-            .GroupBy(r => r.Quest.QuestId ?? "", StringComparer.OrdinalIgnoreCase)
+            .GroupBy(
+                r => r.Quest.QuestId ?? "",
+                StringComparer.OrdinalIgnoreCase)
             // Preserve upstream quest ordering: the earliest row (pre-order) defines group order.
             .OrderBy(g => g.Min(r => r.Order))
-            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(
+                g => g.Key,
+                StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         foreach (var qg in questGroups)

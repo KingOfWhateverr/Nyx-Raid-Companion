@@ -9,15 +9,18 @@ internal static partial class QuestBoardRenderHelpers
     internal static void AppendSectionHeader(StringBuilder sb, Func<string?, string> html, string title, int leafCount)
     {
         _ = leafCount;
-        sb.Append("<section class="map">");
-        sb.Append("<div class="maphdr"><div class="name">")
+        sb.Append("<section class=\"map\">");
+        sb.Append("<div class=\"maphdr\"><div class=\"name\">")
             .Append(html(title))
             .Append("</div></div>");
     }
 
     internal static void AppendTableStart(StringBuilder sb, params string[] headers)
     {
-        sb.Append("<table class="qbTable qbTable-cols").Append(headers.Length).Append("">");
+        sb.Append("<table class=\"qbTable qbTable-cols")
+            .Append(headers.Length)
+            .Append("\">");
+
         AppendColumnGroup(sb, headers.Length);
         sb.Append("<thead><tr>");
         foreach (var h in headers)
@@ -29,7 +32,7 @@ internal static partial class QuestBoardRenderHelpers
             }
             else
             {
-                sb.Append("<th class="").Append(headerClass).Append("">");
+                sb.Append("<th class=\"").Append(headerClass).Append("\">");
             }
 
             sb.Append(h).Append("</th>");
@@ -58,11 +61,11 @@ internal static partial class QuestBoardRenderHelpers
         if (columnCount == 5)
         {
             sb.Append("<colgroup>");
-            sb.Append("<col class="qbCol-spacer">");
-            sb.Append("<col class="qbCol-quest">");
-            sb.Append("<col class="qbCol-trader">");
-            sb.Append("<col class="qbCol-desc">");
-            sb.Append("<col class="qbCol-type">");
+            sb.Append("<col class=\"qbCol-spacer\">");
+            sb.Append("<col class=\"qbCol-quest\">");
+            sb.Append("<col class=\"qbCol-trader\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("</colgroup>");
             return;
         }
@@ -70,39 +73,44 @@ internal static partial class QuestBoardRenderHelpers
         if (columnCount == 4)
         {
             sb.Append("<colgroup>");
-            sb.Append("<col class="qbCol-map">");
-            sb.Append("<col class="qbCol-trader">");
-            sb.Append("<col class="qbCol-desc">");
-            sb.Append("<col class="qbCol-type">");
+            sb.Append("<col class=\"qbCol-map\">");
+            sb.Append("<col class=\"qbCol-trader\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
             sb.Append("</colgroup>");
         }
 
         if (columnCount == 7)
         {
             sb.Append("<colgroup>");
-            sb.Append("<col class="qbCol-spacer">");
-            sb.Append("<col class="qbCol-quest">");
-            sb.Append("<col class="qbCol-map">");
-            sb.Append("<col class="qbCol-desc">");
-            sb.Append("<col class="qbCol-type">");
-            sb.Append("<col class="qbCol-questid">");
-            sb.Append("<col class="qbCol-objid">");
+            sb.Append("<col class=\"qbCol-spacer\">");
+            sb.Append("<col class=\"qbCol-quest\">");
+            sb.Append("<col class=\"qbCol-map\">");
+            sb.Append("<col class=\"qbCol-desc\">");
+            sb.Append("<col class=\"qbCol-type\">");
+            sb.Append("<col class=\"qbCol-questid\">");
+            sb.Append("<col class=\"qbCol-objid\">");
             sb.Append("</colgroup>");
         }
     }
 
-    internal static void AppendObjectiveStateAndTextCell(StringBuilder sb, Func<string?, string> html, int depth, string? objectiveId, string? conditionText)
+    internal static void AppendObjectiveStateAndTextCell(
+        StringBuilder sb,
+        Func<string?, string> html,
+        int depth,
+        string? objectiveId,
+        string? conditionText)
     {
         var indentPx = depth <= 0 ? 0 : depth * 18;
-        sb.Append("<td><span class="qbObjState" data-objective-id="")
+        sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
             .Append(html(objectiveId ?? ""))
-            .Append("">·</span> ")
-            .Append("<span style="margin-left:")
+            .Append("\">·</span> ")
+            .Append("<span style=\"margin-left:")
             .Append(indentPx)
-            .Append("px">")
-            .Append("<span class="qbObjectiveQuantity" data-objective-quantity="")
+            .Append("px\">")
+            .Append("<span class=\"qbObjectiveQuantity\" data-objective-quantity=\"")
             .Append(html(objectiveId ?? ""))
-            .Append(""></span>")
+            .Append("\"></span>")
             .Append(html(conditionText ?? "(No description)"))
             .Append("</span></td>");
     }
@@ -111,31 +119,31 @@ internal static partial class QuestBoardRenderHelpers
     {
         var indentPx = r.Depth <= 0 ? 0 : r.Depth * 18;
 
-        sb.Append("<td><span class="qbObjState" data-objective-id="")
+        sb.Append("<td><span class=\"qbObjState\" data-objective-id=\"")
             .Append(html(r.Objective.ObjectiveId ?? ""))
-            .Append("">·</span>");
+            .Append("\">·</span>");
 
         sb.Append(' ')
-            .Append("<span style="margin-left:")
+            .Append("<span style=\"margin-left:")
             .Append(indentPx)
-            .Append("px">");
+            .Append("px\">");
 
         if (!string.IsNullOrWhiteSpace(r.ObjectiveNumber))
         {
-            sb.Append("<span class="dim">")
+            sb.Append("<span class=\"dim\">")
                 .Append(r.ObjectiveNumber)
                 .Append(".</span> ");
         }
 
-        sb.Append("<span class="qbObjectiveQuantity" data-objective-quantity="")
+        sb.Append("<span class=\"qbObjectiveQuantity\" data-objective-quantity=\"")
             .Append(html(r.Objective.ObjectiveId ?? ""))
-            .Append(""></span>");
+            .Append("\"></span>");
 
         sb.Append(html(r.Objective.ConditionText ?? "(No description)"));
 
         if (r.IsOptional)
         {
-            sb.Append(" <span class="badge">Optional</span>");
+            sb.Append(" <span class=\"badge\">Optional</span>");
         }
 
         sb.Append("</span>");
