@@ -15,6 +15,8 @@ internal static class QuestBoardLiveStateScript
             var lastObjectiveProgressById={};
             var lastTraderInfoById={};
             var lastIndexVersion='';
+            var lastStatusVersion='';
+            var lastProfileId='';
             var delayMs=5000;
             var timer=null;
             var dom=null;
@@ -545,13 +547,28 @@ internal static class QuestBoardLiveStateScript
             async function tick(){
               try{
                 if(document.visibilityState==='hidden'){ schedule(15000); return; }
-                var r=await fetch(root+'/api/status',{cache:'no-store',headers:header});
+                var vr=await fetch(root+'/api/status/version',{cache:'no-store',headers:header});
+                if(!vr.ok){ schedule(delayMs); return; }
+                var vd=await vr.json();
+                var profile=(vd&&vd.profile)||null;
+                setProfileLabel(profile);
+                var iv=(vd&&vd.indexVersion)||'';
+                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var sv=(vd&&vd.statusVersion)||'';
+                var pid=(profile&&profile.profileId)||'';
+                if(sv && lastStatusVersion && sv===lastStatusVersion && pid===lastProfileId){ schedule(delayMs); return; }
+                var url=root+'/api/status';
+                if(lastStatusVersion) url+='?knownStatusVersion='+encodeURIComponent(lastStatusVersion);
+                var r=await fetch(url,{cache:'no-store',headers:header});
                 if(!r.ok){ schedule(delayMs); return; }
                 var d=await r.json();
-                setProfileLabel((d&&d.profile)||null);
+                if(d&&d.unchanged){ lastStatusVersion=(d.statusVersion||sv||lastStatusVersion); lastProfileId=pid||lastProfileId; schedule(delayMs); return; }
+                setProfileLabel((d&&d.profile)||profile||null);
                 applyTraderInfo((d&&d.traders)||[]);
-                var iv=(d&&d.indexVersion)||'';
-                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var div=(d&&d.indexVersion)||iv;
+                if(div){ if(!lastIndexVersion) lastIndexVersion=div; else if(div!==lastIndexVersion){ window.location.reload(); return; } }
+                lastStatusVersion=(d&&d.statusVersion)||sv||lastStatusVersion;
+                lastProfileId=((d&&d.profile&&d.profile.profileId)||pid||lastProfileId);
                 var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
                 for(var i=0;i<qs.length;i++){
                   var q=qs[i]||{}; if(q.questId) qst[q.questId]=q.status; var os=q.objectives||[];

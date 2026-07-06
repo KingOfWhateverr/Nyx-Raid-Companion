@@ -17,6 +17,7 @@ internal static class QuestBoardProgressEndpoints
     public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         app.MapGet(QuestBoardRoutes.UnderRoot("api/profiles"), context => HandleProfilesAsync(context, logger));
+        app.MapGet(QuestBoardRoutes.UnderRoot("api/status/version"), context => HandleStatusVersionAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/status"), context => HandleStatusAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/hideout"), context => HandleHideoutAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("api/skills"), context => HandleSkillsAsync(context, logger));
@@ -41,12 +42,45 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    private static async Task HandleStatusVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
             var profileId = ReadProfileId(context);
             var provider = context.RequestServices.GetRequiredService<ProfileQuestStatusSnapshotProvider>();
+            var dto = provider.BuildStatusVersion(profileId);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"[Nyx''s Quest Tracker] Status version endpoint failed: {ex}");
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "status_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    private static async Task HandleStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownStatusVersion = ReadKnownStatusVersion(context);
+            var provider = context.RequestServices.GetRequiredService<ProfileQuestStatusSnapshotProvider>();
+
+            if (!string.IsNullOrWhiteSpace(knownStatusVersion))
+            {
+                var version = provider.BuildStatusVersion(profileId);
+                if (string.Equals(version.StatusVersion, knownStatusVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(provider.BuildUnchangedStatus(version));
+                    return;
+                }
+            }
+
             var dto = provider.BuildStatusSnapshot(profileId);
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -103,4 +137,7 @@ internal static class QuestBoardProgressEndpoints
 
     private static string? ReadProfileId(HttpContext context)
         => context.Request.Query["profileId"].FirstOrDefault();
+
+    private static string? ReadKnownStatusVersion(HttpContext context)
+        => context.Request.Query["knownStatusVersion"].FirstOrDefault();
 }
