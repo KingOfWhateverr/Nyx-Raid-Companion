@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Maps;
@@ -27,10 +28,12 @@ internal static class QuestBoardIndexEndpoints
 
     private static async Task HandleIndexTreeAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/index");
         try
         {
             using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
             var options = ReadIndexTreeRequestOptions(context, body);
+            perf.Set("forceRebuild", options.ForceRebuild).Set("includeUnresolved", options.IncludeUnresolved).Set("writeFile", options.WriteFile);
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
             if (!await TryEnsureIndexAvailableAsync(context, provider, options.ForceRebuild))
@@ -39,6 +42,7 @@ internal static class QuestBoardIndexEndpoints
             }
 
             var tree = provider.GetOrBuildTree(options.ForceRebuild);
+            perf.Set("questCount", tree.Stats.QuestCount).Set("objectiveCount", tree.Stats.LeafCount).Set("indexVersion", tree.IndexVersion);
             context.Response.Headers["Cache-Control"] = "no-store";
 
             if (!options.IncludeUnresolved && !options.WriteFile)
@@ -66,6 +70,7 @@ internal static class QuestBoardIndexEndpoints
         }
         catch (Exception ex)
         {
+            perf.Set("error", true);
             logger.Error($"[Nyx''s Quest Tracker] /api/index failed: {ex}");
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -75,10 +80,12 @@ internal static class QuestBoardIndexEndpoints
 
     private static async Task HandleIndexDtoAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/v1/index");
         try
         {
             using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
             var forceRebuild = QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: false);
+            perf.Set("forceRebuild", forceRebuild);
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
             if (!await TryEnsureIndexAvailableAsync(context, provider, forceRebuild))
@@ -87,11 +94,13 @@ internal static class QuestBoardIndexEndpoints
             }
 
             var dto = provider.GetOrBuild(forceRebuild);
+            perf.Set("questCount", dto.Stats.QuestCount).Set("objectiveRoots", dto.Stats.ObjectiveRootCount).Set("objectiveLeaves", dto.Stats.ObjectiveLeafCount).Set("indexVersion", dto.IndexVersion);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
         }
         catch (Exception ex)
         {
+            perf.Set("error", true);
             logger.Error($"[Nyx''s Quest Tracker] /api/v1/index failed: {ex}");
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";

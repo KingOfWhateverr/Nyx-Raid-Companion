@@ -1,0 +1,25 @@
+[
+  {
+    "id": "root-kill",
+    "conditionType": "CounterCreator",
+    "index": 0,
+    "value": 5,
+    "counter": {
+      "id": "counter-kill",
+      "conditions": [
+        {
+          "id": "kill-leaf",
+          "conditionType": "Kills",
+          "target": "Savage",
+          "value": 1,
+          "savageRole": ["pmcBot"]
+        },
+        {
+          "id": "location-helper",
+          "conditionType": "Location",
+          "target": ["bigmap"]
+        }
+      ]
+    }
+  }
+]
