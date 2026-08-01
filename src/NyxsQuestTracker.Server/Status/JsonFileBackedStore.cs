@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Status;
 
@@ -61,7 +62,6 @@ internal static class JsonFileBackedStore
         }
 
         var json = JsonSerializer.Serialize(dto, Options);
-        File.WriteAllText(path, json);
+        AtomicFileWriter.WriteAllText(path, json);
     }
 }
-

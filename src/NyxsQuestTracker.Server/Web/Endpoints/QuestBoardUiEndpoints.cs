@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -32,11 +31,10 @@ internal static class QuestBoardUiEndpoints
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
             var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
-            var forceRebuild = QuestBoardEndpointUtilities.ParseBool(context.Request.Query["rebuild"].FirstOrDefault(), defaultValue: false);
             var url = context.Request.Path + context.Request.QueryString;
 
             var selection = ReadViewSelection(context);
-            var snapshot = provider.GetOrBuildTree(forceRebuild);
+            var snapshot = provider.GetOrBuildTree();
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
             {

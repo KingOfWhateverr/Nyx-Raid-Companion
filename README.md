@@ -8,7 +8,7 @@ and renders the Quest Board UI on the server. There is no separate frontend app 
 ## Repository layout
 
 - `src/NyxsQuestTracker.Server/` - the mod entrypoints, SPT integration, endpoint registration,
-  HTML rendering, and runtime asset files
+  HTML rendering, and embedded CSS/JavaScript assets
 - `src/NyxsQuestTracker.Core/` - DTOs and core logic with no direct SPT runtime references
 - `docs/` - focused notes on development workflow, data shapes, conditions, rewards, and edge cases
 - `scripts/` - local build, validation, packaging, and cleanup scripts
@@ -24,7 +24,7 @@ If you are trying to find route ownership, start with:
 ### Prerequisites
 
 - .NET SDK 9.x
-- SPT 4.0.10
+- SPT 4.0.13
 - Node.js on `PATH` for Markdown linting through `npx`
 
 ### Common commands
@@ -48,9 +48,11 @@ pwsh -File .\scripts\release.ps1 -Configuration Release -NoDeploy -WarningsAsErr
 
 A few details that matter:
 
-- `build` and `lint` run restore, C# formatting, Markdown linting, and a build.
+- `build` and `lint` run restore, C# formatting, Markdown linting, embedded JavaScript syntax checks,
+  and a build.
 - `ci` runs the stricter verification path used by automation.
-- `release` publishes the server project and writes a packaged mod zip to `dist/`.
+- `release` runs formatting, Markdown lint, build, and tests before publishing the server project
+  and writing a packaged mod zip to `dist/`.
 - Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
   `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
 
@@ -63,6 +65,7 @@ Local Quest Board root:
 Read these first if you are opening the repo cold:
 
 - `docs/DEVELOPMENT.md` - local environment and build/deploy setup
+- `docs/API.md` - HTTP routes, mutation rules, and request limits
 - `docs/DATA_FORMATS.md` - main DTO and file shapes
 - `docs/conditions.md` - quest condition handling notes
 - `docs/rewards.md` - reward modeling and display notes
@@ -72,7 +75,8 @@ If you are changing routes, server UI flow, or request handling, read the endpoi
 
 ## Important project constraints
 
-- The UI is server-rendered from C#. No separate JS or TS frontend.
+- The UI is server-rendered from C#. Small browser scripts are embedded as C# raw strings; there is no
+  separate frontend project.
 - Endpoint routing lives in the ASP.NET C# host used by SPT.
 - `NyxsQuestTracker.Core` should stay free of direct SPT runtime references.
 - Packaged mod output must not include `.js` or `.ts` files. SPT mod validation rejects them.

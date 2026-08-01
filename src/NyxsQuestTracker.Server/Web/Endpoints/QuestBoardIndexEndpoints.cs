@@ -33,6 +33,13 @@ internal static class QuestBoardIndexEndpoints
         {
             using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
             var options = ReadIndexTreeRequestOptions(context, body);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(
+                    context,
+                    options.ForceRebuild || options.WriteFile))
+            {
+                return;
+            }
+
             perf.Set("forceRebuild", options.ForceRebuild).Set("includeUnresolved", options.IncludeUnresolved).Set("writeFile", options.WriteFile);
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
@@ -85,6 +92,11 @@ internal static class QuestBoardIndexEndpoints
         {
             using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
             var forceRebuild = QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, forceRebuild))
+            {
+                return;
+            }
+
             perf.Set("forceRebuild", forceRebuild);
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 

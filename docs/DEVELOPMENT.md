@@ -3,16 +3,26 @@
 ## Prerequisites
 
 - .NET SDK 9.x
-- SPT 4.0.10 server install
+- SPT 4.0.13 server install
 
 ## Build
 
 From repo root:
 
 ```powershell
-dotnet build
-dotnet build -c Release
+pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release -NoDeploy
+pwsh -File .\scripts\ci.ps1
 ```
+
+The shared task script restores locked dependencies, checks C# formatting, lints Markdown, validates the
+embedded JavaScript with `node --check`, and builds the solution. The CI wrapper also runs all test projects.
+
+## Embedded browser assets
+
+Quest Board JavaScript lives as C# raw-string constants under
+`src/NyxsQuestTracker.Server/Web/Rendering/QuestBoard/Assets/Js/`. Keep it there: SPT rejects packaged mods
+that contain `.js` or `.ts` files. Run `scripts/validate-embedded-js.ps1` after editing an embedded script;
+the normal build, CI, and release tasks run it automatically.
 
 ## Install into SPT
 

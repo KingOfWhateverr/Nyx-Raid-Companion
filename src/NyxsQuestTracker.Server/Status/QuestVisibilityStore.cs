@@ -28,10 +28,9 @@ public sealed class QuestVisibilityStore
         lock (Gate)
         {
             EnsureLoaded();
-            _settings = settings;
-
             var path = GetPath();
-            JsonFileBackedStore.Save(path, _settings);
+            JsonFileBackedStore.Save(path, settings);
+            _settings = settings;
         }
     }
 

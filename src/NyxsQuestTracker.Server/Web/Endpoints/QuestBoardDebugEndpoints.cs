@@ -37,6 +37,10 @@ internal static class QuestBoardDebugEndpoints
             var writeFile =
                 QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
                 QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, writeFile))
+            {
+                return;
+            }
 
             if (questIds.Count == 0)
             {
@@ -107,6 +111,10 @@ internal static class QuestBoardDebugEndpoints
             using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
             var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
                             QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, writeFile))
+            {
+                return;
+            }
 
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
             var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();

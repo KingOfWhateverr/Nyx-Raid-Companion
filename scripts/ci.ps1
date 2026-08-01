@@ -16,3 +16,4 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 pwsh -File (Join-Path $PSScriptRoot 'tasks.ps1') -Task ci
+exit $LASTEXITCODE

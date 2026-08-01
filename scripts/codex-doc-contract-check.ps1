@@ -3,11 +3,12 @@
   Ensures current docs move with route or DTO contract changes.
 
 .DESCRIPTION
-  Checks git diff against a base ref. If route registration or DTO model files changed,
-  requires at least one current maintainer-facing doc to change in the same diff.
+  Checks committed changes against a base ref plus current working-tree and untracked files.
+  If route registration or DTO model files changed, requires at least one current
+  maintainer-facing doc to change in the same change set.
 
-  This is intentionally a light guardrail. The repo no longer has dedicated API contract
-  docs, so the check looks for updates to the docs that actually exist today.
+  This is intentionally a light guardrail. It requires route and DTO contract changes to
+  move with the current maintainer-facing documentation.
 
 .EXAMPLE
   pwsh -File ./scripts/codex-doc-contract-check.ps1
@@ -72,18 +73,31 @@ try {
     }
   }
 
-  $changedFiles = git diff --name-only $BaseRef...HEAD
+  $committedFiles = git diff --name-only "${BaseRef}...HEAD"
   if ($LASTEXITCODE -ne 0) {
-    Write-Host 'SUMMARY: FAIL (git diff failed).' -ForegroundColor Red
+    Write-Host 'SUMMARY: FAIL (committed git diff failed).' -ForegroundColor Red
+    exit 1
+  }
+
+  $workingTreeFiles = git diff --name-only HEAD
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'SUMMARY: FAIL (working-tree git diff failed).' -ForegroundColor Red
+    exit 1
+  }
+
+  $untrackedFiles = git ls-files --others --exclude-standard
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host 'SUMMARY: FAIL (untracked file discovery failed).' -ForegroundColor Red
     exit 1
   }
 
   $normalizedChangedFiles = @()
-  foreach ($file in $changedFiles) {
+  foreach ($file in @($committedFiles) + @($workingTreeFiles) + @($untrackedFiles)) {
     if (-not [string]::IsNullOrWhiteSpace($file)) {
       $normalizedChangedFiles += $file.Trim()
     }
   }
+  $normalizedChangedFiles = @($normalizedChangedFiles | Sort-Object -Unique)
 
   if ($normalizedChangedFiles.Count -eq 0) {
     Write-Host 'SUMMARY: PASS (no changed files detected).' -ForegroundColor Green

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -11,6 +12,8 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardEndpointUtilities
 {
+    internal const int MaxJsonRequestBodyBytes = 1024 * 1024;
+
     public static readonly JsonSerializerOptions DumpJsonOptions = new()
     {
         WriteIndented = true,
@@ -31,6 +34,11 @@ internal static class QuestBoardEndpointUtilities
             return null;
         }
 
+        if (context.Request.ContentLength > MaxJsonRequestBodyBytes)
+        {
+            return null;
+        }
+
         var ct = context.Request.ContentType;
         if (ct is null || !ct.Contains("application/json", StringComparison.OrdinalIgnoreCase))
         {
@@ -40,7 +48,30 @@ internal static class QuestBoardEndpointUtilities
         context.Request.EnableBuffering();
         try
         {
-            var doc = await JsonDocument.ParseAsync(context.Request.Body, new JsonDocumentOptions { AllowTrailingCommas = true });
+            using var buffer = new MemoryStream(
+                context.Request.ContentLength is > 0 and <= MaxJsonRequestBodyBytes
+                    ? (int)context.Request.ContentLength.Value
+                    : 0);
+            var chunk = new byte[81920];
+            while (true)
+            {
+                var read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                if (buffer.Length + read > MaxJsonRequestBodyBytes)
+                {
+                    return null;
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted);
+            }
+
+            var doc = JsonDocument.Parse(
+                buffer.ToArray(),
+                new JsonDocumentOptions { AllowTrailingCommas = true });
             context.Request.Body.Position = 0;
             return doc;
         }
@@ -48,6 +79,10 @@ internal static class QuestBoardEndpointUtilities
         {
             context.Request.Body.Position = 0;
             return null;
+        }
+        finally
+        {
+            context.Request.Body.Position = 0;
         }
     }
 
@@ -174,6 +209,23 @@ internal static class QuestBoardEndpointUtilities
             .Where(id => id.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    public static async Task<bool> RejectGetMutationAsync(HttpContext context, bool mutationRequested)
+    {
+        if (!mutationRequested || !HttpMethods.IsGet(context.Request.Method))
+        {
+            return false;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            ok = false,
+            error = "post_required_for_mutation"
+        }, DumpJsonOptions);
+        return true;
     }
 
     public static object? TryFilterRawQuestDb(object? raw, string questId)

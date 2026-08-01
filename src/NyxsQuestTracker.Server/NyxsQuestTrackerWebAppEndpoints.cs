@@ -1,5 +1,7 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Routing;
+using NyxsQuestTracker.Server.Patching;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Web.Endpoints;
 using SPTarkov.DI.Annotations;
@@ -11,6 +13,7 @@ namespace NyxsQuestTracker.Server;
 [Injectable(InjectionType.Singleton)]
 public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 {
+    private static int s_compatibilityStatusLogged;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly QuestBoardRuntimeSettingsStore _runtimeSettings;
 
@@ -29,6 +32,14 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 
     public Task OnWebAppBuildAsync()
     {
+        if (Interlocked.Exchange(ref s_compatibilityStatusLogged, 1) == 0)
+        {
+            _logger.Info(
+                "[Nyx''s Quest Tracker] SPT compatibility target 4.0.13: " +
+                $"web capture [{SptWebApplicationCapturePatch.Status}]; " +
+                $"active profile capture [{SptActiveProfileCapturePatch.Status}].");
+        }
+
         return Task.CompletedTask;
     }
 

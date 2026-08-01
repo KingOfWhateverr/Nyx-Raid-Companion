@@ -11,6 +11,9 @@ namespace NyxsQuestTracker.Server.Patching;
 internal static class SptWebApplicationCapturePatch
 {
     private static int s_patched;
+    private static string s_status = "not initialized";
+
+    internal static string Status => System.Threading.Volatile.Read(ref s_status);
 
 #pragma warning disable CA2255 // ModuleInitializer required here to patch ASP.NET build/create as early as possible in the SPT host.
     [ModuleInitializer]
@@ -26,41 +29,51 @@ internal static class SptWebApplicationCapturePatch
             var harmony = new Harmony("nyxsquesttracker.webapp.capture");
 
             // Prefer WebApplicationBuilder.Build().
-            PatchIfFound(
+            var builderPatched = PatchIfFound(
                 harmony,
                 typeName: "Microsoft.AspNetCore.Builder.WebApplicationBuilder",
                 methodName: "Build",
                 postfixName: nameof(WebApplicationBuilder_Build_Postfix));
 
             // Also handle WebApplication.Create(string[] args).
-            PatchIfFound(
+            var createPatched = PatchIfFound(
                 harmony,
                 typeName: "Microsoft.AspNetCore.Builder.WebApplication",
                 methodName: "Create",
                 postfixName: nameof(WebApplication_Create_Postfix),
                 args: new[] { typeof(string[]) });
+
+            s_status =
+                $"builder-build={FormatStatus(builderPatched)}, " +
+                $"web-application-create={FormatStatus(createPatched)}";
         }
-        catch
+        catch (Exception exception)
         {
-            // Never fail mod load due to patching errors; route registration may fall back to other mechanisms.
+            s_status = $"failed ({exception.GetType().Name}: {exception.Message})";
         }
     }
 
-    private static void PatchIfFound(Harmony harmony, string typeName, string methodName, string postfixName, Type[]? args = null)
+    private static bool PatchIfFound(
+        Harmony harmony,
+        string typeName,
+        string methodName,
+        string postfixName,
+        Type[]? args = null)
     {
         var t = AccessTools.TypeByName(typeName);
         if (t is null)
-            return;
+            return false;
 
         var original = args is null
             ? AccessTools.Method(t, methodName)
             : AccessTools.Method(t, methodName, args);
 
         if (original is null)
-            return;
+            return false;
 
         var postfix = new HarmonyMethod(typeof(SptWebApplicationCapturePatch), postfixName);
         harmony.Patch(original, postfix: postfix);
+        return true;
     }
 
     // ReSharper disable once InconsistentNaming
@@ -82,5 +95,9 @@ internal static class SptWebApplicationCapturePatch
             QuestBoardWebAppRegistrar.EnsureRegistered(app);
         }
     }
-}
 
+    private static string FormatStatus(bool patched)
+    {
+        return patched ? "patched" : "missing";
+    }
+}

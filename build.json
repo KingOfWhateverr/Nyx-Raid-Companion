@@ -2,7 +2,7 @@
   "info": {
     "name": "nyxsquesttracker",
     "version": "0.0.2",
-    "spt": "4.0.10"
+    "spt": "4.0.13"
   },
   "dest": {
     "server": "SPT/user/mods/NyxsQuestTracker/"

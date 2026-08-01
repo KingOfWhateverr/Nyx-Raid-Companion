@@ -18,15 +18,8 @@ public sealed class QuestIndexRuntimeState
 
     private static readonly object s_gate = new();
 
-    private static QuestIndexResponseDto? s_cached;
-    private static string? s_cachedIndexContentHash;
-    private static string? s_cachedFilterSignature;
-
-    private static QuestTreeIndexResponseDto? s_cachedTree;
-    private static string? s_cachedTreeContentHash;
-
-    private static ConditionDiagnosticsResponseDto? s_cachedConditionDiagnostics;
-    private static MinLevelDiagnosticsResponseDto? s_cachedMinLevelDiagnostics;
+    private static IndexCacheSnapshot? s_indexCache;
+    private static TreeCacheSnapshot? s_treeCache;
 
     private static int s_startupWarmCompleted;
     private static int s_dbNotReadyLogged;
@@ -39,59 +32,32 @@ public sealed class QuestIndexRuntimeState
 
     public object Gate => s_gate;
 
-    public QuestIndexResponseDto? CachedIndex
-    {
-        get => s_cached;
-        set => s_cached = value;
-    }
+    public QuestIndexResponseDto? CachedIndex => System.Threading.Volatile.Read(ref s_indexCache)?.Index;
 
-    public string? CachedIndexContentHash
-    {
-        get => s_cachedIndexContentHash;
-        set => s_cachedIndexContentHash = value;
-    }
+    public string? CachedIndexContentHash => System.Threading.Volatile.Read(ref s_indexCache)?.ContentHash;
 
-    public string? CachedFilterSignature
-    {
-        get => s_cachedFilterSignature;
-        set => s_cachedFilterSignature = value;
-    }
+    public string? CachedFilterSignature => System.Threading.Volatile.Read(ref s_indexCache)?.FilterSignature;
 
-    public QuestTreeIndexResponseDto? CachedTree
-    {
-        get => s_cachedTree;
-        set => s_cachedTree = value;
-    }
+    public QuestTreeIndexResponseDto? CachedTree => System.Threading.Volatile.Read(ref s_treeCache)?.Tree;
 
-    public string? CachedTreeContentHash
-    {
-        get => s_cachedTreeContentHash;
-        set => s_cachedTreeContentHash = value;
-    }
+    public string? CachedTreeContentHash => System.Threading.Volatile.Read(ref s_treeCache)?.ContentHash;
 
-    public ConditionDiagnosticsResponseDto? CachedConditionDiagnostics
-    {
-        get => s_cachedConditionDiagnostics;
-        set => s_cachedConditionDiagnostics = value;
-    }
+    public ConditionDiagnosticsResponseDto? CachedConditionDiagnostics =>
+        System.Threading.Volatile.Read(ref s_indexCache)?.ConditionDiagnostics;
 
-    public MinLevelDiagnosticsResponseDto? CachedMinLevelDiagnostics
-    {
-        get => s_cachedMinLevelDiagnostics;
-        set => s_cachedMinLevelDiagnostics = value;
-    }
+    public MinLevelDiagnosticsResponseDto? CachedMinLevelDiagnostics =>
+        System.Threading.Volatile.Read(ref s_indexCache)?.MinLevelDiagnostics;
 
     public bool IsBuildInProgress => (BuildState)System.Threading.Volatile.Read(ref s_indexBuildState) == BuildState.Building;
 
-    public bool HasCachedIndex => s_cached is not null;
+    public bool HasCachedIndex => System.Threading.Volatile.Read(ref s_indexCache) is not null;
 
     public bool TryGetCachedIndex(string filterSignature, out QuestIndexResponseDto cachedIndex)
     {
-        if (s_cached is not null &&
-            s_cachedFilterSignature is not null &&
-            s_cachedFilterSignature.Equals(filterSignature, StringComparison.Ordinal))
+        var snapshot = System.Threading.Volatile.Read(ref s_indexCache);
+        if (snapshot is not null && snapshot.FilterSignature.Equals(filterSignature, StringComparison.Ordinal))
         {
-            cachedIndex = s_cached;
+            cachedIndex = snapshot.Index;
             return true;
         }
 
@@ -101,18 +67,16 @@ public sealed class QuestIndexRuntimeState
 
     public bool HasCachedIndexForDifferentFilter(string filterSignature)
     {
-        return s_cached is not null
-            && s_cachedFilterSignature is not null
-            && !s_cachedFilterSignature.Equals(filterSignature, StringComparison.Ordinal);
+        var snapshot = System.Threading.Volatile.Read(ref s_indexCache);
+        return snapshot is not null && !snapshot.FilterSignature.Equals(filterSignature, StringComparison.Ordinal);
     }
 
     public bool TryGetCachedIndexByContentHash(string contentHash, out QuestIndexResponseDto cachedIndex)
     {
-        if (s_cached is not null &&
-            s_cachedIndexContentHash is not null &&
-            s_cachedIndexContentHash.Equals(contentHash, StringComparison.Ordinal))
+        var snapshot = System.Threading.Volatile.Read(ref s_indexCache);
+        if (snapshot is not null && snapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
         {
-            cachedIndex = s_cached;
+            cachedIndex = snapshot.Index;
             return true;
         }
 
@@ -122,11 +86,10 @@ public sealed class QuestIndexRuntimeState
 
     public bool TryGetCachedTree(string contentHash, out QuestTreeIndexResponseDto cachedTree)
     {
-        if (s_cachedTree is not null &&
-            s_cachedTreeContentHash is not null &&
-            s_cachedTreeContentHash.Equals(contentHash, StringComparison.Ordinal))
+        var snapshot = System.Threading.Volatile.Read(ref s_treeCache);
+        if (snapshot is not null && snapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
         {
-            cachedTree = s_cachedTree;
+            cachedTree = snapshot.Tree;
             return true;
         }
 
@@ -134,37 +97,25 @@ public sealed class QuestIndexRuntimeState
         return false;
     }
 
-    public void UpdatePersistedIndexContentHash(string contentHash)
-    {
-        lock (s_gate)
-        {
-            s_cachedIndexContentHash = contentHash;
-        }
-    }
-
     public ConditionDiagnosticsResponseDto GetConditionDiagnosticsOrDefault(MapCatalogDiagnosticsDto mapCatalog)
     {
-        lock (s_gate)
-        {
-            return s_cachedConditionDiagnostics ?? new ConditionDiagnosticsResponseDto(
-                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-                MapCatalog: mapCatalog,
-                ConditionTypes: [],
-                UnknownConditionTypes: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-                MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
-        }
+        return System.Threading.Volatile.Read(ref s_indexCache)?.ConditionDiagnostics
+            ?? new ConditionDiagnosticsResponseDto(
+            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+            MapCatalog: mapCatalog,
+            ConditionTypes: [],
+            UnknownConditionTypes: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+            MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
     }
 
     public MinLevelDiagnosticsResponseDto GetMinLevelDiagnosticsOrDefault(int maxValidLevel)
     {
-        lock (s_gate)
-        {
-            return s_cachedMinLevelDiagnostics ?? new MinLevelDiagnosticsResponseDto(
-                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-                MaxValidLevel: maxValidLevel,
-                InvalidExtractedCount: 0,
-                InvalidExtracted: []);
-        }
+        return System.Threading.Volatile.Read(ref s_indexCache)?.MinLevelDiagnostics
+            ?? new MinLevelDiagnosticsResponseDto(
+            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+            MaxValidLevel: maxValidLevel,
+            InvalidExtractedCount: 0,
+            InvalidExtracted: []);
     }
 
     public (BuildState State, long StartedUtcTicks, long CompletedUtcTicks, string? LastError) GetBuildStateSnapshot()
@@ -178,25 +129,36 @@ public sealed class QuestIndexRuntimeState
 
     public bool TryBeginBuild(bool blockIfReady)
     {
-        var state = (BuildState)System.Threading.Volatile.Read(ref s_indexBuildState);
-        if (state == BuildState.Building || (blockIfReady && state == BuildState.Ready))
+        while (true)
         {
-            return false;
-        }
+            var state = (BuildState)System.Threading.Volatile.Read(ref s_indexBuildState);
+            if (state == BuildState.Building || (blockIfReady && state == BuildState.Ready))
+            {
+                return false;
+            }
 
-        var previous = (BuildState)System.Threading.Interlocked.Exchange(ref s_indexBuildState, (int)BuildState.Building);
-        if (previous == BuildState.Building || (blockIfReady && previous == BuildState.Ready))
-        {
-            return false;
-        }
+            var previous = (BuildState)System.Threading.Interlocked.CompareExchange(
+                ref s_indexBuildState,
+                (int)BuildState.Building,
+                (int)state);
+            if (previous != state)
+            {
+                continue;
+            }
 
-        MarkBuildStarted();
-        return true;
+            RecordBuildStarted();
+            return true;
+        }
     }
 
     public void MarkBuildStarted()
     {
         System.Threading.Volatile.Write(ref s_indexBuildState, (int)BuildState.Building);
+        RecordBuildStarted();
+    }
+
+    private static void RecordBuildStarted()
+    {
         System.Threading.Volatile.Write(ref s_indexBuildStartedUtcTicks, DateTime.UtcNow.Ticks);
         System.Threading.Volatile.Write(ref s_indexBuildCompletedUtcTicks, 0);
         System.Threading.Volatile.Write(ref s_indexBuildLastError, null);
@@ -247,16 +209,33 @@ public sealed class QuestIndexRuntimeState
         ConditionDiagnosticsResponseDto conditionDiagnostics,
         MinLevelDiagnosticsResponseDto minLevelDiagnostics)
     {
-        s_cached = dto;
-        s_cachedIndexContentHash = contentHash;
-        s_cachedFilterSignature = filterSignature;
-        s_cachedConditionDiagnostics = conditionDiagnostics;
-        s_cachedMinLevelDiagnostics = minLevelDiagnostics;
+        var previous = System.Threading.Volatile.Read(ref s_indexCache);
+        System.Threading.Volatile.Write(
+            ref s_indexCache,
+            new IndexCacheSnapshot(
+                dto,
+                contentHash,
+                filterSignature,
+                conditionDiagnostics,
+                minLevelDiagnostics));
+
+        if (previous is null || !previous.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+        {
+            System.Threading.Volatile.Write(ref s_treeCache, null);
+        }
     }
 
     public void StoreTree(QuestTreeIndexResponseDto tree, string contentHash)
     {
-        s_cachedTree = tree;
-        s_cachedTreeContentHash = contentHash;
+        System.Threading.Volatile.Write(ref s_treeCache, new TreeCacheSnapshot(tree, contentHash));
     }
+
+    private sealed record IndexCacheSnapshot(
+        QuestIndexResponseDto Index,
+        string ContentHash,
+        string FilterSignature,
+        ConditionDiagnosticsResponseDto ConditionDiagnostics,
+        MinLevelDiagnosticsResponseDto MinLevelDiagnostics);
+
+    private sealed record TreeCacheSnapshot(QuestTreeIndexResponseDto Tree, string ContentHash);
 }

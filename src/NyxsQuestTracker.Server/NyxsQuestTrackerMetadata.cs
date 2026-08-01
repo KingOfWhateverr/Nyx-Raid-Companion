@@ -16,7 +16,7 @@ public sealed record NyxsQuestTrackerMetadata : AbstractModMetadata
 
     public override SemanticVersioning.Version Version { get; init; } = new("0.0.2");
 
-    public override SemanticVersioning.Range SptVersion { get; init; } = new("~4.0.0");
+    public override SemanticVersioning.Range SptVersion { get; init; } = new("4.0.13");
 
     public override List<string>? Incompatibilities { get; init; }
 

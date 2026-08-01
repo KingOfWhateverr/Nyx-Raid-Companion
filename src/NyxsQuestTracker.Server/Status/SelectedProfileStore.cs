@@ -36,11 +36,10 @@ public sealed class SelectedProfileStore
             EnsureLoaded();
 
             var normalized = profileId.Trim();
-            _selectedProfileId = normalized;
-
             var path = GetPath();
             var dto = new SelectionDto { ProfileId = normalized };
             JsonFileBackedStore.Save(path, dto, Sanitize);
+            _selectedProfileId = normalized;
         }
     }
 

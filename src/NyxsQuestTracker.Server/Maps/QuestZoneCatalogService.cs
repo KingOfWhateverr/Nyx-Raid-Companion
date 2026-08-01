@@ -190,7 +190,7 @@ public sealed class QuestZoneCatalogService
             {
                 WriteIndented = true
             });
-            File.WriteAllText(path, json);
+            AtomicFileWriter.WriteAllText(path, json);
         }
         catch
         {

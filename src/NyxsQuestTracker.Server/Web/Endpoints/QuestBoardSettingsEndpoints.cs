@@ -58,7 +58,13 @@ internal static class QuestBoardSettingsEndpoints
             var store = context.RequestServices.GetRequiredService<QuestVisibilityStore>();
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
-            using var doc = await JsonDocument.ParseAsync(context.Request.Body);
+            using var doc = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            if (doc is null)
+            {
+                await WriteInvalidJsonResponseAsync(context);
+                return;
+            }
+
             var root = doc.RootElement;
 
             var current = store.Get();
@@ -128,7 +134,13 @@ internal static class QuestBoardSettingsEndpoints
         {
             var store = context.RequestServices.GetRequiredService<LocaleSettingsStore>();
 
-            using var doc = await JsonDocument.ParseAsync(context.Request.Body);
+            using var doc = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            if (doc is null)
+            {
+                await WriteInvalidJsonResponseAsync(context);
+                return;
+            }
+
             var root = doc.RootElement;
 
             var requested = ReadString(root, "localeCode", store.Get().LocaleCode);
@@ -153,7 +165,13 @@ internal static class QuestBoardSettingsEndpoints
     {
         try
         {
-            using var doc = await JsonDocument.ParseAsync(context.Request.Body);
+            using var doc = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            if (doc is null)
+            {
+                await WriteInvalidJsonResponseAsync(context);
+                return;
+            }
+
             var root = doc.RootElement;
             var profileId = ReadString(root, "profileId", string.Empty);
 
@@ -180,12 +198,6 @@ internal static class QuestBoardSettingsEndpoints
                     level = ProfileValueReader.GetInt(info, "Level")
                 }
             });
-        }
-        catch (JsonException)
-        {
-            context.Response.StatusCode = 400;
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
         }
         catch (Exception ex)
         {
@@ -222,5 +234,12 @@ internal static class QuestBoardSettingsEndpoints
         return property.ValueKind == JsonValueKind.String
             ? property.GetString() ?? defaultValue
             : defaultValue;
+    }
+
+    private static async Task WriteInvalidJsonResponseAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
     }
 }

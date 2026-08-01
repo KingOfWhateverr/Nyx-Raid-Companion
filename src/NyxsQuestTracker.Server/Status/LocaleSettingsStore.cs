@@ -29,10 +29,10 @@ public sealed class LocaleSettingsStore
         lock (Gate)
         {
             EnsureLoaded();
-            _settings = Sanitize(settings) ?? LocaleSettingsDto.Default;
-
+            var sanitized = Sanitize(settings) ?? LocaleSettingsDto.Default;
             var path = GetPath();
-            JsonFileBackedStore.Save(path, _settings, Sanitize);
+            JsonFileBackedStore.Save(path, sanitized, Sanitize);
+            _settings = sanitized;
         }
     }
 
