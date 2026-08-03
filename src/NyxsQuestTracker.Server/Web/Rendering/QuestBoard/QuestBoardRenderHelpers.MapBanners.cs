@@ -6,8 +6,6 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal static partial class QuestBoardRenderHelpers
 {
-    private static readonly object MapBannerGate = new();
-    private static readonly Dictionary<string, string?> MapBannerDataUriByMapId = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, string> MapBannerBaseNameByMapId =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -25,9 +23,9 @@ internal static partial class QuestBoardRenderHelpers
             [FactoryNightMapId] = "banner_factory4",
         };
 
-    internal static bool TryGetMapBannerDataUri(string? mapId, out string? dataUri)
+    internal static bool TryGetMapBannerAssetUrl(string? mapId, out string? assetUrl)
     {
-        dataUri = null;
+        assetUrl = null;
 
         var normalized = NormalizeMapBucketId(mapId);
         if (string.IsNullOrWhiteSpace(normalized))
@@ -35,17 +33,24 @@ internal static partial class QuestBoardRenderHelpers
             return false;
         }
 
-        lock (MapBannerGate)
+        if (!MapBannerBaseNameByMapId.ContainsKey(normalized))
         {
-            if (MapBannerDataUriByMapId.TryGetValue(normalized, out dataUri))
-            {
-                return !string.IsNullOrWhiteSpace(dataUri);
-            }
+            return false;
         }
 
-        if (!MapBannerBaseNameByMapId.TryGetValue(normalized, out var bannerBaseName) || string.IsNullOrWhiteSpace(bannerBaseName))
+        assetUrl = $"/questboard/assets/map-banner/{Uri.EscapeDataString(normalized)}";
+        return true;
+    }
+
+    internal static bool TryResolveMapBannerAsset(string? mapId, out MapBannerAsset? asset)
+    {
+        asset = null;
+
+        var normalized = NormalizeMapBucketId(mapId);
+        if (string.IsNullOrWhiteSpace(normalized)
+            || !MapBannerBaseNameByMapId.TryGetValue(normalized, out var bannerBaseName)
+            || string.IsNullOrWhiteSpace(bannerBaseName))
         {
-            CacheMapBannerDataUri(normalized, null);
             return false;
         }
 
@@ -53,37 +58,27 @@ internal static partial class QuestBoardRenderHelpers
         var bannerPath = ResolveFirstExistingBannerPath(bannersDir, bannerBaseName);
         if (string.IsNullOrWhiteSpace(bannerPath))
         {
-            CacheMapBannerDataUri(normalized, null);
             return false;
         }
 
         try
         {
-            var bytes = File.ReadAllBytes(bannerPath);
-            if (bytes.Length == 0)
+            var file = new FileInfo(bannerPath);
+            if (!file.Exists || file.Length == 0)
             {
-                CacheMapBannerDataUri(normalized, null);
                 return false;
             }
 
-            var contentType = GetImageContentType(bannerPath);
-            var base64 = Convert.ToBase64String(bytes);
-            dataUri = $"data:{contentType};base64,{base64}";
-            CacheMapBannerDataUri(normalized, dataUri);
+            asset = new MapBannerAsset(
+                bannerPath,
+                GetImageContentType(bannerPath),
+                file.Length,
+                file.LastWriteTimeUtc);
             return true;
         }
         catch
         {
-            CacheMapBannerDataUri(normalized, null);
             return false;
-        }
-    }
-
-    private static void CacheMapBannerDataUri(string mapId, string? dataUri)
-    {
-        lock (MapBannerGate)
-        {
-            MapBannerDataUriByMapId[mapId] = dataUri;
         }
     }
 
@@ -124,4 +119,10 @@ internal static partial class QuestBoardRenderHelpers
             _ => "application/octet-stream"
         };
     }
+
+    internal sealed record MapBannerAsset(
+        string FilePath,
+        string ContentType,
+        long Length,
+        DateTime LastWriteUtc);
 }

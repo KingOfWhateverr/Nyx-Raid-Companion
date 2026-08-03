@@ -20,6 +20,7 @@ internal static class QuestBoardUiEndpoints
         app.MapGet(QuestBoardRoutes.Root, context => RenderQuestBoardPageAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("css/site.css"), WriteSiteCssAsync);
         app.MapGet(QuestBoardRoutes.UnderRoot("js/{asset}"), WriteScriptAssetAsync);
+        app.MapGet(QuestBoardRoutes.UnderRoot("assets/map-banner/{mapId}"), WriteMapBannerAsync);
         app.MapGet(QuestBoardRoutes.UnderRoot("ping"), WritePingAsync);
     }
 
@@ -94,6 +95,32 @@ internal static class QuestBoardUiEndpoints
         context.Response.ContentType = "application/javascript; charset=utf-8";
         context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
         return context.Response.WriteAsync(script);
+    }
+
+    private static async Task WriteMapBannerAsync(HttpContext context)
+    {
+        var mapId = context.Request.RouteValues["mapId"]?.ToString();
+        if (!QuestBoardRenderHelpers.TryResolveMapBannerAsset(mapId, out var asset) || asset is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            return;
+        }
+
+        var etag = $"\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
+        context.Response.Headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800";
+        context.Response.Headers.ETag = etag;
+        context.Response.Headers.LastModified = asset.LastWriteUtc.ToString("R");
+
+        if (context.Request.Headers.IfNoneMatch.Any(value => string.Equals(value, etag, StringComparison.Ordinal)))
+        {
+            context.Response.StatusCode = StatusCodes.Status304NotModified;
+            return;
+        }
+
+        context.Response.ContentType = asset.ContentType;
+        context.Response.ContentLength = asset.Length;
+        await context.Response.SendFileAsync(asset.FilePath, context.RequestAborted);
     }
 
     private static Task WritePingAsync(HttpContext context)
