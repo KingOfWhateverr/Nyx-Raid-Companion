@@ -83,10 +83,11 @@ internal static class QuestBoardProgressEndpoints
             perf.Set("requestedProfile", profileId ?? "<selected>").Set("hasKnownVersion", !string.IsNullOrWhiteSpace(knownStatusVersion));
 
             var provider = context.RequestServices.GetRequiredService<ProfileQuestStatusSnapshotProvider>();
+            var prepared = provider.PrepareStatusSnapshot(profileId);
+            var version = ProfileQuestStatusSnapshotProvider.BuildStatusVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownStatusVersion))
             {
-                var version = provider.BuildStatusVersion(profileId);
                 if (string.Equals(version.StatusVersion, knownStatusVersion, StringComparison.OrdinalIgnoreCase))
                 {
                     perf.Set("mode", "unchanged").Set("profileId", version.Profile.ProfileId).Set("statusVersion", version.StatusVersion);
@@ -96,7 +97,7 @@ internal static class QuestBoardProgressEndpoints
                 }
             }
 
-            var dto = provider.BuildStatusSnapshot(profileId);
+            var dto = provider.BuildStatusSnapshot(prepared);
             perf.Set("mode", "full")
                 .Set("profileId", dto.Profile.ProfileId)
                 .Set("statusVersion", dto.StatusVersion)
@@ -151,10 +152,11 @@ internal static class QuestBoardProgressEndpoints
             perf.Set("requestedProfile", profileId ?? "<selected>").Set("hasKnownVersion", !string.IsNullOrWhiteSpace(knownHideoutVersion));
 
             var provider = context.RequestServices.GetRequiredService<ProfileHideoutProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileHideoutProgressSnapshotProvider.BuildVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownHideoutVersion))
             {
-                var version = provider.BuildVersion(profileId);
                 if (string.Equals(version.HideoutVersion, knownHideoutVersion, StringComparison.OrdinalIgnoreCase))
                 {
                     perf.Set("mode", "unchanged").Set("profileId", version.Profile.ProfileId).Set("hideoutVersion", version.HideoutVersion);
@@ -164,8 +166,8 @@ internal static class QuestBoardProgressEndpoints
                 }
             }
 
-            var dto = provider.Build(profileId);
-            perf.Set("mode", "full").Set("areaCount", dto.Areas.Count);
+            var dto = provider.Build(prepared);
+            perf.Set("mode", "full").Set("hideoutVersion", dto.HideoutVersion).Set("areaCount", dto.Areas.Count);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
@@ -215,10 +217,11 @@ internal static class QuestBoardProgressEndpoints
             perf.Set("requestedProfile", profileId ?? "<selected>").Set("hasKnownVersion", !string.IsNullOrWhiteSpace(knownSkillsVersion));
 
             var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileSkillProgressSnapshotProvider.BuildVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownSkillsVersion))
             {
-                var version = provider.BuildVersion(profileId);
                 if (string.Equals(version.SkillsVersion, knownSkillsVersion, StringComparison.OrdinalIgnoreCase))
                 {
                     perf.Set("mode", "unchanged").Set("profileId", version.Profile.ProfileId).Set("skillsVersion", version.SkillsVersion);
@@ -228,8 +231,8 @@ internal static class QuestBoardProgressEndpoints
                 }
             }
 
-            var dto = provider.Build(profileId);
-            perf.Set("mode", "full").Set("skillGroupCount", dto.Groups.Count);
+            var dto = provider.Build(prepared);
+            perf.Set("mode", "full").Set("skillsVersion", dto.SkillsVersion).Set("skillGroupCount", dto.Groups.Count);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);

@@ -44,17 +44,43 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     public HideoutProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
     {
+        return BuildVersion(PrepareSnapshot(requestedProfileId));
+    }
+
+    internal PreparedHideoutProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
+    {
         var (_, pmc, profile) = ResolveProfile(requestedProfileId);
+        var definitions = _db.LoadAreas(out _, out _);
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
-        var version = ComputeHideoutVersion(profile, areaStateByType, firByTpl, pmc);
+        var (traderLoyaltyById, traderStandingById) = ExtractTraderProgress(pmc);
+        var skillXpById = ExtractSkillXp(pmc);
+        var version = ComputeHideoutVersion(
+            profile,
+            definitions,
+            areaStateByType,
+            firByTpl,
+            traderLoyaltyById,
+            traderStandingById,
+            skillXpById);
 
-        return new HideoutProgressVersionResponseDto(
+        var versionResponse = new HideoutProgressVersionResponseDto(
             ApiVersion: ApiVersion,
             HideoutVersion: version,
             GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             Profile: profile);
+
+        return new PreparedHideoutProgressSnapshot(
+            definitions,
+            areaStateByType,
+            firByTpl,
+            traderLoyaltyById,
+            skillXpById,
+            versionResponse);
     }
+
+    internal static HideoutProgressVersionResponseDto BuildVersion(PreparedHideoutProgressSnapshot prepared)
+        => prepared.Version;
 
     public HideoutProgressUnchangedResponseDto BuildUnchanged(HideoutProgressVersionResponseDto version)
         => new(
@@ -66,10 +92,14 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     public HideoutProgressResponseDto Build(string? requestedProfileId = null)
     {
-        var (_, pmc, _) = ResolveProfile(requestedProfileId);
-        var defs = _db.LoadAreas(out _, out _);
-        var areaStateByType = ExtractAreaStates(pmc);
-        var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
+        return Build(PrepareSnapshot(requestedProfileId));
+    }
+
+    internal HideoutProgressResponseDto Build(PreparedHideoutProgressSnapshot prepared)
+    {
+        var defs = prepared.Definitions;
+        var areaStateByType = prepared.AreaStateByType;
+        var firByTpl = prepared.FirByTpl;
 
         var areas = new List<HideoutAreaProgressDto>(defs.Count);
         foreach (var def in defs)
@@ -94,7 +124,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 upcomingStages.Add(new HideoutNextStageDto(
                     Level: stageLevel,
                     Description: _hideoutLocale.GetStageDescription(type, stageLevel),
-                    Requirements: EvaluateRequirements(stage.Requirements, areaStateByType, pmc, firByTpl)));
+                    Requirements: EvaluateRequirements(
+                        stage.Requirements,
+                        areaStateByType,
+                        prepared.TraderLoyaltyById,
+                        prepared.SkillXpById,
+                        firByTpl)));
             }
 
             areas.Add(new HideoutAreaProgressDto(
@@ -109,7 +144,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 UpcomingStages: upcomingStages));
         }
 
-        return new HideoutProgressResponseDto(areas);
+        return new HideoutProgressResponseDto(
+            ApiVersion: prepared.Version.ApiVersion,
+            HideoutVersion: prepared.Version.HideoutVersion,
+            GeneratedAtUtc: prepared.Version.GeneratedAtUtc,
+            Profile: prepared.Version.Profile,
+            Areas: areas);
     }
 
     private (string ProfileId, object? Pmc, QuestStatusProfileDto Profile) ResolveProfile(string? requestedProfileId)
@@ -126,11 +166,14 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 Level: ProfileValueReader.GetInt(info, "Level")));
     }
 
-    private static string ComputeHideoutVersion(
+    internal static string ComputeHideoutVersion(
         QuestStatusProfileDto profile,
-        IDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
+        IReadOnlyList<HideoutAreaDefinition> definitions,
+        IReadOnlyDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
         IReadOnlyDictionary<string, int> firByTpl,
-        object? pmc)
+        IReadOnlyDictionary<string, int> traderLoyaltyById,
+        IReadOnlyDictionary<string, double> traderStandingById,
+        IReadOnlyDictionary<string, int> skillXpById)
     {
         using var sha = SHA256.Create();
 
@@ -149,6 +192,31 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         Add("|");
         Add(profile.Level.ToString(CultureInfo.InvariantCulture));
         Add("|");
+
+        foreach (var definition in definitions.OrderBy(x => x.Type))
+        {
+            Add("D|");
+            Add(definition.Type.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            Add(definition.MaxLevel.ToString(CultureInfo.InvariantCulture));
+            Add("|");
+            foreach (var stage in definition.Stages.OrderBy(x => x.Key))
+            {
+                Add(stage.Key.ToString(CultureInfo.InvariantCulture));
+                Add(":");
+                foreach (var requirement in stage.Value.Requirements)
+                {
+                    Add(requirement.Kind ?? string.Empty);
+                    Add("=");
+                    Add(requirement.Payload.GetRawText());
+                    Add(",");
+                }
+
+                Add(";");
+            }
+
+            Add(";");
+        }
 
         foreach (var area in areaStateByType.OrderBy(x => x.Key))
         {
@@ -170,42 +238,26 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             Add(";");
         }
 
-        var traders = ProfileValueReader.GetObject(pmc, "TradersInfo");
-        foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(traders).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        foreach (var entry in traderLoyaltyById.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
+            var traderId = entry.Key ?? string.Empty;
             Add("T|");
-            Add(entry.Key ?? string.Empty);
+            Add(traderId);
             Add("|");
-            Add(ProfileValueReader.GetInt(entry.Value, "LoyaltyLevel").ToString(CultureInfo.InvariantCulture));
+            Add(entry.Value.ToString(CultureInfo.InvariantCulture));
             Add("|");
-            Add(ProfileValueReader.GetDouble(entry.Value, "Standing").ToString("R", CultureInfo.InvariantCulture));
+            Add((traderStandingById.TryGetValue(traderId, out var standing) ? standing : 0d)
+                .ToString("R", CultureInfo.InvariantCulture));
             Add(";");
         }
 
-        var common = ProfileValueReader.GetObject(ProfileValueReader.GetObject(pmc, "Skills"), "Common");
-        if (common is IEnumerable skills)
+        foreach (var skill in skillXpById.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var skillRows = new List<(string Id, int Xp)>();
-            foreach (var skill in skills)
-            {
-                var id = ProfileValueReader.GetString(skill, "Id", "Name", "name") ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    continue;
-                }
-
-                var progress = ProfileValueReader.TryGetDouble(skill, "Progress") ?? 0d;
-                skillRows.Add((id.Trim(), (int)Math.Round(progress, MidpointRounding.AwayFromZero)));
-            }
-
-            foreach (var skill in skillRows.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase))
-            {
-                Add("S|");
-                Add(skill.Id);
-                Add("|");
-                Add(skill.Xp.ToString(CultureInfo.InvariantCulture));
-                Add(";");
-            }
+            Add("S|");
+            Add(skill.Key);
+            Add("|");
+            Add(skill.Value.ToString(CultureInfo.InvariantCulture));
+            Add(";");
         }
 
         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
@@ -214,8 +266,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
         IReadOnlyList<HideoutRequirementRaw> raws,
-        IDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
-        object? pmc,
+        IReadOnlyDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
+        IReadOnlyDictionary<string, int> traderLoyaltyById,
+        IReadOnlyDictionary<string, int> skillXpById,
         IReadOnlyDictionary<string, int> firByTpl)
     {
         var list = new List<HideoutRequirementDto>(raws.Count);
@@ -267,7 +320,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             {
                 var traderId = ProfileValueReader.GetString(raw.Payload, "traderId") ?? string.Empty;
                 var required = ProfileValueReader.GetInt(raw.Payload, "loyaltyLevel") ?? 0;
-                var current = TryGetTraderLoyaltyLevel(pmc, traderId, out var loyalty) ? loyalty : 0;
+                var current = traderLoyaltyById.TryGetValue(traderId, out var loyalty) ? loyalty : 0;
                 var traderName = _display.TraderNameOrId(traderId);
                 list.Add(new HideoutRequirementDto(
                     Kind: "TraderLoyalty",
@@ -283,7 +336,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             {
                 var skillId = ProfileValueReader.GetString(raw.Payload, "skillName", "target") ?? string.Empty;
                 var required = ProfileValueReader.GetInt(raw.Payload, "skillLevel", "value") ?? 0;
-                var current = TryGetSkillLevel(pmc, skillId, out var level) ? level : 0;
+                var currentXp = skillXpById.TryGetValue(skillId, out var xp) ? xp : 0;
+                var current = SkillProgressMath.LevelFromTotalXp(currentXp);
                 list.Add(new HideoutRequirementDto(
                     Kind: "Skill",
                     Display: $"{_skillDisplayNames.Resolve(skillId)} Level {required}",
@@ -300,7 +354,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         return list;
     }
 
-    private static IDictionary<int, (int Level, bool IsConstructing)> ExtractAreaStates(object? pmc)
+    private static IReadOnlyDictionary<int, (int Level, bool IsConstructing)> ExtractAreaStates(object? pmc)
     {
         var map = new Dictionary<int, (int, bool)>();
         var areas = ProfileValueReader.GetObject(ProfileValueReader.GetObject(pmc, "Hideout"), "Areas");
@@ -328,57 +382,85 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private static object? GetInventoryItems(object? pmc)
         => ProfileValueReader.GetObject(ProfileValueReader.GetObject(pmc, "Inventory"), "Items");
 
-    private static bool TryGetTraderLoyaltyLevel(object? pmc, string traderId, out int loyaltyLevel)
+    private static (
+        IReadOnlyDictionary<string, int> LoyaltyById,
+        IReadOnlyDictionary<string, double> StandingById) ExtractTraderProgress(object? pmc)
     {
-        loyaltyLevel = 0;
-        if (string.IsNullOrWhiteSpace(traderId) || pmc is null)
-        {
-            return false;
-        }
-
+        var loyaltyById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var standingById = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var traders = ProfileValueReader.GetObject(pmc, "TradersInfo");
         foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(traders))
         {
-            if (!string.Equals(entry.Key, traderId, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(entry.Key))
             {
                 continue;
             }
 
-            loyaltyLevel = ProfileValueReader.TryGetInt(entry.Value, "LoyaltyLevel", "loyaltyLevel", "loyalty_level") ?? 0;
-            return true;
+            var traderId = entry.Key.Trim();
+            loyaltyById[traderId] = ProfileValueReader.TryGetInt(
+                entry.Value,
+                "LoyaltyLevel",
+                "loyaltyLevel",
+                "loyalty_level") ?? 0;
+            standingById[traderId] = ProfileValueReader.TryGetDouble(entry.Value, "Standing", "standing") ?? 0d;
         }
 
-        return false;
+        return (loyaltyById, standingById);
     }
 
-    private static bool TryGetSkillLevel(object? pmc, string skillId, out int level)
+    private static IReadOnlyDictionary<string, int> ExtractSkillXp(object? pmc)
     {
-        level = 0;
-        if (pmc is null || string.IsNullOrWhiteSpace(skillId))
-        {
-            return false;
-        }
-
+        var skillXpById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var common = ProfileValueReader.GetObject(ProfileValueReader.GetObject(pmc, "Skills"), "Common");
         if (common is not IEnumerable enumerable)
         {
-            return false;
+            return skillXpById;
         }
 
         foreach (var skill in enumerable)
         {
             var id = ProfileValueReader.GetString(skill, "Id", "Name", "name") ?? string.Empty;
-            if (!string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(id))
             {
                 continue;
             }
 
             var progress = ProfileValueReader.TryGetDouble(skill, "Progress") ?? 0d;
-            level = SkillProgressMath.LevelFromTotalXp((int)Math.Round(progress, MidpointRounding.AwayFromZero));
-            return true;
+            skillXpById[id.Trim()] = (int)Math.Round(progress, MidpointRounding.AwayFromZero);
         }
 
-        return false;
+        return skillXpById;
+    }
+
+    internal sealed class PreparedHideoutProgressSnapshot
+    {
+        internal PreparedHideoutProgressSnapshot(
+            IReadOnlyList<HideoutAreaDefinition> definitions,
+            IReadOnlyDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
+            IReadOnlyDictionary<string, int> firByTpl,
+            IReadOnlyDictionary<string, int> traderLoyaltyById,
+            IReadOnlyDictionary<string, int> skillXpById,
+            HideoutProgressVersionResponseDto version)
+        {
+            Definitions = definitions;
+            AreaStateByType = areaStateByType;
+            FirByTpl = firByTpl;
+            TraderLoyaltyById = traderLoyaltyById;
+            SkillXpById = skillXpById;
+            Version = version;
+        }
+
+        internal IReadOnlyList<HideoutAreaDefinition> Definitions { get; }
+
+        internal IReadOnlyDictionary<int, (int Level, bool IsConstructing)> AreaStateByType { get; }
+
+        internal IReadOnlyDictionary<string, int> FirByTpl { get; }
+
+        internal IReadOnlyDictionary<string, int> TraderLoyaltyById { get; }
+
+        internal IReadOnlyDictionary<string, int> SkillXpById { get; }
+
+        internal HideoutProgressVersionResponseDto Version { get; }
     }
 
 }

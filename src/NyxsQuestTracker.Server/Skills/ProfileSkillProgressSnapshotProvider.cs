@@ -36,19 +36,29 @@ public sealed class ProfileSkillProgressSnapshotProvider
 
     public SkillProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
     {
+        return BuildVersion(PrepareSnapshot(requestedProfileId));
+    }
+
+    internal PreparedSkillProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
+    {
         var (_, pmc, profile) = ResolveProfile(requestedProfileId);
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
         var requirements = _skillRequirementCatalog.LoadAll();
         var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, requirements);
 
-        return new SkillProgressVersionResponseDto(
+        var versionResponse = new SkillProgressVersionResponseDto(
             ApiVersion: ApiVersion,
             IndexVersion: tree.IndexVersion,
             SkillsVersion: version,
             GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             Profile: profile);
+
+        return new PreparedSkillProgressSnapshot(tree, skillXpById, requirements, versionResponse);
     }
+
+    internal static SkillProgressVersionResponseDto BuildVersion(PreparedSkillProgressSnapshot prepared)
+        => prepared.Version;
 
     public SkillProgressUnchangedResponseDto BuildUnchanged(SkillProgressVersionResponseDto version)
         => new(
@@ -61,14 +71,16 @@ public sealed class ProfileSkillProgressSnapshotProvider
 
     public SkillProgressResponseDto Build(string? requestedProfileId = null)
     {
-        var (_, pmc, _) = ResolveProfile(requestedProfileId);
-        var skillXpById = ExtractSkillXp(pmc);
-        var tree = _questIndexProvider.GetOrBuildTree(false);
-        var questLookup = BuildQuestLookup(tree);
+        return Build(PrepareSnapshot(requestedProfileId));
+    }
+
+    internal SkillProgressResponseDto Build(PreparedSkillProgressSnapshot prepared)
+    {
+        var questLookup = BuildQuestLookup(prepared.Tree);
 
         var requirementKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var requirements = new List<SkillRequirement>();
-        foreach (var requirement in _skillRequirementCatalog.LoadAll())
+        foreach (var requirement in prepared.Requirements)
         {
             if (!questLookup.TryGetValue(requirement.QuestId, out var questInfo))
             {
@@ -106,7 +118,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
             .Select(g =>
             {
                 var skillId = g.Key;
-                var currentXp = skillXpById.TryGetValue(skillId, out var xp) ? xp : 0;
+                var currentXp = prepared.SkillXpById.TryGetValue(skillId, out var xp) ? xp : 0;
                 var currentLevel = SkillProgressMath.LevelFromTotalXp(currentXp);
                 var currentLevelStartXp = SkillProgressMath.TotalXpForLevel(currentLevel);
                 var nextLevelXp = currentLevel >= SkillProgressMath.MaxLevel
@@ -138,7 +150,13 @@ public sealed class ProfileSkillProgressSnapshotProvider
             .OrderBy(g => g.SkillName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new SkillProgressResponseDto(groups);
+        return new SkillProgressResponseDto(
+            ApiVersion: prepared.Version.ApiVersion,
+            IndexVersion: prepared.Version.IndexVersion,
+            SkillsVersion: prepared.Version.SkillsVersion,
+            GeneratedAtUtc: prepared.Version.GeneratedAtUtc,
+            Profile: prepared.Version.Profile,
+            Groups: groups);
     }
 
     private (string ProfileId, object? Pmc, QuestStatusProfileDto Profile) ResolveProfile(string? requestedProfileId)
@@ -270,4 +288,27 @@ public sealed class ProfileSkillProgressSnapshotProvider
         string ObjectiveId,
         int RequiredLevel,
         string ConditionSection);
+
+    internal sealed class PreparedSkillProgressSnapshot
+    {
+        internal PreparedSkillProgressSnapshot(
+            QuestTreeIndexResponseDto tree,
+            IReadOnlyDictionary<string, int> skillXpById,
+            IReadOnlyList<QuestSkillRequirementCatalogEntry> requirements,
+            SkillProgressVersionResponseDto version)
+        {
+            Tree = tree;
+            SkillXpById = skillXpById;
+            Requirements = requirements;
+            Version = version;
+        }
+
+        internal QuestTreeIndexResponseDto Tree { get; }
+
+        internal IReadOnlyDictionary<string, int> SkillXpById { get; }
+
+        internal IReadOnlyList<QuestSkillRequirementCatalogEntry> Requirements { get; }
+
+        internal SkillProgressVersionResponseDto Version { get; }
+    }
 }

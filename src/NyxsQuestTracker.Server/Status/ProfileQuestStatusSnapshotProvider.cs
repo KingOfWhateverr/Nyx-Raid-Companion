@@ -34,9 +34,13 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
     public QuestStatusVersionResponseDto BuildStatusVersion(string? requestedProfileId = null)
     {
+        return BuildStatusVersion(PrepareStatusSnapshot(requestedProfileId));
+    }
+
+    internal PreparedStatusSnapshot PrepareStatusSnapshot(string? requestedProfileId = null)
+    {
         var progress = BuildProfileProgress(requestedProfileId);
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
         var versionEntries = _statusVersionCache.GetOrCreate(tree);
         var statusVersion = ComputeStatusVersion(
             versionEntries,
@@ -48,15 +52,20 @@ public sealed class ProfileQuestStatusSnapshotProvider
             progress.QuestStatusById,
             progress.CompletedByQuestId,
             progress.TaskConditionCounters,
-            indexState.CompletedUtc);
+            tree.IndexVersion);
 
-        return new QuestStatusVersionResponseDto(
+        var version = new QuestStatusVersionResponseDto(
             ApiVersion: ApiVersion,
             IndexVersion: tree.IndexVersion,
             StatusVersion: statusVersion,
             GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             Profile: BuildProfileDto(progress));
+
+        return new PreparedStatusSnapshot(progress, tree, version);
     }
+
+    internal static QuestStatusVersionResponseDto BuildStatusVersion(PreparedStatusSnapshot prepared)
+        => prepared.Version;
 
     public QuestStatusUnchangedResponseDto BuildUnchangedStatus(QuestStatusVersionResponseDto version)
         => new(
@@ -69,27 +78,18 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
     public QuestStatusResponseDto BuildStatusSnapshot(string? requestedProfileId = null)
     {
-        var progress = BuildProfileProgress(requestedProfileId);
-        var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var indexState = _questIndexProvider.GetIndexBuildStateSnapshot();
-        var versionEntries = _statusVersionCache.GetOrCreate(tree);
-        var projection = _statusVersionCache.GetOrCreateProjection(tree);
-        var statusVersion = ComputeStatusVersion(
-            versionEntries,
-            progress.ProfileId,
-            progress.Nickname,
-            progress.Side,
-            progress.Level,
-            progress.TraderInfos,
-            progress.QuestStatusById,
-            progress.CompletedByQuestId,
-            progress.TaskConditionCounters,
-            indexState.CompletedUtc);
+        return BuildStatusSnapshot(PrepareStatusSnapshot(requestedProfileId));
+    }
+
+    internal QuestStatusResponseDto BuildStatusSnapshot(PreparedStatusSnapshot prepared)
+    {
+        var progress = prepared.Progress;
+        var projection = _statusVersionCache.GetOrCreateProjection(prepared.Tree);
 
         return QuestStatusDeriver.Derive(
             projection: projection,
             apiVersion: ApiVersion,
-            statusVersion: statusVersion,
+            statusVersion: prepared.Version.StatusVersion,
             generatedAtUtc: DateTimeOffset.UtcNow,
             profileId: progress.ProfileId,
             profileNickname: progress.Nickname,
@@ -200,7 +200,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedByQuestId,
         IReadOnlyDictionary<string, int> taskConditionCounters,
-        string? indexCompletedUtc)
+        string indexVersion)
     {
         using var sha = SHA256.Create();
 
@@ -211,7 +211,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
         }
 
         Add("IDX|");
-        Add(indexCompletedUtc ?? string.Empty);
+        Add(indexVersion ?? string.Empty);
         Add("|");
         Add("P|");
         Add(profileId ?? string.Empty);
@@ -364,7 +364,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
             .ToArray();
     }
 
-    private sealed record ProfileQuestProgress(
+    internal sealed record ProfileQuestProgress(
         string ProfileId,
         string Nickname,
         string Side,
@@ -373,4 +373,23 @@ public sealed class ProfileQuestStatusSnapshotProvider
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> CompletedByQuestId,
         IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos,
         IReadOnlyDictionary<string, int> TaskConditionCounters);
+
+    internal sealed class PreparedStatusSnapshot
+    {
+        internal PreparedStatusSnapshot(
+            ProfileQuestProgress progress,
+            QuestTreeIndexResponseDto tree,
+            QuestStatusVersionResponseDto version)
+        {
+            Progress = progress;
+            Tree = tree;
+            Version = version;
+        }
+
+        internal ProfileQuestProgress Progress { get; }
+
+        internal QuestTreeIndexResponseDto Tree { get; }
+
+        internal QuestStatusVersionResponseDto Version { get; }
+    }
 }
