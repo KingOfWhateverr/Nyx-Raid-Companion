@@ -103,7 +103,7 @@ internal static class QuestBoardDebugEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /debug/raw-quest-db failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/debug/raw-quest-db", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_raw_quest_db_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -183,7 +183,7 @@ internal static class QuestBoardDebugEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /debug/location-hints failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/debug/location-hints", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "location_hints_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);

@@ -54,7 +54,7 @@ internal static class QuestBoardIndexEndpoints
                 return;
             }
 
-            var tree = provider.GetOrBuildTree(options.ForceRebuild);
+            var tree = provider.GetOrBuildTree(forceRebuild: false);
             perf.Set("questCount", tree.Stats.QuestCount).Set("objectiveCount", tree.Stats.LeafCount).Set("indexVersion", tree.IndexVersion);
             context.Response.Headers["Cache-Control"] = "no-store";
 
@@ -84,7 +84,7 @@ internal static class QuestBoardIndexEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] /api/index failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/index", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_failed" });
@@ -117,7 +117,7 @@ internal static class QuestBoardIndexEndpoints
                 return;
             }
 
-            var dto = provider.GetOrBuild(forceRebuild);
+            var dto = provider.GetOrBuild(forceRebuild: false);
             perf.Set("questCount", dto.Stats.QuestCount).Set("objectiveRoots", dto.Stats.ObjectiveRootCount).Set("objectiveLeaves", dto.Stats.ObjectiveLeafCount).Set("indexVersion", dto.IndexVersion);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
@@ -125,7 +125,7 @@ internal static class QuestBoardIndexEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] /api/v1/index failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/index", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_v1_failed" });
@@ -147,7 +147,7 @@ internal static class QuestBoardIndexEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /api/v1/client/zones GET failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/client/zones GET", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_get_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -201,7 +201,16 @@ internal static class QuestBoardIndexEndpoints
             if (reindex)
             {
                 var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                provider.GetOrBuildTree(forceRebuild: true);
+                if (!await TryCompleteForcedRebuildAsync(
+                        context,
+                        provider,
+                        trigger: "client_zones",
+                        requireBuildAfterCurrent: true))
+                {
+                    return;
+                }
+
+                provider.GetOrBuildTree(forceRebuild: false);
             }
 
             var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false);
@@ -224,7 +233,7 @@ internal static class QuestBoardIndexEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /api/v1/client/zones POST failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/client/zones POST", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_post_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -244,7 +253,16 @@ internal static class QuestBoardIndexEndpoints
 
     private static async Task<bool> TryEnsureIndexAvailableAsync(HttpContext context, QuestIndexProvider provider, bool forceRebuild)
     {
-        if (forceRebuild || !provider.IsIndexBuildInProgress || provider.TryGetCached(out _))
+        if (forceRebuild)
+        {
+            return await TryCompleteForcedRebuildAsync(
+                context,
+                provider,
+                trigger: "api_index",
+                requireBuildAfterCurrent: false);
+        }
+
+        if (!provider.IsIndexBuildInProgress || provider.TryGetCached(out _))
         {
             return true;
         }
@@ -258,6 +276,97 @@ internal static class QuestBoardIndexEndpoints
             state = provider.GetIndexBuildStateSnapshot()
         }, QuestBoardEndpointUtilities.DumpJsonOptions);
         return false;
+    }
+
+    private static async Task<bool> TryCompleteForcedRebuildAsync(
+        HttpContext context,
+        QuestIndexProvider provider,
+        string trigger,
+        bool requireBuildAfterCurrent)
+    {
+        if (provider.IsIndexBuildInProgress)
+        {
+            if (!await TryAwaitActiveBuildAsync(context, provider))
+            {
+                return false;
+            }
+
+            if (!requireBuildAfterCurrent)
+            {
+                return await WriteBuildFailureIfNeededAsync(context, provider);
+            }
+        }
+
+        var started = provider.TryKickoffRebuildAsync(trigger);
+        var work = provider.CurrentBackgroundWork;
+        if (!started && provider.IsIndexBuildInProgress)
+        {
+            if (!await TryAwaitActiveBuildAsync(context, provider))
+            {
+                return false;
+            }
+        }
+        else if (!await TryAwaitBuildAsync(context, work))
+        {
+            return false;
+        }
+
+        return await WriteBuildFailureIfNeededAsync(context, provider);
+    }
+
+    private static async Task<bool> TryAwaitActiveBuildAsync(HttpContext context, QuestIndexProvider provider)
+    {
+        var current = provider.CurrentBackgroundWork;
+        if (!current.IsCompleted && !await TryAwaitBuildAsync(context, current))
+        {
+            return false;
+        }
+
+        try
+        {
+            while (provider.IsIndexBuildInProgress)
+            {
+                await Task.Delay(50, context.RequestAborted);
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> WriteBuildFailureIfNeededAsync(HttpContext context, QuestIndexProvider provider)
+    {
+        var state = provider.GetIndexBuildStateSnapshot();
+        if (!string.Equals(state.State, QuestIndexRuntimeState.BuildState.Ready.ToString(), StringComparison.Ordinal))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = false,
+                error = "index_rebuild_failed",
+                state
+            }, QuestBoardEndpointUtilities.DumpJsonOptions);
+            return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<bool> TryAwaitBuildAsync(HttpContext context, Task work)
+    {
+        try
+        {
+            await work.WaitAsync(context.RequestAborted);
+            return true;
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private static bool TryDeserializeClientZoneCatalog(JsonDocument body, out ClientZoneCatalogEnvelopeDto? payload)

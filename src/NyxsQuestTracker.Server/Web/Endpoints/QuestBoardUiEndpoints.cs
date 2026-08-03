@@ -56,7 +56,7 @@ internal static class QuestBoardUiEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] UI render failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "UI render", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "ui_render_failed" });

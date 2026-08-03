@@ -12,6 +12,7 @@ public sealed class QuestIndexWarmupService
     private readonly QuestIndexBuildPipeline _buildPipeline;
     private readonly QuestIndexBuildCache _buildCache;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    private readonly object _queueGate = new();
     private Task? _backgroundWork;
 
     public QuestIndexWarmupService(
@@ -28,25 +29,62 @@ public sealed class QuestIndexWarmupService
 
     public bool TryKickoffRebuildAsync(string trigger)
     {
-        if (!_runtimeState.TryBeginBuild(blockIfReady: false, out var operationId))
-        {
-            return false;
-        }
-
-        return TryQueueBackgroundWork(() => RebuildAndPersist(trigger, operationId), trigger, operationId);
+        return TryStartBackgroundWork(
+            blockIfReady: false,
+            trigger,
+            operationId => () => RebuildAndPersist(trigger, operationId));
     }
 
     public void KickoffStartupWarmAsync()
     {
-        if (!_runtimeState.TryBeginBuild(blockIfReady: true, out var operationId))
-        {
-            return;
-        }
-
-        TryQueueBackgroundWork(() => WarmAndPersistOnStartup(operationId), "startup", operationId);
+        TryStartBackgroundWork(
+            blockIfReady: true,
+            trigger: "startup",
+            operationId => () => WarmAndPersistOnStartup(operationId));
     }
 
-    internal Task CurrentBackgroundWork => System.Threading.Volatile.Read(ref _backgroundWork) ?? Task.CompletedTask;
+    internal bool TryStartBackgroundWork(
+        bool blockIfReady,
+        string trigger,
+        Func<long, Action> createWork)
+    {
+        ArgumentNullException.ThrowIfNull(createWork);
+
+        lock (_queueGate)
+        {
+            if (_backgroundWork is { IsCompleted: false })
+            {
+                return false;
+            }
+
+            if (!_runtimeState.TryBeginBuild(blockIfReady, out var operationId))
+            {
+                return false;
+            }
+
+            try
+            {
+                return TryQueueBackgroundWork(createWork(operationId), trigger, operationId);
+            }
+            catch (Exception ex)
+            {
+                _runtimeState.TryMarkFailed(operationId, ex.ToString());
+                LogErrorNoThrow($"[Nyx''s Quest Tracker] Unable to create index work (trigger={trigger}): {ex}");
+                return false;
+            }
+        }
+    }
+
+    internal Task CurrentBackgroundWork
+    {
+        get
+        {
+            lock (_queueGate)
+            {
+                return _backgroundWork ?? Task.CompletedTask;
+            }
+        }
+    }
 
     private void WarmAndPersistOnStartup(long operationId)
     {
@@ -81,7 +119,7 @@ public sealed class QuestIndexWarmupService
         }
         catch (Exception ex)
         {
-            _logger.Error($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
+            LogErrorNoThrow($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
             _runtimeState.TryMarkFailed(operationId, ex.ToString());
             _runtimeState.ResetStartupWarmCompleted();
         }
@@ -109,7 +147,7 @@ public sealed class QuestIndexWarmupService
         }
         catch (Exception ex)
         {
-            _logger.Error($"[Nyx''s Quest Tracker] Quest index rebuild failed: {ex}");
+            LogErrorNoThrow($"[Nyx''s Quest Tracker] Quest index rebuild failed: {ex}");
             _runtimeState.TryMarkFailed(operationId, ex.ToString());
         }
     }
@@ -125,8 +163,20 @@ public sealed class QuestIndexWarmupService
         catch (Exception ex)
         {
             _runtimeState.TryMarkFailed(operationId, ex.ToString());
-            _logger.Error($"[Nyx''s Quest Tracker] Unable to queue index work (trigger={trigger}): {ex}");
+            LogErrorNoThrow($"[Nyx''s Quest Tracker] Unable to queue index work (trigger={trigger}): {ex}");
             return false;
+        }
+    }
+
+    private void LogErrorNoThrow(string message)
+    {
+        try
+        {
+            _logger.Error(message);
+        }
+        catch
+        {
+            // Background-work containment must not depend on diagnostics being available.
         }
     }
 }

@@ -41,7 +41,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Profiles endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Profiles endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "profiles_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -66,7 +66,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Status version endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Status version endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "status_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -110,7 +110,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Status endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Status endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "status_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -135,7 +135,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Hideout version endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Hideout version endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "hideout_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -175,7 +175,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Hideout endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Hideout endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "hideout_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -200,7 +200,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Skills version endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Skills version endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "skills_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -240,7 +240,7 @@ internal static class QuestBoardProgressEndpoints
         catch (Exception ex)
         {
             perf.Set("error", true);
-            logger.Error($"[Nyx''s Quest Tracker] Skills endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Skills endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "skills_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);

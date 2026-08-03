@@ -44,7 +44,7 @@ internal static class QuestBoardSettingsEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] quest-visibility GET failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "quest-visibility GET", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "quest_visibility_get_failed" });
@@ -83,7 +83,7 @@ internal static class QuestBoardSettingsEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] quest-visibility POST failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "quest-visibility POST", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "quest_visibility_post_failed" });
@@ -121,7 +121,7 @@ internal static class QuestBoardSettingsEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] locale GET failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "locale GET", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "locale_get_failed" });
@@ -154,7 +154,7 @@ internal static class QuestBoardSettingsEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] locale POST failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "locale_post_failed" });
@@ -201,7 +201,7 @@ internal static class QuestBoardSettingsEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] profile POST failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_post_failed" });

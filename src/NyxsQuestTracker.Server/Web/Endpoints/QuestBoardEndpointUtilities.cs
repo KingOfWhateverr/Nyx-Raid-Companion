@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -8,12 +9,16 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 using NyxsQuestTracker.Server.Indexing;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardEndpointUtilities
 {
     internal const int MaxJsonRequestBodyBytes = 1024 * 1024;
+    private const long FailureLogIntervalMilliseconds = 30_000;
+    private static readonly object FailureLogGate = new();
+    private static readonly Dictionary<string, FailureLogState> FailureLogs = new(StringComparer.OrdinalIgnoreCase);
 
     public static readonly JsonSerializerOptions DumpJsonOptions = new()
     {
@@ -313,6 +318,46 @@ internal static class QuestBoardEndpointUtilities
             CompletedUtc: snapshot.CompletedUtc,
             LastError: snapshot.LastError);
 
+    public static void LogFailureRateLimited(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        string operation,
+        Exception exception)
+    {
+        var key = string.IsNullOrWhiteSpace(operation) ? "endpoint" : operation.Trim();
+        var now = Environment.TickCount64;
+        var suppressed = 0;
+
+        lock (FailureLogGate)
+        {
+            if (FailureLogs.TryGetValue(key, out var previous)
+                && now - previous.LastLoggedMilliseconds < FailureLogIntervalMilliseconds)
+            {
+                previous.SuppressedCount++;
+                return;
+            }
+
+            if (previous is not null)
+            {
+                suppressed = previous.SuppressedCount;
+            }
+
+            FailureLogs[key] = new FailureLogState(now);
+        }
+
+        var suppressedSuffix = suppressed == 0
+            ? string.Empty
+            : $" (suppressed {suppressed} repeated failure(s))";
+
+        try
+        {
+            logger.Error($"[Nyx''s Quest Tracker] {key} failed{suppressedSuffix}: {exception}");
+        }
+        catch
+        {
+            // Diagnostics must never turn a contained endpoint failure into a host-level exception.
+        }
+    }
+
     private static string? TryGetIdString(object item)
     {
         var type = item.GetType();
@@ -330,6 +375,18 @@ internal static class QuestBoardEndpointUtilities
         }
 
         return null;
+    }
+
+    private sealed class FailureLogState
+    {
+        public FailureLogState(long lastLoggedMilliseconds)
+        {
+            LastLoggedMilliseconds = lastLoggedMilliseconds;
+        }
+
+        public long LastLoggedMilliseconds { get; }
+
+        public int SuppressedCount { get; set; }
     }
 }
 

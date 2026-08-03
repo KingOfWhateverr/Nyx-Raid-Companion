@@ -36,7 +36,7 @@ internal static class QuestBoardAdminEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] Manual rebuild endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Manual rebuild endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -58,7 +58,7 @@ internal static class QuestBoardAdminEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] Rebuild status endpoint failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Rebuild status endpoint", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "rebuild_status_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
