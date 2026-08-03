@@ -9,8 +9,6 @@ namespace NyxsQuestTracker.Server.Indexing;
 
 internal static class QuestIndexDiskCache
 {
-    private const string ModFolderName = "NyxsQuestTracker";
-    private const string DataFolderName = "data";
     private const string IndexFileName = "index.json";
     private const string HashFileName = "index.sha256";
 

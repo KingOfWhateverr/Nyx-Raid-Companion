@@ -45,6 +45,65 @@ public sealed class QuestIndexRuntimeStateTests
         Assert.False(state.TryGetCachedTree("hash-a", out _));
     }
 
+    [Fact]
+    public void RuntimeStateInstancesDoNotShareBuildOrLogFlags()
+    {
+        var first = new QuestIndexRuntimeState();
+        var second = new QuestIndexRuntimeState();
+
+        Assert.True(first.TryBeginBuild(blockIfReady: false));
+        Assert.Equal(QuestIndexRuntimeState.BuildState.NotStarted, second.GetBuildStateSnapshot().State);
+        Assert.True(first.ShouldLogDbNotReady());
+        Assert.True(second.ShouldLogDbNotReady());
+    }
+
+    [Fact]
+    public void BuildTransitionsPublishOneCoherentSnapshot()
+    {
+        var state = new QuestIndexRuntimeState();
+
+        Assert.True(state.TryBeginBuild(blockIfReady: false));
+        var building = state.GetBuildStateSnapshot();
+        state.MarkFailed("build failed");
+        var failed = state.GetBuildStateSnapshot();
+
+        Assert.Equal(QuestIndexRuntimeState.BuildState.Building, building.State);
+        Assert.True(building.StartedUtcTicks > 0);
+        Assert.Equal(0, building.CompletedUtcTicks);
+        Assert.Null(building.LastError);
+        Assert.Equal(QuestIndexRuntimeState.BuildState.Failed, failed.State);
+        Assert.Equal(building.StartedUtcTicks, failed.StartedUtcTicks);
+        Assert.True(failed.CompletedUtcTicks > 0);
+        Assert.Equal("build failed", failed.LastError);
+    }
+
+    [Fact]
+    public void StaleCompletionCannotOverwriteNewerBuild()
+    {
+        var state = new QuestIndexRuntimeState();
+
+        Assert.True(state.TryBeginBuild(blockIfReady: false, out var firstOperation));
+        Assert.True(state.TryMarkReady(firstOperation));
+        Assert.True(state.TryBeginBuild(blockIfReady: false, out var secondOperation));
+
+        Assert.False(state.TryMarkReady(firstOperation));
+        Assert.Equal(QuestIndexRuntimeState.BuildState.Building, state.GetBuildStateSnapshot().State);
+        Assert.True(state.TryMarkReady(secondOperation));
+        Assert.Equal(QuestIndexRuntimeState.BuildState.Ready, state.GetBuildStateSnapshot().State);
+    }
+
+    [Fact]
+    public void PipelineStartPreservesAnExistingBuildClaim()
+    {
+        var state = new QuestIndexRuntimeState();
+
+        Assert.True(state.TryBeginBuild(blockIfReady: false, out var operationId));
+        state.MarkBuildStarted();
+
+        Assert.True(state.TryMarkReady(operationId));
+        Assert.Equal(QuestIndexRuntimeState.BuildState.Ready, state.GetBuildStateSnapshot().State);
+    }
+
     private static QuestIndexResponseDto CreateIndex(string version)
     {
         return new QuestIndexResponseDto(

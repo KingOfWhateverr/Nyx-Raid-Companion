@@ -12,6 +12,7 @@ public sealed class QuestIndexWarmupService
     private readonly QuestIndexBuildPipeline _buildPipeline;
     private readonly QuestIndexBuildCache _buildCache;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    private Task? _backgroundWork;
 
     public QuestIndexWarmupService(
         QuestIndexRuntimeState runtimeState,
@@ -27,32 +28,31 @@ public sealed class QuestIndexWarmupService
 
     public bool TryKickoffRebuildAsync(string trigger)
     {
-        if (!_runtimeState.TryBeginBuild(blockIfReady: false))
+        if (!_runtimeState.TryBeginBuild(blockIfReady: false, out var operationId))
         {
             return false;
         }
 
-        Task.Run(() => RebuildAndPersist(trigger));
-        return true;
+        return TryQueueBackgroundWork(() => RebuildAndPersist(trigger, operationId), trigger, operationId);
     }
 
     public void KickoffStartupWarmAsync()
     {
-        if (!_runtimeState.TryBeginBuild(blockIfReady: true))
+        if (!_runtimeState.TryBeginBuild(blockIfReady: true, out var operationId))
         {
             return;
         }
 
-        Task.Run(WarmAndPersistOnStartup);
+        TryQueueBackgroundWork(() => WarmAndPersistOnStartup(operationId), "startup", operationId);
     }
 
-    public void WarmAndPersistOnStartup()
-    {
-        _runtimeState.MarkBuildStarted();
+    internal Task CurrentBackgroundWork => System.Threading.Volatile.Read(ref _backgroundWork) ?? Task.CompletedTask;
 
+    private void WarmAndPersistOnStartup(long operationId)
+    {
         if (!_runtimeState.TryMarkStartupWarmCompleted())
         {
-            _runtimeState.MarkReady();
+            _runtimeState.TryMarkReady(operationId);
             return;
         }
 
@@ -71,23 +71,23 @@ public sealed class QuestIndexWarmupService
                     _logger.Info("[Nyx''s Quest Tracker] Startup warm skipped: DB not ready yet. Will retry when invoked later (e.g., PostDBModLoader).");
                 }
 
-                _runtimeState.MarkNotStarted();
+                _runtimeState.TryMarkNotStarted(operationId);
                 _runtimeState.ResetStartupWarmCompleted();
                 return;
             }
 
             _buildCache.PersistIndex(index, "Startup warm");
-            _runtimeState.MarkReady();
+            _runtimeState.TryMarkReady(operationId);
         }
         catch (Exception ex)
         {
             _logger.Error($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
-            _runtimeState.MarkFailed(ex.ToString());
+            _runtimeState.TryMarkFailed(operationId, ex.ToString());
             _runtimeState.ResetStartupWarmCompleted();
         }
     }
 
-    private void RebuildAndPersist(string trigger)
+    private void RebuildAndPersist(string trigger, long operationId)
     {
         try
         {
@@ -100,17 +100,33 @@ public sealed class QuestIndexWarmupService
             if (index.Quests.Count == 0)
             {
                 _logger.Error("[Nyx''s Quest Tracker] Quest index rebuild produced zero quests. DB may not be ready; rebuild aborted.");
-                _runtimeState.MarkNotStarted();
+                _runtimeState.TryMarkNotStarted(operationId);
                 return;
             }
 
             _buildCache.PersistIndex(index, "Rebuild");
-            _runtimeState.MarkReady();
+            _runtimeState.TryMarkReady(operationId);
         }
         catch (Exception ex)
         {
             _logger.Error($"[Nyx''s Quest Tracker] Quest index rebuild failed: {ex}");
-            _runtimeState.MarkFailed(ex.ToString());
+            _runtimeState.TryMarkFailed(operationId, ex.ToString());
+        }
+    }
+
+    private bool TryQueueBackgroundWork(Action work, string trigger, long operationId)
+    {
+        try
+        {
+            var task = Task.Run(work);
+            System.Threading.Volatile.Write(ref _backgroundWork, task);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _runtimeState.TryMarkFailed(operationId, ex.ToString());
+            _logger.Error($"[Nyx''s Quest Tracker] Unable to queue index work (trigger={trigger}): {ex}");
+            return false;
         }
     }
 }

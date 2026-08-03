@@ -6,14 +6,14 @@ namespace NyxsQuestTracker.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class ActiveProfileTracker
 {
-    private static readonly object Gate = new();
-    private static string? s_activeProfileId;
+    private readonly object _gate = new();
+    private string? _activeProfileId;
 
     public string? TryGetActiveProfileId()
     {
-        lock (Gate)
+        lock (_gate)
         {
-            return s_activeProfileId;
+            return _activeProfileId;
         }
     }
 
@@ -25,14 +25,14 @@ public sealed class ActiveProfileTracker
             return false;
         }
 
-        lock (Gate)
+        lock (_gate)
         {
-            if (string.Equals(s_activeProfileId, normalized, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_activeProfileId, normalized, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            s_activeProfileId = normalized;
+            _activeProfileId = normalized;
             return true;
         }
     }

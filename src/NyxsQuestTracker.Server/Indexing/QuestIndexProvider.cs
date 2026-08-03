@@ -71,11 +71,6 @@ public sealed partial class QuestIndexProvider
         _warmupService.KickoffStartupWarmAsync();
     }
 
-    public void WarmAndPersistOnStartup()
-    {
-        _warmupService.WarmAndPersistOnStartup();
-    }
-
     public QuestTreeIndexResponseDto GetOrBuildTree(bool forceRebuild = false)
     {
         return _buildPipeline.GetOrBuildTree(forceRebuild);

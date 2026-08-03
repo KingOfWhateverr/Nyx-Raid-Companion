@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
@@ -9,15 +10,21 @@ namespace NyxsQuestTracker.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class SelectedProfileStore
 {
-    private static readonly object Gate = new();
+    private readonly object _gate = new();
+    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private const string FileName = "profile-selection.json";
 
     private bool _loaded;
     private string? _selectedProfileId;
 
+    public SelectedProfileStore(ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        _logger = logger;
+    }
+
     public string? TryGetSelectedProfileId()
     {
-        lock (Gate)
+        lock (_gate)
         {
             EnsureLoaded();
             return _selectedProfileId;
@@ -31,7 +38,7 @@ public sealed class SelectedProfileStore
             return;
         }
 
-        lock (Gate)
+        lock (_gate)
         {
             EnsureLoaded();
 
@@ -51,11 +58,14 @@ public sealed class SelectedProfileStore
         }
 
         var path = GetPath();
-        var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize);
+        var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize, LogLoadFailure);
         var id = dto?.ProfileId;
         _selectedProfileId = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
         _loaded = true;
     }
+
+    private void LogLoadFailure(string message)
+        => _logger.Warning($"[Nyx''s Quest Tracker] Profile selection: {message}");
 
     private static SelectionDto? Sanitize(SelectionDto? dto)
     {
