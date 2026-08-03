@@ -111,6 +111,8 @@ public sealed class MapIdentityRegistryTests
         Assert.Equal("bigmap", MapIdentityRegistry.TryResolveCanonicalId("Customs"));
         Assert.Equal("sandbox", MapIdentityRegistry.TryResolveCanonicalId("ground zero"));
         Assert.Equal("laboratory", MapIdentityRegistry.TryResolveCanonicalId("5b0fc42d86f7744a585f9105"));
+        Assert.Equal("The Lab", MapDisplayNameResolver.TryGetDisplayName("5b0fc42d86f7744a585f9105"));
+        Assert.Equal("Ground Zero", MapDisplayNameResolver.TryGetDisplayName("sandbox_high"));
         Assert.Equal("Sandbox", MapIdentityRegistry.TryGetLocaleKey("sandbox"));
         Assert.True(MapIdentityRegistry.GetUiOrderIndex("customs") < MapIdentityRegistry.GetUiOrderIndex("woods"));
         Assert.Equal(int.MaxValue, MapIdentityRegistry.GetUiOrderIndex("not-a-map"));

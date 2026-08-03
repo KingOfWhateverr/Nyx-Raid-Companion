@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - .NET SDK 9.x
-- SPT 4.0.13 server install
+- An SPT server install matching `NyxSptVersion` in `Directory.Build.props`
 
 ## Build
 
@@ -15,7 +15,14 @@ pwsh -File .\scripts\ci.ps1
 ```
 
 The shared task script restores locked dependencies, checks C# formatting, lints Markdown, validates the
-embedded JavaScript with `node --check`, and builds the solution. The CI wrapper also runs all test projects.
+embedded JavaScript with `node --check`, verifies version metadata, and builds the solution. The CI wrapper also
+runs all test projects.
+
+## Version metadata
+
+Update `NyxModVersion` and `NyxSptVersion` in `Directory.Build.props`. The server assembly metadata and SPT package
+references consume those properties directly. The external packaging format also needs the corresponding values in
+`build.json`; `scripts/validate-version-consistency.ps1` and the shared task runner reject mismatches.
 
 ## Embedded browser assets
 

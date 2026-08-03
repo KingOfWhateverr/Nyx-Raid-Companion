@@ -230,6 +230,13 @@ function Invoke-EmbeddedJavaScriptValidation {
   Assert-NativeCommandSucceeded -CommandName 'embedded JavaScript validation' -ExitCode $LASTEXITCODE
 }
 
+function Invoke-VersionConsistencyValidation {
+  $validationScript = Join-Path $PSScriptRoot 'validate-version-consistency.ps1'
+  Write-Step -TaskName $Task -CommandLine "pwsh -NoProfile -File $validationScript"
+  pwsh -NoProfile -File $validationScript | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'version consistency validation' -ExitCode $LASTEXITCODE
+}
+
 function Invoke-BuildAndTest {
   param(
     [Parameter(Mandatory = $true)]
@@ -332,6 +339,10 @@ Assert-TaskPolicy -TaskName $Task -EffectiveConfiguration $effectiveConfiguratio
 
 Push-Location $repoRoot
 try {
+  if ($Task -ne 'clean') {
+    Invoke-VersionConsistencyValidation
+  }
+
   switch ($Task) {
     'build' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore

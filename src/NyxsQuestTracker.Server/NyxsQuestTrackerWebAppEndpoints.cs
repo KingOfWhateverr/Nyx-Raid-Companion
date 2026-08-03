@@ -13,7 +13,7 @@ namespace NyxsQuestTracker.Server;
 [Injectable(InjectionType.Singleton)]
 public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 {
-    private static int s_compatibilityStatusLogged;
+    private int _compatibilityStatusLogged;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly QuestBoardRuntimeSettingsStore _runtimeSettings;
 
@@ -32,10 +32,10 @@ public sealed class NyxsQuestTrackerWebAppEndpoints : IOnWebAppBuildModAsync
 
     public Task OnWebAppBuildAsync()
     {
-        if (Interlocked.Exchange(ref s_compatibilityStatusLogged, 1) == 0)
+        if (Interlocked.Exchange(ref _compatibilityStatusLogged, 1) == 0)
         {
             _logger.Info(
-                "[Nyx''s Quest Tracker] SPT compatibility target 4.0.13: " +
+                $"[Nyx''s Quest Tracker] SPT compatibility target {NyxsQuestTrackerBuildInfo.SptVersion}: " +
                 $"web capture [{SptWebApplicationCapturePatch.Status}]; " +
                 $"active profile capture [{SptActiveProfileCapturePatch.Status}].");
         }
