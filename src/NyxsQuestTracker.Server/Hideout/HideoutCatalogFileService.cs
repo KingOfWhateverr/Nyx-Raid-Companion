@@ -15,6 +15,8 @@ public sealed class HideoutCatalogFileService
     private readonly SptHideoutDatabasePathResolver _paths;
     private string? _cachedSourceFilePath;
     private long _cachedLastWriteUtcTicks;
+    private long _cachedLength;
+    private string _cachedVersion = string.Empty;
     private bool _hasCachedAreas;
     private IReadOnlyList<HideoutAreaDefinition> _cachedAreas = Array.Empty<HideoutAreaDefinition>();
 
@@ -23,12 +25,16 @@ public sealed class HideoutCatalogFileService
         _paths = paths;
     }
 
-    public IReadOnlyList<HideoutAreaDefinition> LoadAreas(out string? sourceFilePath, out IReadOnlyList<string> probedDirectories)
+    public IReadOnlyList<HideoutAreaDefinition> LoadAreas(
+        out string? sourceFilePath,
+        out IReadOnlyList<string> probedDirectories,
+        out string catalogVersion)
     {
         var dir = _paths.FindHideoutDirectory(out probedDirectories);
         if (string.IsNullOrWhiteSpace(dir))
         {
             sourceFilePath = null;
+            catalogVersion = string.Empty;
             return Array.Empty<HideoutAreaDefinition>();
         }
 
@@ -36,29 +42,38 @@ public sealed class HideoutCatalogFileService
         sourceFilePath = file;
         if (!File.Exists(file))
         {
+            catalogVersion = string.Empty;
             return Array.Empty<HideoutAreaDefinition>();
         }
 
-        var lastWriteUtcTicks = File.GetLastWriteTimeUtc(file).Ticks;
+        var fileInfo = new FileInfo(file);
+        var lastWriteUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
+        var length = fileInfo.Length;
 
         lock (_gate)
         {
             if (_hasCachedAreas
                 && string.Equals(_cachedSourceFilePath, file, StringComparison.OrdinalIgnoreCase)
-                && _cachedLastWriteUtcTicks == lastWriteUtcTicks)
+                && _cachedLastWriteUtcTicks == lastWriteUtcTicks
+                && _cachedLength == length)
             {
+                catalogVersion = _cachedVersion;
                 return _cachedAreas;
             }
         }
 
         var parsed = ParseAreas(file);
+        var parsedVersion = $"{lastWriteUtcTicks:x}-{length:x}";
 
         lock (_gate)
         {
             _cachedSourceFilePath = file;
             _cachedLastWriteUtcTicks = lastWriteUtcTicks;
+            _cachedLength = length;
+            _cachedVersion = parsedVersion;
             _cachedAreas = parsed;
             _hasCachedAreas = true;
+            catalogVersion = _cachedVersion;
             return _cachedAreas;
         }
     }

@@ -16,10 +16,14 @@ internal static class QuestBoardLiveStateScript
             var lastTraderInfoById={};
             var lastIndexVersion='';
             var lastStatusVersion='';
-            var lastProfileId='';
             var lastSkillsVersion='';
             var lastHideoutVersion='';
-            var delayMs=5000;
+            var delayMs=10000;
+            var auxiliaryDelayMs=30000;
+            var maxRetryDelayMs=60000;
+            var consecutiveFailures=0;
+            var nextSkillsPollAt=0;
+            var nextHideoutPollAt=0;
             var timer=null;
             var dom=null;
 
@@ -28,6 +32,8 @@ internal static class QuestBoardLiveStateScript
             function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
             function toArray(nodes){ return nodes ? Array.prototype.slice.call(nodes) : []; }
             function schedule(ms){ if(timer) clearTimeout(timer); timer=setTimeout(tick, ms); }
+            function healthyDelay(){ consecutiveFailures=0; return delayMs; }
+            function retryDelay(){ consecutiveFailures=Math.min(consecutiveFailures+1,6); var base=Math.min(maxRetryDelayMs,delayMs*Math.pow(2,consecutiveFailures-1)); return base+Math.floor(Math.random()*1000); }
             function pkey(id){ return 'qb:cb:'+id; }
             function restoreCb(id){ var el=document.getElementById(id); if(!el) return null; try{ var v=sessionStorage.getItem(pkey(id)); if(v==='1') el.checked=true; else if(v==='0') el.checked=false; }catch(e){} return el; }
             function bindPersist(id,onChange){ var el=restoreCb(id); if(!el) return; el.addEventListener('change', function(){ try{ sessionStorage.setItem(pkey(id), el.checked?'1':'0'); }catch(e){} if(onChange) onChange(); }); }
@@ -446,27 +452,22 @@ internal static class QuestBoardLiveStateScript
               applyCollectorFilter();
             }
             async function initSkills(){
-              if(!isProgress || progressTab!=='skills') return;
+              if(!isProgress || progressTab!=='skills') return true;
+              if(Date.now()<nextSkillsPollAt) return true;
               var listEl=document.getElementById('qbSkillsGroups');
               var infoEl=document.getElementById('qbSkillsInfo');
-              if(!listEl || !infoEl) return;
+              if(!listEl || !infoEl) return true;
               try{
-                var sv='';
-                var vr=await fetch(root+'/api/skills/version',{cache:'no-store',headers:header});
-                if(vr.ok){
-                  var vd=await vr.json();
-                  sv=(vd&&vd.skillsVersion)||'';
-                  if(sv && lastSkillsVersion && sv===lastSkillsVersion) return;
-                }
                 var url=root+'/api/skills';
                 if(lastSkillsVersion) url+='?knownSkillsVersion='+encodeURIComponent(lastSkillsVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
+                if(!r.ok){ nextSkillsPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
                 var d=await r.json();
-                if(d&&d.unchanged){ lastSkillsVersion=(d.skillsVersion||sv||lastSkillsVersion); return; }
-                if(sv) lastSkillsVersion=sv;
+                nextSkillsPollAt=Date.now()+auxiliaryDelayMs;
+                if(d&&d.unchanged){ lastSkillsVersion=(d.skillsVersion||lastSkillsVersion); return true; }
+                lastSkillsVersion=(d&&d.skillsVersion)||lastSkillsVersion;
                 var groups=(d&&d.groups)||[];
-                if(!groups.length){ listEl.innerHTML='<div class="dim">No skill requirements found.</div>'; infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">No skill requirements found.</div></section>'; return; }
+                if(!groups.length){ listEl.innerHTML='<div class="dim">No skill requirements found.</div>'; infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">No skill requirements found.</div></section>'; return true; }
                 var currentActive=listEl.querySelector('.qbSkillsGroupRow.active');
                 var selected=(currentActive&&currentActive.getAttribute('data-skill-id'))||(groups[0]&&groups[0].skillId)||'';
                 function pct(cur, req){ if(!req || req<=0) return 0; var p=Math.round((cur/req)*100); if(p<0) p=0; if(p>100) p=100; return p; }
@@ -501,30 +502,26 @@ internal static class QuestBoardLiveStateScript
                   infoEl.innerHTML=html;
                 }
                 renderList(); renderInfo();
-              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; }
+                return true;
+              }catch(e){ nextSkillsPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }
             async function initHideout(){
-              if(!isProgress || progressTab!=='hideout') return;
+              if(!isProgress || progressTab!=='hideout') return true;
+              if(Date.now()<nextHideoutPollAt) return true;
               var listEl=document.getElementById('qbHideoutAreas');
               var infoEl=document.getElementById('qbHideoutInfo');
-              if(!listEl || !infoEl) return;
+              if(!listEl || !infoEl) return true;
               try{
-                var hv='';
-                var vr=await fetch(root+'/api/hideout/version',{cache:'no-store',headers:header});
-                if(vr.ok){
-                  var vd=await vr.json();
-                  hv=(vd&&vd.hideoutVersion)||'';
-                  if(hv && lastHideoutVersion && hv===lastHideoutVersion) return;
-                }
                 var url=root+'/api/hideout';
                 if(lastHideoutVersion) url+='?knownHideoutVersion='+encodeURIComponent(lastHideoutVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return; }
+                if(!r.ok){ nextHideoutPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
                 var d=await r.json();
-                if(d&&d.unchanged){ lastHideoutVersion=(d.hideoutVersion||hv||lastHideoutVersion); return; }
-                if(hv) lastHideoutVersion=hv;
+                nextHideoutPollAt=Date.now()+auxiliaryDelayMs;
+                if(d&&d.unchanged){ lastHideoutVersion=(d.hideoutVersion||lastHideoutVersion); return true; }
+                lastHideoutVersion=(d&&d.hideoutVersion)||lastHideoutVersion;
                 var areas=(d&&d.areas)||[];
-                if(!areas.length){ listEl.innerHTML='<div class="dim">No hideout data.</div>'; return; }
+                if(!areas.length){ listEl.innerHTML='<div class="dim">No hideout data.</div>'; return true; }
                 var currentActive=listEl.querySelector('.qbHideoutAreaRow.active');
                 var selected=(currentActive?parseInt(currentActive.getAttribute('data-area-type')||'0',10):0)||(areas[0]&&areas[0].type)||0;
                 function pct01(x){ if(typeof x!=='number') return 0; if(x<0) return 0; if(x>1) return 1; return x; }
@@ -569,35 +566,27 @@ internal static class QuestBoardLiveStateScript
                   html+='</section>'; infoEl.innerHTML=html;
                 }
                 renderList(); renderInfo();
-              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; }
+                return true;
+              }catch(e){ nextHideoutPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }
             async function tick(){
               try{
-                if(document.visibilityState==='hidden'){ schedule(15000); return; }
-                await initSkills();
-                await initHideout();
-                var vr=await fetch(root+'/api/status/version',{cache:'no-store',headers:header});
-                if(!vr.ok){ schedule(delayMs); return; }
-                var vd=await vr.json();
-                var profile=(vd&&vd.profile)||null;
-                setProfileLabel(profile);
-                var iv=(vd&&vd.indexVersion)||'';
-                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
-                var sv=(vd&&vd.statusVersion)||'';
-                var pid=(profile&&profile.profileId)||'';
-                if(sv && lastStatusVersion && sv===lastStatusVersion && pid===lastProfileId){ schedule(delayMs); return; }
+                if(document.visibilityState==='hidden'){ schedule(30000); return; }
+                var skillsOk=await initSkills();
+                var hideoutOk=await initHideout();
                 var url=root+'/api/status';
                 if(lastStatusVersion) url+='?knownStatusVersion='+encodeURIComponent(lastStatusVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ schedule(delayMs); return; }
+                if(!r.ok){ schedule(retryDelay()); return; }
                 var d=await r.json();
-                if(d&&d.unchanged){ lastStatusVersion=(d.statusVersion||sv||lastStatusVersion); lastProfileId=pid||lastProfileId; schedule(delayMs); return; }
-                setProfileLabel((d&&d.profile)||profile||null);
+                var profile=(d&&d.profile)||null;
+                setProfileLabel(profile);
+                var iv=(d&&d.indexVersion)||'';
+                if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
+                var sv=(d&&d.statusVersion)||'';
+                if(d&&d.unchanged){ lastStatusVersion=(sv||lastStatusVersion); schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay()); return; }
                 applyTraderInfo((d&&d.traders)||[]);
-                var div=(d&&d.indexVersion)||iv;
-                if(div){ if(!lastIndexVersion) lastIndexVersion=div; else if(div!==lastIndexVersion){ window.location.reload(); return; } }
-                lastStatusVersion=(d&&d.statusVersion)||sv||lastStatusVersion;
-                lastProfileId=((d&&d.profile&&d.profile.profileId)||pid||lastProfileId);
+                lastStatusVersion=sv||lastStatusVersion;
                 var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
                 for(var i=0;i<qs.length;i++){
                   var q=qs[i]||{}; if(q.questId) qst[q.questId]=q.status; var os=q.objectives||[];
@@ -609,8 +598,8 @@ internal static class QuestBoardLiveStateScript
                 applyBtrDriverQuestFamilies();
                 applyQuestStatusBadges();
                 applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats();
-                schedule(delayMs);
-              }catch(e){ schedule(delayMs); }
+                schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay());
+              }catch(e){ schedule(retryDelay()); }
             }
             bindPersist('qbHideCompleted', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
             bindPersist('qbHideLocked', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });

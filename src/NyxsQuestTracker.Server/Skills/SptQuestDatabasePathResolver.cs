@@ -9,7 +9,32 @@ namespace NyxsQuestTracker.Server.Skills;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptQuestDatabasePathResolver
 {
+    private readonly object _gate = new();
+    private string? _cachedPath;
+    private IReadOnlyList<string> _cachedProbes = Array.Empty<string>();
+
     public string? FindQuestDatabasePath(out IReadOnlyList<string> probedPaths)
+    {
+        lock (_gate)
+        {
+            if (!string.IsNullOrWhiteSpace(_cachedPath) && File.Exists(_cachedPath))
+            {
+                probedPaths = _cachedProbes;
+                return _cachedPath;
+            }
+
+            var resolved = FindQuestDatabasePathCore(out probedPaths);
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                _cachedPath = resolved;
+                _cachedProbes = probedPaths;
+            }
+
+            return resolved;
+        }
+    }
+
+    private static string? FindQuestDatabasePathCore(out IReadOnlyList<string> probedPaths)
     {
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");
         var starts = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory, ModPathResolver.GetAssemblyDirectory() };

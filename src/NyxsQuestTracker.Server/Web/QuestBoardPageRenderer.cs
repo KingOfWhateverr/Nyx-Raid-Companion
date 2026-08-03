@@ -8,6 +8,7 @@ using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using NyxsQuestTracker.Server.Web.Requests;
 
 namespace NyxsQuestTracker.Server.Web;
 
@@ -16,7 +17,8 @@ internal sealed class QuestBoardPageRenderer
 {
     private const string UnresolvedMapBucketKey = "__unresolved__";
     internal static string Render(
-        string url,
+        QuestBoardRequest request,
+        QuestBoardViewSelection viewSelection,
         QuestTreeIndexResponseDto snapshot,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
@@ -25,8 +27,8 @@ internal sealed class QuestBoardPageRenderer
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
         IReadOnlySet<string>? visibleQuestIds = null)
     {
-        var (trader, map, progress, view, hideCompleted, hideLocked) = QuestBoardPageFilters.Parse(url);
-        var viewSelection = QuestBoardViewSelection.Parse(view, progress);
+        var trader = request.Trader;
+        var map = request.Map;
         var mapDisplayName = CreateCachedLookup(mapLocale.GetDisplayName);
         var globalLocaleValue = CreateCachedNullableLookup(key => displayNameResolver.TryGetGlobalLocaleValue(key, out var value) ? value : null);
 
@@ -39,7 +41,10 @@ internal sealed class QuestBoardPageRenderer
         // visible quest ids computed by the index builder.
         snapshot = QuestBoardSnapshotFilter.ApplyVisibleQuestFilter(snapshot, visibleQuestIds);
 
-        var allRows = QuestBoardRowBuilder.BuildRows(snapshot);
+        var preparation = CreatePreparationPlan(viewSelection);
+        var allRows = preparation.BuildRows
+            ? QuestBoardRowBuilder.BuildRows(snapshot)
+            : new List<Row>();
 
         // Start with the full row set.
         var rows = allRows;
@@ -85,23 +90,30 @@ internal sealed class QuestBoardPageRenderer
             rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         // Build filter lists from the current snapshot.
-        var traderNameById = BuildTraderNameMap(snapshot, traderLocale);
+        var traderNameById = preparation.BuildTraderMetadata
+            ? BuildTraderNameMap(snapshot, traderLocale)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var traderAvatarById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var id in traderNameById.Keys)
+        if (preparation.BuildTraderMetadata)
         {
-            if (traderAvatars.TryGetAvatarDataUri(id, out var dataUri) && !string.IsNullOrWhiteSpace(dataUri))
+            foreach (var id in traderNameById.Keys)
             {
-                traderAvatarById[id] = dataUri;
+                if (traderAvatars.TryGetAvatarDataUri(id, out var dataUri) && !string.IsNullOrWhiteSpace(dataUri))
+                {
+                    traderAvatarById[id] = dataUri;
+                }
             }
         }
 
-        var traderIds = traderNameById.Keys
-            .Where(t => !string.IsNullOrWhiteSpace(t))
-            .OrderBy(id => QuestBoardRenderHelpers.TraderUiOrderIndex(id))
-            .ThenBy(id => traderNameById.TryGetValue(id, out var n) ? n : "", StringComparer.OrdinalIgnoreCase)
-            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var traderIds = viewSelection.ViewKey == QuestBoardViewKey.Trader
+            ? traderNameById.Keys
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .OrderBy(id => QuestBoardRenderHelpers.TraderUiOrderIndex(id))
+                .ThenBy(id => traderNameById.TryGetValue(id, out var n) ? n : "", StringComparer.OrdinalIgnoreCase)
+                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : new List<string>();
 
         // Keep map options stable when filtering by the unresolved bucket.
         static int MapTabOrderIndex(string mapId)
@@ -132,23 +144,31 @@ internal sealed class QuestBoardPageRenderer
             return 100 + MapIdentityRegistry.GetUiOrderIndex(normalized);
         }
 
-        var mapMetadata = BuildMapFilterMetadata(allRows, KeysFor);
-        var mapIds = mapMetadata.MapIds
-            .OrderBy(MapTabOrderIndex)
-            .ThenBy(mapDisplayName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var mapMetadata = preparation.BuildMapMetadata
+            ? BuildMapFilterMetadata(allRows, KeysFor)
+            : new MapFilterMetadata(Array.Empty<string>(), false);
+        var mapIds = preparation.BuildMapMetadata
+            ? mapMetadata.MapIds
+                .OrderBy(MapTabOrderIndex)
+                .ThenBy(mapDisplayName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : new List<string>();
 
-        var hasUnresolvedMapBucket = mapMetadata.HasUnresolvedMapBucket;
+        var hasUnresolvedMapBucket = preparation.BuildMapMetadata && mapMetadata.HasUnresolvedMapBucket;
 
         var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(viewSelection.CanonicalViewValue)}";
+        var flags = new RenderContext.RenderFlags(
+            request.DenseMode,
+            request.ShowObjectiveDetails,
+            request.ShowItemObjectives,
+            request.GraphCompactMode);
 
         var ctx = RenderContext.ForQuestBoardPage(
-            url: url,
-            css: QuestBoardPageCss.Css,
             bodyClass: bodyClass,
-            hideCompleted: hideCompleted,
-            hideLocked: hideLocked,
+            flags: flags,
+            hideCompleted: request.HideCompleted,
+            hideLocked: request.HideLocked,
             snapshot: snapshot,
             allRows: allRows,
             rows: rows,
@@ -186,6 +206,21 @@ internal sealed class QuestBoardPageRenderer
         QuestBoardFooterRenderer.RenderDocumentEnd(w, ctx);
 
         return w.ToString();
+    }
+
+    internal static PreparationPlan CreatePreparationPlan(QuestBoardViewSelection selection)
+    {
+        var buildRows = selection.IsTableView
+            || (selection.ViewKey == QuestBoardViewKey.Progress
+                && selection.ProgressTabKey == QuestBoardProgressTabKey.Items);
+        var buildTraderMetadata = selection.ViewKey == QuestBoardViewKey.Trader
+            || (selection.ViewKey == QuestBoardViewKey.Progress
+                && selection.ProgressTabKey == QuestBoardProgressTabKey.Quests);
+
+        return new PreparationPlan(
+            BuildRows: buildRows,
+            BuildTraderMetadata: buildTraderMetadata,
+            BuildMapMetadata: selection.ViewKey == QuestBoardViewKey.Map);
     }
 
 
@@ -275,4 +310,6 @@ internal sealed class QuestBoardPageRenderer
     }
 
     private sealed record MapFilterMetadata(IReadOnlyList<string> MapIds, bool HasUnresolvedMapBucket);
+
+    internal sealed record PreparationPlan(bool BuildRows, bool BuildTraderMetadata, bool BuildMapMetadata);
 }

@@ -23,19 +23,26 @@ public sealed class QuestSkillRequirementCatalog
     }
 
     public IReadOnlyList<QuestSkillRequirementCatalogEntry> LoadAll()
+        => LoadAll(out _);
+
+    internal IReadOnlyList<QuestSkillRequirementCatalogEntry> LoadAll(out string catalogVersion)
     {
         var path = _questPathResolver.FindQuestDatabasePath(out _);
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
+            catalogVersion = string.Empty;
             return Array.Empty<QuestSkillRequirementCatalogEntry>();
         }
 
-        var lastWriteUtcTicks = File.GetLastWriteTimeUtc(path).Ticks;
+        var fileInfo = new FileInfo(path);
+        var lastWriteUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
+        var length = fileInfo.Length;
 
         lock (_gate)
         {
-            if (_snapshot.IsMatch(path, lastWriteUtcTicks))
+            if (_snapshot.IsMatch(path, lastWriteUtcTicks, length))
             {
+                catalogVersion = _snapshot.Version;
                 return _snapshot.Requirements;
             }
         }
@@ -44,7 +51,8 @@ public sealed class QuestSkillRequirementCatalog
 
         lock (_gate)
         {
-            _snapshot = new QuestSkillRequirementCatalogSnapshot(path, lastWriteUtcTicks, requirements);
+            _snapshot = new QuestSkillRequirementCatalogSnapshot(path, lastWriteUtcTicks, length, requirements);
+            catalogVersion = _snapshot.Version;
             return _snapshot.Requirements;
         }
     }
@@ -166,11 +174,19 @@ public sealed record QuestSkillRequirementCatalogEntry(
 internal sealed record QuestSkillRequirementCatalogSnapshot(
     string Path,
     long LastWriteUtcTicks,
+    long Length,
     IReadOnlyList<QuestSkillRequirementCatalogEntry> Requirements)
 {
-    public static QuestSkillRequirementCatalogSnapshot Empty { get; } = new(string.Empty, 0L, Array.Empty<QuestSkillRequirementCatalogEntry>());
+    public static QuestSkillRequirementCatalogSnapshot Empty { get; } = new(
+        string.Empty,
+        0L,
+        0L,
+        Array.Empty<QuestSkillRequirementCatalogEntry>());
 
-    public bool IsMatch(string path, long lastWriteUtcTicks)
+    public string Version => $"{LastWriteUtcTicks:x}-{Length:x}";
+
+    public bool IsMatch(string path, long lastWriteUtcTicks, long length)
         => string.Equals(Path, path, StringComparison.OrdinalIgnoreCase)
-           && LastWriteUtcTicks == lastWriteUtcTicks;
+           && LastWriteUtcTicks == lastWriteUtcTicks
+           && Length == length;
 }

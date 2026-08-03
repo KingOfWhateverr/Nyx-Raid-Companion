@@ -1,5 +1,9 @@
 <Project>
   <PropertyGroup>
+    <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
+    <NyxModVersion>0.0.2</NyxModVersion>
+    <NyxSptVersion>4.0.13</NyxSptVersion>
+
     <!-- Enable code-style enforcement during builds (respects .editorconfig). -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 

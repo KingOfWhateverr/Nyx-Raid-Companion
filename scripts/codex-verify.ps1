@@ -26,7 +26,7 @@ if (-not (Test-Path $solution)) {
   exit 1
 }
 
-$testProjects = @(Get-ChildItem -Path (Join-Path $repoRoot 'src') -Recurse -Filter '*.csproj' | Where-Object { $_.BaseName -match '(?i)test(s)?$' })
+$testProjects = @(Get-ChildItem -Path (Join-Path $repoRoot 'tests') -Recurse -Filter '*.csproj' | Where-Object { $_.BaseName -match '(?i)test(s)?$' })
 
 function Invoke-Step {
   param(
@@ -50,24 +50,23 @@ function Invoke-Step {
 
 Push-Location $repoRoot
 try {
-  Invoke-Step -Name 'lint' -Action {
-    pwsh -File (Join-Path $repoRoot 'scripts/tasks.ps1') -Task lint
-  }
-
-  Invoke-Step -Name 'build' -Action {
-    dotnet build $solution -c $Configuration -p:NyxAutoDeploy=false
+  Invoke-Step -Name 'lint-and-build' -Action {
+    pwsh -File (Join-Path $repoRoot 'scripts/tasks.ps1') -Task lint -Configuration $Configuration -WarningsAsErrors
   }
 
   if ($testProjects.Count -gt 0) {
     Invoke-Step -Name 'tests' -Action {
       dotnet test $solution -c $Configuration -p:NyxAutoDeploy=false --no-build
+      if ($LASTEXITCODE -ne 0) {
+        throw "dotnet test failed with exit code $LASTEXITCODE."
+      }
     }
 
-    Write-Host 'SUMMARY: PASS (lint -> build -> tests).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (lint/build -> tests).' -ForegroundColor Green
   }
   else {
     Write-Host '[tests] SKIP (no test projects found)' -ForegroundColor Yellow
-    Write-Host 'SUMMARY: PASS (lint -> build).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (lint/build).' -ForegroundColor Green
   }
   exit 0
 }

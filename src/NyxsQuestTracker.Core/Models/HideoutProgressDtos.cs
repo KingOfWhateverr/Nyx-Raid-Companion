@@ -4,6 +4,10 @@ using System.Text.Json.Serialization;
 namespace NyxsQuestTracker.Core.Models;
 
 public sealed record HideoutProgressResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("areas")] IReadOnlyList<HideoutAreaProgressDto> Areas);
 
 public sealed record HideoutProgressVersionResponseDto(

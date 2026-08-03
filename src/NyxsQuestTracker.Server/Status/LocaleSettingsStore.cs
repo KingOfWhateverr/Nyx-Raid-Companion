@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
@@ -9,15 +10,21 @@ namespace NyxsQuestTracker.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class LocaleSettingsStore
 {
-    private static readonly object Gate = new();
+    private readonly object _gate = new();
+    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private const string FileName = "locale.json";
 
     private bool _loaded;
     private LocaleSettingsDto _settings = LocaleSettingsDto.Default;
 
+    public LocaleSettingsStore(ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        _logger = logger;
+    }
+
     public LocaleSettingsDto Get()
     {
-        lock (Gate)
+        lock (_gate)
         {
             EnsureLoaded();
             return _settings;
@@ -26,13 +33,13 @@ public sealed class LocaleSettingsStore
 
     public void Save(LocaleSettingsDto settings)
     {
-        lock (Gate)
+        lock (_gate)
         {
             EnsureLoaded();
-            _settings = Sanitize(settings) ?? LocaleSettingsDto.Default;
-
+            var sanitized = Sanitize(settings) ?? LocaleSettingsDto.Default;
             var path = GetPath();
-            JsonFileBackedStore.Save(path, _settings, Sanitize);
+            JsonFileBackedStore.Save(path, sanitized, Sanitize);
+            _settings = sanitized;
         }
     }
 
@@ -44,9 +51,12 @@ public sealed class LocaleSettingsStore
         }
 
         var path = GetPath();
-        _settings = JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize);
+        _settings = JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize, LogLoadFailure);
         _loaded = true;
     }
+
+    private void LogLoadFailure(string message)
+        => _logger.Warning($"[Nyx''s Quest Tracker] Locale settings: {message}");
 
     private static LocaleSettingsDto? Sanitize(LocaleSettingsDto? dto)
     {

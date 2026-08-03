@@ -196,7 +196,7 @@ public sealed class EventQuestCatalogFileService
     {
         var normalized = Normalize(dto);
         var json = JsonSerializer.Serialize(normalized, s_json);
-        File.WriteAllText(runtimePath, json);
+        AtomicFileWriter.WriteAllText(runtimePath, json);
     }
 
     private static EventQuestCatalogFileDto Normalize(EventQuestCatalogFileDto dto)

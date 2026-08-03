@@ -4,6 +4,11 @@ using System.Text.Json.Serialization;
 namespace NyxsQuestTracker.Core.Models;
 
 public sealed record SkillProgressResponseDto(
+    [property: JsonPropertyName("apiVersion")] string ApiVersion,
+    [property: JsonPropertyName("indexVersion")] string IndexVersion,
+    [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
+    [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
+    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("groups")] IReadOnlyList<SkillProgressGroupDto> Groups);
 
 public sealed record SkillProgressVersionResponseDto(

@@ -2,21 +2,28 @@ using System.IO;
 using System.Text.Json.Serialization;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class QuestBoardRuntimeSettingsStore
 {
-    private static readonly object Gate = new();
+    private readonly object _gate = new();
+    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private const string FileName = "settings.json";
 
     private bool _loaded;
     private RuntimeSettingsDto _settings = RuntimeSettingsDto.Default;
 
+    public QuestBoardRuntimeSettingsStore(ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        _logger = logger;
+    }
+
     public RuntimeSettingsDto Get()
     {
-        lock (Gate)
+        lock (_gate)
         {
             EnsureLoaded();
             return _settings;
@@ -30,9 +37,12 @@ public sealed class QuestBoardRuntimeSettingsStore
             return;
         }
 
-        _settings = JsonFileBackedStore.LoadOrDefault(GetPath(), RuntimeSettingsDto.Default, Sanitize);
+        _settings = JsonFileBackedStore.LoadOrDefault(GetPath(), RuntimeSettingsDto.Default, Sanitize, LogLoadFailure);
         _loaded = true;
     }
+
+    private void LogLoadFailure(string message)
+        => _logger.Warning($"[Nyx''s Quest Tracker] Runtime settings: {message}");
 
     private static RuntimeSettingsDto? Sanitize(RuntimeSettingsDto? dto)
         => dto is null

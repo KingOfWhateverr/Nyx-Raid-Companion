@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -9,6 +8,7 @@ using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
+using NyxsQuestTracker.Server.Web.Requests;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -20,6 +20,7 @@ internal static class QuestBoardUiEndpoints
         app.MapGet(QuestBoardRoutes.Root, context => RenderQuestBoardPageAsync(context, logger));
         app.MapGet(QuestBoardRoutes.UnderRoot("css/site.css"), WriteSiteCssAsync);
         app.MapGet(QuestBoardRoutes.UnderRoot("js/{asset}"), WriteScriptAssetAsync);
+        app.MapGet(QuestBoardRoutes.UnderRoot("assets/map-banner/{mapId}"), WriteMapBannerAsync);
         app.MapGet(QuestBoardRoutes.UnderRoot("ping"), WritePingAsync);
     }
 
@@ -32,11 +33,9 @@ internal static class QuestBoardUiEndpoints
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
             var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
-            var forceRebuild = QuestBoardEndpointUtilities.ParseBool(context.Request.Query["rebuild"].FirstOrDefault(), defaultValue: false);
-            var url = context.Request.Path + context.Request.QueryString;
-
-            var selection = ReadViewSelection(context);
-            var snapshot = provider.GetOrBuildTree(forceRebuild);
+            var request = QuestBoardRequest.FromQuery(context.Request.Query);
+            var selection = QuestBoardViewSelection.Parse(request.View, request.Progress);
+            var snapshot = provider.GetOrBuildTree();
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
             {
@@ -47,7 +46,8 @@ internal static class QuestBoardUiEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsync(
                 QuestBoardPageRenderer.Render(
-                    url,
+                    request,
+                    selection,
                     snapshot,
                     mapLocale,
                     traderLocale,
@@ -57,7 +57,7 @@ internal static class QuestBoardUiEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] UI render failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "UI render", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "ui_render_failed" });
@@ -97,16 +97,36 @@ internal static class QuestBoardUiEndpoints
         return context.Response.WriteAsync(script);
     }
 
+    private static async Task WriteMapBannerAsync(HttpContext context)
+    {
+        var mapId = context.Request.RouteValues["mapId"]?.ToString();
+        if (!QuestBoardRenderHelpers.TryResolveMapBannerAsset(mapId, out var asset) || asset is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            return;
+        }
+
+        var etag = $"\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
+        context.Response.Headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800";
+        context.Response.Headers.ETag = etag;
+        context.Response.Headers.LastModified = asset.LastWriteUtc.ToString("R");
+
+        if (context.Request.Headers.IfNoneMatch.Any(value => string.Equals(value, etag, StringComparison.Ordinal)))
+        {
+            context.Response.StatusCode = StatusCodes.Status304NotModified;
+            return;
+        }
+
+        context.Response.ContentType = asset.ContentType;
+        context.Response.ContentLength = asset.Length;
+        await context.Response.SendFileAsync(asset.FilePath, context.RequestAborted);
+    }
+
     private static Task WritePingAsync(HttpContext context)
     {
         context.Response.Headers["Cache-Control"] = "no-store";
         return context.Response.WriteAsJsonAsync(new { ok = true, nowUtc = DateTime.UtcNow.ToString("O") });
     }
 
-    private static QuestBoardViewSelection ReadViewSelection(HttpContext context)
-    {
-        var view = context.Request.Query["view"].FirstOrDefault();
-        var progress = context.Request.Query["progress"].FirstOrDefault();
-        return QuestBoardViewSelection.Parse(view, progress);
-    }
 }

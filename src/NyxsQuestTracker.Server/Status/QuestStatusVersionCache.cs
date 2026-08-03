@@ -13,8 +13,8 @@ public sealed class QuestStatusVersionCache
     private string? _indexVersion;
     private PreparedQuestStatusState _state = PreparedQuestStatusState.Empty;
 
-    public IReadOnlyList<PreparedQuestStatusVersionEntry> GetOrCreate(QuestTreeIndexResponseDto tree)
-        => GetOrCreateState(tree).VersionEntries;
+    internal QuestStatusVersionKeys GetOrCreateVersionKeys(QuestTreeIndexResponseDto tree)
+        => GetOrCreateState(tree).VersionKeys;
 
     public QuestStatusProjection GetOrCreateProjection(QuestTreeIndexResponseDto tree)
         => GetOrCreateState(tree).Projection;
@@ -38,7 +38,8 @@ public sealed class QuestStatusVersionCache
 
     private static PreparedQuestStatusState BuildState(QuestTreeIndexResponseDto tree)
     {
-        var versionEntries = new List<PreparedQuestStatusVersionEntry>();
+        var versionQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var versionConditionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var projectionQuests = new List<QuestStatusProjectionQuest>();
         var objectiveCount = 0;
 
@@ -57,7 +58,9 @@ public sealed class QuestStatusVersionCache
                 AppendObjectiveProjection(quest.Objectives, objectives, conditionIds);
                 objectiveCount += objectives.Count;
 
-                versionEntries.Add(new PreparedQuestStatusVersionEntry(questId, conditionIds.ToArray()));
+                var questConditionIds = new HashSet<string>(conditionIds, StringComparer.OrdinalIgnoreCase);
+                versionQuestIds.Add(questId);
+                versionConditionIds.UnionWith(questConditionIds);
                 projectionQuests.Add(new QuestStatusProjectionQuest(questId, objectives.ToArray()));
             }
         }
@@ -68,7 +71,7 @@ public sealed class QuestStatusVersionCache
                 Quests: projectionQuests.ToArray(),
                 QuestCount: projectionQuests.Count,
                 ObjectiveCount: objectiveCount),
-            versionEntries.ToArray());
+            new QuestStatusVersionKeys(versionQuestIds, versionConditionIds));
     }
 
     private static void AppendObjectiveProjection(
@@ -142,12 +145,19 @@ public sealed class QuestStatusVersionCache
 
     private sealed record PreparedQuestStatusState(
         QuestStatusProjection Projection,
-        IReadOnlyList<PreparedQuestStatusVersionEntry> VersionEntries)
+        QuestStatusVersionKeys VersionKeys)
     {
         public static PreparedQuestStatusState Empty { get; } = new(
             new QuestStatusProjection(string.Empty, Array.Empty<QuestStatusProjectionQuest>(), 0, 0),
-            Array.Empty<PreparedQuestStatusVersionEntry>());
+            QuestStatusVersionKeys.Empty);
     }
 }
 
-public sealed record PreparedQuestStatusVersionEntry(string QuestId, IReadOnlyList<string> ConditionIds);
+internal sealed record QuestStatusVersionKeys(
+    IReadOnlySet<string> QuestIds,
+    IReadOnlySet<string> ConditionIds)
+{
+    internal static QuestStatusVersionKeys Empty { get; } = new(
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+}

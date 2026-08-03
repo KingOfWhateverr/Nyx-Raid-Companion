@@ -10,7 +10,32 @@ namespace NyxsQuestTracker.Server.Hideout;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptHideoutDatabasePathResolver
 {
+    private readonly object _gate = new();
+    private string? _cachedDirectory;
+    private IReadOnlyList<string> _cachedProbes = Array.Empty<string>();
+
     public string? FindHideoutDirectory(out IReadOnlyList<string> probedDirectories)
+    {
+        lock (_gate)
+        {
+            if (!string.IsNullOrWhiteSpace(_cachedDirectory) && Directory.Exists(_cachedDirectory))
+            {
+                probedDirectories = _cachedProbes;
+                return _cachedDirectory;
+            }
+
+            var resolved = FindHideoutDirectoryCore(out probedDirectories);
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                _cachedDirectory = resolved;
+                _cachedProbes = probedDirectories;
+            }
+
+            return resolved;
+        }
+    }
+
+    private static string? FindHideoutDirectoryCore(out IReadOnlyList<string> probedDirectories)
     {
         // Allow local dev runs to pin the SPT root instead of relying on directory walking.
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");

@@ -35,8 +35,18 @@ internal sealed class QuestBoardPerformanceLogScope : IDisposable
         ISptLogger<NyxsQuestTrackerMod> logger,
         string operation)
     {
-        var settings = context.RequestServices.GetService<QuestBoardRuntimeSettingsStore>();
-        return new QuestBoardPerformanceLogScope(logger, context, operation, settings?.Get().EnablePerformanceLogging == true);
+        var enabled = false;
+        try
+        {
+            var settings = context.RequestServices.GetService<QuestBoardRuntimeSettingsStore>();
+            enabled = settings?.Get().EnablePerformanceLogging == true;
+        }
+        catch
+        {
+            // Telemetry setup is optional and must never prevent an endpoint from running.
+        }
+
+        return new QuestBoardPerformanceLogScope(logger, context, operation, enabled);
     }
 
     public static QuestBoardPerformanceLogScope Start(
@@ -44,7 +54,17 @@ internal sealed class QuestBoardPerformanceLogScope : IDisposable
         QuestBoardRuntimeSettingsStore settings,
         string operation)
     {
-        return new QuestBoardPerformanceLogScope(logger, context: null, operation, settings.Get().EnablePerformanceLogging);
+        var enabled = false;
+        try
+        {
+            enabled = settings.Get().EnablePerformanceLogging;
+        }
+        catch
+        {
+            // Index work must continue even when optional telemetry settings are unavailable.
+        }
+
+        return new QuestBoardPerformanceLogScope(logger, context: null, operation, enabled);
     }
 
     public QuestBoardPerformanceLogScope Set(string key, object? value)
@@ -71,19 +91,26 @@ internal sealed class QuestBoardPerformanceLogScope : IDisposable
             return;
         }
 
-        _stopwatch.Stop();
-
-        if (_context is not null)
+        try
         {
-            var statusCode = _context.Response.StatusCode == 0 ? 200 : _context.Response.StatusCode;
-            _fields.TryAdd("statusCode", statusCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _fields.TryAdd("method", _context.Request.Method);
+            _stopwatch.Stop();
+
+            if (_context is not null)
+            {
+                var statusCode = _context.Response.StatusCode == 0 ? 200 : _context.Response.StatusCode;
+                _fields.TryAdd("statusCode", statusCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _fields.TryAdd("method", _context.Request.Method);
+            }
+
+            var fields = _fields.Count == 0
+                ? string.Empty
+                : ", " + string.Join(", ", _fields.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => $"{kv.Key}={kv.Value}"));
+
+            _logger.Info($"[Nyx''s Quest Tracker] perf operation={_operation}, durationMs={_stopwatch.ElapsedMilliseconds}{fields}.");
         }
-
-        var fields = _fields.Count == 0
-            ? string.Empty
-            : ", " + string.Join(", ", _fields.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => $"{kv.Key}={kv.Value}"));
-
-        _logger.Info($"[Nyx''s Quest Tracker] perf operation={_operation}, durationMs={_stopwatch.ElapsedMilliseconds}{fields}.");
+        catch
+        {
+            // Diagnostics must never escape an endpoint or background-work boundary.
+        }
     }
 }

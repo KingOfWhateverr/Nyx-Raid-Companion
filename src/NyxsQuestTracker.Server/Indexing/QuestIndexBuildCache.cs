@@ -97,6 +97,5 @@ public sealed class QuestIndexBuildCache
         var hash = QuestIndexDiskCache.ComputeSha256Hex(bytes);
         var wrote = QuestIndexDiskCache.WriteIfChanged(bytes, hash);
         _logger.Debug($"[Nyx''s Quest Tracker] {contextLabel} persisted index to disk (changed={wrote}, sha256={hash}).");
-        _runtimeState.UpdatePersistedIndexContentHash(hash);
     }
 }

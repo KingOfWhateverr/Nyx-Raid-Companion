@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Status;
 
@@ -9,7 +10,11 @@ internal static class JsonFileBackedStore
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    public static T LoadOrDefault<T>(string path, T @default, Func<T?, T?>? sanitize = null)
+    public static T LoadOrDefault<T>(
+        string path,
+        T @default,
+        Func<T?, T?>? sanitize = null,
+        Action<string>? reportFailure = null)
         where T : class
     {
         if (!File.Exists(path))
@@ -24,14 +29,27 @@ internal static class JsonFileBackedStore
             var sanitized = sanitize is null ? dto : sanitize(dto);
             return sanitized ?? @default;
         }
-        catch
+        catch (JsonException ex)
         {
-            // If the file is missing/unreadable/corrupted, fall back to defaults.
+            reportFailure?.Invoke($"Could not parse '{path}': {ex.Message}");
+            return @default;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            reportFailure?.Invoke($"Could not access '{path}': {ex.Message}");
+            return @default;
+        }
+        catch (IOException ex)
+        {
+            reportFailure?.Invoke($"Could not read '{path}': {ex.Message}");
             return @default;
         }
     }
 
-    public static T? TryLoad<T>(string path, Func<T?, T?>? sanitize = null)
+    public static T? TryLoad<T>(
+        string path,
+        Func<T?, T?>? sanitize = null,
+        Action<string>? reportFailure = null)
         where T : class
     {
         if (!File.Exists(path))
@@ -45,8 +63,19 @@ internal static class JsonFileBackedStore
             var dto = JsonSerializer.Deserialize<T>(json);
             return sanitize is null ? dto : sanitize(dto);
         }
-        catch
+        catch (JsonException ex)
         {
+            reportFailure?.Invoke($"Could not parse '{path}': {ex.Message}");
+            return null;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            reportFailure?.Invoke($"Could not access '{path}': {ex.Message}");
+            return null;
+        }
+        catch (IOException ex)
+        {
+            reportFailure?.Invoke($"Could not read '{path}': {ex.Message}");
             return null;
         }
     }
@@ -61,7 +90,6 @@ internal static class JsonFileBackedStore
         }
 
         var json = JsonSerializer.Serialize(dto, Options);
-        File.WriteAllText(path, json);
+        AtomicFileWriter.WriteAllText(path, json);
     }
 }
-

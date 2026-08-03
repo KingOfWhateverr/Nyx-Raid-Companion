@@ -51,7 +51,11 @@ try {
   }
 
   Invoke-Step -Name 'markdownlint' -Action {
-    npx --yes markdownlint-cli2@latest "**/*.md"
+    npx --yes markdownlint-cli2@0.18.1 "**/*.md"
+  }
+
+  Invoke-Step -Name 'embedded-javascript' -Action {
+    pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/validate-embedded-js.ps1')
   }
 
   Invoke-Step -Name 'doc-contract-check' -Action {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace NyxsQuestTracker.Core.Maps;
 
@@ -7,8 +8,8 @@ namespace NyxsQuestTracker.Core.Maps;
 // Display names are resolved elsewhere so this file stays focused on identity.
 public static class MapIdentityRegistry
 {
-    public static readonly IReadOnlyList<string> CanonicalIdsInUiOrder = new List<string>
-    {
+    public static readonly IReadOnlyList<string> CanonicalIdsInUiOrder = Array.AsReadOnly(
+    [
         // Common early-game maps first.
         "bigmap",          // Customs
         "factory4_day",    // Factory (Day)
@@ -25,11 +26,12 @@ public static class MapIdentityRegistry
         // Less-common / future content.
         "terminal",
         "labyrinth",
-    };
+    ]);
 
-    private static readonly Dictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
+    private static readonly IReadOnlyDictionary<string, int> s_uiOrderIndex = BuildUiOrderIndex();
 
-    private static readonly Dictionary<string, string> s_aliasToCanonicalId =
+    private static readonly IReadOnlyDictionary<string, string> s_aliasToCanonicalId =
+        new ReadOnlyDictionary<string, string>(
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Common aliases
@@ -49,13 +51,14 @@ public static class MapIdentityRegistry
 
             // Name-alike / common tokens
             ["labyrinth"] = "labyrinth",
-        };
+        });
 
     // Exposed so server-side catalogs can reuse this alias table without copying it.
     public static IReadOnlyDictionary<string, string> AliasToCanonicalId => s_aliasToCanonicalId;
 
     // MongoId-style location ids appear in some quest data and in some SPT location DB folders.
-    private static readonly Dictionary<string, string> s_mongoIdToCanonicalId =
+    private static readonly IReadOnlyDictionary<string, string> s_mongoIdToCanonicalId =
+        new ReadOnlyDictionary<string, string>(
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["56f40101d2720b2a4d8b45d6"] = "bigmap",
@@ -72,13 +75,14 @@ public static class MapIdentityRegistry
 
             // Labyrinth
             ["6733700029c367a3d40b02af"] = "labyrinth",
-        };
+        });
 
     // Exposed so server-side catalogs can reuse this location-id table without copying it.
     public static IReadOnlyDictionary<string, string> MongoIdToCanonicalId => s_mongoIdToCanonicalId;
 
     // Most maps use their short id as the locale key. Ground Zero is the main exception.
-    private static readonly Dictionary<string, string> s_canonicalToLocaleKey =
+    private static readonly IReadOnlyDictionary<string, string> s_canonicalToLocaleKey =
+        new ReadOnlyDictionary<string, string>(
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // locale keys:
@@ -88,7 +92,7 @@ public static class MapIdentityRegistry
 
             // Labyrinth
             ["labyrinth"] = "Labyrinth",
-        };
+        });
 
     public static string? TryResolveCanonicalId(string? mapIdOrAlias)
     {
@@ -168,7 +172,7 @@ public static class MapIdentityRegistry
         return s_uiOrderIndex.TryGetValue(canonical, out var idx) ? idx : int.MaxValue;
     }
 
-    private static Dictionary<string, int> BuildUiOrderIndex()
+    private static IReadOnlyDictionary<string, int> BuildUiOrderIndex()
     {
         var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < CanonicalIdsInUiOrder.Count; i++)
@@ -176,6 +180,6 @@ public static class MapIdentityRegistry
             d[CanonicalIdsInUiOrder[i]] = i;
         }
 
-        return d;
+        return new ReadOnlyDictionary<string, int>(d);
     }
 }

@@ -30,13 +30,23 @@ internal static class QuestBoardDebugEndpoints
     {
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
 
             var idParam = QuestBoardEndpointUtilities.GetStringParam(context, body, "ids", "questIds", "questId", "id");
             var questIds = QuestBoardEndpointUtilities.ParseCommaSeparatedIds(idParam);
             var writeFile =
                 QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
                 QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, writeFile))
+            {
+                return;
+            }
 
             if (questIds.Count == 0)
             {
@@ -93,7 +103,7 @@ internal static class QuestBoardDebugEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /debug/raw-quest-db failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/debug/raw-quest-db", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "debug_raw_quest_db_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
@@ -104,9 +114,19 @@ internal static class QuestBoardDebugEndpoints
     {
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
             var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
                             QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, writeFile))
+            {
+                return;
+            }
 
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
             var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
@@ -163,7 +183,7 @@ internal static class QuestBoardDebugEndpoints
         }
         catch (Exception ex)
         {
-            logger.Error($"[Nyx''s Quest Tracker] /debug/location-hints failed: {ex}");
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/debug/location-hints", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "location_hints_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
@@ -9,6 +10,8 @@ namespace NyxsQuestTracker.Server.Util;
 
 internal static class ProfileValueReader
 {
+    private static readonly ConcurrentDictionary<(Type Type, string PropertyName), PropertyLookup> PropertyCache = new();
+
     internal static object? GetObject(object? target, params string[] propertyNames)
     {
         if (target is null || propertyNames is null || propertyNames.Length == 0)
@@ -24,7 +27,14 @@ internal static class ProfileValueReader
                 continue;
             }
 
-            var property = type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+            var cacheKey = (type, propertyName);
+            var property = PropertyCache.GetOrAdd(
+                cacheKey,
+                static key => new PropertyLookup(
+                    key.Type.GetProperty(
+                        key.PropertyName,
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase)))
+                .Property;
             if (property is not null)
             {
                 return property.GetValue(target);
@@ -225,4 +235,6 @@ internal static class ProfileValueReader
                 : null,
         };
     }
+
+    private sealed record PropertyLookup(PropertyInfo? Property);
 }

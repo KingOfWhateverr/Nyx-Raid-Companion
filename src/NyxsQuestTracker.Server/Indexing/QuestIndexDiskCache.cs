@@ -9,8 +9,6 @@ namespace NyxsQuestTracker.Server.Indexing;
 
 internal static class QuestIndexDiskCache
 {
-    private const string ModFolderName = "NyxsQuestTracker";
-    private const string DataFolderName = "data";
     private const string IndexFileName = "index.json";
     private const string HashFileName = "index.sha256";
 
@@ -56,12 +54,8 @@ internal static class QuestIndexDiskCache
             return false;
         }
 
-        var tmp = IndexPath + ".tmp";
-        File.WriteAllBytes(tmp, indexUtf8);
-        File.Copy(tmp, IndexPath, overwrite: true);
-        File.Delete(tmp);
-
-        File.WriteAllText(HashPath, hashHex + Environment.NewLine);
+        AtomicFileWriter.WriteAllBytes(IndexPath, indexUtf8);
+        AtomicFileWriter.WriteAllText(HashPath, hashHex + Environment.NewLine);
 
         return true;
     }

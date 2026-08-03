@@ -11,8 +11,8 @@
 
     <RootNamespace>NyxsQuestTracker</RootNamespace>
     <AssemblyName>NyxsQuestTracker-Server</AssemblyName>
-    <AssemblyVersion>0.0.2</AssemblyVersion>
-    <Version>$(AssemblyVersion)</Version>
+    <AssemblyVersion>$(NyxModVersion)</AssemblyVersion>
+    <Version>$(NyxModVersion)</Version>
     <Title>Nyx's Quest Tracker</Title>
     <Authors>KingofWhateverr</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -37,11 +37,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SPTarkov.Common" Version="4.0.10" />
-    <PackageReference Include="SPTarkov.DI" Version="4.0.10" />
-    <PackageReference Include="SPTarkov.Server.Core" Version="4.0.10" />
-    <PackageReference Include="SPTarkov.Server.Web" Version="4.0.10" />
-    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+    <PackageReference Include="SPTarkov.Common" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTarkov.DI" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTarkov.Server.Core" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTarkov.Server.Web" Version="$(NyxSptVersion)" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="NyxSptVersion" Value="$(NyxSptVersion)" />
   </ItemGroup>
 
   <!--

@@ -70,3 +70,20 @@ Map resolution uses a fixed set of rules and stays conservative on purpose.
   - `exfilIds`
 
 If a zone id or similar token cannot be mapped cleanly, leave it unresolved instead of guessing.
+
+## Live progress responses
+
+The server-rendered board polls the full progress endpoints conditionally instead of fetching a separate version
+resource first:
+
+- `api/status?knownStatusVersion=...`
+- `api/hideout?knownHideoutVersion=...`
+- `api/skills?knownSkillsVersion=...`
+
+When the supplied version still matches, the response includes `unchanged: true` and the current version/profile
+metadata. Otherwise, the endpoint returns the full snapshot. A request prepares profile state once, so the version
+comparison and full response always describe the same captured state.
+
+Full hideout responses include `apiVersion`, `hideoutVersion`, `generatedAtUtc`, and `profile` alongside `areas`.
+Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
+`groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.

@@ -15,6 +15,9 @@ namespace NyxsQuestTracker.Server.Patching;
 internal static class SptActiveProfileCapturePatch
 {
     private static int s_patched;
+    private static string s_status = "not initialized";
+
+    internal static string Status => System.Threading.Volatile.Read(ref s_status);
 
 #pragma warning disable CA2255 // ModuleInitializer required here to patch SPT session capture as early as possible.
     [ModuleInitializer]
@@ -30,49 +33,55 @@ internal static class SptActiveProfileCapturePatch
         {
             var harmony = new Harmony("nyxsquesttracker.activeprofile.capture");
 
-            PatchIfFound(
+            var launcherLoginPatched = PatchIfFound(
                 harmony,
                 typeName: "SPTarkov.Server.Core.Controllers.LauncherController",
                 methodName: "Login",
                 postfixName: nameof(LauncherController_Login_Postfix),
                 args: new[] { typeof(LoginRequestData) });
 
-            PatchIfFound(
+            var launcherV2ProfilePatched = PatchIfFound(
                 harmony,
                 typeName: "SPTarkov.Server.Core.Controllers.LauncherV2Controller",
-                methodName: "GetSessionId",
-                postfixName: nameof(LauncherV2Controller_GetSessionId_Postfix),
+                methodName: "GetMiniProfileFromUsername",
+                postfixName: nameof(LauncherV2Controller_GetMiniProfileFromUsername_Postfix),
                 args: new[] { typeof(LoginRequestData) });
 
-            PatchIfFound(
+            var profileDataPatched = PatchIfFound(
                 harmony,
                 typeName: "SPTarkov.Server.Core.Callbacks.ProfileCallbacks",
                 methodName: "GetProfileData",
                 postfixName: nameof(ProfileCallbacks_GetProfileData_Postfix),
                 args: new[] { typeof(string), typeof(EmptyRequestData), typeof(MongoId) });
+
+            s_status =
+                $"launcher-login={FormatStatus(launcherLoginPatched)}, " +
+                $"launcher-v2-profile={FormatStatus(launcherV2ProfilePatched)}, " +
+                $"profile-data={FormatStatus(profileDataPatched)}";
         }
-        catch
+        catch (Exception exception)
         {
-            // Never fail mod load due to active-profile capture patching errors.
+            s_status = $"failed ({exception.GetType().Name}: {exception.Message})";
         }
     }
 
-    private static void PatchIfFound(Harmony harmony, string typeName, string methodName, string postfixName, Type[] args)
+    private static bool PatchIfFound(Harmony harmony, string typeName, string methodName, string postfixName, Type[] args)
     {
         var type = AccessTools.TypeByName(typeName);
         if (type is null)
         {
-            return;
+            return false;
         }
 
         var original = AccessTools.Method(type, methodName, args);
         if (original is null)
         {
-            return;
+            return false;
         }
 
         var postfix = new HarmonyMethod(typeof(SptActiveProfileCapturePatch), postfixName);
         harmony.Patch(original, postfix: postfix);
+        return true;
     }
 
     // ReSharper disable once InconsistentNaming
@@ -82,9 +91,9 @@ internal static class SptActiveProfileCapturePatch
     }
 
     // ReSharper disable once InconsistentNaming
-    private static void LauncherV2Controller_GetSessionId_Postfix(MongoId __result)
+    private static void LauncherV2Controller_GetMiniProfileFromUsername_Postfix(MiniProfile __result)
     {
-        Observe(__result);
+        Observe(__result?.ProfileId);
     }
 
     // ReSharper disable once InconsistentNaming
@@ -100,7 +109,12 @@ internal static class SptActiveProfileCapturePatch
             return;
         }
 
-        var profileIdText = profileId.ToString();
+        Observe(profileId.ToString());
+    }
+
+    private static void Observe(string? profileId)
+    {
+        var profileIdText = profileId?.Trim();
         if (string.IsNullOrWhiteSpace(profileIdText))
         {
             return;
@@ -121,5 +135,10 @@ internal static class SptActiveProfileCapturePatch
         {
             // Active profile tracking must never affect normal SPT request handling.
         }
+    }
+
+    private static string FormatStatus(bool patched)
+    {
+        return patched ? "patched" : "missing";
     }
 }

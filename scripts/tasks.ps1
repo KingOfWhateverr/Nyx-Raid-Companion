@@ -7,10 +7,10 @@
 
 .NOTES
   Tasks
-    build   : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build
-    lint    : restore (optional via -SkipRestore), format (verify or fix via -Fix), markdown lint (verify or fix via -Fix), then build with deploy disabled
-    ci      : restore, format (verify), markdown lint, build (Release, -NoDeploy, -WarningsAsErrors), then test
-    release : restore (optional via -SkipRestore), format (verify), build, publish, then package the mod zip
+    build   : restore, format, Markdown lint, embedded JavaScript syntax, then build
+    lint    : restore, format, Markdown lint, embedded JavaScript syntax, then build with deploy disabled
+    ci      : restore, format, Markdown lint, embedded JavaScript syntax, Release build, then test
+    release : restore, format, Markdown lint, embedded JavaScript syntax, build, test, publish, then package
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -47,6 +47,22 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$MarkdownLintPackage = 'markdownlint-cli2@0.18.1'
+
+function Assert-NativeCommandSucceeded {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$CommandName,
+
+    [Parameter(Mandatory = $true)]
+    [int]$ExitCode
+  )
+
+  if ($ExitCode -ne 0) {
+    throw "$CommandName failed with exit code $ExitCode."
+  }
+}
 
 function Write-Step {
   param(
@@ -155,12 +171,14 @@ function Invoke-Restore {
   if ($lockFiles -and $lockFiles.Count -gt 0) {
     Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution, '--locked-mode'))
     dotnet restore $Solution --locked-mode | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'dotnet restore' -ExitCode $LASTEXITCODE
     return
   }
 
   Write-Warning 'No packages.lock.json files found. Restoring without --locked-mode.'
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution))
   dotnet restore $Solution | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'dotnet restore' -ExitCode $LASTEXITCODE
 }
 
 function Invoke-Format {
@@ -174,11 +192,13 @@ function Invoke-Format {
   if ($Fix) {
     Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution))
     dotnet format $Solution | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
     return
   }
 
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution, '--verify-no-changes'))
   dotnet format $Solution --verify-no-changes | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
 }
 
 function Invoke-MarkdownLint {
@@ -192,13 +212,29 @@ function Invoke-MarkdownLint {
   }
 
   if ($Fix) {
-    Write-Step -TaskName $Task -CommandLine 'npx --yes markdownlint-cli2@latest --fix "**/*.md"'
-    npx --yes markdownlint-cli2@latest --fix "**/*.md" | Out-Host
+    Write-Step -TaskName $Task -CommandLine ('npx --yes {0} --fix "**/*.md"' -f $MarkdownLintPackage)
+    npx --yes $MarkdownLintPackage --fix "**/*.md" | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
     return
   }
 
-  Write-Step -TaskName $Task -CommandLine 'npx --yes markdownlint-cli2@latest "**/*.md"'
-  npx --yes markdownlint-cli2@latest "**/*.md" | Out-Host
+  Write-Step -TaskName $Task -CommandLine ('npx --yes {0} "**/*.md"' -f $MarkdownLintPackage)
+  npx --yes $MarkdownLintPackage "**/*.md" | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
+}
+
+function Invoke-EmbeddedJavaScriptValidation {
+  $validationScript = Join-Path $PSScriptRoot 'validate-embedded-js.ps1'
+  Write-Step -TaskName $Task -CommandLine "pwsh -NoProfile -File $validationScript"
+  pwsh -NoProfile -File $validationScript | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'embedded JavaScript validation' -ExitCode $LASTEXITCODE
+}
+
+function Invoke-VersionConsistencyValidation {
+  $validationScript = Join-Path $PSScriptRoot 'validate-version-consistency.ps1'
+  Write-Step -TaskName $Task -CommandLine "pwsh -NoProfile -File $validationScript"
+  pwsh -NoProfile -File $validationScript | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'version consistency validation' -ExitCode $LASTEXITCODE
 }
 
 function Invoke-BuildAndTest {
@@ -221,19 +257,13 @@ function Invoke-BuildAndTest {
   $buildCommandArgs = @('build', $Solution) + $configurationArgs + $buildProps
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $buildCommandArgs))
   dotnet @buildCommandArgs | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'dotnet build' -ExitCode $LASTEXITCODE
 
   if ($RunTests) {
     $testCommandArgs = @('test', $Solution) + $configurationArgs + $testProps
     Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $testCommandArgs))
     dotnet @testCommandArgs | Out-Host
-
-    $repoRoot = Split-Path -Parent $Solution
-    $coreTestRunner = Join-Path $repoRoot 'tests/NyxsQuestTracker.Core.Tests/NyxsQuestTracker.Core.Tests.csproj'
-    if (Test-Path $coreTestRunner) {
-      $runCommandArgs = @('run', '--project', $coreTestRunner) + $configurationArgs + @('--no-build')
-      Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $runCommandArgs))
-      dotnet @runCommandArgs | Out-Host
-    }
+    Assert-NativeCommandSucceeded -CommandName 'dotnet test' -ExitCode $LASTEXITCODE
   }
 }
 
@@ -260,6 +290,7 @@ function Invoke-PublishServer {
   $publishCommandArgs = @('publish', $projectPath) + $configurationArgs + @('-o', $OutputPath) + $publishProps
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $publishCommandArgs))
   dotnet @publishCommandArgs | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'dotnet publish' -ExitCode $LASTEXITCODE
 }
 
 function Assert-TaskPolicy {
@@ -308,11 +339,16 @@ Assert-TaskPolicy -TaskName $Task -EffectiveConfiguration $effectiveConfiguratio
 
 Push-Location $repoRoot
 try {
+  if ($Task -ne 'clean') {
+    Invoke-VersionConsistencyValidation
+  }
+
   switch ($Task) {
     'build' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
+      Invoke-EmbeddedJavaScriptValidation
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
     }
 
@@ -320,6 +356,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
+      Invoke-EmbeddedJavaScriptValidation
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors
     }
 
@@ -327,21 +364,26 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution
       Invoke-Format -Solution $solution
       Invoke-MarkdownLint
+      Invoke-EmbeddedJavaScriptValidation
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests
     }
 
     'release' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
+      Invoke-MarkdownLint
+      Invoke-EmbeddedJavaScriptValidation
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests
       Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -OutputPath $PublishOutput
       Write-Step -TaskName $Task -CommandLine "pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration"
       pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration
+      Assert-NativeCommandSucceeded -CommandName 'package-mod.ps1' -ExitCode $LASTEXITCODE
     }
 
     'clean' {
       Write-Step -TaskName $Task -CommandLine 'pwsh -File .\scripts\clean-working-tree.ps1'
       pwsh -File .\scripts\clean-working-tree.ps1
+      Assert-NativeCommandSucceeded -CommandName 'clean-working-tree.ps1' -ExitCode $LASTEXITCODE
     }
   }
 }
