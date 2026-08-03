@@ -17,19 +17,23 @@ namespace NyxsQuestTracker.Server.Status;
 public sealed class ProfileQuestStatusSnapshotProvider
 {
     private const string ApiVersion = "1";
+    private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly QuestStatusVersionCache _statusVersionCache;
+    private readonly QuestBoardSnapshotCache _snapshotCache;
 
     public ProfileQuestStatusSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
-        QuestStatusVersionCache statusVersionCache)
+        QuestStatusVersionCache statusVersionCache,
+        QuestBoardSnapshotCache snapshotCache)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
         _statusVersionCache = statusVersionCache;
+        _snapshotCache = snapshotCache;
     }
 
     public QuestStatusVersionResponseDto BuildStatusVersion(string? requestedProfileId = null)
@@ -39,7 +43,17 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
     internal PreparedStatusSnapshot PrepareStatusSnapshot(string? requestedProfileId = null)
     {
-        var progress = BuildProfileProgress(requestedProfileId);
+        var (profileId, pmc) = _profileResolver.Resolve(requestedProfileId);
+        return _snapshotCache.GetOrCreate(
+            "status",
+            profileId,
+            SnapshotCacheLifetime,
+            () => PrepareStatusSnapshotCore(profileId, pmc));
+    }
+
+    private PreparedStatusSnapshot PrepareStatusSnapshotCore(string profileId, object? pmc)
+    {
+        var progress = BuildProfileProgress(profileId, pmc);
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
         var versionEntries = _statusVersionCache.GetOrCreate(tree);
         var statusVersion = ComputeStatusVersion(
@@ -101,9 +115,25 @@ public sealed class ProfileQuestStatusSnapshotProvider
             taskConditionCounterByConditionId: progress.TaskConditionCounters);
     }
 
-    private ProfileQuestProgress BuildProfileProgress(string? requestedProfileId)
+    private static ProfileQuestProgress BuildProfileProgress(string profileId, object? pmc)
     {
-        var (profileId, nickname, side, level, pmcQuests, traderInfos, taskConditionCounters) = SelectProfileAndGetPmcQuests(requestedProfileId);
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return new ProfileQuestProgress(
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                0,
+                new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase),
+                new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+                Array.Empty<QuestStatusTraderInfoDto>(),
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+        }
+
+        var info = ProfileValueReader.GetObject(pmc, "Info");
+        var pmcQuests = ExtractPmcQuests(pmc);
+        var traderInfos = ExtractTraderInfos(pmc);
+        var taskConditionCounters = ExtractTaskConditionCounters(pmc);
 
         var questStatusById = new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase);
         var completedByQuestId = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
@@ -129,9 +159,9 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
         return new ProfileQuestProgress(
             ProfileId: profileId,
-            Nickname: nickname,
-            Side: side,
-            Level: level,
+            Nickname: ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
+            Side: ProfileValueReader.GetString(info, "Side") ?? string.Empty,
+            Level: ProfileValueReader.GetInt(info, "Level"),
             QuestStatusById: questStatusById,
             CompletedByQuestId: completedByQuestId,
             TraderInfos: traderInfos,
@@ -144,26 +174,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
             Nickname: progress.Nickname,
             Side: progress.Side,
             Level: progress.Level);
-
-    private (string ProfileId, string Nickname, string Side, int Level, IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> PmcQuests, IReadOnlyList<QuestStatusTraderInfoDto> TraderInfos, IReadOnlyDictionary<string, int> TaskConditionCounters)
-        SelectProfileAndGetPmcQuests(string? requestedProfileId)
-    {
-        var (profileId, pmc) = _profileResolver.Resolve(requestedProfileId);
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return (string.Empty, string.Empty, string.Empty, 0, Array.Empty<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus>(), Array.Empty<QuestStatusTraderInfoDto>(), new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
-        }
-
-        var info = ProfileValueReader.GetObject(pmc, "Info");
-        return (
-            profileId,
-            ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
-            ProfileValueReader.GetString(info, "Side") ?? string.Empty,
-            ProfileValueReader.GetInt(info, "Level"),
-            ExtractPmcQuests(pmc),
-            ExtractTraderInfos(pmc),
-            ExtractTaskConditionCounters(pmc));
-    }
 
     private static IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> ExtractPmcQuests(object? pmcData)
     {

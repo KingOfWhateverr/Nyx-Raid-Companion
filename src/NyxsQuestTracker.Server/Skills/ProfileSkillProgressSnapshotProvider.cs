@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 
@@ -16,22 +17,26 @@ namespace NyxsQuestTracker.Server.Skills;
 public sealed class ProfileSkillProgressSnapshotProvider
 {
     private const string ApiVersion = "1";
+    private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly QuestSkillRequirementCatalog _skillRequirementCatalog;
     private readonly SkillDisplayNameResolver _skillDisplayNames;
+    private readonly QuestBoardSnapshotCache _snapshotCache;
 
     public ProfileSkillProgressSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
         QuestSkillRequirementCatalog skillRequirementCatalog,
-        SkillDisplayNameResolver skillDisplayNames)
+        SkillDisplayNameResolver skillDisplayNames,
+        QuestBoardSnapshotCache snapshotCache)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
         _skillRequirementCatalog = skillRequirementCatalog;
         _skillDisplayNames = skillDisplayNames;
+        _snapshotCache = snapshotCache;
     }
 
     public SkillProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -41,7 +46,16 @@ public sealed class ProfileSkillProgressSnapshotProvider
 
     internal PreparedSkillProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
     {
-        var (_, pmc, profile) = ResolveProfile(requestedProfileId);
+        var (profileId, pmc, profile) = ResolveProfile(requestedProfileId);
+        return _snapshotCache.GetOrCreate(
+            "skills",
+            profileId,
+            SnapshotCacheLifetime,
+            () => PrepareSnapshotCore(pmc, profile));
+    }
+
+    private PreparedSkillProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
+    {
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
         var requirements = _skillRequirementCatalog.LoadAll();

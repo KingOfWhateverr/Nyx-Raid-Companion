@@ -9,6 +9,7 @@ using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Skills;
+using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 
@@ -18,6 +19,7 @@ namespace NyxsQuestTracker.Server.Hideout;
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
     private const string ApiVersion = "1";
+    private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly HideoutCatalogFileService _db;
@@ -25,6 +27,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private readonly SptDisplayNameResolver _display;
     private readonly FirInventoryCounter _fir;
     private readonly SkillDisplayNameResolver _skillDisplayNames;
+    private readonly QuestBoardSnapshotCache _snapshotCache;
 
     public ProfileHideoutProgressSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -32,7 +35,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         HideoutLocaleResolver hideoutLocale,
         SptDisplayNameResolver display,
         FirInventoryCounter fir,
-        SkillDisplayNameResolver skillDisplayNames)
+        SkillDisplayNameResolver skillDisplayNames,
+        QuestBoardSnapshotCache snapshotCache)
     {
         _profileResolver = profileResolver;
         _db = db;
@@ -40,6 +44,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         _display = display;
         _fir = fir;
         _skillDisplayNames = skillDisplayNames;
+        _snapshotCache = snapshotCache;
     }
 
     public HideoutProgressVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -49,7 +54,16 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     internal PreparedHideoutProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
     {
-        var (_, pmc, profile) = ResolveProfile(requestedProfileId);
+        var (profileId, pmc, profile) = ResolveProfile(requestedProfileId);
+        return _snapshotCache.GetOrCreate(
+            "hideout",
+            profileId,
+            SnapshotCacheLifetime,
+            () => PrepareSnapshotCore(pmc, profile));
+    }
+
+    private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
+    {
         var definitions = _db.LoadAreas(out _, out _);
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
