@@ -64,14 +64,14 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
     {
-        var definitions = _db.LoadAreas(out _, out _);
+        var definitions = _db.LoadAreas(out _, out _, out var catalogVersion);
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
         var (traderLoyaltyById, traderStandingById) = ExtractTraderProgress(pmc);
         var skillXpById = ExtractSkillXp(pmc);
         var version = ComputeHideoutVersion(
             profile,
-            definitions,
+            catalogVersion,
             areaStateByType,
             firByTpl,
             traderLoyaltyById,
@@ -188,13 +188,29 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> traderLoyaltyById,
         IReadOnlyDictionary<string, double> traderStandingById,
         IReadOnlyDictionary<string, int> skillXpById)
+        => ComputeHideoutVersion(
+            profile,
+            ComputeCatalogVersion(definitions),
+            areaStateByType,
+            firByTpl,
+            traderLoyaltyById,
+            traderStandingById,
+            skillXpById);
+
+    private static string ComputeHideoutVersion(
+        QuestStatusProfileDto profile,
+        string catalogVersion,
+        IReadOnlyDictionary<int, (int Level, bool IsConstructing)> areaStateByType,
+        IReadOnlyDictionary<string, int> firByTpl,
+        IReadOnlyDictionary<string, int> traderLoyaltyById,
+        IReadOnlyDictionary<string, double> traderStandingById,
+        IReadOnlyDictionary<string, int> skillXpById)
     {
-        using var sha = SHA256.Create();
+        var canonical = new StringBuilder(8 * 1024);
 
         void Add(string value)
         {
-            var bytes = Encoding.UTF8.GetBytes(value);
-            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+            canonical.Append(value);
         }
 
         Add("P|");
@@ -207,30 +223,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         Add(profile.Level.ToString(CultureInfo.InvariantCulture));
         Add("|");
 
-        foreach (var definition in definitions.OrderBy(x => x.Type))
-        {
-            Add("D|");
-            Add(definition.Type.ToString(CultureInfo.InvariantCulture));
-            Add("|");
-            Add(definition.MaxLevel.ToString(CultureInfo.InvariantCulture));
-            Add("|");
-            foreach (var stage in definition.Stages.OrderBy(x => x.Key))
-            {
-                Add(stage.Key.ToString(CultureInfo.InvariantCulture));
-                Add(":");
-                foreach (var requirement in stage.Value.Requirements)
-                {
-                    Add(requirement.Kind ?? string.Empty);
-                    Add("=");
-                    Add(requirement.Payload.GetRawText());
-                    Add(",");
-                }
-
-                Add(";");
-            }
-
-            Add(";");
-        }
+        Add("D|");
+        Add(catalogVersion ?? string.Empty);
+        Add(";");
 
         foreach (var area in areaStateByType.OrderBy(x => x.Key))
         {
@@ -274,9 +269,41 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             Add(";");
         }
 
-        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+        return HashCanonical(canonical);
     }
+
+    private static string ComputeCatalogVersion(IReadOnlyList<HideoutAreaDefinition> definitions)
+    {
+        var canonical = new StringBuilder(8 * 1024);
+        foreach (var definition in definitions.OrderBy(x => x.Type))
+        {
+            canonical.Append("D|")
+                .Append(definition.Type.ToString(CultureInfo.InvariantCulture))
+                .Append('|')
+                .Append(definition.MaxLevel.ToString(CultureInfo.InvariantCulture))
+                .Append('|');
+            foreach (var stage in definition.Stages.OrderBy(x => x.Key))
+            {
+                canonical.Append(stage.Key.ToString(CultureInfo.InvariantCulture)).Append(':');
+                foreach (var requirement in stage.Value.Requirements)
+                {
+                    canonical.Append(requirement.Kind ?? string.Empty)
+                        .Append('=')
+                        .Append(requirement.Payload.GetRawText())
+                        .Append(',');
+                }
+
+                canonical.Append(';');
+            }
+
+            canonical.Append(';');
+        }
+
+        return HashCanonical(canonical);
+    }
+
+    private static string HashCanonical(StringBuilder canonical)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString()))).ToLowerInvariant();
 
     private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
         IReadOnlyList<HideoutRequirementRaw> raws,

@@ -55,9 +55,9 @@ public sealed class ProfileQuestStatusSnapshotProvider
     {
         var progress = BuildProfileProgress(profileId, pmc);
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var versionEntries = _statusVersionCache.GetOrCreate(tree);
+        var versionKeys = _statusVersionCache.GetOrCreateVersionKeys(tree);
         var statusVersion = ComputeStatusVersion(
-            versionEntries,
+            versionKeys,
             progress.ProfileId,
             progress.Nickname,
             progress.Side,
@@ -178,6 +178,11 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private static IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> ExtractPmcQuests(object? pmcData)
     {
         var quests = ProfileValueReader.GetObject(pmcData, "Quests");
+        if (quests is IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedList)
+        {
+            return typedList;
+        }
+
         if (quests is IEnumerable<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedEnumerable)
         {
             return typedEnumerable.ToList();
@@ -200,8 +205,8 @@ public sealed class ProfileQuestStatusSnapshotProvider
         return results;
     }
 
-    private static string ComputeStatusVersion(
-        IReadOnlyList<PreparedQuestStatusVersionEntry> preparedEntries,
+    internal static string ComputeStatusVersion(
+        QuestStatusVersionKeys versionKeys,
         string profileId,
         string nickname,
         string side,
@@ -212,12 +217,11 @@ public sealed class ProfileQuestStatusSnapshotProvider
         IReadOnlyDictionary<string, int> taskConditionCounters,
         string indexVersion)
     {
-        using var sha = SHA256.Create();
+        var canonical = new StringBuilder(16 * 1024);
 
         void Add(string s)
         {
-            var bytes = Encoding.UTF8.GetBytes(s);
-            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+            canonical.Append(s);
         }
 
         Add("IDX|");
@@ -252,10 +256,12 @@ public sealed class ProfileQuestStatusSnapshotProvider
             Add(";");
         }
 
-        foreach (var entry in preparedEntries)
+        foreach (var entry in questStatusById.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var questId = entry.QuestId ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(questId))
+            var questId = entry.Key ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(questId)
+                || !versionKeys.QuestIds.Contains(questId)
+                || entry.Value == QuestStatus.Locked)
             {
                 continue;
             }
@@ -264,41 +270,49 @@ public sealed class ProfileQuestStatusSnapshotProvider
             Add(questId);
             Add("|");
 
-            var status = questStatusById.TryGetValue(questId, out var resolvedStatus) ? resolvedStatus : QuestStatus.Locked;
-            Add(((int)status).ToString(CultureInfo.InvariantCulture));
-            Add("|");
+            Add(((int)entry.Value).ToString(CultureInfo.InvariantCulture));
+            Add(";");
+        }
 
-            if (completedByQuestId.TryGetValue(questId, out var completed) && completed.Count > 0)
+        foreach (var entry in completedByQuestId.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var questId = entry.Key ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(questId)
+                || !versionKeys.QuestIds.Contains(questId)
+                || entry.Value.Count == 0)
             {
-                foreach (var conditionId in completed.Where(x => !string.IsNullOrWhiteSpace(x)).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-                {
-                    Add(conditionId);
-                    Add(",");
-                }
+                continue;
             }
 
-            foreach (var conditionId in entry.ConditionIds)
+            Add("D|");
+            Add(questId);
+            Add("|");
+            foreach (var conditionId in entry.Value
+                         .Where(x => !string.IsNullOrWhiteSpace(x))
+                         .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             {
-                if (string.IsNullOrWhiteSpace(conditionId))
-                {
-                    continue;
-                }
-
-                if (taskConditionCounters.TryGetValue(conditionId, out var counter))
-                {
-                    Add("C|");
-                    Add(conditionId);
-                    Add("|");
-                    Add(counter.ToString(CultureInfo.InvariantCulture));
-                    Add(";");
-                }
+                Add(conditionId);
+                Add(",");
             }
 
             Add(";");
         }
 
-        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+        foreach (var entry in taskConditionCounters.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!versionKeys.ConditionIds.Contains(entry.Key))
+            {
+                continue;
+            }
+
+            Add("C|");
+            Add(entry.Key);
+            Add("|");
+            Add(entry.Value.ToString(CultureInfo.InvariantCulture));
+            Add(";");
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString()))).ToLowerInvariant();
     }
 
     private static IReadOnlyDictionary<string, int> ExtractTaskConditionCounters(object? pmcData)

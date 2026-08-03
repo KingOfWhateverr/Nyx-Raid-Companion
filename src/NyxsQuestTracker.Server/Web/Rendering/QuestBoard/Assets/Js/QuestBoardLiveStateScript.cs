@@ -19,8 +19,11 @@ internal static class QuestBoardLiveStateScript
             var lastSkillsVersion='';
             var lastHideoutVersion='';
             var delayMs=10000;
+            var auxiliaryDelayMs=30000;
             var maxRetryDelayMs=60000;
             var consecutiveFailures=0;
+            var nextSkillsPollAt=0;
+            var nextHideoutPollAt=0;
             var timer=null;
             var dom=null;
 
@@ -450,6 +453,7 @@ internal static class QuestBoardLiveStateScript
             }
             async function initSkills(){
               if(!isProgress || progressTab!=='skills') return true;
+              if(Date.now()<nextSkillsPollAt) return true;
               var listEl=document.getElementById('qbSkillsGroups');
               var infoEl=document.getElementById('qbSkillsInfo');
               if(!listEl || !infoEl) return true;
@@ -457,8 +461,9 @@ internal static class QuestBoardLiveStateScript
                 var url=root+'/api/skills';
                 if(lastSkillsVersion) url+='?knownSkillsVersion='+encodeURIComponent(lastSkillsVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
+                if(!r.ok){ nextSkillsPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
                 var d=await r.json();
+                nextSkillsPollAt=Date.now()+auxiliaryDelayMs;
                 if(d&&d.unchanged){ lastSkillsVersion=(d.skillsVersion||lastSkillsVersion); return true; }
                 lastSkillsVersion=(d&&d.skillsVersion)||lastSkillsVersion;
                 var groups=(d&&d.groups)||[];
@@ -498,10 +503,11 @@ internal static class QuestBoardLiveStateScript
                 }
                 renderList(); renderInfo();
                 return true;
-              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
+              }catch(e){ nextSkillsPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }
             async function initHideout(){
               if(!isProgress || progressTab!=='hideout') return true;
+              if(Date.now()<nextHideoutPollAt) return true;
               var listEl=document.getElementById('qbHideoutAreas');
               var infoEl=document.getElementById('qbHideoutInfo');
               if(!listEl || !infoEl) return true;
@@ -509,8 +515,9 @@ internal static class QuestBoardLiveStateScript
                 var url=root+'/api/hideout';
                 if(lastHideoutVersion) url+='?knownHideoutVersion='+encodeURIComponent(lastHideoutVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
+                if(!r.ok){ nextHideoutPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
                 var d=await r.json();
+                nextHideoutPollAt=Date.now()+auxiliaryDelayMs;
                 if(d&&d.unchanged){ lastHideoutVersion=(d.hideoutVersion||lastHideoutVersion); return true; }
                 lastHideoutVersion=(d&&d.hideoutVersion)||lastHideoutVersion;
                 var areas=(d&&d.areas)||[];
@@ -560,7 +567,7 @@ internal static class QuestBoardLiveStateScript
                 }
                 renderList(); renderInfo();
                 return true;
-              }catch(e){ listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
+              }catch(e){ nextHideoutPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }
             async function tick(){
               try{

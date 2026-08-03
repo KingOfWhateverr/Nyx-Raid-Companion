@@ -58,8 +58,8 @@ public sealed class ProfileSkillProgressSnapshotProvider
     {
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
-        var requirements = _skillRequirementCatalog.LoadAll();
-        var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, requirements);
+        var requirements = _skillRequirementCatalog.LoadAll(out var catalogVersion);
+        var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, catalogVersion);
 
         var versionResponse = new SkillProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -191,14 +191,13 @@ public sealed class ProfileSkillProgressSnapshotProvider
         QuestStatusProfileDto profile,
         string indexVersion,
         IReadOnlyDictionary<string, int> skillXpById,
-        IReadOnlyList<QuestSkillRequirementCatalogEntry> requirements)
+        string catalogVersion)
     {
-        using var sha = SHA256.Create();
+        var canonical = new StringBuilder(4 * 1024);
 
         void Add(string value)
         {
-            var bytes = Encoding.UTF8.GetBytes(value);
-            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+            canonical.Append(value);
         }
 
         Add("IDX|");
@@ -223,28 +222,11 @@ public sealed class ProfileSkillProgressSnapshotProvider
             Add(";");
         }
 
-        foreach (var requirement in requirements
-            .OrderBy(x => x.SkillId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.ObjectiveId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.RequiredLevel)
-            .ThenBy(x => x.ConditionSection, StringComparer.OrdinalIgnoreCase))
-        {
-            Add("R|");
-            Add(requirement.SkillId ?? string.Empty);
-            Add("|");
-            Add(requirement.QuestId ?? string.Empty);
-            Add("|");
-            Add(requirement.ObjectiveId ?? string.Empty);
-            Add("|");
-            Add(requirement.RequiredLevel.ToString(CultureInfo.InvariantCulture));
-            Add("|");
-            Add(requirement.ConditionSection ?? string.Empty);
-            Add(";");
-        }
+        Add("R|");
+        Add(catalogVersion ?? string.Empty);
+        Add(";");
 
-        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString()))).ToLowerInvariant();
     }
 
     private static Dictionary<string, QuestLookupEntry> BuildQuestLookup(QuestTreeIndexResponseDto tree)
