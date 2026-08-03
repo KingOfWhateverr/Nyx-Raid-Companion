@@ -31,7 +31,13 @@ internal static class QuestBoardIndexEndpoints
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/index");
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
             var options = ReadIndexTreeRequestOptions(context, body);
             if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(
                     context,
@@ -90,7 +96,13 @@ internal static class QuestBoardIndexEndpoints
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/v1/index");
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
             var forceRebuild = QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: false);
             if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, forceRebuild))
             {
@@ -148,19 +160,13 @@ internal static class QuestBoardIndexEndpoints
         {
             context.Response.Headers["Cache-Control"] = "no-store";
 
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
-            if (body is null)
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
             {
-                context.Response.StatusCode = 400;
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = false,
-                    error = "missing_body",
-                    hint = "POST JSON body with mapId+zones or maps[]"
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
                 return;
             }
 
+            var body = bodyRead.Document!;
             if (!TryDeserializeClientZoneCatalog(body, out var payload))
             {
                 context.Response.StatusCode = 400;

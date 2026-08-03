@@ -30,7 +30,13 @@ internal static class QuestBoardDebugEndpoints
     {
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
 
             var idParam = QuestBoardEndpointUtilities.GetStringParam(context, body, "ids", "questIds", "questId", "id");
             var questIds = QuestBoardEndpointUtilities.ParseCommaSeparatedIds(idParam);
@@ -108,7 +114,13 @@ internal static class QuestBoardDebugEndpoints
     {
         try
         {
-            using var body = await QuestBoardEndpointUtilities.TryParseJsonBodyAsync(context);
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
+            {
+                return;
+            }
+
+            var body = bodyRead.Document;
             var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
                             QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false);
             if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, writeFile))

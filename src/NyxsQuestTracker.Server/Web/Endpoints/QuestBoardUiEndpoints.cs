@@ -8,6 +8,7 @@ using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
+using NyxsQuestTracker.Server.Web.Requests;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -31,9 +32,8 @@ internal static class QuestBoardUiEndpoints
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
             var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
-            var url = context.Request.Path + context.Request.QueryString;
-
-            var selection = ReadViewSelection(context);
+            var request = QuestBoardRequest.FromQuery(context.Request.Query);
+            var selection = QuestBoardViewSelection.Parse(request.View, request.Progress);
             var snapshot = provider.GetOrBuildTree();
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
@@ -45,7 +45,8 @@ internal static class QuestBoardUiEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsync(
                 QuestBoardPageRenderer.Render(
-                    url,
+                    request,
+                    selection,
                     snapshot,
                     mapLocale,
                     traderLocale,
@@ -101,10 +102,4 @@ internal static class QuestBoardUiEndpoints
         return context.Response.WriteAsJsonAsync(new { ok = true, nowUtc = DateTime.UtcNow.ToString("O") });
     }
 
-    private static QuestBoardViewSelection ReadViewSelection(HttpContext context)
-    {
-        var view = context.Request.Query["view"].FirstOrDefault();
-        var progress = context.Request.Query["progress"].FirstOrDefault();
-        return QuestBoardViewSelection.Parse(view, progress);
-    }
 }

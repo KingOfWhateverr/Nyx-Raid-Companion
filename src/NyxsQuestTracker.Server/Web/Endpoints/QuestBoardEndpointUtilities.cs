@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Net.Http.Headers;
 using NyxsQuestTracker.Server.Indexing;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -22,27 +23,26 @@ internal static class QuestBoardEndpointUtilities
         ReadCommentHandling = JsonCommentHandling.Skip
     };
 
-    public static async Task<JsonDocument?> TryParseJsonBodyAsync(HttpContext context)
+    public static async Task<JsonBodyReadResult> ReadJsonBodyAsync(HttpContext context)
     {
         if (!HttpMethods.IsPost(context.Request.Method))
         {
-            return null;
+            return JsonBodyReadResult.NotApplicable();
         }
 
-        if (context.Request.ContentLength is null || context.Request.ContentLength == 0)
+        if (context.Request.ContentLength == 0)
         {
-            return null;
+            return JsonBodyReadResult.Missing();
         }
 
         if (context.Request.ContentLength > MaxJsonRequestBodyBytes)
         {
-            return null;
+            return JsonBodyReadResult.TooLarge();
         }
 
-        var ct = context.Request.ContentType;
-        if (ct is null || !ct.Contains("application/json", StringComparison.OrdinalIgnoreCase))
+        if (!IsJsonContentType(context.Request.ContentType))
         {
-            return null;
+            return JsonBodyReadResult.UnsupportedMediaType();
         }
 
         context.Request.EnableBuffering();
@@ -63,27 +63,73 @@ internal static class QuestBoardEndpointUtilities
 
                 if (buffer.Length + read > MaxJsonRequestBodyBytes)
                 {
-                    return null;
+                    return JsonBodyReadResult.TooLarge();
                 }
 
                 await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted);
             }
 
-            var doc = JsonDocument.Parse(
+            if (buffer.Length == 0)
+            {
+                return JsonBodyReadResult.Missing();
+            }
+
+            return JsonBodyReadResult.Success(JsonDocument.Parse(
                 buffer.ToArray(),
-                new JsonDocumentOptions { AllowTrailingCommas = true });
-            context.Request.Body.Position = 0;
-            return doc;
+                new JsonDocumentOptions { AllowTrailingCommas = true }));
         }
-        catch
+        catch (JsonException)
         {
-            context.Request.Body.Position = 0;
-            return null;
+            return JsonBodyReadResult.InvalidJson();
+        }
+        catch (IOException)
+        {
+            return JsonBodyReadResult.InvalidJson();
         }
         finally
         {
-            context.Request.Body.Position = 0;
+            if (context.Request.Body.CanSeek)
+            {
+                context.Request.Body.Position = 0;
+            }
         }
+    }
+
+    public static async Task<bool> WriteJsonBodyErrorIfAnyAsync(
+        HttpContext context,
+        JsonBodyReadResult result,
+        bool bodyRequired = false)
+    {
+        var error = result.Status switch
+        {
+            JsonBodyReadStatus.Missing when bodyRequired => (StatusCodes.Status400BadRequest, "missing_body"),
+            JsonBodyReadStatus.UnsupportedMediaType => (StatusCodes.Status415UnsupportedMediaType, "unsupported_media_type"),
+            JsonBodyReadStatus.TooLarge => (StatusCodes.Status413PayloadTooLarge, "request_body_too_large"),
+            JsonBodyReadStatus.InvalidJson => (StatusCodes.Status400BadRequest, "invalid_json"),
+            _ => default,
+        };
+
+        if (error == default)
+        {
+            return false;
+        }
+
+        context.Response.StatusCode = error.Item1;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.WriteAsJsonAsync(new { ok = false, error = error.Item2 });
+        return true;
+    }
+
+    private static bool IsJsonContentType(string? contentType)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var parsed) || !parsed.MediaType.HasValue)
+        {
+            return false;
+        }
+
+        var mediaType = parsed.MediaType.Value;
+        return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+               || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string? GetStringParam(HttpContext context, JsonDocument? body, params string[] keys)
@@ -292,3 +338,40 @@ internal sealed record IndexBuildStateSnapshotDto(
     [property: JsonPropertyName("startedUtc")] string? StartedUtc,
     [property: JsonPropertyName("completedUtc")] string? CompletedUtc,
     [property: JsonPropertyName("lastError")] string? LastError);
+
+internal enum JsonBodyReadStatus
+{
+    Success,
+    NotApplicable,
+    Missing,
+    UnsupportedMediaType,
+    TooLarge,
+    InvalidJson,
+}
+
+internal sealed class JsonBodyReadResult : IDisposable
+{
+    private JsonBodyReadResult(JsonBodyReadStatus status, JsonDocument? document = null)
+    {
+        Status = status;
+        Document = document;
+    }
+
+    public JsonBodyReadStatus Status { get; }
+
+    public JsonDocument? Document { get; }
+
+    public static JsonBodyReadResult Success(JsonDocument document) => new(JsonBodyReadStatus.Success, document);
+
+    public static JsonBodyReadResult NotApplicable() => new(JsonBodyReadStatus.NotApplicable);
+
+    public static JsonBodyReadResult Missing() => new(JsonBodyReadStatus.Missing);
+
+    public static JsonBodyReadResult UnsupportedMediaType() => new(JsonBodyReadStatus.UnsupportedMediaType);
+
+    public static JsonBodyReadResult TooLarge() => new(JsonBodyReadStatus.TooLarge);
+
+    public static JsonBodyReadResult InvalidJson() => new(JsonBodyReadStatus.InvalidJson);
+
+    public void Dispose() => Document?.Dispose();
+}

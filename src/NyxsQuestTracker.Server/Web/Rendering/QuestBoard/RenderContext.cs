@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Web.Rendering;
@@ -12,13 +11,9 @@ internal sealed class RenderContext
 {
     private static readonly Func<string, string> UnknownMapDisplayName = _ => "Unknown";
 
-    private static readonly StringComparer QueryKeyComparer = StringComparer.OrdinalIgnoreCase;
-
     private Dictionary<string, string>? _htmlCache;
 
     private RenderContext(
-        string url,
-        string css,
         string bodyClass,
         RenderFlags flags,
         bool hideCompleted,
@@ -39,8 +34,6 @@ internal sealed class RenderContext
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState)
     {
-        Url = url;
-        Css = css;
         BodyClass = bodyClass;
 
         Flags = flags;
@@ -67,10 +60,6 @@ internal sealed class RenderContext
 
         IndexState = indexState;
     }
-
-    public string Url { get; }
-
-    public string Css { get; }
 
     public string BodyClass { get; }
 
@@ -123,9 +112,8 @@ internal sealed class RenderContext
     public QuestIndexProvider.IndexBuildStateSnapshot? IndexState { get; }
 
     internal static RenderContext ForQuestBoardPage(
-        string url,
-        string css,
         string bodyClass,
+        RenderFlags flags,
         bool hideCompleted,
         bool hideLocked,
         QuestTreeIndexResponseDto snapshot,
@@ -144,12 +132,9 @@ internal sealed class RenderContext
         IReadOnlyDictionary<string, string> traderAvatarById,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
     {
-        var flags = RenderFlags.FromUrl(url);
         var fullBodyClass = AppendFlagBodyClasses(bodyClass, flags);
 
         return new RenderContext(
-            url: url,
-            css: css,
             bodyClass: fullBodyClass,
             flags: flags,
             hideCompleted: hideCompleted,
@@ -230,89 +215,5 @@ internal sealed class RenderContext
         bool GraphCompactMode)
     {
         public bool HasAny => DenseMode || ShowObjectiveDetails || ShowItemObjectives || GraphCompactMode;
-
-        public static RenderFlags FromUrl(string url)
-        {
-            var query = ExtractQuery(url);
-            if (string.IsNullOrWhiteSpace(query))
-            {
-                return default;
-            }
-
-            var kv = ParseQuery(query);
-
-            return new RenderFlags(
-                DenseMode: GetBool(kv, "dense"),
-                ShowObjectiveDetails: GetBool(kv, "showObjectiveDetails") || GetBool(kv, "objectives"),
-                ShowItemObjectives: GetBool(kv, "showItemObjectives") || GetBool(kv, "itemObjectives"),
-                GraphCompactMode: GetBool(kv, "graphCompact") || GetBool(kv, "graphcompact"));
-        }
-
-        private static bool GetBool(IReadOnlyDictionary<string, string?> kv, string key)
-        {
-            if (!kv.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
-            {
-                return false;
-            }
-
-            var v = raw.Trim();
-            return v == "1" ||
-                   v.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-                   v.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
-                   v.Equals("on", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string ExtractQuery(string url)
-        {
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                return "";
-            }
-
-            var idx = url.IndexOf('?', StringComparison.Ordinal);
-            if (idx < 0)
-            {
-                return "";
-            }
-
-            var q = url[(idx + 1)..];
-            var hashIdx = q.IndexOf('#', StringComparison.Ordinal);
-            if (hashIdx >= 0)
-            {
-                q = q[..hashIdx];
-            }
-            return q;
-        }
-
-        private static IReadOnlyDictionary<string, string?> ParseQuery(string query)
-        {
-            var dict = new Dictionary<string, string?>(QueryKeyComparer);
-
-            // query is expected to be a raw querystring without the leading '?'
-            var parts = query.Split('&', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var part in parts)
-            {
-                var eq = part.IndexOf('=', StringComparison.Ordinal);
-                if (eq < 0)
-                {
-                    var kOnly = Uri.UnescapeDataString(part);
-                    if (!string.IsNullOrWhiteSpace(kOnly))
-                    {
-                        dict[kOnly] = "1";
-                    }
-                    continue;
-                }
-
-                var k = Uri.UnescapeDataString(part[..eq]);
-                var v = Uri.UnescapeDataString(part[(eq + 1)..]);
-                if (string.IsNullOrWhiteSpace(k))
-                {
-                    continue;
-                }
-                dict[k] = v;
-            }
-
-            return dict;
-        }
     }
 }

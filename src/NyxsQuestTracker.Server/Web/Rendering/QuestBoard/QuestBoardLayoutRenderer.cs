@@ -6,17 +6,6 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal sealed class QuestBoardLayoutRenderer
 {
-    internal static void RenderDocumentStart(HtmlWriter w, string css, string bodyClass)
-    {
-        w.Append("<!doctype html><html lang=\"en\"><head>");
-        w.Append("<meta charset=\"utf-8\"/>");
-        w.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>");
-        w.Append("<title>Nyx's Quest Tracker</title>");
-        w.Append("<link rel=\"stylesheet\" href=\"/questboard/css/site.css").Append(QuestBoardAssetVersion.Query).Append("\"/>");
-
-        w.Append("</head><body class=\"").AppendEscaped(bodyClass).Append("\">");
-    }
-
     internal static void RenderDocumentStart(HtmlWriter w, RenderContext ctx)
     {
         var view = ctx.ViewSelection.CanonicalViewValue;

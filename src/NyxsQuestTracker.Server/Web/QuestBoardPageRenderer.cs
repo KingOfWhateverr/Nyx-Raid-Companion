@@ -8,6 +8,7 @@ using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using NyxsQuestTracker.Server.Web.Requests;
 
 namespace NyxsQuestTracker.Server.Web;
 
@@ -16,7 +17,8 @@ internal sealed class QuestBoardPageRenderer
 {
     private const string UnresolvedMapBucketKey = "__unresolved__";
     internal static string Render(
-        string url,
+        QuestBoardRequest request,
+        QuestBoardViewSelection viewSelection,
         QuestTreeIndexResponseDto snapshot,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
@@ -25,8 +27,8 @@ internal sealed class QuestBoardPageRenderer
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
         IReadOnlySet<string>? visibleQuestIds = null)
     {
-        var (trader, map, progress, view, hideCompleted, hideLocked) = QuestBoardPageFilters.Parse(url);
-        var viewSelection = QuestBoardViewSelection.Parse(view, progress);
+        var trader = request.Trader;
+        var map = request.Map;
         var mapDisplayName = CreateCachedLookup(mapLocale.GetDisplayName);
         var globalLocaleValue = CreateCachedNullableLookup(key => displayNameResolver.TryGetGlobalLocaleValue(key, out var value) ? value : null);
 
@@ -142,13 +144,17 @@ internal sealed class QuestBoardPageRenderer
         var hasUnresolvedMapBucket = mapMetadata.HasUnresolvedMapBucket;
 
         var bodyClass = $"view-{QuestBoardPageViewSlugger.CssSlug(viewSelection.CanonicalViewValue)}";
+        var flags = new RenderContext.RenderFlags(
+            request.DenseMode,
+            request.ShowObjectiveDetails,
+            request.ShowItemObjectives,
+            request.GraphCompactMode);
 
         var ctx = RenderContext.ForQuestBoardPage(
-            url: url,
-            css: QuestBoardPageCss.Css,
             bodyClass: bodyClass,
-            hideCompleted: hideCompleted,
-            hideLocked: hideLocked,
+            flags: flags,
+            hideCompleted: request.HideCompleted,
+            hideLocked: request.HideLocked,
             snapshot: snapshot,
             allRows: allRows,
             rows: rows,
