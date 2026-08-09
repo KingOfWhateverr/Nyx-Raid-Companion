@@ -6,29 +6,29 @@ using SPTarkov.Server.Core.Models.Spt.Mod;
 
 namespace NyxsQuestTracker;
 
-public sealed record NyxsQuestTrackerMetadata : AbstractModMetadata
+public sealed record NyxsQuestTrackerMetadata : IModMetadata
 {
-    public override string ModGuid { get; init; } = "com.KingofWhateverr.nyxsquesttracker";
+    public string ModGuid { get; init; } = "com.KingofWhateverr.nyxsquesttracker";
 
-    public override string Name { get; init; } = "NyxsQuestTracker";
+    public string Name { get; init; } = "NyxsQuestTracker";
 
-    public override string Author { get; init; } = "KingofWhateverr";
+    public string Author { get; init; } = "KingofWhateverr";
 
-    public override List<string>? Contributors { get; init; }
+    public List<string>? Contributors { get; init; }
 
-    public override SemanticVersioning.Version Version { get; init; } = new(NyxsQuestTrackerBuildInfo.ModVersion);
+    public SemanticVersioning.Version Version { get; init; } = new(NyxsQuestTrackerBuildInfo.ModVersion);
 
-    public override SemanticVersioning.Range SptVersion { get; init; } = new(NyxsQuestTrackerBuildInfo.SptVersion);
+    public SemanticVersioning.Range SptVersion { get; init; } = new(NyxsQuestTrackerBuildInfo.SptVersion);
 
-    public override List<string>? Incompatibilities { get; init; }
+    public bool HasPrepatcher { get; init; }
 
-    public override Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
+    public List<string>? Incompatibilities { get; init; }
 
-    public override string? Url { get; init; }
+    public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
 
-    public override bool? IsBundleMod { get; init; } = false;
+    public string? Url { get; init; }
 
-    public override string License { get; init; } = "SEE LICENSE";
+    public string License { get; init; } = "SEE LICENSE";
 }
 
 internal static class NyxsQuestTrackerBuildInfo

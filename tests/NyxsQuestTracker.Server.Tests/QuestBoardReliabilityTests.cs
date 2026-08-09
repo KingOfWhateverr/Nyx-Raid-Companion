@@ -2,7 +2,7 @@ using System.Reflection;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Web.Endpoints;
-using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Common.Models.Logging;
 using Xunit;
 
 namespace NyxsQuestTracker.Server.Tests;

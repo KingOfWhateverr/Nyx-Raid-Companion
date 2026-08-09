@@ -2,7 +2,7 @@
 
 ## What this repo is
 
-Nyx's Quest Tracker is an SPT mod built mainly in C# (.NET 9).
+Nyx's Quest Tracker is an SPT mod built mainly in C# (.NET 10).
 
 The current repo is centered on:
 
@@ -39,10 +39,10 @@ The UI is rendered by the server. Do not assume a separate frontend app or a Typ
 
 ## SPT paths used in this project
 
-- SPT root: `C:/SPT-Dev`
-- Server root: `C:/SPT-Dev/SPT`
-- Server mods: `C:/SPT-Dev/SPT/user/mods`
-- Client mods: `C:/SPT-Dev/BepInEx/plugins`
+- SPT root: `C:/SPT-Dev41`
+- Server root: `C:/SPT-Dev41/SPT_Runtime`
+- Server mods: `C:/SPT-Dev41/SPT_Runtime/user/mods`
+- Client mods: `C:/SPT-Dev41/BepInEx/plugins`
 
 ## References worth checking during changes
 

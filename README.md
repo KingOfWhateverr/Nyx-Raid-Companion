@@ -1,6 +1,6 @@
 # Nyx's Quest Tracker
 
-Nyx's Quest Tracker is an SPT server mod written in C# on .NET 9.
+Nyx's Quest Tracker is an SPT server mod written in C# on .NET 10.
 
 It reads quest and profile data from SPT, exposes that data through ASP.NET endpoints inside the SPT host,
 and renders the Quest Board UI on the server. There is no separate frontend app to build or deploy.
@@ -23,8 +23,8 @@ If you are trying to find route ownership, start with:
 
 ### Prerequisites
 
-- .NET SDK 9.x
-- SPT 4.0.13
+- .NET SDK 10.x
+- SPT 4.1.2
 - Node.js on `PATH` for Markdown linting through `npx`
 
 ### Common commands

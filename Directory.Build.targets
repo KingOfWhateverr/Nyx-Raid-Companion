@@ -4,8 +4,8 @@
       Auto-deploy the built server/core DLLs into a local SPT install after Build.
 
       NYX_SPT_ROOT may point at either:
-      - the install root (for example C:\SPT-Dev), or
-      - the server root that already contains user\mods (for example C:\SPT-Dev\SPT)
+      - the install root (for example C:\SPT-Dev41), or
+      - the server root that already contains user\mods (for example C:\SPT-Dev41\SPT_Runtime)
 
       Disable with:
         dotnet build -p:NyxAutoDeploy=false
@@ -18,9 +18,10 @@
     <NyxModFolder Condition="'$(NyxModFolder)' == ''">$(NYX_SPT_MODFOLDER)</NyxModFolder>
     <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxsQuestTracker</NyxModFolder>
 
-    <!-- Accept either install-root or server-root input to reduce local setup mistakes. -->
+    <!-- Accept 4.1 install-root, legacy 4.0 install-root, or server-root input. -->
     <NyxSptServerRoot Condition="'$(NyxSptInstallRoot)' != '' AND Exists('$(NyxSptInstallRoot)\user\mods')">$(NyxSptInstallRoot)</NyxSptServerRoot>
-    <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND '$(NyxSptInstallRoot)' != ''">$(NyxSptInstallRoot)\SPT</NyxSptServerRoot>
+    <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND Exists('$(NyxSptInstallRoot)\SPT_Runtime\user\mods')">$(NyxSptInstallRoot)\SPT_Runtime</NyxSptServerRoot>
+    <NyxSptServerRoot Condition="'$(NyxSptServerRoot)' == '' AND Exists('$(NyxSptInstallRoot)\SPT\user\mods')">$(NyxSptInstallRoot)\SPT</NyxSptServerRoot>
     <NyxModsRoot Condition="'$(NyxSptServerRoot)' != ''">$(NyxSptServerRoot)\user\mods</NyxModsRoot>
     <NyxDeployDir Condition="'$(NyxModsRoot)' != ''">$(NyxModsRoot)\$(NyxModFolder)</NyxDeployDir>
   </PropertyGroup>
