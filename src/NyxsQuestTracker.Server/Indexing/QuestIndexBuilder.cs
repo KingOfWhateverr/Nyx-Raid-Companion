@@ -15,6 +15,7 @@ using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Traders;
+using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
 using SPTarkov.Server.Core.Models.Utils;
@@ -32,8 +33,7 @@ public sealed partial class QuestIndexBuilder
     internal readonly EventQuestCatalogFileService _eventQuestCatalogFile;
     internal readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     internal readonly SptDisplayNameResolver _displayNameResolver;
-    internal readonly ProfileHelper _profileHelper;
-    internal readonly SelectedProfileStore _selection;
+    internal readonly ProfileSelectionService _profileSelection;
     internal readonly QuestVisibilityStore _questVisibility;
     internal readonly SptQuestConfigProvider _questConfig;
     internal readonly MapLocaleResolver _mapLocale;
@@ -48,8 +48,7 @@ public sealed partial class QuestIndexBuilder
 
     public QuestIndexBuilder(
         JsonUtil jsonUtil,
-        ProfileHelper profileHelper,
-        SelectedProfileStore selection,
+        ProfileSelectionService profileSelection,
         QuestVisibilityStore questVisibility,
         SptQuestConfigProvider questConfig,
         ObjectiveMapAssigner objectiveMapAssigner,
@@ -67,8 +66,7 @@ public sealed partial class QuestIndexBuilder
         SptDisplayNameResolver displayNameResolver)
     {
         _jsonUtil = jsonUtil;
-        _profileHelper = profileHelper;
-        _selection = selection;
+        _profileSelection = profileSelection;
         _questVisibility = questVisibility;
         _questConfig = questConfig;
         _objectiveMapAssigner = objectiveMapAssigner;
@@ -331,34 +329,14 @@ public sealed partial class QuestIndexBuilder
     {
         try
         {
-            var profiles = _profileHelper.GetProfiles();
-            if (profiles is null || profiles.Count == 0)
+            var selected = _profileSelection.ResolveSelected();
+            if (string.IsNullOrWhiteSpace(selected.ProfileId))
             {
                 return "any";
             }
 
-            var preferredId = _selection.TryGetSelectedProfileId();
-
-            if (!string.IsNullOrWhiteSpace(preferredId))
-            {
-                var match = profiles.FirstOrDefault(p => string.Equals(p.Key!.ToString(), preferredId, StringComparison.OrdinalIgnoreCase));
-                if (match.Value is not null)
-                {
-                    var pmc = match.Value!.CharacterData?.PmcData;
-                    var info = pmc?.Info;
-                    var side = info?.Side?.ToString() ?? string.Empty;
-                    return NormalizeRequiredSide(side);
-                }
-            }
-
-            // Deterministic selection: first profile id when sorted.
-            var selected = profiles
-                .OrderBy(p => p.Key!.ToString(), StringComparer.OrdinalIgnoreCase)
-                .First();
-
-            var selectedPmc = selected.Value!.CharacterData?.PmcData;
-            var selectedInfo = selectedPmc?.Info;
-            var selectedSide = selectedInfo?.Side?.ToString() ?? string.Empty;
+            var selectedInfo = ProfileValueReader.GetObject(selected.PmcData, "Info");
+            var selectedSide = ProfileValueReader.GetString(selectedInfo, "Side") ?? string.Empty;
             return NormalizeRequiredSide(selectedSide);
         }
         catch

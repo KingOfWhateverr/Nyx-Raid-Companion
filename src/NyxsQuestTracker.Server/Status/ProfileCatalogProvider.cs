@@ -12,14 +12,12 @@ namespace NyxsQuestTracker.Server.Status;
 public sealed class ProfileCatalogProvider
 {
     private readonly ProfileHelper _profileHelper;
-    private readonly ActiveProfileTracker _activeProfile;
-    private readonly SelectedProfileStore _selection;
+    private readonly ProfileSelectionService _profileSelection;
 
-    public ProfileCatalogProvider(ProfileHelper profileHelper, ActiveProfileTracker activeProfile, SelectedProfileStore selection)
+    public ProfileCatalogProvider(ProfileHelper profileHelper, ProfileSelectionService profileSelection)
     {
         _profileHelper = profileHelper;
-        _activeProfile = activeProfile;
-        _selection = selection;
+        _profileSelection = profileSelection;
     }
 
     public QuestBoardProfilesResponseDto Build()
@@ -56,35 +54,11 @@ public sealed class ProfileCatalogProvider
             .ThenBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var selected = SelectProfileId(ordered);
+        var selected = _profileSelection.ResolveSelected().ProfileId;
 
         return new QuestBoardProfilesResponseDto(
             SelectedProfileId: selected,
             Profiles: ordered);
     }
 
-    private string SelectProfileId(IReadOnlyList<QuestBoardProfileSummaryDto> summaries)
-    {
-        var stored = _selection.TryGetSelectedProfileId();
-        var active = _activeProfile.TryGetActiveProfileId(stored);
-        if (!string.IsNullOrWhiteSpace(active) && summaries.Any(p => string.Equals(p.ProfileId, active, StringComparison.OrdinalIgnoreCase)))
-        {
-            return active;
-        }
-
-        if (!string.IsNullOrWhiteSpace(stored) && summaries.Any(p => string.Equals(p.ProfileId, stored, StringComparison.OrdinalIgnoreCase)))
-        {
-            return stored;
-        }
-
-        if (summaries.Count == 1)
-        {
-            return summaries[0].ProfileId;
-        }
-
-        return summaries
-            .Select(p => p.ProfileId)
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault() ?? "";
-    }
 }

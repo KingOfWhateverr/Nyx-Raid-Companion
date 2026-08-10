@@ -147,13 +147,14 @@ internal static class QuestBoardSettingsScript
       }
       var j = await r.json();
       var ps = (j && j.profiles) || [];
+      var selectedId = (j && j.selectedProfileId) ? j.selectedProfileId.toString() : '';
 
       // Get current selection from status (includes resolved profile info).
       var sr = await fetch('/questboard/api/status', { cache:'no-store', headers: hdr });
       var sj = sr.ok ? await sr.json() : null;
       var cur = (sj && sj.profile) || null;
       setHeaderProfile(cur);
-      var curId = (cur && cur.profileId) ? cur.profileId : '';
+      var curId = selectedId || ((cur && cur.profileId) ? cur.profileId : '');
 
       // Build options via DOM APIs to avoid quoting/escaping issues inside a C# verbatim string.
       while(profSel.firstChild){ profSel.removeChild(profSel.firstChild); }
