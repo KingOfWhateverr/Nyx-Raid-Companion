@@ -8,6 +8,9 @@ using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Status;
@@ -35,6 +38,7 @@ public sealed class EventQuestCatalogFileService
     private readonly object _gate = new();
 
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
+    private readonly QuestConfig _questConfig;
 
     private EventQuestCatalogFileDto _catalog = new();
 
@@ -43,9 +47,12 @@ public sealed class EventQuestCatalogFileService
     private HashSet<string> _generalQuestIds = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _mortarStrikesQuestIds = new(StringComparer.OrdinalIgnoreCase);
 
-    public EventQuestCatalogFileService(ISptLogger<NyxsQuestTrackerMod> logger)
+    public EventQuestCatalogFileService(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        QuestConfig questConfig)
     {
         _logger = logger;
+        _questConfig = questConfig;
     }
 
     public void LoadOrCreate()
@@ -56,8 +63,8 @@ public sealed class EventQuestCatalogFileService
 
             _catalog = LoadUnsafe();
 
-            // If the master file is present but intentionally empty, try to seed from SPT's quest.json once.
-            // This keeps the quest.json dependency limited to initial generation while allowing later manual curation.
+            // If the master file is present but intentionally empty, seed it once from SPT's injected config.
+            // Later edits to Nyx's runtime catalog remain manually curatable.
             if (provisioning == RuntimeFileProvisioning.CopiedFromMaster && IsEmptyCatalogUnsafe(_catalog))
             {
                 var generated = TryGenerateFromQuestConfigUnsafe();
@@ -135,13 +142,13 @@ public sealed class EventQuestCatalogFileService
                 }
 
                 PersistUnsafe(p, generated);
-                _logger.Info($"[Nyx''s Quest Tracker] Generated '{RuntimeFileName}' from SPT quest.json eventQuests.");
+                _logger.Info($"[Nyx''s Quest Tracker] Generated '{RuntimeFileName}' from SPT's injected event quest config.");
                 return true;
             },
             createEmpty: p =>
             {
                 PersistUnsafe(p, new EventQuestCatalogFileDto());
-                _logger.Warning($"[Nyx''s Quest Tracker] Created empty '{RuntimeFileName}' (no master file and quest.json missing or unreadable).");
+                _logger.Warning($"[Nyx''s Quest Tracker] Created empty '{RuntimeFileName}' (no master file or injected event quest data).");
             });
 
         if (result == CatalogFileProvisioner.Result.CopiedFromMaster)
@@ -251,72 +258,43 @@ public sealed class EventQuestCatalogFileService
 
     private EventQuestCatalogFileDto? TryGenerateFromQuestConfigUnsafe()
     {
-        var path = SptQuestConfigProvider.GetQuestConfigPath();
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
         try
         {
-            var json = File.ReadAllText(path);
-            using var doc = JsonDocument.Parse(json);
-
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("eventQuests", out var eventQuestsEl) || eventQuestsEl.ValueKind != JsonValueKind.Object)
-            {
-                return new EventQuestCatalogFileDto();
-            }
-
-            var dto = new EventQuestCatalogFileDto();
-
-            foreach (var questProp in eventQuestsEl.EnumerateObject())
-            {
-                var questId = questProp.Name;
-                if (string.IsNullOrWhiteSpace(questId))
-                {
-                    continue;
-                }
-
-                var questObj = questProp.Value;
-                if (questObj.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                if (!questObj.TryGetProperty("season", out var seasonEl) || seasonEl.ValueKind != JsonValueKind.String)
-                {
-                    continue;
-                }
-
-                var season = seasonEl.GetString();
-                if (string.IsNullOrWhiteSpace(season))
-                {
-                    continue;
-                }
-
-                var id = questId.Trim();
-                var s = season.Trim();
-
-                if (string.Equals(s, "Christmas", StringComparison.OrdinalIgnoreCase))
-                {
-                    dto.ChristmasQuestIds.Add(id);
-                }
-                else if (string.Equals(s, "Halloween", StringComparison.OrdinalIgnoreCase))
-                {
-                    dto.HalloweenQuestIds.Add(id);
-                }
-                else
-                {
-                    dto.GeneralQuestIds.Add(id);
-                }
-            }
-
-            return Normalize(dto);
+            return ProjectEventQuests(_questConfig.EventQuests);
         }
         catch
         {
             return null;
         }
+    }
+
+    internal static EventQuestCatalogFileDto ProjectEventQuests(
+        IEnumerable<KeyValuePair<MongoId, EventQuestData>>? eventQuests)
+    {
+        var dto = new EventQuestCatalogFileDto();
+
+        foreach (var (questId, eventData) in eventQuests ?? Array.Empty<KeyValuePair<MongoId, EventQuestData>>())
+        {
+            var id = questId.ToString();
+            if (string.IsNullOrWhiteSpace(id) || eventData is null)
+            {
+                continue;
+            }
+
+            switch (eventData.Season)
+            {
+                case SeasonalEventType.Christmas:
+                    dto.ChristmasQuestIds.Add(id);
+                    break;
+                case SeasonalEventType.Halloween:
+                    dto.HalloweenQuestIds.Add(id);
+                    break;
+                default:
+                    dto.GeneralQuestIds.Add(id);
+                    break;
+            }
+        }
+
+        return Normalize(dto);
     }
 }

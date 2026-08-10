@@ -9,7 +9,7 @@ public sealed class EventQuestCatalogFileDto
     public List<string> ChristmasQuestIds { get; set; } = [];
     public List<string> GeneralQuestIds { get; set; } = [];
 
-    // Curated bucket for quests that do not come from SPT quest.json.
+    // Curated bucket for quests that do not come from SPT's injected event quest config.
     public List<string> MortarStrikesQuestIds { get; set; } = [];
 }
 
