@@ -197,7 +197,9 @@ internal static class QuestBoardProgressGunsmithViewRenderer
                     .Append(ctx.Html(ResolveObjectiveText(objective)))
                     .Append(" <span class=\"mono qbObjectiveIdCell\">")
                     .Append(ctx.Html(objective.ConditionId))
-                    .Append("</span></span></div></div>");
+                    .Append("</span></span></div>");
+                AppendWeaponAssemblyGuide(sb, ctx, objective.WeaponAssembly);
+                sb.Append("</div>");
             }
         }
 
@@ -266,6 +268,116 @@ internal static class QuestBoardProgressGunsmithViewRenderer
 
         sb.Append("<span class=\"qbQuestRewardLabel\">").Append(ctx.Html(reward.Label)).Append("</span></li>");
     }
+
+    private static void AppendWeaponAssemblyGuide(
+        StringBuilder sb,
+        RenderContext ctx,
+        QuestWeaponAssemblyRequirementDto? requirement)
+    {
+        if (requirement is null)
+        {
+            return;
+        }
+
+        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4>");
+        if (requirement.TargetItemTpls.Count > 0)
+        {
+            sb.Append("<div class=\"qbGunsmithWeapon\"><span>Required weapon</span><strong>")
+                .Append(ctx.Html(string.Join(" or ", requirement.TargetItemTpls.Select(id => ResolveItemName(ctx, id)))))
+                .Append("</strong></div>");
+        }
+
+        sb.Append("<ul class=\"qbGunsmithSpecList\">");
+        AppendNumericSpec(sb, ctx, "Durability", requirement.Durability, "%");
+        AppendNumericSpec(sb, ctx, "Ergonomics", requirement.Ergonomics);
+        AppendNumericSpec(sb, ctx, "Recoil", requirement.Recoil);
+        AppendNumericSpec(sb, ctx, "Magazine capacity", requirement.MagazineCapacity, " rounds");
+        AppendNumericSpec(sb, ctx, "Weight", requirement.Weight, " kg");
+
+        if (IsAtMost(requirement.Width) && IsAtMost(requirement.Height))
+        {
+            sb.Append("<li><span>Maximum size</span><strong>")
+                .Append(ctx.Html(FormatNumber(requirement.Width!.Value)))
+                .Append(" × ")
+                .Append(ctx.Html(FormatNumber(requirement.Height!.Value)))
+                .Append(" cells</strong></li>");
+        }
+        else
+        {
+            AppendNumericSpec(sb, ctx, "Width", requirement.Width, " cells");
+            AppendNumericSpec(sb, ctx, "Height", requirement.Height, " cells");
+        }
+
+        AppendNumericSpec(sb, ctx, "Accuracy", requirement.BaseAccuracy);
+        AppendNumericSpec(sb, ctx, "Effective distance", requirement.EffectiveDistance, " m");
+        AppendNumericSpec(sb, ctx, "Muzzle velocity", requirement.MuzzleVelocity, " m/s");
+        AppendNumericSpec(sb, ctx, "Empty tactical slots", requirement.EmptyTacticalSlot);
+
+        foreach (var itemTpl in requirement.ContainsItemTpls)
+        {
+            AppendNamedSpec(sb, ctx, "Required component", ResolveItemName(ctx, itemTpl));
+        }
+
+        foreach (var categoryId in requirement.RequiredCategoryIds)
+        {
+            AppendNamedSpec(sb, ctx, "Required category", ResolveItemName(ctx, categoryId));
+        }
+
+        sb.Append("</ul><p class=\"qbGunsmithGuideNote\">Specifications come from the active SPT quest database and include changes made by installed mods.</p></section>");
+    }
+
+    private static void AppendNumericSpec(
+        StringBuilder sb,
+        RenderContext ctx,
+        string label,
+        QuestNumericComparisonDto? comparison,
+        string suffix = "")
+    {
+        if (comparison is null || comparison.Value <= 0)
+        {
+            return;
+        }
+
+        sb.Append("<li><span>").Append(ctx.Html(label)).Append("</span><strong>")
+            .Append(ctx.Html(FormatComparison(comparison)))
+            .Append(ctx.Html(suffix))
+            .Append("</strong></li>");
+    }
+
+    private static void AppendNamedSpec(StringBuilder sb, RenderContext ctx, string label, string value)
+    {
+        sb.Append("<li><span>").Append(ctx.Html(label)).Append("</span><strong>")
+            .Append(ctx.Html(value))
+            .Append("</strong></li>");
+    }
+
+    private static string ResolveItemName(RenderContext ctx, string itemId)
+    {
+        return ctx.GlobalLocaleValue($"{itemId} Name")
+            ?? ctx.GlobalLocaleValue($"{itemId} ShortName")
+            ?? itemId;
+    }
+
+    private static bool IsAtMost(QuestNumericComparisonDto? comparison)
+        => comparison is { Value: > 0 } && comparison.CompareMethod is "<=" or "<";
+
+    private static string FormatComparison(QuestNumericComparisonDto comparison)
+    {
+        var qualifier = comparison.CompareMethod switch
+        {
+            ">=" => "At least ",
+            ">" => "More than ",
+            "<=" => "At most ",
+            "<" => "Less than ",
+            "==" or "=" => "Exactly ",
+            _ => $"{comparison.CompareMethod} "
+        };
+
+        return qualifier + FormatNumber(comparison.Value);
+    }
+
+    private static string FormatNumber(double value)
+        => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     private static IReadOnlyList<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
     {

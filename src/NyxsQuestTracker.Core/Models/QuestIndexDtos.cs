@@ -100,8 +100,29 @@ public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("map")] MapRefDto? Map = null,
     [property: JsonPropertyName("conditionIndex")] int? ConditionIndex = null,
     [property: JsonPropertyName("parentId")] string? ParentId = null,
-    [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string>? VisibilityConditionTargets = null
+    [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string>? VisibilityConditionTargets = null,
+    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null
 );
+
+public sealed record QuestWeaponAssemblyRequirementDto(
+    [property: JsonPropertyName("targetItemTpls")] IReadOnlyList<string> TargetItemTpls,
+    [property: JsonPropertyName("containsItemTpls")] IReadOnlyList<string> ContainsItemTpls,
+    [property: JsonPropertyName("requiredCategoryIds")] IReadOnlyList<string> RequiredCategoryIds,
+    [property: JsonPropertyName("durability")] QuestNumericComparisonDto? Durability,
+    [property: JsonPropertyName("ergonomics")] QuestNumericComparisonDto? Ergonomics,
+    [property: JsonPropertyName("recoil")] QuestNumericComparisonDto? Recoil,
+    [property: JsonPropertyName("magazineCapacity")] QuestNumericComparisonDto? MagazineCapacity,
+    [property: JsonPropertyName("weight")] QuestNumericComparisonDto? Weight,
+    [property: JsonPropertyName("width")] QuestNumericComparisonDto? Width,
+    [property: JsonPropertyName("height")] QuestNumericComparisonDto? Height,
+    [property: JsonPropertyName("baseAccuracy")] QuestNumericComparisonDto? BaseAccuracy,
+    [property: JsonPropertyName("effectiveDistance")] QuestNumericComparisonDto? EffectiveDistance,
+    [property: JsonPropertyName("muzzleVelocity")] QuestNumericComparisonDto? MuzzleVelocity,
+    [property: JsonPropertyName("emptyTacticalSlot")] QuestNumericComparisonDto? EmptyTacticalSlot);
+
+public sealed record QuestNumericComparisonDto(
+    [property: JsonPropertyName("compareMethod")] string CompareMethod,
+    [property: JsonPropertyName("value")] double Value);
 
 // Multiple target tpl values should be interpreted as an any-of match.
 public sealed record QuestItemRequirementDto(

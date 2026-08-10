@@ -101,6 +101,43 @@ public sealed class ConditionFlattenerTests
         Assert.Equal("bigmap", leaf.LocationId);
         Assert.Contains("pmcBot", leaf.BotRoles ?? Array.Empty<string>());
     }
+
+    [Fact]
+    public void PreservesWeaponAssemblySpecifications()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "gunsmith-condition",
+              "conditionType": "WeaponAssembly",
+              "target": ["weapon-tpl"],
+              "containsItems": ["attachment-tpl"],
+              "hasItemFromCategory": ["category-id"],
+              "durability": { "compareMethod": ">=", "value": 60 },
+              "ergonomics": { "compareMethod": ">=", "value": 47 },
+              "recoil": { "compareMethod": "<=", "value": 850 },
+              "magazineCapacity": { "compareMethod": ">=", "value": 5 },
+              "width": { "compareMethod": "<=", "value": 4 },
+              "height": { "compareMethod": "<=", "value": 1 }
+            }]
+            """);
+        var roots = doc.RootElement.EnumerateArray().ToList();
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            roots,
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var requirement = Assert.Single(Assert.Single(objectives).Leaves).WeaponAssembly;
+        Assert.NotNull(requirement);
+        Assert.Equal(["weapon-tpl"], requirement.TargetItemTpls);
+        Assert.Equal(["attachment-tpl"], requirement.ContainsItemTpls);
+        Assert.Equal(["category-id"], requirement.RequiredCategoryIds);
+        Assert.Equal(new QuestNumericComparisonDto(">=", 60), requirement.Durability);
+        Assert.Equal(new QuestNumericComparisonDto(">=", 47), requirement.Ergonomics);
+        Assert.Equal(new QuestNumericComparisonDto("<=", 850), requirement.Recoil);
+        Assert.Equal(new QuestNumericComparisonDto(">=", 5), requirement.MagazineCapacity);
+        Assert.Equal(new QuestNumericComparisonDto("<=", 4), requirement.Width);
+        Assert.Equal(new QuestNumericComparisonDto("<=", 1), requirement.Height);
+    }
 }
 
 public sealed class MapIdentityRegistryTests

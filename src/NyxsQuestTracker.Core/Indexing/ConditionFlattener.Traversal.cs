@@ -79,7 +79,8 @@ public static partial class ConditionFlattener
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
-                VisibilityConditionTargets: visibilityConditionTargets
+                VisibilityConditionTargets: visibilityConditionTargets,
+                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType)
             ));
             return;
         }
@@ -214,7 +215,8 @@ public static partial class ConditionFlattener
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
-                VisibilityConditionTargets: visibilityConditionTargets
+                VisibilityConditionTargets: visibilityConditionTargets,
+                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType)
             ));
 
             return;

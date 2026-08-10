@@ -80,7 +80,8 @@ public sealed record QuestConditionNodeDto(
     [property: JsonPropertyName("conditionIndex")] int? ConditionIndex,
     [property: JsonPropertyName("parentId")] string? ParentId,
     [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string> VisibilityConditionTargets,
-    [property: JsonPropertyName("children")] List<QuestConditionNodeDto> Children
+    [property: JsonPropertyName("children")] List<QuestConditionNodeDto> Children,
+    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null
 );
 
 public sealed record QuestLinkDtoV2
