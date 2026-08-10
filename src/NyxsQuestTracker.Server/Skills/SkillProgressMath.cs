@@ -1,11 +1,10 @@
-using System;
-
 namespace NyxsQuestTracker.Server.Skills;
 
-// SPT stores skills as cumulative XP: early levels ramp by 10 XP per step, then 100 XP until level 51.
+// EFT/SPT stores skill progress in hundred-point levels: 4,000 progress is level 40.
 internal static class SkillProgressMath
 {
     internal const int MaxLevel = 51;
+    internal const int XpPerLevel = 100;
 
     internal static int CostToNextLevel(int currentLevel)
     {
@@ -19,8 +18,7 @@ internal static class SkillProgressMath
             return 0;
         }
 
-        var baseCost = (currentLevel + 1) * 10;
-        return Math.Min(baseCost, 100);
+        return XpPerLevel;
     }
 
     internal static int TotalXpForLevel(int level)
@@ -35,13 +33,7 @@ internal static class SkillProgressMath
             level = MaxLevel;
         }
 
-        var total = 0;
-        for (var current = 0; current < level; current++)
-        {
-            total += CostToNextLevel(current);
-        }
-
-        return total;
+        return level * XpPerLevel;
     }
 
     internal static int LevelFromTotalXp(int totalXp)
@@ -51,14 +43,6 @@ internal static class SkillProgressMath
             return 0;
         }
 
-        for (var level = MaxLevel; level >= 0; level--)
-        {
-            if (totalXp >= TotalXpForLevel(level))
-            {
-                return level;
-            }
-        }
-
-        return 0;
+        return Math.Min(totalXp / XpPerLevel, MaxLevel);
     }
 }
