@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
-
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
@@ -12,65 +15,48 @@ namespace NyxsQuestTracker.Server.Hideout;
 public sealed class HideoutCatalogFileService
 {
     private readonly object _gate = new();
-    private readonly SptHideoutDatabasePathResolver _paths;
-    private string? _cachedSourceFilePath;
-    private long _cachedLastWriteUtcTicks;
-    private long _cachedLength;
+    private readonly HideoutTable _hideout;
+    private readonly JsonUtil _jsonUtil;
     private string _cachedVersion = string.Empty;
     private bool _hasCachedAreas;
     private IReadOnlyList<HideoutAreaDefinition> _cachedAreas = Array.Empty<HideoutAreaDefinition>();
 
-    public HideoutCatalogFileService(SptHideoutDatabasePathResolver paths)
+    public HideoutCatalogFileService(HideoutTable hideout, JsonUtil jsonUtil)
     {
-        _paths = paths;
+        _hideout = hideout;
+        _jsonUtil = jsonUtil;
     }
 
-    public IReadOnlyList<HideoutAreaDefinition> LoadAreas(
-        out string? sourceFilePath,
-        out IReadOnlyList<string> probedDirectories,
-        out string catalogVersion)
+    public IReadOnlyList<HideoutAreaDefinition> LoadAreas(out string catalogVersion)
     {
-        var dir = _paths.FindHideoutDirectory(out probedDirectories);
-        if (string.IsNullOrWhiteSpace(dir))
-        {
-            sourceFilePath = null;
-            catalogVersion = string.Empty;
-            return Array.Empty<HideoutAreaDefinition>();
-        }
-
-        var file = Path.Combine(dir, "areas.json");
-        sourceFilePath = file;
-        if (!File.Exists(file))
+        // GameController merges CustomAreas into Areas before Nyx's PostLoad callback runs.
+        // Reading only Areas avoids returning custom entries twice after that merge.
+        var areas = _hideout.Areas;
+        if (areas is null || areas.Count == 0)
         {
             catalogVersion = string.Empty;
             return Array.Empty<HideoutAreaDefinition>();
         }
 
-        var fileInfo = new FileInfo(file);
-        var lastWriteUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
-        var length = fileInfo.Length;
+        var areasJson = _jsonUtil.Serialize(areas) ?? "[]";
+        var version = ComputeVersion(areasJson);
 
         lock (_gate)
         {
             if (_hasCachedAreas
-                && string.Equals(_cachedSourceFilePath, file, StringComparison.OrdinalIgnoreCase)
-                && _cachedLastWriteUtcTicks == lastWriteUtcTicks
-                && _cachedLength == length)
+                && string.Equals(_cachedVersion, version, StringComparison.Ordinal))
             {
                 catalogVersion = _cachedVersion;
                 return _cachedAreas;
             }
         }
 
-        var parsed = ParseAreas(file);
-        var parsedVersion = $"{lastWriteUtcTicks:x}-{length:x}";
+        using var doc = JsonDocument.Parse(areasJson);
+        var parsed = ParseAreas(doc.RootElement);
 
         lock (_gate)
         {
-            _cachedSourceFilePath = file;
-            _cachedLastWriteUtcTicks = lastWriteUtcTicks;
-            _cachedLength = length;
-            _cachedVersion = parsedVersion;
+            _cachedVersion = version;
             _cachedAreas = parsed;
             _hasCachedAreas = true;
             catalogVersion = _cachedVersion;
@@ -78,34 +64,30 @@ public sealed class HideoutCatalogFileService
         }
     }
 
-    private static IReadOnlyList<HideoutAreaDefinition> ParseAreas(string file)
+    private static IReadOnlyList<HideoutAreaDefinition> ParseAreas(JsonElement root)
     {
-        using var stream = File.OpenRead(file);
-        using var doc = JsonDocument.Parse(stream);
-
-        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+        if (root.ValueKind != JsonValueKind.Array)
         {
             return Array.Empty<HideoutAreaDefinition>();
         }
 
         var list = new List<HideoutAreaDefinition>();
 
-        foreach (var el in doc.RootElement.EnumerateArray())
+        foreach (var el in root.EnumerateArray())
         {
             if (el.ValueKind != JsonValueKind.Object)
             {
                 continue;
             }
 
-            if (!el.TryGetProperty("type", out var typeEl) || typeEl.ValueKind != JsonValueKind.Number)
+            var type = TryGetInt(el, "type");
+            if (!type.HasValue)
             {
                 continue;
             }
 
-            var type = typeEl.GetInt32();
-
             var stages = new Dictionary<int, HideoutStageDefinition>();
-            if (el.TryGetProperty("stages", out var stagesEl) && stagesEl.ValueKind == JsonValueKind.Object)
+            if (TryGetProperty(el, "stages", out var stagesEl) && stagesEl.ValueKind == JsonValueKind.Object)
             {
                 foreach (var stageProp in stagesEl.EnumerateObject())
                 {
@@ -122,7 +104,7 @@ public sealed class HideoutCatalogFileService
                     var stageObj = stageProp.Value;
 
                     var requirements = new List<HideoutRequirementRaw>();
-                    if (stageObj.TryGetProperty("requirements", out var reqEl) && reqEl.ValueKind == JsonValueKind.Array)
+                    if (TryGetProperty(stageObj, "requirements", out var reqEl) && reqEl.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var r in reqEl.EnumerateArray())
                         {
@@ -131,9 +113,7 @@ public sealed class HideoutCatalogFileService
                                 continue;
                             }
 
-                            var kind = r.TryGetProperty("type", out var kindEl) && kindEl.ValueKind == JsonValueKind.String
-                                ? (kindEl.GetString() ?? string.Empty)
-                                : string.Empty;
+                            var kind = TryGetString(r, "type") ?? string.Empty;
 
                             requirements.Add(new HideoutRequirementRaw(kind, r.Clone()));
                         }
@@ -144,13 +124,72 @@ public sealed class HideoutCatalogFileService
             }
 
             var maxLevel = stages.Count == 0 ? 0 : stages.Keys.Max();
-            list.Add(new HideoutAreaDefinition(type, maxLevel, stages));
+            list.Add(new HideoutAreaDefinition(type.Value, maxLevel, stages));
         }
 
         return list
             .OrderBy(a => a.Type)
             .ToArray();
     }
+
+    private static bool TryGetProperty(JsonElement obj, string name, out JsonElement value)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        if (obj.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in obj.EnumerateObject())
+            {
+                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string? TryGetString(JsonElement obj, string name)
+        => TryGetProperty(obj, name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static int? TryGetInt(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+        {
+            return number;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var text = value.GetString();
+        if (int.TryParse(text, out number))
+        {
+            return number;
+        }
+
+        return Enum.TryParse<HideoutAreas>(text, ignoreCase: true, out var area)
+            ? (int)area
+            : null;
+    }
+
+    private static string ComputeVersion(string json)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
 }
 
 public sealed record HideoutAreaDefinition(

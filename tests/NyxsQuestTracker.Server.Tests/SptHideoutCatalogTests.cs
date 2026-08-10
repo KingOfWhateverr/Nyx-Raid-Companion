@@ -1,0 +1,178 @@
+using System.Text.Json;
+using NyxsQuestTracker.Server.Hideout;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Utils.Json;
+using Xunit;
+
+namespace NyxsQuestTracker.Server.Tests;
+
+public sealed class SptHideoutCatalogTests
+{
+    [Fact]
+    public void AreaCatalogObservesLateAndInPlaceAreaMutationsButDoesNotDuplicateCustomAreas()
+    {
+        var hideout = CreateHideoutTable();
+        var catalog = new HideoutCatalogFileService(hideout, CreateJsonUtil());
+
+        Assert.Empty(catalog.LoadAreas(out var emptyVersion));
+        Assert.Empty(emptyVersion);
+
+        var requirement = new StageRequirement
+        {
+            AreaType = (int)HideoutAreas.Security,
+            RequiredLevel = 1,
+            TemplateId = default,
+            TraderId = default,
+            Type = "Area"
+        };
+        hideout.Areas!.Add(CreateArea(HideoutAreas.Workbench, requirement));
+        hideout.CustomAreas!.Add(CreateArea(HideoutAreas.CircleOfCultists));
+
+        var first = catalog.LoadAreas(out var firstVersion);
+        requirement.RequiredLevel = 2;
+        var second = catalog.LoadAreas(out var secondVersion);
+        hideout.Areas!.Add(CreateArea(HideoutAreas.Library));
+        var third = catalog.LoadAreas(out var thirdVersion);
+        var unchanged = catalog.LoadAreas(out var unchangedVersion);
+
+        var firstArea = Assert.Single(first);
+        Assert.Equal((int)HideoutAreas.Workbench, firstArea.Type);
+        Assert.Equal(1, ReadInt(Assert.Single(firstArea.Stages[1].Requirements).Payload, "requiredLevel"));
+        Assert.Equal(2, ReadInt(Assert.Single(second[0].Stages[1].Requirements).Payload, "requiredLevel"));
+        Assert.NotEqual(firstVersion, secondVersion);
+        Assert.Equal(2, third.Count);
+        Assert.DoesNotContain(third, area => area.Type == (int)HideoutAreas.CircleOfCultists);
+        Assert.NotEqual(secondVersion, thirdVersion);
+        Assert.Same(third, unchanged);
+        Assert.Equal(thirdVersion, unchangedVersion);
+    }
+
+    [Fact]
+    public void ProductionCatalogIncludesEveryTypedSectionAndObservesRequirementMutations()
+    {
+        var hideout = CreateHideoutTable();
+        var catalog = new HideoutProductionCatalogFileService(hideout, CreateJsonUtil());
+        Assert.Empty(catalog.LoadRecipes(out _));
+
+        var questRequirement = new Requirement
+        {
+            QuestId = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa"),
+            Type = "QuestComplete"
+        };
+
+        hideout.Production!.Recipes!.Add(new HideoutProduction
+        {
+            Id = new MongoId("111111111111111111111111"),
+            AreaType = HideoutAreas.Workbench,
+            Requirements =
+            [
+                new Requirement
+                {
+                    AreaType = (int)HideoutAreas.Workbench,
+                    RequiredLevel = 3,
+                    Type = "Area"
+                },
+                questRequirement
+            ],
+            EndProduct = new MongoId("222222222222222222222222"),
+            Count = 2,
+            Locked = true
+        });
+        hideout.Production!.ScavRecipes!.Add(new ScavRecipe
+        {
+            Id = new MongoId("333333333333333333333333"),
+            Requirements =
+            [
+                new Requirement
+                {
+                    TemplateId = new MongoId("444444444444444444444444"),
+                    Count = 1,
+                    Type = "Item"
+                }
+            ],
+            EndProducts = null!
+        });
+        hideout.Production!.CultistRecipes!.Add(new CultistRecipe
+        {
+            Id = new MongoId("555555555555555555555555")
+        });
+
+        var first = catalog.LoadRecipes(out var firstVersion);
+        questRequirement.QuestId = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb");
+        var second = catalog.LoadRecipes(out var secondVersion);
+        var unchanged = catalog.LoadRecipes(out var unchangedVersion);
+
+        Assert.Equal(3, first.Count);
+        var ordinary = Assert.Single(first, recipe => recipe.Section.Equals("recipes", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal((int)HideoutAreas.Workbench, ordinary.AreaType);
+        Assert.Equal(3, ordinary.RequiredAreaLevel);
+        Assert.Equal("222222222222222222222222", ordinary.EndProductTpl);
+        Assert.Equal(2, ordinary.Count);
+        Assert.True(ordinary.IsLocked);
+        Assert.Equal("aaaaaaaaaaaaaaaaaaaaaaaa", Assert.Single(ordinary.QuestIds));
+        Assert.Single(first, recipe => recipe.Section.Equals("scavRecipes", StringComparison.OrdinalIgnoreCase));
+        Assert.Single(first, recipe => recipe.Section.Equals("cultistRecipes", StringComparison.OrdinalIgnoreCase));
+
+        var changedOrdinary = Assert.Single(second, recipe => recipe.Section.Equals("recipes", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("bbbbbbbbbbbbbbbbbbbbbbbb", Assert.Single(changedOrdinary.QuestIds));
+        Assert.NotEqual(firstVersion, secondVersion);
+        Assert.Same(second, unchanged);
+        Assert.Equal(secondVersion, unchangedVersion);
+    }
+
+    private static HideoutArea CreateArea(HideoutAreas type, params StageRequirement[] requirements)
+        => new()
+        {
+            Id = new MongoId($"{((int)type + 100):x24}"),
+            Type = type,
+            Requirements = [],
+            Stages = new Dictionary<string, Stage>
+            {
+                ["0"] = CreateStage(),
+                ["1"] = CreateStage(requirements)
+            }
+        };
+
+    private static Stage CreateStage(params StageRequirement[] requirements)
+        => new()
+        {
+            Description = string.Empty,
+            Requirements = [.. requirements]
+        };
+
+    private static int ReadInt(JsonElement element, string propertyName)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value.GetInt32();
+            }
+        }
+
+        throw new Xunit.Sdk.XunitException($"Property '{propertyName}' was not present.");
+    }
+
+    private static JsonUtil CreateJsonUtil()
+        => new([new SptJsonConverterRegistrator()]);
+
+    private static HideoutTable CreateHideoutTable()
+        => new()
+        {
+            Areas = [],
+            CustomAreas = [],
+            Customisation = null!,
+            Production = new HideoutProductionData
+            {
+                Recipes = [],
+                ScavRecipes = [],
+                CultistRecipes = []
+            },
+            Settings = null!,
+            Qte = []
+        };
+}

@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
-
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Hideout;
 
@@ -12,69 +15,62 @@ namespace NyxsQuestTracker.Server.Hideout;
 public sealed class HideoutProductionCatalogFileService
 {
     private readonly object _gate = new();
-    private readonly SptHideoutDatabasePathResolver _paths;
-    private string? _cachedSourceFilePath;
-    private long _cachedLastWriteUtcTicks;
+    private readonly HideoutTable _hideout;
+    private readonly JsonUtil _jsonUtil;
+    private string _cachedVersion = string.Empty;
     private bool _hasCachedRecipes;
     private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
 
-    public HideoutProductionCatalogFileService(SptHideoutDatabasePathResolver paths)
+    public HideoutProductionCatalogFileService(HideoutTable hideout, JsonUtil jsonUtil)
     {
-        _paths = paths;
+        _hideout = hideout;
+        _jsonUtil = jsonUtil;
     }
 
-    public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string? sourceFilePath, out IReadOnlyList<string> probedDirectories)
+    public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
     {
-        var dir = _paths.FindHideoutDirectory(out probedDirectories);
-        if (string.IsNullOrWhiteSpace(dir))
+        var production = _hideout.Production;
+        if (production is null)
         {
-            sourceFilePath = null;
+            catalogVersion = string.Empty;
             return Array.Empty<HideoutProductionRecipeDefinition>();
         }
 
-        var file = Path.Combine(dir, "production.json");
-        sourceFilePath = file;
-        if (!File.Exists(file))
-        {
-            return Array.Empty<HideoutProductionRecipeDefinition>();
-        }
-
-        var lastWriteUtcTicks = File.GetLastWriteTimeUtc(file).Ticks;
+        var productionJson = _jsonUtil.Serialize(production) ?? "{}";
+        var version = ComputeVersion(productionJson);
 
         lock (_gate)
         {
             if (_hasCachedRecipes
-                && string.Equals(_cachedSourceFilePath, file, StringComparison.OrdinalIgnoreCase)
-                && _cachedLastWriteUtcTicks == lastWriteUtcTicks)
+                && string.Equals(_cachedVersion, version, StringComparison.Ordinal))
             {
+                catalogVersion = _cachedVersion;
                 return _cachedRecipes;
             }
         }
 
-        var parsed = ParseRecipes(file);
+        using var doc = JsonDocument.Parse(productionJson);
+        var parsed = ParseRecipes(doc.RootElement);
 
         lock (_gate)
         {
-            _cachedSourceFilePath = file;
-            _cachedLastWriteUtcTicks = lastWriteUtcTicks;
+            _cachedVersion = version;
             _cachedRecipes = parsed;
             _hasCachedRecipes = true;
+            catalogVersion = _cachedVersion;
             return _cachedRecipes;
         }
     }
 
-    private static IReadOnlyList<HideoutProductionRecipeDefinition> ParseRecipes(string file)
+    private static IReadOnlyList<HideoutProductionRecipeDefinition> ParseRecipes(JsonElement root)
     {
-        using var stream = File.OpenRead(file);
-        using var doc = JsonDocument.Parse(stream);
-
-        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        if (root.ValueKind != JsonValueKind.Object)
         {
             return Array.Empty<HideoutProductionRecipeDefinition>();
         }
 
         var list = new List<HideoutProductionRecipeDefinition>();
-        foreach (var section in doc.RootElement.EnumerateObject())
+        foreach (var section in root.EnumerateObject())
         {
             if (section.Value.ValueKind != JsonValueKind.Array)
             {
@@ -208,6 +204,12 @@ public sealed class HideoutProductionCatalogFileService
             return null;
         }
 
+        if (value.ValueKind == JsonValueKind.String
+            && Enum.TryParse<HideoutAreas>(value.GetString(), ignoreCase: true, out var area))
+        {
+            return (int)area;
+        }
+
         return value.ValueKind switch
         {
             JsonValueKind.Number => value.TryGetInt32(out var i) ? i : null,
@@ -231,6 +233,9 @@ public sealed class HideoutProductionCatalogFileService
             _ => null,
         };
     }
+
+    private static string ComputeVersion(string json)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
 }
 
 public sealed record HideoutProductionRecipeDefinition(

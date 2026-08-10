@@ -32,6 +32,7 @@ public sealed class QuestIndexTreeBuilder
 
     public QuestTreeIndexResponseDto BuildTreeFromIndex(QuestIndexResponseDto index, long buildDurationMs)
     {
+        _questProductionUnlockIndex.Refresh();
         var quests = index.Quests;
 
         var questTraderById = quests

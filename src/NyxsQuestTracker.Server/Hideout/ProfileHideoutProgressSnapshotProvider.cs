@@ -64,7 +64,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
     {
-        var definitions = _db.LoadAreas(out _, out _, out var catalogVersion);
+        var definitions = _db.LoadAreas(out var catalogVersion);
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
         var (traderLoyaltyById, traderStandingById) = ExtractTraderProgress(pmc);

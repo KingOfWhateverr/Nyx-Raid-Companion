@@ -18,6 +18,7 @@ public sealed class HideoutQuestProductionUnlockIndex
 
     private readonly object _gate = new();
     private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
+    private string _cachedCatalogVersion = string.Empty;
 
     public HideoutQuestProductionUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
@@ -47,6 +48,34 @@ public sealed class HideoutQuestProductionUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
+    public void Refresh()
+    {
+        try
+        {
+            var recipes = _productionCatalog.LoadRecipes(out var catalogVersion);
+            lock (_gate)
+            {
+                if (_cachedByQuestId is not null
+                    && string.Equals(_cachedCatalogVersion, catalogVersion, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                _cachedByQuestId = BuildIndex(recipes);
+                _cachedCatalogVersion = catalogVersion;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Failed to build HideoutQuestProductionUnlockIndex: {ex}");
+            lock (_gate)
+            {
+                _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+                _cachedCatalogVersion = string.Empty;
+            }
+        }
+    }
+
     private void EnsureBuilt()
     {
         if (_cachedByQuestId is not null)
@@ -54,31 +83,15 @@ public sealed class HideoutQuestProductionUnlockIndex
             return;
         }
 
-        lock (_gate)
-        {
-            if (_cachedByQuestId is not null)
-            {
-                return;
-            }
-
-            try
-            {
-                _cachedByQuestId = BuildIndex();
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"Failed to build HideoutQuestProductionUnlockIndex: {ex}");
-                _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
-            }
-        }
+        Refresh();
     }
 
-    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex()
+    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex(
+        IReadOnlyList<HideoutProductionRecipeDefinition> recipes)
     {
-        var recipes = _productionCatalog.LoadRecipes(out var sourceFilePath, out var probedDirectories);
         if (recipes.Count == 0)
         {
-            _logger.Warning($"HideoutQuestProductionUnlockIndex: no production recipes loaded (file='{sourceFilePath ?? "<not found>"}'). Probed: {string.Join(" | ", probedDirectories)}");
+            _logger.Warning("HideoutQuestProductionUnlockIndex: no production recipes loaded from the injected hideout table.");
             return new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
         }
 
