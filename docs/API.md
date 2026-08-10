@@ -39,7 +39,7 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
 | GET/POST | `/questboard/api/settings/quest-visibility` | Read or update quest visibility settings. |
 | GET/POST | `/questboard/api/settings/locale` | Read or update locale settings. Only English is currently applied. |
-| POST | `/questboard/api/settings/profile` | Select an existing SPT profile. |
+| POST | `/questboard/api/settings/profile` | Persist a preferred SPT profile. The preference wins while that profile is recently active; Nyx moves to the remaining active profile after it ages out of SPT's one-minute activity window. |
 
 Debug routes are registered only when `enableDebugEndpoints` is true in the runtime settings file. Debug options
 that write files also require POST. The debug routes are:

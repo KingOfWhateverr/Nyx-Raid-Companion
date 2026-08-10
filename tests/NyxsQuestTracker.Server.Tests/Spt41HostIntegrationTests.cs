@@ -68,6 +68,23 @@ public sealed class Spt41HostIntegrationTests
         Assert.Equal(FirstProfileId, selected);
     }
 
+    [Fact]
+    public void ActiveProfileSelectionKeepsManualPreferenceOnlyWhileItRemainsActive()
+    {
+        var overlappingSelection = ActiveProfileTracker.SelectActiveProfileId(
+            new[] { FirstProfileId, SecondProfileId },
+            preferredProfileId: FirstProfileId,
+            previousProfileId: FirstProfileId);
+
+        var selectionAfterOldProfileExpires = ActiveProfileTracker.SelectActiveProfileId(
+            new[] { SecondProfileId },
+            preferredProfileId: FirstProfileId,
+            previousProfileId: overlappingSelection);
+
+        Assert.Equal(FirstProfileId, overlappingSelection);
+        Assert.Equal(SecondProfileId, selectionAfterOldProfileExpires);
+    }
+
     private static ActiveProfileTracker CreateTracker(out ProfileActivityService activity)
         => CreateTracker(out activity, out _);
 

@@ -61,6 +61,8 @@ public sealed class ActiveProfileTracker
             return null;
         }
 
+        // SPT exposes the recently active IDs, but not their timestamps. Preserve an explicit
+        // user preference during that short overlap, then move once it is no longer active.
         return FindMatch(activeProfileIds, preferredProfileId)
                ?? FindMatch(activeProfileIds, previousProfileId)
                ?? activeProfileIds.OrderBy(profileId => profileId, StringComparer.OrdinalIgnoreCase).First();
