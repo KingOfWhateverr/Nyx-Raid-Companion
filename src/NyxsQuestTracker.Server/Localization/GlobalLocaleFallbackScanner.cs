@@ -1,7 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text.Json;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
@@ -9,6 +6,13 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable(InjectionType.Singleton)]
 public sealed class GlobalLocaleFallbackScanner
 {
+    private readonly SptLocaleCatalog _catalog;
+
+    public GlobalLocaleFallbackScanner(SptLocaleCatalog catalog)
+    {
+        _catalog = catalog;
+    }
+
     public string? FindFirstStringValue(string id, IReadOnlyList<string> suffixes)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -17,43 +21,12 @@ public sealed class GlobalLocaleFallbackScanner
         }
 
         var trimmedId = id.Trim();
-        foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())
+        foreach (var suffix in suffixes)
         {
-            var globalDir = Path.Combine(dbRoot, "locales", "global");
-            if (!Directory.Exists(globalDir))
+            var key = string.IsNullOrWhiteSpace(suffix) ? trimmedId : $"{trimmedId} {suffix}";
+            if (_catalog.TryGetEnglishGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
             {
-                continue;
-            }
-
-            foreach (var localeFile in Directory.EnumerateFiles(globalDir, "*.json"))
-            {
-                try
-                {
-                    using var fs = File.OpenRead(localeFile);
-                    using var doc = JsonDocument.Parse(fs);
-                    var root = doc.RootElement;
-                    if (root.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    foreach (var suffix in suffixes)
-                    {
-                        var key = string.IsNullOrWhiteSpace(suffix) ? trimmedId : $"{trimmedId} {suffix}";
-                        if (root.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String)
-                        {
-                            var value = prop.GetString();
-                            if (!string.IsNullOrWhiteSpace(value))
-                            {
-                                return value;
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // Ignore individual locale parse errors and continue searching.
-                }
+                return value;
             }
         }
 

@@ -36,6 +36,9 @@ public sealed class SptDisplayNameResolver
     public bool TryGetGlobalLocaleValue(string key, out string value)
         => _catalog.TryGetGlobalLocaleValue(key, out value);
 
+    public void RefreshLocaleSnapshot()
+        => _catalog.Refresh();
+
     public string ItemShortNameOrTpl(string itemTpl)
         => _itemDisplayNames.ItemShortNameOrTpl(itemTpl);
 

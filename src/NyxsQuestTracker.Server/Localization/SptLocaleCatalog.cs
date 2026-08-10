@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using NyxsQuestTracker;
-using NyxsQuestTracker.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Services.Locales;
 
 namespace NyxsQuestTracker.Server.Localization;
 
@@ -13,30 +12,31 @@ namespace NyxsQuestTracker.Server.Localization;
 public sealed class SptLocaleCatalog
 {
     private const string FallbackLanguage = "en";
+    private static readonly TimeSpan s_retryDelay = TimeSpan.FromSeconds(1);
 
+    private readonly object _gate = new();
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly LocaleSettingsStore _localeSettings;
+    private readonly LocaleService _localeService;
 
     private bool _loaded;
-    private string _loadedLanguage = string.Empty;
-
-    // The server can ask for locale text before the SPT DB is fully ready.
-    // Do not permanently cache an empty load; allow later retries once the DB has initialized.
     private DateTime _lastLoadAttemptUtc = DateTime.MinValue;
-    private int _loadAttemptCount;
     private IReadOnlyDictionary<string, string> _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-    private string? _globalLocaleDbRoot;
-    private string? _globalLocaleFilePath;
-    private int _globalLocaleEntryCount;
-
-    public SptLocaleCatalog(ISptLogger<NyxsQuestTrackerMod> logger, LocaleSettingsStore localeSettings)
+    public SptLocaleCatalog(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        LocaleService localeService)
     {
         _logger = logger;
-        _localeSettings = localeSettings;
+        _localeService = localeService;
     }
 
     public bool TryGetGlobalLocaleValue(string key, out string value)
+    {
+        EnsureLoaded();
+        return _globalLocale.TryGetValue(key, out value!);
+    }
+
+    public bool TryGetEnglishGlobalLocaleValue(string key, out string value)
     {
         EnsureLoaded();
         return _globalLocale.TryGetValue(key, out value!);
@@ -51,7 +51,7 @@ public sealed class SptLocaleCatalog
     public (string? DbRoot, string? FilePath, int EntryCount) GetGlobalLocaleDiagnostics()
     {
         EnsureLoaded();
-        return (_globalLocaleDbRoot, _globalLocaleFilePath, _globalLocaleEntryCount);
+        return (null, null, _globalLocale.Count);
     }
 
     public static IEnumerable<string> EnumerateDatabaseRoots()
@@ -64,108 +64,65 @@ public sealed class SptLocaleCatalog
         yield return Path.Combine(root, "database");
     }
 
-    private string GetSelectedLanguage()
+    public void Refresh()
     {
-        try
+        lock (_gate)
         {
-            var code = _localeSettings.Get().LocaleCode;
-            if (!string.IsNullOrWhiteSpace(code))
-            {
-                return code.Trim();
-            }
+            TryLoadSnapshotUnsafe();
         }
-        catch
-        {
-            // Ignore and fall back.
-        }
-
-        return FallbackLanguage;
     }
 
     private void EnsureLoaded()
     {
-        if (_loaded)
+        lock (_gate)
         {
-            return;
-        }
-
-        var now = DateTime.UtcNow;
-        if (_loadAttemptCount > 0 && (now - _lastLoadAttemptUtc) < TimeSpan.FromSeconds(1))
-        {
-            return;
-        }
-
-        _lastLoadAttemptUtc = now;
-        _loadAttemptCount++;
-
-        string? resolvedDbRoot = null;
-        string? resolvedFilePath = null;
-        var resolvedEntryCount = 0;
-
-        try
-        {
-            var language = GetSelectedLanguage();
-
-            if (!string.IsNullOrWhiteSpace(_loadedLanguage) && !string.Equals(_loadedLanguage, language, StringComparison.OrdinalIgnoreCase))
+            if (_loaded || (DateTime.UtcNow - _lastLoadAttemptUtc) < s_retryDelay)
             {
-                _loaded = false;
-                _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                return;
             }
 
-            _globalLocale = LoadGlobalLocale(language, out resolvedDbRoot, out resolvedFilePath, out resolvedEntryCount);
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"[QuestBoard] Failed to load global locale '{GetSelectedLanguage()}': {ex}");
-            _globalLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            resolvedDbRoot = null;
-            resolvedFilePath = null;
-            resolvedEntryCount = 0;
-        }
-
-        _globalLocaleDbRoot = resolvedDbRoot;
-        _globalLocaleFilePath = resolvedFilePath;
-        _globalLocaleEntryCount = resolvedEntryCount;
-
-        if (_globalLocaleEntryCount > 0)
-        {
-            _loadedLanguage = GetSelectedLanguage();
-            _loaded = true;
+            TryLoadSnapshotUnsafe();
         }
     }
 
-    private static IReadOnlyDictionary<string, string> LoadGlobalLocale(string language, out string? resolvedDbRoot, out string? resolvedFilePath, out int entryCount)
+    private void TryLoadSnapshotUnsafe()
     {
-        resolvedDbRoot = null;
-        resolvedFilePath = null;
-        entryCount = 0;
+        _lastLoadAttemptUtc = DateTime.UtcNow;
 
-        foreach (var dbRoot in EnumerateDatabaseRoots())
+        try
         {
-            var file = Path.Combine(dbRoot, "locales", "global", $"{language}.json");
-            if (!File.Exists(file))
+            var snapshot = CopyLocaleDictionary(_localeService.GetLocaleDb(FallbackLanguage));
+            if (snapshot.Count == 0)
             {
-                continue;
+                return;
             }
 
-            using var fs = File.OpenRead(file);
-            using var doc = JsonDocument.Parse(fs);
-            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _globalLocale = snapshot;
+            _loaded = true;
+        }
+        catch (Exception ex)
+        {
+            // Retain the previous good snapshot, if any. A first-load failure remains retryable.
+            _logger.Error($"[QuestBoard] Failed to load injected global locale '{FallbackLanguage}': {ex}");
+        }
+    }
 
-            foreach (var prop in doc.RootElement.EnumerateObject())
-            {
-                if (prop.Value.ValueKind == JsonValueKind.String)
-                {
-                    dict[prop.Name] = prop.Value.GetString() ?? string.Empty;
-                }
-            }
-
-            resolvedDbRoot = dbRoot;
-            resolvedFilePath = file;
-            entryCount = dict.Count;
-            return dict;
+    internal static Dictionary<string, string> CopyLocaleDictionary(IReadOnlyDictionary<string, string>? source)
+    {
+        var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (source is null)
+        {
+            return copy;
         }
 
-        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in source)
+        {
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                copy[key] = value;
+            }
+        }
+
+        return copy;
     }
 }
