@@ -1,59 +1,75 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Services.Image;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Localization;
-
 
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderAvatarResolver
 {
-    private static readonly object Gate = new();
-    private static readonly Dictionary<string, string?> AvatarByTraderId = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string?> DataUriByTraderId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _gate = new();
+    private readonly TradersTable _traders;
+    private readonly ImageRouterService _imageRoutes;
+    private readonly FileUtil _fileUtil;
+    private readonly Dictionary<string, AvatarDataCacheEntry> _avatarData = new(StringComparer.OrdinalIgnoreCase);
+
+    public TraderAvatarResolver(
+        TradersTable traders,
+        ImageRouterService imageRoutes,
+        FileUtil fileUtil)
+    {
+        _traders = traders;
+        _imageRoutes = imageRoutes;
+        _fileUtil = fileUtil;
+    }
 
     public bool TryGetAvatarDataUri(string? traderId, out string? dataUri)
     {
         dataUri = null;
-        if (string.IsNullOrWhiteSpace(traderId))
-        {
-            return false;
-        }
-
-        lock (Gate)
-        {
-            if (DataUriByTraderId.TryGetValue(traderId, out dataUri))
-            {
-                return !string.IsNullOrWhiteSpace(dataUri);
-            }
-        }
-
         if (!TryGetAvatarFilePath(traderId, out var filePath) || string.IsNullOrWhiteSpace(filePath))
         {
-            CacheDataUri(traderId, null);
             return false;
         }
 
         try
         {
+            var fileInfo = new FileInfo(filePath);
+            lock (_gate)
+            {
+                if (_avatarData.TryGetValue(filePath, out var cached)
+                    && cached.LastWriteUtcTicks == fileInfo.LastWriteTimeUtc.Ticks
+                    && cached.Length == fileInfo.Length)
+                {
+                    dataUri = cached.DataUri;
+                    return true;
+                }
+            }
+
             var bytes = File.ReadAllBytes(filePath);
             if (bytes.Length == 0)
             {
-                CacheDataUri(traderId, null);
                 return false;
             }
 
             var contentType = GetImageContentType(filePath);
-            var base64 = Convert.ToBase64String(bytes);
-            dataUri = $"data:{contentType};base64,{base64}";
-            CacheDataUri(traderId, dataUri);
+            dataUri = $"data:{contentType};base64,{Convert.ToBase64String(bytes)}";
+            lock (_gate)
+            {
+                _avatarData[filePath] = new AvatarDataCacheEntry(
+                    fileInfo.LastWriteTimeUtc.Ticks,
+                    fileInfo.Length,
+                    dataUri);
+            }
+
             return true;
         }
         catch
         {
-            CacheDataUri(traderId, null);
             return false;
         }
     }
@@ -61,152 +77,53 @@ public sealed class TraderAvatarResolver
     public bool TryGetAvatarFilePath(string? traderId, out string? filePath)
     {
         filePath = null;
-        if (string.IsNullOrWhiteSpace(traderId))
+        if (string.IsNullOrWhiteSpace(traderId) || !MongoId.IsValidMongoId(traderId))
         {
             return false;
         }
 
-        lock (Gate)
+        if (!_traders.TryGetValue(new MongoId(traderId), out var trader) || trader?.Base is null)
         {
-            if (AvatarByTraderId.TryGetValue(traderId, out filePath))
-            {
-                return !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath);
-            }
+            return false;
         }
 
-        foreach (var dbRoot in SptLocaleCatalog.EnumerateDatabaseRoots())
+        var avatarPath = trader.Base.Avatar;
+        if (string.IsNullOrWhiteSpace(avatarPath))
         {
-            var traderDir = Path.Combine(dbRoot, "traders", traderId);
-            var baseJson = Path.Combine(traderDir, "base.json");
-            if (!File.Exists(baseJson))
-            {
-                continue;
-            }
-
-            var avatar = TryReadAvatarPath(baseJson);
-            if (string.IsNullOrWhiteSpace(avatar))
-            {
-                continue;
-            }
-
-            var resolved = ResolveAvatarFilePath(dbRoot, avatar);
-            if (!string.IsNullOrWhiteSpace(resolved))
-            {
-                Cache(traderId, resolved);
-                filePath = resolved;
-                return true;
-            }
+            return false;
         }
 
-        Cache(traderId, null);
-        return false;
+        var resolved = ResolveAvatarFilePath(avatarPath);
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            return false;
+        }
+
+        filePath = resolved;
+        return true;
     }
 
-    private static void Cache(string traderId, string? filePath)
-    {
-        lock (Gate)
-        {
-            AvatarByTraderId[traderId] = filePath;
-        }
-    }
-
-    private static void CacheDataUri(string traderId, string? dataUri)
-    {
-        lock (Gate)
-        {
-            DataUriByTraderId[traderId] = dataUri;
-        }
-    }
-
-    private static string? TryReadAvatarPath(string baseJson)
+    private string? ResolveAvatarFilePath(string avatarPath)
     {
         try
         {
-            using var fs = File.OpenRead(baseJson);
-            using var doc = JsonDocument.Parse(fs);
-
-            if (doc.RootElement.TryGetProperty("avatar", out var avatar) && avatar.ValueKind == JsonValueKind.String)
+            var routeKey = Uri.UnescapeDataString(_fileUtil.StripExtension(avatarPath, true))
+                .ToLowerInvariant();
+            if (!_imageRoutes.ExistsByKey(routeKey))
             {
-                return avatar.GetString();
+                return null;
             }
 
-            if (doc.RootElement.TryGetProperty("base", out var b) &&
-                b.ValueKind == JsonValueKind.Object &&
-                b.TryGetProperty("avatar", out avatar) &&
-                avatar.ValueKind == JsonValueKind.String)
-            {
-                return avatar.GetString();
-            }
+            var filePath = _imageRoutes.GetByKey(routeKey);
+            return File.Exists(filePath) ? filePath : null;
         }
         catch
         {
-            // Ignore parse errors and fall back to default avatar handling.
+            // The avatar is optional; callers already provide a fallback when the asset is unavailable.
         }
 
         return null;
     }
-
-    private static string? ResolveAvatarFilePath(string dbRoot, string avatarPath)
-    {
-        var fileName = Path.GetFileName(avatarPath);
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return null;
-        }
-
-        var imagesRoot = GetImagesRoot(dbRoot);
-        if (string.IsNullOrWhiteSpace(imagesRoot))
-        {
-            return null;
-        }
-
-        var candidate = Path.Combine(imagesRoot, fileName);
-        if (File.Exists(candidate))
-        {
-            return candidate;
-        }
-
-        var baseName = Path.GetFileNameWithoutExtension(fileName);
-        if (string.IsNullOrWhiteSpace(baseName))
-        {
-            return null;
-        }
-
-        try
-        {
-            var matches = Directory.EnumerateFiles(imagesRoot, baseName + ".*", SearchOption.TopDirectoryOnly);
-            foreach (var match in matches)
-            {
-                if (File.Exists(match))
-                {
-                    return match;
-                }
-            }
-        }
-        catch
-        {
-            // Ignore directory enumeration errors.
-        }
-
-        return null;
-    }
-
-    private static string? GetImagesRoot(string dbRoot)
-    {
-        if (string.IsNullOrWhiteSpace(dbRoot))
-        {
-            return null;
-        }
-
-        var parent = Directory.GetParent(dbRoot);
-        if (parent is null)
-        {
-            return null;
-        }
-
-        return Path.Combine(parent.FullName, "images", "trader", "avatar");
-    }
-
 
     private static string GetImageContentType(string path)
     {
@@ -220,4 +137,6 @@ public sealed class TraderAvatarResolver
             _ => "application/octet-stream"
         };
     }
+
+    private sealed record AvatarDataCacheEntry(long LastWriteUtcTicks, long Length, string DataUri);
 }

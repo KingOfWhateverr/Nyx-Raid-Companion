@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
@@ -11,27 +12,41 @@ namespace NyxsQuestTracker.Server.Traders;
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderQuestServiceUnlockIndex
 {
-    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly TraderServiceCatalogFileService _serviceCatalog;
-    private readonly TraderServiceRewardLabelResolver _serviceLabelResolver;
-    private readonly TraderLocaleResolver _traderLocale;
-    private readonly SptDisplayNameResolver _displayNameResolver;
+    private readonly TraderServiceCatalog _serviceCatalog;
+    private readonly Func<string, string> _traderNameResolver;
+    private readonly Func<string, IReadOnlyList<string>, string> _serviceLabelResolver;
+    private readonly Action<string> _logError;
 
     private readonly object _gate = new();
     private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
 
     public TraderQuestServiceUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
-        TraderServiceCatalogFileService serviceCatalog,
+        TraderServiceCatalog serviceCatalog,
         TraderServiceRewardLabelResolver serviceLabelResolver,
         TraderLocaleResolver traderLocale,
         SptDisplayNameResolver displayNameResolver)
+        : this(
+            serviceCatalog,
+            traderLocale.GetNickname,
+            (serviceType, itemsToReceive) => serviceLabelResolver.ResolveServiceLabel(
+                serviceType,
+                itemsToReceive,
+                displayNameResolver.ItemNameOrTpl),
+            message => logger.Error(message))
     {
-        _logger = logger;
+    }
+
+    internal TraderQuestServiceUnlockIndex(
+        TraderServiceCatalog serviceCatalog,
+        Func<string, string> traderNameResolver,
+        Func<string, IReadOnlyList<string>, string> serviceLabelResolver,
+        Action<string>? logError = null)
+    {
         _serviceCatalog = serviceCatalog;
+        _traderNameResolver = traderNameResolver;
         _serviceLabelResolver = serviceLabelResolver;
-        _traderLocale = traderLocale;
-        _displayNameResolver = displayNameResolver;
+        _logError = logError ?? (_ => { });
     }
 
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
@@ -41,8 +56,8 @@ public sealed class TraderQuestServiceUnlockIndex
             return Array.Empty<QuestRewardDto>();
         }
 
-        EnsureBuilt();
-        if (_cachedByQuestId!.TryGetValue(questId, out var rewards))
+        var cachedByQuestId = EnsureBuilt();
+        if (cachedByQuestId.TryGetValue(questId, out var rewards))
         {
             return rewards;
         }
@@ -50,42 +65,51 @@ public sealed class TraderQuestServiceUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
-    private void EnsureBuilt()
+    public void Invalidate()
     {
-        if (_cachedByQuestId is not null)
+        lock (_gate)
         {
-            return;
+            Volatile.Write(ref _cachedByQuestId, null);
+        }
+    }
+
+    private Dictionary<string, IReadOnlyList<QuestRewardDto>> EnsureBuilt()
+    {
+        var cached = Volatile.Read(ref _cachedByQuestId);
+        if (cached is not null)
+        {
+            return cached;
         }
 
         lock (_gate)
         {
-            if (_cachedByQuestId is not null)
+            cached = Volatile.Read(ref _cachedByQuestId);
+            if (cached is not null)
             {
-                return;
+                return cached;
             }
 
+            Dictionary<string, IReadOnlyList<QuestRewardDto>> built;
             try
             {
-                _cachedByQuestId = BuildIndex();
+                built = BuildIndex();
             }
             catch (Exception ex)
             {
-                _logger.Error($"Failed to build TraderQuestServiceUnlockIndex: {ex}");
-                _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+                _logError($"Failed to build TraderQuestServiceUnlockIndex: {ex}");
+                built = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
             }
+
+            Volatile.Write(ref _cachedByQuestId, built);
+            return built;
         }
     }
 
     private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex()
     {
-        var services = _serviceCatalog.LoadServices(out var tradersRoot);
+        var services = _serviceCatalog.LoadServices();
         if (services.Count == 0)
         {
-            if (string.IsNullOrWhiteSpace(tradersRoot))
-            {
-                _logger.Error("TraderQuestServiceUnlockIndex: could not locate SPT traders database root. No derived service unlocks will be shown.");
-            }
-
             return new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
         }
 
@@ -98,11 +122,8 @@ public sealed class TraderQuestServiceUnlockIndex
                 continue;
             }
 
-            var traderName = _traderLocale.GetNickname(service.TraderId);
-            var serviceLabel = _serviceLabelResolver.ResolveServiceLabel(
-                service.ServiceType,
-                service.ItemsToReceive,
-                _displayNameResolver.ItemNameOrTpl);
+            var traderName = _traderNameResolver(service.TraderId);
+            var serviceLabel = _serviceLabelResolver(service.ServiceType, service.ItemsToReceive);
 
             var label = $"Unlocks the {traderName} service \"{serviceLabel}\"";
             var dto = new QuestRewardDto("TraderServiceUnlock", label, null);

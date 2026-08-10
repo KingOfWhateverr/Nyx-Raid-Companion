@@ -1,38 +1,62 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.Json;
+using System.Threading;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Traders;
 
 // Some unlocks never show up in the quest reward block.
-// Pull them from the trader DB so the reward pane matches what SPT will unlock.
+// Pull them from SPT's hydrated tables so mod-added trader data is included.
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderQuestAssortUnlockIndex
 {
-    private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private readonly TraderLocaleResolver _traderLocale;
-    private readonly SptDisplayNameResolver _displayNameResolver;
+    private readonly TradersTable _traders;
+    private readonly TemplateTable _templates;
+    private readonly Func<string, string> _traderNameResolver;
+    private readonly Func<string, string> _itemNameResolver;
+    private readonly Func<string, string> _customizationNameResolver;
+    private readonly Action<string> _logError;
 
     private readonly object _gate = new();
-    private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
-
-    private Dictionary<string, string>? _cachedAssortUnlockLabelByAssortId;
-    private Dictionary<string, string>? _cachedCustomizationLabelById;
+    private CacheSnapshot? _cache;
 
     public TraderQuestAssortUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
         TraderLocaleResolver traderLocale,
-        SptDisplayNameResolver displayNameResolver)
+        SptDisplayNameResolver displayNameResolver,
+        TradersTable traders,
+        TemplateTable templates)
+        : this(
+            traders,
+            templates,
+            traderLocale.GetNickname,
+            displayNameResolver.ItemNameOrTpl,
+            displayNameResolver.CustomizationNameOrId,
+            message => logger.Error(message))
     {
-        _logger = logger;
-        _traderLocale = traderLocale;
-        _displayNameResolver = displayNameResolver;
+    }
+
+    internal TraderQuestAssortUnlockIndex(
+        TradersTable traders,
+        TemplateTable templates,
+        Func<string, string> traderNameResolver,
+        Func<string, string> itemNameResolver,
+        Func<string, string> customizationNameResolver,
+        Action<string>? logError = null)
+    {
+        _traders = traders;
+        _templates = templates;
+        _traderNameResolver = traderNameResolver;
+        _itemNameResolver = itemNameResolver;
+        _customizationNameResolver = customizationNameResolver;
+        _logError = logError ?? (_ => { });
     }
 
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
@@ -42,13 +66,10 @@ public sealed class TraderQuestAssortUnlockIndex
             return Array.Empty<QuestRewardDto>();
         }
 
-        EnsureBuilt();
-        if (_cachedByQuestId!.TryGetValue(questId, out var rewards))
-        {
-            return rewards;
-        }
-
-        return Array.Empty<QuestRewardDto>();
+        var cache = EnsureBuilt();
+        return cache.RewardsByQuestId.TryGetValue(questId, out var rewards)
+            ? rewards
+            : Array.Empty<QuestRewardDto>();
     }
 
     public bool TryGetAssortmentUnlockLabel(string assortId, out string label)
@@ -59,16 +80,7 @@ public sealed class TraderQuestAssortUnlockIndex
             return false;
         }
 
-        EnsureBuilt();
-        if (_cachedAssortUnlockLabelByAssortId is not null
-            && _cachedAssortUnlockLabelByAssortId.TryGetValue(assortId, out var resolvedLabel)
-            && resolvedLabel is not null)
-        {
-            label = resolvedLabel;
-            return true;
-        }
-
-        return false;
+        return EnsureBuilt().AssortUnlockLabelByAssortId.TryGetValue(assortId, out label!);
     }
 
     public bool TryGetCustomizationUnlockLabel(string customizationId, out string label)
@@ -79,428 +91,271 @@ public sealed class TraderQuestAssortUnlockIndex
             return false;
         }
 
-        EnsureBuilt();
-        if (_cachedCustomizationLabelById is not null
-            && _cachedCustomizationLabelById.TryGetValue(customizationId, out var resolvedLabel)
-            && resolvedLabel is not null)
-        {
-            label = resolvedLabel;
-            return true;
-        }
-
-        return false;
+        return EnsureBuilt().CustomizationLabelById.TryGetValue(customizationId, out label!);
     }
 
-    private void EnsureBuilt()
+    public void Invalidate()
     {
-        if (_cachedByQuestId is not null)
+        lock (_gate)
         {
-            return;
+            Volatile.Write(ref _cache, null);
+        }
+    }
+
+    private CacheSnapshot EnsureBuilt()
+    {
+        var cached = Volatile.Read(ref _cache);
+        if (cached is not null)
+        {
+            return cached;
         }
 
         lock (_gate)
         {
-            if (_cachedByQuestId is not null)
+            cached = Volatile.Read(ref _cache);
+            if (cached is not null)
             {
-                return;
+                return cached;
             }
 
+            CacheSnapshot built;
             try
             {
-                _cachedByQuestId = BuildIndex(out _cachedAssortUnlockLabelByAssortId, out _cachedCustomizationLabelById);
+                built = BuildIndex();
             }
             catch (Exception ex)
             {
-                _logger.Error($"Failed to build TraderQuestAssortUnlockIndex: {ex}");
-                _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+                _logError($"Failed to build TraderQuestAssortUnlockIndex: {ex}");
+                built = CacheSnapshot.Empty;
             }
+
+            Volatile.Write(ref _cache, built);
+            return built;
         }
     }
 
-    private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex(
-        out Dictionary<string, string> assortUnlockLabelByAssortId,
-        out Dictionary<string, string> customizationLabelById
-    )
+    private CacheSnapshot BuildIndex()
     {
-        assortUnlockLabelByAssortId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        customizationLabelById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        var tradersRoot = ResolveTradersRootOrNull();
-        if (tradersRoot is null)
-        {
-            _logger.Error("TraderQuestAssortUnlockIndex: could not locate SPT traders database root. No derived unlocks will be shown.");
-            return new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        var customizationById = LoadCustomizationTemplatesBestEffort();
-
         var byQuest = new Dictionary<string, List<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        var assortUnlockLabelByAssortId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var customizationLabelById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var traderDir in Directory.EnumerateDirectories(tradersRoot))
+        foreach (var (tableTraderId, trader) in _traders)
         {
-            var traderId = Path.GetFileName(traderDir);
+            if (trader is null)
+            {
+                continue;
+            }
+
+            var traderId = ResolveTraderId(tableTraderId, trader);
             if (string.IsNullOrWhiteSpace(traderId))
             {
                 continue;
             }
 
-            // 1) questassort.json + assort.json unlocks
-            var assortPath = Path.Combine(traderDir, "assort.json");
-            var questAssortPath = Path.Combine(traderDir, "questassort.json");
-            if (File.Exists(assortPath) && File.Exists(questAssortPath))
+            try
             {
-                TryIndexQuestAssortUnlocks(byQuest, assortUnlockLabelByAssortId, traderId, assortPath, questAssortPath);
+                IndexQuestAssortUnlocks(byQuest, assortUnlockLabelByAssortId, traderId, trader);
             }
-
-            // 2) suits*.json unlocks (cosmetics / clothing) gated by quest completion
-            TryIndexSuitUnlocks(byQuest, customizationLabelById, traderId, traderDir, customizationById);
-        }
-
-        // Keep ordering stable for renderer snapshots and API output.
-        var finalized = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var kvp in byQuest)
-        {
-            var stable = kvp.Value
-                .OrderBy(x => x.Type, StringComparer.Ordinal)
-                .ThenBy(x => x.Label ?? string.Empty, StringComparer.Ordinal)
-                .ToList();
-
-            finalized[kvp.Key] = stable;
-        }
-
-        return finalized;
-    }
-
-    private void TryIndexQuestAssortUnlocks(
-        Dictionary<string, List<QuestRewardDto>> byQuest,
-        Dictionary<string, string> assortUnlockLabelByAssortId,
-        string traderId,
-        string assortPath,
-        string questAssortPath)
-    {
-        Dictionary<string, string> itemIdToTpl;
-        Dictionary<string, int> itemIdToLoyalty;
-        try
-        {
-            (itemIdToTpl, itemIdToLoyalty) = LoadAssortMaps(assortPath);
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"TraderQuestAssortUnlockIndex: failed parsing assort.json for trader {traderId}: {ex.Message}");
-            return;
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(questAssortPath));
-            foreach (var stageProp in doc.RootElement.EnumerateObject())
+            catch (Exception ex)
             {
-                // questassort.json stages are typically "success", "started", "fail"
-                // Each maps: itemId -> questId
-                if (stageProp.Value.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                foreach (var mapping in stageProp.Value.EnumerateObject())
-                {
-                    var itemId = mapping.Name;
-                    var questId = mapping.Value.GetString();
-                    if (string.IsNullOrWhiteSpace(itemId) || string.IsNullOrWhiteSpace(questId))
-                    {
-                        continue;
-                    }
-
-                    if (!itemIdToTpl.TryGetValue(itemId, out var tpl))
-                    {
-                        // Some traders may reference non-item entries; ignore.
-                        continue;
-                    }
-
-                    itemIdToLoyalty.TryGetValue(itemId, out var ll);
-
-                    var itemName = _displayNameResolver.ItemNameOrTpl(tpl);
-                    var traderName = _traderLocale.GetNickname(traderId);
-
-                    var suffix = ll > 0 ? $" LL{ll}" : string.Empty;
-                    var label = $"Unlock purchase of {itemName} at {traderName}{suffix}";
-
-                    assortUnlockLabelByAssortId[itemId] = label;
-
-                    var dto = new QuestRewardDto("AssortmentUnlock", label, null);
-
-                    if (!byQuest.TryGetValue(questId, out var list))
-                    {
-                        list = new List<QuestRewardDto>();
-                        byQuest[questId] = list;
-                    }
-
-                    list.Add(dto);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"TraderQuestAssortUnlockIndex: failed parsing questassort.json for trader {traderId}: {ex.Message}");
-        }
-    }
-
-    private void TryIndexSuitUnlocks(
-        Dictionary<string, List<QuestRewardDto>> byQuest,
-        Dictionary<string, string> customizationLabelById,
-        string traderId,
-        string traderDir,
-        IReadOnlyDictionary<string, CustomizationTemplate> customizationById)
-    {
-        // Different SPT builds store suit offers in one or more files.
-        var suitFiles = new[]
-        {
-            Path.Combine(traderDir, "suits.json"),
-            Path.Combine(traderDir, "bearsuits.json"),
-            Path.Combine(traderDir, "usecsuits.json")
-        };
-
-        var traderName = _traderLocale.GetNickname(traderId);
-
-        foreach (var suitPath in suitFiles)
-        {
-            if (!File.Exists(suitPath))
-            {
-                continue;
+                _logError($"TraderQuestAssortUnlockIndex: failed indexing assortments for trader {traderId}: {ex.Message}");
             }
 
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(suitPath));
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                {
-                    continue;
-                }
-
-                foreach (var offer in doc.RootElement.EnumerateArray())
-                {
-                    if (!offer.TryGetProperty("suiteId", out var suiteIdEl) || suiteIdEl.ValueKind != JsonValueKind.String)
-                    {
-                        continue;
-                    }
-
-                    var suiteId = suiteIdEl.GetString();
-                    if (string.IsNullOrWhiteSpace(suiteId))
-                    {
-                        continue;
-                    }
-
-                    if (!offer.TryGetProperty("requirements", out var reqEl) || reqEl.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    var loyaltyLevel = 0;
-                    if (reqEl.TryGetProperty("loyaltyLevel", out var llEl) && llEl.ValueKind == JsonValueKind.Number)
-                    {
-                        llEl.TryGetInt32(out loyaltyLevel);
-                    }
-
-                    if (!reqEl.TryGetProperty("questRequirements", out var qrEl) || qrEl.ValueKind != JsonValueKind.Array)
-                    {
-                        continue;
-                    }
-
-                    // Resolve suit name from locale-aware display-name resolver first, then template metadata.
-                    var suitName = ResolveCustomizationName(suiteId, customizationById);
-                    var suitSide = ResolveCustomizationSide(suiteId, customizationById);
-
-                    var suffix = loyaltyLevel > 0 ? $" LL{loyaltyLevel}" : string.Empty;
-
-                    foreach (var q in qrEl.EnumerateArray())
-                    {
-                        if (q.ValueKind != JsonValueKind.String)
-                        {
-                            continue;
-                        }
-
-                        var questId = q.GetString();
-                        if (string.IsNullOrWhiteSpace(questId))
-                        {
-                            continue;
-                        }
-
-                        var label = $"Unlock purchase of {suitName} clothing at {traderName}{suffix}";
-                        if (!string.IsNullOrWhiteSpace(suitSide))
-                        {
-                            // Overlay filtering uses this prefix convention.
-                            label = $"[{suitSide}] {label}";
-                        }
-
-                        customizationLabelById[suiteId] = label;
-
-                        var dto = new QuestRewardDto("CustomizationUnlock", label, null);
-
-                        if (!byQuest.TryGetValue(questId, out var list))
-                        {
-                            list = new List<QuestRewardDto>();
-                            byQuest[questId] = list;
-                        }
-
-                        // Deduplicate within a quest (multiple files can repeat offers).
-                        if (list.Any(x => string.Equals(x.Type, dto.Type, StringComparison.Ordinal) &&
-                                          string.Equals(x.Label, dto.Label, StringComparison.Ordinal)))
-                        {
-                            continue;
-                        }
-
-                        list.Add(dto);
-                    }
-                }
+                IndexSuitUnlocks(byQuest, customizationLabelById, traderId, trader);
             }
             catch (Exception ex)
             {
-                _logger.Error($"TraderQuestAssortUnlockIndex: failed parsing suits file '{Path.GetFileName(suitPath)}' for trader {traderId}: {ex.Message}");
+                _logError($"TraderQuestAssortUnlockIndex: failed indexing suits for trader {traderId}: {ex.Message}");
+            }
+        }
+
+        var finalized = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (questId, rewards) in byQuest)
+        {
+            finalized[questId] = rewards
+                .OrderBy(static reward => reward.Type, StringComparer.Ordinal)
+                .ThenBy(static reward => reward.Label ?? string.Empty, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        return new CacheSnapshot(finalized, assortUnlockLabelByAssortId, customizationLabelById);
+    }
+
+    private void IndexQuestAssortUnlocks(
+        Dictionary<string, List<QuestRewardDto>> byQuest,
+        Dictionary<string, string> assortUnlockLabelByAssortId,
+        string traderId,
+        Trader trader)
+    {
+        var assort = trader.Assort;
+        var questAssort = trader.QuestAssort;
+        if (assort is null || questAssort is null)
+        {
+            return;
+        }
+
+        var templateByAssortId = new Dictionary<MongoId, MongoId>();
+        foreach (var item in assort.Items ?? [])
+        {
+            if (item is null || item.Id.IsEmpty || item.Template.IsEmpty)
+            {
+                continue;
+            }
+
+            templateByAssortId[item.Id] = item.Template;
+        }
+
+        var traderName = _traderNameResolver(traderId);
+
+        // Preserve all SPT stages. Nyx historically reports started/fail mappings as
+        // well as success mappings when they are present in the hydrated table.
+        foreach (var (_, mappings) in questAssort)
+        {
+            if (mappings is null)
+            {
+                continue;
+            }
+
+            foreach (var (assortId, questId) in mappings)
+            {
+                if (assortId.IsEmpty || questId.IsEmpty || !templateByAssortId.TryGetValue(assortId, out var itemTpl))
+                {
+                    continue;
+                }
+
+                var loyaltyLevel = 0;
+                assort.LoyalLevelItems?.TryGetValue(assortId, out loyaltyLevel);
+
+                var itemName = _itemNameResolver(itemTpl.ToString());
+                var loyaltySuffix = loyaltyLevel > 0 ? $" LL{loyaltyLevel}" : string.Empty;
+                var label = $"Unlock purchase of {itemName} at {traderName}{loyaltySuffix}";
+
+                assortUnlockLabelByAssortId[assortId.ToString()] = label;
+                AddReward(
+                    byQuest,
+                    questId.ToString(),
+                    new QuestRewardDto("AssortmentUnlock", label, null),
+                    deduplicate: false);
             }
         }
     }
 
-    private static (Dictionary<string, string> itemIdToTpl, Dictionary<string, int> itemIdToLoyalty) LoadAssortMaps(string assortPath)
+    private void IndexSuitUnlocks(
+        Dictionary<string, List<QuestRewardDto>> byQuest,
+        Dictionary<string, string> customizationLabelById,
+        string traderId,
+        Trader trader)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(assortPath));
-        var root = doc.RootElement;
+        var traderName = _traderNameResolver(traderId);
 
-        var itemIdToTpl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var itemIdToLoyalty = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        if (root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+        foreach (var suit in trader.Suits ?? [])
         {
-            foreach (var item in itemsEl.EnumerateArray())
+            if (suit is null || suit.SuiteId.IsEmpty || suit.Requirements?.QuestRequirements is not { } questRequirements)
             {
-                if (!item.TryGetProperty("_id", out var idEl) || idEl.ValueKind != JsonValueKind.String)
-                {
-                    continue;
-                }
-
-                if (!item.TryGetProperty("_tpl", out var tplEl) || tplEl.ValueKind != JsonValueKind.String)
-                {
-                    continue;
-                }
-
-                var id = idEl.GetString();
-                var tpl = tplEl.GetString();
-                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tpl))
-                {
-                    continue;
-                }
-
-                itemIdToTpl[id] = tpl;
-            }
-        }
-
-        if (root.TryGetProperty("loyal_level_items", out var llEl) && llEl.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var prop in llEl.EnumerateObject())
-            {
-                if (prop.Value.ValueKind != JsonValueKind.Number)
-                {
-                    continue;
-                }
-
-                if (prop.Value.TryGetInt32(out var ll))
-                {
-                    itemIdToLoyalty[prop.Name] = ll;
-                }
-            }
-        }
-
-        return (itemIdToTpl, itemIdToLoyalty);
-    }
-
-    private IReadOnlyDictionary<string, CustomizationTemplate> LoadCustomizationTemplatesBestEffort()
-    {
-        var path = ResolveCustomizationJsonPathOrNull();
-        if (path is null || !File.Exists(path))
-        {
-            return new Dictionary<string, CustomizationTemplate>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return new Dictionary<string, CustomizationTemplate>(StringComparer.OrdinalIgnoreCase);
+                continue;
             }
 
-            var dict = new Dictionary<string, CustomizationTemplate>(StringComparer.OrdinalIgnoreCase);
-            foreach (var prop in doc.RootElement.EnumerateObject())
+            var suiteId = suit.SuiteId.ToString();
+            var suitName = ResolveCustomizationName(suit.SuiteId);
+            var suitSide = ResolveCustomizationSide(suit.SuiteId);
+            var loyaltySuffix = FormatLoyaltySuffix(suit.Requirements.LoyaltyLevel);
+
+            foreach (var questId in questRequirements)
             {
-                if (prop.Value.ValueKind != JsonValueKind.Object)
+                if (string.IsNullOrWhiteSpace(questId))
                 {
                     continue;
                 }
 
-                var id = prop.Name;
-                var name = id;
-                var side = string.Empty;
-
-                if (prop.Value.TryGetProperty("_props", out var propsEl) && propsEl.ValueKind == JsonValueKind.Object)
+                var label = $"Unlock purchase of {suitName} clothing at {traderName}{loyaltySuffix}";
+                if (!string.IsNullOrWhiteSpace(suitSide))
                 {
-                    if (propsEl.TryGetProperty("Name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
-                    {
-                        var n = nameEl.GetString();
-                        if (!string.IsNullOrWhiteSpace(n))
-                        {
-                            name = n;
-                        }
-                    }
-                    else if (propsEl.TryGetProperty("ShortName", out var snEl) && snEl.ValueKind == JsonValueKind.String)
-                    {
-                        var n = snEl.GetString();
-                        if (!string.IsNullOrWhiteSpace(n))
-                        {
-                            name = n;
-                        }
-                    }
-
-                    if (propsEl.TryGetProperty("Side", out var sideEl))
-                    {
-                        side = NormalizeSide(sideEl);
-                    }
+                    label = $"[{suitSide}] {label}";
                 }
 
-                dict[id] = new CustomizationTemplate(name, side);
+                customizationLabelById[suiteId] = label;
+                AddReward(
+                    byQuest,
+                    questId,
+                    new QuestRewardDto("CustomizationUnlock", label, null),
+                    deduplicate: true);
             }
-
-            return dict;
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"TraderQuestAssortUnlockIndex: failed parsing customization.json: {ex.Message}");
-            return new Dictionary<string, CustomizationTemplate>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
-    private static string NormalizeSide(JsonElement sideEl)
+    private string ResolveCustomizationName(MongoId customizationId)
     {
-        // customization.json uses an array of strings in modern SPT
-        if (sideEl.ValueKind == JsonValueKind.String)
+        var id = customizationId.ToString();
+        var resolved = _customizationNameResolver(id);
+        if (!string.IsNullOrWhiteSpace(resolved)
+            && !string.Equals(resolved, id, StringComparison.OrdinalIgnoreCase))
         {
-            return NormalizeSideToken(sideEl.GetString());
+            return resolved;
         }
 
-        if (sideEl.ValueKind == JsonValueKind.Array)
+        if (_templates.Customization?.TryGetValue(customizationId, out var template) == true
+            && template?.Properties is { } properties)
         {
-            foreach (var v in sideEl.EnumerateArray())
+            if (!string.IsNullOrWhiteSpace(properties.Name))
             {
-                if (v.ValueKind == JsonValueKind.String)
-                {
-                    var token = NormalizeSideToken(v.GetString());
-                    if (!string.IsNullOrWhiteSpace(token) && token is not "SAVAGE")
-                    {
-                        return token;
-                    }
-                }
+                return properties.Name;
+            }
+
+            if (!string.IsNullOrWhiteSpace(properties.ShortName))
+            {
+                return properties.ShortName;
+            }
+        }
+
+        return id;
+    }
+
+    private string ResolveCustomizationSide(MongoId customizationId)
+    {
+        if (_templates.Customization?.TryGetValue(customizationId, out var template) != true
+            || template?.Properties is not { } properties)
+        {
+            return string.Empty;
+        }
+
+        foreach (var side in properties.Side ?? [])
+        {
+            var normalized = NormalizeSideToken(side);
+            if (!string.IsNullOrWhiteSpace(normalized) && normalized is not "SAVAGE")
+            {
+                return normalized is "BEAR" or "USEC" ? normalized : string.Empty;
             }
         }
 
         return string.Empty;
+    }
+
+    private static string ResolveTraderId(MongoId tableTraderId, Trader trader)
+    {
+        if (!tableTraderId.IsEmpty)
+        {
+            return tableTraderId.ToString();
+        }
+
+        return trader.Base is { } traderBase && !traderBase.Id.IsEmpty
+            ? traderBase.Id.ToString()
+            : string.Empty;
+    }
+
+    private static string FormatLoyaltySuffix(double? loyaltyLevel)
+    {
+        if (!loyaltyLevel.HasValue
+            || loyaltyLevel.Value <= 0
+            || loyaltyLevel.Value != Math.Truncate(loyaltyLevel.Value)
+            || loyaltyLevel.Value > int.MaxValue)
+        {
+            return string.Empty;
+        }
+
+        return $" LL{(int)loyaltyLevel.Value}";
     }
 
     private static string NormalizeSideToken(string? token)
@@ -510,103 +365,55 @@ public sealed class TraderQuestAssortUnlockIndex
             return string.Empty;
         }
 
-        var t = token.Trim();
-        if (t.Equals("Bear", StringComparison.OrdinalIgnoreCase)) return "BEAR";
-        if (t.Equals("Usec", StringComparison.OrdinalIgnoreCase)) return "USEC";
-        if (t.Equals("Savage", StringComparison.OrdinalIgnoreCase)) return "SAVAGE";
-        return t.ToUpperInvariant();
+        var trimmed = token.Trim();
+        if (trimmed.Equals("Bear", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BEAR";
+        }
+
+        if (trimmed.Equals("Usec", StringComparison.OrdinalIgnoreCase))
+        {
+            return "USEC";
+        }
+
+        if (trimmed.Equals("Savage", StringComparison.OrdinalIgnoreCase))
+        {
+            return "SAVAGE";
+        }
+
+        return trimmed.ToUpperInvariant();
     }
 
-    private string ResolveCustomizationName(string customizationId, IReadOnlyDictionary<string, CustomizationTemplate> byId)
+    private static void AddReward(
+        Dictionary<string, List<QuestRewardDto>> byQuest,
+        string questId,
+        QuestRewardDto reward,
+        bool deduplicate)
     {
-        var resolved = _displayNameResolver.CustomizationNameOrId(customizationId);
-        if (!string.IsNullOrWhiteSpace(resolved)
-            && !string.Equals(resolved, customizationId, StringComparison.OrdinalIgnoreCase))
+        if (!byQuest.TryGetValue(questId, out var rewards))
         {
-            return resolved;
+            rewards = [];
+            byQuest[questId] = rewards;
         }
 
-        if (byId.TryGetValue(customizationId, out var tpl) && !string.IsNullOrWhiteSpace(tpl.Name))
+        if (deduplicate
+            && rewards.Any(existing => string.Equals(existing.Type, reward.Type, StringComparison.Ordinal)
+                && string.Equals(existing.Label, reward.Label, StringComparison.Ordinal)))
         {
-            return tpl.Name;
+            return;
         }
 
-        return customizationId;
+        rewards.Add(reward);
     }
 
-    private static string ResolveCustomizationSide(string customizationId, IReadOnlyDictionary<string, CustomizationTemplate> byId)
+    private sealed record CacheSnapshot(
+        Dictionary<string, IReadOnlyList<QuestRewardDto>> RewardsByQuestId,
+        Dictionary<string, string> AssortUnlockLabelByAssortId,
+        Dictionary<string, string> CustomizationLabelById)
     {
-        if (byId.TryGetValue(customizationId, out var tpl) && !string.IsNullOrWhiteSpace(tpl.Side))
-        {
-            if (tpl.Side is "BEAR" or "USEC")
-            {
-                return tpl.Side;
-            }
-        }
-
-        return string.Empty;
+        public static CacheSnapshot Empty => new(
+            new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
     }
-
-    private static string? ResolveTradersRootOrNull()
-    {
-        // Try common SPT server layouts. We intentionally do not persist anything to disk.
-        var cwd = Directory.GetCurrentDirectory();
-        var baseDir = AppContext.BaseDirectory;
-
-        var candidates = new[]
-        {
-            // Typical SPT server working dir (CWD = SPT server root)
-            Path.Combine(cwd, "SPT_Data", "database", "traders"),
-            Path.Combine(cwd, "spt_data", "database", "traders"),
-            Path.Combine(cwd, "database", "traders"),
-            Path.Combine(cwd, "db", "traders"),
-
-            // In case CWD differs, try from base directory
-            Path.Combine(baseDir, "SPT_Data", "database", "traders"),
-            Path.Combine(baseDir, "spt_data", "database", "traders"),
-            Path.Combine(baseDir, "database", "traders"),
-            Path.Combine(baseDir, "db", "traders")
-        };
-
-        foreach (var c in candidates)
-        {
-            if (Directory.Exists(c))
-            {
-                return c;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? ResolveCustomizationJsonPathOrNull()
-    {
-        var cwd = Directory.GetCurrentDirectory();
-        var baseDir = AppContext.BaseDirectory;
-
-        var candidates = new[]
-        {
-            Path.Combine(cwd, "SPT_Data", "database", "templates", "customization.json"),
-            Path.Combine(cwd, "spt_data", "database", "templates", "customization.json"),
-            Path.Combine(cwd, "database", "templates", "customization.json"),
-            Path.Combine(cwd, "db", "templates", "customization.json"),
-
-            Path.Combine(baseDir, "SPT_Data", "database", "templates", "customization.json"),
-            Path.Combine(baseDir, "spt_data", "database", "templates", "customization.json"),
-            Path.Combine(baseDir, "database", "templates", "customization.json"),
-            Path.Combine(baseDir, "db", "templates", "customization.json")
-        };
-
-        foreach (var c in candidates)
-        {
-            if (File.Exists(c))
-            {
-                return c;
-            }
-        }
-
-        return null;
-    }
-
-    private readonly record struct CustomizationTemplate(string Name, string Side);
 }

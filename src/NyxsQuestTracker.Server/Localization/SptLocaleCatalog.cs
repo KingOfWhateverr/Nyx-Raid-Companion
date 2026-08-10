@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using NyxsQuestTracker;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -52,16 +51,6 @@ public sealed class SptLocaleCatalog
     {
         EnsureLoaded();
         return (null, null, _globalLocale.Count);
-    }
-
-    public static IEnumerable<string> EnumerateDatabaseRoots()
-    {
-        var root = AppContext.BaseDirectory;
-
-        yield return Path.Combine(root, "SPT_Data", "database");
-        yield return Path.Combine(root, "Aki_Data", "Server", "database");
-        yield return Path.Combine(root, "SPT_Data", "Server", "database");
-        yield return Path.Combine(root, "database");
     }
 
     public void Refresh()

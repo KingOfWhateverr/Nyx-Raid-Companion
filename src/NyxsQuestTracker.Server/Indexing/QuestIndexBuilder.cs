@@ -92,6 +92,8 @@ public sealed partial class QuestIndexBuilder
         {
             var sw = Stopwatch.StartNew();
             _displayNameResolver.RefreshLocaleSnapshot();
+            _questAssortUnlockIndex.Invalidate();
+            _questServiceUnlockIndex.Invalidate();
             _questProductionUnlockIndex.Refresh();
             var diagnostics = new QuestIndexDiagnosticsCollector();
             MapCatalog? mapCatalog = null;
