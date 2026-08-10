@@ -2,9 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
@@ -18,15 +16,7 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardIndexEndpoints
 {
-    public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        app.MapMethods(QuestBoardRoutes.UnderRoot("api/index"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleIndexTreeAsync(context, logger));
-        app.MapMethods(QuestBoardRoutes.UnderRoot("api/v1/index"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleIndexDtoAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/v1/client/zones"), context => HandleClientZonesGetAsync(context, logger));
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/v1/client/zones"), context => HandleClientZonesPostAsync(context, logger));
-    }
-
-    private static async Task HandleIndexTreeAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleIndexTreeAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/index");
         try
@@ -91,7 +81,7 @@ internal static class QuestBoardIndexEndpoints
         }
     }
 
-    private static async Task HandleIndexDtoAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleIndexDtoAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/v1/index");
         try
@@ -132,7 +122,7 @@ internal static class QuestBoardIndexEndpoints
         }
     }
 
-    private static async Task HandleClientZonesGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleClientZonesGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -154,7 +144,7 @@ internal static class QuestBoardIndexEndpoints
         }
     }
 
-    private static async Task HandleClientZonesPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleClientZonesPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {

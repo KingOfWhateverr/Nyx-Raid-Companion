@@ -2,9 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
@@ -16,16 +14,7 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardSettingsEndpoints
 {
-    public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/settings/quest-visibility"), context => HandleQuestVisibilityGetAsync(context, logger));
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/quest-visibility"), context => HandleQuestVisibilityPostAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/settings/locale"), context => HandleLocaleGetAsync(context, logger));
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/locale"), context => HandleLocalePostAsync(context, logger));
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/settings/profile"), context => HandleProfilePostAsync(context, logger));
-    }
-
-    private static async Task HandleQuestVisibilityGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleQuestVisibilityGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -51,7 +40,7 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
-    private static async Task HandleQuestVisibilityPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleQuestVisibilityPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -90,7 +79,7 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
-    private static async Task HandleLocaleGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleLocaleGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -128,7 +117,7 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
-    private static async Task HandleLocalePostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleLocalePostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -161,7 +150,7 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
-    private static async Task HandleProfilePostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleProfilePostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {

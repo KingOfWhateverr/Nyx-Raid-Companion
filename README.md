@@ -15,7 +15,7 @@ and renders the Quest Board UI on the server. There is no separate frontend app 
 
 If you are trying to find route ownership, start with:
 
-- `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs`
+- `src/NyxsQuestTracker.Server/Web/Controllers/`
 - `src/NyxsQuestTracker.Server/Web/Endpoints/`
 - `src/NyxsQuestTracker.Server/Web/Endpoints/QuestBoardRoutes.cs`
 
@@ -71,7 +71,8 @@ Read these first if you are opening the repo cold:
 - `docs/rewards.md` - reward modeling and display notes
 
 If you are changing routes, server UI flow, or request handling, read the endpoint files in
-`src/NyxsQuestTracker.Server/Web/Endpoints/` before changing docs.
+`src/NyxsQuestTracker.Server/Web/Controllers/` and `src/NyxsQuestTracker.Server/Web/Endpoints/`
+before changing docs.
 
 ## Important project constraints
 

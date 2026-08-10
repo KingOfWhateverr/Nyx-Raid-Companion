@@ -65,13 +65,13 @@ public sealed class ProfileCatalogProvider
 
     private string SelectProfileId(IReadOnlyList<QuestBoardProfileSummaryDto> summaries)
     {
-        var active = _activeProfile.TryGetActiveProfileId();
+        var stored = _selection.TryGetSelectedProfileId();
+        var active = _activeProfile.TryGetActiveProfileId(stored);
         if (!string.IsNullOrWhiteSpace(active) && summaries.Any(p => string.Equals(p.ProfileId, active, StringComparison.OrdinalIgnoreCase)))
         {
             return active;
         }
 
-        var stored = _selection.TryGetSelectedProfileId();
         if (!string.IsNullOrWhiteSpace(stored) && summaries.Any(p => string.Equals(p.ProfileId, stored, StringComparison.OrdinalIgnoreCase)))
         {
             return stored;
@@ -88,4 +88,3 @@ public sealed class ProfileCatalogProvider
             .FirstOrDefault() ?? "";
     }
 }
-

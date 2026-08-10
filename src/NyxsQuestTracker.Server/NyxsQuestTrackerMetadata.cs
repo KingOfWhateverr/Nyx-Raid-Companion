@@ -3,10 +3,11 @@ using System.Linq;
 using System.Reflection;
 using SemanticVersioning;
 using SPTarkov.Server.Core.Models.Spt.Mod;
+using SPTarkov.Server.Web;
 
 namespace NyxsQuestTracker;
 
-public sealed record NyxsQuestTrackerMetadata : IModMetadata
+public sealed record NyxsQuestTrackerMetadata : IModMetadata, IModBlazorMetadata
 {
     public string ModGuid { get; init; } = "com.KingofWhateverr.nyxsquesttracker";
 
@@ -29,6 +30,12 @@ public sealed record NyxsQuestTrackerMetadata : IModMetadata
     public string? Url { get; init; }
 
     public string License { get; init; } = "SEE LICENSE";
+
+    public string? WWWRootUrl { get; init; }
+
+    public string? HomePage { get; init; } = "/questboard";
+
+    public string? HomePageDescription { get; init; } = "Quest, progression, hideout, skill, and unlock tracking.";
 }
 
 internal static class NyxsQuestTrackerBuildInfo

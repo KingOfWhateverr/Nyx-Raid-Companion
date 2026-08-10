@@ -24,7 +24,7 @@ The UI is rendered by the server. Do not assume a separate frontend app or a Typ
 - Endpoints are registered through ASP.NET endpoint routing in the current C# host.
 - Do not assume legacy `StaticRouter` or `DynamicRouter` behavior.
 - When checking routes, use the current files under
-  `src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs` and
+  `src/NyxsQuestTracker.Server/Web/Controllers/` and
   `src/NyxsQuestTracker.Server/Web/Endpoints/`.
 
 ## Local environment details

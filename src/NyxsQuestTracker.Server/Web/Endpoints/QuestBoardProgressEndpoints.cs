@@ -1,9 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Hideout;
@@ -15,18 +13,7 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardProgressEndpoints
 {
-    public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/profiles"), context => HandleProfilesAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/status/version"), context => HandleStatusVersionAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/status"), context => HandleStatusAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/hideout/version"), context => HandleHideoutVersionAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/hideout"), context => HandleHideoutAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/skills/version"), context => HandleSkillsVersionAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/skills"), context => HandleSkillsAsync(context, logger));
-    }
-
-    private static async Task HandleProfilesAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleProfilesAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/profiles");
         try
@@ -48,7 +35,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleStatusVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleStatusVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/status/version");
         try
@@ -73,7 +60,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/status");
         try
@@ -117,7 +104,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleHideoutVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleHideoutVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/hideout/version");
         try
@@ -142,7 +129,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/hideout");
         try
@@ -182,7 +169,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleSkillsVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleSkillsVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/skills/version");
         try
@@ -207,7 +194,7 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
-    private static async Task HandleSkillsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleSkillsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/skills");
         try

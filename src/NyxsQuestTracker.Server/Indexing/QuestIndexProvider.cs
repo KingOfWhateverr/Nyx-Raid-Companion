@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Helpers;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
-[Injectable(InjectionType.Singleton)]
-public sealed partial class QuestIndexProvider
+[Injectable(InjectionType.Singleton, OnLoadOrder.PostLoad)]
+public sealed partial class QuestIndexProvider : IOnLoad
 {
     internal const string CurrentApiVersion = "1";
 
@@ -69,6 +71,13 @@ public sealed partial class QuestIndexProvider
     public void KickoffStartupWarmAsync()
     {
         _warmupService.KickoffStartupWarmAsync();
+    }
+
+    public Task OnLoadAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        KickoffStartupWarmAsync();
+        return Task.CompletedTask;
     }
 
     internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;

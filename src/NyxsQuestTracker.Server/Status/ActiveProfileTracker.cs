@@ -1,45 +1,80 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Services.Profile;
 
 namespace NyxsQuestTracker.Server.Status;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class ActiveProfileTracker
 {
+    internal const int ActivityWindowMinutes = 1;
+
+    private readonly ProfileActivityService _profileActivityService;
     private readonly object _gate = new();
-    private string? _activeProfileId;
+    private string? _lastResolvedProfileId;
 
-    public string? TryGetActiveProfileId()
+    public ActiveProfileTracker(ProfileActivityService profileActivityService)
     {
-        lock (_gate)
-        {
-            return _activeProfileId;
-        }
+        _profileActivityService = profileActivityService;
     }
 
-    public bool ObserveProfileId(string? profileId)
+    public string? TryGetActiveProfileId(string? preferredProfileId = null)
     {
-        var normalized = Normalize(profileId);
-        if (normalized is null)
-        {
-            return false;
-        }
+        var activeProfileIds = NormalizeActiveProfileIds(
+            _profileActivityService.GetActiveProfileIdsWithinMinutes(ActivityWindowMinutes));
 
         lock (_gate)
         {
-            if (string.Equals(_activeProfileId, normalized, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
+            _lastResolvedProfileId = SelectActiveProfileId(
+                activeProfileIds,
+                preferredProfileId,
+                _lastResolvedProfileId);
 
-            _activeProfileId = normalized;
-            return true;
+            return _lastResolvedProfileId;
         }
     }
 
-    private static string? Normalize(string? profileId)
+    internal static IReadOnlyList<string> NormalizeActiveProfileIds(IEnumerable<string>? profileIds)
     {
-        var value = profileId?.Trim();
-        return string.IsNullOrWhiteSpace(value) ? null : value;
+        if (profileIds is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        return profileIds
+            .Select(profileId => profileId?.Trim())
+            .Where(profileId => !string.IsNullOrWhiteSpace(profileId))
+            .Select(profileId => profileId!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static string? SelectActiveProfileId(
+        IReadOnlyList<string> activeProfileIds,
+        string? preferredProfileId,
+        string? previousProfileId)
+    {
+        if (activeProfileIds.Count == 0)
+        {
+            return null;
+        }
+
+        return FindMatch(activeProfileIds, preferredProfileId)
+               ?? FindMatch(activeProfileIds, previousProfileId)
+               ?? activeProfileIds.OrderBy(profileId => profileId, StringComparer.OrdinalIgnoreCase).First();
+    }
+
+    private static string? FindMatch(IEnumerable<string> profileIds, string? candidate)
+    {
+        var normalized = candidate?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        return profileIds.FirstOrDefault(
+            profileId => string.Equals(profileId, normalized, StringComparison.OrdinalIgnoreCase));
     }
 }

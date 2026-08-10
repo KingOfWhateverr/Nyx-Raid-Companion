@@ -60,12 +60,13 @@ public sealed class SelectedPmcProfileResolver
             return requested;
         }
 
-        if (TryResolveProfile(profiles, _activeProfile.TryGetActiveProfileId(), out var active))
+        var storedProfileId = _selection.TryGetSelectedProfileId();
+        if (TryResolveProfile(profiles, _activeProfile.TryGetActiveProfileId(storedProfileId), out var active))
         {
             return active;
         }
 
-        if (TryResolveProfile(profiles, _selection.TryGetSelectedProfileId(), out var stored))
+        if (TryResolveProfile(profiles, storedProfileId, out var stored))
         {
             return stored;
         }

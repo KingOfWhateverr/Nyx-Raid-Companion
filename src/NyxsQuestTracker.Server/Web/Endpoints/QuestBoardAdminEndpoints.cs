@@ -1,8 +1,6 @@
 using System;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Indexing;
 using SPTarkov.Server.Core.Models.Utils;
@@ -11,13 +9,7 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardAdminEndpoints
 {
-    public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        app.MapPost(QuestBoardRoutes.UnderRoot("api/admin/rebuild"), context => HandleManualRebuildAsync(context, logger));
-        app.MapGet(QuestBoardRoutes.UnderRoot("api/admin/rebuild/status"), context => HandleRebuildStatusAsync(context, logger));
-    }
-
-    private static async Task HandleManualRebuildAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleManualRebuildAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -43,7 +35,7 @@ internal static class QuestBoardAdminEndpoints
         }
     }
 
-    private static async Task HandleRebuildStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleRebuildStatusAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {

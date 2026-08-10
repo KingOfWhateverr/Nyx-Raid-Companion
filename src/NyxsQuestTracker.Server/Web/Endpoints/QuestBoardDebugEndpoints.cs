@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -20,13 +18,7 @@ namespace NyxsQuestTracker.Server.Web.Endpoints;
 
 internal static class QuestBoardDebugEndpoints
 {
-    public static void Register(IEndpointRouteBuilder app, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/raw-quest-db"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleRawQuestDbAsync(context, logger));
-        app.MapMethods(QuestBoardRoutes.UnderRoot("debug/location-hints"), new[] { HttpMethods.Get, HttpMethods.Post }, context => HandleLocationHintsAsync(context, logger));
-    }
-
-    private static async Task HandleRawQuestDbAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleRawQuestDbAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {
@@ -110,7 +102,7 @@ internal static class QuestBoardDebugEndpoints
         }
     }
 
-    private static async Task HandleLocationHintsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    internal static async Task HandleLocationHintsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         try
         {

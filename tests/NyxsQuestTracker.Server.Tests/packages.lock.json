@@ -44,11 +44,6 @@
         "resolved": "2026.2.0",
         "contentHash": "drvAEaI7Xf4wU6dx4UTB9MoZWXZlraaQ0qoeThPQ411FxNhId7QdUTukIC9I8aUHP0ycAaGwZNKqSvfOZQvUlg=="
       },
-      "Lib.Harmony": {
-        "type": "Transitive",
-        "resolved": "2.4.2",
-        "contentHash": "D2X9ojVjqbqdqWVK3VQETrEb56yVoXxtEp6tP5UvW0PP+bA4uJiswqOxF8GhH02ECwyevUa9vwhwdLzyXfksbw=="
-      },
       "Microsoft.AspNetCore.Authorization": {
         "type": "Transitive",
         "resolved": "10.0.1",
@@ -420,7 +415,6 @@
       "NyxsQuestTracker-Server": {
         "type": "Project",
         "dependencies": {
-          "Lib.Harmony": "[2.4.2, )",
           "NyxsQuestTracker-Core": "[1.0.0, )",
           "SPTarkov.Common": "[4.1.2, )",
           "SPTarkov.DI": "[4.1.2, )",

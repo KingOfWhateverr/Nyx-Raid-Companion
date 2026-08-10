@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <!-- SPT loads this assembly into its existing host; this project is not a standalone app. -->
     <OutputType>Library</OutputType>
@@ -31,17 +31,11 @@
     </None>
   </ItemGroup>
 
-  <!-- Use ASP.NET Core types without treating this project as a standalone web host. -->
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="SPTarkov.Common" Version="$(NyxSptVersion)" />
     <PackageReference Include="SPTarkov.DI" Version="$(NyxSptVersion)" />
     <PackageReference Include="SPTarkov.Server.Core" Version="$(NyxSptVersion)" />
     <PackageReference Include="SPTarkov.Server.Web" Version="$(NyxSptVersion)" />
-    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
   </ItemGroup>
 
   <ItemGroup>
