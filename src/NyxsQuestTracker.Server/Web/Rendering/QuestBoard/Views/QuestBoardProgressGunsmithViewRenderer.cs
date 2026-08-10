@@ -1,15 +1,337 @@
-
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 
 internal static class QuestBoardProgressGunsmithViewRenderer
 {
-    internal static void Render(StringBuilder sb)
+    private const string GunsmithPrefix = "Gunsmith - ";
+    private const string NumberedPartPrefix = "Gunsmith - Part ";
+
+    internal static void Render(StringBuilder sb, RenderContext ctx)
     {
+        if (ctx.Snapshot is null)
+        {
+            sb.Append("<p class=\"dim\">No snapshot available.</p>");
+            return;
+        }
+
+        var quests = BuildQuestList(ctx.Snapshot, ctx.GlobalLocaleValue);
+        if (quests.Count == 0)
+        {
+            sb.Append("<h2>Gunsmith</h2><p class=\"dim\">No Gunsmith quests are available for this profile.</p>");
+            return;
+        }
+
+        var questById = ctx.Snapshot.Traders
+            .SelectMany(static trader => trader.Quests)
+            .Where(static quest => !string.IsNullOrWhiteSpace(quest.QuestId))
+            .GroupBy(static quest => quest.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var numberedCount = quests.Count(static quest => quest.PartNumber.HasValue);
+        var specialCount = quests.Count - numberedCount;
+        var firstQuestId = quests[0].Quest.QuestId;
+
         sb.Append("<h2>Gunsmith</h2>");
-        sb.Append("<div class=\"qbProgressPlaceholder\">");
-        sb.Append("<div class=\"dim\">Gunsmith progress tracking – WIP</div>");
-        sb.Append("</div>");
+        sb.Append("<section class=\"qbGunsmithSummary\" data-qb-gunsmith-summary=\"1\" data-quest-count=\"")
+            .Append(quests.Count)
+            .Append("\"><div class=\"qbGunsmithSummaryTop\"><div><div class=\"qbGunsmithSummaryTitle\">Series progress</div><div class=\"dim\">")
+            .Append(numberedCount)
+            .Append(" numbered builds");
+        if (specialCount > 0)
+        {
+            sb.Append(" + ").Append(specialCount).Append(" special order").Append(specialCount == 1 ? string.Empty : "s");
+        }
+
+        sb.Append("</div></div><div class=\"qbGunsmithSummaryCount\" data-qb-gunsmith-summary-count=\"1\">0/")
+            .Append(quests.Count)
+            .Append("</div></div><div class=\"qbGunsmithSummaryProgress\"><div class=\"qbProgressBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbProgressBarFill\" style=\"width:0%\"></div></div><div class=\"qbGunsmithSummaryPercent\" data-qb-gunsmith-summary-percent=\"1\">0%</div></div></section>");
+
+        sb.Append("<div class=\"qbQuestPane qbGunsmithPane\" data-qb-quest-pane=\"1\" data-qb-active-pane-key=\"")
+            .Append(ctx.Html(firstQuestId))
+            .Append("\"><div class=\"qbQuestPaneList\"><div class=\"qbQuestPaneListHeader\">Builds</div><div class=\"qbQuestPaneRows\">");
+
+        foreach (var entry in quests)
+        {
+            AppendQuestRow(sb, ctx, entry, string.Equals(entry.Quest.QuestId, firstQuestId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        sb.Append("</div></div><div class=\"qbQuestPaneInfo\"><div class=\"qbQuestPaneInfoInner\">");
+        foreach (var entry in quests)
+        {
+            AppendQuestDetail(
+                sb,
+                ctx,
+                entry,
+                questById,
+                string.Equals(entry.Quest.QuestId, firstQuestId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        sb.Append("</div></div></div>");
     }
+
+    internal static IReadOnlyList<GunsmithQuestViewModel> BuildQuestList(
+        QuestTreeIndexResponseDto snapshot,
+        Func<string, string?> globalLocaleValue)
+    {
+        return snapshot.Traders
+            .SelectMany(static trader => trader.Quests)
+            .Select(quest =>
+            {
+                var title = QuestBoardViewModelShared.ResolveQuestDisplayName(
+                    quest.QuestId,
+                    quest.Title ?? quest.QuestName,
+                    globalLocaleValue);
+                var partNumber = TryParsePartNumber(title);
+                return new GunsmithQuestViewModel(quest, title, partNumber, FlattenObjectives(quest.Objectives));
+            })
+            .Where(static entry => entry.Title.StartsWith(GunsmithPrefix, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static entry => entry.PartNumber.HasValue ? 0 : 1)
+            .ThenBy(static entry => entry.PartNumber ?? int.MaxValue)
+            .ThenBy(static entry => entry.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static entry => entry.Quest.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static void AppendQuestRow(
+        StringBuilder sb,
+        RenderContext ctx,
+        GunsmithQuestViewModel entry,
+        bool isActive)
+    {
+        var quest = entry.Quest;
+        var objectiveIds = string.Join(',', entry.Objectives.Select(static objective => objective.ObjectiveId));
+
+        sb.Append("<button type=\"button\" class=\"qbQuestPaneRow qbGunsmithRow")
+            .Append(isActive ? " active" : string.Empty)
+            .Append("\" data-qb-quest-row=\"1\" data-qb-gunsmith-quest=\"1\" data-qb-pane-key=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\" data-quest-id=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\" data-objective-ids=\"")
+            .Append(ctx.Html(objectiveIds))
+            .Append("\"><div class=\"qbQuestPaneRowTop\"><div class=\"qbQuestPaneRowMain\"><div class=\"qbQuestPaneRowTitle\"><span class=\"qbGunsmithPartTag\">")
+            .Append(ctx.Html(BuildPartLabel(entry)))
+            .Append("</span><span>")
+            .Append(ctx.Html(entry.Title))
+            .Append("</span></div><div class=\"qbQuestPaneMinLevel\">Level ")
+            .Append(quest.MinLevel?.ToString(CultureInfo.InvariantCulture) ?? "—")
+            .Append("</div></div><div class=\"qbQuestPaneRowStatus\"><span class=\"qbQuestStatusDot is-status-inactive\" data-quest-id=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\"></span><span class=\"qbQuestStatusBadge qbQuestStatusLabel is-status-inactive\" data-quest-id=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\">Locked</span></div>");
+
+        if (entry.Objectives.Count > 0)
+        {
+            sb.Append("<div class=\"qbQuestPaneMetaObjectives\">");
+            foreach (var objective in entry.Objectives.Take(10))
+            {
+                sb.Append("<span class=\"qbQuestPaneMetaObjectiveState qbObjState\" data-objective-id=\"")
+                    .Append(ctx.Html(objective.ObjectiveId))
+                    .Append("\">·</span>");
+            }
+
+            sb.Append("</div>");
+        }
+
+        sb.Append("</div></button>");
+    }
+
+    private static void AppendQuestDetail(
+        StringBuilder sb,
+        RenderContext ctx,
+        GunsmithQuestViewModel entry,
+        IReadOnlyDictionary<string, QuestBranchDto> questById,
+        bool isActive)
+    {
+        var quest = entry.Quest;
+        var objectiveIds = string.Join(',', entry.Objectives.Select(static objective => objective.ObjectiveId));
+
+        sb.Append("<section class=\"qbQuestPaneDetail qbGunsmithDetail")
+            .Append(isActive ? " active" : string.Empty)
+            .Append("\" data-qb-quest-detail=\"1\" data-qb-gunsmith-detail=\"1\" data-qb-pane-key=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\" data-quest-id=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\" data-objective-ids=\"")
+            .Append(ctx.Html(objectiveIds))
+            .Append("\"><div class=\"qbQuestPaneDetailHeader\"><div class=\"qbQuestPaneDetailTitle\"><span class=\"qbGunsmithPartTag\">")
+            .Append(ctx.Html(BuildPartLabel(entry)))
+            .Append("</span><div class=\"name\">")
+            .Append(ctx.Html(entry.Title))
+            .Append("</div></div><div class=\"qbQuestPaneDetailMeta\"><span class=\"qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive\" data-quest-id=\"")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("\">Locked</span><span>Mechanic</span><span>Level ")
+            .Append(quest.MinLevel?.ToString(CultureInfo.InvariantCulture) ?? "—")
+            .Append("+</span><span class=\"mono qbQuestPaneDetailQuestId qbQuestIdCell\">")
+            .Append(ctx.Html(quest.QuestId))
+            .Append("</span></div><div class=\"qbQuestPaneDetailColumns\">");
+
+        AppendPrerequisites(sb, ctx, quest, questById);
+        AppendRewards(sb, ctx, quest.Rewards);
+
+        sb.Append("</div></div><div class=\"qbQuestPaneDetailBody\"><div class=\"qbQuestPaneObjectiveSummary\" data-qb-gunsmith-objective-summary=\"1\">0 / ")
+            .Append(entry.Objectives.Count)
+            .Append(" complete</div><div class=\"qbQuestPaneObjectiveList\">");
+
+        if (entry.Objectives.Count == 0)
+        {
+            sb.Append("<div class=\"dim\">No objective details are available.</div>");
+        }
+        else
+        {
+            for (var i = 0; i < entry.Objectives.Count; i++)
+            {
+                var objective = entry.Objectives[i];
+                sb.Append("<div class=\"qbQuestPaneObjective\"><div class=\"qbQuestPaneObjectiveLine qbGunsmithObjectiveLine\"><span class=\"qbQuestConditionStatus\"><span class=\"qbObjState\" data-objective-id=\"")
+                    .Append(ctx.Html(objective.ObjectiveId))
+                    .Append("\">·</span></span><span class=\"qbGunsmithObjectiveNumber\">")
+                    .Append(i + 1)
+                    .Append(".</span><span class=\"qbQuestConditionDesc\">")
+                    .Append(ctx.Html(ResolveObjectiveText(objective)))
+                    .Append(" <span class=\"mono qbObjectiveIdCell\">")
+                    .Append(ctx.Html(objective.ConditionId))
+                    .Append("</span></span></div></div>");
+            }
+        }
+
+        sb.Append("</div></div></section>");
+    }
+
+    private static void AppendPrerequisites(
+        StringBuilder sb,
+        RenderContext ctx,
+        QuestBranchDto quest,
+        IReadOnlyDictionary<string, QuestBranchDto> questById)
+    {
+        sb.Append("<section class=\"qbQuestPaneInfoSection\"><h4 class=\"qbQuestPaneInfoSectionTitle\">Prerequisites</h4><ul class=\"qbQuestPaneInfoList\">");
+        var prerequisites = quest.PrerequisiteQuestIds ?? Array.Empty<string>();
+        if (prerequisites.Count == 0)
+        {
+            sb.Append("<li class=\"qbQuestPaneInfoItem\"><span class=\"mono\">(None)</span></li>");
+        }
+        else
+        {
+            foreach (var prerequisiteId in prerequisites.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var label = questById.TryGetValue(prerequisiteId, out var prerequisite)
+                    ? QuestBoardViewModelShared.ResolveQuestDisplayName(
+                        prerequisite.QuestId,
+                        prerequisite.Title ?? prerequisite.QuestName,
+                        ctx.GlobalLocaleValue)
+                    : prerequisiteId;
+                sb.Append("<li class=\"qbQuestPaneInfoItem\">").Append(ctx.Html(label)).Append("</li>");
+            }
+        }
+
+        sb.Append("</ul></section>");
+    }
+
+    private static void AppendRewards(StringBuilder sb, RenderContext ctx, IReadOnlyList<QuestRewardDto> rewards)
+    {
+        var displayRewards = QuestBoardViewModelShared.BuildRewardDisplayModels(rewards, ctx.IsSpecialItemTpl);
+        sb.Append("<section class=\"qbQuestPaneInfoSection\"><h4 class=\"qbQuestPaneInfoSectionTitle\">Rewards</h4><ul class=\"qbQuestPaneInfoList\">");
+        if (displayRewards.Count == 0)
+        {
+            sb.Append("<li class=\"qbQuestPaneInfoItem\"><span class=\"mono\">(None)</span></li>");
+        }
+        else
+        {
+            foreach (var reward in displayRewards)
+            {
+                AppendReward(sb, ctx, reward);
+            }
+        }
+
+        sb.Append("</ul></section>");
+    }
+
+    private static void AppendReward(StringBuilder sb, RenderContext ctx, QuestRewardDisplayModel reward)
+    {
+        sb.Append("<li class=\"qbQuestPaneInfoItem qbQuestPaneRewardItem qbRewardKind-")
+            .Append(ctx.Html(reward.Kind.ToString()))
+            .Append("\"><span class=\"qbQuestRewardBadge\">")
+            .Append(ctx.Html(reward.BadgeText))
+            .Append("</span>");
+        if (!string.IsNullOrWhiteSpace(reward.Amount))
+        {
+            sb.Append("<span class=\"mono qbQuestRewardAmount\">").Append(ctx.Html(reward.Amount)).Append("</span>");
+        }
+
+        sb.Append("<span class=\"qbQuestRewardLabel\">").Append(ctx.Html(reward.Label)).Append("</span></li>");
+    }
+
+    private static IReadOnlyList<QuestConditionNodeDto> FlattenObjectives(IReadOnlyList<QuestConditionNodeDto>? roots)
+    {
+        var objectives = new List<QuestConditionNodeDto>();
+        foreach (var root in roots ?? Array.Empty<QuestConditionNodeDto>())
+        {
+            Visit(root, objectives);
+        }
+
+        return objectives;
+    }
+
+    private static void Visit(QuestConditionNodeDto node, ICollection<QuestConditionNodeDto> objectives)
+    {
+        if (node.Children is { Count: > 0 })
+        {
+            foreach (var child in node.Children)
+            {
+                Visit(child, objectives);
+            }
+
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.ObjectiveId))
+        {
+            objectives.Add(node);
+        }
+    }
+
+    private static int? TryParsePartNumber(string title)
+    {
+        if (!title.StartsWith(NumberedPartPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var value = title[NumberedPartPrefix.Length..].Trim();
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var partNumber)
+            ? partNumber
+            : null;
+    }
+
+    private static string BuildPartLabel(GunsmithQuestViewModel entry)
+        => entry.PartNumber.HasValue
+            ? $"Part {entry.PartNumber.Value.ToString(CultureInfo.InvariantCulture)}"
+            : "Special";
+
+    private static string ResolveObjectiveText(QuestConditionNodeDto objective)
+    {
+        if (!string.IsNullOrWhiteSpace(objective.ConditionText))
+        {
+            return objective.ConditionText;
+        }
+
+        if (objective.RequiredCount.HasValue)
+        {
+            return $"Complete the requirement ({objective.RequiredCount.Value.ToString(CultureInfo.InvariantCulture)} required)";
+        }
+
+        return "Complete the objective";
+    }
+
+    internal sealed record GunsmithQuestViewModel(
+        QuestBranchDto Quest,
+        string Title,
+        int? PartNumber,
+        IReadOnlyList<QuestConditionNodeDto> Objectives);
 }

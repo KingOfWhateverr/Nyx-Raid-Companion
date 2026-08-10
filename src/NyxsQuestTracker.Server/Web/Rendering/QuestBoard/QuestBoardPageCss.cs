@@ -18,5 +18,6 @@ internal static class QuestBoardPageCss
             QuestBoardSettingsCss.Value,
             QuestBoardItemsProgressCss.Value,
             QuestBoardSkillsCss.Value,
+            QuestBoardGunsmithCss.Value,
         ]);
 }

@@ -75,7 +75,10 @@ internal static class QuestBoardLiveStateScript
                 itemObjectiveRows:toArray(document.querySelectorAll('[data-qb-item-objective-progress]')),
                 itemGroups:itemGroups,
                 itemRows:toArray(document.querySelectorAll('[data-qb-item-group]')),
-                itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]'))
+                itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]')),
+                gunsmithSummary:document.querySelector('[data-qb-gunsmith-summary]'),
+                gunsmithRows:toArray(document.querySelectorAll('[data-qb-gunsmith-quest]')),
+                gunsmithDetails:toArray(document.querySelectorAll('[data-qb-gunsmith-detail]'))
               };
             }
             function getDom(){ if(!dom) dom=createDomCache(); return dom; }
@@ -396,6 +399,37 @@ internal static class QuestBoardLiveStateScript
                 card.classList.toggle('qbProgressLocked', total>0 && done<total);
               }
             }
+            function applyGunsmithStats(){
+              if(!isProgress || progressTab!=='gunsmith') return;
+              var cache=getDom();
+              var rows=cache.gunsmithRows;
+              var complete=0;
+              for(var i=0;i<rows.length;i++){
+                var row=rows[i];
+                var questId=(row.getAttribute('data-quest-id')||'').toString();
+                var isComplete=lastQuestStatusById[questId]===4;
+                row.classList.toggle('is-complete', isComplete);
+                if(isComplete) complete++;
+              }
+              var summary=cache.gunsmithSummary;
+              if(summary){
+                var total=parseInt(summary.getAttribute('data-quest-count')||rows.length||0,10)||0;
+                var pct=total>0?Math.round((complete/total)*100):0;
+                var fill=summary.querySelector('.qbProgressBarFill'); if(fill) fill.style.width=pct+'%';
+                var bar=summary.querySelector('.qbProgressBar'); if(bar) bar.setAttribute('aria-valuenow', pct.toString());
+                var countEl=summary.querySelector('[data-qb-gunsmith-summary-count]'); if(countEl) countEl.textContent=complete+'/'+total;
+                var pctEl=summary.querySelector('[data-qb-gunsmith-summary-percent]'); if(pctEl) pctEl.textContent=pct+'%';
+              }
+              var details=cache.gunsmithDetails;
+              for(var d=0;d<details.length;d++){
+                var detail=details[d];
+                var objectiveIds=((detail.getAttribute('data-objective-ids')||'').toString()).split(',').filter(Boolean);
+                var objectiveComplete=0;
+                for(var j=0;j<objectiveIds.length;j++){ if(lastObjectiveStateById[objectiveIds[j]]===0) objectiveComplete++; }
+                var objectiveSummary=detail.querySelector('[data-qb-gunsmith-objective-summary]');
+                if(objectiveSummary) objectiveSummary.textContent=objectiveComplete+' / '+objectiveIds.length+' complete';
+              }
+            }
             function applyProgressItemStats(){
               if(!isProgress || progressTab!=='items') return;
               var cache=getDom();
@@ -597,7 +631,7 @@ internal static class QuestBoardLiveStateScript
                 for(var s=0;s<stateEls.length;s++){ var el=stateEls[s]; var oid=el.getAttribute('data-objective-id'); var st=obj[oid]; if(typeof st!=='number') st=2; el.textContent=glyph(st); el.classList.remove('is-complete','is-inprogress','is-unknown'); el.classList.add(objClass(st)); }
                 applyBtrDriverQuestFamilies();
                 applyQuestStatusBadges();
-                applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats();
+                applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats(); applyGunsmithStats();
                 schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay());
               }catch(e){ schedule(retryDelay()); }
             }

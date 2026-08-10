@@ -41,7 +41,7 @@ internal static class QuestBoardMainRenderer
                         QuestBoardProgressSkillsViewRenderer.Render(sb);
                         break;
                     case QuestBoardProgressTabKey.Gunsmith:
-                        QuestBoardProgressGunsmithViewRenderer.Render(sb);
+                        QuestBoardProgressGunsmithViewRenderer.Render(sb, ctx);
                         break;
                     default:
                         sb.Append("<p class=\"dim\">Unknown progress tab.</p>");
