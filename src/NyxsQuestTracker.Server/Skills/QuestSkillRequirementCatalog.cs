@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Skills;
 
@@ -14,12 +17,14 @@ public sealed class QuestSkillRequirementCatalog
     private static readonly string[] ConditionSections = ["AvailableForStart", "AvailableForFinish", "Fail"];
 
     private readonly object _gate = new();
-    private readonly SptQuestDatabasePathResolver _questPathResolver;
+    private readonly TemplateTable _templates;
+    private readonly JsonUtil _jsonUtil;
     private QuestSkillRequirementCatalogSnapshot _snapshot = QuestSkillRequirementCatalogSnapshot.Empty;
 
-    public QuestSkillRequirementCatalog(SptQuestDatabasePathResolver questPathResolver)
+    public QuestSkillRequirementCatalog(TemplateTable templates, JsonUtil jsonUtil)
     {
-        _questPathResolver = questPathResolver;
+        _templates = templates;
+        _jsonUtil = jsonUtil;
     }
 
     public IReadOnlyList<QuestSkillRequirementCatalogEntry> LoadAll()
@@ -27,53 +32,55 @@ public sealed class QuestSkillRequirementCatalog
 
     internal IReadOnlyList<QuestSkillRequirementCatalogEntry> LoadAll(out string catalogVersion)
     {
-        var path = _questPathResolver.FindQuestDatabasePath(out _);
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        var quests = _templates.Quests;
+        if (quests is null || quests.Count == 0)
         {
             catalogVersion = string.Empty;
             return Array.Empty<QuestSkillRequirementCatalogEntry>();
         }
 
-        var fileInfo = new FileInfo(path);
-        var lastWriteUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
-        var length = fileInfo.Length;
+        var requirements = ParseRequirements(quests
+            .OrderBy(x => x.Key.ToString(), StringComparer.OrdinalIgnoreCase)
+            .Select(x => (QuestId: x.Key.ToString(), Quest: x.Value)));
+        var version = ComputeVersion(requirements);
 
         lock (_gate)
         {
-            if (_snapshot.IsMatch(path, lastWriteUtcTicks, length))
+            if (string.Equals(_snapshot.Version, version, StringComparison.Ordinal))
             {
                 catalogVersion = _snapshot.Version;
                 return _snapshot.Requirements;
             }
-        }
 
-        var requirements = ParseRequirements(path);
-
-        lock (_gate)
-        {
-            _snapshot = new QuestSkillRequirementCatalogSnapshot(path, lastWriteUtcTicks, length, requirements);
+            _snapshot = new QuestSkillRequirementCatalogSnapshot(version, requirements);
             catalogVersion = _snapshot.Version;
             return _snapshot.Requirements;
         }
     }
 
-    private static IReadOnlyList<QuestSkillRequirementCatalogEntry> ParseRequirements(string path)
+    private IReadOnlyList<QuestSkillRequirementCatalogEntry> ParseRequirements(
+        IEnumerable<(string QuestId, SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest Quest)> quests)
     {
-        using var stream = File.OpenRead(path);
-        using var doc = JsonDocument.Parse(stream);
         var list = new List<QuestSkillRequirementCatalogEntry>();
 
-        foreach (var questProperty in doc.RootElement.EnumerateObject())
+        foreach (var (questId, quest) in quests)
         {
-            var questId = questProperty.Name;
-            if (!questProperty.Value.TryGetProperty("conditions", out var conditions) || conditions.ValueKind != JsonValueKind.Object)
+            if (quest?.Conditions is null)
+            {
+                continue;
+            }
+
+            var conditionsJson = _jsonUtil.Serialize(quest.Conditions) ?? "{}";
+            using var doc = JsonDocument.Parse(conditionsJson);
+            var conditions = doc.RootElement;
+            if (conditions.ValueKind != JsonValueKind.Object)
             {
                 continue;
             }
 
             foreach (var section in ConditionSections)
             {
-                if (!conditions.TryGetProperty(section, out var nodes) || nodes.ValueKind != JsonValueKind.Array)
+                if (!TryGetProperty(conditions, section, out var nodes) || nodes.ValueKind != JsonValueKind.Array)
                 {
                     continue;
                 }
@@ -90,6 +97,11 @@ public sealed class QuestSkillRequirementCatalog
                 x => $"{x.SkillId}|{x.QuestId}|{x.ObjectiveId}|{x.RequiredLevel}|{x.ConditionSection}",
                 StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
+            .OrderBy(x => x.SkillId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.ObjectiveId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.RequiredLevel)
+            .ThenBy(x => x.ConditionSection, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 
@@ -116,9 +128,9 @@ public sealed class QuestSkillRequirementCatalog
             }
         }
 
-        if (node.TryGetProperty("counter", out var counter)
+        if (TryGetProperty(node, "counter", out var counter)
             && counter.ValueKind == JsonValueKind.Object
-            && counter.TryGetProperty("conditions", out var counterConditions)
+            && TryGetProperty(counter, "conditions", out var counterConditions)
             && counterConditions.ValueKind == JsonValueKind.Array)
         {
             foreach (var child in counterConditions.EnumerateArray())
@@ -127,7 +139,7 @@ public sealed class QuestSkillRequirementCatalog
             }
         }
 
-        if (node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+        if (TryGetProperty(node, "children", out var children) && children.ValueKind == JsonValueKind.Array)
         {
             foreach (var child in children.EnumerateArray())
             {
@@ -138,7 +150,7 @@ public sealed class QuestSkillRequirementCatalog
 
     private static string? TryGetString(JsonElement element, string propertyName)
     {
-        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(propertyName, out var value))
+        if (element.ValueKind != JsonValueKind.Object || !TryGetProperty(element, propertyName, out var value))
         {
             return null;
         }
@@ -148,7 +160,7 @@ public sealed class QuestSkillRequirementCatalog
 
     private static int? TryGetInt(JsonElement element, string propertyName)
     {
-        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(propertyName, out var value))
+        if (element.ValueKind != JsonValueKind.Object || !TryGetProperty(element, propertyName, out var value))
         {
             return null;
         }
@@ -158,9 +170,55 @@ public sealed class QuestSkillRequirementCatalog
             return number;
         }
 
+        if (value.ValueKind == JsonValueKind.Number
+            && value.TryGetDouble(out var floatingPoint)
+            && floatingPoint >= int.MinValue
+            && floatingPoint <= int.MaxValue
+            && floatingPoint == Math.Truncate(floatingPoint))
+        {
+            return (int)floatingPoint;
+        }
+
         return int.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : null;
+    }
+
+    private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)
+    {
+        if (element.TryGetProperty(propertyName, out value))
+        {
+            return true;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string ComputeVersion(IReadOnlyList<QuestSkillRequirementCatalogEntry> requirements)
+    {
+        var canonical = new StringBuilder(requirements.Count * 96);
+        foreach (var requirement in requirements)
+        {
+            canonical
+                .Append(requirement.SkillId).Append('\u001f')
+                .Append(requirement.QuestId).Append('\u001f')
+                .Append(requirement.ObjectiveId).Append('\u001f')
+                .Append(requirement.RequiredLevel.ToString(CultureInfo.InvariantCulture)).Append('\u001f')
+                .Append(requirement.ConditionSection).Append('\u001e');
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
+            .ToLowerInvariant();
     }
 }
 
@@ -172,21 +230,10 @@ public sealed record QuestSkillRequirementCatalogEntry(
     string ConditionSection);
 
 internal sealed record QuestSkillRequirementCatalogSnapshot(
-    string Path,
-    long LastWriteUtcTicks,
-    long Length,
+    string Version,
     IReadOnlyList<QuestSkillRequirementCatalogEntry> Requirements)
 {
     public static QuestSkillRequirementCatalogSnapshot Empty { get; } = new(
         string.Empty,
-        0L,
-        0L,
         Array.Empty<QuestSkillRequirementCatalogEntry>());
-
-    public string Version => $"{LastWriteUtcTicks:x}-{Length:x}";
-
-    public bool IsMatch(string path, long lastWriteUtcTicks, long length)
-        => string.Equals(Path, path, StringComparison.OrdinalIgnoreCase)
-           && LastWriteUtcTicks == lastWriteUtcTicks
-           && Length == length;
 }
