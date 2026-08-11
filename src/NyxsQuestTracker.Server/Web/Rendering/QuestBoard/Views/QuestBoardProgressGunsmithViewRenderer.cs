@@ -79,7 +79,12 @@ internal static class QuestBoardProgressGunsmithViewRenderer
         QuestTreeIndexResponseDto snapshot,
         Func<string, string?> globalLocaleValue)
     {
-        return snapshot.Traders
+        var allQuestsById = snapshot.Traders
+            .SelectMany(static trader => trader.Quests)
+            .Where(static quest => !string.IsNullOrWhiteSpace(quest.QuestId))
+            .GroupBy(static quest => quest.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var entriesById = snapshot.Traders
             .SelectMany(static trader => trader.Quests)
             .Select(quest =>
             {
@@ -91,12 +96,157 @@ internal static class QuestBoardProgressGunsmithViewRenderer
                 return new GunsmithQuestViewModel(quest, title, partNumber, FlattenObjectives(quest.Objectives));
             })
             .Where(static entry => entry.Title.StartsWith(GunsmithPrefix, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(static entry => entry.PartNumber.HasValue ? 0 : 1)
-            .ThenBy(static entry => entry.PartNumber ?? int.MaxValue)
-            .ThenBy(static entry => entry.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static entry => entry.Quest.QuestId, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+            .Where(static entry => !string.IsNullOrWhiteSpace(entry.Quest.QuestId))
+            .GroupBy(static entry => entry.Quest.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
+
+        return OrderByUnlock(entriesById, allQuestsById);
     }
+
+    private static IReadOnlyList<GunsmithQuestViewModel> OrderByUnlock(
+        IReadOnlyDictionary<string, GunsmithQuestViewModel> entriesById,
+        IReadOnlyDictionary<string, QuestBranchDto> allQuestsById)
+    {
+        if (entriesById.Count == 0)
+        {
+            return Array.Empty<GunsmithQuestViewModel>();
+        }
+
+        var comparer = Comparer<string>.Create((leftId, rightId) =>
+        {
+            if (string.Equals(leftId, rightId, StringComparison.OrdinalIgnoreCase))
+            {
+                return 0;
+            }
+
+            var left = entriesById[leftId];
+            var right = entriesById[rightId];
+            var comparison = GetSortableLevel(left.Quest.MinLevel)
+                .CompareTo(GetSortableLevel(right.Quest.MinLevel));
+            if (comparison != 0)
+            {
+                return comparison;
+            }
+
+            comparison = (left.PartNumber ?? int.MaxValue).CompareTo(right.PartNumber ?? int.MaxValue);
+            if (comparison != 0)
+            {
+                return comparison;
+            }
+
+            comparison = StringComparer.OrdinalIgnoreCase.Compare(left.Title, right.Title);
+            if (comparison != 0)
+            {
+                return comparison;
+            }
+
+            comparison = StringComparer.OrdinalIgnoreCase.Compare(leftId, rightId);
+            return comparison != 0 ? comparison : StringComparer.Ordinal.Compare(leftId, rightId);
+        });
+
+        var candidateIds = entriesById.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var prerequisitesById = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var dependentsById = candidateIds.ToDictionary(
+            static id => id,
+            static _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var questId in candidateIds)
+        {
+            var prerequisites = FindGunsmithPrerequisites(
+                questId,
+                entriesById[questId].Quest.PrerequisiteQuestIds,
+                candidateIds,
+                allQuestsById);
+            prerequisitesById[questId] = prerequisites;
+            foreach (var prerequisiteId in prerequisites)
+            {
+                dependentsById[prerequisiteId].Add(questId);
+            }
+        }
+
+        var remaining = candidateIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var remainingPrerequisiteCount = prerequisitesById.ToDictionary(
+            static pair => pair.Key,
+            static pair => pair.Value.Count,
+            StringComparer.OrdinalIgnoreCase);
+        var ready = new SortedSet<string>(comparer);
+        foreach (var questId in remaining)
+        {
+            if (remainingPrerequisiteCount[questId] == 0)
+            {
+                ready.Add(questId);
+            }
+        }
+
+        var ordered = new List<GunsmithQuestViewModel>(entriesById.Count);
+        while (remaining.Count > 0)
+        {
+            // Malformed or modded data can contain prerequisite cycles. Breaking a cycle by the same
+            // display comparer keeps the result stable while allowing the rest of the graph to proceed.
+            var nextId = ready.Count > 0
+                ? ready.Min!
+                : remaining.OrderBy(static id => id, comparer).First();
+            ready.Remove(nextId);
+            remaining.Remove(nextId);
+            ordered.Add(entriesById[nextId]);
+
+            foreach (var dependentId in dependentsById[nextId])
+            {
+                if (!remaining.Contains(dependentId))
+                {
+                    continue;
+                }
+
+                remainingPrerequisiteCount[dependentId]--;
+                if (remainingPrerequisiteCount[dependentId] == 0)
+                {
+                    ready.Add(dependentId);
+                }
+            }
+        }
+
+        return ordered;
+    }
+
+    private static HashSet<string> FindGunsmithPrerequisites(
+        string questId,
+        IReadOnlyList<string>? directPrerequisiteIds,
+        IReadOnlySet<string> candidateIds,
+        IReadOnlyDictionary<string, QuestBranchDto> allQuestsById)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<string>((directPrerequisiteIds ?? Array.Empty<string>()).Reverse());
+        while (pending.Count > 0)
+        {
+            var prerequisiteId = pending.Pop();
+            if (string.IsNullOrWhiteSpace(prerequisiteId) || !visited.Add(prerequisiteId))
+            {
+                continue;
+            }
+
+            if (!string.Equals(prerequisiteId, questId, StringComparison.OrdinalIgnoreCase) && candidateIds.Contains(prerequisiteId))
+            {
+                result.Add(prerequisiteId);
+            }
+
+            if (!allQuestsById.TryGetValue(prerequisiteId, out var prerequisite))
+            {
+                continue;
+            }
+
+            foreach (var ancestorId in (prerequisite.PrerequisiteQuestIds ?? Array.Empty<string>()).Reverse())
+            {
+                pending.Push(ancestorId);
+            }
+        }
+
+        return result;
+    }
+
+    private static int GetSortableLevel(int? effectiveMinLevel)
+        => effectiveMinLevel ?? int.MaxValue;
 
     private static void AppendQuestRow(
         StringBuilder sb,

@@ -45,6 +45,49 @@ public sealed class GunsmithProgressRendererTests
         Assert.Equal("Install the requested parts", objective.ConditionText);
     }
 
+    [Fact]
+    public void BuildQuestListOrdersByIndexProvidedEffectiveUnlockLevelBeforePartNumber()
+    {
+        var snapshot = CreateSnapshot(
+            CreateQuest("part-2", "Gunsmith - Part 2", minLevel: 12),
+            CreateQuest("special", "Gunsmith - Early Special Order", minLevel: 5),
+            CreateQuest("part-1", "Gunsmith - Part 1", minLevel: 10));
+
+        var quests = QuestBoardProgressGunsmithViewRenderer.BuildQuestList(snapshot, static _ => null);
+
+        Assert.Equal(["special", "part-1", "part-2"], quests.Select(static quest => quest.Quest.QuestId));
+    }
+
+    [Fact]
+    public void BuildQuestListPlacesPrerequisitesBeforeDependents()
+    {
+        var snapshot = CreateSnapshot(
+            CreateQuest("part-2", "Gunsmith - Part 2", minLevel: 1, prerequisiteQuestIds: ["part-10"]),
+            CreateQuest("part-1", "Gunsmith - Part 1", minLevel: 10),
+            CreateQuest("part-10", "Gunsmith - Part 10", minLevel: 10));
+
+        var quests = QuestBoardProgressGunsmithViewRenderer.BuildQuestList(snapshot, static _ => null);
+
+        Assert.Equal(["part-1", "part-10", "part-2"], quests.Select(static quest => quest.Quest.QuestId));
+    }
+
+    [Fact]
+    public void BuildQuestListUsesDeterministicFallbackForPrerequisiteCycles()
+    {
+        var forward = CreateSnapshot(
+            CreateQuest("part-2", "Gunsmith - Part 2", prerequisiteQuestIds: ["part-1"]),
+            CreateQuest("part-1", "Gunsmith - Part 1", prerequisiteQuestIds: ["part-2"]));
+        var reverse = CreateSnapshot(
+            CreateQuest("part-1", "Gunsmith - Part 1", prerequisiteQuestIds: ["part-2"]),
+            CreateQuest("part-2", "Gunsmith - Part 2", prerequisiteQuestIds: ["part-1"]));
+
+        var forwardOrder = QuestBoardProgressGunsmithViewRenderer.BuildQuestList(forward, static _ => null);
+        var reverseOrder = QuestBoardProgressGunsmithViewRenderer.BuildQuestList(reverse, static _ => null);
+
+        Assert.Equal(["part-1", "part-2"], forwardOrder.Select(static quest => quest.Quest.QuestId));
+        Assert.Equal(forwardOrder.Select(static quest => quest.Quest.QuestId), reverseOrder.Select(static quest => quest.Quest.QuestId));
+    }
+
     private static QuestTreeIndexResponseDto CreateSnapshot(params QuestBranchDto[] quests)
     {
         return new QuestTreeIndexResponseDto(
@@ -59,16 +102,18 @@ public sealed class GunsmithProgressRendererTests
     private static QuestBranchDto CreateQuest(
         string questId,
         string title,
-        IReadOnlyList<QuestConditionNodeDto>? objectives = null)
+        IReadOnlyList<QuestConditionNodeDto>? objectives = null,
+        int? minLevel = 1,
+        IReadOnlyList<string>? prerequisiteQuestIds = null)
     {
         return new QuestBranchDto(
             QuestId: questId,
             QuestName: title,
             Title: title,
             TraderId: "mechanic",
-            MinLevel: 1,
+            MinLevel: minLevel,
             RequiredSide: "Pmc",
-            PrerequisiteQuestIds: [],
+            PrerequisiteQuestIds: prerequisiteQuestIds ?? [],
             StartRequirements: [],
             Rewards: [],
             StartingItems: [],
