@@ -26,8 +26,8 @@ internal static class QuestBoardLiveStateScript
             var nextHideoutPollAt=0;
             var timer=null;
             var dom=null;
-
-            if(document.body){ document.body.classList.remove('qb-prehide'); }
+            var initialTableReady=!isTableView;
+            var initialRevealQueued=false;
 
             function esc(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
             function toArray(nodes){ return nodes ? Array.prototype.slice.call(nodes) : []; }
@@ -38,6 +38,52 @@ internal static class QuestBoardLiveStateScript
             function restoreCb(id){ var el=document.getElementById(id); if(!el) return null; try{ var v=sessionStorage.getItem(pkey(id)); if(v==='1') el.checked=true; else if(v==='0') el.checked=false; }catch(e){} return el; }
             function bindPersist(id,onChange){ var el=restoreCb(id); if(!el) return; el.addEventListener('change', function(){ try{ sessionStorage.setItem(pkey(id), el.checked?'1':'0'); }catch(e){} if(onChange) onChange(); }); }
             function uiFlag(id, def){ var el=document.getElementById(id); return el ? !!el.checked : def; }
+            function setInitialLoadPending(){
+              if(!isTableView||initialTableReady) return;
+              var surface=document.getElementById('qbInitialLoad');
+              var title=document.getElementById('qbInitialLoadTitle');
+              var message=document.getElementById('qbInitialLoadMessage');
+              var retry=document.getElementById('qbInitialLoadRetry');
+              if(surface){ surface.classList.remove('is-error'); surface.setAttribute('role','status'); }
+              if(title) title.textContent='Loading quest status';
+              if(message) message.textContent='Applying your profile and visibility filters…';
+              if(retry) retry.hidden=true;
+            }
+            function showInitialLoadError(messageText){
+              if(!isTableView||initialTableReady) return;
+              var surface=document.getElementById('qbInitialLoad');
+              var title=document.getElementById('qbInitialLoadTitle');
+              var message=document.getElementById('qbInitialLoadMessage');
+              var retry=document.getElementById('qbInitialLoadRetry');
+              if(surface){ surface.classList.add('is-error'); surface.setAttribute('role','alert'); }
+              if(title) title.textContent='Quest status is unavailable';
+              if(message) message.textContent=messageText||'The tracker will retry automatically.';
+              if(retry) retry.hidden=false;
+            }
+            function revealInitialTableView(){
+              if(!isTableView||initialTableReady||initialRevealQueued) return;
+              initialRevealQueued=true;
+              var reveal=function(){
+                if(initialTableReady) return;
+                initialTableReady=true;
+                initialRevealQueued=false;
+                if(document.body) document.body.classList.remove('qb-prehide');
+                var main=document.querySelector('main');
+                if(main) main.removeAttribute('aria-busy');
+                var surface=document.getElementById('qbInitialLoad');
+                if(surface) surface.hidden=true;
+              };
+              if(window.requestAnimationFrame) window.requestAnimationFrame(reveal);
+              else setTimeout(reveal,0);
+            }
+            function initInitialLoadSurface(){
+              if(!isTableView) return;
+              var main=document.querySelector('main');
+              if(main) main.setAttribute('aria-busy','true');
+              var retry=document.getElementById('qbInitialLoadRetry');
+              if(retry){ retry.addEventListener('click', function(){ setInitialLoadPending(); schedule(0); }); }
+              setInitialLoadPending();
+            }
             function createDomCache(){
               var panes=toArray(document.querySelectorAll('[data-qb-quest-pane]')).map(function(pane){
                 return {
@@ -611,16 +657,19 @@ internal static class QuestBoardLiveStateScript
                 var url=root+'/api/status';
                 if(lastStatusVersion) url+='?knownStatusVersion='+encodeURIComponent(lastStatusVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
-                if(!r.ok){ schedule(retryDelay()); return; }
+                if(!r.ok){ showInitialLoadError('The server returned HTTP '+r.status+'. Retrying automatically.'); schedule(retryDelay()); return; }
                 var d=await r.json();
                 var profile=(d&&d.profile)||null;
                 setProfileLabel(profile);
                 var iv=(d&&d.indexVersion)||'';
                 if(iv){ if(!lastIndexVersion) lastIndexVersion=iv; else if(iv!==lastIndexVersion){ window.location.reload(); return; } }
                 var sv=(d&&d.statusVersion)||'';
-                if(d&&d.unchanged){ lastStatusVersion=(sv||lastStatusVersion); schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay()); return; }
+                if(d&&d.unchanged){
+                  if(!initialTableReady){ lastStatusVersion=''; showInitialLoadError('The server returned no initial quest status. Retrying automatically.'); schedule(retryDelay()); return; }
+                  lastStatusVersion=(sv||lastStatusVersion);
+                  schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay()); return;
+                }
                 applyTraderInfo((d&&d.traders)||[]);
-                lastStatusVersion=sv||lastStatusVersion;
                 var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
                 for(var i=0;i<qs.length;i++){
                   var q=qs[i]||{}; if(q.questId) qst[q.questId]=q.status; var os=q.objectives||[];
@@ -632,14 +681,17 @@ internal static class QuestBoardLiveStateScript
                 applyBtrDriverQuestFamilies();
                 applyQuestStatusBadges();
                 applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats(); applyGunsmithStats();
+                lastStatusVersion=sv||lastStatusVersion;
+                revealInitialTableView();
                 schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay());
-              }catch(e){ schedule(retryDelay()); }
+              }catch(e){ showInitialLoadError('The quest status response could not be loaded. Retrying automatically.'); schedule(retryDelay()); }
             }
             bindPersist('qbHideCompleted', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
             bindPersist('qbHideLocked', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });
             initQuestPaneLayout();
             initItemsLayout();
             getDom();
+            initInitialLoadSurface();
             document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') schedule(0); });
             schedule(0);
             }());

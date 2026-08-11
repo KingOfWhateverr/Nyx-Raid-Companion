@@ -35,6 +35,17 @@ internal sealed class QuestBoardLayoutRenderer
             .AppendEscaped(progressTab)
             .Append("\">");
 
+        if (isTableView)
+        {
+            w.Append("<div class=\"qbInitialLoad\" id=\"qbInitialLoad\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\">");
+            w.Append("<div class=\"qbInitialLoadCard\">");
+            w.Append("<span class=\"qbInitialLoadSpinner\" aria-hidden=\"true\"></span>");
+            w.Append("<div class=\"qbInitialLoadCopy\"><strong id=\"qbInitialLoadTitle\">Loading quest status</strong>");
+            w.Append("<span id=\"qbInitialLoadMessage\">Applying your profile and visibility filters…</span></div>");
+            w.Append("<button type=\"button\" class=\"secondary qbInitialLoadRetry\" id=\"qbInitialLoadRetry\" hidden>Retry now</button>");
+            w.Append("</div></div>");
+        }
+
         // Optional, query-driven render flags.
         if (ctx.DenseMode)
         {

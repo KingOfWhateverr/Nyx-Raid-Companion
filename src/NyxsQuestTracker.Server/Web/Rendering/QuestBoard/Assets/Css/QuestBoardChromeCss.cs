@@ -56,8 +56,70 @@ main {
   box-sizing: border-box;
   padding: var(--qb-main-pad-block) var(--qb-page-pad-inline);
 }
-/* Prevent ""flash then disappear"" when table views apply client-side row/section hiding. */
+/* Keep table content covered until the first profile snapshot and visibility pass are complete. */
 body.qb-prehide main { visibility: hidden; }
+.qbInitialLoad {
+  position: fixed;
+  inset: var(--qbhdr, 70px) 0 0;
+  z-index: 19;
+  display: grid;
+  place-items: start center;
+  box-sizing: border-box;
+  padding: clamp(28px, 8vh, 88px) var(--qb-page-pad-inline) 24px;
+  background: #0f1115;
+}
+.qbInitialLoad[hidden], body:not(.qb-prehide) .qbInitialLoad { display: none; }
+.qbInitialLoadCard {
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid #2a2f3a;
+  border-radius: 12px;
+  background: #121622;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.28);
+}
+.qbInitialLoadSpinner {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid #334155;
+  border-top-color: #60a5fa;
+  border-radius: 50%;
+  animation: qbInitialLoadSpin 0.8s linear infinite;
+}
+.qbInitialLoadCopy { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
+.qbInitialLoadCopy strong { font-size: 15px; color: #e6e6e6; }
+.qbInitialLoadCopy span { font-size: 13px; color: #a9b1c1; line-height: 1.35; }
+.qbInitialLoadRetry { flex: 0 0 auto; white-space: nowrap; }
+.qbInitialLoadRetry[hidden] { display: none; }
+.qbInitialLoad.is-error .qbInitialLoadCard { border-color: #7f1d1d; }
+.qbInitialLoad.is-error .qbInitialLoadSpinner {
+  animation: none;
+  border-color: #ef4444;
+  position: relative;
+}
+.qbInitialLoad.is-error .qbInitialLoadSpinner::after {
+  content: "!";
+  position: absolute;
+  inset: -2px;
+  display: grid;
+  place-items: center;
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 700;
+}
+@keyframes qbInitialLoadSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .qbInitialLoadSpinner { animation: none; border-top-color: #60a5fa; }
+}
+@media (max-width: 560px) {
+  .qbInitialLoadCard { align-items: flex-start; flex-wrap: wrap; }
+  .qbInitialLoadRetry { margin-left: 34px; }
+}
 
 form.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-top: 10px; }
 /* Settings button is intentionally right-aligned in the header bar. */
