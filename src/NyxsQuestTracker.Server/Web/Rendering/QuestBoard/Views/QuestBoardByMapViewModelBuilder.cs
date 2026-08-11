@@ -239,7 +239,7 @@ internal sealed class QuestBoardByMapViewModelBuilder
         }
 
         return questsBySection.Keys
-            .OrderBy(GetSectionSortIndex)
+            .OrderBy(QuestBoardRenderHelpers.MapUiOrderIndex)
             .ThenBy(key => ResolveSectionLabel(key, mapDisplayName), StringComparer.OrdinalIgnoreCase)
             .ThenBy(key => key, StringComparer.OrdinalIgnoreCase)
             .Where(key => questsBySection.TryGetValue(key, out var quests) && quests.Count > 0)
@@ -310,10 +310,4 @@ internal sealed class QuestBoardByMapViewModelBuilder
                 ? "Unassigned"
                 : mapDisplayName(sectionKey);
 
-    private static int GetSectionSortIndex(string sectionKey)
-        => string.Equals(sectionKey, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)
-            ? 998
-            : string.Equals(sectionKey, UnresolvedSectionKey, StringComparison.OrdinalIgnoreCase)
-                ? 999
-                : 0;
 }

@@ -9,6 +9,45 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal static partial class QuestBoardRenderHelpers
 {
+    private const int FallbackLocationOrderBase = 200;
+    private const int UnknownMapOrder = 900;
+    private const int DiagnosticsMapOrder = 1_000;
+
+    private static readonly IReadOnlyDictionary<string, int> s_mapBucketUiOrder =
+        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Non-location quest contexts.
+            [MapConstants.AnyLocationId] = 0,
+            [MapConstants.SkillId] = 1,
+            [MapConstants.QuestId] = 2,
+            [MapConstants.LoyaltyId] = 3,
+            [MapConstants.GunsmithId] = 4,
+            [MapConstants.SellId] = 5,
+            [MapConstants.EquipmentId] = 6,
+            [MapConstants.HideoutId] = 7,
+            [MapConstants.HandInId] = 8,
+
+            // Raid locations. Keep the established quest-board order until the map picker redesign.
+            ["sandbox"] = 100,
+            ["bigmap"] = 101,
+            [FactoryDayMapId] = 102,
+            [FactoryNightMapId] = 102,
+            ["woods"] = 103,
+            ["shoreline"] = 104,
+            ["interchange"] = 105,
+            ["tarkovstreets"] = 106,
+            ["rezervbase"] = 107,
+            ["lighthouse"] = 108,
+            ["laboratory"] = 109,
+            ["terminal"] = 110,
+            ["labyrinth"] = 111,
+            [MapConstants.ArenaId] = 112,
+
+            // Diagnostics belong after usable quest contexts and locations.
+            [MapConstants.NoMapId] = DiagnosticsMapOrder,
+            ["__unresolved__"] = DiagnosticsMapOrder,
+        };
+
     internal static string MapDisplayName(string key)
     {
         if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
@@ -267,19 +306,26 @@ internal static partial class QuestBoardRenderHelpers
 
     internal static string MapSortKey(string key)
     {
-        if (string.Equals(key, "__unresolved__", StringComparison.OrdinalIgnoreCase))
-        {
-            return "99___unresolved__";
-        }
-
-        var order = MapIdentityRegistry.GetUiOrderIndex(key);
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(key) ?? key;
+        return $"{MapUiOrderIndex(key):D4}_{canonical}";
+    }
 
-        if (order != int.MaxValue)
+    internal static int MapUiOrderIndex(string? mapId)
+    {
+        if (string.IsNullOrWhiteSpace(mapId))
         {
-            return $"{order:D2}_{canonical}";
+            return UnknownMapOrder;
         }
 
-        return $"50_{canonical}";
+        var normalized = NormalizeMapBucketId(mapId) ?? mapId.Trim();
+        if (s_mapBucketUiOrder.TryGetValue(normalized, out var explicitOrder))
+        {
+            return explicitOrder;
+        }
+
+        var registryOrder = MapIdentityRegistry.GetUiOrderIndex(normalized);
+        return registryOrder == int.MaxValue
+            ? UnknownMapOrder
+            : FallbackLocationOrderBase + registryOrder;
     }
 }
