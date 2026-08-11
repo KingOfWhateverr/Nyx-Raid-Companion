@@ -1,14 +1,38 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Server.Web.Rendering;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal sealed class QuestBoardHeaderRenderer
 {
-    internal static void Render(HtmlWriter w, RenderContext ctx)
-        => Render(w, ctx.ViewSelection, ctx.Trader, ctx.Map, ctx.HideCompleted, ctx.HideLocked, ctx.TraderIds, ctx.TraderNameById, ctx.TraderAvatarById, ctx.MapIds, ctx.HasUnresolvedMapBucket, ctx.MapDisplayName);
+    private const string UnresolvedMapBucketKey = "__unresolved__";
 
+    internal static void Render(HtmlWriter w, RenderContext ctx)
+    {
+        var mapQuestCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Map
+            ? BuildMapQuestCounts(ctx.AllRows)
+            : null;
+
+        Render(
+            w,
+            ctx.ViewSelection,
+            ctx.Trader,
+            ctx.Map,
+            ctx.HideCompleted,
+            ctx.HideLocked,
+            ctx.TraderIds,
+            ctx.TraderNameById,
+            ctx.TraderAvatarById,
+            ctx.MapIds,
+            ctx.HasUnresolvedMapBucket,
+            ctx.MapDisplayName,
+            mapQuestCounts);
+    }
 
     internal static void Render(
         HtmlWriter w,
@@ -22,7 +46,8 @@ internal sealed class QuestBoardHeaderRenderer
         IReadOnlyDictionary<string, string> traderAvatarById,
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
-        Func<string, string> mapDisplayName)
+        Func<string, string> mapDisplayName,
+        MapQuestCounts? mapQuestCounts = null)
     {
         w.Append("<header>");
 
@@ -78,7 +103,15 @@ internal sealed class QuestBoardHeaderRenderer
         else if (selection.ViewKey == QuestBoardViewKey.Map)
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
-            RenderMapPicker(w, map, hideCompleted, hideLocked, mapIds, hasUnresolvedMapBucket, mapDisplayName);
+            RenderMapPicker(
+                w,
+                map,
+                hideCompleted,
+                hideLocked,
+                mapIds,
+                hasUnresolvedMapBucket,
+                mapDisplayName,
+                mapQuestCounts ?? MapQuestCounts.Empty);
         }
 
         w.Append("</form>");
@@ -221,29 +254,248 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideLocked,
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
-        Func<string, string> mapDisplayName)
+        Func<string, string> mapDisplayName,
+        MapQuestCounts questCounts)
     {
-        w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Map filter\">");
+        var orderedMapIds = mapIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(QuestBoardRenderHelpers.MapUiOrderIndex)
+            .ThenBy(id => QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var activityIds = orderedMapIds.Where(IsActivityMapBucket).ToList();
+        var diagnosticIds = orderedMapIds
+            .Where(IsDiagnosticMapBucket)
+            .Where(id => !string.Equals(id, UnresolvedMapBucketKey, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var locationIds = orderedMapIds.Where(id => !IsActivityMapBucket(id) && !IsDiagnosticMapBucket(id)).ToList();
 
-        RenderPickLink(w, view: "map", idKey: "map", idValue: null, selected: string.IsNullOrWhiteSpace(selectedMap),
-            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+        w.Append("<nav class=\"qbMapNav\" aria-label=\"Quest map filters\">");
+        w.Append("<section class=\"qbMapNavGroup qbMapNavActivities\" aria-labelledby=\"qbMapActivityHeading\">");
+        w.Append("<div class=\"qbMapNavHeading\"><span id=\"qbMapActivityHeading\">Activities</span>");
+        w.Append("<span class=\"qbMapNavHint\">All quests and non-location objectives</span></div>");
+        w.Append("<div class=\"qbMapActivityRail\">");
+
+        RenderMapActivityLink(
+            w,
+            idValue: null,
+            selected: string.IsNullOrWhiteSpace(selectedMap),
+            label: "All",
+            questCount: questCounts.AllQuestCount,
+            hideCompleted: hideCompleted,
+            hideLocked: hideLocked,
+            diagnostic: false);
+
+        foreach (var id in activityIds)
+        {
+            RenderMapActivityLink(
+                w,
+                idValue: id,
+                selected: string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase),
+                label: QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName),
+                questCount: questCounts.Get(id),
+                hideCompleted: hideCompleted,
+                hideLocked: hideLocked,
+                diagnostic: false);
+        }
+
+        foreach (var id in diagnosticIds)
+        {
+            RenderMapActivityLink(
+                w,
+                idValue: id,
+                selected: string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase),
+                label: QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName),
+                questCount: questCounts.Get(id),
+                hideCompleted: hideCompleted,
+                hideLocked: hideLocked,
+                diagnostic: true);
+        }
 
         if (hasUnresolvedMapBucket)
         {
-            RenderPickLink(w, view: "map", idKey: "map", idValue: "__unresolved__", selected: string.Equals(selectedMap, "__unresolved__", StringComparison.OrdinalIgnoreCase),
-                label: "Unresolved", color: "#94a3b8", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+            RenderMapActivityLink(
+                w,
+                idValue: UnresolvedMapBucketKey,
+                selected: string.Equals(selectedMap, UnresolvedMapBucketKey, StringComparison.OrdinalIgnoreCase),
+                label: "Unresolved",
+                questCount: questCounts.Get(UnresolvedMapBucketKey),
+                hideCompleted: hideCompleted,
+                hideLocked: hideLocked,
+                diagnostic: true);
         }
 
-        foreach (var id in mapIds)
+        w.Append("</div></section>");
+
+        if (locationIds.Count > 0)
         {
-            var label = QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName);
-            var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
-            QuestBoardRenderHelpers.TryGetMapBannerAssetUrl(id, out var imageUrl);
-            RenderPickLink(w, view: "map", idKey: "map", idValue: id, selected: active,
-                label: label, color: "#334155", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: imageUrl);
+            w.Append("<section class=\"qbMapNavGroup qbMapNavLocations\" aria-labelledby=\"qbMapLocationHeading\">");
+            w.Append("<div class=\"qbMapNavHeading\"><span id=\"qbMapLocationHeading\">Locations</span>");
+            w.Append("<span class=\"qbMapNavHint\">Raid maps, including modded locations</span></div>");
+            w.Append("<div class=\"qbMapLocationRail\">");
+
+            foreach (var id in locationIds)
+            {
+                var label = QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName);
+                var active = string.Equals(id, selectedMap, StringComparison.OrdinalIgnoreCase);
+                QuestBoardRenderHelpers.TryGetMapBannerAssetUrl(id, out var imageUrl);
+                RenderMapLocationLink(
+                    w,
+                    id,
+                    active,
+                    label,
+                    questCounts.Get(id),
+                    hideCompleted,
+                    hideLocked,
+                    imageUrl);
+            }
+
+            w.Append("</div></section>");
         }
 
-        w.Append("</div>");
+        w.Append("</nav>");
+    }
+
+    private static void RenderMapActivityLink(
+        HtmlWriter w,
+        string? idValue,
+        bool selected,
+        string label,
+        int questCount,
+        bool hideCompleted,
+        bool hideLocked,
+        bool diagnostic)
+    {
+        w.Append("<a class=\"qbMapActivityChip");
+        if (diagnostic) w.Append(" is-diagnostic");
+        if (selected) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildPickerHref("map", "map", idValue, hideCompleted, hideLocked))
+            .Append("\" aria-label=\"")
+            .AppendEscaped(BuildMapLinkAccessibleLabel(label, questCount))
+            .Append("\"");
+        if (selected) w.Append(" aria-current=\"page\"");
+        w.Append("><span class=\"qbMapActivityLabel\">")
+            .AppendEscaped(label)
+            .Append("</span><span class=\"qbMapFilterCount\" aria-hidden=\"true\">")
+            .Append(questCount.ToString(CultureInfo.InvariantCulture))
+            .Append("</span></a>");
+    }
+
+    private static void RenderMapLocationLink(
+        HtmlWriter w,
+        string idValue,
+        bool selected,
+        string label,
+        int questCount,
+        bool hideCompleted,
+        bool hideLocked,
+        string? imageUrl)
+    {
+        var hasBanner = !string.IsNullOrWhiteSpace(imageUrl);
+        var image = hasBanner ? imageUrl! : SvgAvatarDataUri(label, "#475569");
+
+        w.Append("<a class=\"qbMapLocationCard");
+        if (!hasBanner) w.Append(" is-fallback");
+        if (selected) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildPickerHref("map", "map", idValue, hideCompleted, hideLocked))
+            .Append("\" aria-label=\"")
+            .AppendEscaped(BuildMapLinkAccessibleLabel(label, questCount))
+            .Append("\"");
+        if (selected) w.Append(" aria-current=\"page\"");
+        w.Append("><img class=\"qbMapLocationImage\" alt=\"\" aria-hidden=\"true\" src=\"")
+            .AppendEscaped(image)
+            .Append("\"/><span class=\"qbMapLocationShade\" aria-hidden=\"true\"></span>")
+            .Append("<span class=\"qbMapLocationLabel\">")
+            .AppendEscaped(label)
+            .Append("</span><span class=\"qbMapFilterCount qbMapLocationCount\" aria-hidden=\"true\">")
+            .Append(questCount.ToString(CultureInfo.InvariantCulture))
+            .Append("</span></a>");
+    }
+
+    private static string BuildMapLinkAccessibleLabel(string label, int questCount)
+        => FormattableString.Invariant($"{label}, {questCount} {(questCount == 1 ? "quest" : "quests")}");
+
+    private static bool IsActivityMapBucket(string id)
+        => string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.SellId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDiagnosticMapBucket(string id)
+        => string.Equals(id, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, UnresolvedMapBucketKey, StringComparison.OrdinalIgnoreCase);
+
+    private static MapQuestCounts BuildMapQuestCounts(IReadOnlyList<Row> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return MapQuestCounts.Empty;
+        }
+
+        var allQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var questIdsByBucket = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            var questId = row.Quest.QuestId;
+            if (string.IsNullOrWhiteSpace(questId))
+            {
+                continue;
+            }
+
+            allQuestIds.Add(questId);
+            foreach (var bucketId in GetRowMapBucketIds(row))
+            {
+                if (!questIdsByBucket.TryGetValue(bucketId, out var questIds))
+                {
+                    questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    questIdsByBucket[bucketId] = questIds;
+                }
+
+                questIds.Add(questId);
+            }
+        }
+
+        return new MapQuestCounts(
+            allQuestIds.Count,
+            questIdsByBucket.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Count,
+                StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static IReadOnlyList<string> GetRowMapBucketIds(Row row)
+    {
+        var ids = row.Objective.Map?.Ids;
+        if (ids is not null && ids.Count > 0)
+        {
+            var keys = ids
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => QuestBoardRenderHelpers.NormalizeMapBucketId(id!) ?? id!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (keys.Count > 0)
+            {
+                return keys;
+            }
+        }
+
+        var id = row.Objective.Map?.Id;
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            return [QuestBoardRenderHelpers.NormalizeMapBucketId(id) ?? id];
+        }
+
+        return [UnresolvedMapBucketKey];
     }
 
     private static void RenderPickLink(
@@ -258,6 +510,27 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideLocked,
         string? imageUrl)
     {
+        var href = BuildPickerHref(view, idKey, idValue, hideCompleted, hideLocked);
+
+        w.Append("<a class=\"qbPick");
+        if (selected) w.Append(" active");
+        w.Append("\" role=\"option\" aria-selected=\"").Append(selected ? "true" : "false").Append("\" href=\"")
+            .AppendEscaped(href)
+            .Append("\">");
+
+        var img = string.IsNullOrWhiteSpace(imageUrl) ? SvgAvatarDataUri(label, color) : imageUrl;
+        w.Append("<img class=\"qbPickImg\" alt=\"").AppendEscaped(label).Append("\" src=\"").AppendEscaped(img).Append("\"/>");
+        w.Append("<div class=\"qbPickLbl\">").AppendEscaped(label).Append("</div>");
+        w.Append("</a>");
+    }
+
+    private static string BuildPickerHref(
+        string view,
+        string idKey,
+        string? idValue,
+        bool hideCompleted,
+        bool hideLocked)
+    {
         var hrefParts = new List<string>(6)
         {
             "view=" + Uri.EscapeDataString(view),
@@ -270,18 +543,7 @@ internal sealed class QuestBoardHeaderRenderer
             hrefParts.Add(idKey + "=" + Uri.EscapeDataString(idValue));
         }
 
-        var href = "/questboard/?" + string.Join("&", hrefParts);
-
-        w.Append("<a class=\"qbPick");
-        if (selected) w.Append(" active");
-        w.Append("\" role=\"option\" aria-selected=\"").Append(selected ? "true" : "false").Append("\" href=\"")
-            .AppendEscaped(href)
-            .Append("\">");
-
-        var img = string.IsNullOrWhiteSpace(imageUrl) ? SvgAvatarDataUri(label, color) : imageUrl;
-        w.Append("<img class=\"qbPickImg\" alt=\"").AppendEscaped(label).Append("\" src=\"").AppendEscaped(img).Append("\"/>");
-        w.Append("<div class=\"qbPickLbl\">").AppendEscaped(label).Append("</div>");
-        w.Append("</a>");
+        return "/questboard/?" + string.Join("&", hrefParts);
     }
 
     private static string TraderColor(string traderName)
@@ -327,5 +589,13 @@ internal sealed class QuestBoardHeaderRenderer
         }
 
         return (parts[0].Substring(0, 1) + parts[^1].Substring(0, 1)).ToUpperInvariant();
+    }
+
+    internal sealed record MapQuestCounts(int AllQuestCount, IReadOnlyDictionary<string, int> QuestCountByBucket)
+    {
+        internal static MapQuestCounts Empty { get; } = new(0, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        internal int Get(string bucketId)
+            => QuestCountByBucket.TryGetValue(bucketId, out var count) ? count : 0;
     }
 }

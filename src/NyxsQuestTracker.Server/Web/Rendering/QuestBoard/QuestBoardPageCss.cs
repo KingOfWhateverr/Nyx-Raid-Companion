@@ -9,6 +9,7 @@ internal static class QuestBoardPageCss
         Environment.NewLine,
         [
             QuestBoardChromeCss.Value,
+            QuestBoardMapNavigationCss.Value,
             QuestBoardGraphCss.Value,
             QuestBoardItemsPaneCss.Value,
             QuestBoardQuestPaneCss.Value,
