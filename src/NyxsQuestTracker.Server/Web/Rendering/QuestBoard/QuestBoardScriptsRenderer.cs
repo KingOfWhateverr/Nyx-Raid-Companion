@@ -9,6 +9,7 @@ internal sealed class QuestBoardScriptsRenderer
     {
         QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/preference.js");
         QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/header-offset.js");
+        QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/items-allocation.js");
         QuestBoardInlineAssetRenderer.AppendScriptReference(w, "/questboard/js/live-state.js");
     }
 

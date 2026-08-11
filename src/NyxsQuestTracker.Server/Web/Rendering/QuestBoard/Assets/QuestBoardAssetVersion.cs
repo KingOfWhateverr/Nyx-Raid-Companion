@@ -16,6 +16,7 @@ internal static class QuestBoardAssetVersion
             QuestBoardPageCss.Css,
             QuestBoardPreferenceScript.Value,
             QuestBoardHeaderOffsetScript.Value,
+            QuestBoardItemsAllocationScript.Value,
             QuestBoardLiveStateScript.Value,
             QuestBoardSettingsScript.Value,
             QuestBoardGraphScript.Value);

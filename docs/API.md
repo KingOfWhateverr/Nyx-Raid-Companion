@@ -33,13 +33,15 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/profiles` | Read available profiles and the selected profile. |
 | GET | `/questboard/api/status/version` | Read the current quest status version. |
 | GET | `/questboard/api/status` | Read quest progress for the selected profile. |
+| GET | `/questboard/api/items/version` | Read selected-profile required-item inventory metadata. |
+| GET | `/questboard/api/items` | Read qualifier-aware selected-profile inventory stacks for required item templates. |
 | GET | `/questboard/api/hideout/version` | Read the current hideout progress version. |
 | GET | `/questboard/api/hideout` | Read hideout progress for the selected profile. |
 | GET | `/questboard/api/skills/version` | Read the current skill progress version. |
 | GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
 | GET/POST | `/questboard/api/settings/quest-visibility` | Read or update quest visibility settings. |
 | GET/POST | `/questboard/api/settings/locale` | Read or update locale settings. Only English is currently applied. |
-| POST | `/questboard/api/settings/profile` | Persist a preferred SPT profile. The preference wins while that profile is recently active; Nyx moves to the remaining active profile after it ages out of SPT's one-minute activity window. |
+| POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
 
 Debug routes are registered only when `enableDebugEndpoints` is true in the runtime settings file. Debug options
 that write files also require POST. The debug routes are:

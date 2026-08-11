@@ -68,6 +68,7 @@ internal static class QuestBoardUiEndpoints
         {
             "preference.js" => QuestBoardPreferenceScript.Value,
             "header-offset.js" => QuestBoardHeaderOffsetScript.Value,
+            "items-allocation.js" => QuestBoardItemsAllocationScript.Value,
             "live-state.js" => QuestBoardLiveStateScript.Value,
             "settings.js" => QuestBoardSettingsScript.Value,
             "graph.js" => QuestBoardGraphScript.Value,

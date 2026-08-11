@@ -93,6 +93,7 @@ The server-rendered board polls the full progress endpoints conditionally instea
 resource first:
 
 - `api/status?knownStatusVersion=...`
+- `api/items?knownItemsVersion=...`
 - `api/hideout?knownHideoutVersion=...`
 - `api/skills?knownSkillsVersion=...`
 
@@ -103,3 +104,35 @@ comparison and full response always describe the same captured state.
 Full hideout responses include `apiVersion`, `hideoutVersion`, `generatedAtUtc`, and `profile` alongside `areas`.
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
 `groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.
+
+Full required-item inventory responses include `apiVersion`, `indexVersion`, `itemsVersion`, `generatedAtUtc`,
+`profile`, and `trackedTemplateCount`. The `items` array contains only tracked templates with a nonzero inventory
+count. Each entry is a qualifier-aware stack bucket:
+
+```text
+{ templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded? }
+```
+
+An omitted tracked template has zero inventory. Tracked templates come from non-quest-item requirements in the
+current quest tree. `count` comes from `upd.StackObjectsCount` (or one when absent), `foundInRaid` comes from
+`upd.SpawnedInSession`, dogtag level comes from `upd.Dogtag.Level`, durability is normalized from
+`upd.Repairable.Durability / MaxDurability`, and encoded state comes from `upd.RecodableComponent.IsEncoded`.
+`/api/items/version` exposes the metadata-only form.
+
+The required-item workspace evaluates quest qualifiers before counting or allocating a bucket. Quest conditions
+with `dogtagLevel`, non-default minimum/maximum durability, or `isEncoded: true` retain those constraints. SPT 4.1
+also serializes `isEncoded: false` on ordinary item conditions; that default is intentionally treated as no encoded
+constraint.
+
+Inventory readiness uses objective state and progress before reporting remaining quantities:
+
+- Completed quests and objectives have zero outstanding units.
+- Hand-in/delivery progress represents already-submitted stock, so it is subtracted before current inventory is
+  allocated.
+- Standalone Find/Collect progress may describe the same stock still in inventory. Readiness therefore uses the
+  greater of quest progress and allocated current stock instead of adding them together.
+- A physical inventory unit is allocated at most once. Found-in-raid requirements reserve matching FiR stock first;
+  standard requirements prefer non-FiR stock and then use unreserved FiR stock. Within each class, the allocator
+  processes requirements with fewer eligible buckets, more qualifiers, and fewer accepted templates first, with
+  stable source/key tie-breakers. This greedy policy is deterministic and deliberately conservative for overlapping
+  any-of item sets.

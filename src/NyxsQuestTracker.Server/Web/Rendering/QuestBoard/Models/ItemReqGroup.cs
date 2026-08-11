@@ -9,6 +9,10 @@ internal sealed record ItemReqGroup(
     string TargetMatch,
     IReadOnlyList<string> TargetItemTpls,
     IReadOnlyList<string>? TargetItemLabels,
+    int? DogtagLevel,
+    double? MinDurability,
+    double? MaxDurability,
+    bool? IsEncoded,
     int TotalQuantity,
     IReadOnlyList<ItemReqEntry> Entries
 );

@@ -169,7 +169,11 @@ internal static partial class QuestBoardRowBuilder
                 "t=", targetsKey,
                 "|q=", req.Quantity.ToString(CultureInfo.InvariantCulture),
                 "|fir=", req.FoundInRaid ? "1" : "0",
-                "|dur=", durabilityKey
+                "|dogtag=", req.DogtagLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                "|minDur=", req.MinDurability?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty,
+                "|maxDur=", req.MaxDurability?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty,
+                "|encoded=", req.IsEncoded == true ? "1" : "0",
+                "|durText=", durabilityKey
             ));
         }
 

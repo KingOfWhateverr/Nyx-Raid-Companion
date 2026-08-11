@@ -76,6 +76,16 @@ public static partial class ConditionFlattener
                   ?? TryGetBool(node, "onlyfoundinraid")
                   ?? false;
 
+        var rawDogtagLevel = TryGetInt(node, "dogtagLevel");
+        var dogtagLevel = rawDogtagLevel is > 0 ? rawDogtagLevel : null;
+        var rawMinDurability = TryGetDouble(node, "minDurability");
+        var minDurability = rawMinDurability is > 0 ? rawMinDurability : null;
+        var rawMaxDurability = TryGetDouble(node, "maxDurability");
+        var maxDurability = rawMaxDurability is >= 0 and < 100 ? rawMaxDurability : null;
+        // SPT serializes false for ordinary item conditions. Only true is a meaningful
+        // recodable-component constraint in the 4.1 quest catalog.
+        bool? isEncoded = TryGetBool(node, "isEncoded") == true ? true : null;
+
         var match = targetTpls.Count == 1 ? "Exact" : "AnyOf";
 
         return new[]
@@ -85,7 +95,11 @@ public static partial class ConditionFlattener
                 TargetItemLabels: null,
                 Quantity: qty,
                 FoundInRaid: fir,
-                TargetMatch: match)
+                TargetMatch: match,
+                DogtagLevel: dogtagLevel,
+                MinDurability: minDurability,
+                MaxDurability: maxDurability,
+                IsEncoded: isEncoded)
         };
     }
 

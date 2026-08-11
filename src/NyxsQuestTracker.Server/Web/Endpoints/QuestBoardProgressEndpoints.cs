@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Items;
 using NyxsQuestTracker.Server.Skills;
 using NyxsQuestTracker.Server.Status;
 using SPTarkov.Server.Core.Models.Utils;
@@ -129,6 +130,77 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
+    internal static async Task HandleItemsVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/items/version");
+        try
+        {
+            var profileId = ReadProfileId(context);
+            perf.Set("requestedProfile", profileId ?? "<selected>");
+
+            var provider = context.RequestServices.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>();
+            var dto = provider.BuildVersion(profileId);
+            perf.Set("profileId", dto.Profile.ProfileId)
+                .Set("itemsVersion", dto.ItemsVersion)
+                .Set("trackedTemplateCount", dto.TrackedTemplateCount);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            perf.Set("error", true);
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Required items version endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "items_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    internal static async Task HandleItemsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/items");
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownItemsVersion = ReadKnownItemsVersion(context);
+            perf.Set("requestedProfile", profileId ?? "<selected>")
+                .Set("hasKnownVersion", !string.IsNullOrWhiteSpace(knownItemsVersion));
+
+            var provider = context.RequestServices.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileRequiredItemInventorySnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownItemsVersion)
+                && string.Equals(version.ItemsVersion, knownItemsVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                perf.Set("mode", "unchanged")
+                    .Set("profileId", version.Profile.ProfileId)
+                    .Set("itemsVersion", version.ItemsVersion);
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(ProfileRequiredItemInventorySnapshotProvider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = ProfileRequiredItemInventorySnapshotProvider.Build(prepared);
+            perf.Set("mode", "full")
+                .Set("profileId", dto.Profile.ProfileId)
+                .Set("itemsVersion", dto.ItemsVersion)
+                .Set("ownedTemplateCount", dto.Items.Count);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            perf.Set("error", true);
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Required items endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "items_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
     internal static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
         using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/hideout");
@@ -245,4 +317,7 @@ internal static class QuestBoardProgressEndpoints
 
     private static string? ReadKnownSkillsVersion(HttpContext context)
         => context.Request.Query["knownSkillsVersion"].FirstOrDefault();
+
+    private static string? ReadKnownItemsVersion(HttpContext context)
+        => context.Request.Query["knownItemsVersion"].FirstOrDefault();
 }

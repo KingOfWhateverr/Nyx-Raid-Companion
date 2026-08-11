@@ -132,5 +132,9 @@ public sealed record QuestItemRequirementDto(
     [property: JsonPropertyName("quantity")] int Quantity,
     [property: JsonPropertyName("foundInRaid")] bool FoundInRaid,
     [property: JsonPropertyName("targetMatch")] string TargetMatch,
-    [property: JsonPropertyName("isQuestItem")] bool? IsQuestItem = null
+    [property: JsonPropertyName("isQuestItem")] bool? IsQuestItem = null,
+    [property: JsonPropertyName("dogtagLevel")] int? DogtagLevel = null,
+    [property: JsonPropertyName("minDurability")] double? MinDurability = null,
+    [property: JsonPropertyName("maxDurability")] double? MaxDurability = null,
+    [property: JsonPropertyName("isEncoded")] bool? IsEncoded = null
 );

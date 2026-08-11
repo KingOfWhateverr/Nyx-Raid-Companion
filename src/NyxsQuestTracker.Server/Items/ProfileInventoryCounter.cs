@@ -1,0 +1,90 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Util;
+using SPTarkov.DI.Annotations;
+
+namespace NyxsQuestTracker.Server.Items;
+
+[Injectable(InjectionType.Singleton)]
+public sealed class ProfileInventoryCounter
+{
+    public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
+        object? inventoryItems,
+        IReadOnlySet<string> relevantTemplateIds)
+    {
+        ArgumentNullException.ThrowIfNull(relevantTemplateIds);
+
+        var counts = new Dictionary<InventoryStackKey, long>();
+        if (inventoryItems is not IEnumerable enumerable || relevantTemplateIds.Count == 0)
+        {
+            return [];
+        }
+
+        foreach (var item in enumerable)
+        {
+            if (item is null)
+            {
+                continue;
+            }
+
+            var templateId = ProfileValueReader.GetString(item, "_tpl", "Tpl", "tpl")?.Trim();
+            if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId))
+            {
+                continue;
+            }
+
+            var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
+            var stack = ProfileValueReader.GetLong(upd, "StackObjectsCount", "stackObjectsCount");
+            if (stack < 1)
+            {
+                stack = 1;
+            }
+
+            var foundInRaid = ProfileValueReader.TryGetBool(upd, "SpawnedInSession", "spawnedInSession") ?? false;
+            var dogtag = ProfileValueReader.GetObject(upd, "Dogtag", "dogtag");
+            var dogtagLevel = ProfileValueReader.TryGetInt(dogtag, "Level", "level");
+            var repairable = ProfileValueReader.GetObject(upd, "Repairable", "repairable");
+            var durability = ProfileValueReader.TryGetDouble(repairable, "Durability", "durability");
+            var maxDurability = ProfileValueReader.TryGetDouble(repairable, "MaxDurability", "maxDurability");
+            double? durabilityPercent = durability.HasValue && maxDurability is > 0
+                ? Math.Clamp((durability.Value / maxDurability.Value) * 100d, 0d, 100d)
+                : null;
+            var recodable = ProfileValueReader.GetObject(upd, "RecodableComponent", "recodableComponent");
+            var isEncoded = ProfileValueReader.TryGetBool(recodable, "IsEncoded", "isEncoded");
+
+            var key = new InventoryStackKey(
+                templateId,
+                foundInRaid,
+                dogtagLevel,
+                durabilityPercent,
+                isEncoded);
+            counts.TryGetValue(key, out var current);
+            counts[key] = current + stack;
+        }
+
+        return counts
+            .Select(static entry => new RequiredItemInventoryStackDto(
+                entry.Key.TemplateId,
+                entry.Value,
+                entry.Key.FoundInRaid,
+                entry.Key.DogtagLevel,
+                entry.Key.DurabilityPercent,
+                entry.Key.IsEncoded))
+            .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(static item => item.FoundInRaid)
+            .ThenBy(static item => item.DogtagLevel)
+            .ThenBy(static item => item.DurabilityPercent)
+            .ThenBy(static item => item.IsEncoded)
+            .ToArray();
+    }
+
+    private readonly record struct InventoryStackKey(
+        string TemplateId,
+        bool FoundInRaid,
+        int? DogtagLevel,
+        double? DurabilityPercent,
+        bool? IsEncoded);
+}

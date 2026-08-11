@@ -14,5 +14,9 @@ internal sealed record ItemReqEntry(
     int Quantity,
     string TargetMatch,
     IReadOnlyList<string> TargetItemTpls,
-    IReadOnlyList<string>? TargetItemLabels
+    IReadOnlyList<string>? TargetItemLabels,
+    int? DogtagLevel,
+    double? MinDurability,
+    double? MaxDurability,
+    bool? IsEncoded
 );

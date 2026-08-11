@@ -138,6 +138,35 @@ public sealed class ConditionFlattenerTests
         Assert.Equal(new QuestNumericComparisonDto("<=", 4), requirement.Width);
         Assert.Equal(new QuestNumericComparisonDto("<=", 1), requirement.Height);
     }
+
+    [Fact]
+    public void PreservesMeaningfulItemHandInQualifiers()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "qualified-hand-in",
+              "conditionType": "HandoverItem",
+              "target": ["dogtag-tpl"],
+              "value": 2,
+              "onlyFoundInRaid": true,
+              "dogtagLevel": 25,
+              "minDurability": 10,
+              "maxDurability": 75,
+              "isEncoded": true
+            }]
+            """);
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            doc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var requirement = Assert.Single(Assert.Single(Assert.Single(objectives).Leaves).RequiredItems!);
+        Assert.True(requirement.FoundInRaid);
+        Assert.Equal(25, requirement.DogtagLevel);
+        Assert.Equal(10, requirement.MinDurability);
+        Assert.Equal(75, requirement.MaxDurability);
+        Assert.True(requirement.IsEncoded);
+    }
 }
 
 public sealed class MapIdentityRegistryTests

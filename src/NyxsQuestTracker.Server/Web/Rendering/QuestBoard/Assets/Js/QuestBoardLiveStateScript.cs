@@ -18,14 +18,19 @@ internal static class QuestBoardLiveStateScript
             var lastStatusVersion='';
             var lastSkillsVersion='';
             var lastHideoutVersion='';
+            var lastItemsVersion='';
+            var lastItemInventoryStacks=[];
+            var itemInventoryLoaded=false;
             var delayMs=10000;
             var auxiliaryDelayMs=30000;
             var maxRetryDelayMs=60000;
             var consecutiveFailures=0;
             var nextSkillsPollAt=0;
             var nextHideoutPollAt=0;
+            var nextItemsPollAt=0;
             var timer=null;
             var dom=null;
+            var itemsWorkspace=null;
             var initialTableReady=!isTableView;
             var initialRevealQueued=false;
 
@@ -92,17 +97,6 @@ internal static class QuestBoardLiveStateScript
                   details:toArray(pane.querySelectorAll('[data-qb-quest-detail="1"][data-quest-id], [data-qb-quest-detail="1"][data-quest-ids]'))
                 };
               });
-              var itemGroupCountHolders=toArray(document.querySelectorAll('[data-qb-item-group-count]'));
-              var itemGroups=toArray(document.querySelectorAll('[data-qb-item-group-progress]')).map(function(group){
-                var detail=group.closest('[data-qb-item-detail]');
-                var itemGroup=group.closest('[data-qb-item-group]');
-                return {
-                  element:group,
-                  countHolders:itemGroupCountHolders.filter(function(holder){
-                    return holder.closest('[data-qb-item-group-progress]')===group || holder.closest('[data-qb-item-detail]')===detail || holder.closest('[data-qb-item-group]')===itemGroup;
-                  })
-                };
-              });
               return {
                 profileName:document.getElementById('qbProfileName'),
                 profileMeta:document.getElementById('qbProfileMeta'),
@@ -119,7 +113,6 @@ internal static class QuestBoardLiveStateScript
                 progressQuestCards:toArray(document.querySelectorAll('[data-qb-progress-quest]')),
                 progressUnlockCards:toArray(document.querySelectorAll('[data-qb-unlock-quest]')),
                 itemObjectiveRows:toArray(document.querySelectorAll('[data-qb-item-objective-progress]')),
-                itemGroups:itemGroups,
                 itemRows:toArray(document.querySelectorAll('[data-qb-item-group]')),
                 itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]')),
                 gunsmithSummary:document.querySelector('[data-qb-gunsmith-summary]'),
@@ -348,14 +341,16 @@ internal static class QuestBoardLiveStateScript
             }
             function revealQuestPaneSelection(pane,row){
               if(!pane) return;
+              var isGraphPane=pane.classList.contains('qbGraphPane');
               var infoInner=pane.querySelector('.qbQuestPaneInfoInner');
               if(infoInner){
                 if(typeof infoInner.scrollTo==='function') infoInner.scrollTo({ top:0, behavior:'auto' });
                 else infoInner.scrollTop=0;
               }
-              if(row && row.scrollIntoView){
+              if(!isGraphPane && row && row.scrollIntoView){
                 row.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'auto' });
               }
+              if(isGraphPane) return;
               if(!isQuestPaneStacked()) return;
               var activeDetail=pane.querySelector('[data-qb-quest-detail="1"].active');
               if(activeDetail && activeDetail.scrollIntoView){
@@ -488,48 +483,278 @@ internal static class QuestBoardLiveStateScript
                 var pctEl=row.querySelector('[data-qb-item-objective-percent]'); if(pctEl) pctEl.textContent=pr.percent+'%';
                 var cntEl=row.querySelector('[data-qb-item-objective-count]'); if(cntEl) cntEl.textContent=(pr.required>0?pr.current+'/'+pr.required:'—');
               }
-              var groups=cache.itemGroups;
-              for(var g=0;g<groups.length;g++){
-                var grp=groups[g].element;
-                var ids=((grp.getAttribute('data-objective-ids')||'').toString()).split(',').filter(Boolean);
-                var total=parseInt(grp.getAttribute('data-objective-count')||ids.length||0,10)||0;
-                var weighted=0; var complete=0;
-                for(var j=0;j<ids.length;j++){
-                  var pr2=parseProgress(lastObjectiveProgressById[ids[j]]);
-                  if(pr2.required>0){ weighted += Math.min(pr2.current/pr2.required,1); if(pr2.current>=pr2.required) complete++; }
-                  else { var st=lastObjectiveStateById[ids[j]]; if(st===0){ weighted+=1; complete++; } else if(st===1){ weighted+=0.5; } }
-                }
-                var pct=total>0?Math.round((weighted/total)*100):0;
-                var fill2=grp.querySelector('.qbItemProgressFill'); if(fill2) fill2.style.width=pct+'%';
-                var bar2=grp.querySelector('.qbItemProgressBar'); if(bar2) bar2.setAttribute('aria-valuenow', pct.toString());
-                var pctEl2=grp.querySelector('[data-qb-item-group-percent]'); if(pctEl2) pctEl2.textContent=pct+'%';
-                var countNodes=groups[g].countHolders;
-                for(var c=0;c<countNodes.length;c++){
-                  countNodes[c].textContent=complete+'/'+total;
-                }
-              }
+              if(itemsWorkspace) itemsWorkspace.refresh();
             }
             function initItemsLayout(){
               if(!isProgress || progressTab!=='items') return;
               var cache=getDom();
               var rows=cache.itemRows;
               var details=cache.itemDetails;
-              var collectorToggle=document.getElementById('qbCollectorToggle');
-              var collectorOnly=false;
-              function firstVisible(){ for(var i=0;i<rows.length;i++){ if(!rows[i].classList.contains('qbHidden')) return rows[i]; } return null; }
+              if(!rows.length) return;
+              var groupsEl=document.getElementById('qbItemsGroups');
+              var searchEl=document.getElementById('qbItemsSearch');
+              var scopeEl=document.getElementById('qbItemsScope');
+              var firEl=document.getElementById('qbItemsFirFilter');
+              var sortEl=document.getElementById('qbItemsSort');
+              var neededEl=document.getElementById('qbItemsNeededOnly');
+              var emptyEl=document.getElementById('qbItemsFilterEmpty');
+              var visibleCountEl=document.querySelector('[data-qb-items-visible-count]');
+              var summaryTypes=document.getElementById('qbItemsSummaryTypes');
+              var summaryReady=document.getElementById('qbItemsSummaryReady');
+              var summaryRemaining=document.getElementById('qbItemsSummaryRemaining');
+              var activeKey=(rows[0].getAttribute('data-qb-item-group')||'').toString();
+              var allocationByKey={};
+              var allocationReady=false;
+              var detailsByKey={};
+              for(var detailIndex=0;detailIndex<details.length;detailIndex++){
+                detailsByKey[(details[detailIndex].getAttribute('data-qb-item-detail')||'').toString()]=details[detailIndex];
+              }
+              function fmt(value){ var n=Number(value)||0; try{return n.toLocaleString();}catch(e){return n.toString();} }
+              function readSaved(key, fallback){ try{return sessionStorage.getItem('qb:items:'+key)||fallback;}catch(e){return fallback;} }
+              function save(key, value){ try{sessionStorage.setItem('qb:items:'+key,value);}catch(e){} }
+              function restoreSelect(el,key){ if(!el) return; var value=readSaved(key,''); if(value){ for(var i=0;i<el.options.length;i++){ if(el.options[i].value===value && !el.options[i].disabled){ el.value=value; break; } } } }
+              restoreSelect(scopeEl,'scope'); restoreSelect(firEl,'fir'); restoreSelect(sortEl,'sort');
+              if(neededEl) neededEl.checked=readSaved('needed','0')==='1';
+              function scope(){ return scopeEl ? scopeEl.value : 'all'; }
+              function attrNumber(node,name){ return parseInt(node.getAttribute(name)||'0',10)||0; }
+              function attrNullableNumber(node,name){
+                var raw=node.getAttribute(name); if(raw===null||raw==='') return null;
+                var value=Number(raw); return Number.isFinite(value)?value:null;
+              }
+              function outstandingFor(node){
+                var key=(node.getAttribute('data-qb-item-group')||node.getAttribute('data-qb-item-detail')||'').toString();
+                var detail=detailsByKey[key]||node;
+                var usageRows=detail.querySelectorAll('[data-qb-item-usage]');
+                var collectorOnly=scope()==='collector';
+                var totals={required:0,handInRequired:0,progressCredit:0};
+                for(var i=0;i<usageRows.length;i++){
+                  var usage=usageRows[i];
+                  var quantity=attrNumber(usage,'data-qb-item-quantity');
+                  var questId=(usage.getAttribute('data-qb-item-quest-id')||'').toString();
+                  var objectiveId=(usage.getAttribute('data-qb-item-objective-id')||'').toString();
+                  var objectiveType=(usage.getAttribute('data-qb-item-objective-type')||'').toString();
+                  var progressKnown=Object.prototype.hasOwnProperty.call(lastObjectiveProgressById,objectiveId);
+                  var progress=parseProgress(lastObjectiveProgressById[objectiveId]);
+                  var outstanding=quantity;
+                  if(window.QbItemsAllocation){
+                    outstanding=window.QbItemsAllocation.outstanding(
+                      quantity,
+                      lastQuestStatusById[questId],
+                      lastObjectiveStateById[objectiveId],
+                      progress.current,
+                      progressKnown,
+                      objectiveType);
+                  }
+                  var outstandingEl=usage.querySelector('[data-qb-item-usage-outstanding]');
+                  if(outstandingEl) outstandingEl.textContent=fmt(outstanding);
+                  if(!collectorOnly||usage.getAttribute('data-qb-item-collector')==='1'){
+                    totals.required+=outstanding;
+                    if(window.QbItemsAllocation&&window.QbItemsAllocation.isHandIn(objectiveType)) totals.handInRequired+=outstanding;
+                    else if(window.QbItemsAllocation){
+                      totals.progressCredit+=window.QbItemsAllocation.progressCredit(
+                        quantity,
+                        lastQuestStatusById[questId],
+                        lastObjectiveStateById[objectiveId],
+                        progress.current,
+                        progressKnown,
+                        objectiveType);
+                    }
+                  }
+                }
+                return totals;
+              }
+              function recomputeAllocation(){
+                allocationReady=false;
+                allocationByKey={};
+                if(!itemInventoryLoaded||!window.QbItemsAllocation) return;
+                var requirements=[];
+                var collectorOnly=scope()==='collector';
+                for(var i=0;i<rows.length;i++){
+                  var row=rows[i];
+                  if(collectorOnly&&row.getAttribute('data-qb-item-collector')!=='1') continue;
+                  var outstanding=outstandingFor(row);
+                  requirements.push({
+                    key:(row.getAttribute('data-qb-item-group')||'').toString(),
+                    order:i,
+                    required:outstanding.required,
+                    handInRequired:outstanding.handInRequired,
+                    progressCredit:outstanding.progressCredit,
+                    foundInRaid:row.getAttribute('data-qb-item-fir')==='1',
+                    templateIds:((row.getAttribute('data-qb-item-template-ids')||'').toString()).split(',').filter(Boolean),
+                    dogtagLevel:attrNullableNumber(row,'data-qb-item-dogtag-level'),
+                    minDurability:attrNullableNumber(row,'data-qb-item-min-durability'),
+                    maxDurability:attrNullableNumber(row,'data-qb-item-max-durability'),
+                    isEncoded:row.getAttribute('data-qb-item-encoded')==='1'
+                  });
+                }
+                allocationByKey=window.QbItemsAllocation.allocate(requirements,lastItemInventoryStacks);
+                allocationReady=true;
+              }
+              function inventoryFor(node){
+                var key=(node.getAttribute('data-qb-item-group')||node.getAttribute('data-qb-item-detail')||'').toString();
+                var result=allocationByKey[key];
+                if(!result){
+                  var outstanding=outstandingFor(node);
+                  var required=outstanding.required;
+                  result={required:required,owned:0,foundInRaid:0,allocated:0,remaining:required};
+                }
+                result.percent=result.required>0?Math.min(100,Math.round(((result.required-result.remaining)/result.required)*100)):100;
+                return result;
+              }
+              function updateInventoryNode(node){
+                var inv=inventoryFor(node);
+                var requiredEls=node.querySelectorAll('[data-qb-item-required], [data-qb-item-metric="required"]');
+                for(var i=0;i<requiredEls.length;i++) requiredEls[i].textContent=fmt(inv.required);
+                var ownedEls=node.querySelectorAll('[data-qb-item-owned], [data-qb-item-metric="owned"]');
+                for(var j=0;j<ownedEls.length;j++) ownedEls[j].textContent=allocationReady?fmt(inv.owned):'—';
+                var firEls=node.querySelectorAll('[data-qb-item-metric="fir-owned"]');
+                for(var k=0;k<firEls.length;k++) firEls[k].textContent=allocationReady?fmt(inv.foundInRaid):'—';
+                var allocatedEls=node.querySelectorAll('[data-qb-item-allocated], [data-qb-item-metric="allocated"]');
+                for(var a=0;a<allocatedEls.length;a++) allocatedEls[a].textContent=allocationReady?fmt(inv.allocated):'—';
+                var remainingEls=node.querySelectorAll('[data-qb-item-remaining], [data-qb-item-metric="remaining"]');
+                for(var m=0;m<remainingEls.length;m++) remainingEls[m].textContent=allocationReady?fmt(inv.remaining):'—';
+                var usageCount=attrNumber(node,scope()==='collector'?'data-qb-item-usages-collector':'data-qb-item-usages-all');
+                var usageCountEls=node.querySelectorAll('[data-qb-item-quest-count]');
+                for(var u=0;u<usageCountEls.length;u++) usageCountEls[u].textContent=usageCount+(usageCount===1?' quest':' quests');
+                var fills=node.querySelectorAll('[data-qb-item-inventory-fill]');
+                for(var f=0;f<fills.length;f++){ fills[f].style.width=(allocationReady?inv.percent:0)+'%'; var bar=fills[f].parentNode; if(bar) bar.setAttribute('aria-valuenow',(allocationReady?inv.percent:0).toString()); }
+                var percents=node.querySelectorAll('[data-qb-item-inventory-percent]');
+                for(var p=0;p<percents.length;p++) percents[p].textContent=(allocationReady?inv.percent:0)+'%';
+                node.classList.toggle('is-ready',allocationReady&&inv.remaining===0);
+                node.setAttribute('data-qb-item-current-remaining',inv.remaining.toString());
+                var hint=node.querySelector('[data-qb-item-inventory-hint]');
+                if(hint){
+                  if(!allocationReady) hint.textContent='Reading the selected profile inventory…';
+                  else if(inv.required===0) hint.textContent='This requirement is already satisfied by quest progress.';
+                  else if(inv.progressCredit>0) hint.textContent='Readiness uses the greater of '+fmt(inv.allocated)+' qualified stock and '+fmt(inv.progressCredit)+' quest progress; they are not added.';
+                  else if(node.getAttribute('data-qb-item-fir')==='1') hint.textContent=fmt(inv.foundInRaid)+' qualified found-in-raid owned; '+fmt(inv.allocated)+' allocated after reserving shared stock.';
+                  else hint.textContent=fmt(inv.owned)+' qualified owned; '+fmt(inv.allocated)+' allocated after reserving shared stock.';
+                }
+                return inv;
+              }
               function setActive(key){
-                for(var i=0;i<rows.length;i++){ var row=rows[i]; row.classList.toggle('active', !row.classList.contains('qbHidden') && (row.getAttribute('data-qb-item-group')||'')===key); }
-                for(var j=0;j<details.length;j++){ var detail=details[j]; detail.classList.toggle('active', !detail.classList.contains('qbHidden') && (detail.getAttribute('data-qb-item-detail')||'')===key); }
+                activeKey=key;
+                for(var i=0;i<rows.length;i++){ var row=rows[i]; var active=!row.classList.contains('qbHidden')&&(row.getAttribute('data-qb-item-group')||'')===key; row.classList.toggle('active',active); row.setAttribute('aria-selected',active?'true':'false'); row.tabIndex=active?0:-1; }
+                for(var j=0;j<details.length;j++){ var detail=details[j]; detail.classList.toggle('active',(detail.getAttribute('data-qb-item-detail')||'')===key); }
               }
-              function applyCollectorFilter(){
-                for(var i=0;i<rows.length;i++){ var isCollector=rows[i].getAttribute('data-qb-collector-group')==='1'; rows[i].classList.toggle('qbHidden', collectorOnly && !isCollector); }
-                for(var j=0;j<details.length;j++){ var isCollectorDetail=details[j].getAttribute('data-qb-collector-group')==='1'; details[j].classList.toggle('qbHidden', collectorOnly && !isCollectorDetail); }
-                if(collectorToggle){ collectorToggle.classList.toggle('active', collectorOnly); collectorToggle.setAttribute('aria-pressed', collectorOnly?'true':'false'); }
-                var first=firstVisible(); setActive(first ? (first.getAttribute('data-qb-item-group')||'') : '');
+              function moveItemFocus(row,keyName){
+                var visible=[];
+                for(var i=0;i<rows.length;i++) if(!rows[i].classList.contains('qbHidden')) visible.push(rows[i]);
+                if(!visible.length) return;
+                var index=visible.indexOf(row); if(index<0) index=0;
+                if(keyName==='Home') index=0;
+                else if(keyName==='End') index=visible.length-1;
+                else if(keyName==='ArrowDown') index=Math.min(visible.length-1,index+1);
+                else if(keyName==='ArrowUp') index=Math.max(0,index-1);
+                var target=visible[index];
+                setActive((target.getAttribute('data-qb-item-group')||'').toString());
+                if(target.focus) target.focus();
               }
-              for(var r=0;r<rows.length;r++){ rows[r].addEventListener('click', function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); }); }
-              if(collectorToggle){ collectorToggle.addEventListener('click', function(){ collectorOnly=!collectorOnly; applyCollectorFilter(); }); }
-              applyCollectorFilter();
+              function updateDetailScope(detail){
+                var collectorOnly=scope()==='collector';
+                var usageRows=detail.querySelectorAll('[data-qb-item-usage]'); var visibleUsage=0;
+                for(var i=0;i<usageRows.length;i++){ var show=!collectorOnly||usageRows[i].getAttribute('data-qb-item-collector')==='1'; usageRows[i].classList.toggle('qbHidden',!show); if(show) visibleUsage++; }
+                var countEls=detail.querySelectorAll('[data-qb-item-detail-usage-count]');
+                for(var j=0;j<countEls.length;j++) countEls[j].textContent=visibleUsage+(visibleUsage===1?' quest':' quests');
+                var usageEmpty=detail.querySelector('[data-qb-item-usage-empty]'); if(usageEmpty) usageEmpty.classList.toggle('qbHidden',visibleUsage>0);
+              }
+              function applyFilters(){
+                recomputeAllocation();
+                var query=searchEl?(searchEl.value||'').trim().toLowerCase():'';
+                var selectedScope=scope(); var firFilter=firEl?firEl.value:'all'; var neededOnly=neededEl?neededEl.checked:false;
+                var visible=[]; var ready=0; var remaining=0;
+                for(var i=0;i<rows.length;i++){
+                  var row=rows[i]; var inv=updateInventoryNode(row);
+                  var show=(!query||(row.getAttribute('data-qb-item-search')||'').indexOf(query)>=0)
+                    &&(selectedScope!=='collector'||row.getAttribute('data-qb-item-collector')==='1')
+                    &&(firFilter==='all'||(firFilter==='fir'&&row.getAttribute('data-qb-item-fir')==='1')||(firFilter==='standard'&&row.getAttribute('data-qb-item-fir')!=='1'))
+                    &&(!neededOnly||!allocationReady||inv.remaining>0);
+                  row.classList.toggle('qbHidden',!show);
+                  if(show){ visible.push(row); remaining+=inv.remaining; if(allocationReady&&inv.remaining===0) ready++; }
+                }
+                var sortValue=sortEl?sortEl.value:'remaining';
+                visible.sort(function(a,b){
+                  if(sortValue==='name') return (a.getAttribute('data-qb-item-name')||'').localeCompare(b.getAttribute('data-qb-item-name')||'');
+                  if(sortValue==='quests'){
+                    var aq=attrNumber(a,selectedScope==='collector'?'data-qb-item-usages-collector':'data-qb-item-usages-all'); var bq=attrNumber(b,selectedScope==='collector'?'data-qb-item-usages-collector':'data-qb-item-usages-all');
+                    if(aq!==bq) return bq-aq;
+                  } else {
+                    var ar=attrNumber(a,'data-qb-item-current-remaining'); var br=attrNumber(b,'data-qb-item-current-remaining'); if(ar!==br) return br-ar;
+                  }
+                  return (a.getAttribute('data-qb-item-name')||'').localeCompare(b.getAttribute('data-qb-item-name')||'');
+                });
+                if(groupsEl){ for(var v=0;v<visible.length;v++) groupsEl.appendChild(visible[v]); }
+                for(var d=0;d<details.length;d++){ updateInventoryNode(details[d]); updateDetailScope(details[d]); }
+                var activeVisible=false; for(var a=0;a<visible.length;a++){ if((visible[a].getAttribute('data-qb-item-group')||'')===activeKey){ activeVisible=true; break; } }
+                if(!activeVisible) activeKey=visible.length?(visible[0].getAttribute('data-qb-item-group')||''):'';
+                setActive(activeKey);
+                if(emptyEl) emptyEl.classList.toggle('qbHidden',visible.length>0);
+                if(visibleCountEl) visibleCountEl.textContent=visible.length+' shown';
+                if(summaryTypes) summaryTypes.textContent=fmt(visible.length);
+                if(summaryReady) summaryReady.textContent=allocationReady?fmt(ready):'—';
+                if(summaryRemaining) summaryRemaining.textContent=allocationReady?fmt(remaining):'—';
+              }
+              for(var r=0;r<rows.length;r++){
+                rows[r].addEventListener('click',function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); });
+                rows[r].addEventListener('keydown',function(event){
+                  if(event.key==='Enter'||event.key===' '){ event.preventDefault(); this.click(); return; }
+                  if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Home'||event.key==='End'){ event.preventDefault(); moveItemFocus(this,event.key); }
+                });
+              }
+              if(searchEl) searchEl.addEventListener('input',applyFilters);
+              if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.value);applyFilters();});
+              if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.value);applyFilters();});
+              if(sortEl) sortEl.addEventListener('change',function(){save('sort',sortEl.value);applyFilters();});
+              if(neededEl) neededEl.addEventListener('change',function(){save('needed',neededEl.checked?'1':'0');applyFilters();});
+              itemsWorkspace={refresh:applyFilters};
+              applyFilters();
+            }
+            async function initItemsInventory(){
+              if(!isProgress || progressTab!=='items') return true;
+              if(Date.now()<nextItemsPollAt) return true;
+              var syncEl=document.getElementById('qbItemsSync');
+              try{
+                var url=root+'/api/items';
+                if(lastItemsVersion) url+='?knownItemsVersion='+encodeURIComponent(lastItemsVersion);
+                var r=await fetch(url,{cache:'no-store',headers:header});
+                if(!r.ok){
+                  nextItemsPollAt=0;
+                  if(syncEl){syncEl.textContent='Inventory unavailable • retrying';syncEl.classList.remove('is-ready');syncEl.classList.add('is-error');}
+                  return false;
+                }
+                var d=await r.json();
+                nextItemsPollAt=Date.now()+auxiliaryDelayMs;
+                if(d&&d.unchanged){
+                  lastItemsVersion=(d.itemsVersion||lastItemsVersion);
+                  if(syncEl){syncEl.textContent='Inventory synced';syncEl.classList.add('is-ready');syncEl.classList.remove('is-error');}
+                  return true;
+                }
+                lastItemsVersion=(d&&d.itemsVersion)||lastItemsVersion;
+                var inventory=[]; var itemCounts=(d&&d.items)||[];
+                for(var i=0;i<itemCounts.length;i++){
+                  var item=itemCounts[i]||{}; var id=(item.templateId||'').toString().toLowerCase();
+                  if(id) inventory.push({
+                    templateId:id,
+                    count:Math.max(0,Number(item.count)||0),
+                    foundInRaid:item.foundInRaid===true,
+                    dogtagLevel:typeof item.dogtagLevel==='number'?item.dogtagLevel:null,
+                    durabilityPercent:typeof item.durabilityPercent==='number'?item.durabilityPercent:null,
+                    isEncoded:typeof item.isEncoded==='boolean'?item.isEncoded:null
+                  });
+                }
+                lastItemInventoryStacks=inventory; itemInventoryLoaded=true;
+                if(itemsWorkspace) itemsWorkspace.refresh();
+                if(syncEl){
+                  var profile=(d&&d.profile)||{}; var profileName=(profile.nickname||'selected profile').toString();
+                  syncEl.textContent='Inventory synced • '+profileName;
+                  syncEl.classList.add('is-ready');syncEl.classList.remove('is-error');
+                }
+                return true;
+              }catch(e){
+                nextItemsPollAt=0;
+                if(syncEl){syncEl.textContent='Inventory unavailable • retrying';syncEl.classList.remove('is-ready');syncEl.classList.add('is-error');}
+                return false;
+              }
             }
             async function initSkills(){
               if(!isProgress || progressTab!=='skills') return true;
@@ -652,6 +877,7 @@ internal static class QuestBoardLiveStateScript
             async function tick(){
               try{
                 if(document.visibilityState==='hidden'){ schedule(30000); return; }
+                var itemsOk=await initItemsInventory();
                 var skillsOk=await initSkills();
                 var hideoutOk=await initHideout();
                 var url=root+'/api/status';
@@ -667,7 +893,7 @@ internal static class QuestBoardLiveStateScript
                 if(d&&d.unchanged){
                   if(!initialTableReady){ lastStatusVersion=''; showInitialLoadError('The server returned no initial quest status. Retrying automatically.'); schedule(retryDelay()); return; }
                   lastStatusVersion=(sv||lastStatusVersion);
-                  schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay()); return;
+                  schedule(itemsOk&&skillsOk&&hideoutOk?healthyDelay():retryDelay()); return;
                 }
                 applyTraderInfo((d&&d.traders)||[]);
                 var qs=(d&&d.quests)||[]; var qst={}; var obj={}; var objp={};
@@ -683,7 +909,7 @@ internal static class QuestBoardLiveStateScript
                 applyQuestVisibility(); applyProgressQuestStats(); applyProgressUnlockStats(); applyProgressItemStats(); applyGunsmithStats();
                 lastStatusVersion=sv||lastStatusVersion;
                 revealInitialTableView();
-                schedule(skillsOk&&hideoutOk?healthyDelay():retryDelay());
+                schedule(itemsOk&&skillsOk&&hideoutOk?healthyDelay():retryDelay());
               }catch(e){ showInitialLoadError('The quest status response could not be loaded. Retrying automatically.'); schedule(retryDelay()); }
             }
             bindPersist('qbHideCompleted', function(){ applyBtrDriverQuestFamilies(); applyQuestVisibility(); });

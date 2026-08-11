@@ -38,6 +38,8 @@ public sealed class QuestBoardControllerRouteTests
             "GET /questboard/api/hideout",
             "GET /questboard/api/hideout/version",
             "GET /questboard/api/index",
+            "GET /questboard/api/items",
+            "GET /questboard/api/items/version",
             "POST /questboard/api/index",
             "GET /questboard/api/profiles",
             "GET /questboard/api/settings/locale",

@@ -27,6 +27,14 @@ public sealed class QuestBoardProgressController : ControllerBase
     public Task GetStatusAsync()
         => QuestBoardProgressEndpoints.HandleStatusAsync(HttpContext, _logger);
 
+    [HttpGet("api/items/version")]
+    public Task GetItemsVersionAsync()
+        => QuestBoardProgressEndpoints.HandleItemsVersionAsync(HttpContext, _logger);
+
+    [HttpGet("api/items")]
+    public Task GetItemsAsync()
+        => QuestBoardProgressEndpoints.HandleItemsAsync(HttpContext, _logger);
+
     [HttpGet("api/hideout/version")]
     public Task GetHideoutVersionAsync()
         => QuestBoardProgressEndpoints.HandleHideoutVersionAsync(HttpContext, _logger);

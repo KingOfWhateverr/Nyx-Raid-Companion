@@ -3,39 +3,41 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 internal static class QuestBoardItemsPaneCss
 {
     internal const string Value = """
-.anyof-list { margin-top: 6px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: minmax(260px, max-content); gap: 2px 20px; align-content: start; }
-.anyof-item { color: #a9b1c1; }
+.anyof-list { margin-top: 7px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 5px 16px; }
+.anyof-item { color: #c3cad8; }
 
-.qbItemProgressRow { margin-top: 8px; display: grid; grid-template-columns: minmax(120px, 1fr) auto; gap: 8px; align-items: center; }
-.qbItemObjectiveProgress { margin-top: 6px; }
-.qbItemProgressBar { height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
-.qbItemProgressFill { height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.3s ease; }
+.qbItemProgressRow { margin-top: 8px; display: grid; grid-template-columns: minmax(120px, 1fr) auto auto; gap: 8px; align-items: center; }
+.qbItemObjectiveProgress { margin-top: 0; min-width: 250px; }
+.qbItemProgressBar { height: 10px; background: #0b0e14; border: 1px solid #2a3342; border-radius: 999px; overflow: hidden; }
+.qbItemProgressFill { height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.25s ease; }
 .qbItemProgressMeta { display: flex; gap: 8px; align-items: center; }
-.qbItemProgressPercent { font-size: 15px; font-weight: 600; color: #a9b1c1; }
-.qbItemProgressCount { font-size: 15px; color: #a9b1c1; }
+.qbItemProgressPercent { font-size: 13px; font-weight: 600; color: #b7c1d4; }
+.qbItemProgressCount { font-size: 13px; color: #8f9bb0; white-space: nowrap; }
 
-.qbItemsLayout { margin-top: 10px; display: grid; grid-template-columns: minmax(var(--qb-pane-list-min), 1fr) minmax(var(--qb-pane-detail-min), 1.4fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
-.qbItemsList, .qbItemsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
-.qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a2f3a; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
+.qbItemsLayout { margin-top: 14px; display: grid; grid-template-columns: minmax(330px, .82fr) minmax(560px, 1.6fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
+.qbItemsList, .qbItemsInfo { border: 1px solid #2a3342; border-radius: 12px; background: #121622; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a3342; font-weight: 650; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
+.qbItemsListCount { color: #8f9bb0; font-size: 13px; font-weight: 500; }
 .qbItemsGroups { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-height: 0; }
-.qbItemsGroupRow { padding: 10px 12px; border-bottom: 1px solid #1f2430; cursor: pointer; }
-.qbItemsGroupRow:hover { background: #0f1115; }
-.qbItemsGroupRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbItemsGroupTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; align-items: baseline; }
-.qbItemsGroupName { font-weight: 600; }
-.qbItemsGroupMeta { font-size: 15px; color: #a9b1c1; }
-.qbItemsGroupCount, .qbItemsDetailCount { font-size: 15px; color: #a9b1c1; }
-.qbItemsInfoInner { padding: 14px; overflow-y: auto; min-height: 0; }
+.qbItemsGroupRow { padding: 12px 13px; border-bottom: 1px solid #202735; cursor: pointer; outline: none; }
+.qbItemsGroupRow:hover { background: #101622; }
+.qbItemsGroupRow:focus-visible { box-shadow: 0 0 0 2px #60a5fa inset; }
+.qbItemsGroupRow.active { background: #0d2043; box-shadow: 3px 0 0 #3b82f6 inset; }
+.qbItemsGroupTop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px; align-items: flex-start; }
+.qbItemsGroupName { font-weight: 650; line-height: 1.35; }
+.qbItemsGroupNumbers { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 7px 16px; color: #93a0b5; font-size: 13px; }
+.qbItemsGroupNumbers strong { color: #e4e9f2; font-variant-numeric: tabular-nums; }
+.qbItemsInfoInner { padding: 17px; overflow-y: auto; min-height: 0; }
 .qbItemsDetail { display: none; }
 .qbItemsDetail.active { display: block; }
-.qbItemsDetailTitle { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.qbItemsDetailTitle .name { font-size: 18px; font-weight: 700; }
-.qbItemsDetailTopProgress { margin-bottom: 10px; }
-.qbItemsDetailProgress { margin-top: 0; grid-template-columns: minmax(220px, 1fr) auto; }
-.qbItemsDetailProgress .qbItemProgressBar { height: 14px; }
-.qbItemsDetailProgress .qbItemProgressPercent { font-size: 16px; }
-.qbItemsGroupRow .qbItemProgressRow { grid-template-columns: minmax(200px, 1fr) auto; }
+.qbItemsDetailTitle { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+.qbItemsDetailTitle .name { font-size: 20px; font-weight: 700; line-height: 1.3; }
+.qbItemsDetailSubtitle { margin-top: 4px; color: #9da9bb; font-size: 13px; }
+.qbItemsChips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.qbItemsChip { display: inline-flex; align-items: center; min-height: 23px; padding: 3px 8px; border: 1px solid #344052; border-radius: 999px; color: #b9c3d4; background: #111823; font-size: 12px; white-space: nowrap; }
+.qbItemsChip.is-fir { border-color: #7a5b13; color: #f5cf68; background: #241d0d; }
+.qbItemsChip.is-qualified { border-color: #355d78; color: #a9ddf5; background: #102330; }
 .qbItemFirHead, .qbItemFirCell { text-align: center; }
-.qbItemFirCell { color: #fbbf24; font-weight: 700; }
+.qbItemFirCell { color: #e9bd4d; font-weight: 700; }
 """;
 }
