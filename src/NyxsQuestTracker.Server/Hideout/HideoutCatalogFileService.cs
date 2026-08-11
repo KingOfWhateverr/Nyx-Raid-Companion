@@ -86,6 +86,8 @@ public sealed class HideoutCatalogFileService
                 continue;
             }
 
+            var parentAreaId = TryGetString(el, "parentArea");
+
             var stages = new Dictionary<int, HideoutStageDefinition>();
             if (TryGetProperty(el, "stages", out var stagesEl) && stagesEl.ValueKind == JsonValueKind.Object)
             {
@@ -124,7 +126,7 @@ public sealed class HideoutCatalogFileService
             }
 
             var maxLevel = stages.Count == 0 ? 0 : stages.Keys.Max();
-            list.Add(new HideoutAreaDefinition(type.Value, maxLevel, stages));
+            list.Add(new HideoutAreaDefinition(type.Value, maxLevel, stages, parentAreaId));
         }
 
         return list
@@ -195,7 +197,8 @@ public sealed class HideoutCatalogFileService
 public sealed record HideoutAreaDefinition(
     int Type,
     int MaxLevel,
-    IReadOnlyDictionary<int, HideoutStageDefinition> Stages);
+    IReadOnlyDictionary<int, HideoutStageDefinition> Stages,
+    string? ParentAreaId = null);
 
 public sealed record HideoutStageDefinition(
     int Level,

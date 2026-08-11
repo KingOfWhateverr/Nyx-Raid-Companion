@@ -17,6 +17,16 @@ public sealed class HideoutSnapshotVersionTests
         Assert.NotEqual(original, changed);
     }
 
+    [Fact]
+    public void ParentAreaChangesInvalidateHideoutVersion()
+    {
+        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 10);
+        var root = ComputeVersion(profile, CreateDefinitions(requiredCount: 2));
+        var child = ComputeVersion(profile, CreateDefinitions(requiredCount: 2, parentAreaId: "parent"));
+
+        Assert.NotEqual(root, child);
+    }
+
     private static string ComputeVersion(
         QuestStatusProfileDto profile,
         IReadOnlyList<HideoutAreaDefinition> definitions)
@@ -31,7 +41,9 @@ public sealed class HideoutSnapshotVersionTests
             new Dictionary<string, int> { ["Strength"] = 100 });
     }
 
-    private static IReadOnlyList<HideoutAreaDefinition> CreateDefinitions(int requiredCount)
+    private static IReadOnlyList<HideoutAreaDefinition> CreateDefinitions(
+        int requiredCount,
+        string? parentAreaId = null)
     {
         using var document = JsonDocument.Parse($$"""
             {
@@ -47,7 +59,8 @@ public sealed class HideoutSnapshotVersionTests
             new HideoutAreaDefinition(
                 Type: 1,
                 MaxLevel: 2,
-                Stages: new Dictionary<int, HideoutStageDefinition> { [2] = stage }),
+                Stages: new Dictionary<int, HideoutStageDefinition> { [2] = stage },
+                ParentAreaId: parentAreaId),
         ];
     }
 }

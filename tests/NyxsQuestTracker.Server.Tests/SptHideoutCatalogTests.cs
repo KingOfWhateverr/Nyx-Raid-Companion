@@ -13,6 +13,31 @@ namespace NyxsQuestTracker.Server.Tests;
 public sealed class SptHideoutCatalogTests
 {
     [Fact]
+    public void PlayerFacingAreasKeepHiddenRootsAndExcludeChildAreas()
+    {
+        var hideout = CreateHideoutTable();
+        var root = CreateArea((HideoutAreas)24);
+        foreach (var stage in root.Stages!.Values)
+        {
+            stage.DisplayInterface = false;
+        }
+
+        var child = CreateArea((HideoutAreas)25);
+        child.ParentArea = root.Id;
+        hideout.Areas!.Add(root);
+        hideout.Areas.Add(child);
+
+        var catalog = new HideoutCatalogFileService(hideout, CreateJsonUtil());
+        var definitions = catalog.LoadAreas(out _);
+        var playerFacing = ProfileHideoutProgressSnapshotProvider.SelectPlayerFacingAreas(definitions);
+
+        Assert.Null(Assert.Single(definitions, area => area.Type == 24).ParentAreaId);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(definitions, area => area.Type == 25).ParentAreaId));
+        Assert.Contains(playerFacing, area => area.Type == 24);
+        Assert.DoesNotContain(playerFacing, area => area.Type == 25);
+    }
+
+    [Fact]
     public void AreaCatalogObservesLateAndInPlaceAreaMutationsButDoesNotDuplicateCustomAreas()
     {
         var hideout = CreateHideoutTable();

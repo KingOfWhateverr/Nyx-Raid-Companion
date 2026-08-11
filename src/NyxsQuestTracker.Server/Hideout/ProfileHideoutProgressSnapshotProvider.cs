@@ -64,7 +64,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
     {
-        var definitions = _db.LoadAreas(out var catalogVersion);
+        var definitions = SelectPlayerFacingAreas(_db.LoadAreas(out var catalogVersion));
         var areaStateByType = ExtractAreaStates(pmc);
         var firByTpl = _fir.CountFirStacksByTpl(GetInventoryItems(pmc));
         var (traderLoyaltyById, traderStandingById) = ExtractTraderProgress(pmc);
@@ -95,6 +95,12 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
     internal static HideoutProgressVersionResponseDto BuildVersion(PreparedHideoutProgressSnapshot prepared)
         => prepared.Version;
+
+    internal static IReadOnlyList<HideoutAreaDefinition> SelectPlayerFacingAreas(
+        IReadOnlyList<HideoutAreaDefinition> definitions)
+        => definitions
+            .Where(definition => string.IsNullOrWhiteSpace(definition.ParentAreaId))
+            .ToArray();
 
     public HideoutProgressUnchangedResponseDto BuildUnchanged(HideoutProgressVersionResponseDto version)
         => new(
@@ -281,6 +287,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 .Append(definition.Type.ToString(CultureInfo.InvariantCulture))
                 .Append('|')
                 .Append(definition.MaxLevel.ToString(CultureInfo.InvariantCulture))
+                .Append('|')
+                .Append(definition.ParentAreaId ?? string.Empty)
                 .Append('|');
             foreach (var stage in definition.Stages.OrderBy(x => x.Key))
             {
