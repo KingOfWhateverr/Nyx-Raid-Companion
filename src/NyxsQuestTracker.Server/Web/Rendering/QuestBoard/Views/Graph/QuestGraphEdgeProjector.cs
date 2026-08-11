@@ -37,6 +37,7 @@ internal static class QuestGraphEdgeProjector
                 edges.Add(new QuestBoardGlobalGraphEdgeModel(
                     SourceQuestId: prerequisite.Key,
                     TargetQuestId: targetQuestId,
+                    TraderId: sourceQuest.TraderId,
                     TraderSlug: QuestBoardViewModelShared.TraderCssSlug(sourceQuest.TraderName),
                     IsCollectorEdge: edgeFlags.IsCollectorEdge,
                     IsCollectorOwnerEdge: edgeFlags.IsCollectorOwnerEdge,

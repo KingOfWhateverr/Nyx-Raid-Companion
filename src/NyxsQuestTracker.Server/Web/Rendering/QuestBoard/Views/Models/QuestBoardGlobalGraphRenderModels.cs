@@ -16,6 +16,7 @@ internal sealed record QuestBoardGlobalGraphRenderModel(
 internal sealed record QuestBoardGlobalGraphLaneModel(
     string TraderId,
     string Label,
+    int QuestCount,
     int HeaderX,
     int LaneX,
     int LaneWidth,
@@ -24,14 +25,17 @@ internal sealed record QuestBoardGlobalGraphLaneModel(
 
 internal sealed record QuestBoardGlobalGraphDividerModel(
     int LeftX,
+    string LeftTraderId,
     string LeftTraderSlug,
     int RightX,
+    string RightTraderId,
     string RightTraderSlug,
     int BottomY);
 
 internal sealed record QuestBoardGlobalGraphEdgeModel(
     string SourceQuestId,
     string TargetQuestId,
+    string TraderId,
     string TraderSlug,
     bool IsCollectorEdge,
     bool IsCollectorOwnerEdge,
@@ -47,6 +51,7 @@ internal sealed record QuestBoardGlobalGraphNodeModel(
     string PaneKey,
     string QuestId,
     IReadOnlyList<string> StatusQuestIds,
+    string TraderId,
     string Title,
     string Meta,
     bool IsCollector,

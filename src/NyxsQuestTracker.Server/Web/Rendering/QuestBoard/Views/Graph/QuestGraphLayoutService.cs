@@ -16,7 +16,10 @@ internal sealed class QuestGraphLayoutService
     {
         var laneHalfSpanByTrader = graph.MaxAbsRailByTrader;
         var laneXByTrader = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var lanes = BuildLaneModels(traders, laneHalfSpanByTrader, laneXByTrader);
+        var questCountByTrader = graph.QuestById.Values
+            .GroupBy(quest => quest.TraderId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+        var lanes = BuildLaneModels(traders, laneHalfSpanByTrader, questCountByTrader, laneXByTrader);
         var positions = BuildPositions(traders, graph, laneHalfSpanByTrader, laneXByTrader);
         var svgHeight = ComputeSvgHeight(positions);
 
@@ -41,6 +44,7 @@ internal sealed class QuestGraphLayoutService
     private static List<QuestBoardGlobalGraphLaneModel> BuildLaneModels(
         IReadOnlyList<QuestTreeTraderDto> traders,
         IReadOnlyDictionary<string, int> laneHalfSpanByTrader,
+        IReadOnlyDictionary<string, int> questCountByTrader,
         IDictionary<string, int> laneXByTrader)
     {
         var lanes = new List<QuestBoardGlobalGraphLaneModel>(traders.Count);
@@ -63,6 +67,7 @@ internal sealed class QuestGraphLayoutService
             lanes.Add(new QuestBoardGlobalGraphLaneModel(
                 TraderId: trader.TraderId,
                 Label: string.IsNullOrWhiteSpace(trader.Name) ? "(Unknown trader)" : trader.Name!,
+                QuestCount: questCountByTrader.TryGetValue(trader.TraderId, out var questCount) ? questCount : 0,
                 HeaderX: headerX,
                 LaneX: xCursor,
                 LaneWidth: laneWidth,
@@ -134,8 +139,10 @@ internal sealed class QuestGraphLayoutService
             var splitX = left.LaneX + left.LaneWidth + (QuestGraphLayoutMetrics.LaneGap / 2);
             dividers.Add(new QuestBoardGlobalGraphDividerModel(
                 LeftX: splitX - 1,
+                LeftTraderId: left.TraderId,
                 LeftTraderSlug: left.TraderSlug,
                 RightX: splitX + 1,
+                RightTraderId: lanes[i + 1].TraderId,
                 RightTraderSlug: lanes[i + 1].TraderSlug,
                 BottomY: svgHeight));
         }

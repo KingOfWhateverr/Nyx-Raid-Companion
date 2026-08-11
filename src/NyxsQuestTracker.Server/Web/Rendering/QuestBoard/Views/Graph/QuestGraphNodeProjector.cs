@@ -26,6 +26,7 @@ internal static class QuestGraphNodeProjector
                 PaneKey: quest.QuestId,
                 QuestId: quest.QuestId,
                 StatusQuestIds: new[] { quest.QuestId },
+                TraderId: quest.TraderId,
                 Title: QuestBoardViewModelShared.Trunc(
                     QuestBoardViewModelShared.ResolveQuestDisplayName(quest.QuestId, quest.Title, globalLocaleValue),
                     46),
