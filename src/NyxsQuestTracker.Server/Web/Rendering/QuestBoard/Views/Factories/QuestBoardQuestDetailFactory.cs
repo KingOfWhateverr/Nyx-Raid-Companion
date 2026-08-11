@@ -136,7 +136,7 @@ internal static class QuestBoardQuestDetailFactory
             title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title ?? quest.QuestName, globalLocaleValue),
             traderName: first.Trader.Name ?? UnknownTraderName,
             minLevel: quest.MinLevel,
-            isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
+            isEventQuest: quest.Event is not null,
             startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
             prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
             failRuleGroups: QuestBoardViewModelShared.BuildFailRuleGroups(failRuleQuests, questById, globalLocaleValue),

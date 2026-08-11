@@ -55,7 +55,8 @@ internal static class QuestGraphExtractionService
                     quest.MinLevel,
                     quest.PrerequisiteQuestIds ?? Array.Empty<string>(),
                     quest.AcceptDelaySecondsMin,
-                    quest.AcceptDelaySecondsMax);
+                    quest.AcceptDelaySecondsMax,
+                    quest.Event);
             }
         }
 

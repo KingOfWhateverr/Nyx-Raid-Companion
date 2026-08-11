@@ -1,23 +1,31 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace NyxsQuestTracker.Core.Models;
 
 public sealed class EventQuestCatalogFileDto
 {
-    public int Version { get; set; } = 2;
-    public List<string> HalloweenQuestIds { get; set; } = [];
-    public List<string> ChristmasQuestIds { get; set; } = [];
-    public List<string> GeneralQuestIds { get; set; } = [];
+    public int Version { get; set; } = 3;
+    public List<EventQuestAdditionalGateDto> AdditionalGates { get; set; } = [];
+    public Dictionary<string, string> ChainCategoryOverrides { get; set; } = [];
 
-    // Curated bucket for quests that do not come from SPT's injected event quest config.
-    public List<string> MortarStrikesQuestIds { get; set; } = [];
+    // Version 2 compatibility. These fields are read as category hints and are never
+    // written into a version 3 catalog.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? HalloweenQuestIds { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ChristmasQuestIds { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? GeneralQuestIds { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? MortarStrikesQuestIds { get; set; }
 }
 
-public enum EventQuestCategory
+public sealed class EventQuestAdditionalGateDto
 {
-    None = 0,
-    Halloween = 1,
-    Christmas = 2,
-    General = 3,
-    MortarStrikes = 4
+    public string QuestId { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
 }

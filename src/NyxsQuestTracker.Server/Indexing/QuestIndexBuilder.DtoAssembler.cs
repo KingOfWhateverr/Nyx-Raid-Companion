@@ -12,7 +12,8 @@ internal sealed class QuestIndexDtoAssembler
         QuestObjectiveBuildModel objectiveBuild,
         QuestPrerequisiteBuildModel prerequisiteBuild,
         QuestRewardBuildModel rewardBuild,
-        string? traderName)
+        string? traderName,
+        QuestEventMetadataDto? eventMetadata)
     {
         return new QuestIndexQuestDto(
             QuestId: definition.QuestId,
@@ -37,7 +38,8 @@ internal sealed class QuestIndexDtoAssembler
             Status: 0,
             Objectives: objectiveBuild.Objectives,
             FailObjectives: objectiveBuild.FailObjectives,
-            FailRules: objectiveBuild.FailRules);
+            FailRules: objectiveBuild.FailRules,
+            Event: eventMetadata);
     }
 
     public List<QuestIndexQuestDto> FinalizeQuestOrdering(List<QuestIndexQuestDto> quests)

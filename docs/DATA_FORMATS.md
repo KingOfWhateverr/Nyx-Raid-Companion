@@ -20,6 +20,22 @@ Quests come from the SPT quest database. The indexer only depends on the fields 
 
 If `questId` cannot be read from `name`, skip the quest as broken.
 
+## Event quest chains
+
+SPT's injected `QuestConfig.EventQuests` entries are offer gates, not a complete list of event quests. The indexer
+builds the full prerequisite graph first and marks each gate plus all of its descendants as one event component.
+Overlapping gate closures are kept atomic so category filters cannot show only part of a chain.
+
+Index and tree quest DTOs may include an additive `event` object:
+
+- `isOfferGate`: whether this quest is one of the component's configured gates
+- `gateQuestIds`: every gate that contributes to the component
+- `categories`: normalized filter tokens such as `general`, `christmas`, `halloween`, or `mortarStrikes`
+
+`data/event-quests.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
+`chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
+their quest-id lists are read as category hints and combined with the live SPT gates in memory.
+
 ## Objective rows
 
 Objective rows come from flattening the quest's `conditions.AvailableForFinish` tree.

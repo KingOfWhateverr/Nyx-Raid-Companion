@@ -1,4 +1,3 @@
-using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Status;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
@@ -13,37 +12,14 @@ internal sealed class QuestDefinitionProjector
         _owner = owner;
     }
 
-    public QuestDefinitionBuildModel? Project(
+    public QuestDefinitionBuildModel Project(
         SptQuest quest,
-        string profileSide,
-        QuestVisibilityStore.QuestVisibilitySettingsDto visibility,
         SptQuestConfigProvider.QuestConfigSnapshot questConfig,
         QuestIndexDiagnosticsCollector diagnostics,
         int maxValidQuestLevel)
     {
         var questId = quest.Id.ToString();
         var requiredSide = questConfig.TryGetRequiredSideOverride(questId) ?? QuestIndexBuilder.NormalizeRequiredSide(quest.Side);
-        if (!QuestIndexBuilder.IsQuestVisibleForProfile(requiredSide, profileSide))
-        {
-            return null;
-        }
-
-        var eventCategory = _owner._eventQuestCatalogFile.GetCategory(questId);
-        if (eventCategory != EventQuestCategory.None)
-        {
-            var showCategory = eventCategory switch
-            {
-                EventQuestCategory.Christmas => visibility.ShowChristmasEventQuests,
-                EventQuestCategory.Halloween => visibility.ShowHalloweenEventQuests,
-                EventQuestCategory.MortarStrikes => visibility.ShowMortarStrikesEventQuests,
-                _ => visibility.ShowAllEventQuests,
-            };
-
-            if (!showCategory)
-            {
-                return null;
-            }
-        }
 
         var internalQuestName = quest.QuestName ?? questId;
         var nameLocaleKey = quest.Name ?? quest.QuestName ?? questId;

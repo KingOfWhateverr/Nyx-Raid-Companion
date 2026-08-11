@@ -103,7 +103,7 @@ internal static class QuestBoardQuestListItemFactory
             ContextLabel: contextLabel,
             Side: quest.RequiredSide,
             MinLevel: quest.MinLevel,
-            IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
+            IsEventQuest: quest.Event is not null,
             ObjectiveIds: objectiveRows.Select(r => r.Objective.ObjectiveId ?? string.Empty).ToList(),
             StatusQuestIds: statusQuestIds,
             BtrVariantFamilyKey: btrVariantFamilyKey,

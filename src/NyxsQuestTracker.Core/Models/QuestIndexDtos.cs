@@ -47,7 +47,8 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("objectiveLeafCount")] int ObjectiveLeafCount,
     [property: JsonPropertyName("objectives")] IReadOnlyList<QuestIndexObjectiveDto> Objectives,
     [property: JsonPropertyName("failObjectives")] IReadOnlyList<QuestIndexObjectiveDto> FailObjectives,
-    [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules
+    [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules,
+    [property: JsonPropertyName("event")] QuestEventMetadataDto? Event = null
 );
 
 public sealed record QuestDisplayLocationDto(

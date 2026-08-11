@@ -36,7 +36,7 @@ internal static class QuestGraphDetailFactory
                 title: QuestBoardViewModelShared.ResolveQuestDisplayName(questId, quest.Title, globalLocaleValue),
                 traderName: graphQuest.TraderName,
                 minLevel: quest.MinLevel,
-                isEventQuest: QuestBoardRenderHelpers.IsEventQuest(questId),
+                isEventQuest: quest.Event is not null,
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
                 prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
                 failRuleGroups: QuestBoardViewModelShared.BuildFailRuleGroups(new[] { quest }, questById, globalLocaleValue),

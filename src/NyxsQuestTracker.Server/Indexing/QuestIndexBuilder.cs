@@ -107,8 +107,10 @@ public sealed partial class QuestIndexBuilder
             _questZoneCatalogFile.LoadOrCreate();
 
             // Ensure the shipped/runtime event quest catalog exists and is loaded for this build.
-            // Step 1 uses SPT's quest.json (eventQuests) only to seed the runtime file when missing.
+            // SPT's eventQuests are offer gates; descendants are classified after all
+            // prerequisite edges have been extracted below.
             _eventQuestCatalogFile.LoadOrCreate();
+            var eventCatalog = _eventQuestCatalogFile.GetClassificationSnapshot();
 
             var questsFromDb = _questSourceReader.TryReadQuestsForIndexBuild();
             var questNameHintsById = questsFromDb
@@ -126,17 +128,39 @@ public sealed partial class QuestIndexBuilder
             var totalObjectiveRoots = 0;
             var totalObjectiveLeaves = 0;
 
+            // Do not apply profile or event visibility while projecting definitions. Event
+            // membership is derived from the complete prerequisite graph, including quests
+            // that will not be visible for the selected profile.
+            var preparedDefinitions = new List<QuestPreparedDefinitionBuildModel>(questsFromDb.Count);
             foreach (var quest in questsFromDb)
             {
                 var definition = definitionProjector.Project(
                     quest,
-                    profileSide,
-                    visibility,
                     questConfig,
                     diagnostics,
                     context.MaxValidQuestLevel);
+                var eventPrerequisiteQuestIds = ExtractEventPrerequisiteQuestIds(
+                    definition.QuestId,
+                    definition.StartConditions.Cast<object?>().ToArray(),
+                    SerializeToJsonElement,
+                    diagnostics.EventGraphWarnings);
+                preparedDefinitions.Add(new QuestPreparedDefinitionBuildModel(definition, eventPrerequisiteQuestIds));
+            }
 
-                if (definition is null)
+            var eventClassification = EventQuestChainClassifier.Classify(
+                BuildEventQuestGraphNodes(preparedDefinitions),
+                eventCatalog);
+
+            foreach (var prepared in preparedDefinitions)
+            {
+                var definition = prepared.Definition;
+                eventClassification.MetadataByQuestId.TryGetValue(definition.QuestId, out var eventMetadata);
+
+                if (!QuestIndexVisibilityFilter.ShouldInclude(
+                        definition.RequiredSide,
+                        profileSide,
+                        eventMetadata,
+                        visibility))
                 {
                     continue;
                 }
@@ -153,6 +177,9 @@ public sealed partial class QuestIndexBuilder
                     continue;
                 }
 
+                // Visible quests retain the existing fail-fast parsing contract. The earlier
+                // event graph pass is deliberately tolerant so malformed hidden/modded quests
+                // cannot empty the complete player-facing index.
                 var prerequisites = prerequisiteExtractor.Extract(definition, diagnostics.UnknownConditionTypes);
                 var rewards = AssembleRewards(definition);
                 var questDto = dtoAssembler.AssembleQuest(
@@ -160,7 +187,8 @@ public sealed partial class QuestIndexBuilder
                     extractedObjectives,
                     prerequisites,
                     rewards,
-                    _traderLocale.GetNickname(definition.TraderId));
+                    _traderLocale.GetNickname(definition.TraderId),
+                    eventMetadata);
 
                 totalObjectiveRoots += extractedObjectives.RootCount;
                 totalObjectiveLeaves += extractedObjectives.LeafCount;
@@ -247,6 +275,60 @@ public sealed partial class QuestIndexBuilder
             .ExtractQuestLinks(questId, startConditions, failConditions, unknownConditionTypes);
     }
 
+    internal static IReadOnlyList<EventQuestGraphNode> BuildEventQuestGraphNodes(
+        IEnumerable<QuestPreparedDefinitionBuildModel> preparedDefinitions)
+    {
+        return preparedDefinitions
+            .Select(prepared => new EventQuestGraphNode(
+                prepared.Definition.QuestId,
+                prepared.EventPrerequisiteQuestIds
+                    .Where(questId => !string.IsNullOrWhiteSpace(questId))
+                    .Select(questId => questId.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(questId => questId, StringComparer.OrdinalIgnoreCase)
+                    .ToArray()))
+            .ToArray();
+    }
+
+    internal static IReadOnlyList<string> ExtractEventPrerequisiteQuestIds(
+        string questId,
+        IReadOnlyList<object?> startConditions,
+        Func<object, JsonElement> serialize,
+        ICollection<string> warnings)
+    {
+        ArgumentNullException.ThrowIfNull(startConditions);
+        ArgumentNullException.ThrowIfNull(serialize);
+        ArgumentNullException.ThrowIfNull(warnings);
+
+        var prerequisiteQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var conditionIndex = 0; conditionIndex < startConditions.Count; conditionIndex++)
+        {
+            var condition = startConditions[conditionIndex];
+            if (condition is null)
+            {
+                warnings.Add($"quest={questId}, start[{conditionIndex}]: null condition");
+                continue;
+            }
+
+            try
+            {
+                ScanForQuestLinks(
+                    serialize(condition),
+                    QuestLinkKinds.Prerequisite,
+                    (_, targetQuestId, _) => prerequisiteQuestIds.Add(targetQuestId.Trim()));
+            }
+            catch (Exception ex)
+            {
+                warnings.Add($"quest={questId}, start[{conditionIndex}]: {ex.Message}");
+            }
+        }
+
+        return prerequisiteQuestIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     internal IReadOnlyList<QuestStartRequirementDto> ExtractStartRequirements(
         string questId,
         IReadOnlyList<object?> startConditions,
@@ -321,8 +403,9 @@ public sealed partial class QuestIndexBuilder
     {
         var side = GetSelectedProfileSideToken();
         var v = _questVisibility.Get();
+        var eventCatalogRevision = _eventQuestCatalogFile.GetClassificationSnapshot().Revision;
 
-        return $"side={side}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
+        return $"side={side}|eventCatalog={eventCatalogRevision}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
     }
 
     internal string GetSelectedProfileSideToken()
@@ -344,21 +427,6 @@ public sealed partial class QuestIndexBuilder
             // If profile data isn't available yet during early startup, do not filter by side.
             return "any";
         }
-    }
-
-    internal static bool IsQuestVisibleForProfile(string requiredSide, string profileSide)
-    {
-        if (string.IsNullOrWhiteSpace(requiredSide) || string.Equals(requiredSide, "any", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (string.IsNullOrWhiteSpace(profileSide) || string.Equals(profileSide, "any", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return string.Equals(requiredSide, profileSide, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static bool QuestContainsArenaObjectives(

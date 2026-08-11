@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
@@ -111,4 +112,5 @@ internal sealed record GraphQuest(
     int? MinLevel,
     IReadOnlyList<string> PrereqIds,
     int? AcceptDelaySecondsMin,
-    int? AcceptDelaySecondsMax);
+    int? AcceptDelaySecondsMax,
+    QuestEventMetadataDto? Event = null);

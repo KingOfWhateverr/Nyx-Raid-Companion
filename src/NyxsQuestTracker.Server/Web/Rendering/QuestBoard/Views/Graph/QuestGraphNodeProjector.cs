@@ -33,7 +33,7 @@ internal static class QuestGraphNodeProjector
                     ? $"Lv {quest.MinLevel.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}+"
                     : "Lv ?",
                 IsCollector: string.Equals(quest.QuestId, CollectorItemsFilter.CollectorQuestId, StringComparison.OrdinalIgnoreCase),
-                IsEventQuest: QuestBoardRenderHelpers.IsEventQuest(quest.QuestId),
+                IsEventQuest: quest.Event is not null,
                 IsBackbone: placement.Role == GraphNodeRole.Backbone,
                 IsChapterRoot: placement.Role == GraphNodeRole.ChapterRoot,
                 IsDetachedRoot: placement.Role == GraphNodeRole.DetachedRoot,

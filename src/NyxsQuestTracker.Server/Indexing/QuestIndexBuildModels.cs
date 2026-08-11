@@ -20,6 +20,10 @@ internal sealed record QuestDefinitionBuildModel(
     IReadOnlyList<object?> FinishConditions,
     IReadOnlyList<object?> FailConditions);
 
+internal sealed record QuestPreparedDefinitionBuildModel(
+    QuestDefinitionBuildModel Definition,
+    IReadOnlyList<string> EventPrerequisiteQuestIds);
+
 internal sealed record QuestObjectiveBuildModel(
     IReadOnlyList<QuestIndexObjectiveDto> Objectives,
     IReadOnlyList<QuestIndexObjectiveDto> FailObjectives,

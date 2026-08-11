@@ -14,6 +14,8 @@ internal sealed class QuestIndexDiagnosticsCollector
 
     public List<string> BuildErrors { get; } = new(64);
 
+    public List<string> EventGraphWarnings { get; } = new(16);
+
     public ConditionDiagnosticsCollector ConditionDiagnostics { get; } = new();
 
     public List<MinLevelAnomalyDto> MinLevelAnomalies { get; } = new(16);
@@ -33,6 +35,12 @@ internal sealed class QuestIndexDiagnosticsCollector
                 .Take(10)
                 .Select(kv => $"{kv.Key}={kv.Value}"));
             logger.Warning($"[Nyx''s Quest Tracker] Unknown condition types observed (count={UnknownConditionTypes.Count}). Top: {unknownTop}");
+        }
+
+        if (EventGraphWarnings.Count > 0)
+        {
+            var top = string.Join(" | ", EventGraphWarnings.Take(8));
+            logger.Warning($"[Nyx''s Quest Tracker] Event-chain graph skipped {EventGraphWarnings.Count} malformed condition root(s). Top: {top}");
         }
     }
 }

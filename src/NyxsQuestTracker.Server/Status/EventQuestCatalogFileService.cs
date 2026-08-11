@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
@@ -21,13 +24,10 @@ public sealed class EventQuestCatalogFileService
     private const string RuntimeFileName = "event-quests.json";
     private const string MasterFileRelativePath = "Assets/event-quests.master.json";
 
-    private enum RuntimeFileProvisioning
-    {
-        Existing = 0,
-        CopiedFromMaster = 1,
-        GeneratedFromQuestConfig = 2,
-        CreatedEmpty = 3
-    }
+    private const string GeneralCategory = EventQuestCategoryTokens.General;
+    private const string ChristmasCategory = EventQuestCategoryTokens.Christmas;
+    private const string HalloweenCategory = EventQuestCategoryTokens.Halloween;
+    private const string MortarStrikesCategory = EventQuestCategoryTokens.MortarStrikes;
 
     private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web)
     {
@@ -36,16 +36,13 @@ public sealed class EventQuestCatalogFileService
     };
 
     private readonly object _gate = new();
-
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly QuestConfig _questConfig;
 
-    private EventQuestCatalogFileDto _catalog = new();
-
-    private HashSet<string> _halloweenQuestIds = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> _christmasQuestIds = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> _generalQuestIds = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> _mortarStrikesQuestIds = new(StringComparer.OrdinalIgnoreCase);
+    private ParsedCatalog _catalog = ParsedCatalog.Empty;
+    private bool _loaded;
+    private long _runtimeFileLength = -1;
+    private DateTime _runtimeFileLastWriteUtc = DateTime.MinValue;
 
     public EventQuestCatalogFileService(
         ISptLogger<NyxsQuestTrackerMod> logger,
@@ -59,73 +56,34 @@ public sealed class EventQuestCatalogFileService
     {
         lock (_gate)
         {
-            var provisioning = EnsureRuntimeFileExists();
-
-            _catalog = LoadUnsafe();
-
-            // If the master file is present but intentionally empty, seed it once from SPT's injected config.
-            // Later edits to Nyx's runtime catalog remain manually curatable.
-            if (provisioning == RuntimeFileProvisioning.CopiedFromMaster && IsEmptyCatalogUnsafe(_catalog))
-            {
-                var generated = TryGenerateFromQuestConfigUnsafe();
-                if (generated is not null && !IsEmptyCatalogUnsafe(generated))
-                {
-                    PersistUnsafe(GetRuntimePath(), generated);
-                    _catalog = generated;
-                }
-            }
-
-            BuildLookupSetsUnsafe(_catalog);
+            EnsureRuntimeFileExists();
+            ReloadUnsafe();
         }
-    }
-
-    private static bool IsEmptyCatalogUnsafe(EventQuestCatalogFileDto dto)
-    {
-        return (dto.HalloweenQuestIds?.Count ?? 0) == 0
-            && (dto.ChristmasQuestIds?.Count ?? 0) == 0
-            && (dto.GeneralQuestIds?.Count ?? 0) == 0
-            && (dto.MortarStrikesQuestIds?.Count ?? 0) == 0;
     }
 
     public EventQuestCatalogFileDto GetSnapshot()
     {
         lock (_gate)
         {
-            return Clone(_catalog);
+            EnsureLoadedUnsafe();
+            return Clone(_catalog.Catalog);
         }
     }
 
-    public EventQuestCategory GetCategory(string questId)
+    public EventQuestClassificationSnapshot GetClassificationSnapshot()
     {
-        if (string.IsNullOrWhiteSpace(questId))
-        {
-            return EventQuestCategory.None;
-        }
-
-        var id = questId.Trim();
-        if (id.Length == 0)
-        {
-            return EventQuestCategory.None;
-        }
-
         lock (_gate)
         {
-            if (_halloweenQuestIds.Contains(id)) return EventQuestCategory.Halloween;
-            if (_christmasQuestIds.Contains(id)) return EventQuestCategory.Christmas;
-            if (_generalQuestIds.Contains(id)) return EventQuestCategory.General;
-            if (_mortarStrikesQuestIds.Contains(id)) return EventQuestCategory.MortarStrikes;
-            return EventQuestCategory.None;
+            EnsureLoadedUnsafe();
+            // SPT's injected config is deliberately projected on every call. Other mods may
+            // change it after Nyx's catalog file was loaded.
+            return BuildClassificationSnapshot(_catalog, _questConfig.EventQuests);
         }
     }
 
-    private RuntimeFileProvisioning EnsureRuntimeFileExists()
+    private void EnsureRuntimeFileExists()
     {
         var runtimePath = GetRuntimePath();
-        if (File.Exists(runtimePath))
-        {
-            return RuntimeFileProvisioning.Existing;
-        }
-
         var masterPath = GetMasterPath();
         var dataDir = ModPathResolver.EnsureDataDirectory();
 
@@ -133,41 +91,17 @@ public sealed class EventQuestCatalogFileService
             runtimePath: runtimePath,
             masterPath: masterPath,
             fallbackDirectory: dataDir,
-            tryGenerate: p =>
-            {
-                var generated = TryGenerateFromQuestConfigUnsafe();
-                if (generated is null)
-                {
-                    return false;
-                }
-
-                PersistUnsafe(p, generated);
-                _logger.Info($"[Nyx''s Quest Tracker] Generated '{RuntimeFileName}' from SPT's injected event quest config.");
-                return true;
-            },
-            createEmpty: p =>
-            {
-                PersistUnsafe(p, new EventQuestCatalogFileDto());
-                _logger.Warning($"[Nyx''s Quest Tracker] Created empty '{RuntimeFileName}' (no master file or injected event quest data).");
-            });
+            tryGenerate: null,
+            createEmpty: path => PersistUnsafe(path, new EventQuestCatalogFileDto()));
 
         if (result == CatalogFileProvisioner.Result.CopiedFromMaster)
         {
-            _logger.Info($"[Nyx''s Quest Tracker] Created '{RuntimeFileName}' from shipped master.");
-            return RuntimeFileProvisioning.CopiedFromMaster;
+            _logger.Info($"[Nyx''s Quest Tracker] Created '{RuntimeFileName}' from shipped version 3 master.");
         }
-
-        if (result == CatalogFileProvisioner.Result.Generated)
+        else if (result == CatalogFileProvisioner.Result.CreatedEmpty)
         {
-            return RuntimeFileProvisioning.GeneratedFromQuestConfig;
+            _logger.Warning($"[Nyx''s Quest Tracker] Created empty version 3 '{RuntimeFileName}' (shipped master was unavailable).");
         }
-
-        if (result == CatalogFileProvisioner.Result.CreatedEmpty)
-        {
-            return RuntimeFileProvisioning.CreatedEmpty;
-        }
-
-        return RuntimeFileProvisioning.Existing;
     }
 
     private static string GetRuntimePath()
@@ -178,62 +112,330 @@ public sealed class EventQuestCatalogFileService
 
     private static string GetMasterPath()
     {
-        var asmDir = ModPathResolver.GetAssemblyDirectory();
-        return Path.Combine(asmDir, MasterFileRelativePath);
+        var assemblyDir = ModPathResolver.GetAssemblyDirectory();
+        return Path.Combine(assemblyDir, MasterFileRelativePath);
     }
 
-    private EventQuestCatalogFileDto LoadUnsafe()
+    private ParsedCatalog LoadUnsafe()
     {
-        var runtimePath = GetRuntimePath();
-
         try
         {
-            var json = File.ReadAllText(runtimePath);
-            var dto = JsonSerializer.Deserialize<EventQuestCatalogFileDto>(json, s_json) ?? new EventQuestCatalogFileDto();
-            return Normalize(dto);
+            return ParseAndNormalize(File.ReadAllText(GetRuntimePath()));
         }
         catch (Exception ex)
         {
-            _logger.Warning($"[Nyx''s Quest Tracker] Failed to read '{RuntimeFileName}' (using empty catalog): {ex.Message}");
-            return new EventQuestCatalogFileDto();
+            _logger.Warning($"[Nyx''s Quest Tracker] Failed to read '{RuntimeFileName}' (using empty overrides): {ex.Message}");
+            return ParsedCatalog.Empty;
         }
+    }
+
+    private void EnsureLoadedUnsafe()
+    {
+        var runtimePath = GetRuntimePath();
+        if (!File.Exists(runtimePath))
+        {
+            EnsureRuntimeFileExists();
+        }
+
+        var file = new FileInfo(runtimePath);
+        if (!_loaded
+            || file.Length != _runtimeFileLength
+            || file.LastWriteTimeUtc != _runtimeFileLastWriteUtc)
+        {
+            ReloadUnsafe();
+        }
+    }
+
+    private void ReloadUnsafe()
+    {
+        _catalog = LoadUnsafe();
+
+        var file = new FileInfo(GetRuntimePath());
+        if (file.Exists)
+        {
+            _runtimeFileLength = file.Length;
+            _runtimeFileLastWriteUtc = file.LastWriteTimeUtc;
+        }
+        else
+        {
+            _runtimeFileLength = -1;
+            _runtimeFileLastWriteUtc = DateTime.MinValue;
+        }
+
+        _loaded = true;
     }
 
     private static void PersistUnsafe(string runtimePath, EventQuestCatalogFileDto dto)
     {
-        var normalized = Normalize(dto);
+        var normalized = Normalize(dto, isLegacy: false);
         var json = JsonSerializer.Serialize(normalized, s_json);
         AtomicFileWriter.WriteAllText(runtimePath, json);
     }
 
-    private static EventQuestCatalogFileDto Normalize(EventQuestCatalogFileDto dto)
+    internal static ParsedCatalog ParseAndNormalize(string json)
     {
-        dto.HalloweenQuestIds = SortDistinct(dto.HalloweenQuestIds);
-        dto.ChristmasQuestIds = SortDistinct(dto.ChristmasQuestIds);
-        dto.GeneralQuestIds = SortDistinct(dto.GeneralQuestIds);
-        dto.MortarStrikesQuestIds = SortDistinct(dto.MortarStrikesQuestIds);
-        return dto;
+        using var document = JsonDocument.Parse(json);
+        var dto = document.RootElement.Deserialize<EventQuestCatalogFileDto>(s_json)
+            ?? new EventQuestCatalogFileDto();
+        var declaresVersion = document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement
+                .EnumerateObject()
+                .Any(property => string.Equals(property.Name, "version", StringComparison.OrdinalIgnoreCase));
+        var isLegacy = dto.Version < 3 || (!declaresVersion && HasLegacyFields(dto));
+        return new ParsedCatalog(Normalize(dto, isLegacy), isLegacy);
     }
 
-    private static List<string> SortDistinct(IEnumerable<string>? ids)
+    internal static EventQuestClassificationSnapshot BuildClassificationSnapshot(
+        ParsedCatalog parsedCatalog,
+        IEnumerable<KeyValuePair<MongoId, EventQuestData>>? eventQuests)
     {
-        if (ids is null)
-        {
-            return [];
-        }
+        var injectedGates = ProjectEventQuestGates(eventQuests);
+        var injectedIds = new HashSet<string>(
+            injectedGates.Select(gate => gate.QuestId),
+            StringComparer.OrdinalIgnoreCase);
 
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var id in ids)
+        var hints = parsedCatalog.IsLegacy
+            ? BuildLegacyHints(parsedCatalog.Catalog)
+            : BuildExplicitHints(parsedCatalog.Catalog);
+
+        var explicitCategories = hints
+            .Where(hint => hint.Source == EventQuestCategoryHintSource.Explicit)
+            .GroupBy(hint => hint.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<string>)group
+                    .Select(hint => hint.Category)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(category => category, StringComparer.Ordinal)
+                    .ToArray(),
+                StringComparer.OrdinalIgnoreCase);
+
+        var additionalGates = parsedCatalog.Catalog.AdditionalGates
+            .Where(gate => !injectedIds.Contains(gate.QuestId))
+            .Select(gate => new EventQuestGateDefinition(
+                gate.QuestId,
+                explicitCategories.TryGetValue(gate.QuestId, out var categories)
+                    ? categories
+                    : [gate.Category]))
+            .OrderBy(gate => gate.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var revision = ComputeRevision(injectedGates, additionalGates, hints);
+        return new EventQuestClassificationSnapshot(revision, injectedGates, additionalGates, hints);
+    }
+
+    internal static IReadOnlyList<EventQuestGateDefinition> ProjectEventQuestGates(
+        IEnumerable<KeyValuePair<MongoId, EventQuestData>>? eventQuests)
+    {
+        var categoriesById = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (questId, eventData) in eventQuests ?? Array.Empty<KeyValuePair<MongoId, EventQuestData>>())
         {
-            if (string.IsNullOrWhiteSpace(id))
+            var id = questId.ToString().Trim();
+            if (id.Length == 0 || eventData is null)
             {
                 continue;
             }
 
-            set.Add(id.Trim());
+            if (!categoriesById.TryGetValue(id, out var categories))
+            {
+                categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                categoriesById[id] = categories;
+            }
+
+            categories.Add(ToCategoryToken(eventData.Season));
         }
 
-        return set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        return categoriesById
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => new EventQuestGateDefinition(
+                pair.Key,
+                pair.Value.OrderBy(category => category, StringComparer.Ordinal).ToArray()))
+            .ToArray();
+    }
+
+    private static EventQuestCatalogFileDto Normalize(EventQuestCatalogFileDto dto, bool isLegacy)
+    {
+        if (isLegacy)
+        {
+            return new EventQuestCatalogFileDto
+            {
+                Version = dto.Version < 3 ? dto.Version : 2,
+                AdditionalGates = [],
+                ChainCategoryOverrides = [],
+                HalloweenQuestIds = SortDistinct(dto.HalloweenQuestIds),
+                ChristmasQuestIds = SortDistinct(dto.ChristmasQuestIds),
+                GeneralQuestIds = SortDistinct(dto.GeneralQuestIds),
+                MortarStrikesQuestIds = SortDistinct(dto.MortarStrikesQuestIds)
+            };
+        }
+
+        return new EventQuestCatalogFileDto
+        {
+            Version = Math.Max(3, dto.Version),
+            AdditionalGates = NormalizeAdditionalGates(dto.AdditionalGates),
+            ChainCategoryOverrides = NormalizeCategoryOverrides(dto.ChainCategoryOverrides),
+            HalloweenQuestIds = null,
+            ChristmasQuestIds = null,
+            GeneralQuestIds = null,
+            MortarStrikesQuestIds = null
+        };
+    }
+
+    private static Dictionary<string, string> NormalizeCategoryOverrides(
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (rawQuestId, rawCategory) in overrides ?? new Dictionary<string, string>())
+        {
+            if (string.IsNullOrWhiteSpace(rawQuestId)
+                || !TryNormalizeCategory(rawCategory, out var category))
+            {
+                continue;
+            }
+
+            normalized[rawQuestId.Trim()] = category;
+        }
+
+        return normalized
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value,
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static List<EventQuestAdditionalGateDto> NormalizeAdditionalGates(
+        IEnumerable<EventQuestAdditionalGateDto>? gates)
+    {
+        var normalized = new Dictionary<string, EventQuestAdditionalGateDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var gate in gates ?? [])
+        {
+            if (gate is null
+                || string.IsNullOrWhiteSpace(gate.QuestId)
+                || !TryNormalizeCategory(gate.Category, out var category))
+            {
+                continue;
+            }
+
+            var id = gate.QuestId.Trim();
+            normalized[id] = new EventQuestAdditionalGateDto
+            {
+                QuestId = id,
+                Category = category
+            };
+        }
+
+        return normalized.Values
+            .OrderBy(gate => gate.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static IReadOnlyList<EventQuestCategoryHint> BuildExplicitHints(EventQuestCatalogFileDto catalog)
+    {
+        var hintsById = catalog.AdditionalGates.ToDictionary(
+            gate => gate.QuestId,
+            gate => gate.Category,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (questId, category) in catalog.ChainCategoryOverrides)
+        {
+            hintsById[questId] = category;
+        }
+
+        return hintsById
+            .Select(pair => new EventQuestCategoryHint(
+                pair.Key,
+                pair.Value,
+                EventQuestCategoryHintSource.Explicit))
+            .OrderBy(hint => hint.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(hint => hint.Category, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<EventQuestCategoryHint> BuildLegacyHints(EventQuestCatalogFileDto catalog)
+    {
+        var hints = new List<EventQuestCategoryHint>();
+        AddLegacyHints(hints, catalog.HalloweenQuestIds, HalloweenCategory);
+        AddLegacyHints(hints, catalog.ChristmasQuestIds, ChristmasCategory);
+        AddLegacyHints(hints, catalog.GeneralQuestIds, GeneralCategory);
+        AddLegacyHints(hints, catalog.MortarStrikesQuestIds, MortarStrikesCategory);
+
+        return hints
+            .Distinct()
+            .OrderBy(hint => hint.QuestId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(hint => hint.Category, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static void AddLegacyHints(
+        ICollection<EventQuestCategoryHint> hints,
+        IEnumerable<string>? questIds,
+        string category)
+    {
+        foreach (var questId in questIds ?? [])
+        {
+            hints.Add(new EventQuestCategoryHint(
+                questId,
+                category,
+                EventQuestCategoryHintSource.Legacy));
+        }
+    }
+
+    private static string ComputeRevision(
+        IReadOnlyList<EventQuestGateDefinition> injectedGates,
+        IReadOnlyList<EventQuestGateDefinition> additionalGates,
+        IReadOnlyList<EventQuestCategoryHint> hints)
+    {
+        var input = new StringBuilder();
+        AppendGates(input, 'i', injectedGates);
+        AppendGates(input, 'a', additionalGates);
+
+        foreach (var hint in hints
+                     .OrderBy(value => value.QuestId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(value => value.Category, StringComparer.Ordinal)
+                     .ThenBy(value => value.Source))
+        {
+            input.Append("h|")
+                .Append(hint.QuestId.ToLowerInvariant()).Append('|')
+                .Append(hint.Category).Append('|')
+                .Append((int)hint.Source).Append('\n');
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString()));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    private static void AppendGates(
+        StringBuilder input,
+        char source,
+        IEnumerable<EventQuestGateDefinition> gates)
+    {
+        foreach (var gate in gates.OrderBy(value => value.QuestId, StringComparer.OrdinalIgnoreCase))
+        {
+            input.Append(source).Append('|').Append(gate.QuestId.ToLowerInvariant()).Append('|');
+            foreach (var category in gate.Categories.OrderBy(value => value, StringComparer.Ordinal))
+            {
+                input.Append(category).Append(',');
+            }
+
+            input.Append('\n');
+        }
+    }
+
+    private static bool HasLegacyFields(EventQuestCatalogFileDto dto)
+        => dto.HalloweenQuestIds is not null
+            || dto.ChristmasQuestIds is not null
+            || dto.GeneralQuestIds is not null
+            || dto.MortarStrikesQuestIds is not null;
+
+    private static List<string> SortDistinct(IEnumerable<string>? ids)
+    {
+        return (ids ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private static EventQuestCatalogFileDto Clone(EventQuestCatalogFileDto dto)
@@ -241,60 +443,43 @@ public sealed class EventQuestCatalogFileService
         return new EventQuestCatalogFileDto
         {
             Version = dto.Version,
-            HalloweenQuestIds = dto.HalloweenQuestIds.ToList(),
-            ChristmasQuestIds = dto.ChristmasQuestIds.ToList(),
-            GeneralQuestIds = dto.GeneralQuestIds.ToList(),
-            MortarStrikesQuestIds = dto.MortarStrikesQuestIds.ToList()
+            AdditionalGates = dto.AdditionalGates
+                .Select(gate => new EventQuestAdditionalGateDto
+                {
+                    QuestId = gate.QuestId,
+                    Category = gate.Category
+                })
+                .ToList(),
+            ChainCategoryOverrides = new Dictionary<string, string>(
+                dto.ChainCategoryOverrides,
+                StringComparer.OrdinalIgnoreCase),
+            HalloweenQuestIds = dto.HalloweenQuestIds?.ToList(),
+            ChristmasQuestIds = dto.ChristmasQuestIds?.ToList(),
+            GeneralQuestIds = dto.GeneralQuestIds?.ToList(),
+            MortarStrikesQuestIds = dto.MortarStrikesQuestIds?.ToList()
         };
     }
 
-    private void BuildLookupSetsUnsafe(EventQuestCatalogFileDto dto)
+    private static string ToCategoryToken(SeasonalEventType season)
     {
-        _halloweenQuestIds = new HashSet<string>(dto.HalloweenQuestIds ?? [], StringComparer.OrdinalIgnoreCase);
-        _christmasQuestIds = new HashSet<string>(dto.ChristmasQuestIds ?? [], StringComparer.OrdinalIgnoreCase);
-        _generalQuestIds = new HashSet<string>(dto.GeneralQuestIds ?? [], StringComparer.OrdinalIgnoreCase);
-        _mortarStrikesQuestIds = new HashSet<string>(dto.MortarStrikesQuestIds ?? [], StringComparer.OrdinalIgnoreCase);
+        return season switch
+        {
+            SeasonalEventType.Christmas => ChristmasCategory,
+            SeasonalEventType.Halloween => HalloweenCategory,
+            _ => GeneralCategory
+        };
     }
 
-    private EventQuestCatalogFileDto? TryGenerateFromQuestConfigUnsafe()
+    private static bool TryNormalizeCategory(string? value, out string category)
     {
-        try
-        {
-            return ProjectEventQuests(_questConfig.EventQuests);
-        }
-        catch
-        {
-            return null;
-        }
+        category = EventQuestChainClassifier.NormalizeCategory(value) ?? string.Empty;
+        return category.Length != 0;
     }
 
-    internal static EventQuestCatalogFileDto ProjectEventQuests(
-        IEnumerable<KeyValuePair<MongoId, EventQuestData>>? eventQuests)
+    internal sealed record ParsedCatalog(EventQuestCatalogFileDto Catalog, bool IsLegacy)
     {
-        var dto = new EventQuestCatalogFileDto();
-
-        foreach (var (questId, eventData) in eventQuests ?? Array.Empty<KeyValuePair<MongoId, EventQuestData>>())
-        {
-            var id = questId.ToString();
-            if (string.IsNullOrWhiteSpace(id) || eventData is null)
-            {
-                continue;
-            }
-
-            switch (eventData.Season)
-            {
-                case SeasonalEventType.Christmas:
-                    dto.ChristmasQuestIds.Add(id);
-                    break;
-                case SeasonalEventType.Halloween:
-                    dto.HalloweenQuestIds.Add(id);
-                    break;
-                default:
-                    dto.GeneralQuestIds.Add(id);
-                    break;
-            }
-        }
-
-        return Normalize(dto);
+        public static ParsedCatalog Empty { get; } = new(
+            new EventQuestCatalogFileDto(),
+            IsLegacy: false);
     }
 }

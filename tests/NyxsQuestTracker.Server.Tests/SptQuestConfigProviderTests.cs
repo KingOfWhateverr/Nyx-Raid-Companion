@@ -32,7 +32,7 @@ public sealed class SptQuestConfigProviderTests
     }
 
     [Fact]
-    public void EventProjectionPreservesExistingSeasonCategories()
+    public void EventProjectionPreservesInjectedGateCategories()
     {
         var eventQuests = new Dictionary<MongoId, EventQuestData>
         {
@@ -41,11 +41,25 @@ public sealed class SptQuestConfigProviderTests
             [new MongoId(ThirdQuestId)] = CreateEventQuestData(SeasonalEventType.Promo)
         };
 
-        var projected = EventQuestCatalogFileService.ProjectEventQuests(eventQuests);
+        var projected = EventQuestCatalogFileService.ProjectEventQuestGates(eventQuests);
 
-        Assert.Equal(new[] { FirstQuestId }, projected.ChristmasQuestIds);
-        Assert.Equal(new[] { SecondQuestId }, projected.HalloweenQuestIds);
-        Assert.Equal(new[] { ThirdQuestId }, projected.GeneralQuestIds);
+        Assert.Collection(
+            projected,
+            gate =>
+            {
+                Assert.Equal(FirstQuestId, gate.QuestId);
+                Assert.Equal("christmas", Assert.Single(gate.Categories));
+            },
+            gate =>
+            {
+                Assert.Equal(SecondQuestId, gate.QuestId);
+                Assert.Equal("halloween", Assert.Single(gate.Categories));
+            },
+            gate =>
+            {
+                Assert.Equal(ThirdQuestId, gate.QuestId);
+                Assert.Equal("general", Assert.Single(gate.Categories));
+            });
     }
 
     private static EventQuestData CreateEventQuestData(SeasonalEventType season)
