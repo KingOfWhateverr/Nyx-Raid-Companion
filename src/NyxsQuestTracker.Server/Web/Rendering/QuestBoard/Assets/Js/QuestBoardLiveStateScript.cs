@@ -620,14 +620,6 @@ internal static class QuestBoardLiveStateScript
                 for(var p=0;p<percents.length;p++) percents[p].textContent=(allocationReady?inv.percent:0)+'%';
                 node.classList.toggle('is-ready',allocationReady&&inv.remaining===0);
                 node.setAttribute('data-qb-item-current-remaining',inv.remaining.toString());
-                var hint=node.querySelector('[data-qb-item-inventory-hint]');
-                if(hint){
-                  if(!allocationReady) hint.textContent='Reading the selected profile inventory…';
-                  else if(inv.required===0) hint.textContent='This requirement is already satisfied by quest progress.';
-                  else if(inv.progressCredit>0) hint.textContent='Readiness uses the greater of '+fmt(inv.allocated)+' qualified stock and '+fmt(inv.progressCredit)+' quest progress; they are not added.';
-                  else if(node.getAttribute('data-qb-item-fir')==='1') hint.textContent=fmt(inv.foundInRaid)+' qualified found-in-raid owned; '+fmt(inv.allocated)+' allocated after reserving shared stock.';
-                  else hint.textContent=fmt(inv.owned)+' qualified owned; '+fmt(inv.allocated)+' allocated after reserving shared stock.';
-                }
                 return inv;
               }
               function setActive(key){

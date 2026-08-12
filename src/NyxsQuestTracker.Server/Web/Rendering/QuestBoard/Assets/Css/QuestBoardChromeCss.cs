@@ -158,11 +158,12 @@ section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 table { width: 100%; border-collapse: collapse; }
 .qbTable { table-layout: fixed; }
 .qbItemSubTable { table-layout: fixed; }
-.qbItemCol-qty { width: 12%; }
-.qbItemCol-quest { width: 30%; }
-.qbItemCol-trader { width: 16%; }
-.qbItemCol-fir { width: 8%; }
-.qbItemCol-progress { width: 34%; }
+.qbItemCol-qty { width: 8%; }
+.qbItemCol-quest { width: 24%; }
+.qbItemCol-trader { width: 13%; }
+.qbItemCol-fir { width: 9%; }
+.qbItemCol-requirements { width: 18%; }
+.qbItemCol-progress { width: 28%; }
 .qbCol-spacer { width: 14px; }
 .qbCol-quest { width: 22%; }
 .qbCol-map { width: 10%; }

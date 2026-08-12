@@ -34,7 +34,6 @@ internal static class QuestBoardItemsProgressCss
 .qbItemsInventoryMetric strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .qbItemsDetailInventoryBar { margin-top: 2px; }
 .qbItemsDetailInventoryBar .qbItemProgressBar { height: 13px; }
-.qbItemsInventoryHint { margin-top: 6px; color: #8996a9; font-size: 12px; }
 .qbItemsUsageHeader { margin: 20px 0 7px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .qbItemsUsageHeader h3 { margin: 0; font-size: 15px; }
 .qbItemsUsageHeader span { color: #909db1; font-size: 12px; }

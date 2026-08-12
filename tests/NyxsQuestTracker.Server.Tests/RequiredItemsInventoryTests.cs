@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Items;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
@@ -169,9 +170,17 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("data-qb-item-objective-type=\"HandoverItem\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-quantity=\"3\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-usage-outstanding", rendered, StringComparison.Ordinal);
-        Assert.Contains("Dogtag level 25+", rendered, StringComparison.Ordinal);
-        Assert.Contains("Durability 50–75%", rendered, StringComparison.Ordinal);
-        Assert.Contains(">Encoded</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<th>Item requirements</th>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Dogtag level 25+; Durability 50–75%; Encoded</td>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbItemsChip is-qualified", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Found in raid</span>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Found in raid required", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Needed now</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Matching owned</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Matching FiR</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Assigned here</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Still missing</span>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-qb-item-inventory-hint", rendered, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -229,6 +238,19 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("event.key==='ArrowDown'", script, StringComparison.Ordinal);
         Assert.Contains("event.key==='Home'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("lastItemInventoryByTpl", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("qualified found-in-raid owned", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemsListUsesPageScrollingWhileTheDetailPaneStaysSticky()
+    {
+        var css = QuestBoardItemsPaneCss.Value;
+        var responsiveCss = QuestBoardResponsiveCss.Value;
+
+        Assert.Contains(".qbItemsGroups { display: flex; flex-direction: column; overflow: visible", css, StringComparison.Ordinal);
+        Assert.Contains(".qbItemsInfo { position: sticky", css, StringComparison.Ordinal);
+        Assert.Contains("height: calc(100dvh - var(--qb-pane-sticky-top)", css, StringComparison.Ordinal);
+        Assert.Contains(".qbItemsInfo { position: static; top: auto; align-self: stretch; height: auto; }", responsiveCss, StringComparison.Ordinal);
     }
 
     [Fact]

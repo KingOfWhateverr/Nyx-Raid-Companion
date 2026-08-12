@@ -55,6 +55,7 @@ internal static class QuestBoardResponsiveCss
   .qbProfileCard { margin-left: 0; width: 100%; min-width: 0; }
   .qbItemsLayout { grid-template-columns: 1fr; flex: 0 0 auto; }
   .qbItemsList, .qbItemsInfo { max-height: none; }
+  .qbItemsInfo { position: static; top: auto; align-self: stretch; height: auto; }
   .qbItemsGroups, .qbItemsInfoInner { overflow: visible; }
   .qbQuestPane { grid-template-columns: 1fr; flex: 0 0 auto; }
   .qbQuestPaneInfo { position: static; top: auto; align-self: stretch; height: auto; max-height: none; }

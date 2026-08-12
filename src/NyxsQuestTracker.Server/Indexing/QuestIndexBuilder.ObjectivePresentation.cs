@@ -370,9 +370,7 @@ public sealed partial class QuestIndexBuilder
                         if (req.TargetItemTpls.Count == 0)
                             return req;
 
-                        var labels = req.TargetItemTpls
-                            .Select(tpl => _displayNameResolver.ItemNameOrTpl(tpl))
-                            .ToList();
+                        var labels = _displayNameResolver.ItemNamesOrTpls(req.TargetItemTpls);
 
                         return req with { TargetItemLabels = labels };
                     })

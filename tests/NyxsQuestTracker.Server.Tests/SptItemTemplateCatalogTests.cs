@@ -50,6 +50,16 @@ public sealed class SptItemTemplateCatalogTests
         Assert.False(catalog.TryGet(itemId, out _));
     }
 
+    [Theory]
+    [InlineData("dogtags_bear", "Standard")]
+    [InlineData("Item_barter_dogtags_bear_tue", "The Unheard Edition")]
+    [InlineData("Item_barter_dogtags_usec_eod", "Edge of Darkness")]
+    [InlineData("item_barter_dogtags_bear_prestige_04", "Prestige 4")]
+    public void DuplicateDogtagNamesReceiveFriendlyVariantLabels(string internalName, string expected)
+    {
+        Assert.Equal(expected, ItemDisplayNameResolver.DescribeKnownVariant(internalName));
+    }
+
     private static TemplateTable CreateTemplateTable()
         => new()
         {

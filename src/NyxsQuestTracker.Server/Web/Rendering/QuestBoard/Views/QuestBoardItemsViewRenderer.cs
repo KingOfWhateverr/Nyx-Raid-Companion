@@ -176,7 +176,6 @@ internal sealed class QuestBoardItemsViewRenderer
         {
             sb.Append("<span class=\"qbItemsChip is-fir\">FiR</span>");
         }
-        AppendQualifierChips(sb, group, compact: true);
 
         sb.Append("<span class=\"qbItemsChip\" data-qb-item-quest-count>")
             .Append(FormatUsageCount(usageEntries.Count))
@@ -228,13 +227,8 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append("</div></div><div class=\"qbItemsChips\">");
         if (group.FoundInRaid)
         {
-            sb.Append("<span class=\"qbItemsChip is-fir\">Found in raid required</span>");
+            sb.Append("<span class=\"qbItemsChip is-fir\">Found in raid</span>");
         }
-        else
-        {
-            sb.Append("<span class=\"qbItemsChip\">Any inventory status</span>");
-        }
-        AppendQualifierChips(sb, group, compact: false);
 
         sb.Append("</div></div>");
 
@@ -249,22 +243,20 @@ internal sealed class QuestBoardItemsViewRenderer
         }
 
         sb.Append("<div class=\"qbItemsInventoryMetrics\">");
-        AppendInventoryMetric(sb, "Required", "required", FormatQuantity(required));
-        AppendInventoryMetric(sb, "Qualified owned", "owned", "—");
-        AppendInventoryMetric(sb, "Found in raid", "fir-owned", "—");
-        AppendInventoryMetric(sb, "Allocated", "allocated", "—");
-        AppendInventoryMetric(sb, "Remaining", "remaining", "—");
+        AppendInventoryMetric(sb, "Needed now", "required", FormatQuantity(required));
+        AppendInventoryMetric(sb, "Matching owned", "owned", "—");
+        AppendInventoryMetric(sb, "Matching FiR", "fir-owned", "—");
+        AppendInventoryMetric(sb, "Assigned here", "allocated", "—");
+        AppendInventoryMetric(sb, "Still missing", "remaining", "—");
         sb.Append("</div>");
         sb.Append("<div class=\"qbItemsDetailInventoryBar\">");
         AppendInventoryBar(sb);
         sb.Append("</div>");
-        sb.Append("<div class=\"qbItemsInventoryHint\" data-qb-item-inventory-hint>Reading the selected profile inventory…</div>");
-
         sb.Append("<div class=\"qbItemsUsageHeader\"><h3>Quest uses</h3><span data-qb-item-detail-usage-count>")
             .Append(FormatUsageCount(usageEntries.Count))
             .Append("</span></div>");
         sb.Append("<div class=\"qbItemsUsageEmpty qbHidden\" data-qb-item-usage-empty>No Collector requirement uses this item.</div>");
-        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-progress\"/></colgroup><thead><tr><th>Need</th><th>Quest</th><th>Trader</th><th class=\"qbItemFirHead\">FiR?</th><th>Quest progress</th></tr></thead><tbody>");
+        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/><col class=\"qbItemCol-progress\"/></colgroup><thead><tr><th>Need</th><th>Quest</th><th>Trader</th><th class=\"qbItemFirHead\">Found in raid</th><th>Item requirements</th><th>Quest progress</th></tr></thead><tbody>");
 
         foreach (var entry in usageEntries)
         {
@@ -317,6 +309,8 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(html(entry.TraderName))
             .Append("</td><td class=\"qbItemFirCell\">")
             .Append(entry.FoundInRaid ? "✓" : "—")
+            .Append("</td><td class=\"qbItemRequirementsCell\">")
+            .Append(html(FormatItemRequirements(entry)))
             .Append("</td><td><div class=\"qbItemProgressRow qbItemObjectiveProgress\" data-qb-item-objective-progress=\"1\" data-objective-id=\"")
             .Append(html(entry.ObjectiveId))
             .Append("\"><div class=\"qbItemProgressBar qbItemProgressBarObjective\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div><span class=\"qbItemProgressPercent\" data-qb-item-objective-percent=\"1\">0%</span><span class=\"qbItemProgressCount\" data-qb-item-objective-count=\"1\">—</span></div></td></tr>");
@@ -349,32 +343,27 @@ internal sealed class QuestBoardItemsViewRenderer
         }
     }
 
-    private static void AppendQualifierChips(StringBuilder sb, ItemReqGroup group, bool compact)
+    private static string FormatItemRequirements(ItemReqEntry entry)
     {
-        if (group.DogtagLevel is > 0)
+        var requirements = new List<string>(3);
+        if (entry.DogtagLevel is > 0)
         {
-            sb.Append("<span class=\"qbItemsChip is-qualified\">")
-                .Append(compact ? "Lvl " : "Dogtag level ")
-                .Append(group.DogtagLevel.Value)
-                .Append("+</span>");
+            requirements.Add($"Dogtag level {entry.DogtagLevel.Value}+");
         }
 
-        if (group.MinDurability.HasValue || group.MaxDurability.HasValue)
+        if (entry.MinDurability.HasValue || entry.MaxDurability.HasValue)
         {
-            var min = group.MinDurability ?? 0;
-            var max = group.MaxDurability ?? 100;
-            sb.Append("<span class=\"qbItemsChip is-qualified\">")
-                .Append(compact ? string.Empty : "Durability ")
-                .Append(min.ToString("0.#", CultureInfo.InvariantCulture))
-                .Append("–")
-                .Append(max.ToString("0.#", CultureInfo.InvariantCulture))
-                .Append("%</span>");
+            var min = entry.MinDurability ?? 0;
+            var max = entry.MaxDurability ?? 100;
+            requirements.Add($"Durability {min.ToString("0.#", CultureInfo.InvariantCulture)}–{max.ToString("0.#", CultureInfo.InvariantCulture)}%");
         }
 
-        if (group.IsEncoded == true)
+        if (entry.IsEncoded == true)
         {
-            sb.Append("<span class=\"qbItemsChip is-qualified\">Encoded</span>");
+            requirements.Add("Encoded");
         }
+
+        return requirements.Count == 0 ? "—" : string.Join("; ", requirements);
     }
 
     private static IReadOnlyList<ItemReqEntry> SelectUsageEntries(IEnumerable<ItemReqEntry> entries)
@@ -423,12 +412,28 @@ internal sealed class QuestBoardItemsViewRenderer
             return options[0];
         }
 
+        var sharedLocalizedNames = options
+            .Select(StripVariantSuffix)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (sharedLocalizedNames.Count == 1)
+        {
+            return sharedLocalizedNames[0];
+        }
+
         var conditionText = group.Entries
             .Select(static entry => entry.ConditionText)
             .FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text));
         return string.IsNullOrWhiteSpace(conditionText)
             ? $"Any of ({options.Count})"
             : SimplifyConditionTitle(conditionText);
+    }
+
+    private static string StripVariantSuffix(string value)
+    {
+        const string separator = " — ";
+        var separatorIndex = value.IndexOf(separator, StringComparison.Ordinal);
+        return separatorIndex > 0 ? value[..separatorIndex].TrimEnd() : value;
     }
 
     private static string SimplifyConditionTitle(string text)

@@ -45,6 +45,9 @@ public sealed class SptDisplayNameResolver
     public string ItemNameOrTpl(string itemTpl)
         => _itemDisplayNames.ItemNameOrTpl(itemTpl);
 
+    public IReadOnlyList<string> ItemNamesOrTpls(IReadOnlyList<string> itemTpls)
+        => _itemDisplayNames.ItemNamesOrTpls(itemTpls);
+
     public bool IsQuestItemTpl(string? itemTpl)
         => _itemDisplayNames.IsQuestItemTpl(itemTpl);
 
