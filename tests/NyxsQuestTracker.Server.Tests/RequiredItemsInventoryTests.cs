@@ -99,7 +99,7 @@ public sealed class RequiredItemsInventoryTests
     }
 
     [Fact]
-    public void ItemsRendererTreatsCollectorAsAScopeAndRendersItsItemsNormally()
+    public void ItemsRendererUsesCompactToggleFiltersAndRendersCollectorItemsNormally()
     {
         var rows = new List<Row>
         {
@@ -116,8 +116,18 @@ public sealed class RequiredItemsInventoryTests
         QuestBoardItemsViewRenderer.Render(html, rows);
         var rendered = html.ToString();
 
-        Assert.Contains("id=\"qbItemsScope\"", rendered, StringComparison.Ordinal);
-        Assert.Contains(">Collector (1)</option>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"qbItemsFilterTitle\">Filters</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsSort\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsScope\" type=\"checkbox\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Collector (1)</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsFirFilter\" type=\"checkbox\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Found in raid</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsNeededOnly\" type=\"checkbox\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Hide completed</span>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"qbItemsSearch\"", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"qbItemsSync\"", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbItemsSummary", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Track quest hand-ins", rendered, StringComparison.Ordinal);
         Assert.Contains("Antique axe", rendered, StringComparison.Ordinal);
         Assert.Contains("MP-133 shotgun", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-template-ids=\"collector-item\"", rendered, StringComparison.Ordinal);
@@ -206,8 +216,11 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("root+'/api/items'", script, StringComparison.Ordinal);
         Assert.Contains("knownItemsVersion", script, StringComparison.Ordinal);
         Assert.Contains("scope()==='collector'", script, StringComparison.Ordinal);
+        Assert.Contains("scopeEl&&scopeEl.checked", script, StringComparison.Ordinal);
+        Assert.Contains("firEl?firEl.checked:false", script, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-collector", script, StringComparison.Ordinal);
-        Assert.Contains("qbItemsSummaryRemaining", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbItemsSummaryRemaining", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbItemsSearch", script, StringComparison.Ordinal);
         Assert.Contains("foundInRaid", script, StringComparison.Ordinal);
         Assert.Contains("lastItemInventoryStacks", script, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-objective-id", script, StringComparison.Ordinal);

@@ -12,7 +12,7 @@ namespace NyxsQuestTracker.Server.Tests;
 public sealed class QuestBoardGlobalGraphExplorerTests
 {
     [Fact]
-    public void RendererProvidesFocusedExplorerContextWithoutRemovingGraphControls()
+    public void RendererStacksFocusedControlsBeforeTheGraphWithoutAnOverviewHeader()
     {
         var snapshot = CreateSnapshot();
         var html = new StringBuilder();
@@ -21,10 +21,9 @@ public sealed class QuestBoardGlobalGraphExplorerTests
 
         var rendered = html.ToString();
         Assert.Contains("<section class=\"qbGraphExplorer\"", rendered, StringComparison.Ordinal);
-        Assert.Contains("Trace unlock paths by trader", rendered, StringComparison.Ordinal);
-        Assert.Contains("<strong>2</strong><span>quests</span>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<strong>2</strong><span>traders</span>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<strong>1</strong><span>link</span>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Quest explorer", rendered, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Trace unlock paths by trader", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbGraphOverview", rendered, StringComparison.Ordinal);
         Assert.Contains("aria-label=\"Prapor, 1 quest\"", rendered, StringComparison.Ordinal);
         Assert.Contains("aria-label=\"Therapist, 1 quest\"", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("data-qb-trader-context=\"1\" aria-live", rendered, StringComparison.Ordinal);
@@ -39,6 +38,15 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("data-qb-graph-inspector-toggle=\"1\"", rendered, StringComparison.Ordinal);
         Assert.Contains("Main progression", rendered, StringComparison.Ordinal);
         Assert.Contains("Related / cross-trader", rendered, StringComparison.Ordinal);
+
+        var traderFocusIndex = rendered.IndexOf("qbTraderNav", StringComparison.Ordinal);
+        var connectionsIndex = rendered.IndexOf("qbGraphControls", StringComparison.Ordinal);
+        var legendIndex = rendered.IndexOf("qbGraphLegend", StringComparison.Ordinal);
+        var graphIndex = rendered.IndexOf("qbGraphPane", StringComparison.Ordinal);
+        Assert.True(traderFocusIndex >= 0);
+        Assert.True(connectionsIndex > traderFocusIndex);
+        Assert.True(legendIndex > connectionsIndex);
+        Assert.True(graphIndex > legendIndex);
     }
 
     [Fact]

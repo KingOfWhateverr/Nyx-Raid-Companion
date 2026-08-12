@@ -110,34 +110,19 @@ internal sealed class QuestBoardItemsViewRenderer
     private static void AppendWorkspaceHeader(StringBuilder sb, int collectorItemCount)
     {
         sb.Append("<section class=\"qbItemsWorkspace\" data-qb-items-workspace>");
-        sb.Append("<div class=\"qbItemsHeading\"><div><h2>Required items</h2><p>Track quest hand-ins against the inventory of the selected profile.</p></div>");
-        sb.Append("<div class=\"qbItemsSync\" id=\"qbItemsSync\" role=\"status\" aria-live=\"polite\">Loading inventory…</div></div>");
-        sb.Append("<div class=\"qbItemsSummary\" aria-label=\"Required item summary\">");
-        AppendSummaryMetric(sb, "Item types", "qbItemsSummaryTypes");
-        AppendSummaryMetric(sb, "Ready", "qbItemsSummaryReady");
-        AppendSummaryMetric(sb, "Requirement units left", "qbItemsSummaryRemaining");
-        sb.Append("</div>");
-        sb.Append("<div class=\"qbItemsToolbar\" role=\"search\">");
-        sb.Append("<label class=\"qbItemsSearch\"><span>Search</span><input id=\"qbItemsSearch\" type=\"search\" autocomplete=\"off\" placeholder=\"Item, quest, or trader\"/></label>");
-        sb.Append("<label><span>Scope</span><select id=\"qbItemsScope\"><option value=\"all\">All quests</option><option value=\"collector\"")
-            .Append(collectorItemCount == 0 ? " disabled" : string.Empty)
-            .Append(">Collector (")
-            .Append(collectorItemCount.ToString(CultureInfo.InvariantCulture))
-            .Append(")</option></select></label>");
-        sb.Append("<label><span>Requirement</span><select id=\"qbItemsFirFilter\"><option value=\"all\">All items</option><option value=\"fir\">Found in raid</option><option value=\"standard\">No FiR requirement</option></select></label>");
+        sb.Append("<div class=\"qbItemsHeading\"><h2>Required items</h2></div>");
+        sb.Append("<div class=\"qbItemsToolbar\" aria-label=\"Item filters\">");
+        sb.Append("<span class=\"qbItemsFilterTitle\">Filters</span>");
         sb.Append("<label><span>Sort</span><select id=\"qbItemsSort\"><option value=\"remaining\">Most remaining</option><option value=\"name\">Item name</option><option value=\"quests\">Most quest uses</option></select></label>");
-        sb.Append("<label class=\"qbItemsNeededToggle\"><input id=\"qbItemsNeededOnly\" type=\"checkbox\"/><span>Still needed only</span></label>");
+        sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsScope\" type=\"checkbox\"")
+            .Append(collectorItemCount == 0 ? " disabled" : string.Empty)
+            .Append("/><span>Collector (")
+            .Append(collectorItemCount.ToString(CultureInfo.InvariantCulture))
+            .Append(")</span></label>");
+        sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsFirFilter\" type=\"checkbox\"/><span>Found in raid</span></label>");
+        sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsNeededOnly\" type=\"checkbox\"/><span>Hide completed</span></label>");
         sb.Append("</div>");
-        sb.Append("<div id=\"qbItemsFilterEmpty\" class=\"qbItemsEmptyState qbHidden\"><strong>No items match these filters</strong><span>Try a broader search or include already-ready items.</span></div>");
-    }
-
-    private static void AppendSummaryMetric(StringBuilder sb, string label, string id)
-    {
-        sb.Append("<div class=\"qbItemsSummaryMetric\"><span>")
-            .Append(label)
-            .Append("</span><strong id=\"")
-            .Append(id)
-            .Append("\">—</strong></div>");
+        sb.Append("<div id=\"qbItemsFilterEmpty\" class=\"qbItemsEmptyState qbHidden\"><strong>No items match these filters</strong><span>Try including Collector, non-FiR, or completed requirements.</span></div>");
     }
 
     private static void AppendGroupRow(
@@ -153,7 +138,6 @@ internal sealed class QuestBoardItemsViewRenderer
         var collectorRequired = collectorEntries.Sum(static entry => (long)entry.Quantity);
         var title = GroupTitleFor(group);
         var templateIds = string.Join(',', group.TargetItemTpls.Where(static id => !string.IsNullOrWhiteSpace(id)).Select(static id => id.Trim()));
-        var searchText = BuildSearchText(group, usageEntries);
 
         sb.Append("<div class=\"qbItemsGroupRow")
             .Append(active ? " active" : string.Empty)
@@ -167,8 +151,6 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(index)
             .Append("\" data-qb-item-name=\"")
             .Append(html(title))
-            .Append("\" data-qb-item-search=\"")
-            .Append(html(searchText))
             .Append("\" data-qb-item-template-ids=\"")
             .Append(html(templateIds))
             .Append("\" data-qb-item-fir=\"")
@@ -414,16 +396,6 @@ internal sealed class QuestBoardItemsViewRenderer
         var total = SelectUsageEntries(entries).Sum(static entry => (long)entry.Quantity);
         return total > int.MaxValue ? int.MaxValue : (int)total;
     }
-
-    private static string BuildSearchText(ItemReqGroup group, IReadOnlyList<ItemReqEntry> usageEntries)
-        => string.Join(' ', ItemOptionsFor(group)
-                .Concat(usageEntries.SelectMany(static entry => new[] { entry.QuestTitle, entry.TraderName }))
-                .Append(group.DogtagLevel is > 0 ? $"dogtag level {group.DogtagLevel}+" : string.Empty)
-                .Append(group.MinDurability.HasValue || group.MaxDurability.HasValue ? "durability" : string.Empty)
-                .Append(group.IsEncoded == true ? "encoded" : string.Empty)
-                .Append(usageEntries.Any(IsCollectorEntry) ? "Collector" : string.Empty))
-            .Trim()
-            .ToLowerInvariant();
 
     private static string FormatUsageCount(int count)
         => string.Concat(count.ToString(CultureInfo.InvariantCulture), count == 1 ? " quest" : " quests");

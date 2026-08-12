@@ -40,7 +40,6 @@ header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; backgro
 .qbHeaderTop { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
 .qbBrand { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .qbTitle { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; }
-.qbSubtitle { font-size: 12px; color: #8f99ad; line-height: 1.2; }
 
 .qbProfileCard { margin-left: auto; min-width: 220px; padding: 8px 10px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; display: flex; flex-direction: column; gap: 4px; }
 .qbProfileIdentity { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

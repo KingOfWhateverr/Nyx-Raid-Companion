@@ -54,7 +54,6 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("<div class=\"qbHeaderTop\">");
         w.Append("<div class=\"qbBrand\">");
         w.Append("<div class=\"qbTitle\">Nyx&#39;s Quest Tracker</div>");
-        w.Append("<div class=\"qbSubtitle\">Quest status at a glance</div>");
         w.Append("</div>");
 
         w.Append("<div class=\"qbProfileCard\" aria-live=\"polite\">");
@@ -272,9 +271,7 @@ internal sealed class QuestBoardHeaderRenderer
         var locationIds = orderedMapIds.Where(id => !IsActivityMapBucket(id) && !IsDiagnosticMapBucket(id)).ToList();
 
         w.Append("<nav class=\"qbMapNav\" aria-label=\"Quest map filters\">");
-        w.Append("<section class=\"qbMapNavGroup qbMapNavActivities\" aria-labelledby=\"qbMapActivityHeading\">");
-        w.Append("<div class=\"qbMapNavHeading\"><span id=\"qbMapActivityHeading\">Activities</span>");
-        w.Append("<span class=\"qbMapNavHint\">All quests and non-location objectives</span></div>");
+        w.Append("<section class=\"qbMapNavGroup qbMapNavActivities\" aria-label=\"Activity filters\">");
         w.Append("<div class=\"qbMapActivityRail\">");
 
         RenderMapActivityLink(
@@ -330,9 +327,7 @@ internal sealed class QuestBoardHeaderRenderer
 
         if (locationIds.Count > 0)
         {
-            w.Append("<section class=\"qbMapNavGroup qbMapNavLocations\" aria-labelledby=\"qbMapLocationHeading\">");
-            w.Append("<div class=\"qbMapNavHeading\"><span id=\"qbMapLocationHeading\">Locations</span>");
-            w.Append("<span class=\"qbMapNavHint\">Raid maps, including modded locations</span></div>");
+            w.Append("<section class=\"qbMapNavGroup qbMapNavLocations\" aria-label=\"Location filters\">");
             w.Append("<div class=\"qbMapLocationRail\">");
 
             foreach (var id in locationIds)

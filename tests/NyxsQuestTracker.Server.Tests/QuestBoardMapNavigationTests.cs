@@ -19,13 +19,14 @@ public sealed class QuestBoardMapNavigationTests
         QuestBoardHeaderRenderer.Render(writer, CreateMapContext(selectedMap: "future_modded_location"));
 
         var html = writer.ToString();
-        var activitiesIndex = html.IndexOf("id=\"qbMapActivityHeading\"", StringComparison.Ordinal);
-        var locationsIndex = html.IndexOf("id=\"qbMapLocationHeading\"", StringComparison.Ordinal);
-
-        Assert.True(activitiesIndex >= 0);
-        Assert.True(locationsIndex > activitiesIndex);
         Assert.Contains("class=\"qbMapActivityRail\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapLocationRail\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Activity filters\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Location filters\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Activities<", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Locations<", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbMapNavHeading", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Quest status at a glance", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapActivityChip\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapActivityChip is-diagnostic\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapLocationCard is-fallback active\"", html, StringComparison.Ordinal);

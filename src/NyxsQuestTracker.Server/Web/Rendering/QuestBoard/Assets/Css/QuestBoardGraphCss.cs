@@ -4,15 +4,6 @@ internal static class QuestBoardGraphCss
 {
     internal const string Value = """
 .qbGraphExplorer { --qb-graph-surface-height: clamp(460px, 62dvh, 660px); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.qbGraphOverview { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 18px; border: 1px solid #303a4d; border-radius: 12px; background: linear-gradient(135deg, #151b29 0%, #101520 72%); }
-.qbGraphOverviewCopy { min-width: 0; }
-.qbGraphEyebrow { margin-bottom: 3px; color: #93c5fd; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-.qbGraphOverview h2 { margin: 0; color: #eef2ff; font-size: 20px; line-height: 1.25; }
-.qbGraphOverview p { max-width: 760px; margin: 5px 0 0; color: #a9b1c1; font-size: 13px; line-height: 1.5; }
-.qbGraphOverviewStats { display: flex; flex: 0 0 auto; gap: 8px; }
-.qbGraphOverviewStat { display: grid; min-width: 70px; padding: 8px 11px; border: 1px solid #334155; border-radius: 9px; background: #0d121c; text-align: center; }
-.qbGraphOverviewStat strong { color: #f8fafc; font-size: 17px; line-height: 1.1; }
-.qbGraphOverviewStat span { color: #94a3b8; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
 .qbGraphLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; border: 1px solid #273244; border-radius: 9px; background: #0d1119; color: #a9b1c1; font-size: 12px; }
 .qbGraphLegendTitle { color: #e2e8f0; font-weight: 700; }
 .qbGraphLegendItem { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }

@@ -492,16 +492,12 @@ internal static class QuestBoardLiveStateScript
               var details=cache.itemDetails;
               if(!rows.length) return;
               var groupsEl=document.getElementById('qbItemsGroups');
-              var searchEl=document.getElementById('qbItemsSearch');
               var scopeEl=document.getElementById('qbItemsScope');
               var firEl=document.getElementById('qbItemsFirFilter');
               var sortEl=document.getElementById('qbItemsSort');
               var neededEl=document.getElementById('qbItemsNeededOnly');
               var emptyEl=document.getElementById('qbItemsFilterEmpty');
               var visibleCountEl=document.querySelector('[data-qb-items-visible-count]');
-              var summaryTypes=document.getElementById('qbItemsSummaryTypes');
-              var summaryReady=document.getElementById('qbItemsSummaryReady');
-              var summaryRemaining=document.getElementById('qbItemsSummaryRemaining');
               var activeKey=(rows[0].getAttribute('data-qb-item-group')||'').toString();
               var allocationByKey={};
               var allocationReady=false;
@@ -513,9 +509,11 @@ internal static class QuestBoardLiveStateScript
               function readSaved(key, fallback){ try{return sessionStorage.getItem('qb:items:'+key)||fallback;}catch(e){return fallback;} }
               function save(key, value){ try{sessionStorage.setItem('qb:items:'+key,value);}catch(e){} }
               function restoreSelect(el,key){ if(!el) return; var value=readSaved(key,''); if(value){ for(var i=0;i<el.options.length;i++){ if(el.options[i].value===value && !el.options[i].disabled){ el.value=value; break; } } } }
-              restoreSelect(scopeEl,'scope'); restoreSelect(firEl,'fir'); restoreSelect(sortEl,'sort');
+              restoreSelect(sortEl,'sort');
+              if(scopeEl) scopeEl.checked=readSaved('scope','0')==='1';
+              if(firEl) firEl.checked=readSaved('fir','0')==='1';
               if(neededEl) neededEl.checked=readSaved('needed','0')==='1';
-              function scope(){ return scopeEl ? scopeEl.value : 'all'; }
+              function scope(){ return scopeEl&&scopeEl.checked ? 'collector' : 'all'; }
               function attrNumber(node,name){ return parseInt(node.getAttribute(name)||'0',10)||0; }
               function attrNullableNumber(node,name){
                 var raw=node.getAttribute(name); if(raw===null||raw==='') return null;
@@ -660,17 +658,15 @@ internal static class QuestBoardLiveStateScript
               }
               function applyFilters(){
                 recomputeAllocation();
-                var query=searchEl?(searchEl.value||'').trim().toLowerCase():'';
-                var selectedScope=scope(); var firFilter=firEl?firEl.value:'all'; var neededOnly=neededEl?neededEl.checked:false;
-                var visible=[]; var ready=0; var remaining=0;
+                var selectedScope=scope(); var firOnly=firEl?firEl.checked:false; var neededOnly=neededEl?neededEl.checked:false;
+                var visible=[];
                 for(var i=0;i<rows.length;i++){
                   var row=rows[i]; var inv=updateInventoryNode(row);
-                  var show=(!query||(row.getAttribute('data-qb-item-search')||'').indexOf(query)>=0)
-                    &&(selectedScope!=='collector'||row.getAttribute('data-qb-item-collector')==='1')
-                    &&(firFilter==='all'||(firFilter==='fir'&&row.getAttribute('data-qb-item-fir')==='1')||(firFilter==='standard'&&row.getAttribute('data-qb-item-fir')!=='1'))
+                  var show=(selectedScope!=='collector'||row.getAttribute('data-qb-item-collector')==='1')
+                    &&(!firOnly||row.getAttribute('data-qb-item-fir')==='1')
                     &&(!neededOnly||!allocationReady||inv.remaining>0);
                   row.classList.toggle('qbHidden',!show);
-                  if(show){ visible.push(row); remaining+=inv.remaining; if(allocationReady&&inv.remaining===0) ready++; }
+                  if(show) visible.push(row);
                 }
                 var sortValue=sortEl?sortEl.value:'remaining';
                 visible.sort(function(a,b){
@@ -690,9 +686,6 @@ internal static class QuestBoardLiveStateScript
                 setActive(activeKey);
                 if(emptyEl) emptyEl.classList.toggle('qbHidden',visible.length>0);
                 if(visibleCountEl) visibleCountEl.textContent=visible.length+' shown';
-                if(summaryTypes) summaryTypes.textContent=fmt(visible.length);
-                if(summaryReady) summaryReady.textContent=allocationReady?fmt(ready):'—';
-                if(summaryRemaining) summaryRemaining.textContent=allocationReady?fmt(remaining):'—';
               }
               for(var r=0;r<rows.length;r++){
                 rows[r].addEventListener('click',function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); });
@@ -701,9 +694,8 @@ internal static class QuestBoardLiveStateScript
                   if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Home'||event.key==='End'){ event.preventDefault(); moveItemFocus(this,event.key); }
                 });
               }
-              if(searchEl) searchEl.addEventListener('input',applyFilters);
-              if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.value);applyFilters();});
-              if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.value);applyFilters();});
+              if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.checked?'1':'0');applyFilters();});
+              if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.checked?'1':'0');applyFilters();});
               if(sortEl) sortEl.addEventListener('change',function(){save('sort',sortEl.value);applyFilters();});
               if(neededEl) neededEl.addEventListener('change',function(){save('needed',neededEl.checked?'1':'0');applyFilters();});
               itemsWorkspace={refresh:applyFilters};
@@ -712,21 +704,18 @@ internal static class QuestBoardLiveStateScript
             async function initItemsInventory(){
               if(!isProgress || progressTab!=='items') return true;
               if(Date.now()<nextItemsPollAt) return true;
-              var syncEl=document.getElementById('qbItemsSync');
               try{
                 var url=root+'/api/items';
                 if(lastItemsVersion) url+='?knownItemsVersion='+encodeURIComponent(lastItemsVersion);
                 var r=await fetch(url,{cache:'no-store',headers:header});
                 if(!r.ok){
                   nextItemsPollAt=0;
-                  if(syncEl){syncEl.textContent='Inventory unavailable • retrying';syncEl.classList.remove('is-ready');syncEl.classList.add('is-error');}
                   return false;
                 }
                 var d=await r.json();
                 nextItemsPollAt=Date.now()+auxiliaryDelayMs;
                 if(d&&d.unchanged){
                   lastItemsVersion=(d.itemsVersion||lastItemsVersion);
-                  if(syncEl){syncEl.textContent='Inventory synced';syncEl.classList.add('is-ready');syncEl.classList.remove('is-error');}
                   return true;
                 }
                 lastItemsVersion=(d&&d.itemsVersion)||lastItemsVersion;
@@ -744,15 +733,9 @@ internal static class QuestBoardLiveStateScript
                 }
                 lastItemInventoryStacks=inventory; itemInventoryLoaded=true;
                 if(itemsWorkspace) itemsWorkspace.refresh();
-                if(syncEl){
-                  var profile=(d&&d.profile)||{}; var profileName=(profile.nickname||'selected profile').toString();
-                  syncEl.textContent='Inventory synced • '+profileName;
-                  syncEl.classList.add('is-ready');syncEl.classList.remove('is-error');
-                }
                 return true;
               }catch(e){
                 nextItemsPollAt=0;
-                if(syncEl){syncEl.textContent='Inventory unavailable • retrying';syncEl.classList.remove('is-ready');syncEl.classList.add('is-error');}
                 return false;
               }
             }

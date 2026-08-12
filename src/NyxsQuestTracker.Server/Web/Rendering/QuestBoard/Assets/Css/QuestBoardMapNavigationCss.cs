@@ -13,24 +13,6 @@ internal static class QuestBoardMapNavigationCss
 .qbMapNavGroup {
   min-width: 0;
   display: grid;
-  gap: 6px;
-}
-.qbMapNavHeading {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: #e2e8f0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.035em;
-  text-transform: uppercase;
-}
-.qbMapNavHint {
-  color: #7f8a9d;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
 }
 .qbMapActivityRail {
   display: flex;
@@ -180,7 +162,6 @@ internal static class QuestBoardMapNavigationCss
 }
 
 @media (max-width: 900px) {
-  .qbMapNavHint { display: none; }
   .qbMapActivityRail { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .qbMapLocationRail { grid-auto-columns: minmax(128px, 42vw); }
 }
