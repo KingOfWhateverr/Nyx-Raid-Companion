@@ -11,6 +11,8 @@ internal static class QuestBoardMainRenderer
         var snapshot = ctx.Snapshot;
         var rows = ctx.Rows;
 
+        AppendPageHeading(sb, ctx);
+
         switch (selection.ViewKey)
         {
             case QuestBoardViewKey.GlobalGraph:
@@ -92,5 +94,32 @@ internal static class QuestBoardMainRenderer
                 break;
         }
 
+    }
+
+    private static void AppendPageHeading(StringBuilder sb, RenderContext ctx)
+    {
+        var title = ctx.ViewSelection.ViewKey switch
+        {
+            QuestBoardViewKey.Trader when !string.IsNullOrWhiteSpace(ctx.Trader)
+                => ctx.TraderNameById.TryGetValue(ctx.Trader, out var traderName) ? traderName : "Quests by trader",
+            QuestBoardViewKey.Trader => "Quests by trader",
+            QuestBoardViewKey.Map when !string.IsNullOrWhiteSpace(ctx.Map)
+                => QuestBoardRenderHelpers.GetMapBucketLabel(ctx.Map, ctx.MapDisplayName),
+            QuestBoardViewKey.Map => "Quests by map",
+            QuestBoardViewKey.GlobalGraph => "Quest Tree",
+            QuestBoardViewKey.Name => "Quests by name",
+            QuestBoardViewKey.Settings => "Settings",
+            QuestBoardViewKey.Progress => ctx.ViewSelection.ProgressTabKey switch
+            {
+                QuestBoardProgressTabKey.Quests => "Traders",
+                QuestBoardProgressTabKey.Skills => "Skills",
+                QuestBoardProgressTabKey.Hideout => "Hideout",
+                QuestBoardProgressTabKey.Gunsmith => "Gunsmith",
+                _ => "Items"
+            },
+            _ => "Quest Board"
+        };
+
+        sb.Append("<h1 class=\"qbPageHeading\">").Append(ctx.Html(title)).Append("</h1>");
     }
 }

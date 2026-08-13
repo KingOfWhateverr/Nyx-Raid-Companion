@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
+using Xunit;
+
+namespace NyxsQuestTracker.Server.Tests;
+
+public sealed class QuestBoardPageHeadingTests
+{
+    [Theory]
+    [InlineData("progress", "items", "Items")]
+    [InlineData("progress", "quests", "Traders")]
+    [InlineData("progress", "skills", "Skills")]
+    [InlineData("progress", "hideout", "Hideout")]
+    [InlineData("progress", "gunsmith", "Gunsmith")]
+    [InlineData("globalgraph", null, "Quest Tree")]
+    public void MainRendererUsesTheActiveViewAsTheCenteredPageHeading(
+        string view,
+        string? progress,
+        string expectedTitle)
+    {
+        var context = CreateContext(QuestBoardViewSelection.Parse(view, progress));
+        var html = new StringBuilder();
+
+        QuestBoardMainRenderer.RenderContent(html, context);
+
+        Assert.Contains($"<h1 class=\"qbPageHeading\">{expectedTitle}</h1>", html.ToString(), StringComparison.Ordinal);
+    }
+
+    private static RenderContext CreateContext(QuestBoardViewSelection selection)
+    {
+        var snapshot = new QuestTreeIndexResponseDto(
+            "1",
+            "heading-test",
+            DateTimeOffset.UnixEpoch.ToString("O"),
+            0,
+            new QuestTreeIndexStatsDto(0, 0, 0, 0),
+            []);
+        return RenderContext.ForQuestBoardPage(
+            bodyClass: string.Empty,
+            flags: new RenderContext.RenderFlags(false, false, false, false),
+            hideCompleted: false,
+            hideLocked: false,
+            snapshot: snapshot,
+            allRows: Array.Empty<Row>(),
+            rows: Array.Empty<Row>(),
+            viewSelection: selection,
+            trader: null,
+            map: null,
+            traderIds: Array.Empty<string>(),
+            traderNameById: new Dictionary<string, string>(),
+            mapIds: Array.Empty<string>(),
+            hasUnresolvedMapBucket: false,
+            mapDisplayName: static value => value,
+            globalLocaleValue: static _ => null,
+            isSpecialItemTpl: static _ => false,
+            traderAvatarById: new Dictionary<string, string>());
+    }
+}

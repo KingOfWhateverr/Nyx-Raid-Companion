@@ -33,7 +33,13 @@ internal sealed record QuestBoardFailRuleModel(
     string TriggerBadge,
     string EffectBadge,
     string PrimaryText,
-    string? MetaText);
+    string? MetaText,
+    string? RelatedQuestId = null,
+    string? RelatedQuestLabel = null);
+
+internal sealed record QuestReferenceDisplayModel(
+    string Label,
+    string? QuestId = null);
 
 internal sealed record QuestBoardFailRuleGroupModel(
     IReadOnlyList<QuestBoardFailRuleModel> Rules);
@@ -52,7 +58,8 @@ internal sealed record QuestRewardDisplayModel(
     QuestRewardPresentationKind Kind,
     string BadgeText,
     string Amount,
-    string Label);
+    string Label,
+    string? RelatedQuestId = null);
 
 internal sealed record QuestRewardDisplayGroupModel(
     string? Heading,
@@ -66,7 +73,7 @@ internal sealed record QuestBoardQuestDetailModel(
     int? MinLevel,
     bool IsEventQuest,
     string? StartDelay,
-    IReadOnlyList<string> PrerequisiteLabels,
+    IReadOnlyList<QuestReferenceDisplayModel> Prerequisites,
     IReadOnlyList<QuestBoardFailRuleGroupModel> FailRuleGroups,
     IReadOnlyList<QuestRewardDisplayModel> StartingItems,
     IReadOnlyList<QuestBoardQuestObjectiveLineModel> Objectives,

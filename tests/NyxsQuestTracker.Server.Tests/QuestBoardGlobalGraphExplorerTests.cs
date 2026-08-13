@@ -82,6 +82,10 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         var liveStateScript = QuestBoardLiveStateScript.Value;
 
         Assert.Contains("readValue('selectedQuest')", script, StringComparison.Ordinal);
+        Assert.Contains("nav.closest('.qbGraphExplorer')", script, StringComparison.Ordinal);
+        Assert.Contains("explorer.querySelector('.qbGraphPane')", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("var pane=nav.nextElementSibling", script, StringComparison.Ordinal);
+        Assert.Contains("new URLSearchParams(window.location.search).get('quest')", script, StringComparison.Ordinal);
         Assert.Contains(".graphStatusBadge.is-status-active", script, StringComparison.Ordinal);
         Assert.Contains("node.getBBox()", script, StringComparison.Ordinal);
         Assert.Contains("scrollToNode(scroller,active,behavior,true)", script, StringComparison.Ordinal);

@@ -93,7 +93,7 @@ internal static class QuestBoardViewModelShared
         }
     }
 
-    internal static IReadOnlyList<string> ResolvePrerequisiteLabels(
+    internal static IReadOnlyList<QuestReferenceDisplayModel> ResolvePrerequisiteLabels(
         QuestBranchDto quest,
         IReadOnlyDictionary<string, QuestBranchDto> questById,
         Func<string, string?> globalLocaleValue)
@@ -120,7 +120,7 @@ internal static class QuestBoardViewModelShared
         int? minLevel,
         bool isEventQuest,
         string? startDelay,
-        IReadOnlyList<string> prerequisiteLabels,
+        IReadOnlyList<QuestReferenceDisplayModel> prerequisites,
         IReadOnlyList<QuestBoardFailRuleGroupModel> failRuleGroups,
         IReadOnlyList<QuestRewardDisplayModel> startingItems,
         IReadOnlyList<QuestBoardQuestObjectiveLineModel> objectives,
@@ -138,7 +138,7 @@ internal static class QuestBoardViewModelShared
             MinLevel: minLevel,
             IsEventQuest: isEventQuest,
             StartDelay: startDelay,
-            PrerequisiteLabels: prerequisiteLabels,
+            Prerequisites: prerequisites,
             FailRuleGroups: failRuleGroups,
             StartingItems: startingItems,
             Objectives: objectives,

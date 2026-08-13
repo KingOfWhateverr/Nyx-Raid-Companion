@@ -38,7 +38,7 @@ internal static class QuestGraphDetailFactory
                 minLevel: quest.MinLevel,
                 isEventQuest: quest.Event is not null,
                 startDelay: QuestBoardRenderHelpers.FormatStartDelay(quest.AcceptDelaySecondsMin, quest.AcceptDelaySecondsMax),
-                prerequisiteLabels: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
+                prerequisites: QuestBoardViewModelShared.ResolvePrerequisiteLabels(quest, questById, globalLocaleValue),
                 failRuleGroups: QuestBoardViewModelShared.BuildFailRuleGroups(new[] { quest }, questById, globalLocaleValue),
                 startingItems: QuestBoardViewModelShared.BuildRewardDisplayModels(quest.StartingItems, isSpecialItemTpl),
                 objectives: objectives,

@@ -43,16 +43,20 @@ internal static class QuestBoardQuestPaneCss
 .qbQuestPaneInfoInner { padding: var(--qb-pane-detail-pad); display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; min-height: 0; scrollbar-gutter: stable; }
 .qbQuestPaneDetail { display: none; min-height: 0; }
 .qbQuestPaneDetail.active { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
-.qbQuestPaneDetailTitle { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 6px; }
+.qbQuestPaneDetailHeadingLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.qbQuestPaneDetailTitle { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .qbQuestPaneDetailTitle .name { font-size: 18px; font-weight: 700; margin-right: 6px; }
 .qbQuestPaneDetailMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; color: #a9b1c1; }
+.qbQuestPaneDetailMetaInline { margin-bottom: 0; }
 .qbQuestPaneDetailMeta .qbQuestStatusBadge { margin-left: 0; padding: 0; border: 0; background: transparent; font-size: 13px; }
 .qbQuestPaneDetailQuestId { opacity: 0.8; }
 .qbQuestPaneDetailDelay { color: #a9b1c1; }
 .qbQuestPaneDetailHeader { display: flex; flex-direction: column; gap: 12px; position: sticky; top: calc(-1 * var(--qb-pane-detail-pad)); z-index: 2; margin: calc(-1 * var(--qb-pane-detail-pad)) calc(-1 * var(--qb-pane-detail-pad)) 0; padding: var(--qb-pane-detail-pad) var(--qb-pane-detail-pad) 12px; background: linear-gradient(180deg, #121622 0%, #121622 82%, rgba(18, 22, 34, 0.96) 100%); border-bottom: 1px solid #253042; }
 .qbQuestPaneDetailBody { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 2px; }
 .qbQuestPaneDetailColumns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: stretch; }
+.qbQuestPaneDetailColumnsSingle { grid-template-columns: minmax(0, 1fr); }
 .qbQuestPaneDetailColumns > .qbQuestPaneInfoSection { height: 100%; box-sizing: border-box; }
+.qbQuestPaneFailConditionsWrap, .qbQuestPaneStartingItemsWrap { width: 100%; }
 .qbQuestPaneInfoSection { border: 1px solid #3b4558; border-radius: 10px; background: #0f1115; padding: 9px 10px; }
 .qbFamilyHidden { display: none !important; }
 .qbQuestPaneRewardGroupTitle { margin: 10px 0 6px 0; font-size: 11px; font-weight: 600; color: #a9b1c1; text-transform: uppercase; letter-spacing: 0.04em; }
@@ -63,13 +67,13 @@ internal static class QuestBoardQuestPaneCss
 .qbQuestPaneFailSection { display: flex; flex-direction: column; gap: 8px; }
 .qbQuestPaneFailGroupTitle { margin: 2px 0 0 0; font-size: 11px; font-weight: 700; color: #a9b1c1; text-transform: uppercase; letter-spacing: 0.04em; }
 .qbQuestPaneFailGroupList { gap: 8px; }
-.qbQuestPaneFailRuleItem { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; border: 1px solid #253042; border-radius: 8px; background: #0c1016; }
-.qbQuestPaneFailRuleBadges { display: flex; flex-wrap: wrap; gap: 6px; }
+.qbQuestPaneFailRuleItem { display: block; padding: 8px; border: 1px solid #253042; border-radius: 8px; background: #0c1016; }
 .qbQuestPaneFailBadge { font-weight: 700; letter-spacing: 0.02em; }
-.qbQuestPaneFailBadgeTrigger { border-color: #92400e; color: #fdba74; }
-.qbQuestPaneFailBadgeEffect { border-color: #1d4ed8; color: #93c5fd; }
+.qbQuestPaneFailBadgeTrigger { margin-right: 7px; border-color: #92400e; color: #fdba74; }
 .qbQuestPaneFailRulePrimary { font-size: 13px; line-height: 1.45; color: #e5ecf5; }
-.qbQuestPaneFailRuleMeta { font-size: 11px; line-height: 1.35; color: #93a4b8; }
+.qbQuestPaneFailRuleMeta { margin-top: 4px; font-size: 11px; line-height: 1.35; color: #93a4b8; }
+.qbQuestReference { color: #93c5fd; text-decoration: none; border-bottom: 1px dotted #60a5fa; }
+.qbQuestReference:hover, .qbQuestReference:focus-visible { color: #dbeafe; border-bottom-style: solid; }
 .qbQuestPaneObjectiveSummary { margin: 0; font-size: 12px; color: #a9b1c1; font-variant-numeric: tabular-nums; }
 .qbQuestPaneRewardItem { align-items: center; }
 .qbQuestRewardBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; padding: 2px 8px; border: 1px solid #3b4558; border-radius: 8px; background: #111827; color: #dbe5f5; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }

@@ -55,6 +55,7 @@ main {
   box-sizing: border-box;
   padding: var(--qb-main-pad-block) var(--qb-page-pad-inline);
 }
+.qbPageHeading { margin: 2px 0 14px; text-align: center; font-size: 22px; line-height: 1.2; font-weight: 750; color: #edf2f8; }
 /* Keep table content covered until the first profile snapshot and visibility pass are complete. */
 body.qb-prehide main { visibility: hidden; }
 .qbInitialLoad {

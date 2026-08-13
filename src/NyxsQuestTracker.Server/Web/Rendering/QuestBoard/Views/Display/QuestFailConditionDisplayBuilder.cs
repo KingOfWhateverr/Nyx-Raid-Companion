@@ -137,7 +137,9 @@ internal static class QuestFailConditionDisplayBuilder
             TriggerBadge: "CHOICE",
             EffectBadge: "FAILS QUEST",
             PrimaryText: primaryText,
-            MetaText: null);
+            MetaText: null,
+            RelatedQuestId: rule.TargetQuestId,
+            RelatedQuestLabel: targetQuestName);
     }
 
     private static QuestBoardFailRuleModel BuildOutgoingQuestConsequenceRuleModel(
@@ -155,7 +157,9 @@ internal static class QuestFailConditionDisplayBuilder
             TriggerBadge: "CHOICE",
             EffectBadge: "FAILS OTHER QUEST",
             PrimaryText: primaryText,
-            MetaText: null);
+            MetaText: null,
+            RelatedQuestId: affectedQuest.QuestId,
+            RelatedQuestLabel: affectedQuestName);
     }
 
     private static QuestBoardFailRuleModel BuildMutualQuestConsequenceRuleModel(
@@ -172,7 +176,9 @@ internal static class QuestFailConditionDisplayBuilder
             TriggerBadge: "CHOICE",
             EffectBadge: "MUTUALLY EXCLUSIVE",
             PrimaryText: primaryText,
-            MetaText: null);
+            MetaText: null,
+            RelatedQuestId: rule.TargetQuestId,
+            RelatedQuestLabel: targetQuestName);
     }
 
     private static bool ShouldCollapseMutualQuestConsequence(

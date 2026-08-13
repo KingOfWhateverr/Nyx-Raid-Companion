@@ -24,7 +24,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
         var quests = BuildQuestList(ctx.Snapshot, ctx.GlobalLocaleValue);
         if (quests.Count == 0)
         {
-            sb.Append("<h2>Gunsmith</h2><p class=\"dim\">No Gunsmith quests are available for this profile.</p>");
+            sb.Append("<p class=\"dim\">No Gunsmith quests are available for this profile.</p>");
             return;
         }
 
@@ -37,7 +37,6 @@ internal static class QuestBoardProgressGunsmithViewRenderer
         var specialCount = quests.Count - numberedCount;
         var firstQuestId = quests[0].Quest.QuestId;
 
-        sb.Append("<h2>Gunsmith</h2>");
         sb.Append("<section class=\"qbGunsmithSummary\" data-qb-gunsmith-summary=\"1\" data-quest-count=\"")
             .Append(quests.Count)
             .Append("\"><div class=\"qbGunsmithSummaryTop\"><div><div class=\"qbGunsmithSummaryTitle\">Series progress</div><div class=\"dim\">")
@@ -265,9 +264,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             .Append(ctx.Html(quest.QuestId))
             .Append("\" data-objective-ids=\"")
             .Append(ctx.Html(objectiveIds))
-            .Append("\"><div class=\"qbQuestPaneRowTop\"><div class=\"qbQuestPaneRowMain\"><div class=\"qbQuestPaneRowTitle\"><span class=\"qbGunsmithPartTag\">")
-            .Append(ctx.Html(BuildPartLabel(entry)))
-            .Append("</span><span>")
+            .Append("\"><div class=\"qbQuestPaneRowTop\"><div class=\"qbQuestPaneRowMain\"><div class=\"qbQuestPaneRowTitle\"><span>")
             .Append(ctx.Html(entry.Title))
             .Append("</span></div><div class=\"qbQuestPaneMinLevel\">Level ")
             .Append(quest.MinLevel?.ToString(CultureInfo.InvariantCulture) ?? "—")
@@ -311,17 +308,15 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             .Append(ctx.Html(quest.QuestId))
             .Append("\" data-objective-ids=\"")
             .Append(ctx.Html(objectiveIds))
-            .Append("\"><div class=\"qbQuestPaneDetailHeader\"><div class=\"qbQuestPaneDetailTitle\"><span class=\"qbGunsmithPartTag\">")
-            .Append(ctx.Html(BuildPartLabel(entry)))
-            .Append("</span><div class=\"name\">")
+            .Append("\"><div class=\"qbQuestPaneDetailHeader\"><div class=\"qbQuestPaneDetailHeadingLine\"><div class=\"qbQuestPaneDetailTitle\"><div class=\"name\">")
             .Append(ctx.Html(entry.Title))
-            .Append("</div></div><div class=\"qbQuestPaneDetailMeta\"><span class=\"qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive\" data-quest-id=\"")
+            .Append("</div></div><div class=\"qbQuestPaneDetailMeta qbQuestPaneDetailMetaInline\"><span class=\"qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive\" data-quest-id=\"")
             .Append(ctx.Html(quest.QuestId))
             .Append("\">Locked</span><span>Mechanic</span><span>Level ")
             .Append(quest.MinLevel?.ToString(CultureInfo.InvariantCulture) ?? "—")
             .Append("+</span><span class=\"mono qbQuestPaneDetailQuestId qbQuestIdCell\">")
             .Append(ctx.Html(quest.QuestId))
-            .Append("</span></div><div class=\"qbQuestPaneDetailColumns\">");
+            .Append("</span></div></div><div class=\"qbQuestPaneDetailColumns\">");
 
         AppendPrerequisites(sb, ctx, quest, questById);
         AppendRewards(sb, ctx, quest.Rewards);
@@ -378,7 +373,11 @@ internal static class QuestBoardProgressGunsmithViewRenderer
                         prerequisite.Title ?? prerequisite.QuestName,
                         ctx.GlobalLocaleValue)
                     : prerequisiteId;
-                sb.Append("<li class=\"qbQuestPaneInfoItem\">").Append(ctx.Html(label)).Append("</li>");
+                sb.Append("<li class=\"qbQuestPaneInfoItem\"><a class=\"qbQuestReference\" href=\"/questboard/?view=tree&amp;quest=")
+                    .Append(ctx.Html(Uri.EscapeDataString(prerequisiteId)))
+                    .Append("\">")
+                    .Append(ctx.Html(label))
+                    .Append("</a></li>");
             }
         }
 
@@ -416,7 +415,21 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             sb.Append("<span class=\"mono qbQuestRewardAmount\">").Append(ctx.Html(reward.Amount)).Append("</span>");
         }
 
-        sb.Append("<span class=\"qbQuestRewardLabel\">").Append(ctx.Html(reward.Label)).Append("</span></li>");
+        sb.Append("<span class=\"qbQuestRewardLabel\">");
+        if (!string.IsNullOrWhiteSpace(reward.RelatedQuestId))
+        {
+            sb.Append("<a class=\"qbQuestReference\" href=\"/questboard/?view=tree&amp;quest=")
+                .Append(ctx.Html(Uri.EscapeDataString(reward.RelatedQuestId)))
+                .Append("\">")
+                .Append(ctx.Html(reward.Label))
+                .Append("</a>");
+        }
+        else
+        {
+            sb.Append(ctx.Html(reward.Label));
+        }
+
+        sb.Append("</span></li>");
     }
 
     private static void AppendWeaponAssemblyGuide(
@@ -429,15 +442,14 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             return;
         }
 
-        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4>");
+        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4><table class=\"qbGunsmithSpecTable\"><tbody>");
         if (requirement.TargetItemTpls.Count > 0)
         {
-            sb.Append("<div class=\"qbGunsmithWeapon\"><span>Required weapon</span><strong>")
+            sb.Append("<tr class=\"qbGunsmithWeapon\"><th scope=\"row\">Required weapon</th><td>")
                 .Append(ctx.Html(string.Join(" or ", requirement.TargetItemTpls.Select(id => ResolveItemName(ctx, id)))))
-                .Append("</strong></div>");
+                .Append("</td></tr>");
         }
 
-        sb.Append("<ul class=\"qbGunsmithSpecList\">");
         AppendNumericSpec(sb, ctx, "Durability", requirement.Durability, "%");
         AppendNumericSpec(sb, ctx, "Ergonomics", requirement.Ergonomics);
         AppendNumericSpec(sb, ctx, "Recoil", requirement.Recoil);
@@ -446,11 +458,11 @@ internal static class QuestBoardProgressGunsmithViewRenderer
 
         if (IsAtMost(requirement.Width) && IsAtMost(requirement.Height))
         {
-            sb.Append("<li><span>Maximum size</span><strong>")
+            sb.Append("<tr><th scope=\"row\">Maximum size</th><td>")
                 .Append(ctx.Html(FormatNumber(requirement.Width!.Value)))
                 .Append(" × ")
                 .Append(ctx.Html(FormatNumber(requirement.Height!.Value)))
-                .Append(" cells</strong></li>");
+                .Append(" cells</td></tr>");
         }
         else
         {
@@ -473,7 +485,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             AppendNamedSpec(sb, ctx, "Required category", ResolveItemName(ctx, categoryId));
         }
 
-        sb.Append("</ul><p class=\"qbGunsmithGuideNote\">Specifications come from the active SPT quest database and include changes made by installed mods.</p></section>");
+        sb.Append("</tbody></table><p class=\"qbGunsmithGuideNote\">Specifications come from the active SPT quest database and include changes made by installed mods.</p></section>");
     }
 
     private static void AppendNumericSpec(
@@ -488,17 +500,17 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             return;
         }
 
-        sb.Append("<li><span>").Append(ctx.Html(label)).Append("</span><strong>")
+        sb.Append("<tr><th scope=\"row\">").Append(ctx.Html(label)).Append("</th><td>")
             .Append(ctx.Html(FormatComparison(comparison)))
             .Append(ctx.Html(suffix))
-            .Append("</strong></li>");
+            .Append("</td></tr>");
     }
 
     private static void AppendNamedSpec(StringBuilder sb, RenderContext ctx, string label, string value)
     {
-        sb.Append("<li><span>").Append(ctx.Html(label)).Append("</span><strong>")
+        sb.Append("<tr><th scope=\"row\">").Append(ctx.Html(label)).Append("</th><td>")
             .Append(ctx.Html(value))
-            .Append("</strong></li>");
+            .Append("</td></tr>");
     }
 
     private static string ResolveItemName(RenderContext ctx, string itemId)
@@ -570,11 +582,6 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             ? partNumber
             : null;
     }
-
-    private static string BuildPartLabel(GunsmithQuestViewModel entry)
-        => entry.PartNumber.HasValue
-            ? $"Part {entry.PartNumber.Value.ToString(CultureInfo.InvariantCulture)}"
-            : "Special";
 
     private static string ResolveObjectiveText(QuestConditionNodeDto objective)
     {

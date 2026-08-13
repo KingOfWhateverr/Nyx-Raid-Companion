@@ -40,8 +40,8 @@ internal static class QuestBoardQuestDetailRenderer
 
         sb.Append(">\n");
         sb.Append("<div class='qbQuestPaneDetailHeader'>");
-        sb.Append("<div class='qbQuestPaneDetailTitle'><div class='name'>").Append(html(detail.Title)).Append("</div></div>");
-        sb.Append("<div class='qbQuestPaneDetailMeta'>");
+        sb.Append("<div class='qbQuestPaneDetailHeadingLine'><div class='qbQuestPaneDetailTitle'><div class='name'>").Append(html(detail.Title)).Append("</div></div>");
+        sb.Append("<div class='qbQuestPaneDetailMeta qbQuestPaneDetailMetaInline'>");
         sb.Append("<span class='qbQuestStatusBadge qbQuestPaneDetailStatus is-status-inactive' data-quest-id='")
             .Append(html(detail.QuestId))
             .Append("' data-quest-ids='")
@@ -64,10 +64,16 @@ internal static class QuestBoardQuestDetailRenderer
             sb.Append("<span class='qbQuestPaneDetailDelay'>Start Delay: ").Append(html(detail.StartDelay)).Append("</span>");
         }
 
-        sb.Append("</div><div class='qbQuestPaneDetailColumns'>");
-        AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.PrerequisiteLabels);
-        AppendFailRuleGroupsColumn(sb, html, labels.FailConditions, detail.FailRuleGroups);
+        sb.Append("</div></div><div class='qbQuestPaneDetailColumns qbQuestPaneDetailColumnsSingle'>");
+        AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.Prerequisites);
         sb.Append("</div>");
+
+        if (detail.FailRuleGroups.Count > 0)
+        {
+            sb.Append("<div class='qbQuestPaneFailConditionsWrap'>");
+            AppendFailRuleGroupsColumn(sb, html, labels.FailConditions, detail.FailRuleGroups);
+            sb.Append("</div>");
+        }
 
         if (detail.StartingItems.Count > 0)
         {
@@ -132,19 +138,21 @@ internal static class QuestBoardQuestDetailRenderer
         sb.Append("<div class='dim'>").Append(html(message)).Append("</div></section>");
     }
 
-    private static void AppendQuestLinkColumn(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<string> labels)
+    private static void AppendQuestLinkColumn(StringBuilder sb, Func<string?, string> html, string title, IReadOnlyList<QuestReferenceDisplayModel> references)
     {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
         sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
-        if (labels.Count == 0)
+        if (references.Count == 0)
         {
             sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
         }
         else
         {
-            foreach (var label in labels)
+            foreach (var reference in references)
             {
-                sb.Append("<li class='qbQuestPaneInfoItem'>").Append(html(label)).Append("</li>");
+                sb.Append("<li class='qbQuestPaneInfoItem'>");
+                AppendQuestReference(sb, html, reference.Label, reference.QuestId);
+                sb.Append("</li>");
             }
         }
 
@@ -213,7 +221,9 @@ internal static class QuestBoardQuestDetailRenderer
                 }
 
                 sb.Append("</span>");
-                sb.Append("<span class='qbQuestRewardLabel qbQuestRewardLabelInline'>").Append(html(reward.Label)).Append("</span>");
+                sb.Append("<span class='qbQuestRewardLabel qbQuestRewardLabelInline'>");
+                AppendQuestReference(sb, html, reward.Label, reward.RelatedQuestId);
+                sb.Append("</span>");
             }
             else
             {
@@ -228,7 +238,9 @@ internal static class QuestBoardQuestDetailRenderer
                 }
 
                 sb.Append("</span>");
-                sb.Append("<span class='qbQuestRewardLabel'>").Append(html(reward.Label)).Append("</span>");
+                sb.Append("<span class='qbQuestRewardLabel'>");
+                AppendQuestReference(sb, html, reward.Label, reward.RelatedQuestId);
+                sb.Append("</span>");
             }
 
             sb.Append("</li>");
@@ -255,24 +267,16 @@ internal static class QuestBoardQuestDetailRenderer
     {
         sb.Append("<section class='qbQuestPaneInfoSection qbQuestPaneFailSection'>");
         sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4>");
-        if (failRuleGroups.Count == 0)
-        {
-            sb.Append("<ul class='qbQuestPaneInfoList'><li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li></ul>");
-            sb.Append("</section>");
-            return;
-        }
-
         foreach (var group in failRuleGroups)
         {
             sb.Append("<ul class='qbQuestPaneInfoList qbQuestPaneFailGroupList'>");
             foreach (var rule in group.Rules)
             {
                 sb.Append("<li class='qbQuestPaneInfoItem qbQuestPaneFailRuleItem'>");
-                sb.Append("<div class='qbQuestPaneFailRuleBadges'>");
                 sb.Append("<span class='qbQuestPaneInfoBadge qbQuestPaneFailBadge qbQuestPaneFailBadgeTrigger'>").Append(html(rule.TriggerBadge)).Append("</span>");
-                sb.Append("<span class='qbQuestPaneInfoBadge qbQuestPaneFailBadge qbQuestPaneFailBadgeEffect'>").Append(html(rule.EffectBadge)).Append("</span>");
-                sb.Append("</div>");
-                sb.Append("<div class='qbQuestPaneFailRulePrimary'>").Append(html(rule.PrimaryText)).Append("</div>");
+                sb.Append("<span class='qbQuestPaneFailRulePrimary'>");
+                AppendFailRuleText(sb, html, rule);
+                sb.Append("</span>");
                 if (!string.IsNullOrWhiteSpace(rule.MetaText))
                 {
                     sb.Append("<div class='qbQuestPaneFailRuleMeta'>").Append(html(rule.MetaText)).Append("</div>");
@@ -284,5 +288,48 @@ internal static class QuestBoardQuestDetailRenderer
         }
 
         sb.Append("</section>");
+    }
+
+    private static void AppendFailRuleText(
+        StringBuilder sb,
+        Func<string?, string> html,
+        QuestBoardFailRuleModel rule)
+    {
+        if (string.IsNullOrWhiteSpace(rule.RelatedQuestId) || string.IsNullOrWhiteSpace(rule.RelatedQuestLabel))
+        {
+            sb.Append(html(rule.PrimaryText));
+            return;
+        }
+
+        var labelIndex = rule.PrimaryText.IndexOf(rule.RelatedQuestLabel, StringComparison.OrdinalIgnoreCase);
+        if (labelIndex < 0)
+        {
+            sb.Append(html(rule.PrimaryText)).Append(" ");
+            AppendQuestReference(sb, html, rule.RelatedQuestLabel, rule.RelatedQuestId);
+            return;
+        }
+
+        sb.Append(html(rule.PrimaryText[..labelIndex]));
+        AppendQuestReference(sb, html, rule.PrimaryText.Substring(labelIndex, rule.RelatedQuestLabel.Length), rule.RelatedQuestId);
+        sb.Append(html(rule.PrimaryText[(labelIndex + rule.RelatedQuestLabel.Length)..]));
+    }
+
+    private static void AppendQuestReference(
+        StringBuilder sb,
+        Func<string?, string> html,
+        string label,
+        string? questId)
+    {
+        if (string.IsNullOrWhiteSpace(questId))
+        {
+            sb.Append(html(label));
+            return;
+        }
+
+        sb.Append("<a class='qbQuestReference' href='/questboard/?view=tree&amp;quest=")
+            .Append(html(Uri.EscapeDataString(questId)))
+            .Append("'>")
+            .Append(html(label))
+            .Append("</a>");
     }
 }

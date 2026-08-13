@@ -8,7 +8,6 @@ internal static class QuestBoardProgressHideoutViewRenderer
 {
     internal static void Render(StringBuilder sb, RenderContext ctx)
     {
-        sb.Append("<h2>Hideout</h2>");
         sb.Append("<div class=\"qbHideoutLayout\">");
 
         // Left: list

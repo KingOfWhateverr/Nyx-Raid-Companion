@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
 using Xunit;
 
@@ -88,6 +91,38 @@ public sealed class GunsmithProgressRendererTests
         Assert.Equal(forwardOrder.Select(static quest => quest.Quest.QuestId), reverseOrder.Select(static quest => quest.Quest.QuestId));
     }
 
+    [Fact]
+    public void RendererOmitsPartBadgesAndUsesACompactSpecificationTable()
+    {
+        var assembly = new QuestWeaponAssemblyRequirementDto(
+            ["weapon"],
+            [],
+            [],
+            new QuestNumericComparisonDto(">=", 60),
+            new QuestNumericComparisonDto(">=", 45),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+        var objective = CreateObjective("objective", "condition", "Build it") with { WeaponAssembly = assembly };
+        var snapshot = CreateSnapshot(CreateQuest("part-1", "Gunsmith - Part 1", [objective]));
+        var context = CreateContext(snapshot);
+        var html = new StringBuilder();
+
+        QuestBoardProgressGunsmithViewRenderer.Render(html, context);
+
+        var rendered = html.ToString();
+        Assert.DoesNotContain("qbGunsmithPartTag", rendered, StringComparison.Ordinal);
+        Assert.Contains("<table class=\"qbGunsmithSpecTable\"><tbody>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<th scope=\"row\">Durability</th><td>At least 60%", rendered, StringComparison.Ordinal);
+        Assert.Contains("qbQuestPaneDetailHeadingLine", rendered, StringComparison.Ordinal);
+    }
+
     private static QuestTreeIndexResponseDto CreateSnapshot(params QuestBranchDto[] quests)
     {
         return new QuestTreeIndexResponseDto(
@@ -98,6 +133,27 @@ public sealed class GunsmithProgressRendererTests
             Stats: new QuestTreeIndexStatsDto(1, quests.Length, 0, 0),
             Traders: [new QuestTreeTraderDto("mechanic", "Mechanic", quests)]);
     }
+
+    private static RenderContext CreateContext(QuestTreeIndexResponseDto snapshot)
+        => RenderContext.ForQuestBoardPage(
+            bodyClass: "view-progress",
+            flags: new RenderContext.RenderFlags(false, false, false, false),
+            hideCompleted: false,
+            hideLocked: false,
+            snapshot: snapshot,
+            allRows: Array.Empty<Row>(),
+            rows: Array.Empty<Row>(),
+            viewSelection: QuestBoardViewSelection.Parse("progress", "gunsmith"),
+            trader: null,
+            map: null,
+            traderIds: Array.Empty<string>(),
+            traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            mapIds: Array.Empty<string>(),
+            hasUnresolvedMapBucket: false,
+            mapDisplayName: static value => value,
+            globalLocaleValue: static key => key == "weapon Name" ? "Test weapon" : null,
+            isSpecialItemTpl: static _ => false,
+            traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
     private static QuestBranchDto CreateQuest(
         string questId,

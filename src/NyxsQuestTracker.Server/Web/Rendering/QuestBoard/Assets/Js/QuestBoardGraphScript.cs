@@ -233,7 +233,8 @@ internal static class QuestBoardGraphScript
     var navs=document.querySelectorAll('[data-qb-trader-nav]');
     for(var i=0;i<navs.length;i++){
       (function(nav){
-        var pane=nav.nextElementSibling;
+        var explorer=nav.closest('.qbGraphExplorer');
+        var pane=explorer?explorer.querySelector('.qbGraphPane'):null;
         var scroller=pane?pane.querySelector('.graphwrap'):null;
         var buttons=Array.prototype.slice.call(nav.querySelectorAll('[data-qb-trader-nav-target]'));
         if(!scroller||!buttons.length) return;
@@ -313,6 +314,13 @@ internal static class QuestBoardGraphScript
           });
         }
         function chooseInitialNode(){
+          var requested='';
+          try{ requested=(new URLSearchParams(window.location.search).get('quest')||'').toString(); }catch(e){}
+          if(requested){
+            for(var q=0;q<nodes.length;q++){
+              if((nodes[q].getAttribute('data-quest-id')||'').toString().toLowerCase()===requested.toLowerCase()&&isNodeVisible(nodes[q])) return nodes[q];
+            }
+          }
           var remembered=readValue('selectedQuest');
           if(remembered){
             for(var r=0;r<nodes.length;r++){

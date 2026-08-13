@@ -51,27 +51,26 @@ internal static class QuestRewardDisplayBuilder
             return label;
         }
 
-        var labels = collapseBtrVariantFamilies
+        var references = collapseBtrVariantFamilies
             ? dependentQuests
                 .GroupBy(GetDependentDisplayDedupKey, StringComparer.Ordinal)
-                .Select(group => (Key: group.Key, Label: ResolveDependentLabel(group.First())))
+                .Select(group => (Key: group.Key, QuestId: group.First().QuestId, Label: ResolveDependentLabel(group.First())))
                 .OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(entry => entry.Label)
                 .ToList()
             : dependentQuests
-                .Select(quest => (QuestId: quest.QuestId, Label: ResolveDependentLabel(quest)))
+                .Select(quest => (Key: quest.QuestId, QuestId: quest.QuestId, Label: ResolveDependentLabel(quest)))
                 .OrderBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(entry => entry.QuestId, StringComparer.OrdinalIgnoreCase)
-                .Select(entry => entry.Label)
                 .ToList();
 
-        return labels
-            .Select(label => new QuestRewardDisplayModel(
+        return references
+            .Select(reference => new QuestRewardDisplayModel(
                 QuestRewardPresentationKind.QuestUnlock,
                 QuestBadgeBuilder.RewardBadgeText(QuestRewardPresentationKind.QuestUnlock),
                 string.Empty,
-                label))
+                reference.Label,
+                reference.QuestId))
             .ToList();
     }
 
