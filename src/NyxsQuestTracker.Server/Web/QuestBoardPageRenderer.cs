@@ -24,6 +24,7 @@ internal sealed class QuestBoardPageRenderer
         TraderAvatarResolver traderAvatars,
         SptDisplayNameResolver displayNameResolver,
         QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
+        HideoutProgressResponseDto? hideoutProgress = null,
         IReadOnlySet<string>? visibleQuestIds = null)
     {
         var trader = request.Trader;
@@ -153,7 +154,8 @@ internal sealed class QuestBoardPageRenderer
             globalLocaleValue: globalLocaleValue,
             isSpecialItemTpl: tpl => displayNameResolver.IsSpecialItemTpl(tpl),
             traderAvatarById: traderAvatarById,
-            indexState: indexState);
+            indexState: indexState,
+            hideoutProgress: hideoutProgress);
 
         return RenderCore(ctx);
     }

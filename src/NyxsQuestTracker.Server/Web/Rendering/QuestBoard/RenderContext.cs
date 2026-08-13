@@ -32,7 +32,8 @@ internal sealed class RenderContext
         Func<string, string?> globalLocaleValue,
         Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
-        QuestIndexProvider.IndexBuildStateSnapshot? indexState)
+        QuestIndexProvider.IndexBuildStateSnapshot? indexState,
+        HideoutProgressResponseDto? hideoutProgress)
     {
         BodyClass = bodyClass;
 
@@ -59,6 +60,7 @@ internal sealed class RenderContext
         TraderAvatarById = traderAvatarById;
 
         IndexState = indexState;
+        HideoutProgress = hideoutProgress;
     }
 
     public string BodyClass { get; }
@@ -111,6 +113,8 @@ internal sealed class RenderContext
 
     public QuestIndexProvider.IndexBuildStateSnapshot? IndexState { get; }
 
+    public HideoutProgressResponseDto? HideoutProgress { get; }
+
     internal static RenderContext ForQuestBoardPage(
         string bodyClass,
         RenderFlags flags,
@@ -130,7 +134,8 @@ internal sealed class RenderContext
         Func<string, string?> globalLocaleValue,
         Func<string, bool> isSpecialItemTpl,
         IReadOnlyDictionary<string, string> traderAvatarById,
-        QuestIndexProvider.IndexBuildStateSnapshot? indexState = null)
+        QuestIndexProvider.IndexBuildStateSnapshot? indexState = null,
+        HideoutProgressResponseDto? hideoutProgress = null)
     {
         var fullBodyClass = AppendFlagBodyClasses(bodyClass, flags);
 
@@ -153,7 +158,8 @@ internal sealed class RenderContext
             globalLocaleValue: globalLocaleValue,
             isSpecialItemTpl: isSpecialItemTpl,
             traderAvatarById: traderAvatarById,
-            indexState: indexState);
+            indexState: indexState,
+            hideoutProgress: hideoutProgress);
     }
 
     private static string AppendFlagBodyClasses(string baseBodyClass, RenderFlags flags)

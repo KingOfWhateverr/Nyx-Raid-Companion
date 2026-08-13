@@ -102,6 +102,8 @@ metadata. Otherwise, the endpoint returns the full snapshot. A request prepares 
 comparison and full response always describe the same captured state.
 
 Full hideout responses include `apiVersion`, `hideoutVersion`, `generatedAtUtc`, and `profile` alongside `areas`.
+Item requirements expose their source `templateId` so other progress views can join the typed Hideout catalog to
+the selected profile inventory without parsing the display label.
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
 `groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.
 
@@ -114,7 +116,8 @@ count. Each entry is a qualifier-aware stack bucket:
 ```
 
 An omitted tracked template has zero inventory. Tracked templates come from non-quest-item requirements in the
-current quest tree. `count` comes from `upd.StackObjectsCount` (or one when absent), `foundInRaid` comes from
+current quest tree and player-facing Hideout upgrade stages. `count` comes from `upd.StackObjectsCount` (or one
+when absent), `foundInRaid` comes from
 `upd.SpawnedInSession`, dogtag level comes from `upd.Dogtag.Level`, durability is normalized from
 `upd.Repairable.Durability / MaxDurability`, and encoded state comes from `upd.RecodableComponent.IsEncoded`.
 `/api/items/version` exposes the metadata-only form.
@@ -136,3 +139,7 @@ Inventory readiness uses objective state and progress before reporting remaining
   processes requirements with fewer eligible buckets, more qualifiers, and fewer accepted templates first, with
   stable source/key tie-breakers. This greedy policy is deterministic and deliberately conservative for overlapping
   any-of item sets.
+
+The workspace's "Needed soon" total includes each trader branch's nearest incomplete quest plus two dependent
+steps, and the next upgrade stage for each Hideout area. The Quests and Hideout source toggles can be combined, but
+the client always keeps at least one source enabled.

@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Items;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Js;
@@ -64,6 +66,28 @@ public sealed class RequiredItemsInventoryTests
     }
 
     [Fact]
+    public void RelevantTemplateExtractionIncludesPlayerFacingHideoutItems()
+    {
+        using var document = JsonDocument.Parse("""{"templateId":"hideout-item"}""");
+        var definitions = new[]
+        {
+            new HideoutAreaDefinition(1, 1, new Dictionary<int, HideoutStageDefinition>
+            {
+                [1] = new(1, [new HideoutRequirementRaw("Item", document.RootElement.Clone())])
+            }),
+            new HideoutAreaDefinition(2, 1, new Dictionary<int, HideoutStageDefinition>
+            {
+                [1] = new(1, [new HideoutRequirementRaw("Item", document.RootElement.Clone())])
+            }, ParentAreaId: "parent")
+        };
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        ProfileRequiredItemInventorySnapshotProvider.AddHideoutTemplateIds(definitions, result);
+
+        Assert.Equal(["hideout-item"], result);
+    }
+
+    [Fact]
     public void ItemsVersionIsStableAcrossInputOrderingAndChangesWithCounts()
     {
         var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);
@@ -119,6 +143,8 @@ public sealed class RequiredItemsInventoryTests
 
         Assert.Contains("<span class=\"qbItemsFilterTitle\">Filters</span>", rendered, StringComparison.Ordinal);
         Assert.Contains("id=\"qbItemsSort\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsSourceQuests\" type=\"checkbox\" checked", rendered, StringComparison.Ordinal);
+        Assert.Contains("id=\"qbItemsSourceHideout\" type=\"checkbox\" checked", rendered, StringComparison.Ordinal);
         Assert.Contains("id=\"qbItemsScope\" type=\"checkbox\"", rendered, StringComparison.Ordinal);
         Assert.Contains("<span>Collector (1)</span>", rendered, StringComparison.Ordinal);
         Assert.Contains("id=\"qbItemsFirFilter\" type=\"checkbox\"", rendered, StringComparison.Ordinal);
@@ -138,6 +164,43 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("role=\"option\" tabindex=\"0\" aria-selected=\"true\"", rendered, StringComparison.Ordinal);
         Assert.Contains("role=\"option\" tabindex=\"-1\" aria-selected=\"false\"", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("role=\"button\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-items-total=\"needed\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-items-total=\"soon\"", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemsRendererSeparatesCurrencyAndAddsHideoutRequirements()
+    {
+        var rows = new List<Row>
+        {
+            RowFor("money", "Buyout", "5449016a4bdc2d6f028b456f", "Roubles", foundInRaid: false, quantity: 1000),
+            RowFor("ordinary", "Debut", "ordinary-item", "MP-133 shotgun", foundInRaid: false),
+        };
+        var hideout = new HideoutProgressResponseDto(
+            "1",
+            "hideout",
+            DateTimeOffset.UnixEpoch.ToString("O"),
+            new QuestStatusProfileDto("profile", "PMC", "Usec", 1),
+            [new HideoutAreaProgressDto(
+                4,
+                "Security",
+                0,
+                1,
+                0,
+                false,
+                string.Empty,
+                null,
+                [new HideoutNextStageDto(1, string.Empty, [new HideoutRequirementDto("Item", "Bolts", 2, 0, false, false, "hideout-item")])])]);
+        var html = new StringBuilder();
+
+        QuestBoardItemsViewRenderer.Render(html, rows, hideout);
+        var rendered = html.ToString();
+
+        Assert.Contains("data-qb-items-category=\"currency\"><h3>Currency</h3>", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-items-category=\"items\"><h3>Items</h3>", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-item-source=\"hideout\" data-qb-item-soon=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("Security Level 1", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-item-template-ids=\"hideout-item\"", rendered, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -173,7 +236,7 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("<th>Item requirements</th>", rendered, StringComparison.Ordinal);
         Assert.Contains(">Dogtag level 25+; Durability 50–75%; Encoded</td>", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("qbItemsChip is-qualified", rendered, StringComparison.Ordinal);
-        Assert.Contains(">Found in raid</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains("qbItemsFirCheck\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</span>", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("Found in raid required", rendered, StringComparison.Ordinal);
         Assert.Contains(">Needed now</span>", rendered, StringComparison.Ordinal);
         Assert.Contains(">Matching owned</span>", rendered, StringComparison.Ordinal);
@@ -228,6 +291,10 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("scopeEl&&scopeEl.checked", script, StringComparison.Ordinal);
         Assert.Contains("firEl?firEl.checked:false", script, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-collector", script, StringComparison.Ordinal);
+        Assert.Contains("qbItemsSourceQuests", script, StringComparison.Ordinal);
+        Assert.Contains("qbItemsSourceHideout", script, StringComparison.Ordinal);
+        Assert.Contains("current.depth>2", script, StringComparison.Ordinal);
+        Assert.Contains("data-qb-items-total", script, StringComparison.Ordinal);
         Assert.DoesNotContain("qbItemsSummaryRemaining", script, StringComparison.Ordinal);
         Assert.DoesNotContain("qbItemsSearch", script, StringComparison.Ordinal);
         Assert.Contains("foundInRaid", script, StringComparison.Ordinal);

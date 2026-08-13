@@ -361,7 +361,11 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                     Required: required,
                     Current: current,
                     IsMet: current >= required,
-                    RequiresFoundInRaid: ProfileValueReader.GetBool(raw.Payload, "onlyFoundInRaid") ?? true));
+                    RequiresFoundInRaid: ProfileValueReader.GetBool(
+                        raw.Payload,
+                        "isSpawnedInSession",
+                        "onlyFoundInRaid") ?? true,
+                    TemplateId: string.IsNullOrWhiteSpace(tpl) ? null : tpl));
                 continue;
             }
 

@@ -45,4 +45,5 @@ public sealed record HideoutRequirementDto(
     [property: JsonPropertyName("required")] int? Required,
     [property: JsonPropertyName("current")] int? Current,
     [property: JsonPropertyName("isMet")] bool IsMet,
-    [property: JsonPropertyName("requiresFoundInRaid")] bool RequiresFoundInRaid);
+    [property: JsonPropertyName("requiresFoundInRaid")] bool RequiresFoundInRaid,
+    [property: JsonPropertyName("templateId")] string? TemplateId = null);

@@ -493,6 +493,8 @@ internal static class QuestBoardLiveStateScript
               if(!rows.length) return;
               var groupsEl=document.getElementById('qbItemsGroups');
               var scopeEl=document.getElementById('qbItemsScope');
+              var questsSourceEl=document.getElementById('qbItemsSourceQuests');
+              var hideoutSourceEl=document.getElementById('qbItemsSourceHideout');
               var firEl=document.getElementById('qbItemsFirFilter');
               var sortEl=document.getElementById('qbItemsSort');
               var neededEl=document.getElementById('qbItemsNeededOnly');
@@ -511,9 +513,13 @@ internal static class QuestBoardLiveStateScript
               function restoreSelect(el,key){ if(!el) return; var value=readSaved(key,''); if(value){ for(var i=0;i<el.options.length;i++){ if(el.options[i].value===value && !el.options[i].disabled){ el.value=value; break; } } } }
               restoreSelect(sortEl,'sort');
               if(scopeEl) scopeEl.checked=readSaved('scope','0')==='1';
+              if(questsSourceEl) questsSourceEl.checked=readSaved('source-quests','1')!=='0';
+              if(hideoutSourceEl) hideoutSourceEl.checked=readSaved('source-hideout','1')!=='0';
+              if(questsSourceEl&&hideoutSourceEl&&!questsSourceEl.checked&&!hideoutSourceEl.checked) questsSourceEl.checked=true;
               if(firEl) firEl.checked=readSaved('fir','0')==='1';
               if(neededEl) neededEl.checked=readSaved('needed','0')==='1';
               function scope(){ return scopeEl&&scopeEl.checked ? 'collector' : 'all'; }
+              function sourceEnabled(source){ return source==='hideout' ? !!(hideoutSourceEl&&hideoutSourceEl.checked) : !!(questsSourceEl&&questsSourceEl.checked); }
               function attrNumber(node,name){ return parseInt(node.getAttribute(name)||'0',10)||0; }
               function attrNullableNumber(node,name){
                 var raw=node.getAttribute(name); if(raw===null||raw==='') return null;
@@ -524,9 +530,10 @@ internal static class QuestBoardLiveStateScript
                 var detail=detailsByKey[key]||node;
                 var usageRows=detail.querySelectorAll('[data-qb-item-usage]');
                 var collectorOnly=scope()==='collector';
-                var totals={required:0,handInRequired:0,progressCredit:0};
+                var totals={required:0,handInRequired:0,progressCredit:0,soon:0,handedIn:0};
                 for(var i=0;i<usageRows.length;i++){
                   var usage=usageRows[i];
+                  var source=(usage.getAttribute('data-qb-item-source')||'quest').toString();
                   var quantity=attrNumber(usage,'data-qb-item-quantity');
                   var questId=(usage.getAttribute('data-qb-item-quest-id')||'').toString();
                   var objectiveId=(usage.getAttribute('data-qb-item-objective-id')||'').toString();
@@ -545,9 +552,11 @@ internal static class QuestBoardLiveStateScript
                   }
                   var outstandingEl=usage.querySelector('[data-qb-item-usage-outstanding]');
                   if(outstandingEl) outstandingEl.textContent=fmt(outstanding);
-                  if(!collectorOnly||usage.getAttribute('data-qb-item-collector')==='1'){
+                  var included=sourceEnabled(source)&&(!collectorOnly||usage.getAttribute('data-qb-item-collector')==='1');
+                  if(included){
                     totals.required+=outstanding;
-                    if(window.QbItemsAllocation&&window.QbItemsAllocation.isHandIn(objectiveType)) totals.handInRequired+=outstanding;
+                    var isHandIn=window.QbItemsAllocation&&window.QbItemsAllocation.isHandIn(objectiveType);
+                    if(isHandIn){ totals.handInRequired+=outstanding; totals.handedIn+=Math.max(0,quantity-outstanding); }
                     else if(window.QbItemsAllocation){
                       totals.progressCredit+=window.QbItemsAllocation.progressCredit(
                         quantity,
@@ -557,9 +566,46 @@ internal static class QuestBoardLiveStateScript
                         progressKnown,
                         objectiveType);
                     }
+                    var questSoon=source==='quest'&&soonQuestIds[questId]===true;
+                    var hideoutSoon=source==='hideout'&&usage.getAttribute('data-qb-item-soon')==='1';
+                    if(questSoon||hideoutSoon) totals.soon+=outstanding;
                   }
                 }
                 return totals;
+              }
+              var soonQuestIds={};
+              function computeSoonQuestIds(){
+                soonQuestIds={};
+                var planNodes=document.querySelectorAll('[data-qb-item-plan-quest]');
+                var nodes={}; var dependents={};
+                for(var i=0;i<planNodes.length;i++){
+                  var plan=planNodes[i]; var id=(plan.getAttribute('data-qb-item-plan-quest')||'').toString(); if(!id)continue;
+                  var trader=(plan.getAttribute('data-qb-item-plan-trader')||'').toString();
+                  var prereqs=((plan.getAttribute('data-qb-item-plan-prerequisites')||'').toString()).split(',').filter(Boolean);
+                  nodes[id]={id:id,trader:trader,prereqs:prereqs}; if(!dependents[id])dependents[id]=[];
+                }
+                Object.keys(nodes).forEach(function(id){
+                  var node=nodes[id];
+                  for(var p=0;p<node.prereqs.length;p++){
+                    var parent=nodes[node.prereqs[p]];
+                    if(parent&&parent.trader===node.trader){ if(!dependents[parent.id])dependents[parent.id]=[]; dependents[parent.id].push(id); }
+                  }
+                });
+                var queue=[];
+                Object.keys(nodes).forEach(function(id){
+                  if(lastQuestStatusById[id]===4)return;
+                  var prereqs=nodes[id].prereqs; var ready=true;
+                  for(var p=0;p<prereqs.length;p++){ if(nodes[prereqs[p]]&&lastQuestStatusById[prereqs[p]]!==4){ready=false;break;} }
+                  if(ready)queue.push({id:id,depth:0});
+                });
+                var seenDepth={};
+                while(queue.length){
+                  var current=queue.shift(); if(current.depth>2)continue;
+                  if(typeof seenDepth[current.id]==='number'&&seenDepth[current.id]<=current.depth)continue;
+                  seenDepth[current.id]=current.depth; soonQuestIds[current.id]=true;
+                  var children=dependents[current.id]||[];
+                  for(var c=0;c<children.length;c++){ if(lastQuestStatusById[children[c]]!==4)queue.push({id:children[c],depth:current.depth+1}); }
+                }
               }
               function recomputeAllocation(){
                 allocationReady=false;
@@ -611,9 +657,6 @@ internal static class QuestBoardLiveStateScript
                 for(var a=0;a<allocatedEls.length;a++) allocatedEls[a].textContent=allocationReady?fmt(inv.allocated):'—';
                 var remainingEls=node.querySelectorAll('[data-qb-item-remaining], [data-qb-item-metric="remaining"]');
                 for(var m=0;m<remainingEls.length;m++) remainingEls[m].textContent=allocationReady?fmt(inv.remaining):'—';
-                var usageCount=attrNumber(node,scope()==='collector'?'data-qb-item-usages-collector':'data-qb-item-usages-all');
-                var usageCountEls=node.querySelectorAll('[data-qb-item-quest-count]');
-                for(var u=0;u<usageCountEls.length;u++) usageCountEls[u].textContent=usageCount+(usageCount===1?' quest':' quests');
                 var fills=node.querySelectorAll('[data-qb-item-inventory-fill]');
                 for(var f=0;f<fills.length;f++){ fills[f].style.width=(allocationReady?inv.percent:0)+'%'; var bar=fills[f].parentNode; if(bar) bar.setAttribute('aria-valuenow',(allocationReady?inv.percent:0).toString()); }
                 var percents=node.querySelectorAll('[data-qb-item-inventory-percent]');
@@ -643,18 +686,43 @@ internal static class QuestBoardLiveStateScript
               function updateDetailScope(detail){
                 var collectorOnly=scope()==='collector';
                 var usageRows=detail.querySelectorAll('[data-qb-item-usage]'); var visibleUsage=0;
-                for(var i=0;i<usageRows.length;i++){ var show=!collectorOnly||usageRows[i].getAttribute('data-qb-item-collector')==='1'; usageRows[i].classList.toggle('qbHidden',!show); if(show) visibleUsage++; }
-                var countEls=detail.querySelectorAll('[data-qb-item-detail-usage-count]');
-                for(var j=0;j<countEls.length;j++) countEls[j].textContent=visibleUsage+(visibleUsage===1?' quest':' quests');
+                for(var i=0;i<usageRows.length;i++){ var source=(usageRows[i].getAttribute('data-qb-item-source')||'quest').toString(); var show=sourceEnabled(source)&&(!collectorOnly||usageRows[i].getAttribute('data-qb-item-collector')==='1'); usageRows[i].classList.toggle('qbHidden',!show); if(show) visibleUsage++; }
                 var usageEmpty=detail.querySelector('[data-qb-item-usage-empty]'); if(usageEmpty) usageEmpty.classList.toggle('qbHidden',visibleUsage>0);
               }
+              function hasIncludedUsage(row){
+                var key=(row.getAttribute('data-qb-item-group')||'').toString(); var detail=detailsByKey[key]; if(!detail)return false;
+                var usages=detail.querySelectorAll('[data-qb-item-usage]'); var collectorOnly=scope()==='collector';
+                for(var i=0;i<usages.length;i++){ var source=(usages[i].getAttribute('data-qb-item-source')||'quest').toString(); if(sourceEnabled(source)&&(!collectorOnly||usages[i].getAttribute('data-qb-item-collector')==='1'))return true; }
+                return false;
+              }
+              function updateTotals(){
+                var totalNeeded=0; var neededSoon=0; var handedIn=0; var includedRows=[];
+                for(var i=0;i<rows.length;i++){
+                  if(!hasIncludedUsage(rows[i]))continue;
+                  var totals=outstandingFor(rows[i]); totalNeeded+=totals.required; neededSoon+=totals.soon; handedIn+=totals.handedIn; includedRows.push(rows[i]);
+                }
+                var stash=0;
+                if(itemInventoryLoaded&&window.QbItemsAllocation){
+                  for(var s=0;s<lastItemInventoryStacks.length;s++){
+                    var stack=lastItemInventoryStacks[s]; var matched=false;
+                    for(var r=0;r<includedRows.length&&!matched;r++){
+                      var row=includedRows[r]; var requirement={templateIds:((row.getAttribute('data-qb-item-template-ids')||'').toString()).split(',').filter(Boolean),dogtagLevel:attrNullableNumber(row,'data-qb-item-dogtag-level'),minDurability:attrNullableNumber(row,'data-qb-item-min-durability'),maxDurability:attrNullableNumber(row,'data-qb-item-max-durability'),isEncoded:row.getAttribute('data-qb-item-encoded')==='1'};
+                      matched=window.QbItemsAllocation.matchesQualifiers(requirement,stack)&&(!(row.getAttribute('data-qb-item-fir')==='1')||stack.foundInRaid===true);
+                    }
+                    if(matched)stash+=Math.max(0,Number(stack.count)||0);
+                  }
+                }
+                var totalsByName={needed:totalNeeded,stash:stash,soon:neededSoon,'handed-in':handedIn};
+                Object.keys(totalsByName).forEach(function(name){ var el=document.querySelector('[data-qb-items-total="'+name+'"]'); if(el)el.textContent=(name==='stash'&&!itemInventoryLoaded)?'—':fmt(totalsByName[name]); });
+              }
               function applyFilters(){
+                computeSoonQuestIds();
                 recomputeAllocation();
                 var selectedScope=scope(); var firOnly=firEl?firEl.checked:false; var neededOnly=neededEl?neededEl.checked:false;
                 var visible=[];
                 for(var i=0;i<rows.length;i++){
                   var row=rows[i]; var inv=updateInventoryNode(row);
-                  var show=(selectedScope!=='collector'||row.getAttribute('data-qb-item-collector')==='1')
+                  var show=hasIncludedUsage(row)
                     &&(!firOnly||row.getAttribute('data-qb-item-fir')==='1')
                     &&(!neededOnly||!allocationReady||inv.remaining>0);
                   row.classList.toggle('qbHidden',!show);
@@ -671,13 +739,18 @@ internal static class QuestBoardLiveStateScript
                   }
                   return (a.getAttribute('data-qb-item-name')||'').localeCompare(b.getAttribute('data-qb-item-name')||'');
                 });
-                if(groupsEl){ for(var v=0;v<visible.length;v++) groupsEl.appendChild(visible[v]); }
+                var currencyRows=groupsEl?groupsEl.querySelector('[data-qb-items-category-rows="currency"]'):null;
+                var itemRows=groupsEl?groupsEl.querySelector('[data-qb-items-category-rows="items"]'):null;
+                for(var v=0;v<visible.length;v++){ var target=visible[v].getAttribute('data-qb-item-currency')==='1'?currencyRows:itemRows; if(target)target.appendChild(visible[v]); }
+                var categories=groupsEl?groupsEl.querySelectorAll('[data-qb-items-category]'):[];
+                for(var cat=0;cat<categories.length;cat++){ var visibleInCategory=categories[cat].querySelectorAll('.qbItemsGroupRow:not(.qbHidden)').length; categories[cat].classList.toggle('qbHidden',visibleInCategory===0); }
                 for(var d=0;d<details.length;d++){ updateInventoryNode(details[d]); updateDetailScope(details[d]); }
                 var activeVisible=false; for(var a=0;a<visible.length;a++){ if((visible[a].getAttribute('data-qb-item-group')||'')===activeKey){ activeVisible=true; break; } }
                 if(!activeVisible) activeKey=visible.length?(visible[0].getAttribute('data-qb-item-group')||''):'';
                 setActive(activeKey);
                 if(emptyEl) emptyEl.classList.toggle('qbHidden',visible.length>0);
                 if(visibleCountEl) visibleCountEl.textContent=visible.length+' shown';
+                updateTotals();
               }
               for(var r=0;r<rows.length;r++){
                 rows[r].addEventListener('click',function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); });
@@ -687,6 +760,9 @@ internal static class QuestBoardLiveStateScript
                 });
               }
               if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.checked?'1':'0');applyFilters();});
+              function sourceChanged(changed,other,key){ if(changed&&!changed.checked&&other&&!other.checked){changed.checked=true;return;} save(key,changed&&changed.checked?'1':'0'); applyFilters(); }
+              if(questsSourceEl) questsSourceEl.addEventListener('change',function(){sourceChanged(questsSourceEl,hideoutSourceEl,'source-quests');});
+              if(hideoutSourceEl) hideoutSourceEl.addEventListener('change',function(){sourceChanged(hideoutSourceEl,questsSourceEl,'source-hideout');});
               if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.checked?'1':'0');applyFilters();});
               if(sortEl) sortEl.addEventListener('change',function(){save('sort',sortEl.value);applyFilters();});
               if(neededEl) neededEl.addEventListener('change',function(){save('needed',neededEl.checked?'1':'0');applyFilters();});
@@ -826,7 +902,7 @@ internal static class QuestBoardLiveStateScript
                     html+='<div class="qbHideoutStageList">';
                     for(var si=0;si<stages.length;si++){
                       var st=stages[si]||{}; var reqs=st.requirements||[];
-                      html+='<div class="qbHideoutStage"><div class="qbHideoutStageHdr"><div class="qbHideoutStageTitle">Upgrade: Level '+(st.level||0)+'</div><span class="qbHideoutChip">'+reqs.length+' requirement'+(reqs.length===1?'':'s')+'</span></div>';
+                      html+='<div class="qbHideoutStage"><div class="qbHideoutStageHdr"><div class="qbHideoutStageTitle">Upgrade: Level '+(st.level||0)+'</div></div>';
                       if(st.description) html+='<div class="sub">'+esc(st.description)+'</div>';
                       var groups=[{ key:'TraderLoyalty', label:'Trader Loyalty' },{ key:'Skill', label:'Skills' },{ key:'Area', label:'Upgrades' },{ key:'Item', label:'Items' }];
                       for(var gi=0;gi<groups.length;gi++){

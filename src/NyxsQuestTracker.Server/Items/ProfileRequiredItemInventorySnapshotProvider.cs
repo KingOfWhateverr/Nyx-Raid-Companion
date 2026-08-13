@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Util;
@@ -21,17 +22,20 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
     private readonly ProfileInventoryCounter _inventoryCounter;
+    private readonly HideoutCatalogFileService _hideoutCatalog;
     private readonly QuestBoardSnapshotCache _snapshotCache;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
         ProfileInventoryCounter inventoryCounter,
+        HideoutCatalogFileService hideoutCatalog,
         QuestBoardSnapshotCache snapshotCache)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
         _inventoryCounter = inventoryCounter;
+        _hideoutCatalog = hideoutCatalog;
         _snapshotCache = snapshotCache;
     }
 
@@ -54,7 +58,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(string profileId, object? pmc)
     {
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var relevantTemplateIds = ExtractRelevantTemplateIds(tree);
+        var relevantTemplateIds = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
+        AddHideoutTemplateIds(_hideoutCatalog.LoadAreas(out _), relevantTemplateIds);
         var stacks = _inventoryCounter.CountRelevantItems(GetInventoryItems(pmc), relevantTemplateIds);
         var profile = BuildProfile(profileId, pmc);
         var version = new RequiredItemInventoryVersionResponseDto(
@@ -145,6 +150,34 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             foreach (var child in objective.Children)
             {
                 stack.Push(child);
+            }
+        }
+    }
+
+    internal static void AddHideoutTemplateIds(
+        IReadOnlyList<HideoutAreaDefinition> definitions,
+        ISet<string> result)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        ArgumentNullException.ThrowIfNull(result);
+
+        foreach (var area in definitions.Where(static area => string.IsNullOrWhiteSpace(area.ParentAreaId)))
+        {
+            foreach (var stage in area.Stages.Values)
+            {
+                foreach (var requirement in stage.Requirements)
+                {
+                    if (!string.Equals(requirement.Kind, "Item", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var templateId = ProfileValueReader.GetString(requirement.Payload, "templateId")?.Trim();
+                    if (!string.IsNullOrWhiteSpace(templateId))
+                    {
+                        result.Add(templateId);
+                    }
+                }
             }
         }
     }

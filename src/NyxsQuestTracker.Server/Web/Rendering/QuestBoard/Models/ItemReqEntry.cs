@@ -4,7 +4,9 @@ using NyxsQuestTracker.Core.Models;
 namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
 
 internal sealed record ItemReqEntry(
+    string Source,
     string QuestId,
+    string TraderId,
     string TraderName,
     string QuestTitle,
     string ObjectiveId,
@@ -18,5 +20,6 @@ internal sealed record ItemReqEntry(
     int? DogtagLevel,
     double? MinDurability,
     double? MaxDurability,
-    bool? IsEncoded
+    bool? IsEncoded,
+    bool IsSoon = false
 );

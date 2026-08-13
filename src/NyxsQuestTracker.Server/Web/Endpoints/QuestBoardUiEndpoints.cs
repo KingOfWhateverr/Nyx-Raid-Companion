@@ -2,6 +2,8 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
@@ -25,6 +27,14 @@ internal static class QuestBoardUiEndpoints
             var request = QuestBoardRequest.FromQuery(context.Request.Query);
             var selection = QuestBoardViewSelection.Parse(request.View, request.Progress);
             var snapshot = provider.GetOrBuildTree();
+            HideoutProgressResponseDto? hideoutProgress = null;
+            if (selection.ViewKey == QuestBoardViewKey.Progress
+                && selection.ProgressTabKey == QuestBoardProgressTabKey.Items)
+            {
+                hideoutProgress = context.RequestServices
+                    .GetRequiredService<ProfileHideoutProgressSnapshotProvider>()
+                    .Build();
+            }
             QuestIndexProvider.IndexBuildStateSnapshot? indexState = null;
             if (selection.ViewKey == QuestBoardViewKey.Settings)
             {
@@ -42,7 +52,8 @@ internal static class QuestBoardUiEndpoints
                     traderLocale,
                     traderAvatars,
                     displayNameResolver,
-                    indexState: indexState));
+                    indexState: indexState,
+                    hideoutProgress: hideoutProgress));
         }
         catch (Exception ex)
         {

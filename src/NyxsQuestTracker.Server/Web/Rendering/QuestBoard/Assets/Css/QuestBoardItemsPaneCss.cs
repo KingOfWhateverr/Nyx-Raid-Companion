@@ -21,6 +21,9 @@ internal static class QuestBoardItemsPaneCss
 .qbItemsListHeader { padding: 12px 14px; border-bottom: 1px solid #2a3342; font-weight: 650; display: flex; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
 .qbItemsListCount { color: #8f9bb0; font-size: 13px; font-weight: 500; }
 .qbItemsGroups { display: flex; flex-direction: column; overflow: visible; min-height: 0; }
+.qbItemsCategory > h3 { margin: 0; padding: 8px 13px; border-bottom: 1px solid #2a3342; background: #171d2a; color: #aebbd0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.qbItemsCategory + .qbItemsCategory > h3 { border-top: 1px solid #2a3342; }
+.qbItemsCategoryRows { display: flex; flex-direction: column; }
 .qbItemsGroupRow { padding: 12px 13px; border-bottom: 1px solid #202735; cursor: pointer; outline: none; }
 .qbItemsGroupRow:hover { background: #101622; }
 .qbItemsGroupRow:focus-visible { box-shadow: 0 0 0 2px #60a5fa inset; }
@@ -38,6 +41,7 @@ internal static class QuestBoardItemsPaneCss
 .qbItemsChips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .qbItemsChip { display: inline-flex; align-items: center; min-height: 23px; padding: 3px 8px; border: 1px solid #344052; border-radius: 999px; color: #b9c3d4; background: #111823; font-size: 12px; white-space: nowrap; }
 .qbItemsChip.is-fir { border-color: #7a5b13; color: #f5cf68; background: #241d0d; }
+.qbItemsFirCheck { min-height: 0; padding: 0; border: 0 !important; background: transparent !important; color: #f5c84c !important; font-size: 17px; font-weight: 800; }
 .qbItemFirHead, .qbItemFirCell { text-align: center; }
 .qbItemFirCell { color: #e9bd4d; font-weight: 700; }
 .qbItemRequirementsCell { color: #b9c7d9; font-size: 12px; line-height: 1.35; }
