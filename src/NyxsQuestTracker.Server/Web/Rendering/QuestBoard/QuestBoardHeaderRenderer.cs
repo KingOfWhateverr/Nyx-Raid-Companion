@@ -31,7 +31,8 @@ internal sealed class QuestBoardHeaderRenderer
             ctx.MapIds,
             ctx.HasUnresolvedMapBucket,
             ctx.MapDisplayName,
-            mapQuestCounts);
+            mapQuestCounts,
+            ResolvePageTitle(ctx));
     }
 
     internal static void Render(
@@ -47,15 +48,12 @@ internal sealed class QuestBoardHeaderRenderer
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
-        MapQuestCounts? mapQuestCounts = null)
+        MapQuestCounts? mapQuestCounts = null,
+        string pageTitle = "Quest Board")
     {
         w.Append("<header>");
 
         w.Append("<div class=\"qbHeaderTop\">");
-        w.Append("<div class=\"qbBrand\">");
-        w.Append("<div class=\"qbTitle\">Nyx&#39;s Quest Tracker</div>");
-        w.Append("</div>");
-
         w.Append("<div class=\"qbProfileCard\" aria-live=\"polite\">");
         w.Append("<div class=\"qbProfileIdentity\">");
         w.Append("<div id=\"qbProfileName\" class=\"qbProfileName\">—</div>");
@@ -64,6 +62,8 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("</div>");
         w.Append("<div id=\"qbProfileMeta\" class=\"qbProfileMeta\">Profile —</div>");
         w.Append("</div>");
+        w.Append("<h1 class=\"qbHeaderPageTitle\">").AppendEscaped(pageTitle).Append("</h1>");
+        w.Append("<div class=\"qbHeaderBalance\" aria-hidden=\"true\"></div>");
         w.Append("</div>");
 
         w.Append("<form class=\"filters\" method=\"get\" action=\"/questboard/\">");
@@ -77,14 +77,13 @@ internal sealed class QuestBoardHeaderRenderer
         RenderViewLink(w, selection, null, null, hideCompleted, hideLocked, QuestBoardViewKey.GlobalGraph, "Quest Tree");
         RenderViewLink(w, selection, null, null, hideCompleted, hideLocked, QuestBoardViewKey.Progress, "Progress");
 
-        w.Append("</div>");
-
         var settingsActive = selection.ViewKey == QuestBoardViewKey.Settings;
         w.Append("<a class=\"viewbtn");
         if (settingsActive) w.Append(" active");
         w.Append("\" href=\"")
             .AppendEscaped(BuildViewHref(QuestBoardViewKey.Settings, null, null, null, hideCompleted, hideLocked))
             .Append("\">Settings</a>");
+        w.Append("</div>");
         w.Append("</div>");
 
         // Progress sub-tabs (shown only within the Progress view).
@@ -115,6 +114,31 @@ internal sealed class QuestBoardHeaderRenderer
 
         w.Append("</form>");
         w.Append("</header>");
+    }
+
+    private static string ResolvePageTitle(RenderContext ctx)
+    {
+        return ctx.ViewSelection.ViewKey switch
+        {
+            QuestBoardViewKey.Trader when !string.IsNullOrWhiteSpace(ctx.Trader)
+                => ctx.TraderNameById.TryGetValue(ctx.Trader, out var traderName) ? traderName : "Quests by trader",
+            QuestBoardViewKey.Trader => "Quests by trader",
+            QuestBoardViewKey.Map when !string.IsNullOrWhiteSpace(ctx.Map)
+                => QuestBoardRenderHelpers.GetMapBucketLabel(ctx.Map, ctx.MapDisplayName),
+            QuestBoardViewKey.Map => "Quests by map",
+            QuestBoardViewKey.GlobalGraph => "Quest Tree",
+            QuestBoardViewKey.Name => "Quests by name",
+            QuestBoardViewKey.Settings => "Settings",
+            QuestBoardViewKey.Progress => ctx.ViewSelection.ProgressTabKey switch
+            {
+                QuestBoardProgressTabKey.Quests => "Traders",
+                QuestBoardProgressTabKey.Skills => "Skills",
+                QuestBoardProgressTabKey.Hideout => "Hideout",
+                QuestBoardProgressTabKey.Gunsmith => "Gunsmith",
+                _ => "Items"
+            },
+            _ => "Quest Board"
+        };
     }
 
     private static string BuildViewHref(

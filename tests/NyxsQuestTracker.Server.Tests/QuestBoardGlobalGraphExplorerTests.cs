@@ -12,7 +12,7 @@ namespace NyxsQuestTracker.Server.Tests;
 public sealed class QuestBoardGlobalGraphExplorerTests
 {
     [Fact]
-    public void RendererStacksFocusedControlsBeforeTheGraphWithoutAnOverviewHeader()
+    public void RendererCombinesConnectionsAndLegendWithoutTraderFocusNavigation()
     {
         var snapshot = CreateSnapshot();
         var html = new StringBuilder();
@@ -24,9 +24,8 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.DoesNotContain("Quest explorer", rendered, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Trace unlock paths by trader", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("qbGraphOverview", rendered, StringComparison.Ordinal);
-        Assert.Contains("aria-label=\"Prapor, 1 quest\"", rendered, StringComparison.Ordinal);
-        Assert.Contains("aria-label=\"Therapist, 1 quest\"", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("data-qb-trader-context=\"1\" aria-live", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbTraderNav", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trader focus", rendered, StringComparison.Ordinal);
         Assert.Contains("id='qbQuestGraphViewport' role='region' tabindex='0'", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-trader-key='prapor'", rendered, StringComparison.Ordinal);
         Assert.Contains("aria-label='First Steps, Lv 1+'", rendered, StringComparison.Ordinal);
@@ -39,12 +38,12 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("Main progression", rendered, StringComparison.Ordinal);
         Assert.Contains("Related / cross-trader", rendered, StringComparison.Ordinal);
 
-        var traderFocusIndex = rendered.IndexOf("qbTraderNav", StringComparison.Ordinal);
-        var connectionsIndex = rendered.IndexOf("qbGraphControls", StringComparison.Ordinal);
-        var legendIndex = rendered.IndexOf("qbGraphLegend", StringComparison.Ordinal);
+        var toolbarIndex = rendered.IndexOf("qbGraphToolbar", StringComparison.Ordinal);
+        var connectionsIndex = rendered.IndexOf(">Connections<", StringComparison.Ordinal);
+        var legendIndex = rendered.IndexOf(">Legend<", StringComparison.Ordinal);
         var graphIndex = rendered.IndexOf("qbGraphPane", StringComparison.Ordinal);
-        Assert.True(traderFocusIndex >= 0);
-        Assert.True(connectionsIndex > traderFocusIndex);
+        Assert.True(toolbarIndex >= 0);
+        Assert.True(connectionsIndex > toolbarIndex);
         Assert.True(legendIndex > connectionsIndex);
         Assert.True(graphIndex > legendIndex);
     }
@@ -69,8 +68,6 @@ public sealed class QuestBoardGlobalGraphExplorerTests
 
         var rendered = html.ToString();
         Assert.Equal(2, rendered.Split("class=\"graphtrader trader-foo-bar\"", StringSplitOptions.None).Length - 1);
-        Assert.Contains("data-qb-trader-nav-target=\"custom-a\"", rendered, StringComparison.Ordinal);
-        Assert.Contains("data-qb-trader-nav-target=\"custom-b\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-trader-key='custom-a'", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-trader-key='custom-b'", rendered, StringComparison.Ordinal);
     }
@@ -82,17 +79,14 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         var liveStateScript = QuestBoardLiveStateScript.Value;
 
         Assert.Contains("readValue('selectedQuest')", script, StringComparison.Ordinal);
-        Assert.Contains("nav.closest('.qbGraphExplorer')", script, StringComparison.Ordinal);
-        Assert.Contains("explorer.querySelector('.qbGraphPane')", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("var pane=nav.nextElementSibling", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("bindTraderNavigation();", script, StringComparison.Ordinal);
         Assert.Contains("new URLSearchParams(window.location.search).get('quest')", script, StringComparison.Ordinal);
         Assert.Contains(".graphStatusBadge.is-status-active", script, StringComparison.Ordinal);
         Assert.Contains("node.getBBox()", script, StringComparison.Ordinal);
         Assert.Contains("scrollToNode(scroller,active,behavior,true)", script, StringComparison.Ordinal);
         Assert.Contains("node.dispatchEvent(new MouseEvent('click'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("node.click()", script, StringComparison.Ordinal);
-        Assert.Contains("data-qb-active-trader-key", script, StringComparison.Ordinal);
-        Assert.Contains("if(lastTraderKey===activeTraderKey&&lastTraderIndex===activeIndex) return;", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-qb-active-trader-key", script, StringComparison.Ordinal);
         Assert.Contains("event.key==='Enter'||event.key===' '", script, StringComparison.Ordinal);
         Assert.DoesNotContain("scrollIntoView", script, StringComparison.Ordinal);
         Assert.Contains("if(isGraphPane) return;", liveStateScript, StringComparison.Ordinal);

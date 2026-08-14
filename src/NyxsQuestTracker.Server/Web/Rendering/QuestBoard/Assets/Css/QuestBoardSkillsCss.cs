@@ -4,19 +4,27 @@ internal static class QuestBoardSkillsCss
 {
     internal const string Value = """
 /* Progress view (Skills) */
-.qbSkillsLayout { display: grid; grid-template-columns: minmax(280px, 420px) minmax(0, 1fr); gap: 14px; align-items: stretch; }
-.qbSkillsList, .qbSkillsInfo { border: 1px solid #2a2f3a; border-radius: 12px; background: #121622; min-height: 0; display: flex; flex-direction: column; }
-.qbSkillsListHeader { padding: 12px 14px; border-bottom: 2px solid #3b4558; font-weight: 600; flex: 0 0 auto; }
-.qbSkillsGroups { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.qbSkillsGroupRow { border-bottom: 1px solid #344055; padding: 10px 12px; cursor: pointer; }
-.qbSkillsGroupRow:hover { background: #0f1115; }
-.qbSkillsGroupRow.active { background: #0b1a3a; box-shadow: 0 0 0 1px #1d4ed8 inset; }
-.qbSkillsGroupTop { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.qbSkillsGroupName { font-weight: 600; }
-.qbSkillsGroupMeta, .qbSkillsGroupSub, .qbSkillsQuestMeta { font-size: 13px; color: #a9b1c1; }
-.qbSkillsInfoInner { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.qbSkillsDetailProgress { margin: 10px 0; display: grid; grid-template-columns: minmax(200px,1fr) auto; gap: 8px; align-items: center; }
+.qbSkillsDashboard { display: grid; gap: 14px; }
+.qbSkillsCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 9px; }
+.qbSkillsCard { min-width: 0; padding: 12px; border: 1px solid #303a4d; border-radius: 10px; background: #121622; color: inherit; display: grid; gap: 9px; text-align: left; }
+.qbSkillsCard:hover { border-color: #46536a; background: #151a27; }
+.qbSkillsCard.active { border-color: #3b82f6; background: #102044; box-shadow: 0 0 0 1px rgb(59 130 246 / .28) inset; }
+.qbSkillsCardTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.qbSkillsCardTop strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qbSkillsCardTop > span { color: #dbeafe; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.qbSkillsCardProgress { height: 6px; overflow: hidden; border-radius: 999px; background: #080b10; }
+.qbSkillsCardFill { display: block; height: 100%; background: linear-gradient(90deg, #2563eb, #38bdf8); }
+.qbSkillsCardMeta { color: #95a2b6; font-size: 11px; }
+.qbSkillsInfo { border: 1px solid #303a4d; border-radius: 12px; background: #121622; overflow: hidden; }
+.qbSkillsInfoInner { padding: 16px; }
+.qbSkillsDetailTitle .name { font-size: 20px; font-weight: 750; }
+.qbSkillsSummaryGrid { margin: 14px 0 10px; display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 8px; }
+.qbSkillsSummaryGrid > div { padding: 10px 12px; border: 1px solid #2b3547; border-radius: 9px; background: #0f141e; display: grid; gap: 4px; }
+.qbSkillsSummaryGrid span { color: #909db1; font-size: 11px; }
+.qbSkillsSummaryGrid strong { color: #edf2f8; font-size: 17px; }
+.qbSkillsDetailProgress { margin: 10px 0 16px; display: grid; grid-template-columns: minmax(200px,1fr) auto; gap: 8px; align-items: center; }
 .qbSkillsReqTable .qbItemProgressRow { min-width: 240px; }
-.qbSkillsQuestName { font-weight: 600; }
+.qbSkillsQuestName { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; font-weight: 600; }
+@media(max-width:720px){.qbSkillsSummaryGrid{grid-template-columns:1fr 1fr}.qbSkillsReqTable{min-width:720px}}
 """;
 }

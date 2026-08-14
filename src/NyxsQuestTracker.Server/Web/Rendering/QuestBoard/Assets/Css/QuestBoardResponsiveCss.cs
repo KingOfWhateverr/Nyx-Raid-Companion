@@ -50,9 +50,9 @@ internal static class QuestBoardResponsiveCss
 
 @media (max-width: 900px) {
   header { padding: 10px 12px 12px 12px; }
-  .qbHeaderTop { align-items: stretch; }
-  .qbBrand { width: 100%; }
-  .qbProfileCard { margin-left: 0; width: 100%; min-width: 0; }
+  .qbHeaderTop { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .qbProfileCard { width: auto; min-width: 0; }
+  .qbHeaderBalance { display: none; }
   .qbItemsLayout { grid-template-columns: 1fr; flex: 0 0 auto; }
   .qbItemsList, .qbItemsInfo { max-height: none; }
   .qbItemsInfo { position: static; top: auto; align-self: stretch; height: auto; }
@@ -65,10 +65,6 @@ internal static class QuestBoardResponsiveCss
   .qbQuestPaneObjectiveLine { grid-template-columns: 1fr; gap: 4px; }
   .qbGraphExplorer { --qb-graph-surface-height: clamp(420px, 62dvh, 600px); }
   .qbGraphControlsSpacer { flex-basis: 100%; height: 0; }
-  .qbTraderNav { flex-wrap: wrap; }
-  .qbTraderNavLeading { flex-wrap: wrap; width: 100%; }
-  .qbTraderNavContext { margin-left: auto; text-align: right; }
-  .qbTraderNavListWrap { flex-basis: 100%; }
   .qbGraphPane { grid-template-columns: 1fr; }
   .qbGraphCanvasCard .graphwrap { height: auto; min-height: 0; max-height: none; }
   .qbGraphInspector { position: static; height: auto; max-height: none; }
@@ -82,9 +78,10 @@ internal static class QuestBoardResponsiveCss
 }
 
 @media (max-width: 560px) {
-  .qbGraphLegend { gap: 8px 12px; }
-  .qbTraderNavActionText { display: none; }
-  .qbTraderNavContext { width: 100%; margin-left: 0; text-align: left; }
+  .qbHeaderTop { grid-template-columns: 1fr; }
+  .qbHeaderPageTitle { grid-row: 1; }
+  .qbProfileCard { grid-row: 2; width: 100%; box-sizing: border-box; }
+  .qbGraphToolbarDivider { flex-basis: 100%; width: auto; min-height: 1px; height: 1px; }
   .qbGraphViewportBar { align-items: flex-start; flex-direction: column; gap: 4px; }
   .qbGraphSelectionContext { justify-content: flex-start; }
 }

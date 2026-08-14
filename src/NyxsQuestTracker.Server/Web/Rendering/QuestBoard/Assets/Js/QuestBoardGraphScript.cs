@@ -101,21 +101,6 @@ internal static class QuestBoardGraphScript
     var label=node?node.querySelector('.graphStatusBadgeText'):null;
     return label?(label.textContent||'').toString():'';
   }
-  function laneAnchorNode(scroller,traderKey){
-    var nodes=graphNodes(scroller).filter(function(node){
-      return isNodeVisible(node)&&(node.getAttribute('data-qb-trader-key')||'')===traderKey;
-    });
-    for(var i=0;i<nodes.length;i++){
-      if(nodes[i].classList.contains('active')) return nodes[i];
-    }
-    for(var j=0;j<nodes.length;j++){
-      if(nodes[j].querySelector('.graphStatusBadge.is-status-active')) return nodes[j];
-    }
-    for(var k=0;k<nodes.length;k++){
-      if(nodeStatusText(nodes[k])==='Available') return nodes[k];
-    }
-    return nodes.length?nodes[0]:null;
-  }
   function nodeBounds(node){
     if(!node||typeof node.getBBox!=='function') return null;
     try{ return node.getBBox(); }catch(e){ return null; }
@@ -146,149 +131,6 @@ internal static class QuestBoardGraphScript
   function dispatchGraphNodeActivation(node){
     if(!node) return;
     node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
-  }
-
-  function applyLaneFocus(scroller,traderKey){
-    if(!scroller) return;
-    var elements=scroller.querySelectorAll('[data-qb-trader-key]');
-    for(var i=0;i<elements.length;i++){
-      var focused=(elements[i].getAttribute('data-qb-trader-key')||'')===traderKey;
-      elements[i].classList.toggle('is-lane-focused',focused);
-      elements[i].classList.toggle('is-lane-muted',!focused);
-    }
-    var explorer=scroller.closest('.qbGraphExplorer');
-    var focusLabel=explorer?explorer.querySelector('[data-qb-graph-focus-label]'):null;
-    var navButtons=explorer?explorer.querySelectorAll('[data-qb-trader-nav-target]'):[];
-    var navButton=null;
-    for(var j=0;j<navButtons.length;j++){
-      if((navButtons[j].getAttribute('data-qb-trader-nav-target')||'')===traderKey){ navButton=navButtons[j]; break; }
-    }
-    var traderLabel=navButton?(navButton.getAttribute('data-qb-trader-label')||'Trader').toString():'';
-    if(focusLabel&&traderLabel&&focusLabel.textContent!==traderLabel) focusLabel.textContent=traderLabel;
-  }
-  function keepTraderButtonVisible(button){
-    var list=button?button.parentNode:null;
-    if(!list) return;
-    var left=button.offsetLeft;
-    var right=left+button.offsetWidth;
-    if(left<list.scrollLeft) list.scrollLeft=left;
-    else if(right>list.scrollLeft+list.clientWidth) list.scrollLeft=right-list.clientWidth;
-  }
-  function updateTraderContext(nav,button,index,count){
-    var context=nav.querySelector('[data-qb-trader-context]');
-    var name=context?context.querySelector('[data-qb-trader-context-name]'):null;
-    var position=context?context.querySelector('[data-qb-trader-context-position]'):null;
-    var traderName=(button.getAttribute('data-qb-trader-label')||button.textContent||'Trader').toString();
-    var traderPosition=(index+1)+' of '+count;
-    if(name&&name.textContent!==traderName) name.textContent=traderName;
-    if(position&&position.textContent!==traderPosition) position.textContent=traderPosition;
-  }
-  function syncTraderNav(nav,scroller,buttons,previousButton,nextButton){
-    if(!nav||!scroller||!buttons.length) return;
-    var viewportCenter=scroller.scrollLeft+(scroller.clientWidth/2);
-    var activeIndex=0;
-    var bestDistance=Infinity;
-    for(var i=0;i<buttons.length;i++){
-      var center=parseFloat(buttons[i].getAttribute('data-qb-trader-center')||'0');
-      var distance=Math.abs(center-viewportCenter);
-      if(distance<bestDistance){ bestDistance=distance; activeIndex=i; }
-    }
-    var activeTraderKey=(buttons[activeIndex].getAttribute('data-qb-trader-nav-target')||'').toString();
-    var lastTraderKey=(nav.getAttribute('data-qb-active-trader-key')||'').toString();
-    var lastTraderIndex=parseInt(nav.getAttribute('data-qb-active-trader-index')||'-1',10);
-    if(lastTraderKey===activeTraderKey&&lastTraderIndex===activeIndex) return;
-    for(var j=0;j<buttons.length;j++){
-      var active=j===activeIndex;
-      buttons[j].classList.toggle('is-active',active);
-      buttons[j].setAttribute('aria-selected',active?'true':'false');
-      buttons[j].setAttribute('tabindex',active?'0':'-1');
-    }
-    if(previousButton) previousButton.disabled=activeIndex<=0;
-    if(nextButton) nextButton.disabled=activeIndex>=buttons.length-1;
-    nav.setAttribute('data-qb-active-trader-index',String(activeIndex));
-    nav.setAttribute('data-qb-active-trader-key',activeTraderKey);
-    updateTraderContext(nav,buttons[activeIndex],activeIndex,buttons.length);
-    keepTraderButtonVisible(buttons[activeIndex]);
-    applyLaneFocus(scroller,activeTraderKey);
-  }
-  function scrollToTrader(scroller,button,behavior,alignDepth){
-    if(!scroller||!button) return;
-    var center=parseFloat(button.getAttribute('data-qb-trader-center')||'0');
-    var maxLeft=Math.max(0,scroller.scrollWidth-scroller.clientWidth);
-    var top=scroller.scrollTop;
-    if(alignDepth){
-      var traderKey=(button.getAttribute('data-qb-trader-nav-target')||'').toString();
-      var anchor=laneAnchorNode(scroller,traderKey);
-      var bounds=nodeBounds(anchor);
-      if(bounds){ top=clamp(bounds.y+(bounds.height/2)-(scroller.clientHeight/2),0,Math.max(0,scroller.scrollHeight-scroller.clientHeight)); }
-    }
-    scroller.scrollTo({
-      left:clamp(center-(scroller.clientWidth/2),0,maxLeft),
-      top:top,
-      behavior:behavior||'auto'
-    });
-  }
-
-  function bindTraderNavigation(){
-    var navs=document.querySelectorAll('[data-qb-trader-nav]');
-    for(var i=0;i<navs.length;i++){
-      (function(nav){
-        var explorer=nav.closest('.qbGraphExplorer');
-        var pane=explorer?explorer.querySelector('.qbGraphPane'):null;
-        var scroller=pane?pane.querySelector('.graphwrap'):null;
-        var buttons=Array.prototype.slice.call(nav.querySelectorAll('[data-qb-trader-nav-target]'));
-        if(!scroller||!buttons.length) return;
-        var previousButton=nav.querySelector('[data-qb-trader-nav-prev]');
-        var nextButton=nav.querySelector('[data-qb-trader-nav-next]');
-        var rafToken=0;
-        function requestSync(){
-          if(rafToken) return;
-          rafToken=window.requestAnimationFrame(function(){
-            rafToken=0;
-            syncTraderNav(nav,scroller,buttons,previousButton,nextButton);
-          });
-        }
-        function focusTrader(index){
-          var clampedIndex=Math.max(0,Math.min(buttons.length-1,index));
-          var button=buttons[clampedIndex];
-          if(!button) return;
-          button.focus();
-          scrollToTrader(scroller,button,graphScrollBehavior(),true);
-        }
-        for(var j=0;j<buttons.length;j++){
-          buttons[j].addEventListener('click',function(){ scrollToTrader(scroller,this,graphScrollBehavior(),true); });
-          buttons[j].addEventListener('keydown',function(event){
-            var currentIndex=buttons.indexOf(this);
-            if(currentIndex<0) return;
-            var targetIndex=currentIndex;
-            switch(event.key){
-              case 'ArrowLeft': targetIndex=currentIndex-1; break;
-              case 'ArrowRight': targetIndex=currentIndex+1; break;
-              case 'Home': targetIndex=0; break;
-              case 'End': targetIndex=buttons.length-1; break;
-              default: return;
-            }
-            event.preventDefault();
-            focusTrader(targetIndex);
-          });
-        }
-        if(previousButton){
-          previousButton.addEventListener('click',function(){
-            var activeIndex=parseInt(nav.getAttribute('data-qb-active-trader-index')||'0',10);
-            focusTrader(activeIndex-1);
-          });
-        }
-        if(nextButton){
-          nextButton.addEventListener('click',function(){
-            var activeIndex=parseInt(nav.getAttribute('data-qb-active-trader-index')||'0',10);
-            focusTrader(activeIndex+1);
-          });
-        }
-        scroller.addEventListener('scroll',requestSync,{passive:true});
-        window.addEventListener('resize',requestSync);
-        requestSync();
-      })(navs[i]);
-    }
   }
 
   function bindQuestFocus(){
@@ -385,7 +227,6 @@ internal static class QuestBoardGraphScript
   bindPersist('qbToggleCrossTraderEdges',applyEdgeToggles);
   applyEdgeToggles();
   bindInspectorToggle();
-  bindTraderNavigation();
   bindQuestFocus();
 }());
 """;

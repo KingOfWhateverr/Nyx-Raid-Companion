@@ -115,7 +115,6 @@ internal static class QuestBoardLiveStateScript
                 itemObjectiveRows:toArray(document.querySelectorAll('[data-qb-item-objective-progress]')),
                 itemRows:toArray(document.querySelectorAll('[data-qb-item-group]')),
                 itemDetails:toArray(document.querySelectorAll('[data-qb-item-detail]')),
-                gunsmithSummary:document.querySelector('[data-qb-gunsmith-summary]'),
                 gunsmithRows:toArray(document.querySelectorAll('[data-qb-gunsmith-quest]')),
                 gunsmithDetails:toArray(document.querySelectorAll('[data-qb-gunsmith-detail]'))
               };
@@ -397,7 +396,13 @@ internal static class QuestBoardLiveStateScript
               var labels=getDom().traderLoyaltyEls;
               for(var j=0;j<labels.length;j++){
                 var el=labels[j]; var id2=(el.getAttribute('data-trader-id')||'').toString(); var info=map[id2];
-                var lvl=(info&&info.loyaltyLevel); el.textContent=(typeof lvl==='number' || typeof lvl==='string') ? lvl.toString() : '—';
+                var lvl=parseInt(info&&info.loyaltyLevel,10);
+                var roman=lvl===1?'I':lvl===2?'II':lvl===3?'III':'';
+                var isMax=lvl>=4;
+                el.textContent=isMax?'♛':roman?'LL'+roman:'LL—';
+                el.classList.toggle('is-max',isMax);
+                el.setAttribute('aria-label',isMax?'Loyalty level 4':roman?'Loyalty level '+lvl:'Loyalty level unavailable');
+                el.title=isMax?'Loyalty level 4':roman?'Loyalty level '+lvl:'';
               }
             }
             function parseProgress(value){
@@ -444,22 +449,11 @@ internal static class QuestBoardLiveStateScript
               if(!isProgress || progressTab!=='gunsmith') return;
               var cache=getDom();
               var rows=cache.gunsmithRows;
-              var complete=0;
               for(var i=0;i<rows.length;i++){
                 var row=rows[i];
                 var questId=(row.getAttribute('data-quest-id')||'').toString();
                 var isComplete=lastQuestStatusById[questId]===4;
                 row.classList.toggle('is-complete', isComplete);
-                if(isComplete) complete++;
-              }
-              var summary=cache.gunsmithSummary;
-              if(summary){
-                var total=parseInt(summary.getAttribute('data-quest-count')||rows.length||0,10)||0;
-                var pct=total>0?Math.round((complete/total)*100):0;
-                var fill=summary.querySelector('.qbProgressBarFill'); if(fill) fill.style.width=pct+'%';
-                var bar=summary.querySelector('.qbProgressBar'); if(bar) bar.setAttribute('aria-valuenow', pct.toString());
-                var countEl=summary.querySelector('[data-qb-gunsmith-summary-count]'); if(countEl) countEl.textContent=complete+'/'+total;
-                var pctEl=summary.querySelector('[data-qb-gunsmith-summary-percent]'); if(pctEl) pctEl.textContent=pct+'%';
               }
               var details=cache.gunsmithDetails;
               for(var d=0;d<details.length;d++){
@@ -499,7 +493,6 @@ internal static class QuestBoardLiveStateScript
               var sortEl=document.getElementById('qbItemsSort');
               var neededEl=document.getElementById('qbItemsNeededOnly');
               var emptyEl=document.getElementById('qbItemsFilterEmpty');
-              var visibleCountEl=document.querySelector('[data-qb-items-visible-count]');
               var activeKey=(rows[0].getAttribute('data-qb-item-group')||'').toString();
               var allocationByKey={};
               var allocationReady=false;
@@ -530,7 +523,11 @@ internal static class QuestBoardLiveStateScript
                 var detail=detailsByKey[key]||node;
                 var usageRows=detail.querySelectorAll('[data-qb-item-usage]');
                 var collectorOnly=scope()==='collector';
-                var totals={required:0,handInRequired:0,progressCredit:0,soon:0,handedIn:0};
+                var totals={
+                  required:0,handInRequired:0,progressCredit:0,soon:0,handedIn:0,
+                  fir:{required:0,handInRequired:0,progressCredit:0},
+                  standard:{required:0,handInRequired:0,progressCredit:0}
+                };
                 for(var i=0;i<usageRows.length;i++){
                   var usage=usageRows[i];
                   var source=(usage.getAttribute('data-qb-item-source')||'quest').toString();
@@ -554,17 +551,21 @@ internal static class QuestBoardLiveStateScript
                   if(outstandingEl) outstandingEl.textContent=fmt(outstanding);
                   var included=sourceEnabled(source)&&(!collectorOnly||usage.getAttribute('data-qb-item-collector')==='1');
                   if(included){
+                    var bucket=usage.getAttribute('data-qb-item-fir')==='1'?totals.fir:totals.standard;
                     totals.required+=outstanding;
+                    bucket.required+=outstanding;
                     var isHandIn=window.QbItemsAllocation&&window.QbItemsAllocation.isHandIn(objectiveType);
-                    if(isHandIn){ totals.handInRequired+=outstanding; totals.handedIn+=Math.max(0,quantity-outstanding); }
+                    if(isHandIn){ totals.handInRequired+=outstanding; bucket.handInRequired+=outstanding; totals.handedIn+=Math.max(0,quantity-outstanding); }
                     else if(window.QbItemsAllocation){
-                      totals.progressCredit+=window.QbItemsAllocation.progressCredit(
+                      var credit=window.QbItemsAllocation.progressCredit(
                         quantity,
                         lastQuestStatusById[questId],
                         lastObjectiveStateById[objectiveId],
                         progress.current,
                         progressKnown,
                         objectiveType);
+                      totals.progressCredit+=credit;
+                      bucket.progressCredit+=credit;
                     }
                     var questSoon=source==='quest'&&soonQuestIds[questId]===true;
                     var hideoutSoon=source==='hideout'&&usage.getAttribute('data-qb-item-soon')==='1';
@@ -617,31 +618,52 @@ internal static class QuestBoardLiveStateScript
                   var row=rows[i];
                   if(collectorOnly&&row.getAttribute('data-qb-item-collector')!=='1') continue;
                   var outstanding=outstandingFor(row);
-                  requirements.push({
-                    key:(row.getAttribute('data-qb-item-group')||'').toString(),
-                    order:i,
-                    required:outstanding.required,
-                    handInRequired:outstanding.handInRequired,
-                    progressCredit:outstanding.progressCredit,
-                    foundInRaid:row.getAttribute('data-qb-item-fir')==='1',
+                  var baseKey=(row.getAttribute('data-qb-item-group')||'').toString();
+                  var baseRequirement={
+                    order:i*2,
                     templateIds:((row.getAttribute('data-qb-item-template-ids')||'').toString()).split(',').filter(Boolean),
                     dogtagLevel:attrNullableNumber(row,'data-qb-item-dogtag-level'),
                     minDurability:attrNullableNumber(row,'data-qb-item-min-durability'),
                     maxDurability:attrNullableNumber(row,'data-qb-item-max-durability'),
                     isEncoded:row.getAttribute('data-qb-item-encoded')==='1'
-                  });
+                  };
+                  if(outstanding.fir.required>0) requirements.push(Object.assign({},baseRequirement,{key:baseKey+'|fir',required:outstanding.fir.required,handInRequired:outstanding.fir.handInRequired,progressCredit:outstanding.fir.progressCredit,foundInRaid:true}));
+                  if(outstanding.standard.required>0) requirements.push(Object.assign({},baseRequirement,{key:baseKey+'|standard',order:(i*2)+1,required:outstanding.standard.required,handInRequired:outstanding.standard.handInRequired,progressCredit:outstanding.standard.progressCredit,foundInRaid:false}));
                 }
                 allocationByKey=window.QbItemsAllocation.allocate(requirements,lastItemInventoryStacks);
                 allocationReady=true;
               }
               function inventoryFor(node){
                 var key=(node.getAttribute('data-qb-item-group')||node.getAttribute('data-qb-item-detail')||'').toString();
-                var result=allocationByKey[key];
-                if(!result){
-                  var outstanding=outstandingFor(node);
-                  var required=outstanding.required;
-                  result={required:required,owned:0,foundInRaid:0,allocated:0,remaining:required};
+                var outstanding=outstandingFor(node);
+                var fir=allocationByKey[key+'|fir']||null;
+                var standard=allocationByKey[key+'|standard']||null;
+                var matchingOwned=0; var matchingFir=0;
+                if(itemInventoryLoaded&&window.QbItemsAllocation){
+                  var matchRequirement={
+                    templateIds:((node.getAttribute('data-qb-item-template-ids')||'').toString()).split(',').filter(Boolean),
+                    dogtagLevel:attrNullableNumber(node,'data-qb-item-dogtag-level'),
+                    minDurability:attrNullableNumber(node,'data-qb-item-min-durability'),
+                    maxDurability:attrNullableNumber(node,'data-qb-item-max-durability'),
+                    isEncoded:node.getAttribute('data-qb-item-encoded')==='1'
+                  };
+                  for(var inventoryIndex=0;inventoryIndex<lastItemInventoryStacks.length;inventoryIndex++){
+                    var stack=lastItemInventoryStacks[inventoryIndex];
+                    if(!window.QbItemsAllocation.matchesQualifiers(matchRequirement,stack))continue;
+                    matchingOwned+=Math.max(0,Number(stack.count)||0);
+                    if(stack.foundInRaid===true)matchingFir+=Math.max(0,Number(stack.count)||0);
+                  }
                 }
+                var result={
+                  required:outstanding.required,
+                  owned:matchingOwned,
+                  foundInRaid:matchingFir,
+                  allocated:(fir?fir.allocated:0)+(standard?standard.allocated:0),
+                  remaining:(fir?fir.remaining:outstanding.fir.required)+(standard?standard.remaining:outstanding.standard.required),
+                  soon:outstanding.soon,
+                  handedIn:outstanding.handedIn,
+                  firRequired:outstanding.fir.required
+                };
                 result.percent=result.required>0?Math.min(100,Math.round(((result.required-result.remaining)/result.required)*100)):100;
                 return result;
               }
@@ -651,8 +673,6 @@ internal static class QuestBoardLiveStateScript
                 for(var i=0;i<requiredEls.length;i++) requiredEls[i].textContent=fmt(inv.required);
                 var ownedEls=node.querySelectorAll('[data-qb-item-owned], [data-qb-item-metric="owned"]');
                 for(var j=0;j<ownedEls.length;j++) ownedEls[j].textContent=allocationReady?fmt(inv.owned):'—';
-                var firEls=node.querySelectorAll('[data-qb-item-metric="fir-owned"]');
-                for(var k=0;k<firEls.length;k++) firEls[k].textContent=allocationReady?fmt(inv.foundInRaid):'—';
                 var allocatedEls=node.querySelectorAll('[data-qb-item-allocated], [data-qb-item-metric="allocated"]');
                 for(var a=0;a<allocatedEls.length;a++) allocatedEls[a].textContent=allocationReady?fmt(inv.allocated):'—';
                 var remainingEls=node.querySelectorAll('[data-qb-item-remaining], [data-qb-item-metric="remaining"]');
@@ -661,6 +681,12 @@ internal static class QuestBoardLiveStateScript
                 for(var f=0;f<fills.length;f++){ fills[f].style.width=(allocationReady?inv.percent:0)+'%'; var bar=fills[f].parentNode; if(bar) bar.setAttribute('aria-valuenow',(allocationReady?inv.percent:0).toString()); }
                 var percents=node.querySelectorAll('[data-qb-item-inventory-percent]');
                 for(var p=0;p<percents.length;p++) percents[p].textContent=(allocationReady?inv.percent:0)+'%';
+                var soonEls=node.querySelectorAll('[data-qb-item-metric="soon"]');
+                for(var s=0;s<soonEls.length;s++) soonEls[s].textContent=fmt(inv.soon);
+                var handedInEls=node.querySelectorAll('[data-qb-item-metric="handed-in"]');
+                for(var h=0;h<handedInEls.length;h++) handedInEls[h].textContent=fmt(inv.handedIn);
+                var firIndicators=node.querySelectorAll('[data-qb-item-fir-indicator]');
+                for(var fi=0;fi<firIndicators.length;fi++) firIndicators[fi].classList.toggle('qbHidden',inv.firRequired<=0);
                 node.classList.toggle('is-ready',allocationReady&&inv.remaining===0);
                 node.setAttribute('data-qb-item-current-remaining',inv.remaining.toString());
                 return inv;
@@ -695,26 +721,6 @@ internal static class QuestBoardLiveStateScript
                 for(var i=0;i<usages.length;i++){ var source=(usages[i].getAttribute('data-qb-item-source')||'quest').toString(); if(sourceEnabled(source)&&(!collectorOnly||usages[i].getAttribute('data-qb-item-collector')==='1'))return true; }
                 return false;
               }
-              function updateTotals(){
-                var totalNeeded=0; var neededSoon=0; var handedIn=0; var includedRows=[];
-                for(var i=0;i<rows.length;i++){
-                  if(!hasIncludedUsage(rows[i]))continue;
-                  var totals=outstandingFor(rows[i]); totalNeeded+=totals.required; neededSoon+=totals.soon; handedIn+=totals.handedIn; includedRows.push(rows[i]);
-                }
-                var stash=0;
-                if(itemInventoryLoaded&&window.QbItemsAllocation){
-                  for(var s=0;s<lastItemInventoryStacks.length;s++){
-                    var stack=lastItemInventoryStacks[s]; var matched=false;
-                    for(var r=0;r<includedRows.length&&!matched;r++){
-                      var row=includedRows[r]; var requirement={templateIds:((row.getAttribute('data-qb-item-template-ids')||'').toString()).split(',').filter(Boolean),dogtagLevel:attrNullableNumber(row,'data-qb-item-dogtag-level'),minDurability:attrNullableNumber(row,'data-qb-item-min-durability'),maxDurability:attrNullableNumber(row,'data-qb-item-max-durability'),isEncoded:row.getAttribute('data-qb-item-encoded')==='1'};
-                      matched=window.QbItemsAllocation.matchesQualifiers(requirement,stack)&&(!(row.getAttribute('data-qb-item-fir')==='1')||stack.foundInRaid===true);
-                    }
-                    if(matched)stash+=Math.max(0,Number(stack.count)||0);
-                  }
-                }
-                var totalsByName={needed:totalNeeded,stash:stash,soon:neededSoon,'handed-in':handedIn};
-                Object.keys(totalsByName).forEach(function(name){ var el=document.querySelector('[data-qb-items-total="'+name+'"]'); if(el)el.textContent=(name==='stash'&&!itemInventoryLoaded)?'—':fmt(totalsByName[name]); });
-              }
               function applyFilters(){
                 computeSoonQuestIds();
                 recomputeAllocation();
@@ -723,7 +729,7 @@ internal static class QuestBoardLiveStateScript
                 for(var i=0;i<rows.length;i++){
                   var row=rows[i]; var inv=updateInventoryNode(row);
                   var show=hasIncludedUsage(row)
-                    &&(!firOnly||row.getAttribute('data-qb-item-fir')==='1')
+                    &&(!firOnly||inv.firRequired>0)
                     &&(!neededOnly||!allocationReady||inv.remaining>0);
                   row.classList.toggle('qbHidden',!show);
                   if(show) visible.push(row);
@@ -749,8 +755,6 @@ internal static class QuestBoardLiveStateScript
                 if(!activeVisible) activeKey=visible.length?(visible[0].getAttribute('data-qb-item-group')||''):'';
                 setActive(activeKey);
                 if(emptyEl) emptyEl.classList.toggle('qbHidden',visible.length>0);
-                if(visibleCountEl) visibleCountEl.textContent=visible.length+' shown';
-                updateTotals();
               }
               for(var r=0;r<rows.length;r++){
                 rows[r].addEventListener('click',function(){ if(!this.classList.contains('qbHidden')) setActive((this.getAttribute('data-qb-item-group')||'').toString()); });
@@ -760,9 +764,9 @@ internal static class QuestBoardLiveStateScript
                 });
               }
               if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.checked?'1':'0');applyFilters();});
-              function sourceChanged(changed,other,key){ if(changed&&!changed.checked&&other&&!other.checked){changed.checked=true;return;} save(key,changed&&changed.checked?'1':'0'); applyFilters(); }
-              if(questsSourceEl) questsSourceEl.addEventListener('change',function(){sourceChanged(questsSourceEl,hideoutSourceEl,'source-quests');});
-              if(hideoutSourceEl) hideoutSourceEl.addEventListener('change',function(){sourceChanged(hideoutSourceEl,questsSourceEl,'source-hideout');});
+              function sourceChanged(changed,other,key,otherKey){ if(changed&&!changed.checked&&other&&!other.checked)other.checked=true; save(key,changed&&changed.checked?'1':'0'); save(otherKey,other&&other.checked?'1':'0'); applyFilters(); }
+              if(questsSourceEl) questsSourceEl.addEventListener('change',function(){sourceChanged(questsSourceEl,hideoutSourceEl,'source-quests','source-hideout');});
+              if(hideoutSourceEl) hideoutSourceEl.addEventListener('change',function(){sourceChanged(hideoutSourceEl,questsSourceEl,'source-hideout','source-quests');});
               if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.checked?'1':'0');applyFilters();});
               if(sortEl) sortEl.addEventListener('change',function(){save('sort',sortEl.value);applyFilters();});
               if(neededEl) neededEl.addEventListener('change',function(){save('needed',neededEl.checked?'1':'0');applyFilters();});
@@ -824,40 +828,44 @@ internal static class QuestBoardLiveStateScript
                 lastSkillsVersion=(d&&d.skillsVersion)||lastSkillsVersion;
                 var groups=(d&&d.groups)||[];
                 if(!groups.length){ listEl.innerHTML='<div class="dim">No skill requirements found.</div>'; infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">No skill requirements found.</div></section>'; return true; }
-                var currentActive=listEl.querySelector('.qbSkillsGroupRow.active');
+                var currentActive=listEl.querySelector('.qbSkillsCard.active');
                 var selected=(currentActive&&currentActive.getAttribute('data-skill-id'))||(groups[0]&&groups[0].skillId)||'';
                 function pct(cur, req){ if(!req || req<=0) return 0; var p=Math.round((cur/req)*100); if(p<0) p=0; if(p>100) p=100; return p; }
-                function renderList(){
+                function levelPct(g){ var start=Number(g.currentLevelStartXp)||0; var next=Number(g.nextLevelXp)||start; return g.isElite?100:pct((Number(g.currentXp)||0)-start,Math.max(1,next-start)); }
+                function renderCards(){
                   var html='';
                   for(var i=0;i<groups.length;i++){
                     var g=groups[i]||{}; var active=(g.skillId===selected); var reqs=g.requirements||[]; var maxReq=0;
                     for(var j=0;j<reqs.length;j++){ var rl=(reqs[j]&&reqs[j].requiredLevel)||0; if(rl>maxReq) maxReq=rl; }
-                    html+='<div class="qbSkillsGroupRow'+(active?' active':'')+'" data-skill-id="'+esc(g.skillId||'')+'">';
-                    html+='<div class="qbSkillsGroupTop"><div class="qbSkillsGroupName">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="qbSkillsGroupMeta">Lvl '+(g.currentLevel||0)+'/'+maxReq+'</div></div>';
-                    html+='<div class="qbSkillsGroupSub">'+(reqs.length||0)+' quest requirement'+((reqs.length||0)===1?'':'s')+'</div></div>';
+                    var lp=levelPct(g);
+                    html+='<button type="button" role="option" aria-selected="'+(active?'true':'false')+'" class="qbSkillsCard'+(active?' active':'')+'" data-skill-id="'+esc(g.skillId||'')+'">';
+                    html+='<span class="qbSkillsCardTop"><strong>'+esc(g.skillName||g.skillId||'Skill')+'</strong><span>Level '+(g.currentLevel||0)+'</span></span>';
+                    html+='<span class="qbSkillsCardProgress"><span class="qbSkillsCardFill" style="width:'+lp+'%"></span></span>';
+                    html+='<span class="qbSkillsCardMeta">'+(reqs.length||0)+' quest gate'+((reqs.length||0)===1?'':'s')+(maxReq?' · highest L'+maxReq:'')+'</span></button>';
                   }
                   listEl.innerHTML=html;
                   var rows=listEl.querySelectorAll('[data-skill-id]');
-                  for(var k=0;k<rows.length;k++){ rows[k].addEventListener('click', function(){ selected=(this.getAttribute('data-skill-id')||'').toString(); renderList(); renderInfo(); }); }
+                  for(var k=0;k<rows.length;k++){ rows[k].addEventListener('click', function(){ selected=(this.getAttribute('data-skill-id')||'').toString(); renderCards(); renderInfo(); }); }
                 }
                 function renderInfo(){
                   var g=null; for(var i=0;i<groups.length;i++){ if((groups[i]||{}).skillId===selected){ g=groups[i]; break; } }
                   if(!g){ infoEl.innerHTML='<section class="qbSkillsDetail active"><div class="dim">Select a skill.</div></section>'; return; }
-                  var reqs=g.requirements||[]; var curXp=(g.currentXp||0); var curLvl=(g.currentLevel||0); var curStart=(g.currentLevelStartXp||0); var nextXp=(g.nextLevelXp||curStart); var levelPct=(g.isElite?100:pct(curXp-curStart, Math.max(1,nextXp-curStart)));
+                  var reqs=g.requirements||[]; var curXp=(g.currentXp||0); var curLvl=(g.currentLevel||0); var nextXp=(g.nextLevelXp||g.currentLevelStartXp||0); var currentPct=levelPct(g);
                   var html='';
                   html+='<section class="qbSkillsDetail active">';
-                  html+='<div class="qbHideoutInfoTitle"><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><span class="qbHideoutChip">Total XP '+curXp+'</span></div>';
-                  html+='<div class="qbSkillsDetailProgress"><div class="qbItemProgressBar qbItemProgressBarGroup" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+levelPct+'"><div class="qbItemProgressFill" style="width:'+levelPct+'%"></div></div><div class="qbHideoutProgressPercent">'+levelPct+'%</div></div>';
-                  html+='<div class="sub">Current level: Lvl '+curLvl+(g.isElite?' (Elite)':' • Next level at '+nextXp+' XP')+'</div>';
-                  html+='<table class="qbItemSubTable qbSkillsReqTable"><colgroup><col/><col class="qbItemCol-trader"/><col class="qbItemCol-progress"/></colgroup><thead><tr><th>Quest</th><th>Trader</th><th>Progress</th></tr></thead><tbody>';
+                  html+='<div class="qbSkillsDetailTitle"><div><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="sub">Progress toward the next skill level and related quest gates</div></div></div>';
+                  html+='<div class="qbSkillsSummaryGrid"><div><span>Current level</span><strong>'+curLvl+'</strong></div><div><span>Total XP</span><strong>'+curXp+'</strong></div><div><span>Next level</span><strong>'+(g.isElite?'Elite':nextXp+' XP')+'</strong></div><div><span>Quest gates</span><strong>'+reqs.length+'</strong></div></div>';
+                  html+='<div class="qbSkillsDetailProgress"><div class="qbItemProgressBar qbItemProgressBarGroup" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+currentPct+'"><div class="qbItemProgressFill" style="width:'+currentPct+'%"></div></div><div class="qbHideoutProgressPercent">'+currentPct+'%</div></div>';
+                  html+='<table class="qbItemSubTable qbSkillsReqTable"><thead><tr><th>Quest</th><th>Trader</th><th>Required</th><th>Current progress</th></tr></thead><tbody>';
                   for(var j=0;j<reqs.length;j++){
                     var rq=reqs[j]||{}; var reqLvl=(rq.requiredLevel||0); var reqXp=(rq.requiredTotalXp||0); var rp=pct(curXp, reqXp);
-                    html+='<tr><td><div class="qbSkillsQuestName">'+esc(rq.questTitle||'Quest')+'</div><div class="qbSkillsQuestMeta">Lvl '+curLvl+'/'+reqLvl+'</div></td><td>'+esc(rq.traderName||'')+'</td><td><div class="qbItemProgressRow"><div class="qbItemProgressBar qbItemProgressBarObjective" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rp+'"><div class="qbItemProgressFill" style="width:'+rp+'%"></div></div><span class="qbItemProgressPercent">'+rp+'%</span><span class="qbItemProgressCount">'+curXp+'/'+reqXp+'</span></div></td></tr>';
+                    var status=lastQuestStatusById[(rq.questId||'').toString()]; if(typeof status!=='number')status=0;
+                    html+='<tr><td><div class="qbSkillsQuestName"><span>'+esc(rq.questTitle||'Quest')+'</span><span class="qbQuestStatusBadge '+questStatusClass(status)+'">'+esc(questStatusText(status))+'</span></div></td><td>'+esc(rq.traderName||'')+'</td><td>Level '+reqLvl+'</td><td><div class="qbItemProgressRow"><div class="qbItemProgressBar qbItemProgressBarObjective" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rp+'"><div class="qbItemProgressFill" style="width:'+rp+'%"></div></div><span class="qbItemProgressPercent">'+rp+'%</span><span class="qbItemProgressCount">'+curXp+'/'+reqXp+'</span></div></td></tr>';
                   }
                   html+='</tbody></table></section>';
                   infoEl.innerHTML=html;
                 }
-                renderList(); renderInfo();
+                renderCards(); renderInfo();
                 return true;
               }catch(e){ nextSkillsPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }
@@ -878,50 +886,44 @@ internal static class QuestBoardLiveStateScript
                 lastHideoutVersion=(d&&d.hideoutVersion)||lastHideoutVersion;
                 var areas=(d&&d.areas)||[];
                 if(!areas.length){ listEl.innerHTML='<div class="dim">No hideout data.</div>'; return true; }
-                var currentActive=listEl.querySelector('.qbHideoutAreaRow.active');
+                var currentActive=listEl.querySelector('.qbHideoutAreaCard.active');
                 var selected=(currentActive?parseInt(currentActive.getAttribute('data-area-type')||'0',10):0)||(areas[0]&&areas[0].type)||0;
                 function pct01(x){ if(typeof x!=='number') return 0; if(x<0) return 0; if(x>1) return 1; return x; }
-                function renderList(){
+                function renderCards(){
                   var html='';
                   for(var i=0;i<areas.length;i++){
                     var a=areas[i]||{}; var t=(a.type||0); var active=(t===selected); var lvl=(a.currentLevel||0); var max=(a.maxLevel||0); var p=Math.round(pct01(a.progress01)*100); var constructing=!!a.isConstructing;
-                    html+='<div class="qbHideoutAreaRow'+(active?' active':'')+'" data-area-type="'+t+'"><div class="qbHideoutAreaTop"><div class="qbHideoutAreaName">'+esc(a.name||('Area '+t))+'</div><div class="qbHideoutAreaMeta">Lv '+lvl+'/'+max+(constructing?' • constructing':'')+'</div></div><div class="qbHideoutProgressRow"><div class="qbHideoutBar"><div class="qbHideoutFill" style="width:'+p+'%"></div></div><div class="qbHideoutProgressPercent">'+p+'%</div></div></div>';
+                    html+='<button type="button" role="option" aria-selected="'+(active?'true':'false')+'" class="qbHideoutAreaCard'+(active?' active':'')+(constructing?' is-constructing':'')+'" data-area-type="'+t+'"><span class="qbHideoutAreaTop"><strong>'+esc(a.name||('Area '+t))+'</strong><span>Level '+lvl+'/'+max+'</span></span><span class="qbHideoutBar"><span class="qbHideoutFill" style="width:'+p+'%"></span></span><span class="qbHideoutAreaFoot">'+(constructing?'Constructing':p+'% complete')+'</span></button>';
                   }
                   listEl.innerHTML=html;
                   var rows=listEl.querySelectorAll('[data-area-type]');
-                  for(var j=0;j<rows.length;j++){ rows[j].addEventListener('click', function(){ selected=parseInt(this.getAttribute('data-area-type')||'0',10)||0; renderList(); renderInfo(); }); }
+                  for(var j=0;j<rows.length;j++){ rows[j].addEventListener('click', function(){ selected=parseInt(this.getAttribute('data-area-type')||'0',10)||0; renderCards(); renderInfo(); }); }
                 }
                 function renderInfo(){
                   var a=null; for(var i=0;i<areas.length;i++){ if((areas[i]||{}).type===selected){ a=areas[i]; break; } }
                   if(!a){ infoEl.innerHTML='<div class="dim">Select an area.</div>'; return; }
                   var lvl=(a.currentLevel||0); var max=(a.maxLevel||0); var p=Math.round(pct01(a.progress01)*100); var stages=(a.upcomingStages&&a.upcomingStages.length)?a.upcomingStages:(a.nextStage?[a.nextStage]:[]); var html='';
-                  html+='<section class="qbHideoutDetail active"><div class="qbHideoutInfoTitle"><div class="name">'+esc(a.name||'')+'</div><span class="qbHideoutChip">Level '+lvl+' / '+max+'</span>'+(a.isConstructing?'<span class="qbHideoutChip is-constructing">Currently constructing</span>':'')+'</div>';
+                  html+='<section class="qbHideoutDetail active"><div class="qbHideoutInfoTitle"><div><div class="name">'+esc(a.name||'')+'</div><div class="sub">Current station progress and upcoming upgrade requirements</div></div><span class="qbHideoutChip">Level '+lvl+' / '+max+'</span>'+(a.isConstructing?'<span class="qbHideoutChip is-constructing">Currently constructing</span>':'')+'</div>';
                   html+='<div class="qbHideoutDetailProgress"><div class="qbHideoutBar"><div class="qbHideoutFill" style="width:'+p+'%"></div></div><div class="qbHideoutProgressPercent">'+p+'%</div></div>';
                   if(a.currentStageDescription) html+='<div class="sub">'+esc(a.currentStageDescription)+'</div>';
                   if(stages.length){
-                    html+='<div class="qbHideoutStageList">';
+                    html+='<div class="qbHideoutTableWrap"><table class="qbItemSubTable qbHideoutRequirementTable"><thead><tr><th>Upgrade</th><th>Type</th><th>Requirement</th><th>Progress</th></tr></thead><tbody>';
                     for(var si=0;si<stages.length;si++){
                       var st=stages[si]||{}; var reqs=st.requirements||[];
-                      html+='<div class="qbHideoutStage"><div class="qbHideoutStageHdr"><div class="qbHideoutStageTitle">Upgrade: Level '+(st.level||0)+'</div></div>';
-                      if(st.description) html+='<div class="sub">'+esc(st.description)+'</div>';
-                      var groups=[{ key:'TraderLoyalty', label:'Trader Loyalty' },{ key:'Skill', label:'Skills' },{ key:'Area', label:'Upgrades' },{ key:'Item', label:'Items' }];
-                      for(var gi=0;gi<groups.length;gi++){
-                        var g=groups[gi]; var items=[]; for(var rj=0;rj<reqs.length;rj++){ var rq=reqs[rj]||{}; if((rq.kind||'').toString()===g.key) items.push(rq); }
-                        if(!items.length) continue;
-                        html+='<div class="qbHideoutStageSection"><div class="qbHideoutSectionTitle">'+g.label+'</div><div class="qbHideoutReqs">';
-                        for(var ii=0;ii<items.length;ii++){
-                          var rq2=items[ii]||{}; var cur=(typeof rq2.current==='number')?rq2.current:null; var req=(typeof rq2.required==='number')?rq2.required:null; var prefix=(cur!==null && req!==null)?(cur+'/'+req+' '):''; var fir=!!rq2.requiresFoundInRaid;
-                          html+='<div class="qbHideoutReq'+(rq2.isMet?' is-met':'')+'"><div class="qbHideoutReqText">'+esc(prefix+(rq2.display||''))+(fir?'<span class="qbHideoutFirCheck" title="Found in raid required">✓</span>':'')+'</div></div>';
-                        }
-                        html+='</div></div>';
+                      if(!reqs.length){ html+='<tr><td>Level '+(st.level||0)+'</td><td colspan="3" class="dim">No requirements</td></tr>'; continue; }
+                      for(var rj=0;rj<reqs.length;rj++){
+                        var rq=reqs[rj]||{}; var cur=(typeof rq.current==='number')?rq.current:null; var req=(typeof rq.required==='number')?rq.required:null; var fir=!!rq.requiresFoundInRaid;
+                        var kind=(rq.kind||'Requirement').toString(); var kindLabel=kind==='TraderLoyalty'?'Trader loyalty':kind==='Area'?'Hideout area':kind;
+                        html+='<tr class="'+(rq.isMet?'is-met':'')+'">';
+                        if(rj===0)html+='<td rowspan="'+reqs.length+'"><strong>Level '+(st.level||0)+'</strong>'+(st.description?'<div class="dim">'+esc(st.description)+'</div>':'')+'</td>';
+                        html+='<td>'+esc(kindLabel)+'</td><td>'+esc(rq.display||'')+(fir?'<span class="qbHideoutFirCheck" title="Found in raid">✓</span>':'')+'</td><td><span class="qbHideoutRequirementState '+(rq.isMet?'is-ready':'')+'">'+(rq.isMet?'Ready':(cur!==null&&req!==null?cur+'/'+req:'Missing'))+'</span></td></tr>';
                       }
-                      html+='</div>';
                     }
-                    html+='</div>';
+                    html+='</tbody></table></div>';
                   } else { html+='<div class="dim">Max level reached.</div>'; }
                   html+='</section>'; infoEl.innerHTML=html;
                 }
-                renderList(); renderInfo();
+                renderCards(); renderInfo();
                 return true;
               }catch(e){ nextHideoutPollAt=0; listEl.innerHTML='<div class="dim">Failed to load.</div>'; return false; }
             }

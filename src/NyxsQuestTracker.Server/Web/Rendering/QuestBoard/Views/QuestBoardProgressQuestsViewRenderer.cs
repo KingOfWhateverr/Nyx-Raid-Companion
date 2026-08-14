@@ -67,7 +67,14 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
             var unlockQuestCsv = unlockQuestIds.Count > 0 ? string.Join(',', unlockQuestIds) : string.Empty;
             var unlockQuestCount = unlockQuestIds.Count;
 
-            sb.Append("<article class=\"qbProgressCard\" data-qb-progress-quest=\"1\" data-trader-id=\"")
+            var traderHref = "/questboard/?view=trader&trader=" + Uri.EscapeDataString(traderId)
+                + "&hideCompleted=" + (ctx.HideCompleted ? "1" : "0")
+                + "&hideLocked=" + (ctx.HideLocked ? "1" : "0");
+            sb.Append("<a class=\"qbProgressCard\" href=\"")
+                .Append(ctx.Html(traderHref))
+                .Append("\" aria-label=\"")
+                .Append(ctx.Html($"Open {name} quests"))
+                .Append("\" data-qb-progress-quest=\"1\" data-trader-id=\"")
                 .Append(ctx.Html(traderId))
                 .Append("\" data-quest-count=\"")
                 .Append(questCount)
@@ -91,9 +98,9 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
             sb.Append("<div class=\"qbProgressName\">")
                 .Append(ctx.Html(name))
                 .Append("</div>");
-            sb.Append("<div class=\"qbProgressMeta\">Loyalty Level: <span class=\"qbProgressLoyalty\" data-qb-trader-loyalty=\"1\" data-trader-id=\"")
+            sb.Append("<div class=\"qbProgressMeta\"><span class=\"qbProgressLoyalty\" data-qb-trader-loyalty=\"1\" data-trader-id=\"")
                 .Append(ctx.Html(traderId))
-                .Append("\">—</span></div>");
+                .Append("\">LL—</span></div>");
             sb.Append("</div>");
 
             if (unlockQuestCount > 0)
@@ -135,7 +142,7 @@ internal sealed class QuestBoardProgressQuestsViewRenderer
 
             sb.Append("</div>");
             sb.Append("</div>");
-            sb.Append("</article>");
+            sb.Append("</a>");
         }
 
         sb.Append("</div>");

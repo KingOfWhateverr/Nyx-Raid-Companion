@@ -8,23 +8,16 @@ internal static class QuestBoardProgressHideoutViewRenderer
 {
     internal static void Render(StringBuilder sb, RenderContext ctx)
     {
-        sb.Append("<div class=\"qbHideoutLayout\">");
-
-        // Left: list
-        sb.Append("<div class=\"qbHideoutList\">");
-        sb.Append("<div class=\"qbHideoutListHeader\">Areas</div>");
-        sb.Append("<div id=\"qbHideoutAreas\" class=\"qbHideoutAreas\">");
+        sb.Append("<section class=\"qbHideoutDashboard\">");
+        sb.Append("<div id=\"qbHideoutAreas\" class=\"qbHideoutAreaGrid\" role=\"listbox\" aria-label=\"Hideout areas\">");
         sb.Append("<div class=\"dim\">Loading…</div>");
         sb.Append("</div>");
-        sb.Append("</div>");
-
-        // Right: info
         sb.Append("<div class=\"qbHideoutInfo\">");
         sb.Append("<div id=\"qbHideoutInfo\" class=\"qbHideoutInfoInner\">");
         sb.Append("<section class=\"qbHideoutDetail active\">");
         sb.Append("<div class=\"dim\">Select an area.</div>");
         sb.Append("</section>");
-        sb.Append("</div>");
+        sb.Append("</section>");
         sb.Append("</div>");
 
         sb.Append("</div>");

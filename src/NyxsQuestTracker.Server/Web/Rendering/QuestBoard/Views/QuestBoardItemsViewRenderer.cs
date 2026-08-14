@@ -51,7 +51,7 @@ internal sealed class QuestBoardItemsViewRenderer
             .GroupBy(KeyFor, StringComparer.OrdinalIgnoreCase)
             .Select(group => new ItemReqGroup(
                 Key: group.Key,
-                FoundInRaid: group.First().FoundInRaid,
+                FoundInRaid: group.Any(static entry => entry.FoundInRaid),
                 TargetMatch: group.First().TargetMatch,
                 TargetItemTpls: group.First().TargetItemTpls,
                 TargetItemLabels: group.First().TargetItemLabels,
@@ -71,9 +71,7 @@ internal sealed class QuestBoardItemsViewRenderer
 
         sb.Append("<div class=\"qbItemsLayout\">");
         sb.Append("<section class=\"qbItemsList\" aria-label=\"Required item list\">");
-        sb.Append("<div class=\"qbItemsListHeader\"><span>Required items</span><span class=\"qbItemsListCount\" data-qb-items-visible-count>")
-            .Append(groups.Count.ToString(CultureInfo.InvariantCulture))
-            .Append(" shown</span></div>");
+        sb.Append("<div class=\"qbItemsListHeader\">Required items</div>");
         sb.Append("<div id=\"qbItemsGroups\" class=\"qbItemsGroups\" role=\"listbox\" aria-label=\"Required items\">");
         AppendCategory(sb, html, groups, currency: true);
         AppendCategory(sb, html, groups, currency: false);
@@ -183,10 +181,10 @@ internal sealed class QuestBoardItemsViewRenderer
         sb.Append("<div class=\"qbItemsToolbar\" aria-label=\"Item filters\">");
         sb.Append("<span class=\"qbItemsFilterTitle\">Filters</span>");
         sb.Append("<label><span>Sort</span><select id=\"qbItemsSort\"><option value=\"remaining\">Most remaining</option><option value=\"name\">Item name</option><option value=\"quests\">Most uses</option></select></label>");
-        sb.Append("<fieldset class=\"qbItemsSourceToggleGroup\" aria-label=\"Requirement sources\"><legend>Sources</legend>");
+        sb.Append("<div class=\"qbItemsSourceToggleGroup\" role=\"group\" aria-label=\"Requirement sources\">");
         AppendFilterButton(sb, "qbItemsSourceQuests", "Quests", isChecked: true);
         AppendFilterButton(sb, "qbItemsSourceHideout", "Hideout", isChecked: true);
-        sb.Append("</fieldset>");
+        sb.Append("</div>");
         sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsScope\" type=\"checkbox\"")
             .Append(collectorItemCount == 0 ? " disabled" : string.Empty)
             .Append("/><span>Collector (")
@@ -194,12 +192,6 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(")</span></label>");
         sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsFirFilter\" type=\"checkbox\"/><span>Found in raid</span></label>");
         sb.Append("<label class=\"qbItemsFilterToggle\"><input id=\"qbItemsNeededOnly\" type=\"checkbox\"/><span>Hide completed</span></label>");
-        sb.Append("</div>");
-        sb.Append("<div class=\"qbItemsTotals\" aria-label=\"Required item totals\">");
-        AppendTotal(sb, "Total needed", "needed");
-        AppendTotal(sb, "Total in stash", "stash");
-        AppendTotal(sb, "Needed soon", "soon");
-        AppendTotal(sb, "Total handed in already", "handed-in");
         sb.Append("</div>");
         AppendQuestPlan(sb, snapshot, html);
         sb.Append("<div id=\"qbItemsFilterEmpty\" class=\"qbItemsEmptyState qbHidden\"><strong>No items match these filters</strong><span>Try including Collector, non-FiR, or completed requirements.</span></div>");
@@ -214,15 +206,6 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append("/><span>")
             .Append(label)
             .Append("</span></label>");
-    }
-
-    private static void AppendTotal(StringBuilder sb, string label, string metric)
-    {
-        sb.Append("<div class=\"qbItemsTotal\"><span>")
-            .Append(label)
-            .Append("</span><strong data-qb-items-total=\"")
-            .Append(metric)
-            .Append("\">—</strong></div>");
     }
 
     private static void AppendQuestPlan(
@@ -351,7 +334,7 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append("</div><div class=\"qbItemsChips\">");
         if (group.FoundInRaid)
         {
-            sb.Append("<span class=\"qbItemsChip is-fir qbItemsFirCheck\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</span>");
+            sb.Append("<span class=\"qbItemsChip is-fir qbItemsFirCheck\" data-qb-item-fir-indicator title=\"Found in raid requirement remains\" aria-label=\"Found in raid requirement remains\">✓</span>");
         }
 
         sb.Append("</div></div>");
@@ -406,7 +389,7 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append("</div></div><div class=\"qbItemsChips\">");
         if (group.FoundInRaid)
         {
-            sb.Append("<span class=\"qbItemsChip is-fir qbItemsFirCheck\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</span>");
+            sb.Append("<span class=\"qbItemsChip is-fir qbItemsFirCheck\" data-qb-item-fir-indicator title=\"Found in raid requirement remains\" aria-label=\"Found in raid requirement remains\">✓</span>");
         }
 
         sb.Append("</div></div>");
@@ -422,17 +405,13 @@ internal sealed class QuestBoardItemsViewRenderer
         }
 
         sb.Append("<div class=\"qbItemsInventoryMetrics\">");
-        AppendInventoryMetric(sb, "Needed now", "required", FormatQuantity(required));
-        AppendInventoryMetric(sb, "Matching owned", "owned", "—");
-        AppendInventoryMetric(sb, "Matching FiR", "fir-owned", "—");
-        AppendInventoryMetric(sb, "Assigned here", "allocated", "—");
-        AppendInventoryMetric(sb, "Still missing", "remaining", "—");
-        sb.Append("</div>");
-        sb.Append("<div class=\"qbItemsDetailInventoryBar\">");
-        AppendInventoryBar(sb);
+        AppendInventoryMetric(sb, "Total needed", "required", FormatQuantity(required));
+        AppendInventoryMetric(sb, "Total in stash", "owned", "—");
+        AppendInventoryMetric(sb, "Needed soon", "soon", "—");
+        AppendInventoryMetric(sb, "Total handed in already", "handed-in", "—");
         sb.Append("</div>");
         sb.Append("<div class=\"qbItemsUsageEmpty qbHidden\" data-qb-item-usage-empty>No requirements match the selected filters.</div>");
-        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/><col class=\"qbItemCol-progress\"/></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th><th>Progress</th></tr></thead><tbody>");
+        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/><col class=\"qbItemCol-progress\"/></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th><th>Handed In</th></tr></thead><tbody>");
 
         foreach (var entry in usageEntries)
         {
@@ -471,6 +450,8 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(IsCollectorEntry(entry) ? "1" : "0")
             .Append("\" data-qb-item-source=\"")
             .Append(entry.Source)
+            .Append("\" data-qb-item-fir=\"")
+            .Append(entry.FoundInRaid ? "1" : "0")
             .Append("\" data-qb-item-soon=\"")
             .Append(entry.IsSoon ? "1" : "0")
             .Append("\" data-qb-item-quest-id=\"")
@@ -483,9 +464,17 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(entry.Quantity)
             .Append("\"><td><span class=\"mono\" data-qb-item-usage-outstanding>")
             .Append(FormatQuantity(entry.Quantity))
-            .Append("</span></td><td><div class=\"qbItemsQuestName\">")
+            .Append("</span></td><td><div class=\"qbItemsQuestName\"><span>")
             .Append(html(entry.QuestTitle))
-            .Append("</div></td><td>")
+            .Append("</span>");
+        if (entry.Source == "quest")
+        {
+            sb.Append("<span class=\"qbQuestStatusBadge qbQuestStatusLabel is-status-inactive\" data-quest-id=\"")
+                .Append(html(entry.QuestId))
+                .Append("\">Locked</span>");
+        }
+
+        sb.Append("</div></td><td>")
             .Append(html(entry.Source == "hideout" ? "Hideout" : entry.TraderName))
             .Append("</td><td class=\"qbItemFirCell\">")
             .Append(entry.FoundInRaid ? "✓" : "—")
@@ -675,7 +664,7 @@ internal sealed class QuestBoardItemsViewRenderer
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim())
             .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase);
-        return $"{(entry.FoundInRaid ? '1' : '0')}|{entry.TargetMatch}|{QualifierKey(entry)}|{string.Join(',', templateIds)}";
+        return $"{entry.TargetMatch}|{QualifierKey(entry)}|{string.Join(',', templateIds)}";
     }
 
     private static string QualifierKey(ItemReqEntry entry)

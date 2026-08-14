@@ -40,73 +40,21 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         Func<string, string> mapDisplayName)
     {
         var model = Builder.Build(snapshot, globalLocaleValue, isSpecialItemTpl);
-        var firstLane = model.Lanes.Count > 0 ? model.Lanes[0] : null;
         var firstNode = model.Nodes.Count > 0 ? model.Nodes[0] : null;
 
         sb.Append("<section class=\"qbGraphExplorer\" aria-label=\"Quest tree\">");
 
-        sb.Append("<nav class=\"qbTraderNav\" data-qb-trader-nav=\"1\" aria-label=\"Trader navigation\">");
-        sb.Append("<div class=\"qbTraderNavLeading\">");
-        sb.Append("<span class=\"qbTraderNavLabel\">Trader focus</span>");
-        sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton qbTraderNavStep\" data-qb-trader-nav-prev=\"1\" aria-label=\"Previous trader\" title=\"Previous trader\"><span aria-hidden=\"true\">&#8592;</span><span class=\"qbTraderNavActionText\">Previous</span></button>");
-        sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton qbTraderNavStep\" data-qb-trader-nav-next=\"1\" aria-label=\"Next trader\" title=\"Next trader\"><span class=\"qbTraderNavActionText\">Next</span><span aria-hidden=\"true\">&#8594;</span></button>");
-        sb.Append("<span class=\"qbTraderNavContext\" data-qb-trader-context=\"1\">");
-        if (firstLane is null)
-        {
-            sb.Append("No trader lanes");
-        }
-        else
-        {
-            sb.Append("Viewing <strong data-qb-trader-context-name=\"1\">")
-                .Append(html(firstLane.Label))
-                .Append("</strong> <span data-qb-trader-context-position=\"1\">1 of ")
-                .Append(model.Lanes.Count)
-                .Append("</span>");
-        }
-
-        sb.Append("</span>");
-        sb.Append("</div>");
-        sb.Append("<div class=\"qbTraderNavListWrap\">");
-        sb.Append("<div class=\"qbTraderNavList\" role=\"tablist\" aria-label=\"Trader list\">");
-        for (var i = 0; i < model.Lanes.Count; i++)
-        {
-            var lane = model.Lanes[i];
-            sb.Append("<button type=\"button\" class=\"secondary qbTraderNavButton qbTraderNavJump");
-            if (i == 0)
-            {
-                sb.Append(" is-active");
-            }
-
-            sb.Append("\" role=\"tab\" aria-selected=\"")
-                .Append(i == 0 ? "true" : "false")
-                .Append("\" tabindex=\"")
-                .Append(i == 0 ? "0" : "-1")
-                .Append("\" aria-controls=\"qbQuestGraphViewport\" aria-label=\"")
-                .Append(html(lane.Label))
-                .Append(", ")
-                .Append(lane.QuestCount)
-                .Append(lane.QuestCount == 1 ? " quest" : " quests")
-                .Append("\" data-qb-trader-nav-target=\"")
-                .Append(html(lane.TraderId))
-                .Append("\" data-qb-trader-label=\"")
-                .Append(html(lane.Label))
-                .Append("\" data-qb-trader-center=\"")
-                .Append(lane.CenterRailX)
-                .Append("\"><span class=\"qbTraderNavName\">")
-                .Append(html(lane.Label))
-                .Append("</span><span class=\"qbTraderNavCount\" aria-hidden=\"true\">")
-                .Append(lane.QuestCount)
-                .Append("</span></button>");
-        }
-        sb.Append("</div>");
-        sb.Append("</div>");
-        sb.Append("</nav>");
-
-        sb.Append("<div class=\"graphcontrols qbGraphControls\" aria-label=\"Graph display options\">");
+        sb.Append("<div class=\"graphcontrols qbGraphControls qbGraphToolbar\" aria-label=\"Graph display options and legend\">");
         sb.Append("<span class=\"qbGraphControlsLabel\">Connections</span>");
         sb.Append("<label><input type=\"checkbox\" id=\"qbToggleCollectorEdges\" /> Collector connections</label>");
         sb.Append("<label><input type=\"checkbox\" id=\"qbToggleNetworkProviderEdges\" checked=\"checked\" /> Network Provider Pt.1 connections</label>");
         sb.Append("<label><input type=\"checkbox\" id=\"qbToggleCrossTraderEdges\" /> Hide cross-trader connections</label>");
+        sb.Append("<span class=\"qbGraphToolbarDivider\" aria-hidden=\"true\"></span>");
+        sb.Append("<span class=\"qbGraphLegendTitle\">Legend</span>");
+        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendNode is-main\" aria-hidden=\"true\"></span>Main progression</span>");
+        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendNode is-root\" aria-hidden=\"true\"></span>Branch start</span>");
+        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-primary\" aria-hidden=\"true\"></span>Primary unlock</span>");
+        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-related\" aria-hidden=\"true\"></span>Related / cross-trader</span>");
         sb.Append("<span class=\"qbGraphControlsSpacer\" aria-hidden=\"true\"></span>");
         sb.Append("<button type=\"button\" class=\"secondary qbGraphCenterSelection\" data-qb-graph-center-selection=\"1\" aria-controls=\"qbQuestGraphViewport\"");
         if (firstNode is null)
@@ -118,14 +66,6 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("<button type=\"button\" class=\"secondary qbGraphInspectorToggle\" data-qb-graph-inspector-toggle=\"1\" aria-controls=\"qbGraphInspector\" aria-expanded=\"true\">Hide details</button>");
         sb.Append("</div>");
 
-        sb.Append("<div class=\"qbGraphLegend\" aria-label=\"Graph legend\">");
-        sb.Append("<span class=\"qbGraphLegendTitle\">Legend</span>");
-        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendNode is-main\" aria-hidden=\"true\"></span>Main progression</span>");
-        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendNode is-root\" aria-hidden=\"true\"></span>Branch start</span>");
-        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-primary\" aria-hidden=\"true\"></span>Primary unlock</span>");
-        sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-related\" aria-hidden=\"true\"></span>Related / cross-trader</span>");
-        sb.Append("</div>");
-
         sb.Append("<div class='qbGraphPane' data-qb-quest-pane='1'");
         if (!string.IsNullOrWhiteSpace(model.InitialPaneKey))
         {
@@ -134,9 +74,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
 
         sb.Append(">\n");
         sb.Append("<div class='qbGraphCanvasCard'>");
-        sb.Append("<div class=\"qbGraphViewportBar\"><div class=\"qbGraphViewportContext\"><span>Focused lane</span><strong data-qb-graph-focus-label=\"1\">")
-            .Append(html(firstLane?.Label ?? "None"))
-            .Append("</strong></div><div class=\"qbGraphViewportContext qbGraphSelectionContext\"><span>Selected quest</span><strong data-qb-graph-selection-label=\"1\">")
+        sb.Append("<div class=\"qbGraphViewportBar\"><div class=\"qbGraphViewportContext qbGraphSelectionContext\"><span>Selected quest</span><strong data-qb-graph-selection-label=\"1\">")
             .Append(html(firstNode?.Title ?? "None"))
             .Append("</strong></div></div>");
         sb.Append("<div class='graphwrap' id='qbQuestGraphViewport' role='region' tabindex='0' aria-label='Scrollable quest dependency graph'>");

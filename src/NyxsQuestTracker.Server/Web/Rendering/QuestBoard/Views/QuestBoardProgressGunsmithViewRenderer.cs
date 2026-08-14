@@ -33,23 +33,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             .Where(static quest => !string.IsNullOrWhiteSpace(quest.QuestId))
             .GroupBy(static quest => quest.QuestId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
-        var numberedCount = quests.Count(static quest => quest.PartNumber.HasValue);
-        var specialCount = quests.Count - numberedCount;
         var firstQuestId = quests[0].Quest.QuestId;
-
-        sb.Append("<section class=\"qbGunsmithSummary\" data-qb-gunsmith-summary=\"1\" data-quest-count=\"")
-            .Append(quests.Count)
-            .Append("\"><div class=\"qbGunsmithSummaryTop\"><div><div class=\"qbGunsmithSummaryTitle\">Series progress</div><div class=\"dim\">")
-            .Append(numberedCount)
-            .Append(" numbered builds");
-        if (specialCount > 0)
-        {
-            sb.Append(" + ").Append(specialCount).Append(" special order").Append(specialCount == 1 ? string.Empty : "s");
-        }
-
-        sb.Append("</div></div><div class=\"qbGunsmithSummaryCount\" data-qb-gunsmith-summary-count=\"1\">0/")
-            .Append(quests.Count)
-            .Append("</div></div><div class=\"qbGunsmithSummaryProgress\"><div class=\"qbProgressBar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbProgressBarFill\" style=\"width:0%\"></div></div><div class=\"qbGunsmithSummaryPercent\" data-qb-gunsmith-summary-percent=\"1\">0%</div></div></section>");
 
         sb.Append("<div class=\"qbQuestPane qbGunsmithPane\" data-qb-quest-pane=\"1\" data-qb-active-pane-key=\"")
             .Append(ctx.Html(firstQuestId))
@@ -442,7 +426,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             return;
         }
 
-        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4><table class=\"qbGunsmithSpecTable\"><tbody>");
+        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4><table class=\"qbItemSubTable qbGunsmithSpecTable\"><thead><tr><th>Specification</th><th>Requirement</th></tr></thead><tbody>");
         if (requirement.TargetItemTpls.Count > 0)
         {
             sb.Append("<tr class=\"qbGunsmithWeapon\"><th scope=\"row\">Required weapon</th><td>")
@@ -485,7 +469,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             AppendNamedSpec(sb, ctx, "Required category", ResolveItemName(ctx, categoryId));
         }
 
-        sb.Append("</tbody></table><p class=\"qbGunsmithGuideNote\">Specifications come from the active SPT quest database and include changes made by installed mods.</p></section>");
+        sb.Append("</tbody></table></section>");
     }
 
     private static void AppendNumericSpec(

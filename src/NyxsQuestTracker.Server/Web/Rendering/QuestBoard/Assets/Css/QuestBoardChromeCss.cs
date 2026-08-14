@@ -37,11 +37,11 @@ a:hover { text-decoration: underline; }
 header { padding: 10px 16px 12px 16px; border-bottom: 1px solid #2a2f3a; background: #121622; position: sticky; top: 0; z-index: 20; flex: 0 0 auto; }
 
 /* Unified header */
-.qbHeaderTop { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
-.qbBrand { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.qbTitle { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; }
+.qbHeaderTop { display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr); gap: 12px 18px; align-items: center; }
+.qbHeaderPageTitle { margin: 0; color: #edf2f8; font-size: 22px; font-weight: 750; line-height: 1.2; text-align: center; }
+.qbHeaderBalance { min-width: 220px; }
 
-.qbProfileCard { margin-left: auto; min-width: 220px; padding: 8px 10px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; display: flex; flex-direction: column; gap: 4px; }
+.qbProfileCard { justify-self: start; min-width: 220px; padding: 8px 10px; border: 1px solid #2a2f3a; border-radius: 12px; background: #0f1115; display: flex; flex-direction: column; gap: 4px; }
 .qbProfileIdentity { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .qbProfileName { font-size: 15px; font-weight: 700; line-height: 1.2; }
 .qbProfileChip { display: inline-flex; align-items: center; border: 1px solid #334155; border-radius: 999px; padding: 1px 8px; font-size: 11px; color: #cbd5e1; background: #111827; }
@@ -55,7 +55,6 @@ main {
   box-sizing: border-box;
   padding: var(--qb-main-pad-block) var(--qb-page-pad-inline);
 }
-.qbPageHeading { margin: 2px 0 14px; text-align: center; font-size: 22px; line-height: 1.2; font-weight: 750; color: #edf2f8; }
 /* Keep table content covered until the first profile snapshot and visibility pass are complete. */
 body.qb-prehide main { visibility: hidden; }
 .qbInitialLoad {
@@ -122,7 +121,6 @@ body.qb-prehide main { visibility: hidden; }
 }
 
 form.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-top: 10px; }
-/* Settings button is intentionally right-aligned in the header bar. */
 .viewbar { width: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .viewgroup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .qbProgressTabs { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

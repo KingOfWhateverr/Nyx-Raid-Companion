@@ -140,6 +140,10 @@ Inventory readiness uses objective state and progress before reporting remaining
   stable source/key tie-breakers. This greedy policy is deterministic and deliberately conservative for overlapping
   any-of item sets.
 
-The workspace's "Needed soon" total includes each trader branch's nearest incomplete quest plus two dependent
-steps, and the next upgrade stage for each Hideout area. The Quests and Hideout source toggles can be combined, but
-the client always keeps at least one source enabled.
+Each item's detail pane reports its own total needed, matching stash quantity, needed-soon quantity, and already
+handed-in quantity. "Needed soon" includes each trader branch's nearest incomplete quest plus two dependent steps,
+and the next upgrade stage for each Hideout area. The Quests and Hideout source toggles can be combined. If the user
+turns off the only active source, the client switches to the other source so one always remains enabled.
+
+FiR and standard requirements with the same templates and qualifiers share one item row. Allocation still treats
+them separately: FiR demand reserves FiR inventory first, while each usage row retains its own FiR indicator.

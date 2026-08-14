@@ -118,9 +118,11 @@ public sealed class GunsmithProgressRendererTests
 
         var rendered = html.ToString();
         Assert.DoesNotContain("qbGunsmithPartTag", rendered, StringComparison.Ordinal);
-        Assert.Contains("<table class=\"qbGunsmithSpecTable\"><tbody>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<table class=\"qbItemSubTable qbGunsmithSpecTable\"><thead><tr><th>Specification</th><th>Requirement</th></tr></thead><tbody>", rendered, StringComparison.Ordinal);
         Assert.Contains("<th scope=\"row\">Durability</th><td>At least 60%", rendered, StringComparison.Ordinal);
         Assert.Contains("qbQuestPaneDetailHeadingLine", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Series progress", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Specifications come from", rendered, StringComparison.Ordinal);
     }
 
     private static QuestTreeIndexResponseDto CreateSnapshot(params QuestBranchDto[] quests)
