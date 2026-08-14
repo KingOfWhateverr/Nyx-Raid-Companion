@@ -45,6 +45,9 @@ public sealed class QuestBoardProgressPresentationTests
         Assert.Contains("class=\"qbSkillsCard", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("class=\"qbSkillsSummaryGrid\"", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("<th>Required</th><th>Current progress</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.Contains("Related quests", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        var retiredLabel = string.Concat("quest ", "gate");
+        Assert.DoesNotContain(retiredLabel, QuestBoardLiveStateScript.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -60,6 +63,8 @@ public sealed class QuestBoardProgressPresentationTests
         Assert.Contains("qbHideoutRequirementTable", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("<th>Upgrade</th><th>Type</th><th>Requirement</th><th>Progress</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("qbHideoutStageList", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.Contains(".qbHideoutAreaCard { min-width: 0; overflow: hidden;", QuestBoardPageCss.Css, StringComparison.Ordinal);
+        Assert.Contains(".qbHideoutBar { box-sizing: border-box; width: 100%; min-width: 0;", QuestBoardPageCss.Css, StringComparison.Ordinal);
     }
 
     private static RenderContext CreateContext(string progressTab)

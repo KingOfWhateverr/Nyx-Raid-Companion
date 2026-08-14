@@ -338,9 +338,9 @@ internal sealed class QuestBoardItemsViewRenderer
         }
 
         sb.Append("</div></div>");
-        sb.Append("<div class=\"qbItemsGroupNumbers\"><span>Need <strong data-qb-item-required>")
+        sb.Append("<div class=\"qbItemsGroupNumbers\"><span>Needed <strong data-qb-item-required>")
             .Append(FormatQuantity(required))
-            .Append("</strong></span><span>Owned <strong data-qb-item-owned>—</strong></span><span>Allocated <strong data-qb-item-allocated>—</strong></span><span>Left <strong data-qb-item-remaining>—</strong></span></div>");
+            .Append("</strong></span><span>In stash <strong data-qb-item-owned>—</strong></span><span>Allocated <strong data-qb-item-allocated>—</strong></span><span>Remaining <strong data-qb-item-remaining>—</strong></span></div>");
         AppendInventoryBar(sb);
         sb.Append("</div>");
     }

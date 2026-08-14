@@ -6,15 +6,15 @@ internal static class QuestBoardHideoutCss
 /* Progress view (Hideout) */
 .qbHideoutDashboard { display: grid; gap: 14px; }
 .qbHideoutAreaGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px; }
-.qbHideoutAreaCard { min-width: 0; padding: 12px; border: 1px solid #303a4d; border-radius: 10px; background: #121622; color: inherit; display: grid; gap: 9px; text-align: left; }
+.qbHideoutAreaCard { min-width: 0; overflow: hidden; padding: 12px; border: 1px solid #303a4d; border-radius: 10px; background: #121622; color: inherit; display: grid; gap: 9px; text-align: left; }
 .qbHideoutAreaCard:hover { border-color: #46536a; background: #151a27; }
 .qbHideoutAreaCard.active { border-color: #3b82f6; background: #102044; box-shadow: 0 0 0 1px rgb(59 130 246 / .28) inset; }
 .qbHideoutAreaCard.is-constructing { border-color: #a16207; }
-.qbHideoutAreaTop { display:flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.qbHideoutAreaTop strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qbHideoutAreaTop > span { color: #dbeafe; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.qbHideoutAreaTop { min-width: 0; overflow: hidden; display:flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.qbHideoutAreaTop strong { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qbHideoutAreaTop > span { flex: 0 0 auto; color: #dbeafe; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .qbHideoutAreaFoot { color: #95a2b6; font-size: 11px; }
-.qbHideoutBar { height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
+.qbHideoutBar { box-sizing: border-box; width: 100%; min-width: 0; height: 10px; background: #0f1115; border: 1px solid #2a2f3a; border-radius: 999px; overflow: hidden; }
 .qbHideoutFill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.2s ease; }
 .qbHideoutProgressPercent { font-size: 15px; font-weight: 600; color: #a9b1c1; }
 .qbHideoutInfo { border: 1px solid #303a4d; border-radius: 12px; background: #121622; overflow: hidden; }

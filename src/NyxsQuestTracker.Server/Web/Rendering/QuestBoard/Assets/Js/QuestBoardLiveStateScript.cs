@@ -511,6 +511,14 @@ internal static class QuestBoardLiveStateScript
               if(questsSourceEl&&hideoutSourceEl&&!questsSourceEl.checked&&!hideoutSourceEl.checked) questsSourceEl.checked=true;
               if(firEl) firEl.checked=readSaved('fir','0')==='1';
               if(neededEl) neededEl.checked=readSaved('needed','0')==='1';
+              function ensureQuestSourceForCollector(){
+                if(!scopeEl||!scopeEl.checked||!questsSourceEl||questsSourceEl.checked) return;
+                questsSourceEl.checked=true;
+                if(hideoutSourceEl&&hideoutSourceEl.checked) hideoutSourceEl.checked=false;
+                save('source-quests','1');
+                save('source-hideout',hideoutSourceEl&&hideoutSourceEl.checked?'1':'0');
+              }
+              ensureQuestSourceForCollector();
               function scope(){ return scopeEl&&scopeEl.checked ? 'collector' : 'all'; }
               function sourceEnabled(source){ return source==='hideout' ? !!(hideoutSourceEl&&hideoutSourceEl.checked) : !!(questsSourceEl&&questsSourceEl.checked); }
               function attrNumber(node,name){ return parseInt(node.getAttribute(name)||'0',10)||0; }
@@ -763,8 +771,18 @@ internal static class QuestBoardLiveStateScript
                   if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Home'||event.key==='End'){ event.preventDefault(); moveItemFocus(this,event.key); }
                 });
               }
-              if(scopeEl) scopeEl.addEventListener('change',function(){save('scope',scopeEl.checked?'1':'0');applyFilters();});
-              function sourceChanged(changed,other,key,otherKey){ if(changed&&!changed.checked&&other&&!other.checked)other.checked=true; save(key,changed&&changed.checked?'1':'0'); save(otherKey,other&&other.checked?'1':'0'); applyFilters(); }
+              if(scopeEl) scopeEl.addEventListener('change',function(){
+                ensureQuestSourceForCollector();
+                save('scope',scopeEl.checked?'1':'0');
+                applyFilters();
+              });
+              function sourceChanged(changed,other,key,otherKey){
+                if(changed&&!changed.checked&&other&&!other.checked)other.checked=true;
+                if(scopeEl&&scopeEl.checked&&questsSourceEl&&!questsSourceEl.checked){ scopeEl.checked=false; save('scope','0'); }
+                save(key,changed&&changed.checked?'1':'0');
+                save(otherKey,other&&other.checked?'1':'0');
+                applyFilters();
+              }
               if(questsSourceEl) questsSourceEl.addEventListener('change',function(){sourceChanged(questsSourceEl,hideoutSourceEl,'source-quests','source-hideout');});
               if(hideoutSourceEl) hideoutSourceEl.addEventListener('change',function(){sourceChanged(hideoutSourceEl,questsSourceEl,'source-hideout','source-quests');});
               if(firEl) firEl.addEventListener('change',function(){save('fir',firEl.checked?'1':'0');applyFilters();});
@@ -841,7 +859,7 @@ internal static class QuestBoardLiveStateScript
                     html+='<button type="button" role="option" aria-selected="'+(active?'true':'false')+'" class="qbSkillsCard'+(active?' active':'')+'" data-skill-id="'+esc(g.skillId||'')+'">';
                     html+='<span class="qbSkillsCardTop"><strong>'+esc(g.skillName||g.skillId||'Skill')+'</strong><span>Level '+(g.currentLevel||0)+'</span></span>';
                     html+='<span class="qbSkillsCardProgress"><span class="qbSkillsCardFill" style="width:'+lp+'%"></span></span>';
-                    html+='<span class="qbSkillsCardMeta">'+(reqs.length||0)+' quest gate'+((reqs.length||0)===1?'':'s')+(maxReq?' · highest L'+maxReq:'')+'</span></button>';
+                    html+='<span class="qbSkillsCardMeta">'+(reqs.length||0)+' related quest'+((reqs.length||0)===1?'':'s')+(maxReq?' · highest L'+maxReq:'')+'</span></button>';
                   }
                   listEl.innerHTML=html;
                   var rows=listEl.querySelectorAll('[data-skill-id]');
@@ -853,8 +871,8 @@ internal static class QuestBoardLiveStateScript
                   var reqs=g.requirements||[]; var curXp=(g.currentXp||0); var curLvl=(g.currentLevel||0); var nextXp=(g.nextLevelXp||g.currentLevelStartXp||0); var currentPct=levelPct(g);
                   var html='';
                   html+='<section class="qbSkillsDetail active">';
-                  html+='<div class="qbSkillsDetailTitle"><div><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="sub">Progress toward the next skill level and related quest gates</div></div></div>';
-                  html+='<div class="qbSkillsSummaryGrid"><div><span>Current level</span><strong>'+curLvl+'</strong></div><div><span>Total XP</span><strong>'+curXp+'</strong></div><div><span>Next level</span><strong>'+(g.isElite?'Elite':nextXp+' XP')+'</strong></div><div><span>Quest gates</span><strong>'+reqs.length+'</strong></div></div>';
+                  html+='<div class="qbSkillsDetailTitle"><div><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="sub">Progress toward the next skill level and quests that depend on it</div></div></div>';
+                  html+='<div class="qbSkillsSummaryGrid"><div><span>Current level</span><strong>'+curLvl+'</strong></div><div><span>Total XP</span><strong>'+curXp+'</strong></div><div><span>Next level</span><strong>'+(g.isElite?'Elite':nextXp+' XP')+'</strong></div><div><span>Related quests</span><strong>'+reqs.length+'</strong></div></div>';
                   html+='<div class="qbSkillsDetailProgress"><div class="qbItemProgressBar qbItemProgressBarGroup" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+currentPct+'"><div class="qbItemProgressFill" style="width:'+currentPct+'%"></div></div><div class="qbHideoutProgressPercent">'+currentPct+'%</div></div>';
                   html+='<table class="qbItemSubTable qbSkillsReqTable"><thead><tr><th>Quest</th><th>Trader</th><th>Required</th><th>Current progress</th></tr></thead><tbody>';
                   for(var j=0;j<reqs.length;j++){
