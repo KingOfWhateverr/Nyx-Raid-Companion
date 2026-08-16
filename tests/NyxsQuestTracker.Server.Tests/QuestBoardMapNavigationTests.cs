@@ -69,20 +69,32 @@ public sealed class QuestBoardMapNavigationTests
     {
         var writer = new HtmlWriter();
 
-        QuestBoardHeaderRenderer.Render(writer, CreateTraderContext(selectedTrader: "prapor"));
+        QuestBoardHeaderRenderer.Render(writer, CreateTraderContext(selectedTrader: "prapor", selectedMap: MapConstants.SkillId));
 
         var html = writer.ToString();
         Assert.Contains("class=\"qbMapNav qbTraderNav\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Activity filters\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapLocationRail qbTraderLocationRail\"", html, StringComparison.Ordinal);
         Assert.Contains("class=\"qbMapLocationCard qbTraderLocationCard active\"", html, StringComparison.Ordinal);
         Assert.Contains("aria-label=\"All traders, 2 quests\"", html, StringComparison.Ordinal);
         Assert.Contains("aria-label=\"Prapor, 1 quest\"", html, StringComparison.Ordinal);
         Assert.Contains("aria-label=\"Therapist, 1 quest\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"All, 2 quests\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Skills, 1 quest\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Quest, 1 quest\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Any Location", html, StringComparison.Ordinal);
         Assert.Contains(
-            "/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=0&amp;trader=prapor",
+            "/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=0&amp;trader=prapor&amp;map=skill_progress",
+            html,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=0&amp;trader=prapor&amp;map=quest_progress",
             html,
             StringComparison.Ordinal);
         Assert.DoesNotContain("qbPickBar", html, StringComparison.Ordinal);
+        Assert.Contains(".qbTraderLocationCard.is-fallback .qbMapLocationImage", QuestBoardPageCss.Css, StringComparison.Ordinal);
+        Assert.Contains("object-fit: contain", QuestBoardPageCss.Css, StringComparison.Ordinal);
+        Assert.Contains("object-position: right center", QuestBoardPageCss.Css, StringComparison.Ordinal);
     }
 
     private static RenderContext CreateMapContext(string? selectedMap)
@@ -134,13 +146,15 @@ public sealed class QuestBoardMapNavigationTests
             traderAvatarById: new Dictionary<string, string>());
     }
 
-    private static RenderContext CreateTraderContext(string? selectedTrader)
+    private static RenderContext CreateTraderContext(string? selectedTrader, string? selectedMap)
     {
         var rows = new List<Row>
         {
-            CreateRow("prapor-quest", "prapor-1", null, "prapor", "Prapor"),
-            CreateRow("prapor-quest", "prapor-2", null, "prapor", "Prapor"),
-            CreateRow("therapist-quest", "therapist-1", null, "therapist", "Therapist"),
+            CreateRow("prapor-skill", "prapor-1", new MapRefDto(MapConstants.SkillId, MapConstants.SkillName, MapSource.RuleBased), "prapor", "Prapor"),
+            CreateRow("prapor-skill", "prapor-2", new MapRefDto(MapConstants.SkillId, MapConstants.SkillName, MapSource.RuleBased), "prapor", "Prapor"),
+            CreateRow("prapor-quest", "prapor-3", new MapRefDto(MapConstants.QuestId, MapConstants.QuestName, MapSource.RuleBased), "prapor", "Prapor"),
+            CreateRow("therapist-skill", "therapist-1", new MapRefDto(MapConstants.SkillId, MapConstants.SkillName, MapSource.RuleBased), "therapist", "Therapist"),
+            CreateRow("therapist-any", "therapist-2", new MapRefDto(MapConstants.AnyLocationId, MapConstants.AnyLocationName, MapSource.RuleBased), "therapist", "Therapist"),
         };
         var snapshot = new QuestTreeIndexResponseDto(
             ApiVersion: "test",
@@ -160,16 +174,16 @@ public sealed class QuestBoardMapNavigationTests
             rows: rows,
             viewSelection: QuestBoardViewSelection.Parse("trader", null),
             trader: selectedTrader,
-            map: null,
+            map: selectedMap,
             traderIds: ["prapor", "therapist"],
             traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["prapor"] = "Prapor",
                 ["therapist"] = "Therapist",
             },
-            mapIds: [],
+            mapIds: [MapConstants.AnyLocationId, MapConstants.SkillId, MapConstants.QuestId],
             hasUnresolvedMapBucket: false,
-            mapDisplayName: static value => value,
+            mapDisplayName: MapName,
             globalLocaleValue: static _ => null,
             isSpecialItemTpl: static _ => false,
             traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -244,6 +258,7 @@ public sealed class QuestBoardMapNavigationTests
         {
             MapConstants.AnyLocationId => MapConstants.AnyLocationName,
             MapConstants.SkillId => MapConstants.SkillName,
+            MapConstants.QuestId => MapConstants.QuestName,
             MapConstants.NoMapId => MapConstants.NoMapName,
             "bigmap" => "Customs",
             "future_modded_location" => "Northstar",

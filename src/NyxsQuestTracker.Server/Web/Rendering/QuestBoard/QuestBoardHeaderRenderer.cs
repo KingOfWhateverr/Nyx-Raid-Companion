@@ -14,11 +14,23 @@ internal sealed class QuestBoardHeaderRenderer
 
     internal static void Render(HtmlWriter w, RenderContext ctx)
     {
+        var rowsForTraderCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Trader
+            && !string.IsNullOrWhiteSpace(ctx.Map)
+            ? ctx.AllRows
+                .Where(row => GetRowMapBucketIds(row).Contains(ctx.Map, StringComparer.OrdinalIgnoreCase))
+                .ToList()
+            : ctx.AllRows;
         var traderQuestCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Trader
-            ? BuildTraderQuestCounts(ctx.AllRows)
+            ? BuildTraderQuestCounts(rowsForTraderCounts)
             : null;
-        var mapQuestCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Map
-            ? BuildMapQuestCounts(ctx.AllRows)
+        var rowsForMapCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Trader
+            && !string.IsNullOrWhiteSpace(ctx.Trader)
+            ? ctx.AllRows
+                .Where(row => string.Equals(row.Trader.TraderId, ctx.Trader, StringComparison.OrdinalIgnoreCase))
+                .ToList()
+            : ctx.AllRows;
+        var mapQuestCounts = ctx.ViewSelection.ViewKey is QuestBoardViewKey.Map or QuestBoardViewKey.Trader
+            ? BuildMapQuestCounts(rowsForMapCounts)
             : null;
 
         Render(
@@ -73,6 +85,15 @@ internal sealed class QuestBoardHeaderRenderer
 
         w.Append("<form class=\"filters\" method=\"get\" action=\"/questboard/\">");
         w.Append("<input type=\"hidden\" name=\"view\" value=\"").AppendEscaped(selection.CanonicalViewValue).Append("\"/>");
+        if (!string.IsNullOrWhiteSpace(trader))
+        {
+            w.Append("<input type=\"hidden\" name=\"trader\" value=\"").AppendEscaped(trader).Append("\"/>");
+        }
+
+        if (!string.IsNullOrWhiteSpace(map))
+        {
+            w.Append("<input type=\"hidden\" name=\"map\" value=\"").AppendEscaped(map).Append("\"/>");
+        }
 
         w.Append("<div class=\"viewbar\">");
         w.Append("<div class=\"viewgroup\" role=\"navigation\" aria-label=\"View\">");
@@ -109,7 +130,11 @@ internal sealed class QuestBoardHeaderRenderer
                 traderIds,
                 traderNameById,
                 traderAvatarById,
-                traderQuestCounts ?? TraderQuestCounts.Empty);
+                map,
+                mapIds,
+                mapDisplayName,
+                traderQuestCounts ?? TraderQuestCounts.Empty,
+                mapQuestCounts ?? MapQuestCounts.Empty);
         }
         else if (selection.ViewKey == QuestBoardViewKey.Map)
         {
@@ -187,13 +212,19 @@ internal sealed class QuestBoardHeaderRenderer
     private static void RenderViewLink(HtmlWriter w, QuestBoardViewSelection selection, string? trader, string? map, bool hideCompleted, bool hideLocked, QuestBoardViewKey viewKey, string label)
     {
         var active = selection.ViewKey == viewKey;
+        var targetTrader = viewKey == QuestBoardViewKey.Trader ? trader : null;
+        var preservedActivityMap = !string.Equals(map, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(map) || IsActivityMapBucket(map))
+            ? map
+            : null;
+        var targetMap = viewKey is QuestBoardViewKey.Trader or QuestBoardViewKey.Map ? preservedActivityMap : null;
         w.Append("<a class=\"viewbtn");
         if (active) w.Append(" active");
         w.Append("\" href=\"")
             .AppendEscaped(BuildViewHref(
                 viewKey,
-                trader,
-                map,
+                targetTrader,
+                targetMap,
                 viewKey == QuestBoardViewKey.Progress
                     ? (selection.HasUnknownProgressTab ? QuestBoardProgressTabKey.Items : selection.ProgressTabKey)
                     : null,
@@ -264,12 +295,57 @@ internal sealed class QuestBoardHeaderRenderer
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
         IReadOnlyDictionary<string, string> traderAvatarById,
-        TraderQuestCounts questCounts)
+        string? selectedMap,
+        IReadOnlyList<string> mapIds,
+        Func<string, string> mapDisplayName,
+        TraderQuestCounts traderQuestCounts,
+        MapQuestCounts mapQuestCounts)
     {
+        var activityIds = mapIds
+            .Where(IsActivityMapBucket)
+            .Where(id => !string.Equals(id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(QuestBoardRenderHelpers.MapUiOrderIndex)
+            .ThenBy(id => QuestBoardRenderHelpers.GetMapBucketLabel(id, mapDisplayName), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         w.Append("<nav class=\"qbMapNav qbTraderNav\" aria-label=\"Quest trader filters\">");
-        w.Append("<section class=\"qbMapNavGroup qbTraderNavAll\" aria-label=\"All traders\"><div class=\"qbMapActivityRail\">");
-        RenderTraderAllLink(w, string.IsNullOrWhiteSpace(selectedTrader), questCounts.AllQuestCount, hideCompleted, hideLocked);
+        w.Append("<section class=\"qbMapNavGroup qbMapNavActivities\" aria-label=\"Activity filters\"><div class=\"qbMapActivityRail\">");
+        RenderTraderActivityLink(
+            w,
+            selectedTrader,
+            idValue: null,
+            selected: string.IsNullOrWhiteSpace(selectedMap),
+            label: "All",
+            mapQuestCounts.AllQuestCount,
+            hideCompleted,
+            hideLocked);
+        foreach (var activityId in activityIds)
+        {
+            RenderTraderActivityLink(
+                w,
+                selectedTrader,
+                activityId,
+                string.Equals(activityId, selectedMap, StringComparison.OrdinalIgnoreCase),
+                QuestBoardRenderHelpers.GetMapBucketLabel(activityId, mapDisplayName),
+                mapQuestCounts.Get(activityId),
+                hideCompleted,
+                hideLocked);
+        }
+
         w.Append("</div></section><section class=\"qbMapNavGroup qbTraderNavTraders\" aria-label=\"Trader filters\"><div class=\"qbMapLocationRail qbTraderLocationRail\">");
+
+        RenderTraderLocationLink(
+            w,
+            traderId: null,
+            selected: string.IsNullOrWhiteSpace(selectedTrader),
+            label: "All traders",
+            color: "#475569",
+            traderQuestCounts.AllQuestCount,
+            hideCompleted,
+            hideLocked,
+            selectedMap,
+            imageUrl: null);
 
         foreach (var id in traderIds)
         {
@@ -283,18 +359,22 @@ internal sealed class QuestBoardHeaderRenderer
                 active,
                 label,
                 color,
-                questCounts.Get(id),
+                traderQuestCounts.Get(id),
                 hideCompleted,
                 hideLocked,
+                selectedMap,
                 imageUrl);
         }
 
         w.Append("</div></section></nav>");
     }
 
-    private static void RenderTraderAllLink(
+    private static void RenderTraderActivityLink(
         HtmlWriter w,
+        string? selectedTrader,
+        string? idValue,
         bool selected,
+        string label,
         int questCount,
         bool hideCompleted,
         bool hideLocked)
@@ -302,25 +382,26 @@ internal sealed class QuestBoardHeaderRenderer
         w.Append("<a class=\"qbMapActivityChip");
         if (selected) w.Append(" active");
         w.Append("\" href=\"")
-            .AppendEscaped(BuildPickerHref("trader", "trader", null, hideCompleted, hideLocked))
+            .AppendEscaped(BuildTraderPickerHref(selectedTrader, idValue, hideCompleted, hideLocked))
             .Append("\" aria-label=\"")
-            .AppendEscaped(BuildQuestCountAccessibleLabel("All traders", questCount))
+            .AppendEscaped(BuildQuestCountAccessibleLabel(label, questCount))
             .Append("\"");
         if (selected) w.Append(" aria-current=\"page\"");
-        w.Append("><span class=\"qbMapActivityLabel\">All traders</span><span class=\"qbMapFilterCount\" aria-hidden=\"true\">")
+        w.Append("><span class=\"qbMapActivityLabel\">").AppendEscaped(label).Append("</span><span class=\"qbMapFilterCount\" aria-hidden=\"true\">")
             .Append(questCount.ToString(CultureInfo.InvariantCulture))
             .Append("</span></a>");
     }
 
     private static void RenderTraderLocationLink(
         HtmlWriter w,
-        string traderId,
+        string? traderId,
         bool selected,
         string label,
         string color,
         int questCount,
         bool hideCompleted,
         bool hideLocked,
+        string? selectedMap,
         string? imageUrl)
     {
         var hasAvatar = !string.IsNullOrWhiteSpace(imageUrl);
@@ -330,7 +411,7 @@ internal sealed class QuestBoardHeaderRenderer
         if (!hasAvatar) w.Append(" is-fallback");
         if (selected) w.Append(" active");
         w.Append("\" href=\"")
-            .AppendEscaped(BuildPickerHref("trader", "trader", traderId, hideCompleted, hideLocked))
+            .AppendEscaped(BuildTraderPickerHref(traderId, selectedMap, hideCompleted, hideLocked))
             .Append("\" aria-label=\"")
             .AppendEscaped(BuildQuestCountAccessibleLabel(label, questCount))
             .Append("\"");
@@ -647,6 +728,32 @@ internal sealed class QuestBoardHeaderRenderer
         if (!string.IsNullOrWhiteSpace(idValue))
         {
             hrefParts.Add(idKey + "=" + Uri.EscapeDataString(idValue));
+        }
+
+        return "/questboard/?" + string.Join("&", hrefParts);
+    }
+
+    private static string BuildTraderPickerHref(
+        string? traderId,
+        string? activityMapId,
+        bool hideCompleted,
+        bool hideLocked)
+    {
+        var hrefParts = new List<string>(5)
+        {
+            "view=trader",
+            "hideCompleted=" + (hideCompleted ? "1" : "0"),
+            "hideLocked=" + (hideLocked ? "1" : "0"),
+        };
+
+        if (!string.IsNullOrWhiteSpace(traderId))
+        {
+            hrefParts.Add("trader=" + Uri.EscapeDataString(traderId));
+        }
+
+        if (!string.IsNullOrWhiteSpace(activityMapId))
+        {
+            hrefParts.Add("map=" + Uri.EscapeDataString(activityMapId));
         }
 
         return "/questboard/?" + string.Join("&", hrefParts);

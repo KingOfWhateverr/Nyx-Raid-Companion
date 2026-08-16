@@ -35,13 +35,9 @@ internal static class QuestPrerequisiteDisplayBuilder
                 continue;
             }
 
-            if (requirement.Kind.Equals("Level", StringComparison.OrdinalIgnoreCase)
-                && requirement.Value.HasValue)
+            // The quest header already displays its required player level.
+            if (requirement.Kind.Equals("Level", StringComparison.OrdinalIgnoreCase))
             {
-                var compareMethod = NormalizeCompareMethod(requirement.CompareMethod);
-                labels.Add(new QuestReferenceDisplayModel(compareMethod == ">="
-                    ? $"Level {FormatRequirementNumber(requirement.Value.Value)}"
-                    : $"Level {compareMethod} {FormatRequirementNumber(requirement.Value.Value)}"));
                 continue;
             }
 

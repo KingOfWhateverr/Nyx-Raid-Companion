@@ -85,7 +85,8 @@ internal sealed class QuestBoardPageRenderer
             return new[] { UnresolvedMapBucketKey };
         }
 
-        if (viewSelection.ViewKey == QuestBoardViewKey.Map && !string.IsNullOrWhiteSpace(map))
+        if ((viewSelection.ViewKey == QuestBoardViewKey.Map || viewSelection.ViewKey == QuestBoardViewKey.Trader)
+            && !string.IsNullOrWhiteSpace(map))
         {
             rows = rows.Where(r => KeysFor(r).Any(k => string.Equals(k, map, StringComparison.OrdinalIgnoreCase))).ToList();
         }
@@ -192,7 +193,7 @@ internal sealed class QuestBoardPageRenderer
         return new PreparationPlan(
             BuildRows: buildRows,
             BuildTraderMetadata: buildTraderMetadata,
-            BuildMapMetadata: selection.ViewKey == QuestBoardViewKey.Map);
+            BuildMapMetadata: selection.ViewKey is QuestBoardViewKey.Map or QuestBoardViewKey.Trader);
     }
 
 

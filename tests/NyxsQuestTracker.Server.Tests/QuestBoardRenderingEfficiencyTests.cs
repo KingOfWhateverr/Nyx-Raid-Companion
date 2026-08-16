@@ -18,7 +18,7 @@ public sealed class QuestBoardRenderingEfficiencyTests
 
     [Theory]
     [InlineData("map", null, true, false, true)]
-    [InlineData("trader", null, true, true, false)]
+    [InlineData("trader", null, true, true, true)]
     [InlineData("name", null, true, false, false)]
     [InlineData("globalgraph", null, false, false, false)]
     [InlineData("settings", null, false, false, false)]

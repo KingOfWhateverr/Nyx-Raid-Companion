@@ -143,7 +143,11 @@ internal static class QuestBoardMapNavigationCss
   text-shadow: 0 1px 3px #000;
   white-space: nowrap;
 }
-.qbTraderLocationCard .qbMapLocationImage { object-position: center top; }
+.qbTraderLocationCard .qbMapLocationImage,
+.qbTraderLocationCard.is-fallback .qbMapLocationImage {
+  object-fit: contain;
+  object-position: right center;
+}
 .qbMapLocationCount {
   position: absolute;
   top: 6px;

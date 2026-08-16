@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
+using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
+using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Display;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 using Xunit;
 
@@ -80,6 +83,32 @@ public sealed class QuestBoardQuestDetailPresentationTests
         Assert.Contains(">Delivery from the Past</a>", rendered, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PrerequisiteLabelsOmitTheLevelAlreadyShownInTheQuestHeader()
+    {
+        var prerequisite = CreateQuest("prior", []);
+        var quest = CreateQuest(
+            "quest",
+            [
+                new QuestStartRequirementDto("Level", Value: 15),
+                new QuestStartRequirementDto("Quest", QuestId: prerequisite.QuestId),
+            ]);
+        var questById = new Dictionary<string, QuestBranchDto>(StringComparer.OrdinalIgnoreCase)
+        {
+            [quest.QuestId] = quest,
+            [prerequisite.QuestId] = prerequisite,
+        };
+
+        var labels = QuestPrerequisiteDisplayBuilder.ResolvePrerequisiteLabels(quest, questById, static _ => null);
+
+        var label = Assert.Single(labels);
+        Assert.Equal("prior", label.Label);
+        Assert.Equal("prior", label.QuestId);
+
+        var levelOnly = quest with { StartRequirements = [new QuestStartRequirementDto("Level", Value: 15)] };
+        Assert.Empty(QuestPrerequisiteDisplayBuilder.ResolvePrerequisiteLabels(levelOnly, questById, static _ => null));
+    }
+
     private static readonly QuestPaneSectionLabelsModel Labels = new(
         "Prerequisites",
         "Fail Conditions",
@@ -109,4 +138,27 @@ public sealed class QuestBoardQuestDetailPresentationTests
                     [new QuestRewardDisplayModel(QuestRewardPresentationKind.QuestUnlock, "QUEST", string.Empty, "Unlocked quest", "unlocked")])
             ],
             StatusQuestIds: ["quest"]);
+
+    private static QuestBranchDto CreateQuest(string questId, IReadOnlyList<QuestStartRequirementDto> startRequirements)
+        => new(
+            QuestId: questId,
+            QuestName: questId,
+            Title: questId,
+            TraderId: "trader",
+            MinLevel: 15,
+            RequiredSide: "Any",
+            PrerequisiteQuestIds: [],
+            StartRequirements: startRequirements,
+            Rewards: [],
+            StartingItems: [],
+            FailRewards: [],
+            CompletionState: "AvailableForStart",
+            AcceptDelaySecondsMin: null,
+            AcceptDelaySecondsMax: null,
+            LeadsTo: [],
+            UnlockedBy: [],
+            LinkedOtherTraderQuests: [],
+            Objectives: [],
+            FailConditions: [],
+            FailRules: []);
 }
