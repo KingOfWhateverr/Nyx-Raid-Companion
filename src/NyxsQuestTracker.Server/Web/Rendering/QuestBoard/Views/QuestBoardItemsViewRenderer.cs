@@ -338,9 +338,7 @@ internal sealed class QuestBoardItemsViewRenderer
         }
 
         sb.Append("</div></div>");
-        sb.Append("<div class=\"qbItemsGroupNumbers\"><span>Needed <strong data-qb-item-required>")
-            .Append(FormatQuantity(required))
-            .Append("</strong></span><span>In stash <strong data-qb-item-owned>—</strong></span><span>Allocated <strong data-qb-item-allocated>—</strong></span><span>Remaining <strong data-qb-item-remaining>—</strong></span></div>");
+        sb.Append("<div class=\"qbItemsGroupNumbers\"><span>Total Remaining <strong data-qb-item-remaining>—</strong></span><span>Total in stash <strong data-qb-item-owned>—</strong></span><span>Needed soon <strong data-qb-item-metric=\"soon\">—</strong></span></div>");
         AppendInventoryBar(sb);
         sb.Append("</div>");
     }
@@ -405,13 +403,12 @@ internal sealed class QuestBoardItemsViewRenderer
         }
 
         sb.Append("<div class=\"qbItemsInventoryMetrics\">");
-        AppendInventoryMetric(sb, "Total needed", "required", FormatQuantity(required));
+        AppendInventoryMetric(sb, "Total Remaining", "remaining", FormatQuantity(required));
         AppendInventoryMetric(sb, "Total in stash", "owned", "—");
         AppendInventoryMetric(sb, "Needed soon", "soon", "—");
-        AppendInventoryMetric(sb, "Total handed in already", "handed-in", "—");
         sb.Append("</div>");
         sb.Append("<div class=\"qbItemsUsageEmpty qbHidden\" data-qb-item-usage-empty>No requirements match the selected filters.</div>");
-        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/><col class=\"qbItemCol-progress\"/></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th><th>Handed In</th></tr></thead><tbody>");
+        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th></tr></thead><tbody>");
 
         foreach (var entry in usageEntries)
         {
@@ -480,19 +477,7 @@ internal sealed class QuestBoardItemsViewRenderer
             .Append(entry.FoundInRaid ? "✓" : "—")
             .Append("</td><td class=\"qbItemRequirementsCell\">")
             .Append(html(FormatItemRequirements(entry)))
-            .Append("</td><td><div class=\"qbItemProgressRow qbItemObjectiveProgress\" data-qb-item-objective-progress=\"1\" data-objective-id=\"")
-            .Append(html(entry.ObjectiveId))
-            .Append("\">");
-        if (entry.Source == "hideout")
-        {
-            sb.Append("<span class=\"dim\">Upcoming upgrade</span>");
-        }
-        else
-        {
-            sb.Append("<div class=\"qbItemProgressBar qbItemProgressBarObjective\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><div class=\"qbItemProgressFill\" style=\"width:0%\"></div></div><span class=\"qbItemProgressPercent\" data-qb-item-objective-percent=\"1\">0%</span><span class=\"qbItemProgressCount\" data-qb-item-objective-count=\"1\">—</span>");
-        }
-
-        sb.Append("</div></td></tr>");
+            .Append("</td></tr>");
     }
 
     private static void AppendQualifierAttributes(StringBuilder sb, ItemReqGroup group)
@@ -663,8 +648,10 @@ internal sealed class QuestBoardItemsViewRenderer
         var templateIds = entry.TargetItemTpls
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim())
-            .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase);
-        return $"{entry.TargetMatch}|{QualifierKey(entry)}|{string.Join(',', templateIds)}";
+            .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var matchKey = templateIds.Count == 1 ? "Single" : entry.TargetMatch;
+        return $"{matchKey}|{QualifierKey(entry)}|{string.Join(',', templateIds)}";
     }
 
     private static string QualifierKey(ItemReqEntry entry)

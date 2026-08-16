@@ -60,6 +60,29 @@ public sealed class QuestBoardMapNavigationTests
         Assert.Contains(".qbMapLocationRail", QuestBoardPageCss.Css, StringComparison.Ordinal);
         Assert.Contains("grid-auto-flow: column", QuestBoardPageCss.Css, StringComparison.Ordinal);
         Assert.Contains("focus-visible", QuestBoardPageCss.Css, StringComparison.Ordinal);
+        Assert.Contains("line-height: 1.35", QuestBoardPageCss.Css, StringComparison.Ordinal);
+        Assert.Contains("padding-bottom: 1px", QuestBoardPageCss.Css, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TraderNavigationUsesTheMapCardStyleAndCountsDistinctQuests()
+    {
+        var writer = new HtmlWriter();
+
+        QuestBoardHeaderRenderer.Render(writer, CreateTraderContext(selectedTrader: "prapor"));
+
+        var html = writer.ToString();
+        Assert.Contains("class=\"qbMapNav qbTraderNav\"", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"qbMapLocationRail qbTraderLocationRail\"", html, StringComparison.Ordinal);
+        Assert.Contains("class=\"qbMapLocationCard qbTraderLocationCard active\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"All traders, 2 quests\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Prapor, 1 quest\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Therapist, 1 quest\"", html, StringComparison.Ordinal);
+        Assert.Contains(
+            "/questboard/?view=trader&amp;hideCompleted=1&amp;hideLocked=0&amp;trader=prapor",
+            html,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("qbPickBar", html, StringComparison.Ordinal);
     }
 
     private static RenderContext CreateMapContext(string? selectedMap)
@@ -111,13 +134,63 @@ public sealed class QuestBoardMapNavigationTests
             traderAvatarById: new Dictionary<string, string>());
     }
 
-    private static Row CreateRow(string questId, string objectiveId, MapRefDto? map)
+    private static RenderContext CreateTraderContext(string? selectedTrader)
+    {
+        var rows = new List<Row>
+        {
+            CreateRow("prapor-quest", "prapor-1", null, "prapor", "Prapor"),
+            CreateRow("prapor-quest", "prapor-2", null, "prapor", "Prapor"),
+            CreateRow("therapist-quest", "therapist-1", null, "therapist", "Therapist"),
+        };
+        var snapshot = new QuestTreeIndexResponseDto(
+            ApiVersion: "test",
+            IndexVersion: "test",
+            GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
+            BuildDurationMs: 0,
+            Stats: new QuestTreeIndexStatsDto(2, 2, 0, 0),
+            Traders: []);
+
+        return RenderContext.ForQuestBoardPage(
+            bodyClass: "view-trader",
+            flags: new RenderContext.RenderFlags(false, false, false, false),
+            hideCompleted: true,
+            hideLocked: false,
+            snapshot: snapshot,
+            allRows: rows,
+            rows: rows,
+            viewSelection: QuestBoardViewSelection.Parse("trader", null),
+            trader: selectedTrader,
+            map: null,
+            traderIds: ["prapor", "therapist"],
+            traderNameById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["prapor"] = "Prapor",
+                ["therapist"] = "Therapist",
+            },
+            mapIds: [],
+            hasUnresolvedMapBucket: false,
+            mapDisplayName: static value => value,
+            globalLocaleValue: static _ => null,
+            isSpecialItemTpl: static _ => false,
+            traderAvatarById: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["prapor"] = "data:image/png;base64,prapor",
+                ["therapist"] = "data:image/png;base64,therapist",
+            });
+    }
+
+    private static Row CreateRow(
+        string questId,
+        string objectiveId,
+        MapRefDto? map,
+        string traderId = "trader",
+        string traderName = "Trader")
     {
         var quest = new QuestBranchDto(
             QuestId: questId,
             QuestName: questId,
             Title: questId,
-            TraderId: "trader",
+            TraderId: traderId,
             MinLevel: 1,
             RequiredSide: "Any",
             PrerequisiteQuestIds: [],
@@ -152,7 +225,7 @@ public sealed class QuestBoardMapNavigationTests
             Children: []);
 
         return new Row(
-            new QuestTreeTraderDto("trader", "Trader", []),
+            new QuestTreeTraderDto(traderId, traderName, []),
             quest,
             objective,
             Order: 0,

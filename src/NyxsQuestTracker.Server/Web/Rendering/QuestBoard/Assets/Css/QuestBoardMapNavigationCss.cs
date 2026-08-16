@@ -132,16 +132,18 @@ internal static class QuestBoardMapNavigationCss
 }
 .qbMapLocationLabel {
   position: absolute;
-  inset: auto 32px 7px 9px;
+  inset: auto 32px 5px 9px;
   overflow: hidden;
+  padding-bottom: 1px;
   color: #f8fafc;
   font-size: 12px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.35;
   text-overflow: ellipsis;
   text-shadow: 0 1px 3px #000;
   white-space: nowrap;
 }
+.qbTraderLocationCard .qbMapLocationImage { object-position: center top; }
 .qbMapLocationCount {
   position: absolute;
   top: 6px;

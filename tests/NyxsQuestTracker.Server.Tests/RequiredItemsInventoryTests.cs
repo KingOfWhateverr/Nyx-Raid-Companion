@@ -191,7 +191,13 @@ public sealed class RequiredItemsInventoryTests
                 false,
                 string.Empty,
                 null,
-                [new HideoutNextStageDto(1, string.Empty, [new HideoutRequirementDto("Item", "Bolts", 2, 0, false, false, "hideout-item")])])]);
+                [new HideoutNextStageDto(
+                    1,
+                    string.Empty,
+                    [
+                        new HideoutRequirementDto("Item", "Bolts", 2, 0, false, false, "hideout-item"),
+                        new HideoutRequirementDto("Item", "Roubles", 2000, 0, false, false, "5449016a4bdc2d6f028b456f"),
+                    ])])]);
         var html = new StringBuilder();
 
         QuestBoardItemsViewRenderer.Render(html, rows, hideout);
@@ -202,6 +208,13 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("data-qb-item-source=\"hideout\" data-qb-item-fir=\"0\" data-qb-item-soon=\"1\"", rendered, StringComparison.Ordinal);
         Assert.Contains("Security Level 1", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-template-ids=\"hideout-item\"", rendered, StringComparison.Ordinal);
+        Assert.Equal(
+            2,
+            rendered.Split(
+                "data-qb-item-template-ids=\"5449016a4bdc2d6f028b456f\"",
+                StringSplitOptions.None).Length - 1);
+        Assert.Contains("Buyout", rendered, StringComparison.Ordinal);
+        Assert.Contains("Security Level 1", rendered, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -260,11 +273,12 @@ public sealed class RequiredItemsInventoryTests
         Assert.DoesNotContain("qbItemsChip is-qualified", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-fir-indicator title=\"Found in raid requirement remains\"", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("Found in raid required", rendered, StringComparison.Ordinal);
-        Assert.Contains(">Total needed</span>", rendered, StringComparison.Ordinal);
+        Assert.Contains(">Total Remaining</span>", rendered, StringComparison.Ordinal);
         Assert.Contains(">Total in stash</span>", rendered, StringComparison.Ordinal);
         Assert.Contains(">Needed soon</span>", rendered, StringComparison.Ordinal);
-        Assert.Contains(">Total handed in already</span>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<th>Handed In</th>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Total handed in already", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("<th>Handed In</th>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-qb-item-objective-progress", rendered, StringComparison.Ordinal);
         Assert.Contains("qbQuestStatusBadge qbQuestStatusLabel", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("qbItemsDetailInventoryBar", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("data-qb-item-inventory-hint", rendered, StringComparison.Ordinal);
@@ -349,13 +363,11 @@ public sealed class RequiredItemsInventoryTests
             [RowFor("ordinary-quest", "Debut", "ordinary-item", "MP-133 shotgun", foundInRaid: false)]);
         var rendered = html.ToString();
 
-        Assert.Contains("<span>Needed <strong data-qb-item-required>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<span>In stash <strong data-qb-item-owned>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<span>Allocated <strong data-qb-item-allocated>", rendered, StringComparison.Ordinal);
-        Assert.Contains("<span>Remaining <strong data-qb-item-remaining>", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("<span>Need <strong", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("<span>Owned <strong", rendered, StringComparison.Ordinal);
-        Assert.DoesNotContain("<span>Left <strong", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Total Remaining <strong data-qb-item-remaining>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Total in stash <strong data-qb-item-owned>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<span>Needed soon <strong data-qb-item-metric=\"soon\">", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-qb-item-required>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-qb-item-allocated>", rendered, StringComparison.Ordinal);
     }
 
     [Fact]

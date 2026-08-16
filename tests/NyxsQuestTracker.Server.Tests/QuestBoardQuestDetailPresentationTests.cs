@@ -31,6 +31,26 @@ public sealed class QuestBoardQuestDetailPresentationTests
     }
 
     [Fact]
+    public void DetailOmitsThePrerequisiteSectionWhenThereAreNoPrerequisites()
+    {
+        var detail = CreateDetail(failRules: []) with { Prerequisites = [] };
+        var html = new StringBuilder();
+
+        QuestBoardQuestDetailRenderer.AppendQuestDetail(
+            html,
+            static value => value ?? string.Empty,
+            static value => value,
+            Labels,
+            detail,
+            isActive: true);
+
+        var rendered = html.ToString();
+        Assert.DoesNotContain("Prerequisites", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbQuestPaneDetailColumnsSingle", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("(None)", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FailConditionUsesOneInlineOrangeTriggerAndLinksItsQuestReference()
     {
         var detail = CreateDetail(

@@ -14,6 +14,9 @@ internal sealed class QuestBoardHeaderRenderer
 
     internal static void Render(HtmlWriter w, RenderContext ctx)
     {
+        var traderQuestCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Trader
+            ? BuildTraderQuestCounts(ctx.AllRows)
+            : null;
         var mapQuestCounts = ctx.ViewSelection.ViewKey == QuestBoardViewKey.Map
             ? BuildMapQuestCounts(ctx.AllRows)
             : null;
@@ -31,6 +34,7 @@ internal sealed class QuestBoardHeaderRenderer
             ctx.MapIds,
             ctx.HasUnresolvedMapBucket,
             ctx.MapDisplayName,
+            traderQuestCounts,
             mapQuestCounts,
             ResolvePageTitle(ctx));
     }
@@ -48,6 +52,7 @@ internal sealed class QuestBoardHeaderRenderer
         IReadOnlyList<string> mapIds,
         bool hasUnresolvedMapBucket,
         Func<string, string> mapDisplayName,
+        TraderQuestCounts? traderQuestCounts = null,
         MapQuestCounts? mapQuestCounts = null,
         string pageTitle = "Quest Board")
     {
@@ -96,7 +101,15 @@ internal sealed class QuestBoardHeaderRenderer
         if (selection.ViewKey == QuestBoardViewKey.Trader)
         {
             RenderQuestVisibilityToggles(w, hideCompleted, hideLocked);
-            RenderTraderPicker(w, trader, hideCompleted, hideLocked, traderIds, traderNameById, traderAvatarById);
+            RenderTraderPicker(
+                w,
+                trader,
+                hideCompleted,
+                hideLocked,
+                traderIds,
+                traderNameById,
+                traderAvatarById,
+                traderQuestCounts ?? TraderQuestCounts.Empty);
         }
         else if (selection.ViewKey == QuestBoardViewKey.Map)
         {
@@ -250,12 +263,13 @@ internal sealed class QuestBoardHeaderRenderer
         bool hideLocked,
         IReadOnlyList<string> traderIds,
         IReadOnlyDictionary<string, string> traderNameById,
-        IReadOnlyDictionary<string, string> traderAvatarById)
+        IReadOnlyDictionary<string, string> traderAvatarById,
+        TraderQuestCounts questCounts)
     {
-        w.Append("<div class=\"qbPickBar\" role=\"listbox\" aria-label=\"Trader filter\">");
-
-        RenderPickLink(w, view: "trader", idKey: "trader", idValue: null, selected: string.IsNullOrWhiteSpace(selectedTrader),
-            label: "All", color: "#64748b", hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: null);
+        w.Append("<nav class=\"qbMapNav qbTraderNav\" aria-label=\"Quest trader filters\">");
+        w.Append("<section class=\"qbMapNavGroup qbTraderNavAll\" aria-label=\"All traders\"><div class=\"qbMapActivityRail\">");
+        RenderTraderAllLink(w, string.IsNullOrWhiteSpace(selectedTrader), questCounts.AllQuestCount, hideCompleted, hideLocked);
+        w.Append("</div></section><section class=\"qbMapNavGroup qbTraderNavTraders\" aria-label=\"Trader filters\"><div class=\"qbMapLocationRail qbTraderLocationRail\">");
 
         foreach (var id in traderIds)
         {
@@ -263,11 +277,71 @@ internal sealed class QuestBoardHeaderRenderer
             var active = string.Equals(id, selectedTrader, StringComparison.OrdinalIgnoreCase);
             var color = TraderColor(label);
             traderAvatarById.TryGetValue(id, out var imageUrl);
-            RenderPickLink(w, view: "trader", idKey: "trader", idValue: id, selected: active,
-                label: label, color: color, hideCompleted: hideCompleted, hideLocked: hideLocked, imageUrl: imageUrl);
+            RenderTraderLocationLink(
+                w,
+                id,
+                active,
+                label,
+                color,
+                questCounts.Get(id),
+                hideCompleted,
+                hideLocked,
+                imageUrl);
         }
 
-        w.Append("</div>");
+        w.Append("</div></section></nav>");
+    }
+
+    private static void RenderTraderAllLink(
+        HtmlWriter w,
+        bool selected,
+        int questCount,
+        bool hideCompleted,
+        bool hideLocked)
+    {
+        w.Append("<a class=\"qbMapActivityChip");
+        if (selected) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildPickerHref("trader", "trader", null, hideCompleted, hideLocked))
+            .Append("\" aria-label=\"")
+            .AppendEscaped(BuildQuestCountAccessibleLabel("All traders", questCount))
+            .Append("\"");
+        if (selected) w.Append(" aria-current=\"page\"");
+        w.Append("><span class=\"qbMapActivityLabel\">All traders</span><span class=\"qbMapFilterCount\" aria-hidden=\"true\">")
+            .Append(questCount.ToString(CultureInfo.InvariantCulture))
+            .Append("</span></a>");
+    }
+
+    private static void RenderTraderLocationLink(
+        HtmlWriter w,
+        string traderId,
+        bool selected,
+        string label,
+        string color,
+        int questCount,
+        bool hideCompleted,
+        bool hideLocked,
+        string? imageUrl)
+    {
+        var hasAvatar = !string.IsNullOrWhiteSpace(imageUrl);
+        var image = hasAvatar ? imageUrl! : SvgAvatarDataUri(label, color);
+
+        w.Append("<a class=\"qbMapLocationCard qbTraderLocationCard");
+        if (!hasAvatar) w.Append(" is-fallback");
+        if (selected) w.Append(" active");
+        w.Append("\" href=\"")
+            .AppendEscaped(BuildPickerHref("trader", "trader", traderId, hideCompleted, hideLocked))
+            .Append("\" aria-label=\"")
+            .AppendEscaped(BuildQuestCountAccessibleLabel(label, questCount))
+            .Append("\"");
+        if (selected) w.Append(" aria-current=\"page\"");
+        w.Append("><img class=\"qbMapLocationImage\" alt=\"\" aria-hidden=\"true\" src=\"")
+            .AppendEscaped(image)
+            .Append("\"/><span class=\"qbMapLocationShade\" aria-hidden=\"true\"></span><span class=\"qbMapLocationLabel\">")
+            .AppendEscaped(label)
+            .Append("</span><span class=\"qbMapFilterCount qbMapLocationCount\" aria-hidden=\"true\">")
+            .Append(questCount.ToString(CultureInfo.InvariantCulture))
+            .Append("</span></a>");
     }
 
     private static void RenderMapPicker(
@@ -435,6 +509,9 @@ internal sealed class QuestBoardHeaderRenderer
     }
 
     private static string BuildMapLinkAccessibleLabel(string label, int questCount)
+        => BuildQuestCountAccessibleLabel(label, questCount);
+
+    private static string BuildQuestCountAccessibleLabel(string label, int questCount)
         => FormattableString.Invariant($"{label}, {questCount} {(questCount == 1 ? "quest" : "quests")}");
 
     private static bool IsActivityMapBucket(string id)
@@ -491,6 +568,42 @@ internal sealed class QuestBoardHeaderRenderer
                 StringComparer.OrdinalIgnoreCase));
     }
 
+    private static TraderQuestCounts BuildTraderQuestCounts(IReadOnlyList<Row> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return TraderQuestCounts.Empty;
+        }
+
+        var allQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var questIdsByTrader = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            var questId = row.Quest.QuestId;
+            var traderId = row.Trader.TraderId;
+            if (string.IsNullOrWhiteSpace(questId) || string.IsNullOrWhiteSpace(traderId))
+            {
+                continue;
+            }
+
+            allQuestIds.Add(questId);
+            if (!questIdsByTrader.TryGetValue(traderId, out var questIds))
+            {
+                questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                questIdsByTrader[traderId] = questIds;
+            }
+
+            questIds.Add(questId);
+        }
+
+        return new TraderQuestCounts(
+            allQuestIds.Count,
+            questIdsByTrader.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Count,
+                StringComparer.OrdinalIgnoreCase));
+    }
+
     private static IReadOnlyList<string> GetRowMapBucketIds(Row row)
     {
         var ids = row.Objective.Map?.Ids;
@@ -515,32 +628,6 @@ internal sealed class QuestBoardHeaderRenderer
         }
 
         return [UnresolvedMapBucketKey];
-    }
-
-    private static void RenderPickLink(
-        HtmlWriter w,
-        string view,
-        string idKey,
-        string? idValue,
-        bool selected,
-        string label,
-        string color,
-        bool hideCompleted,
-        bool hideLocked,
-        string? imageUrl)
-    {
-        var href = BuildPickerHref(view, idKey, idValue, hideCompleted, hideLocked);
-
-        w.Append("<a class=\"qbPick");
-        if (selected) w.Append(" active");
-        w.Append("\" role=\"option\" aria-selected=\"").Append(selected ? "true" : "false").Append("\" href=\"")
-            .AppendEscaped(href)
-            .Append("\">");
-
-        var img = string.IsNullOrWhiteSpace(imageUrl) ? SvgAvatarDataUri(label, color) : imageUrl;
-        w.Append("<img class=\"qbPickImg\" alt=\"").AppendEscaped(label).Append("\" src=\"").AppendEscaped(img).Append("\"/>");
-        w.Append("<div class=\"qbPickLbl\">").AppendEscaped(label).Append("</div>");
-        w.Append("</a>");
     }
 
     private static string BuildPickerHref(
@@ -616,5 +703,13 @@ internal sealed class QuestBoardHeaderRenderer
 
         internal int Get(string bucketId)
             => QuestCountByBucket.TryGetValue(bucketId, out var count) ? count : 0;
+    }
+
+    internal sealed record TraderQuestCounts(int AllQuestCount, IReadOnlyDictionary<string, int> QuestCountByTrader)
+    {
+        internal static TraderQuestCounts Empty { get; } = new(0, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        internal int Get(string traderId)
+            => QuestCountByTrader.TryGetValue(traderId, out var count) ? count : 0;
     }
 }

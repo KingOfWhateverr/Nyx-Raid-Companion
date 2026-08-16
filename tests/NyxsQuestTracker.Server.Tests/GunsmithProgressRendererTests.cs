@@ -118,7 +118,10 @@ public sealed class GunsmithProgressRendererTests
 
         var rendered = html.ToString();
         Assert.DoesNotContain("qbGunsmithPartTag", rendered, StringComparison.Ordinal);
-        Assert.Contains("<table class=\"qbItemSubTable qbGunsmithSpecTable\"><thead><tr><th>Specification</th><th>Requirement</th></tr></thead><tbody>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<table class=\"qbItemSubTable qbGunsmithSpecTable\"><tbody>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("Build specifications", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("<th>Specification</th>", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("<th>Requirement</th>", rendered, StringComparison.Ordinal);
         Assert.Contains("<th scope=\"row\">Durability</th><td>At least 60%", rendered, StringComparison.Ordinal);
         Assert.Contains("qbQuestPaneDetailHeadingLine", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("Series progress", rendered, StringComparison.Ordinal);

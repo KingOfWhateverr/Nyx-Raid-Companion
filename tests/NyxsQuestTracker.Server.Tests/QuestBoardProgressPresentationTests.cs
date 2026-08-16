@@ -61,7 +61,9 @@ public sealed class QuestBoardProgressPresentationTests
         Assert.DoesNotContain("qbHideoutListHeader", html.ToString(), StringComparison.Ordinal);
         Assert.Contains("class=\"qbHideoutAreaCard", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("qbHideoutRequirementTable", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
-        Assert.Contains("<th>Upgrade</th><th>Type</th><th>Requirement</th><th>Progress</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.Contains("<th>Upgrade</th><th>Progress</th><th>Requirement</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("<th>Type</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Current station progress", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("qbHideoutStageList", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains(".qbHideoutAreaCard { min-width: 0; overflow: hidden;", QuestBoardPageCss.Css, StringComparison.Ordinal);
         Assert.Contains(".qbHideoutBar { box-sizing: border-box; width: 100%; min-width: 0;", QuestBoardPageCss.Css, StringComparison.Ordinal);

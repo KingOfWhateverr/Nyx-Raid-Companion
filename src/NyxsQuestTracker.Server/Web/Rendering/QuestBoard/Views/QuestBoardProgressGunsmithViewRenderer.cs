@@ -426,7 +426,7 @@ internal static class QuestBoardProgressGunsmithViewRenderer
             return;
         }
 
-        sb.Append("<section class=\"qbGunsmithGuide\"><h4 class=\"qbGunsmithGuideTitle\">Build specifications</h4><table class=\"qbItemSubTable qbGunsmithSpecTable\"><thead><tr><th>Specification</th><th>Requirement</th></tr></thead><tbody>");
+        sb.Append("<section class=\"qbGunsmithGuide\"><table class=\"qbItemSubTable qbGunsmithSpecTable\"><tbody>");
         if (requirement.TargetItemTpls.Count > 0)
         {
             sb.Append("<tr class=\"qbGunsmithWeapon\"><th scope=\"row\">Required weapon</th><td>")

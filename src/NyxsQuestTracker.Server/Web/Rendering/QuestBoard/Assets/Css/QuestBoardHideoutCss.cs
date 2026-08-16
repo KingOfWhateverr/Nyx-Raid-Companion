@@ -30,9 +30,8 @@ internal static class QuestBoardHideoutCss
 .qbHideoutFirCheck { color: #fbbf24; font-weight: 700; font-size: 12px; }
 .qbHideoutTableWrap { margin-top: 14px; overflow-x: auto; }
 .qbHideoutRequirementTable { min-width: 720px; }
-.qbHideoutRequirementTable th:first-child { width: 16%; }
+.qbHideoutRequirementTable th:first-child { width: 18%; }
 .qbHideoutRequirementTable th:nth-child(2) { width: 16%; }
-.qbHideoutRequirementTable th:last-child { width: 14%; }
 .qbHideoutRequirementTable tr.is-met td { background: rgb(5 46 22 / .2); }
 .qbHideoutRequirementState { color: #fca5a5; font-size: 12px; font-weight: 700; }
 .qbHideoutRequirementState.is-ready { color: #86efac; }

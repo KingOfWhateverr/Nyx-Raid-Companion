@@ -64,9 +64,13 @@ internal static class QuestBoardQuestDetailRenderer
             sb.Append("<span class='qbQuestPaneDetailDelay'>Start Delay: ").Append(html(detail.StartDelay)).Append("</span>");
         }
 
-        sb.Append("</div></div><div class='qbQuestPaneDetailColumns qbQuestPaneDetailColumnsSingle'>");
-        AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.Prerequisites);
-        sb.Append("</div>");
+        sb.Append("</div></div>");
+        if (detail.Prerequisites.Count > 0)
+        {
+            sb.Append("<div class='qbQuestPaneDetailColumns qbQuestPaneDetailColumnsSingle'>");
+            AppendQuestLinkColumn(sb, html, labels.Prerequisites, detail.Prerequisites);
+            sb.Append("</div>");
+        }
 
         if (detail.FailRuleGroups.Count > 0)
         {
@@ -142,18 +146,11 @@ internal static class QuestBoardQuestDetailRenderer
     {
         sb.Append("<section class='qbQuestPaneInfoSection'>");
         sb.Append("<h4 class='qbQuestPaneInfoSectionTitle'>").Append(html(title)).Append("</h4><ul class='qbQuestPaneInfoList'>");
-        if (references.Count == 0)
+        foreach (var reference in references)
         {
-            sb.Append("<li class='qbQuestPaneInfoItem'><span class='mono'>(None)</span></li>");
-        }
-        else
-        {
-            foreach (var reference in references)
-            {
-                sb.Append("<li class='qbQuestPaneInfoItem'>");
-                AppendQuestReference(sb, html, reference.Label, reference.QuestId);
-                sb.Append("</li>");
-            }
+            sb.Append("<li class='qbQuestPaneInfoItem'>");
+            AppendQuestReference(sb, html, reference.Label, reference.QuestId);
+            sb.Append("</li>");
         }
 
         sb.Append("</ul></section>");

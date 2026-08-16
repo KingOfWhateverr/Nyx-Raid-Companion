@@ -532,7 +532,7 @@ internal static class QuestBoardLiveStateScript
                 var usageRows=detail.querySelectorAll('[data-qb-item-usage]');
                 var collectorOnly=scope()==='collector';
                 var totals={
-                  required:0,handInRequired:0,progressCredit:0,soon:0,handedIn:0,
+                  required:0,handInRequired:0,progressCredit:0,soon:0,
                   fir:{required:0,handInRequired:0,progressCredit:0},
                   standard:{required:0,handInRequired:0,progressCredit:0}
                 };
@@ -563,7 +563,7 @@ internal static class QuestBoardLiveStateScript
                     totals.required+=outstanding;
                     bucket.required+=outstanding;
                     var isHandIn=window.QbItemsAllocation&&window.QbItemsAllocation.isHandIn(objectiveType);
-                    if(isHandIn){ totals.handInRequired+=outstanding; bucket.handInRequired+=outstanding; totals.handedIn+=Math.max(0,quantity-outstanding); }
+                    if(isHandIn){ totals.handInRequired+=outstanding; bucket.handInRequired+=outstanding; }
                     else if(window.QbItemsAllocation){
                       var credit=window.QbItemsAllocation.progressCredit(
                         quantity,
@@ -669,7 +669,6 @@ internal static class QuestBoardLiveStateScript
                   allocated:(fir?fir.allocated:0)+(standard?standard.allocated:0),
                   remaining:(fir?fir.remaining:outstanding.fir.required)+(standard?standard.remaining:outstanding.standard.required),
                   soon:outstanding.soon,
-                  handedIn:outstanding.handedIn,
                   firRequired:outstanding.fir.required
                 };
                 result.percent=result.required>0?Math.min(100,Math.round(((result.required-result.remaining)/result.required)*100)):100;
@@ -689,10 +688,8 @@ internal static class QuestBoardLiveStateScript
                 for(var f=0;f<fills.length;f++){ fills[f].style.width=(allocationReady?inv.percent:0)+'%'; var bar=fills[f].parentNode; if(bar) bar.setAttribute('aria-valuenow',(allocationReady?inv.percent:0).toString()); }
                 var percents=node.querySelectorAll('[data-qb-item-inventory-percent]');
                 for(var p=0;p<percents.length;p++) percents[p].textContent=(allocationReady?inv.percent:0)+'%';
-                var soonEls=node.querySelectorAll('[data-qb-item-metric="soon"]');
+                var soonEls=node.querySelectorAll('[data-qb-item-soon], [data-qb-item-metric="soon"]');
                 for(var s=0;s<soonEls.length;s++) soonEls[s].textContent=fmt(inv.soon);
-                var handedInEls=node.querySelectorAll('[data-qb-item-metric="handed-in"]');
-                for(var h=0;h<handedInEls.length;h++) handedInEls[h].textContent=fmt(inv.handedIn);
                 var firIndicators=node.querySelectorAll('[data-qb-item-fir-indicator]');
                 for(var fi=0;fi<firIndicators.length;fi++) firIndicators[fi].classList.toggle('qbHidden',inv.firRequired<=0);
                 node.classList.toggle('is-ready',allocationReady&&inv.remaining===0);
@@ -921,20 +918,19 @@ internal static class QuestBoardLiveStateScript
                   var a=null; for(var i=0;i<areas.length;i++){ if((areas[i]||{}).type===selected){ a=areas[i]; break; } }
                   if(!a){ infoEl.innerHTML='<div class="dim">Select an area.</div>'; return; }
                   var lvl=(a.currentLevel||0); var max=(a.maxLevel||0); var p=Math.round(pct01(a.progress01)*100); var stages=(a.upcomingStages&&a.upcomingStages.length)?a.upcomingStages:(a.nextStage?[a.nextStage]:[]); var html='';
-                  html+='<section class="qbHideoutDetail active"><div class="qbHideoutInfoTitle"><div><div class="name">'+esc(a.name||'')+'</div><div class="sub">Current station progress and upcoming upgrade requirements</div></div><span class="qbHideoutChip">Level '+lvl+' / '+max+'</span>'+(a.isConstructing?'<span class="qbHideoutChip is-constructing">Currently constructing</span>':'')+'</div>';
+                  html+='<section class="qbHideoutDetail active"><div class="qbHideoutInfoTitle"><div class="name">'+esc(a.name||'')+'</div><span class="qbHideoutChip">Level '+lvl+' / '+max+'</span>'+(a.isConstructing?'<span class="qbHideoutChip is-constructing">Currently constructing</span>':'')+'</div>';
                   html+='<div class="qbHideoutDetailProgress"><div class="qbHideoutBar"><div class="qbHideoutFill" style="width:'+p+'%"></div></div><div class="qbHideoutProgressPercent">'+p+'%</div></div>';
                   if(a.currentStageDescription) html+='<div class="sub">'+esc(a.currentStageDescription)+'</div>';
                   if(stages.length){
-                    html+='<div class="qbHideoutTableWrap"><table class="qbItemSubTable qbHideoutRequirementTable"><thead><tr><th>Upgrade</th><th>Type</th><th>Requirement</th><th>Progress</th></tr></thead><tbody>';
+                    html+='<div class="qbHideoutTableWrap"><table class="qbItemSubTable qbHideoutRequirementTable"><thead><tr><th>Upgrade</th><th>Progress</th><th>Requirement</th></tr></thead><tbody>';
                     for(var si=0;si<stages.length;si++){
                       var st=stages[si]||{}; var reqs=st.requirements||[];
-                      if(!reqs.length){ html+='<tr><td>Level '+(st.level||0)+'</td><td colspan="3" class="dim">No requirements</td></tr>'; continue; }
+                      if(!reqs.length){ html+='<tr><td>Level '+(st.level||0)+'</td><td colspan="2" class="dim">No requirements</td></tr>'; continue; }
                       for(var rj=0;rj<reqs.length;rj++){
                         var rq=reqs[rj]||{}; var cur=(typeof rq.current==='number')?rq.current:null; var req=(typeof rq.required==='number')?rq.required:null; var fir=!!rq.requiresFoundInRaid;
-                        var kind=(rq.kind||'Requirement').toString(); var kindLabel=kind==='TraderLoyalty'?'Trader loyalty':kind==='Area'?'Hideout area':kind;
                         html+='<tr class="'+(rq.isMet?'is-met':'')+'">';
                         if(rj===0)html+='<td rowspan="'+reqs.length+'"><strong>Level '+(st.level||0)+'</strong>'+(st.description?'<div class="dim">'+esc(st.description)+'</div>':'')+'</td>';
-                        html+='<td>'+esc(kindLabel)+'</td><td>'+esc(rq.display||'')+(fir?'<span class="qbHideoutFirCheck" title="Found in raid">✓</span>':'')+'</td><td><span class="qbHideoutRequirementState '+(rq.isMet?'is-ready':'')+'">'+(rq.isMet?'Ready':(cur!==null&&req!==null?cur+'/'+req:'Missing'))+'</span></td></tr>';
+                        html+='<td><span class="qbHideoutRequirementState '+(rq.isMet?'is-ready':'')+'">'+(rq.isMet?'Ready':(cur!==null&&req!==null?cur+'/'+req:'Missing'))+'</span></td><td>'+esc(rq.display||'')+(fir?'<span class="qbHideoutFirCheck" title="Found in raid">✓</span>':'')+'</td></tr>';
                       }
                     }
                     html+='</tbody></table></div>';
