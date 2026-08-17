@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Assets.Css;
@@ -26,7 +28,7 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.DoesNotContain("qbGraphOverview", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("qbTraderNav", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("Trader focus", rendered, StringComparison.Ordinal);
-        Assert.Contains("id='qbQuestGraphViewport' role='region' tabindex='0'", rendered, StringComparison.Ordinal);
+        Assert.Contains("id='qbQuestGraphViewport' role='application' tabindex='0'", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-trader-key='prapor'", rendered, StringComparison.Ordinal);
         Assert.Contains("aria-label='First Steps, Lv 1+'", rendered, StringComparison.Ordinal);
 
@@ -34,6 +36,11 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("id=\"qbToggleNetworkProviderEdges\"", rendered, StringComparison.Ordinal);
         Assert.Contains("id=\"qbToggleCrossTraderEdges\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-graph-center-selection=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-zoom-out=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-zoom-in=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-fit=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-reset=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-shortcuts-open=\"1\"", rendered, StringComparison.Ordinal);
         Assert.Contains("<dialog class='qbGraphDialog'", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-graph-dialog='1'", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-graph-dialog-close='1'", rendered, StringComparison.Ordinal);
@@ -96,6 +103,19 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("if(dialog.open) dialog.close()", script, StringComparison.Ordinal);
         Assert.Contains("dialog.addEventListener('close'", script, StringComparison.Ordinal);
         Assert.Contains("lastTrigger.focus({preventScroll:true})", script, StringComparison.Ordinal);
+        Assert.Contains("scroller.addEventListener('wheel'", script, StringComparison.Ordinal);
+        Assert.Contains("{passive:false}", script, StringComparison.Ordinal);
+        Assert.Contains("event.deltaY>0?1/1.1:1.1", script, StringComparison.Ordinal);
+        Assert.Contains("svg.style.width=Math.round(baseWidth*scale)+'px'", script, StringComparison.Ordinal);
+        Assert.Contains("scroller._qbGraphScale=scale", script, StringComparison.Ordinal);
+        Assert.Contains("scroller.addEventListener('pointerdown'", script, StringComparison.Ordinal);
+        Assert.Contains("directionalNode(visible,node,key)", script, StringComparison.Ordinal);
+        Assert.Contains("key==='PageUp'||key==='PageDown'", script, StringComparison.Ordinal);
+        Assert.Contains("key.toLowerCase()==='f'", script, StringComparison.Ordinal);
+        Assert.Contains("key.toLowerCase()==='c'", script, StringComparison.Ordinal);
+        Assert.Contains("key==='?'&&shortcuts", script, StringComparison.Ordinal);
+        Assert.Contains("setRovingNode(nodes,node)", script, StringComparison.Ordinal);
+        Assert.Contains("if(event.ctrlKey||event.metaKey) return", script, StringComparison.Ordinal);
         Assert.DoesNotContain("scrollIntoView", script, StringComparison.Ordinal);
         Assert.Contains("if(isGraphPane) return;", liveStateScript, StringComparison.Ordinal);
     }
@@ -110,9 +130,38 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("height: var(--qb-graph-surface-height)", graphCss, StringComparison.Ordinal);
         Assert.Contains(".qbGraphDialog::backdrop", graphCss, StringComparison.Ordinal);
         Assert.Contains(".qbGraphDialogContent .qbQuestPaneInfoInner", graphCss, StringComparison.Ordinal);
-        Assert.Contains(".qbGraphDialog { width: calc(100vw - 20px)", responsiveCss, StringComparison.Ordinal);
+        Assert.Contains(".graphwrap { cursor: grab; overscroll-behavior: contain; }", graphCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphZoomControls", graphCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphDialog, .qbGraphShortcutDialog { width: calc(100vw - 20px)", responsiveCss, StringComparison.Ordinal);
         Assert.DoesNotContain(".qbGraphInspector", graphCss, StringComparison.Ordinal);
         Assert.DoesNotContain(".qbGraphCanvasCard .graphwrap { height: calc(100dvh", graphCss, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GraphScriptIsValidJavaScript()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"nyx-graph-{Guid.NewGuid():N}.js");
+        try
+        {
+            File.WriteAllText(tempPath, QuestBoardGraphScript.Value);
+            var startInfo = new ProcessStartInfo("node")
+            {
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add("--check");
+            startInfo.ArgumentList.Add(tempPath);
+            using var process = Process.Start(startInfo);
+            Assert.NotNull(process);
+            var standardError = process!.StandardError.ReadToEnd();
+            process.WaitForExit();
+            Assert.True(process.ExitCode == 0, standardError);
+        }
+        finally
+        {
+            File.Delete(tempPath);
+        }
     }
 
     private static QuestTreeIndexResponseDto CreateSnapshot()

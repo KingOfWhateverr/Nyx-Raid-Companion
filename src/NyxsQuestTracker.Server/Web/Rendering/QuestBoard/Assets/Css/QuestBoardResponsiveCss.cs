@@ -66,7 +66,7 @@ internal static class QuestBoardResponsiveCss
   .qbGraphExplorer { --qb-graph-surface-height: clamp(420px, 62dvh, 600px); }
   .qbGraphControlsSpacer { flex-basis: 100%; height: 0; }
   .qbGraphCanvasCard .graphwrap { height: auto; min-height: 0; max-height: none; }
-  .qbGraphDialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
+  .qbGraphDialog, .qbGraphShortcutDialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
   .qbGraphDialogSurface { max-height: calc(100dvh - 20px); }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
   .qbProgressUnlockRow { width: 100%; min-width: 0; }
@@ -81,8 +81,10 @@ internal static class QuestBoardResponsiveCss
   .qbHeaderPageTitle { grid-row: 1; }
   .qbProfileCard { grid-row: 2; width: 100%; box-sizing: border-box; }
   .qbGraphToolbarDivider { flex-basis: 100%; width: auto; min-height: 1px; height: 1px; }
+  .qbGraphZoomControls { order: 2; }
   .qbGraphViewportBar { align-items: flex-start; flex-direction: column; gap: 4px; }
   .qbGraphSelectionContext { justify-content: flex-start; }
+  .qbGraphShortcutList > div { grid-template-columns: 1fr; gap: 5px; }
 }
 """;
 }

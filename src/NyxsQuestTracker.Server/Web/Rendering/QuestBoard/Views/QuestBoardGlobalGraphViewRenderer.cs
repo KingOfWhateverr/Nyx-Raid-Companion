@@ -56,13 +56,20 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-primary\" aria-hidden=\"true\"></span>Primary unlock</span>");
         sb.Append("<span class=\"qbGraphLegendItem\"><span class=\"qbGraphLegendLine is-related\" aria-hidden=\"true\"></span>Related / cross-trader</span>");
         sb.Append("<span class=\"qbGraphControlsSpacer\" aria-hidden=\"true\"></span>");
-        sb.Append("<button type=\"button\" class=\"secondary qbGraphCenterSelection\" data-qb-graph-center-selection=\"1\" aria-controls=\"qbQuestGraphViewport\"");
+        sb.Append("<div class=\"qbGraphZoomControls\" role=\"group\" aria-label=\"Graph zoom\">");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphZoomButton\" data-qb-graph-zoom-out=\"1\" aria-label=\"Zoom out\" aria-keyshortcuts=\"-\">&minus;</button>");
+        sb.Append("<output class=\"qbGraphZoomLevel\" data-qb-graph-zoom-level=\"1\" aria-label=\"Graph zoom level\">100%</output>");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphZoomButton\" data-qb-graph-zoom-in=\"1\" aria-label=\"Zoom in\" aria-keyshortcuts=\"+\">+</button>");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphFitButton\" data-qb-graph-fit=\"1\" aria-keyshortcuts=\"F\">Fit</button>");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphResetButton\" data-qb-graph-reset=\"1\" aria-keyshortcuts=\"0\">Reset</button></div>");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphCenterSelection\" data-qb-graph-center-selection=\"1\" aria-controls=\"qbQuestGraphViewport\" aria-keyshortcuts=\"C\"");
         if (firstNode is null)
         {
             sb.Append(" disabled");
         }
 
         sb.Append(">Center selected</button>");
+        sb.Append("<button type=\"button\" class=\"secondary qbGraphShortcutsButton\" data-qb-graph-shortcuts-open=\"1\" aria-haspopup=\"dialog\" aria-controls=\"qbGraphShortcutsDialog\" aria-keyshortcuts=\"?\">Shortcuts</button>");
         sb.Append("</div>");
 
         sb.Append("<div class='qbGraphPane' data-qb-quest-pane='1'");
@@ -76,7 +83,8 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("<div class=\"qbGraphViewportBar\"><div class=\"qbGraphViewportContext qbGraphSelectionContext\"><span>Selected quest</span><strong data-qb-graph-selection-label=\"1\">")
             .Append(html(firstNode?.Title ?? "None"))
             .Append("</strong></div></div>");
-        sb.Append("<div class='graphwrap' id='qbQuestGraphViewport' role='region' tabindex='0' aria-label='Scrollable quest dependency graph'>");
+        sb.Append("<p class='qbVisuallyHidden' id='qbGraphKeyboardHelp'>Use the mouse wheel or plus and minus keys to zoom. Drag the canvas or use arrow keys to pan. Press question mark for all shortcuts.</p>");
+        sb.Append("<div class='graphwrap' id='qbQuestGraphViewport' role='application' tabindex='0' aria-label='Interactive quest dependency graph' aria-describedby='qbGraphKeyboardHelp' aria-keyshortcuts='+ - 0 F C ? ArrowLeft ArrowRight ArrowUp ArrowDown PageUp PageDown'>");
         sb.Append("<svg class=\"graphsvg\" xmlns=\"http://www.w3.org/2000/svg\" role=\"group\" aria-label=\"Global quest dependency graph\" width=\"")
             .Append(model.SvgWidth)
             .Append("\" height=\"")
@@ -194,7 +202,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
                 .Append(html(node.QuestId))
                 .Append("' data-quest-ids='")
                 .Append(html(string.Join(",", node.StatusQuestIds)))
-                .Append("' tabindex='0' role='button'>");
+                .Append("' tabindex='0' role='button' aria-keyshortcuts='Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown Home End'>");
             sb.Append("<rect class=\"graphnode\" x=\"").Append(node.X).Append("\" y=\"").Append(node.Y).Append("\" width=\"")
                 .Append(node.Width).Append("\" height=\"").Append(node.Height).Append("\" rx=\"10\" ry=\"10\" />");
             sb.Append("<text class=\"graphlabel\" x=\"").Append(node.X + 10).Append("\" y=\"").Append(node.Y + 22).Append("\">")
@@ -220,7 +228,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         sb.Append("</svg></div></div>");
         sb.Append("<dialog class='qbGraphDialog' id='qbGraphDialog' data-qb-graph-dialog='1' aria-labelledby='qbGraphDialogTitle'>");
         sb.Append("<div class='qbGraphDialogSurface'><div class='qbGraphDialogHeader'><h2 id='qbGraphDialogTitle'>Quest details</h2>");
-        sb.Append("<button type='button' class='qbGraphDialogClose' data-qb-graph-dialog-close='1' aria-label='Close quest details'>&times;</button></div>");
+        sb.Append("<button type='button' class='qbGraphDialogClose' data-qb-graph-dialog-close='1' aria-label='Close quest details' aria-keyshortcuts='Escape'>&times;</button></div>");
         sb.Append("<div class='qbQuestPaneInfo qbGraphDialogContent'><div class='qbQuestPaneInfoInner'>");
         if (model.Details.Count == 0)
         {
@@ -234,7 +242,22 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             }
         }
 
-        sb.Append("</div></div></div></dialog></div></section>");
+        sb.Append("</div></div></div></dialog>");
+        sb.Append("<dialog class='qbGraphShortcutDialog' id='qbGraphShortcutsDialog' data-qb-graph-shortcuts-dialog='1' aria-labelledby='qbGraphShortcutsTitle'>");
+        sb.Append("<div class='qbGraphDialogSurface'><div class='qbGraphDialogHeader'><h2 id='qbGraphShortcutsTitle'>Quest tree shortcuts</h2>");
+        sb.Append("<button type='button' class='qbGraphDialogClose' data-qb-graph-shortcuts-close='1' aria-label='Close keyboard shortcuts' aria-keyshortcuts='Escape'>&times;</button></div>");
+        sb.Append("<dl class='qbGraphShortcutList'>");
+        sb.Append("<div><dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Open focused quest details</dd></div>");
+        sb.Append("<div><dt><kbd>Esc</kbd></dt><dd>Close a popup</dd></div>");
+        sb.Append("<div><dt><kbd>Arrow keys</kbd></dt><dd>Move between quests, or pan when the canvas is focused</dd></div>");
+        sb.Append("<div><dt><kbd>Page Up</kbd> / <kbd>Page Down</kbd></dt><dd>Pan by one viewport</dd></div>");
+        sb.Append("<div><dt><kbd>+</kbd> / <kbd>&minus;</kbd></dt><dd>Zoom in or out</dd></div>");
+        sb.Append("<div><dt><kbd>0</kbd></dt><dd>Reset to 100%</dd></div>");
+        sb.Append("<div><dt><kbd>F</kbd></dt><dd>Fit the graph to the viewport</dd></div>");
+        sb.Append("<div><dt><kbd>C</kbd></dt><dd>Center the selected quest</dd></div>");
+        sb.Append("<div><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>Move to the first or last visible quest</dd></div>");
+        sb.Append("<div><dt><kbd>?</kbd></dt><dd>Open this shortcut reference</dd></div>");
+        sb.Append("</dl></div></dialog></div></section>");
         AppendClientScript(sb);
     }
 
