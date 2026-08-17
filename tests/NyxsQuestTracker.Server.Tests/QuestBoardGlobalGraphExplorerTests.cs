@@ -129,6 +129,8 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("--qb-graph-surface-height: clamp(460px, 62dvh, 660px)", graphCss, StringComparison.Ordinal);
         Assert.Contains("height: var(--qb-graph-surface-height)", graphCss, StringComparison.Ordinal);
         Assert.Contains(".qbGraphDialog::backdrop", graphCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphDialog .qbGraphDialogContent { position: static", graphCss, StringComparison.Ordinal);
+        Assert.Contains("align-self: stretch; flex: 1 1 auto; width: 100%", graphCss, StringComparison.Ordinal);
         Assert.Contains(".qbGraphDialogContent .qbQuestPaneInfoInner", graphCss, StringComparison.Ordinal);
         Assert.Contains(".graphwrap { cursor: grab; overscroll-behavior: contain; }", graphCss, StringComparison.Ordinal);
         Assert.Contains(".qbGraphZoomControls", graphCss, StringComparison.Ordinal);

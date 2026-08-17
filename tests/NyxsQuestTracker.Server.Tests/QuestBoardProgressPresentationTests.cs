@@ -46,6 +46,7 @@ public sealed class QuestBoardProgressPresentationTests
         Assert.Contains("class=\"qbSkillsSummaryGrid\"", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("<th>Required</th><th>Current progress</th>", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         Assert.Contains("Related quests", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Progress toward the next skill level", QuestBoardLiveStateScript.Value, StringComparison.Ordinal);
         var retiredLabel = string.Concat("quest ", "gate");
         Assert.DoesNotContain(retiredLabel, QuestBoardLiveStateScript.Value, StringComparison.OrdinalIgnoreCase);
     }

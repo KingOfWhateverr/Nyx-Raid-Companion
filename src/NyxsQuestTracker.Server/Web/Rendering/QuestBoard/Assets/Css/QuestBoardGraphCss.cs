@@ -83,14 +83,14 @@ internal static class QuestBoardGraphCss
 .qbGraphShortcutDialog { width: min(620px, calc(100vw - 32px)); }
 .qbGraphDialog::backdrop, .qbGraphShortcutDialog::backdrop { background: rgba(2, 6, 15, .76); backdrop-filter: blur(2px); }
 .qbGraphDialog[open], .qbGraphShortcutDialog[open] { display: flex; }
-.qbGraphDialogSurface { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; max-height: min(90dvh, 960px); }
+.qbGraphDialogSurface { display: flex; flex: 1 1 auto; flex-direction: column; width: 100%; min-width: 0; min-height: 0; max-height: min(90dvh, 960px); }
 .qbGraphDialogHeader { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; min-height: 52px; padding: 10px 12px 10px 18px; border-bottom: 1px solid #303a4d; background: #141a27; }
 .qbGraphDialogHeader h2 { margin: 0; color: #e2e8f0; font-size: 18px; }
 .qbGraphDialogClose { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #dbeafe; border: 1px solid #3b4558; border-radius: 8px; background: #101520; font-size: 25px; line-height: 1; cursor: pointer; }
 .qbGraphDialogClose:hover { border-color: #64748b; background: #1a2231; }
 .qbGraphDialogClose:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
-.qbGraphDialogContent { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
-.qbGraphDialogContent .qbQuestPaneInfoInner { width: 100%; max-height: none; overflow-y: auto; overflow-x: hidden; }
+.qbGraphDialog .qbGraphDialogContent { position: static; top: auto; display: flex; align-self: stretch; flex: 1 1 auto; width: 100%; height: auto; max-height: none; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; border: 0; border-radius: 0; }
+.qbGraphDialogContent .qbQuestPaneInfoInner { align-self: stretch; flex: 1 1 auto; width: 100%; max-height: none; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; }
 .qbGraphShortcutList { display: grid; gap: 0; margin: 0; padding: 8px 18px 18px; overflow-y: auto; }
 .qbGraphShortcutList > div { display: grid; grid-template-columns: minmax(150px, .65fr) 1fr; gap: 16px; padding: 10px 2px; border-bottom: 1px solid #273244; }
 .qbGraphShortcutList > div:last-child { border-bottom: 0; }

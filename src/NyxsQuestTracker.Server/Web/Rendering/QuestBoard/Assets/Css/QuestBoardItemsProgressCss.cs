@@ -41,7 +41,10 @@ internal static class QuestBoardItemsProgressCss
 .qbItemsInventoryMetric span { color: #909db1; font-size: 11px; }
 .qbItemsInventoryMetric strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .qbItemsUsageEmpty { padding: 18px; border: 1px dashed #354155; border-radius: 9px; color: #9aa7ba; text-align: center; }
-.qbItemsTableWrap { margin-top: 16px; overflow-x: auto; }
+.qbItemsTableWrap { margin-top: 16px; width: 100%; min-width: 0; overflow-x: auto; }
+.qbItemsUsageTable { width: 100%; table-layout: fixed; }
+.qbItemsUsageTable > tbody > tr { display: table-row; }
+.qbItemsUsageTable > tbody > tr > td { display: table-cell; }
 
 @media (max-width: 1250px) {
   .qbItemsToolbar { align-items: center; }

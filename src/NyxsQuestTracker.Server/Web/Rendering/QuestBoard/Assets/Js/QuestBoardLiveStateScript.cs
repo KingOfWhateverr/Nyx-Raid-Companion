@@ -868,7 +868,7 @@ internal static class QuestBoardLiveStateScript
                   var reqs=g.requirements||[]; var curXp=(g.currentXp||0); var curLvl=(g.currentLevel||0); var nextXp=(g.nextLevelXp||g.currentLevelStartXp||0); var currentPct=levelPct(g);
                   var html='';
                   html+='<section class="qbSkillsDetail active">';
-                  html+='<div class="qbSkillsDetailTitle"><div><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div><div class="sub">Progress toward the next skill level and quests that depend on it</div></div></div>';
+                  html+='<div class="qbSkillsDetailTitle"><div class="name">'+esc(g.skillName||g.skillId||'Skill')+'</div></div>';
                   html+='<div class="qbSkillsSummaryGrid"><div><span>Current level</span><strong>'+curLvl+'</strong></div><div><span>Total XP</span><strong>'+curXp+'</strong></div><div><span>Next level</span><strong>'+(g.isElite?'Elite':nextXp+' XP')+'</strong></div><div><span>Related quests</span><strong>'+reqs.length+'</strong></div></div>';
                   html+='<div class="qbSkillsDetailProgress"><div class="qbItemProgressBar qbItemProgressBarGroup" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+currentPct+'"><div class="qbItemProgressFill" style="width:'+currentPct+'%"></div></div><div class="qbHideoutProgressPercent">'+currentPct+'%</div></div>';
                   html+='<table class="qbItemSubTable qbSkillsReqTable"><thead><tr><th>Quest</th><th>Trader</th><th>Required</th><th>Current progress</th></tr></thead><tbody>';

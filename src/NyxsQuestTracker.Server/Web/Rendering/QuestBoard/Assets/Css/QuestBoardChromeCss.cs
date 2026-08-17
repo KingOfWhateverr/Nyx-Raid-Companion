@@ -157,12 +157,12 @@ section.map > .maphdr .count { font-size: 14px; color: #a9b1c1; }
 table { width: 100%; border-collapse: collapse; }
 .qbTable { table-layout: fixed; }
 .qbItemSubTable { table-layout: fixed; }
-.qbItemCol-qty { width: 8%; }
-.qbItemCol-quest { width: 24%; }
-.qbItemCol-trader { width: 13%; }
-.qbItemCol-fir { width: 9%; }
-.qbItemCol-requirements { width: 18%; }
-.qbItemCol-progress { width: 28%; }
+.qbItemsUsageTable { min-width: 720px; }
+.qbItemsUsageTable .qbItemCol-qty { width: 12%; }
+.qbItemsUsageTable .qbItemCol-quest { width: 33%; }
+.qbItemsUsageTable .qbItemCol-trader { width: 17%; }
+.qbItemsUsageTable .qbItemCol-fir { width: 8%; }
+.qbItemsUsageTable .qbItemCol-requirements { width: 30%; }
 .qbCol-spacer { width: 14px; }
 .qbCol-quest { width: 22%; }
 .qbCol-map { width: 10%; }

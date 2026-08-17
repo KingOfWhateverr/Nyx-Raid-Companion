@@ -408,7 +408,7 @@ internal sealed class QuestBoardItemsViewRenderer
         AppendInventoryMetric(sb, "Needed soon", "soon", "—");
         sb.Append("</div>");
         sb.Append("<div class=\"qbItemsUsageEmpty qbHidden\" data-qb-item-usage-empty>No requirements match the selected filters.</div>");
-        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable\"><colgroup><col class=\"qbItemCol-qty\"/><col class=\"qbItemCol-quest\"/><col class=\"qbItemCol-trader\"/><col class=\"qbItemCol-fir\"/><col class=\"qbItemCol-requirements\"/></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th></tr></thead><tbody>");
+        sb.Append("<div class=\"qbItemsTableWrap\"><table class=\"qbItemSubTable qbItemsUsageTable\"><colgroup><col class=\"qbItemCol-qty\"><col class=\"qbItemCol-quest\"><col class=\"qbItemCol-trader\"><col class=\"qbItemCol-fir\"><col class=\"qbItemCol-requirements\"></colgroup><thead><tr><th>Need</th><th>Requirement</th><th>Source</th><th class=\"qbItemFirHead\" title=\"Found in raid\" aria-label=\"Found in raid\">✓</th><th>Item requirements</th></tr></thead><tbody>");
 
         foreach (var entry in usageEntries)
         {

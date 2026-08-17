@@ -269,6 +269,9 @@ public sealed class RequiredItemsInventoryTests
         Assert.Contains("data-qb-item-quantity=\"3\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-usage-outstanding", rendered, StringComparison.Ordinal);
         Assert.Contains("<th>Item requirements</th>", rendered, StringComparison.Ordinal);
+        Assert.Contains("<table class=\"qbItemSubTable qbItemsUsageTable\">", rendered, StringComparison.Ordinal);
+        Assert.Contains(".qbItemsUsageTable > tbody > tr > td { display: table-cell; }", QuestBoardItemsProgressCss.Value, StringComparison.Ordinal);
+        Assert.Contains(".qbItemsUsageTable .qbItemCol-qty { width: 12%; }", QuestBoardChromeCss.Value, StringComparison.Ordinal);
         Assert.Contains(">Dogtag level 25+; Durability 50–75%; Encoded</td>", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("qbItemsChip is-qualified", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-item-fir-indicator title=\"Found in raid requirement remains\"", rendered, StringComparison.Ordinal);
