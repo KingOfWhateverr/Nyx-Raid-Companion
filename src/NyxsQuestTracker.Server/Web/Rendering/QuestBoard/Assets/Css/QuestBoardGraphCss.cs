@@ -67,15 +67,22 @@ internal static class QuestBoardGraphCss
 .graphnodewrap.node-detached-root .graphnode { fill: #121622; stroke: #525f73; stroke-dasharray: 2 4; }
 .graphnodewrap.node-branch .graphnode { fill: #121622; }
 .graphnodewrap, .graphedge, .graphdivider, .graphcenterrail, .graphtrader { transition: opacity .15s ease, filter .15s ease; }
-.qbGraphPane { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(340px, .9fr); gap: 14px; align-items: start; min-width: 0; }
-.qbGraphInspectorToggle, .qbGraphCenterSelection { white-space: nowrap; }
-.qbGraphCanvasCard, .qbGraphInspector { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-width: 0; }
+.qbGraphPane { min-width: 0; }
+.qbGraphCenterSelection { white-space: nowrap; }
+.qbGraphCanvasCard { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-width: 0; }
 .qbGraphCanvasCard { display: grid; grid-template-rows: auto minmax(0, 1fr); height: var(--qb-graph-surface-height); overflow: hidden; }
 .qbGraphCanvasCard .graphwrap { height: auto; min-height: 0; border: 0; border-radius: 0 0 12px 12px; scrollbar-gutter: stable; }
-.qbGraphInspector { position: sticky; top: calc(var(--qbhdr, 70px) + 10px); height: var(--qb-graph-surface-height); min-height: 0; overflow: hidden; }
-.qbGraphInspector .qbQuestPaneInfoInner { height: 100%; max-height: none; overflow-y: auto; overflow-x: hidden; }
-.qbGraphPane.qbGraphPaneCollapsed { grid-template-columns: 1fr; }
-.qbGraphPane.qbGraphPaneCollapsed .qbGraphInspector { display: none; }
+.qbGraphDialog { width: min(900px, calc(100vw - 32px)); max-width: 900px; max-height: min(90dvh, 960px); padding: 0; overflow: hidden; color: #e5e7eb; border: 1px solid #475569; border-radius: 14px; background: #121622; box-shadow: 0 24px 80px rgba(0, 0, 0, .68); }
+.qbGraphDialog::backdrop { background: rgba(2, 6, 15, .76); backdrop-filter: blur(2px); }
+.qbGraphDialog[open] { display: flex; }
+.qbGraphDialogSurface { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; max-height: min(90dvh, 960px); }
+.qbGraphDialogHeader { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; min-height: 52px; padding: 10px 12px 10px 18px; border-bottom: 1px solid #303a4d; background: #141a27; }
+.qbGraphDialogHeader h2 { margin: 0; color: #e2e8f0; font-size: 18px; }
+.qbGraphDialogClose { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #dbeafe; border: 1px solid #3b4558; border-radius: 8px; background: #101520; font-size: 25px; line-height: 1; cursor: pointer; }
+.qbGraphDialogClose:hover { border-color: #64748b; background: #1a2231; }
+.qbGraphDialogClose:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.qbGraphDialogContent { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
+.qbGraphDialogContent .qbQuestPaneInfoInner { width: 100%; max-height: none; overflow-y: auto; overflow-x: hidden; }
 .qbQuestPaneDetailEmpty { display: block; }
 
 .itemhdr { display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; }

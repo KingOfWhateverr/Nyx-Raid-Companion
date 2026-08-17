@@ -65,10 +65,9 @@ internal static class QuestBoardResponsiveCss
   .qbQuestPaneObjectiveLine { grid-template-columns: 1fr; gap: 4px; }
   .qbGraphExplorer { --qb-graph-surface-height: clamp(420px, 62dvh, 600px); }
   .qbGraphControlsSpacer { flex-basis: 100%; height: 0; }
-  .qbGraphPane { grid-template-columns: 1fr; }
   .qbGraphCanvasCard .graphwrap { height: auto; min-height: 0; max-height: none; }
-  .qbGraphInspector { position: static; height: auto; max-height: none; }
-  .qbGraphInspector .qbQuestPaneInfoInner { height: auto; max-height: none; }
+  .qbGraphDialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
+  .qbGraphDialogSurface { max-height: calc(100dvh - 20px); }
   .qbProgressHeader { grid-template-columns: 1fr; align-items: flex-start; }
   .qbProgressUnlockRow { width: 100%; min-width: 0; }
   .qbProgressBody { grid-template-columns: 1fr; }

@@ -34,7 +34,10 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.Contains("id=\"qbToggleNetworkProviderEdges\"", rendered, StringComparison.Ordinal);
         Assert.Contains("id=\"qbToggleCrossTraderEdges\"", rendered, StringComparison.Ordinal);
         Assert.Contains("data-qb-graph-center-selection=\"1\"", rendered, StringComparison.Ordinal);
-        Assert.Contains("data-qb-graph-inspector-toggle=\"1\"", rendered, StringComparison.Ordinal);
+        Assert.Contains("<dialog class='qbGraphDialog'", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-dialog='1'", rendered, StringComparison.Ordinal);
+        Assert.Contains("data-qb-graph-dialog-close='1'", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("qbGraphInspector", rendered, StringComparison.Ordinal);
         Assert.Contains("Main progression", rendered, StringComparison.Ordinal);
         Assert.Contains("Related / cross-trader", rendered, StringComparison.Ordinal);
 
@@ -88,20 +91,27 @@ public sealed class QuestBoardGlobalGraphExplorerTests
         Assert.DoesNotContain("node.click()", script, StringComparison.Ordinal);
         Assert.DoesNotContain("data-qb-active-trader-key", script, StringComparison.Ordinal);
         Assert.Contains("event.key==='Enter'||event.key===' '", script, StringComparison.Ordinal);
+        Assert.Contains("dialog.showModal()", script, StringComparison.Ordinal);
+        Assert.Contains("if(event.target!==dialog) return", script, StringComparison.Ordinal);
+        Assert.Contains("if(dialog.open) dialog.close()", script, StringComparison.Ordinal);
+        Assert.Contains("dialog.addEventListener('close'", script, StringComparison.Ordinal);
+        Assert.Contains("lastTrigger.focus({preventScroll:true})", script, StringComparison.Ordinal);
         Assert.DoesNotContain("scrollIntoView", script, StringComparison.Ordinal);
         Assert.Contains("if(isGraphPane) return;", liveStateScript, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void GraphSurfacesStayBoundedAndInspectorRemainsAvailableAcrossLayouts()
+    public void GraphSurfaceStaysBoundedAndDialogAdaptsAcrossLayouts()
     {
         var graphCss = QuestBoardGraphCss.Value;
         var responsiveCss = QuestBoardResponsiveCss.Value;
 
         Assert.Contains("--qb-graph-surface-height: clamp(460px, 62dvh, 660px)", graphCss, StringComparison.Ordinal);
         Assert.Contains("height: var(--qb-graph-surface-height)", graphCss, StringComparison.Ordinal);
-        Assert.Contains(".qbGraphInspector { position: sticky", graphCss, StringComparison.Ordinal);
-        Assert.Contains(".qbGraphInspector { position: static; height: auto", responsiveCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphDialog::backdrop", graphCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphDialogContent .qbQuestPaneInfoInner", graphCss, StringComparison.Ordinal);
+        Assert.Contains(".qbGraphDialog { width: calc(100vw - 20px)", responsiveCss, StringComparison.Ordinal);
+        Assert.DoesNotContain(".qbGraphInspector", graphCss, StringComparison.Ordinal);
         Assert.DoesNotContain(".qbGraphCanvasCard .graphwrap { height: calc(100dvh", graphCss, StringComparison.Ordinal);
     }
 

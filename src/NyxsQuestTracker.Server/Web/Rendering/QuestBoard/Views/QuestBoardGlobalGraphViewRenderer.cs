@@ -63,7 +63,6 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         }
 
         sb.Append(">Center selected</button>");
-        sb.Append("<button type=\"button\" class=\"secondary qbGraphInspectorToggle\" data-qb-graph-inspector-toggle=\"1\" aria-controls=\"qbGraphInspector\" aria-expanded=\"true\">Hide details</button>");
         sb.Append("</div>");
 
         sb.Append("<div class='qbGraphPane' data-qb-quest-pane='1'");
@@ -219,7 +218,10 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
         }
 
         sb.Append("</svg></div></div>");
-        sb.Append("<aside class='qbQuestPaneInfo qbGraphInspector' id='qbGraphInspector' aria-label='Selected quest details'><div class='qbQuestPaneInfoInner'>");
+        sb.Append("<dialog class='qbGraphDialog' id='qbGraphDialog' data-qb-graph-dialog='1' aria-labelledby='qbGraphDialogTitle'>");
+        sb.Append("<div class='qbGraphDialogSurface'><div class='qbGraphDialogHeader'><h2 id='qbGraphDialogTitle'>Quest details</h2>");
+        sb.Append("<button type='button' class='qbGraphDialogClose' data-qb-graph-dialog-close='1' aria-label='Close quest details'>&times;</button></div>");
+        sb.Append("<div class='qbQuestPaneInfo qbGraphDialogContent'><div class='qbQuestPaneInfoInner'>");
         if (model.Details.Count == 0)
         {
             QuestBoardQuestDetailRenderer.AppendEmptyState(sb, html, "Quest details", "No quest details are available for the current graph.");
@@ -232,7 +234,7 @@ internal sealed class QuestBoardGlobalGraphViewRenderer
             }
         }
 
-        sb.Append("</div></aside></div></section>");
+        sb.Append("</div></div></div></dialog></div></section>");
         AppendClientScript(sb);
     }
 

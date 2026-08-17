@@ -22,12 +22,6 @@ internal static class QuestBoardGraphScript
       if(fn) fn();
     });
   }
-  function readFlag(key){
-    try{ return sessionStorage.getItem(pkey(key))==='1'; }catch(e){ return false; }
-  }
-  function writeFlag(key,value){
-    try{ sessionStorage.setItem(pkey(key),value?'1':'0'); }catch(e){}
-  }
   function readValue(key){
     try{ return (sessionStorage.getItem('qb:graph:'+key)||'').toString(); }catch(e){ return ''; }
   }
@@ -56,33 +50,6 @@ internal static class QuestBoardGraphScript
       if(!showNetworkProvider&&edge.classList.contains('edge-netprov')&&!edge.classList.contains('edge-netprov-owner')) hide=true;
       edge.style.display=hide?'none':'';
     }
-  }
-
-  function updateInspectorButton(button,collapsed){
-    if(!button) return;
-    button.textContent=collapsed?'Show details':'Hide details';
-    button.setAttribute('aria-expanded',collapsed?'false':'true');
-  }
-  function applyInspectorCollapsed(){
-    var panes=document.querySelectorAll('.qbGraphPane');
-    for(var i=0;i<panes.length;i++){
-      var pane=panes[i];
-      var collapsed=readFlag('qbGraphInspectorCollapsed');
-      pane.classList.toggle('qbGraphPaneCollapsed',collapsed);
-      var button=pane.parentNode?pane.parentNode.querySelector('[data-qb-graph-inspector-toggle]'):null;
-      updateInspectorButton(button,collapsed);
-    }
-  }
-  function bindInspectorToggle(){
-    var buttons=document.querySelectorAll('[data-qb-graph-inspector-toggle]');
-    for(var i=0;i<buttons.length;i++){
-      buttons[i].addEventListener('click',function(){
-        var collapsed=!readFlag('qbGraphInspectorCollapsed');
-        writeFlag('qbGraphInspectorCollapsed',collapsed);
-        applyInspectorCollapsed();
-      });
-    }
-    applyInspectorCollapsed();
   }
 
   function graphNodes(scroller){
@@ -133,6 +100,32 @@ internal static class QuestBoardGraphScript
     node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
   }
 
+  function bindQuestDialog(explorer){
+    var dialog=explorer?explorer.querySelector('[data-qb-graph-dialog]'):null;
+    if(!dialog||typeof dialog.showModal!=='function') return null;
+    var closeButton=dialog.querySelector('[data-qb-graph-dialog-close]');
+    var title=dialog.querySelector('#qbGraphDialogTitle');
+    var lastTrigger=null;
+    function closeDialog(){ if(dialog.open) dialog.close(); }
+    function openDialog(node){
+      if(!node) return;
+      lastTrigger=node;
+      if(title) title.textContent='Quest details: '+nodeTitle(node);
+      if(!dialog.open) dialog.showModal();
+      window.requestAnimationFrame(function(){ if(closeButton) closeButton.focus(); });
+    }
+    if(closeButton) closeButton.addEventListener('click',closeDialog);
+    dialog.addEventListener('click',function(event){
+      if(event.target!==dialog) return;
+      var rect=dialog.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom) closeDialog();
+    });
+    dialog.addEventListener('close',function(){
+      if(lastTrigger&&document.contains(lastTrigger)) lastTrigger.focus({preventScroll:true});
+    });
+    return {open:openDialog,close:closeDialog,element:dialog};
+  }
+
   function bindQuestFocus(){
     var explorers=document.querySelectorAll('.qbGraphExplorer');
     for(var i=0;i<explorers.length;i++){
@@ -141,6 +134,7 @@ internal static class QuestBoardGraphScript
         var scroller=pane?pane.querySelector('.graphwrap'):null;
         var nodes=graphNodes(scroller);
         if(!pane||!scroller||!nodes.length) return;
+        var questDialog=bindQuestDialog(explorer);
         var centerButton=explorer.querySelector('[data-qb-graph-center-selection]');
         var initialFocusDone=false;
         var focusQueued=false;
@@ -192,9 +186,15 @@ internal static class QuestBoardGraphScript
           window.requestAnimationFrame(runInitialFocus);
         }
         for(var n=0;n<nodes.length;n++){
-          nodes[n].addEventListener('click',function(){ rememberAndCenter(this,graphScrollBehavior()); });
+          nodes[n].addEventListener('click',function(event){
+            rememberAndCenter(this,graphScrollBehavior());
+            if(event&&event.isTrusted&&questDialog) questDialog.open(this);
+          });
           nodes[n].addEventListener('keydown',function(event){
-            if(event.key==='Enter'||event.key===' '||event.key==='Spacebar') rememberAndCenter(this,graphScrollBehavior());
+            if(event.key==='Enter'||event.key===' '||event.key==='Spacebar'){
+              rememberAndCenter(this,graphScrollBehavior());
+              if(event.isTrusted&&questDialog) questDialog.open(this);
+            }
           });
         }
         if(centerButton){
@@ -226,7 +226,6 @@ internal static class QuestBoardGraphScript
   bindPersist('qbToggleNetworkProviderEdges',applyEdgeToggles);
   bindPersist('qbToggleCrossTraderEdges',applyEdgeToggles);
   applyEdgeToggles();
-  bindInspectorToggle();
   bindQuestFocus();
 }());
 """;
