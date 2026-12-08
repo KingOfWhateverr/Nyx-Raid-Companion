@@ -32,6 +32,7 @@ internal sealed class PocketsRewardHandler : IQuestRewardHandler
         var resolved = resolveItemName(trimmed);
         return string.IsNullOrWhiteSpace(resolved)
             || string.Equals(resolved.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(resolved.Trim(), "Pockets", StringComparison.OrdinalIgnoreCase)
             ? DefaultLabel
             : resolved.Trim();
     }
