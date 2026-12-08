@@ -1,0 +1,585 @@
+/**
+ * TypeScript contracts matching the ASP.NET backend DTOs in
+ * `src/NyxsQuestTracker.Core/Models/` and `src/NyxsQuestTracker.Server/Web/Endpoints/`.
+ */
+
+// ---------------------------------------------------------------------------
+// Enums & Primitives
+// ---------------------------------------------------------------------------
+
+/** Serialized as string via JsonStringEnumConverter in C# (`MapSource`). */
+export type MapSource =
+  | "Unresolved"
+  | "Resolved"
+  | "Unknown"
+  | "CatalogUnavailable"
+  | "RuleBased"
+  | "LocationId"
+  | "ZoneId"
+  | "Target"
+  | "Alias"
+  | "LocaleHint"
+  | "ExitName"
+  | "SiblingInference"
+  | "MultipleMaps"
+  | "ObjectiveSequenceInference";
+
+/** Serialized as string via JsonStringEnumConverter in C# (`ObjectiveResolutionState`). */
+export type ObjectiveResolutionState = "Unresolved" | "Resolved" | "Unknown";
+
+/** Numeric EFT/SPT quest status ids (`QuestStatus` enum in C#). */
+export const QuestStatus = {
+  Locked: 0,
+  AvailableForStart: 1,
+  Started: 2,
+  AvailableForFinish: 3,
+  Success: 4,
+  Fail: 5,
+  FailRestartable: 6,
+  MarkedAsFailed: 7,
+  Expired: 8,
+  AvailableAfter: 9,
+} as const;
+
+export type QuestStatus = (typeof QuestStatus)[keyof typeof QuestStatus];
+
+/** Numeric objective progress states (`ObjectiveProgressState` enum in C#). */
+export const ObjectiveProgressState = {
+  Complete: 0,
+  InProgress: 1,
+  Unknown: 2,
+} as const;
+
+export type ObjectiveProgressState =
+  (typeof ObjectiveProgressState)[keyof typeof ObjectiveProgressState];
+
+export interface MapRefDto {
+  id: string | null;
+  name: string | null;
+  source: MapSource;
+  ids?: string[] | null;
+  names?: string[] | null;
+}
+
+export interface ApiErrorResponseDto {
+  ok: false;
+  error: string;
+}
+
+// ---------------------------------------------------------------------------
+// Quest Index Tree (/questboard/api/index)
+// ---------------------------------------------------------------------------
+
+export interface QuestTreeIndexResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  generatedAtUtc: string;
+  buildDurationMs: number;
+  stats: QuestTreeIndexStatsDto;
+  traders: QuestTreeTraderDto[];
+}
+
+export interface QuestTreeIndexStatsDto {
+  traderCount: number;
+  questCount: number;
+  leafCount: number;
+  unresolvedLeafCount: number;
+}
+
+export interface QuestTreeTraderDto {
+  traderId: string;
+  name: string | null;
+  quests: QuestBranchDto[];
+}
+
+export interface QuestBranchDto {
+  questId: string;
+  questName: string;
+  title: string | null;
+  traderId: string;
+  minLevel: number | null;
+  requiredSide: string;
+  prerequisiteQuestIds: string[];
+  startRequirements: QuestStartRequirementDto[];
+  rewards: QuestRewardDto[];
+  startingItems: QuestRewardDto[];
+  failRewards: QuestRewardDto[];
+  completionState: string;
+  acceptDelaySecondsMin: number | null;
+  acceptDelaySecondsMax: number | null;
+  leadsTo: QuestLinkDtoV2[];
+  unlockedBy: QuestLinkDtoV2[];
+  linkedOtherTraderQuests: QuestLinkDtoV2[];
+  objectives: QuestConditionNodeDto[];
+  failConditions: QuestConditionNodeDto[];
+  failRules: QuestFailRuleDto[];
+  event?: QuestEventMetadataDto | null;
+  isModded?: boolean;
+}
+
+export interface QuestConditionNodeDto {
+  objectiveId: string;
+  conditionId: string;
+  rootConditionId: string;
+  questId: string;
+  map: MapRefDto | null;
+  questType: string | null;
+  targetQuestId: string | null;
+  conditionText: string | null;
+  requiredCount: number | null;
+  requiredItems: QuestItemRequirementDto[] | null;
+  completionState: string;
+  conditionIndex: number | null;
+  parentId: string | null;
+  visibilityConditionTargets: string[];
+  children: QuestConditionNodeDto[];
+  weaponAssembly?: QuestWeaponAssemblyRequirementDto | null;
+}
+
+export interface QuestLinkDtoV2 {
+  trigger: string;
+  sourceQuestId: string;
+  targetQuestId: string;
+  targetTraderId: string | null;
+  targetStatuses: number[] | null;
+  availableAfterSeconds?: number | null;
+}
+
+export interface QuestRewardDto {
+  type: string;
+  label: string | null;
+  amount: number | null;
+  sourceItemTpl?: string | null;
+}
+
+export interface QuestStartRequirementDto {
+  kind: string;
+  compareMethod?: string | null;
+  value?: number | null;
+  questId?: string | null;
+  traderId?: string | null;
+  statuses?: number[] | null;
+  availableAfterSecondsMin?: number | null;
+  availableAfterSecondsMax?: number | null;
+}
+
+export interface QuestFailRuleDto {
+  rootConditionId: string;
+  rootConditionType: string | null;
+  category: string;
+  triggerKind: string;
+  effectKind: string;
+  effectScope: string;
+  targetQuestId?: string | null;
+  targetStatuses?: number[] | null;
+  triggerConditionTypes?: string[] | null;
+  targetIds?: string[] | null;
+  killTargets?: string[] | null;
+  killBotRoles?: string[] | null;
+  exitStatuses?: string[] | null;
+  locationIds?: string[] | null;
+  zoneIds?: string[] | null;
+  traderId?: string | null;
+  compareMethod?: string | null;
+  value?: number | null;
+  oneSessionOnly?: boolean | null;
+  isResetOnConditionFailed?: boolean | null;
+  doNotResetIfCounterCompleted?: boolean | null;
+}
+
+export interface QuestEventMetadataDto {
+  isOfferGate: boolean;
+  gateQuestIds: string[];
+  categories: string[];
+}
+
+export interface QuestNumericComparisonDto {
+  compareMethod: string;
+  value: number;
+}
+
+export interface QuestWeaponAssemblyRequirementDto {
+  targetItemTpls: string[];
+  containsItemTpls: string[];
+  requiredCategoryIds: string[];
+  targetItemLabels?: string[] | null;
+  containsItemLabels?: string[] | null;
+  requiredCategoryLabels?: string[] | null;
+  durability: QuestNumericComparisonDto | null;
+  ergonomics: QuestNumericComparisonDto | null;
+  recoil: QuestNumericComparisonDto | null;
+  magazineCapacity: QuestNumericComparisonDto | null;
+  weight: QuestNumericComparisonDto | null;
+  width: QuestNumericComparisonDto | null;
+  height: QuestNumericComparisonDto | null;
+  baseAccuracy: QuestNumericComparisonDto | null;
+  effectiveDistance: QuestNumericComparisonDto | null;
+  muzzleVelocity: QuestNumericComparisonDto | null;
+  emptyTacticalSlot: QuestNumericComparisonDto | null;
+}
+
+export interface QuestItemRequirementDto {
+  targetItemTpls: string[];
+  targetItemLabels: string[] | null;
+  quantity: number;
+  foundInRaid: boolean;
+  targetMatch: string;
+  isQuestItem?: boolean | null;
+  dogtagLevel?: number | null;
+  minDurability?: number | null;
+  maxDurability?: number | null;
+  isEncoded?: boolean | null;
+}
+
+// ---------------------------------------------------------------------------
+// Metadata (/questboard/api/meta)
+// ---------------------------------------------------------------------------
+
+export interface QuestBoardMetaTraderDto {
+  traderId: string;
+  name: string;
+  slug: string;
+  order: number;
+  avatarUrl?: string | null;
+}
+
+export interface QuestBoardMetaMapDto {
+  mapId: string;
+  name: string;
+  order: number;
+  bannerUrl?: string | null;
+  isSynthetic: boolean;
+}
+
+export interface QuestBoardMetaDto {
+  modVersion: string;
+  indexVersion: string;
+  indexState: IndexBuildStateSnapshotDto;
+  collectorQuestId: string;
+  traders: QuestBoardMetaTraderDto[];
+  maps: QuestBoardMetaMapDto[];
+  specialItemTpls: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Profiles (/questboard/api/profiles & /questboard/api/settings/profile)
+// ---------------------------------------------------------------------------
+
+export interface QuestBoardProfilesResponseDto {
+  selectedProfileId: string;
+  profiles: QuestBoardProfileSummaryDto[];
+}
+
+export interface QuestBoardProfileSummaryDto {
+  profileId: string;
+  nickname: string;
+  side: string;
+  level: number;
+}
+
+export interface SetProfileRequestDto {
+  profileId: string;
+}
+
+export interface SetProfileResponseDto {
+  ok: boolean;
+  profile: QuestStatusProfileDto;
+}
+
+// ---------------------------------------------------------------------------
+// Quest Status (/questboard/api/status & /questboard/api/status/version)
+// ---------------------------------------------------------------------------
+
+export interface QuestStatusProfileDto {
+  profileId: string;
+  nickname: string;
+  side: string;
+  level: number;
+}
+
+export interface QuestStatusStatsDto {
+  questCount: number;
+  objectiveCount: number;
+  completeObjectiveCount: number;
+  inProgressObjectiveCount: number;
+  unknownObjectiveCount: number;
+}
+
+export interface QuestStatusTraderInfoDto {
+  traderId: string;
+  loyaltyLevel: number;
+  salesSum: number;
+  standing: number;
+  nextResupply: number;
+  unlocked: boolean;
+  disabled: boolean;
+}
+
+export interface QuestStatusObjectiveProgressDto {
+  current: number;
+  required: number;
+  percent: number;
+}
+
+export interface QuestStatusObjectiveQuantityDto {
+  current: number;
+  required: number;
+}
+
+export interface QuestStatusObjectiveDto {
+  objectiveId: string;
+  conditionId: string;
+  state: ObjectiveProgressState;
+  progress: QuestStatusObjectiveProgressDto | null;
+  quantity: QuestStatusObjectiveQuantityDto | null;
+}
+
+export interface QuestStatusQuestDto {
+  questId: string;
+  status: QuestStatus;
+  completedConditionIds: string[];
+  objectives: QuestStatusObjectiveDto[];
+}
+
+export interface QuestStatusVersionResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  statusVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+}
+
+export interface QuestStatusUnchangedResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  statusVersion: string;
+  generatedAtUtc: string;
+  unchanged: boolean;
+  profile: QuestStatusProfileDto;
+}
+
+export interface QuestStatusResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  statusVersion: string;
+  generatedAtUtc: string;
+  stats: QuestStatusStatsDto;
+  profile: QuestStatusProfileDto;
+  traders: QuestStatusTraderInfoDto[];
+  quests: QuestStatusQuestDto[];
+}
+
+export type QuestStatusApiResponse =
+  | QuestStatusResponseDto
+  | QuestStatusUnchangedResponseDto;
+
+// ---------------------------------------------------------------------------
+// Required Items Inventory (/questboard/api/items & /questboard/api/items/version)
+// ---------------------------------------------------------------------------
+
+export interface RequiredItemInventoryStackDto {
+  templateId: string;
+  count: number;
+  foundInRaid: boolean;
+  dogtagLevel?: number | null;
+  durabilityPercent?: number | null;
+  isEncoded?: boolean | null;
+}
+
+export interface RequiredItemInventoryVersionResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  itemsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+  trackedTemplateCount: number;
+}
+
+export interface RequiredItemInventoryUnchangedResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  itemsVersion: string;
+  generatedAtUtc: string;
+  unchanged: boolean;
+  profile: QuestStatusProfileDto;
+  trackedTemplateCount: number;
+}
+
+export interface RequiredItemInventoryResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  itemsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+  trackedTemplateCount: number;
+  items: RequiredItemInventoryStackDto[];
+}
+
+export type RequiredItemInventoryApiResponse =
+  | RequiredItemInventoryResponseDto
+  | RequiredItemInventoryUnchangedResponseDto;
+
+// ---------------------------------------------------------------------------
+// Hideout Progress (/questboard/api/hideout & /questboard/api/hideout/version)
+// ---------------------------------------------------------------------------
+
+export interface HideoutRequirementDto {
+  kind: string;
+  display: string;
+  required: number | null;
+  current: number | null;
+  isMet: boolean;
+  requiresFoundInRaid: boolean;
+  templateId?: string | null;
+}
+
+export interface HideoutNextStageDto {
+  level: number;
+  description: string;
+  requirements: HideoutRequirementDto[];
+}
+
+export interface HideoutAreaProgressDto {
+  type: number;
+  name: string;
+  currentLevel: number;
+  maxLevel: number;
+  progress01: number;
+  isConstructing: boolean;
+  currentStageDescription: string;
+  nextStage: HideoutNextStageDto | null;
+  upcomingStages: HideoutNextStageDto[];
+}
+
+export interface HideoutProgressVersionResponseDto {
+  apiVersion: string;
+  hideoutVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+}
+
+export interface HideoutProgressUnchangedResponseDto {
+  apiVersion: string;
+  hideoutVersion: string;
+  generatedAtUtc: string;
+  unchanged: boolean;
+  profile: QuestStatusProfileDto;
+}
+
+export interface HideoutProgressResponseDto {
+  apiVersion: string;
+  hideoutVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+  areas: HideoutAreaProgressDto[];
+}
+
+export type HideoutProgressApiResponse =
+  | HideoutProgressResponseDto
+  | HideoutProgressUnchangedResponseDto;
+
+// ---------------------------------------------------------------------------
+// Skill Progress (/questboard/api/skills & /questboard/api/skills/version)
+// ---------------------------------------------------------------------------
+
+export interface SkillRequirementProgressDto {
+  questId: string;
+  questTitle: string;
+  traderName: string;
+  objectiveId: string;
+  requiredLevel: number;
+  requiredTotalXp: number;
+  conditionSection: string;
+}
+
+export interface SkillProgressGroupDto {
+  skillId: string;
+  skillName: string;
+  currentXp: number;
+  currentLevel: number;
+  currentLevelStartXp: number;
+  nextLevelXp: number;
+  isElite: boolean;
+  requirements: SkillRequirementProgressDto[];
+}
+
+export interface SkillProgressVersionResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  skillsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+}
+
+export interface SkillProgressUnchangedResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  skillsVersion: string;
+  generatedAtUtc: string;
+  unchanged: boolean;
+  profile: QuestStatusProfileDto;
+}
+
+export interface SkillProgressResponseDto {
+  apiVersion: string;
+  indexVersion: string;
+  skillsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+  groups: SkillProgressGroupDto[];
+}
+
+export type SkillProgressApiResponse =
+  | SkillProgressResponseDto
+  | SkillProgressUnchangedResponseDto;
+
+// ---------------------------------------------------------------------------
+// Settings & Admin (/questboard/api/settings/* & /questboard/api/admin/*)
+// ---------------------------------------------------------------------------
+
+export interface QuestVisibilitySettingsDto {
+  showAllEventQuests: boolean;
+  showChristmasEventQuests: boolean;
+  showHalloweenEventQuests: boolean;
+  showMortarStrikesEventQuests: boolean;
+  showArenaQuests: boolean;
+}
+
+export interface QuestVisibilityUpdateResponseDto {
+  ok: boolean;
+  kicked: boolean;
+}
+
+export interface LocaleSettingsResponseDto {
+  ok: boolean;
+  currentLocaleCode: string;
+  availableLocaleCodes: string[];
+  enabledLocaleCodes: string[];
+}
+
+export interface SetLocaleRequestDto {
+  localeCode: string;
+}
+
+export interface SetLocaleResponseDto {
+  ok: boolean;
+  localeCode: string;
+}
+
+export interface IndexBuildStateSnapshotDto {
+  state: string;
+  startedUtc: string | null;
+  completedUtc: string | null;
+  lastError: string | null;
+}
+
+export interface RebuildStatusResponseDto {
+  ok: boolean;
+  state: IndexBuildStateSnapshotDto;
+}
+
+export interface ManualRebuildResponseDto {
+  ok: boolean;
+  started: boolean;
+  state: IndexBuildStateSnapshotDto;
+}

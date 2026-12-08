@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -8,7 +9,7 @@ using SPTarkov.DI.Annotations;
 namespace NyxsQuestTracker.Server.Maps;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class ObjectiveMapAssigner
+public sealed partial class ObjectiveMapAssigner
 {
     private readonly ObjectiveMapTables _tables;
     private readonly MapLocaleResolver _mapLocale;
@@ -19,206 +20,225 @@ public sealed class ObjectiveMapAssigner
         _mapLocale = mapLocale;
     }
 
-    public MapRefDto ResolveMap(string questId, QuestIndexObjectiveLeafDto leaf)
+    public MapRefDto ResolveMap(string questId, QuestIndexObjectiveLeafDto leaf, string? dbLocation = null)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
         var hasQuestItemOnlyRequirement = HasQuestItemOnlyRequirement(leaf);
 
-        // Arena condition types: the known ones are ArenaGameMode, ArenaMatchPlace, ArenaPlayerInTeamPlace,
-        // but any condition prefixed by "Arena" should be grouped under the Arena synthetic map.
-        if (type.StartsWith("Arena", StringComparison.OrdinalIgnoreCase))
+        // 1. Non-map synthetic categories.
+        if (TryResolveSyntheticCategory(type, out var synthetic))
         {
-            return ObjectiveMapTables.Arena();
+            return synthetic;
         }
 
-        // Top-level AvailableForFinish condition types
-        MapRefDto resolved;
+        // 2. Explicit CounterCreator Location condition (and Location / ExitStatus.target) before quest-level dbLocation.
+        if (TryResolveExplicitLocationCondition(type, leaf, hasQuestItemOnlyRequirement, out var explicitLocation))
+        {
+            return explicitLocation;
+        }
+
+        // 3 & 4. Scoped/token overrides first, then live SPT location signals (with concrete dbLocation narrowing).
+        var preferredDbMapId = TryGetSingleCanonicalMapId(dbLocation);
+
+        if (_tables.TryResolveScopedOverride(questId, leaf.ConditionId, out var scopedOverride))
+        {
+            return scopedOverride;
+        }
+
+        var tokenOrSignalResolved = ResolveByOverridesAndLiveSignals(type, questId, leaf, preferredDbMapId);
+        if (tokenOrSignalResolved.Source != MapSource.Unresolved)
+        {
+            return tokenOrSignalResolved;
+        }
+
+        // 5. Quest-level dbLocation (when non-empty and != "any").
+        if (!string.IsNullOrWhiteSpace(dbLocation) &&
+            !dbLocation.Trim().Equals("any", StringComparison.OrdinalIgnoreCase))
+        {
+            var questLocation = ResolveFromLocationIdHint(dbLocation, MapSource.LocationId);
+            if (questLocation is not null && questLocation.Source != MapSource.Unresolved)
+            {
+                return questLocation;
+            }
+        }
+
+        return ObjectiveMapTables.Unresolved();
+    }
+
+    public MapRefDto? TryResolveLocaleHint(string? objectiveText)
+    {
+        if (!MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out var matchedCanonicalId))
+        {
+            return null;
+        }
+
+        return new MapRefDto(
+            Id: matchedCanonicalId,
+            Name: _mapLocale.GetDisplayName(matchedCanonicalId),
+            Source: MapSource.LocaleHint);
+    }
+
+    private static bool TryResolveSyntheticCategory(string type, out MapRefDto mapRef)
+    {
+        if (type.StartsWith("Arena", StringComparison.OrdinalIgnoreCase))
+        {
+            mapRef = ObjectiveMapTables.Arena();
+            return true;
+        }
+
         switch (type)
         {
-            case "FindItem":
-            case "CollectItem":
-                // Quest-item retrieval objectives can carry a synthetic zone token (item tpl) either in ZoneId
-                // or in RequiredItems.TargetItemTpls when IsQuestItem=true.
-                // If present, resolve through the quest-zones catalog once that token has been curated.
-                {
-                    var token = !string.IsNullOrWhiteSpace(leaf.ZoneId)
-                        ? leaf.ZoneId
-                        : TryGetFirstQuestItemTpl(leaf);
-
-                    resolved = !string.IsNullOrWhiteSpace(token)
-                        ? _tables.ResolvePlaceItemZoneId(token, questId, leaf.ConditionId)
-                        : ObjectiveMapTables.AnyLocation();
-                }
-                break;
-            case "LaunchFlare":
-            case "Shots":
-            case "shots":
-            case "UnderArtilleryFire":
-            case "GlobalVariableValue":
-            case "HealthBuff":
-            case "HealthEffect":
-                resolved = ObjectiveMapTables.AnyLocation();
-                break;
-
             case "HandoverItem":
             case "handOverItem":
             case "HandOverItem":
             case "ItemHandover":
             case "ItemDelivery":
-                resolved = ObjectiveMapTables.HandIn();
-                break;
+                mapRef = ObjectiveMapTables.HandIn();
+                return true;
 
             case "Skill":
-                resolved = ObjectiveMapTables.Skill();
-                break;
+                mapRef = ObjectiveMapTables.Skill();
+                return true;
 
             case "Quest":
-                resolved = ObjectiveMapTables.Quest();
-                break;
+                mapRef = ObjectiveMapTables.Quest();
+                return true;
 
             case "TraderLoyalty":
             case "TraderStanding":
-                resolved = ObjectiveMapTables.Loyalty();
-                break;
+                mapRef = ObjectiveMapTables.Loyalty();
+                return true;
 
             case "WeaponAssembly":
-                resolved = ObjectiveMapTables.Gunsmith();
-                break;
+                mapRef = ObjectiveMapTables.Gunsmith();
+                return true;
 
             case "SellItemToTrader":
-                resolved = ObjectiveMapTables.Sell();
-                break;
+                mapRef = ObjectiveMapTables.Sell();
+                return true;
 
             case "Equipment":
-                resolved = ObjectiveMapTables.Equipment();
-                break;
+                mapRef = ObjectiveMapTables.Equipment();
+                return true;
 
             case "HideoutArea":
-                resolved = ObjectiveMapTables.Hideout();
-                break;
+                mapRef = ObjectiveMapTables.Hideout();
+                return true;
+
+            default:
+                mapRef = ObjectiveMapTables.Unresolved();
+                return false;
+        }
+    }
+
+    private bool TryResolveExplicitLocationCondition(
+        string type,
+        QuestIndexObjectiveLeafDto leaf,
+        bool hasQuestItemOnlyRequirement,
+        out MapRefDto resolved)
+    {
+        if (type.Equals("Location", StringComparison.OrdinalIgnoreCase))
+        {
+            resolved = ResolveFromLocationIdHint(leaf.Target, MapSource.Alias) ?? ObjectiveMapTables.Unresolved();
+            return true;
+        }
+
+        if (type.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(leaf.Target) &&
+            !leaf.Target.Trim().Equals("any", StringComparison.OrdinalIgnoreCase))
+        {
+            var exitStatusTarget = ResolveFromLocationIdHint(leaf.Target, MapSource.LocationId);
+            if (exitStatusTarget is not null && exitStatusTarget.Source != MapSource.Unresolved)
+            {
+                resolved = exitStatusTarget;
+                return true;
+            }
+        }
+
+        var isQuestItemFindOrHandIn = hasQuestItemOnlyRequirement && IsFindOrHandInConditionType(type);
+        if (!isQuestItemFindOrHandIn &&
+            !string.IsNullOrWhiteSpace(leaf.LocationId) &&
+            !leaf.LocationId.Trim().Equals("any", StringComparison.OrdinalIgnoreCase))
+        {
+            var locationConstraint = ResolveFromLocationIdHint(leaf.LocationId, MapSource.LocationId);
+            if (locationConstraint is not null && locationConstraint.Source != MapSource.Unresolved)
+            {
+                resolved = locationConstraint;
+                return true;
+            }
+        }
+
+        resolved = ObjectiveMapTables.Unresolved();
+        return false;
+    }
+
+    private MapRefDto ResolveByOverridesAndLiveSignals(
+        string type,
+        string questId,
+        QuestIndexObjectiveLeafDto leaf,
+        string? preferredDbMapId)
+    {
+        switch (type)
+        {
+            case "FindItem":
+            case "CollectItem":
+                {
+                    var token = !string.IsNullOrWhiteSpace(leaf.ZoneId)
+                        ? leaf.ZoneId
+                        : TryGetFirstQuestItemTpl(leaf);
+
+                    return !string.IsNullOrWhiteSpace(token)
+                        ? _tables.ResolvePlaceItemZoneId(token, questId, leaf.ConditionId, preferredDbMapId)
+                        : ObjectiveMapTables.Unresolved();
+                }
 
             case "LeaveItemAtLocation":
             case "PlaceBeacon":
             case "PlaceItem":
             case "LeaveItemAtLocationCondition":
-                // zoneId => place-item zone table
-                resolved = _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId);
-                break;
+                return _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId, preferredDbMapId);
 
-            case "CounterCreator":
-                // Container type; should not normally be a leaf
-                resolved = ObjectiveMapTables.Unresolved();
-                break;
+            case "VisitPlace":
+                return _tables.ResolveVisitZoneId(leaf.Target, questId, leaf.ConditionId);
+
+            case "InZone":
+            case "ConditionInZone":
+                return _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+
+            case "ExitName":
+                return _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferredDbMapId, questId, leaf.ConditionId);
+
+            case "ExitStatus":
+                if (!string.IsNullOrWhiteSpace(leaf.ExitName))
+                {
+                    return _tables.ResolveExfilId(leaf.ExitName, preferredDbMapId, questId, leaf.ConditionId);
+                }
+
+                if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
+                {
+                    return _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                }
+
+                return ObjectiveMapTables.Unresolved();
+
+            case "Kills":
+                if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
+                {
+                    var zoneMap = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                    if (zoneMap.Source != MapSource.Unresolved)
+                    {
+                        return zoneMap;
+                    }
+                }
+
+                return _tables.ResolveBotRoles(leaf.BotRoles, questId, leaf.ConditionId, preferredDbMapId);
 
             default:
-                resolved = ObjectiveMapTables.Unresolved();
-                break;
+                return ObjectiveMapTables.Unresolved();
         }
-
-        // Sub-conditions (these appear under CounterCreator.counter.conditions[])
-        if (resolved.Source == MapSource.Unresolved)
-        {
-            switch (type)
-            {
-                case "VisitPlace":
-                    // target => visit zone table
-                    resolved = _tables.ResolveVisitZoneId(leaf.Target, questId, leaf.ConditionId);
-                    break;
-
-                case "InZone":
-                case "ConditionInZone":
-                    // InZone.zoneIds[] => InZone table
-                    // ConditionFlattener tokenizes zoneIds into leaf.ZoneId; preserve that.
-                    resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
-                    break;
-
-                case "ExitName":
-                    {
-                        var preferred = ResolveFromLocationIdHint(leaf, leaf.LocationId)?.Id;
-                        resolved = _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferred);
-                        break;
-                    }
-
-                case "ExitStatus":
-                    // Do not infer from objective text for general extract objectives.
-                    // ExitStatus is often paired with sibling conditions that already narrow the map
-                    // (ExitName, InZone/VisitPlace, Location). Use those hints first.
-                    if (!string.IsNullOrWhiteSpace(leaf.ExitName))
-                    {
-                        var preferred = ResolveFromLocationIdHint(leaf, leaf.LocationId)?.Id;
-                        resolved = _tables.ResolveExfilId(leaf.ExitName, preferred);
-                        break;
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
-                    {
-                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
-                        break;
-                    }
-
-                    // If the condition carries a location target, use it. Otherwise, map should come from
-                    // CounterCreator Location (leaf.LocationId inheritance), or (second-pass) ExitName pairing / sibling inference.
-                    resolved = ResolveFromLocationIdHint(leaf, leaf.Target) ?? ObjectiveMapTables.Unresolved();
-                    break;
-
-                case "Location":
-                    // target contains short location name (e.g. factory4_night)
-                    resolved = ResolveFromLocationIdHint(leaf, leaf.Target) ?? ObjectiveMapTables.Unresolved();
-                    break;
-
-                case "Kills":
-                    // Priority:
-                    // 1) Explicit Location constraint (CounterCreator sibling Location => leaf.LocationId)
-                    // 2) Explicit zone constraint (InZone sibling => leaf.ZoneId)
-                    // 3) Bot-role mapping (Kills.savageRole[] => leaf.BotRoles, curated under quest-zones.*.bot)
-                    // 4) Any Location (unmapped / generic kills)
-                    if (!string.IsNullOrWhiteSpace(leaf.LocationId))
-                    {
-                        var loc = ResolveFromLocationIdHint(leaf, leaf.LocationId);
-                        if (loc is not null)
-                        {
-                            resolved = loc.Source == MapSource.MultipleMaps
-                                ? loc
-                                : loc with { Source = MapSource.LocationId };
-                            break;
-                        }
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
-                    {
-                        resolved = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
-                        break;
-                    }
-
-                    resolved = _tables.ResolveBotRoles(leaf.BotRoles, questId, leaf.ConditionId);
-                    break;
-            }
-        }
-
-        // CounterCreator Location condition inheritance (ConditionFlattener fills LocationId on sibling leaves).
-        // If a leaf is unresolved OR AnyLocation and we have a locationId hint, allow it to resolve any condition type.
-        // Exception: quest-item-only Find/Handover leaves intentionally stay unresolved when their synthetic
-        // zone token is not curated yet; inheriting quest-level locationId would incorrectly pin them to the
-        // parent quest map.
-        var isQuestItemFindOrHandIn = hasQuestItemOnlyRequirement && IsFindOrHandInConditionType(type);
-        if ((resolved.Source == MapSource.Unresolved ||
-             string.Equals(resolved.Id, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase)) &&
-            !isQuestItemFindOrHandIn &&
-            !string.IsNullOrWhiteSpace(leaf.LocationId))
-        {
-            var inherited = ResolveFromLocationIdHint(leaf, leaf.LocationId);
-            if (inherited is not null)
-            {
-                resolved = inherited.Source == MapSource.MultipleMaps
-                    ? inherited
-                    : inherited with { Source = MapSource.LocationId };
-            }
-        }
-
-        return resolved;
     }
 
-    private static bool IsFindOrHandInConditionType(string type)
+    internal static bool IsFindOrHandInConditionType(string type)
     {
         return type.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
             || type.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
@@ -229,7 +249,7 @@ public sealed class ObjectiveMapAssigner
             || type.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool HasQuestItemOnlyRequirement(QuestIndexObjectiveLeafDto leaf)
+    internal static bool HasQuestItemOnlyRequirement(QuestIndexObjectiveLeafDto leaf)
     {
         if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
         {
@@ -266,7 +286,26 @@ public sealed class ObjectiveMapAssigner
         return null;
     }
 
-    private MapRefDto? ResolveFromLocationIdHint(QuestIndexObjectiveLeafDto leaf, string? locationIdOrAlias)
+    private static string? TryGetSingleCanonicalMapId(string? locationIdOrAlias)
+    {
+        if (string.IsNullOrWhiteSpace(locationIdOrAlias))
+        {
+            return null;
+        }
+
+        var token = locationIdOrAlias.Trim();
+        if (token.Length == 0 ||
+            token.Equals("any", StringComparison.OrdinalIgnoreCase) ||
+            token.Contains(',') ||
+            SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(token))
+        {
+            return null;
+        }
+
+        return MapIdentityRegistry.TryResolveCanonicalId(token);
+    }
+
+    private MapRefDto? ResolveFromLocationIdHint(string? locationIdOrAlias, MapSource singleSource)
     {
         if (string.IsNullOrWhiteSpace(locationIdOrAlias))
         {
@@ -279,33 +318,26 @@ public sealed class ObjectiveMapAssigner
             return null;
         }
 
-        // EFT uses the literal token "any" for map-less / mixed-map conditions.
-        // Treat it as a first-class "Any Location" marker, not an unresolved alias.
         if (string.Equals(token, "any", StringComparison.OrdinalIgnoreCase))
         {
             return ObjectiveMapTables.AnyLocation();
         }
 
-        // Comma-delimited hints (e.g. Location.target: ["Sandbox_high","Sandbox"]).
-        // If all tokens collapse to the same map id, return that map.
-        // If they point at different maps, return MultipleMaps instead (unless this is a transit objective,
-        // in which case we prefer to map to the originating map).
         if (token.Contains(','))
         {
-            var canonicalIds = new System.Collections.Generic.List<string>();
+            var canonicalIds = new List<string>();
 
             foreach (var raw in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
+                if (SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(raw))
+                {
+                    continue;
+                }
+
                 var c = MapIdentityRegistry.TryResolveCanonicalId(raw);
                 if (string.IsNullOrWhiteSpace(c))
                 {
                     return null;
-                }
-
-                if (canonicalIds.Count == 0)
-                {
-                    canonicalIds.Add(c);
-                    continue;
                 }
 
                 if (!canonicalIds.Contains(c, StringComparer.OrdinalIgnoreCase))
@@ -322,10 +354,9 @@ public sealed class ObjectiveMapAssigner
             if (canonicalIds.Count == 1)
             {
                 var only = canonicalIds[0];
-                return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: MapSource.Alias);
+                return new MapRefDto(Id: only, Name: _mapLocale.GetDisplayName(only), Source: singleSource);
             }
 
-            // Multiple maps: return a stable candidate list.
             var names = canonicalIds
                 .Select(id => _mapLocale.GetDisplayName(id) ?? id)
                 .ToList();
@@ -344,8 +375,6 @@ public sealed class ObjectiveMapAssigner
             return null;
         }
 
-        return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: MapSource.Alias);
+        return new MapRefDto(Id: canonicalSingle, Name: _mapLocale.GetDisplayName(canonicalSingle), Source: singleSource);
     }
-
-    // No locale/objective-text based resolution.
 }

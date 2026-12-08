@@ -12,16 +12,40 @@ namespace NyxsQuestTracker.Core.Indexing;
 
 /// <summary>
 /// Offline analyzer for an SPT server database folder.
-/// Derives deterministic map/zone mappings and generates a compatibility report
-/// without depending on SPT runtime assemblies.
+/// Harvests live location DB signals (extracts, bosses, loose-loot quest items), validates
+/// flat map overrides, and emits a compatibility report without SPT runtime dependencies.
 /// </summary>
 public static class QuestDatabaseAuditAnalyzer
 {
-    private static readonly ISet<string> ConcreteRaidMapIds = new HashSet<string>(
+    private static readonly IReadOnlySet<string> s_nonPlayableLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "develop",
+        "hideout",
+        "privatearea",
+        "suburbs",
+        "terminal",
+        "town"
+    };
+
+    private static readonly IReadOnlySet<string> s_ignoredGenericBotRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "assault",
+        "cursedAssault",
+        "marksman",
+        "savage",
+        "pmcBEAR",
+        "pmcUSEC",
+        "gifter",
+        "arenaFighterEvent",
+        "crazyAssaultEvent",
+        "peacemaker"
+    };
+
+    private static readonly ISet<string> s_concreteRaidMapIds = new HashSet<string>(
         MapIdentityRegistry.CanonicalIdsInUiOrder,
         StringComparer.OrdinalIgnoreCase);
 
-    private static readonly ISet<string> KnownRewardTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly ISet<string> s_knownRewardTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "Achievement",
         "AssortmentUnlock",
@@ -42,8 +66,7 @@ public static class QuestDatabaseAuditAnalyzer
 
     public static QuestDatabaseAuditResult Analyze(
         string databasePath,
-        QuestZoneCatalogFileDto? baselineCatalog = null,
-        QuestZoneCatalogFileDto? overridesCatalog = null,
+        QuestMapOverrideFileDto? overridesCatalog = null,
         EventQuestCatalogFileDto? eventCatalog = null)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
@@ -57,13 +80,18 @@ public static class QuestDatabaseAuditAnalyzer
             throw new DirectoryNotFoundException($"SPT database directory not found: '{fullDbPath}'.");
         }
 
-        var autoDerived = new QuestZoneCatalogFileDto { Version = 6 };
-        var concreteMapsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        HarvestLocations(fullDbPath, autoDerived, concreteMapsSeen);
         var questItemTpls = LoadQuestItemTpls(fullDbPath);
         var enLocales = LoadEnglishLocales(fullDbPath);
         var knownEventQuestIds = CollectKnownEventQuestIds(eventCatalog);
+        var concreteMapsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var locationSignals = HarvestLocationSignals(fullDbPath, questItemTpls, concreteMapsSeen);
+
+        var scopedOverrides = new HashSet<string>(
+            overridesCatalog?.ScopedOverrides?.Keys ?? Enumerable.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        var tokenOverrides = new HashSet<string>(
+            overridesCatalog?.TokenOverrides?.Keys ?? Enumerable.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
 
         var questsPath = Path.Combine(fullDbPath, "templates", "quests.json");
         if (!File.Exists(questsPath))
@@ -75,7 +103,8 @@ public static class QuestDatabaseAuditAnalyzer
         var unknownRewardTypes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var conditionErrors = new List<QuestAuditConditionErrorDto>();
         var eventCandidates = new List<QuestAuditEventCandidateDto>();
-        var candidateZoneRefs = new List<ZoneReference>();
+        var unresolvedZones = new List<QuestAuditUnresolvedZoneDto>();
+        var seenUnresolvedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var dbQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         using (var questsDoc = ParseJsonFile(questsPath))
@@ -94,8 +123,7 @@ public static class QuestDatabaseAuditAnalyzer
                 dbQuestIds.Add(questId);
 
                 var questName = ResolveQuestTitle(questId, questObj, enLocales);
-                var questConcreteMap = ResolveConcreteMapId(
-                    TryGetString(questObj, "location"));
+                var questConcreteMap = ResolveConcreteMapId(TryGetString(questObj, "location"));
 
                 InspectRewards(questObj, unknownRewardTypes);
                 InspectEventCandidate(questId, questName, questObj, knownEventQuestIds, eventCandidates);
@@ -127,128 +155,22 @@ public static class QuestDatabaseAuditAnalyzer
                 {
                     foreach (var leaf in objective.Leaves)
                     {
-                        var leafMap = ResolveConcreteMapId(leaf.LocationId) ?? questConcreteMap;
-                        var derivedZoneType = DeriveZoneTypeFromConditionType(leaf.ConditionType);
-
-                        if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
-                        {
-                            var zoneToken = leaf.ZoneId.Trim();
-                            var zoneType = string.Equals(derivedZoneType, "unknown", StringComparison.OrdinalIgnoreCase)
-                                ? "zone"
-                                : derivedZoneType;
-                            RegisterZoneRef(
-                                autoDerived,
-                                candidateZoneRefs,
-                                zoneToken,
-                                zoneType,
-                                isQuestItem: false,
-                                questId,
-                                questName,
-                                leaf.ConditionId,
-                                leafMap);
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(leaf.ExitName))
-                        {
-                            RegisterZoneRef(
-                                autoDerived,
-                                candidateZoneRefs,
-                                leaf.ExitName.Trim(),
-                                "extract",
-                                isQuestItem: false,
-                                questId,
-                                questName,
-                                leaf.ConditionId,
-                                leafMap);
-                        }
-
-                        if (string.Equals(leaf.ConditionType, "VisitPlace", StringComparison.OrdinalIgnoreCase)
-                            && !string.IsNullOrWhiteSpace(leaf.Target))
-                        {
-                            RegisterZoneRef(
-                                autoDerived,
-                                candidateZoneRefs,
-                                leaf.Target.Trim(),
-                                "visit",
-                                isQuestItem: false,
-                                questId,
-                                questName,
-                                leaf.ConditionId,
-                                leafMap);
-                        }
-
-                        if ((string.Equals(leaf.ConditionType, "FindItem", StringComparison.OrdinalIgnoreCase)
-                                || string.Equals(leaf.ConditionType, "CollectItem", StringComparison.OrdinalIgnoreCase))
-                            && leaf.RequiredItems is not null)
-                        {
-                            foreach (var req in leaf.RequiredItems)
-                            {
-                                if (req.TargetItemTpls is null || req.TargetItemTpls.Count != 1)
-                                {
-                                    continue;
-                                }
-
-                                var tpl = req.TargetItemTpls[0];
-                                if (!string.IsNullOrWhiteSpace(tpl) && questItemTpls.Contains(tpl.Trim()))
-                                {
-                                    RegisterZoneRef(
-                                        autoDerived,
-                                        candidateZoneRefs,
-                                        tpl.Trim(),
-                                        "item",
-                                        isQuestItem: true,
-                                        questId,
-                                        questName,
-                                        leaf.ConditionId,
-                                        leafMap);
-                                }
-                            }
-                        }
+                        InspectLeafZoneResolution(
+                            questId,
+                            questName,
+                            questConcreteMap,
+                            leaf,
+                            questItemTpls,
+                            enLocales,
+                            locationSignals,
+                            scopedOverrides,
+                            tokenOverrides,
+                            unresolvedZones,
+                            seenUnresolvedKeys);
                     }
                 }
             }
         }
-
-        var baselinePlusAuto = QuestZoneCatalogMerger.Merge(baselineCatalog, autoDerived);
-        var merged = QuestZoneCatalogMerger.Merge(baselinePlusAuto, overridesCatalog);
-
-        var mappedZoneIds = QuestZoneCatalogMerger.CollectAllMappedZoneIds(merged);
-        var unresolvedZones = new List<QuestAuditUnresolvedZoneDto>();
-        var seenUnresolvedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var zoneRef in candidateZoneRefs)
-        {
-            if (mappedZoneIds.Contains(zoneRef.ZoneId))
-            {
-                continue;
-            }
-
-            var dedupKey = $"{zoneRef.ZoneId}|{zoneRef.QuestId}|{zoneRef.ConditionId}";
-            if (seenUnresolvedKeys.Add(dedupKey))
-            {
-                unresolvedZones.Add(new QuestAuditUnresolvedZoneDto(
-                    ZoneId: zoneRef.ZoneId,
-                    ZoneType: zoneRef.ZoneType,
-                    IsQuestItem: zoneRef.IsQuestItem,
-                    QuestId: zoneRef.QuestId,
-                    QuestName: zoneRef.QuestName,
-                    ConditionId: zoneRef.ConditionId));
-            }
-        }
-
-        var baselineQuestIds = QuestZoneCatalogMerger.CollectReferencedQuestIds(baselineCatalog);
-        var addedQuestIds = baselineQuestIds.Count == 0
-            ? Array.Empty<string>()
-            : dbQuestIds
-                .Where(id => !baselineQuestIds.Contains(id))
-                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-        var removedQuestIds = baselineQuestIds.Count == 0
-            ? Array.Empty<string>()
-            : baselineQuestIds
-                .Where(id => !dbQuestIds.Contains(id))
-                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
 
         var sortedUnknownConditions = unknownConditionTypes
             .OrderByDescending(kv => kv.Value)
@@ -271,8 +193,10 @@ public static class QuestDatabaseAuditAnalyzer
             GeneratedAtUtc: DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             QuestCount: dbQuestIds.Count,
             ConcreteMapCount: concreteMapsSeen.Count,
-            AutoDerivedZoneCount: QuestZoneCatalogMerger.CollectAllMappedZoneIds(autoDerived).Count,
-            MergedZoneCount: mappedZoneIds.Count,
+            ExtractSignalCount: locationSignals.ExtractToMaps.Count,
+            BossSignalCount: locationSignals.BossRoleToMaps.Count,
+            QuestItemSignalCount: locationSignals.QuestItemTplToMaps.Count,
+            OverrideEntryCount: scopedOverrides.Count + tokenOverrides.Count,
             UnresolvedZoneCount: orderedUnresolved.Count,
             UnknownConditionTypes: sortedUnknownConditions,
             ConditionDataErrors: conditionErrors
@@ -280,16 +204,11 @@ public static class QuestDatabaseAuditAnalyzer
                 .ToList(),
             UnknownRewardTypes: sortedUnknownRewards,
             UnresolvedZones: orderedUnresolved,
-            AddedQuestIds: addedQuestIds,
-            RemovedQuestIds: removedQuestIds,
             UnclassifiedEventCandidates: eventCandidates
                 .OrderBy(e => e.QuestId, StringComparer.OrdinalIgnoreCase)
                 .ToList());
 
-        return new QuestDatabaseAuditResult(
-            Report: report,
-            AutoDerivedCatalog: QuestZoneCatalogMerger.Merge(autoDerived, null),
-            MergedCatalog: merged);
+        return new QuestDatabaseAuditResult(report, locationSignals);
     }
 
     public static string FormatMarkdownReport(QuestDatabaseAuditReportDto report)
@@ -303,9 +222,11 @@ public static class QuestDatabaseAuditAnalyzer
         sb.Append("- Generated: `").Append(report.GeneratedAtUtc).AppendLine("`");
         sb.Append("- Quests scanned: **").Append(report.QuestCount).AppendLine("**");
         sb.Append("- Concrete maps scanned: **").Append(report.ConcreteMapCount).AppendLine("**");
-        sb.Append("- Auto-derived zone entries: **").Append(report.AutoDerivedZoneCount).AppendLine("**");
-        sb.Append("- Merged mapped zones: **").Append(report.MergedZoneCount).AppendLine("**");
-        sb.Append("- Unresolved zone occurrences: **").Append(report.UnresolvedZoneCount).AppendLine("**");
+        sb.Append("- DB extract signals: **").Append(report.ExtractSignalCount).AppendLine("**");
+        sb.Append("- DB boss/escort role signals: **").Append(report.BossSignalCount).AppendLine("**");
+        sb.Append("- DB loose-loot quest item signals: **").Append(report.QuestItemSignalCount).AppendLine("**");
+        sb.Append("- Flat map overrides loaded: **").Append(report.OverrideEntryCount).AppendLine("**");
+        sb.Append("- Unresolved zone/item/extract occurrences: **").Append(report.UnresolvedZoneCount).AppendLine("**");
         sb.AppendLine();
 
         AppendCountDictionary(sb, "Unknown Condition Types", report.UnknownConditionTypes);
@@ -328,7 +249,7 @@ public static class QuestDatabaseAuditAnalyzer
         }
 
         sb.AppendLine();
-        sb.AppendLine("## Unresolved Zones");
+        sb.AppendLine("## Unresolved Zone / Item / Extract Occurrences");
         sb.AppendLine();
         if (report.UnresolvedZones.Count == 0)
         {
@@ -360,13 +281,420 @@ public static class QuestDatabaseAuditAnalyzer
             }
         }
 
-        sb.AppendLine();
-        sb.AppendLine("## Quest ID Diff vs Baseline");
-        sb.AppendLine();
-        sb.Append("- Added quests not referenced in baseline: **").Append(report.AddedQuestIds.Count).AppendLine("**");
-        sb.Append("- Baseline quest IDs absent from DB: **").Append(report.RemovedQuestIds.Count).AppendLine("**");
-
         return sb.ToString();
+    }
+
+    private static void InspectLeafZoneResolution(
+        string questId,
+        string questName,
+        string? questConcreteMap,
+        QuestIndexObjectiveLeafDto leaf,
+        HashSet<string> questItemTpls,
+        Dictionary<string, string> enLocales,
+        QuestAuditLocationSignalsDto signals,
+        HashSet<string> scopedOverrides,
+        HashSet<string> tokenOverrides,
+        List<QuestAuditUnresolvedZoneDto> unresolvedZones,
+        HashSet<string> seenUnresolvedKeys)
+    {
+        var leafMap = ResolveLeafExplicitMap(leaf.LocationId) ?? questConcreteMap;
+        var hasScopedOverride = scopedOverrides.Contains($"{questId}:{leaf.ConditionId}");
+        var objectiveText = TryResolveConditionText(leaf, enLocales);
+        var hasLocaleHint = MapLocaleTextMatcher.TryMatchSingleCanonicalMap(objectiveText, out _);
+
+        void ConsiderToken(string token, string zoneType, bool isQuestItem, bool checkExtractSignals, bool checkQuestItemSignals)
+        {
+            var trimmed = token.Trim();
+            if (trimmed.Length == 0)
+            {
+                return;
+            }
+
+            if (leafMap is not null || hasScopedOverride || hasLocaleHint)
+            {
+                return;
+            }
+
+            if (tokenOverrides.Contains(trimmed))
+            {
+                return;
+            }
+
+            if (checkExtractSignals && signals.ExtractToMaps.ContainsKey(trimmed))
+            {
+                return;
+            }
+
+            if (checkQuestItemSignals && signals.QuestItemTplToMaps.ContainsKey(trimmed))
+            {
+                return;
+            }
+
+            var dedupKey = $"{trimmed}|{questId}|{leaf.ConditionId}";
+            if (seenUnresolvedKeys.Add(dedupKey))
+            {
+                unresolvedZones.Add(new QuestAuditUnresolvedZoneDto(
+                    ZoneId: trimmed,
+                    ZoneType: zoneType,
+                    IsQuestItem: isQuestItem,
+                    QuestId: questId,
+                    QuestName: questName,
+                    ConditionId: leaf.ConditionId));
+            }
+        }
+
+        var derivedZoneType = DeriveZoneTypeFromConditionType(leaf.ConditionType);
+
+        if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
+        {
+            var zoneType = string.Equals(derivedZoneType, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? "zone"
+                : derivedZoneType;
+            ConsiderToken(leaf.ZoneId, zoneType, isQuestItem: false, checkExtractSignals: false, checkQuestItemSignals: false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaf.ExitName))
+        {
+            ConsiderToken(leaf.ExitName, "extract", isQuestItem: false, checkExtractSignals: true, checkQuestItemSignals: false);
+        }
+
+        if (string.Equals(leaf.ConditionType, "VisitPlace", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(leaf.Target))
+        {
+            ConsiderToken(leaf.Target, "visit", isQuestItem: false, checkExtractSignals: false, checkQuestItemSignals: false);
+        }
+
+        if ((string.Equals(leaf.ConditionType, "FindItem", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(leaf.ConditionType, "CollectItem", StringComparison.OrdinalIgnoreCase))
+            && leaf.RequiredItems is not null)
+        {
+            foreach (var req in leaf.RequiredItems)
+            {
+                if (req.TargetItemTpls is null || req.TargetItemTpls.Count != 1)
+                {
+                    continue;
+                }
+
+                var tpl = req.TargetItemTpls[0]?.Trim();
+                if (!string.IsNullOrWhiteSpace(tpl) && questItemTpls.Contains(tpl))
+                {
+                    ConsiderToken(tpl, "item", isQuestItem: true, checkExtractSignals: false, checkQuestItemSignals: true);
+                }
+            }
+        }
+    }
+
+    private static string? TryResolveConditionText(QuestIndexObjectiveLeafDto leaf, Dictionary<string, string> enLocales)
+    {
+        if (!string.IsNullOrWhiteSpace(leaf.ObjectiveLocaleKey)
+            && enLocales.TryGetValue(leaf.ObjectiveLocaleKey, out var byKey)
+            && !string.IsNullOrWhiteSpace(byKey))
+        {
+            return byKey;
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaf.ConditionId)
+            && enLocales.TryGetValue(leaf.ConditionId, out var byCondId)
+            && !string.IsNullOrWhiteSpace(byCondId))
+        {
+            return byCondId;
+        }
+
+        return leaf.ObjectiveText;
+    }
+
+    private static string? ResolveLeafExplicitMap(string? rawLocationId)
+    {
+        if (string.IsNullOrWhiteSpace(rawLocationId))
+        {
+            return null;
+        }
+
+        var trimmed = rawLocationId.Trim();
+        if (trimmed.Equals("any", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!trimmed.Contains(','))
+        {
+            return ResolveConcreteMapId(trimmed);
+        }
+
+        foreach (var raw in trimmed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (s_nonPlayableLocationIds.Contains(raw))
+            {
+                continue;
+            }
+
+            var resolved = ResolveConcreteMapId(raw);
+            if (resolved is not null)
+            {
+                return resolved;
+            }
+        }
+
+        return null;
+    }
+
+    private static QuestAuditLocationSignalsDto HarvestLocationSignals(
+        string dbPath,
+        HashSet<string> questItemTpls,
+        HashSet<string> concreteMapsSeen)
+    {
+        var extractSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var bossSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var itemSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        var locationsRoot = Path.Combine(dbPath, "locations");
+        if (!Directory.Exists(locationsRoot))
+        {
+            return new QuestAuditLocationSignalsDto(Freeze(extractSets), Freeze(bossSets), Freeze(itemSets));
+        }
+
+        foreach (var dir in Directory.GetDirectories(locationsRoot))
+        {
+            var dirName = Path.GetFileName(dir);
+            if (s_nonPlayableLocationIds.Contains(dirName))
+            {
+                continue;
+            }
+
+            var baseJsonPath = Path.Combine(dir, "base.json");
+            if (!File.Exists(baseJsonPath))
+            {
+                continue;
+            }
+
+            using var baseDoc = ParseJsonFile(baseJsonPath);
+            var root = baseDoc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var rawId = TryGetString(root, "_Id") ?? TryGetString(root, "Id") ?? dirName;
+            if (s_nonPlayableLocationIds.Contains(rawId))
+            {
+                continue;
+            }
+
+            var mapId = ResolveConcreteMapId(rawId) ?? ResolveConcreteMapId(dirName);
+            if (mapId is null || s_nonPlayableLocationIds.Contains(mapId))
+            {
+                continue;
+            }
+
+            concreteMapsSeen.Add(mapId);
+
+            HarvestExtractsFromArrayProperty(root, "exits", mapId, extractSets);
+            HarvestExtractsFromArrayProperty(root, "secretExits", mapId, extractSets);
+            HarvestAllExtractsFile(Path.Combine(dir, "allExtracts.json"), mapId, extractSets);
+            HarvestBossSpawns(root, mapId, bossSets);
+            HarvestLooseLootQuestItems(Path.Combine(dir, "looseLoot.json"), mapId, questItemTpls, itemSets);
+        }
+
+        return new QuestAuditLocationSignalsDto(
+            Freeze(extractSets),
+            Freeze(bossSets),
+            Freeze(itemSets));
+    }
+
+    private static void HarvestExtractsFromArrayProperty(
+        JsonElement root,
+        string propertyName,
+        string mapId,
+        Dictionary<string, HashSet<string>> extractSets)
+    {
+        if (!TryGetArray(root, propertyName, out var exitsArray))
+        {
+            return;
+        }
+
+        foreach (var exitObj in exitsArray.EnumerateArray())
+        {
+            var exitName = TryGetString(exitObj, "Name");
+            if (!string.IsNullOrWhiteSpace(exitName))
+            {
+                AddSignal(extractSets, exitName.Trim(), mapId);
+            }
+        }
+    }
+
+    private static void HarvestAllExtractsFile(
+        string allExtractsPath,
+        string mapId,
+        Dictionary<string, HashSet<string>> extractSets)
+    {
+        if (!File.Exists(allExtractsPath))
+        {
+            return;
+        }
+
+        using var doc = ParseJsonFile(allExtractsPath);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var extractObj in doc.RootElement.EnumerateArray())
+        {
+            var name = TryGetString(extractObj, "Name");
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                AddSignal(extractSets, name.Trim(), mapId);
+            }
+        }
+    }
+
+    private static void HarvestBossSpawns(
+        JsonElement root,
+        string mapId,
+        Dictionary<string, HashSet<string>> bossSets)
+    {
+        if (!TryGetArray(root, "BossLocationSpawn", out var bossArray))
+        {
+            return;
+        }
+
+        foreach (var bossObj in bossArray.EnumerateArray())
+        {
+            if (TryGetDouble(bossObj, "BossChance") is <= 0)
+            {
+                continue;
+            }
+
+            var bossName = TryGetString(bossObj, "BossName")?.Trim();
+            if (!string.IsNullOrWhiteSpace(bossName) && !s_ignoredGenericBotRoles.Contains(bossName))
+            {
+                AddSignal(bossSets, bossName, mapId);
+            }
+
+            var escortType = TryGetString(bossObj, "BossEscortType")?.Trim();
+            var escortAmount = TryGetString(bossObj, "BossEscortAmount");
+            if (ShouldIncludeEscort(bossName, escortType, escortAmount, hasAmountProperty: escortAmount is not null))
+            {
+                AddSignal(bossSets, escortType!, mapId);
+            }
+
+            if (TryGetArray(bossObj, "Supports", out var supportsArray))
+            {
+                foreach (var supportObj in supportsArray.EnumerateArray())
+                {
+                    var supportRole = TryGetString(supportObj, "BossEscortType")?.Trim();
+                    var supportAmount = TryGetString(supportObj, "BossEscortAmount");
+                    if (ShouldIncludeEscort(bossName, supportRole, supportAmount, hasAmountProperty: supportAmount is not null))
+                    {
+                        AddSignal(bossSets, supportRole!, mapId);
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool ShouldIncludeEscort(string? bossName, string? role, string? amountText, bool hasAmountProperty)
+    {
+        if (string.IsNullOrWhiteSpace(role) || s_ignoredGenericBotRoles.Contains(role))
+        {
+            return false;
+        }
+
+        if (string.Equals(bossName, "bossKnight", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(role, "exUsec", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!hasAmountProperty)
+        {
+            return true;
+        }
+
+        foreach (var part in amountText!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void HarvestLooseLootQuestItems(
+        string looseLootPath,
+        string mapId,
+        HashSet<string> questItemTpls,
+        Dictionary<string, HashSet<string>> itemSets)
+    {
+        if (!File.Exists(looseLootPath))
+        {
+            return;
+        }
+
+        using var doc = ParseJsonFile(looseLootPath);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        ScanSpawnpointsProperty(root, "spawnpoints", mapId, questItemTpls, itemSets);
+        ScanSpawnpointsProperty(root, "spawnpointsForced", mapId, questItemTpls, itemSets);
+    }
+
+    private static void ScanSpawnpointsProperty(
+        JsonElement root,
+        string propertyName,
+        string mapId,
+        HashSet<string> questItemTpls,
+        Dictionary<string, HashSet<string>> itemSets)
+    {
+        if (!TryGetArray(root, propertyName, out var spawnpoints))
+        {
+            return;
+        }
+
+        foreach (var sp in spawnpoints.EnumerateArray())
+        {
+            if (!TryGetObject(sp, "template", out var templateObj) ||
+                !TryGetArray(templateObj, "Items", out var items))
+            {
+                continue;
+            }
+
+            foreach (var item in items.EnumerateArray())
+            {
+                var tpl = TryGetString(item, "_tpl")?.Trim();
+                if (!string.IsNullOrWhiteSpace(tpl) && questItemTpls.Contains(tpl))
+                {
+                    AddSignal(itemSets, tpl, mapId);
+                }
+            }
+        }
+    }
+
+    private static void AddSignal(Dictionary<string, HashSet<string>> sets, string key, string mapId)
+    {
+        if (!sets.TryGetValue(key, out var maps))
+        {
+            maps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            sets[key] = maps;
+        }
+
+        maps.Add(mapId);
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> Freeze(Dictionary<string, HashSet<string>> sets)
+    {
+        return sets.ToDictionary(
+            static kv => kv.Key,
+            static kv => (IReadOnlyList<string>)kv.Value
+                .OrderBy(MapIdentityRegistry.GetUiOrderIndex)
+                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            StringComparer.OrdinalIgnoreCase);
     }
 
     private static void AppendCountDictionary(
@@ -389,73 +717,6 @@ public static class QuestDatabaseAuditAnalyzer
         }
 
         sb.AppendLine();
-    }
-
-    private static void HarvestLocations(
-        string dbPath,
-        QuestZoneCatalogFileDto autoDerived,
-        HashSet<string> concreteMapsSeen)
-    {
-        var locationsRoot = Path.Combine(dbPath, "locations");
-        if (!Directory.Exists(locationsRoot))
-        {
-            return;
-        }
-
-        foreach (var dir in Directory.GetDirectories(locationsRoot))
-        {
-            var baseJsonPath = Path.Combine(dir, "base.json");
-            if (!File.Exists(baseJsonPath))
-            {
-                continue;
-            }
-
-            var dirName = Path.GetFileName(dir);
-            var mapId = ResolveConcreteMapId(dirName);
-            if (mapId is null)
-            {
-                continue;
-            }
-
-            concreteMapsSeen.Add(mapId);
-
-            using var doc = ParseJsonFile(baseJsonPath);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            if (TryGetArray(root, "exits", out var exitsArray))
-            {
-                foreach (var exitObj in exitsArray.EnumerateArray())
-                {
-                    var exitName = TryGetString(exitObj, "Name");
-                    if (!string.IsNullOrWhiteSpace(exitName))
-                    {
-                        EnsureMapZoneEntry(autoDerived, mapId, "extract", exitName.Trim(), isQuestItem: false);
-                    }
-                }
-            }
-
-            if (TryGetArray(root, "BossLocationSpawn", out var bossArray))
-            {
-                foreach (var bossObj in bossArray.EnumerateArray())
-                {
-                    var bossName = TryGetString(bossObj, "BossName");
-                    if (!string.IsNullOrWhiteSpace(bossName))
-                    {
-                        EnsureMapZoneEntry(autoDerived, mapId, "bot", bossName.Trim(), isQuestItem: false);
-                    }
-
-                    var escortType = TryGetString(bossObj, "BossEscortType");
-                    if (!string.IsNullOrWhiteSpace(escortType))
-                    {
-                        EnsureMapZoneEntry(autoDerived, mapId, "bot", escortType.Trim(), isQuestItem: false);
-                    }
-                }
-            }
-        }
     }
 
     private static HashSet<string> LoadQuestItemTpls(string dbPath)
@@ -592,7 +853,7 @@ public static class QuestDatabaseAuditAnalyzer
                 }
 
                 var trimmed = rewardType.Trim();
-                if (!KnownRewardTypes.Contains(trimmed))
+                if (!s_knownRewardTypes.Contains(trimmed))
                 {
                     unknownRewardTypes.TryGetValue(trimmed, out var count);
                     unknownRewardTypes[trimmed] = count + 1;
@@ -632,75 +893,6 @@ public static class QuestDatabaseAuditAnalyzer
         }
     }
 
-    private static void RegisterZoneRef(
-        QuestZoneCatalogFileDto autoDerived,
-        List<ZoneReference> candidateZoneRefs,
-        string zoneId,
-        string zoneType,
-        bool isQuestItem,
-        string questId,
-        string questName,
-        string conditionId,
-        string? concreteMapId)
-    {
-        candidateZoneRefs.Add(new ZoneReference(zoneId, zoneType, isQuestItem, questId, questName, conditionId));
-
-        if (concreteMapId is null)
-        {
-            return;
-        }
-
-        var zone = EnsureMapZoneEntry(autoDerived, concreteMapId, zoneType, zoneId, isQuestItem);
-        zone.Quests ??= new Dictionary<string, Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>>(
-            StringComparer.OrdinalIgnoreCase);
-
-        if (!zone.Quests.TryGetValue(questId, out var condMap))
-        {
-            condMap = new Dictionary<string, QuestZoneCatalogFileConditionOccurrenceDto>(StringComparer.OrdinalIgnoreCase);
-            zone.Quests[questId] = condMap;
-        }
-
-        condMap[conditionId] = new QuestZoneCatalogFileConditionOccurrenceDto
-        {
-            ConditionId = conditionId
-        };
-    }
-
-    private static QuestZoneCatalogFileZoneDto EnsureMapZoneEntry(
-        QuestZoneCatalogFileDto catalog,
-        string mapId,
-        string zoneType,
-        string zoneId,
-        bool isQuestItem)
-    {
-        if (!catalog.Maps.TryGetValue(mapId, out var mapDto))
-        {
-            mapDto = new QuestZoneCatalogFileMapDto();
-            catalog.Maps[mapId] = mapDto;
-        }
-
-        if (!mapDto.TryGetValue(zoneType, out var bucket))
-        {
-            bucket = new Dictionary<string, QuestZoneCatalogFileZoneDto>(StringComparer.OrdinalIgnoreCase);
-            mapDto[zoneType] = bucket;
-        }
-
-        if (!bucket.TryGetValue(zoneId, out var zoneDto))
-        {
-            zoneDto = new QuestZoneCatalogFileZoneDto
-            {
-                QuestItem = isQuestItem ? true : null
-            };
-            bucket[zoneId] = zoneDto;
-        }
-        else if (isQuestItem)
-        {
-            zoneDto.QuestItem = true;
-        }
-
-        return zoneDto;
-    }
-
     private static string? ResolveConcreteMapId(string? rawLocation)
     {
         if (string.IsNullOrWhiteSpace(rawLocation))
@@ -714,7 +906,7 @@ public static class QuestDatabaseAuditAnalyzer
             return null;
         }
 
-        return ConcreteRaidMapIds.Contains(canonical) ? canonical : null;
+        return s_concreteRaidMapIds.Contains(canonical) ? canonical : null;
     }
 
     private static string DeriveZoneTypeFromConditionType(string? conditionType)
@@ -726,7 +918,7 @@ public static class QuestDatabaseAuditAnalyzer
 
         return conditionType.Trim() switch
         {
-            "PlaceBeacon" or "LeaveItemAtLocation" or "PlaceItem" => "item",
+            "PlaceBeacon" or "LeaveItemAtLocation" or "PlaceItem" or "LeaveItemAtLocationCondition" => "item",
             "VisitPlace" => "visit",
             "InZone" or "ConditionZone" or "ConditionInZone" => "zone",
             "LaunchFlare" => "flare",
@@ -834,11 +1026,18 @@ public static class QuestDatabaseAuditAnalyzer
         };
     }
 
-    private readonly record struct ZoneReference(
-        string ZoneId,
-        string ZoneType,
-        bool IsQuestItem,
-        string QuestId,
-        string QuestName,
-        string ConditionId);
+    private static double? TryGetDouble(JsonElement obj, string name)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(name, out var prop))
+        {
+            return null;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var number))
+        {
+            return number;
+        }
+
+        return null;
+    }
 }

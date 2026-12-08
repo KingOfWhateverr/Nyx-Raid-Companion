@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 $routeSourcePrefixes = @(
-  'src/NyxsQuestTracker.Server/NyxsQuestTrackerWebAppEndpoints.cs',
+  'src/NyxsQuestTracker.Server/Web/Controllers/',
   'src/NyxsQuestTracker.Server/Web/Endpoints/'
 )
 

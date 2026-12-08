@@ -1,11 +1,12 @@
 <#+
 .SYNOPSIS
-  Audits an SPT server database against Nyx's Quest Tracker master and override files.
+  Audits an SPT server database against Nyx's Quest Tracker flat map overrides and event catalog.
 
 .DESCRIPTION
   Runs the dev-only NyxsQuestTracker.DataAudit tool against an SPT database directory (or SPT root)
-  to derive deterministic zone/bot/extract mappings, merge manual overrides, and emit a compatibility
-  report covering unknown conditions, unknown rewards, unresolved zones, and event candidates.
+  to harvest location DB signals (extracts, bosses, loose-loot quest items), apply quest-map-overrides.json,
+  and emit a compatibility report covering unknown conditions, unknown rewards, unresolved zones,
+  and unclassified event candidates.
 
 .EXAMPLE
   pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev" -ReportOut ".\tmp\spt-audit"
@@ -16,11 +17,9 @@ param(
   [Parameter(Mandatory = $true, HelpMessage = 'Path to SPT database directory or SPT install root.')]
   [string]$SptDatabasePath,
 
-  [string]$MasterPath = 'src/NyxsQuestTracker.Server/Assets/quest-zones.master.json',
-  [string]$OverridesPath = 'src/NyxsQuestTracker.Server/Assets/quest-zones.overrides.json',
+  [string]$OverridesPath = 'src/NyxsQuestTracker.Server/Assets/quest-map-overrides.json',
   [string]$EventsPath = 'src/NyxsQuestTracker.Server/Assets/event-quests.master.json',
-  [string]$ReportOut = '',
-  [switch]$WriteMaster
+  [string]$ReportOut = ''
 )
 
 Set-StrictMode -Version Latest
@@ -35,17 +34,12 @@ if (-not (Test-Path $toolProject)) {
 
 $toolArgs = @(
   '--spt-db', $SptDatabasePath,
-  '--master', $MasterPath,
   '--overrides', $OverridesPath,
   '--events', $EventsPath
 )
 
 if (-not [string]::IsNullOrWhiteSpace($ReportOut)) {
   $toolArgs += @('--report-out', $ReportOut)
-}
-
-if ($WriteMaster) {
-  $toolArgs += '--write-master'
 }
 
 Push-Location $repoRoot

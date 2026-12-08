@@ -6,10 +6,15 @@ Nyx's Quest Tracker is an SPT mod built mainly in C# (.NET 10).
 
 The current repo is centered on:
 
-- `src/NyxsQuestTracker.Server` for the mod, ASP.NET endpoint registration, and server-rendered UI
+- `src/NyxsQuestTracker.Server` for the SPT mod, ASP.NET controller REST API, quest/profile indexing, map resolution,
+  and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)
 - `src/NyxsQuestTracker.Core` for DTOs and core logic without direct SPT runtime references
+- `src/NyxsQuestTracker.Web` for the Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into
+  `<EmbeddedResource>` bundles (`app.js` / `app.css`) inside `NyxsQuestTracker-Server.dll`
 
-The UI is rendered by the server. Do not assume a separate frontend app or a TypeScript routing layer.
+The Quest Board SPA is built from `src/NyxsQuestTracker.Web` into embedded resources inside `NyxsQuestTracker-Server.dll`
+and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.js` or `.ts` files on disk (SPT's
+`ModValidator` rejects them).
 
 ## Working rules
 

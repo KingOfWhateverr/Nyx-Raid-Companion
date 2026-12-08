@@ -21,7 +21,6 @@ internal sealed class QuestObjectiveExtractor
     public QuestObjectiveBuildModel Extract(
         QuestDefinitionBuildModel definition,
         IReadOnlyDictionary<string, string?> questNameHintsById,
-        MapCatalog? mapCatalog,
         MapResolutionCounters mapResolutionCounters,
         QuestIndexDiagnosticsCollector diagnostics)
     {
@@ -37,8 +36,8 @@ internal sealed class QuestObjectiveExtractor
         objectives = _owner.PopulateObjectiveTexts(definition.QuestId, objectives, questNameHintsById, isFailObjectiveSet: false);
         failObjectives = _owner.PopulateObjectiveTexts(definition.QuestId, failObjectives, questNameHintsById, isFailObjectiveSet: true);
         objectives = _owner.PopulateObjectiveItemLabels(objectives);
-        objectives = _owner.FinalizeObjectives(definition.QuestId, definition.DbLocation, objectives, mapCatalog, mapResolutionCounters);
-        failObjectives = _owner.FinalizeObjectives(definition.QuestId, definition.DbLocation, failObjectives, mapCatalog, mapResolutionCounters);
+        objectives = _owner.FinalizeObjectives(definition.QuestId, definition.DbLocation, objectives, mapResolutionCounters);
+        failObjectives = _owner.FinalizeObjectives(definition.QuestId, definition.DbLocation, failObjectives, mapResolutionCounters);
 
         return new QuestObjectiveBuildModel(
             objectives,

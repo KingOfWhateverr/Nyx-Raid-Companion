@@ -18,11 +18,9 @@ internal static class Program
     private static int Main(string[] args)
     {
         string? sptDbArg = null;
-        var masterPath = Path.Combine("src", "NyxsQuestTracker.Server", "Assets", "quest-zones.master.json");
-        var overridesPath = Path.Combine("src", "NyxsQuestTracker.Server", "Assets", "quest-zones.overrides.json");
+        var overridesPath = Path.Combine("src", "NyxsQuestTracker.Server", "Assets", "quest-map-overrides.json");
         var eventsPath = Path.Combine("src", "NyxsQuestTracker.Server", "Assets", "event-quests.master.json");
         string? reportOut = null;
-        var writeMaster = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -30,22 +28,14 @@ internal static class Program
             switch (arg)
             {
                 case "--spt-db":
+                case "--spt-root":
                     if (i + 1 >= args.Length)
                     {
-                        Console.Error.WriteLine("Missing value for --spt-db.");
+                        Console.Error.WriteLine($"Missing value for {arg}.");
                         return 2;
                     }
 
                     sptDbArg = args[++i];
-                    break;
-                case "--master":
-                    if (i + 1 >= args.Length)
-                    {
-                        Console.Error.WriteLine("Missing value for --master.");
-                        return 2;
-                    }
-
-                    masterPath = args[++i];
                     break;
                 case "--overrides":
                     if (i + 1 >= args.Length)
@@ -74,9 +64,6 @@ internal static class Program
 
                     reportOut = args[++i];
                     break;
-                case "--write-master":
-                    writeMaster = true;
-                    break;
                 case "-h":
                 case "--help":
                     PrintUsage();
@@ -90,7 +77,7 @@ internal static class Program
 
         if (string.IsNullOrWhiteSpace(sptDbArg))
         {
-            Console.Error.WriteLine("--spt-db is required.");
+            Console.Error.WriteLine("--spt-db or --spt-root is required.");
             PrintUsage();
             return 2;
         }
@@ -102,13 +89,11 @@ internal static class Program
             return 1;
         }
 
-        var baseline = TryDeserializeFile<QuestZoneCatalogFileDto>(masterPath);
-        var overrides = TryDeserializeFile<QuestZoneCatalogFileDto>(overridesPath);
+        var overrides = TryDeserializeFile<QuestMapOverrideFileDto>(overridesPath);
         var events = TryDeserializeFile<EventQuestCatalogFileDto>(eventsPath);
 
         var result = QuestDatabaseAuditAnalyzer.Analyze(
             resolvedDbPath,
-            baseline,
             overrides,
             events);
 
@@ -132,22 +117,6 @@ internal static class Program
         else
         {
             Console.WriteLine(markdown);
-        }
-
-        if (writeMaster)
-        {
-            var fullMasterPath = Path.GetFullPath(masterPath);
-            var masterDir = Path.GetDirectoryName(fullMasterPath);
-            if (!string.IsNullOrWhiteSpace(masterDir))
-            {
-                Directory.CreateDirectory(masterDir);
-            }
-
-            File.WriteAllText(
-                fullMasterPath,
-                JsonSerializer.Serialize(result.MergedCatalog, WriteOptions) + Environment.NewLine,
-                Encoding.UTF8);
-            Console.WriteLine($"Updated master zone catalog: {fullMasterPath}");
         }
 
         return 0;
@@ -189,6 +158,6 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("Usage: NyxsQuestTracker-DataAudit --spt-db <path> [--master <path>] [--overrides <path>] [--events <path>] [--report-out <prefix>] [--write-master]");
+        Console.WriteLine("Usage: NyxsQuestTracker-DataAudit --spt-db|--spt-root <path> [--overrides <path>] [--events <path>] [--report-out <prefix>]");
     }
 }

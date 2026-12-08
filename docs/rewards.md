@@ -2,10 +2,25 @@
 
 ## Source data
 
-Rewards come from SPT quest reward data.
+Rewards come from SPT quest reward data (`rewards.Success`, `rewards.Started`, and `rewards.Fail`) as well as derived
+trader assortment/service and Hideout production unlock indexes.
 
 The tracker groups rewards into display categories used by the UI and API, and keeps partially resolved or unknown
 rewards visible.
+
+## Reward buckets
+
+- **`rewards` (`Success` + `Started` unlocks + derived unlocks)**:
+  - `rewards.Success` supports experience, trader standing, skills, items, production schemes, assortment unlocks,
+    trader unlocks, customization, achievements, standing restore, web promo codes, notification popups, pockets, and
+    a fallback handler for unknown types.
+  - `rewards.Started` `AssortmentUnlock` and `ProductionScheme` entries are extracted with `" (On Accept)"` appended to
+    their label and merged into `rewards` alongside `Success` rewards and derived trader assort, trader service, and
+    Hideout production unlock rewards (deduped against equivalent unlocks).
+- **`startingItems` (`Started` items)**:
+  - `rewards.Started` item rewards are extracted separately as starting items.
+- **`failRewards` (`Fail`)**:
+  - `rewards.Fail` supports experience, trader standing, items, and unknown fallback rewards.
 
 ## Common reward categories
 
@@ -13,6 +28,7 @@ rewards visible.
 - item rewards
 - trader standing changes
 - assortment unlocks
+- hideout production scheme unlocks
 - trader service unlocks
 - customization-related unlocks
 

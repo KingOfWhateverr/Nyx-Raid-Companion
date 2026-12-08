@@ -5,9 +5,6 @@ using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Traders;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views;
-using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Views.Models;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -101,66 +98,6 @@ public sealed class EventQuestPipelineIntegrationTests
         Assert.Equal(EventMetadata, branch.Event);
     }
 
-    [Fact]
-    public void EveryQuestBadgeProjectionUsesTreeMetadata()
-    {
-        const string derivedQuestId = "derived-event-not-in-static-catalog";
-        var branch = CreateBranch(derivedQuestId, EventMetadata);
-        var trader = new QuestTreeTraderDto("trader", "Trader", [branch]);
-        var objective = CreateConditionNode(derivedQuestId);
-        var row = new Row(trader, branch, objective, 0, 0, "1", false, false, false, 0, [], []);
-        var questById = new Dictionary<string, QuestBranchDto>(StringComparer.OrdinalIgnoreCase)
-        {
-            [derivedQuestId] = branch
-        };
-        var dependents = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        var labels = new QuestPaneSectionLabelsModel("Prerequisites", "Fail", "Starting", "Rewards", "{0}/{1}");
-
-        var listItem = QuestBoardQuestListItemFactory.CreateNormal([row], derivedQuestId, "Any", static _ => null);
-        var detail = QuestBoardQuestDetailFactory.CreateNormal(
-            [row],
-            derivedQuestId,
-            [new QuestBoardQuestObjectiveLineModel("objective", "condition", "1", null, "Do it", false, false, false)],
-            questById,
-            dependents,
-            labels,
-            static _ => false,
-            static _ => null);
-
-        var graphQuest = new GraphQuest(
-            derivedQuestId, "Derived event", "trader", "Trader", 1, [], null, null, EventMetadata);
-        var graph = new GraphBuildData(
-            new Dictionary<string, GraphQuest>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = graphQuest },
-            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = [] },
-            [derivedQuestId],
-            0,
-            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = [] },
-            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = [] },
-            new Dictionary<string, GraphNodePlacementPlan>(StringComparer.OrdinalIgnoreCase)
-            {
-                [derivedQuestId] = new(0, GraphNodeRole.Backbone, 0, null)
-            },
-            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-            new Dictionary<int, Dictionary<string, Dictionary<int, List<GraphQuest>>>>());
-        var graphNode = Assert.Single(QuestGraphNodeProjector.Build(
-            graph,
-            new Dictionary<string, (int X, int Y)>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = (0, 0) },
-            static _ => null));
-        var graphDetail = Assert.Single(QuestGraphDetailFactory.Build(
-            [derivedQuestId],
-            questById,
-            new Dictionary<string, GraphQuest>(StringComparer.OrdinalIgnoreCase) { [derivedQuestId] = graphQuest },
-            dependents,
-            labels,
-            static _ => false,
-            static _ => null));
-
-        Assert.True(listItem.IsEventQuest);
-        Assert.True(detail.IsEventQuest);
-        Assert.True(graphNode.IsEventQuest);
-        Assert.True(graphDetail.IsEventQuest);
-    }
-
     private static QuestDefinitionBuildModel CreateDefinition(string questId)
         => new(
             Quest: null!,
@@ -202,48 +139,6 @@ public sealed class EventQuestPipelineIntegrationTests
             FailObjectives: [],
             FailRules: [],
             Event: eventMetadata);
-
-    private static QuestBranchDto CreateBranch(string questId, QuestEventMetadataDto? eventMetadata)
-        => new(
-            QuestId: questId,
-            QuestName: questId,
-            Title: "Derived event",
-            TraderId: "trader",
-            MinLevel: 1,
-            RequiredSide: "any",
-            PrerequisiteQuestIds: [],
-            StartRequirements: [],
-            Rewards: [],
-            StartingItems: [],
-            FailRewards: [],
-            CompletionState: "Unknown",
-            AcceptDelaySecondsMin: null,
-            AcceptDelaySecondsMax: null,
-            LeadsTo: [],
-            UnlockedBy: [],
-            LinkedOtherTraderQuests: [],
-            Objectives: [CreateConditionNode(questId)],
-            FailConditions: [],
-            FailRules: [],
-            Event: eventMetadata);
-
-    private static QuestConditionNodeDto CreateConditionNode(string questId)
-        => new(
-            ObjectiveId: "objective",
-            ConditionId: "condition",
-            RootConditionId: "condition",
-            QuestId: questId,
-            Map: null,
-            QuestType: "VisitPlace",
-            TargetQuestId: null,
-            ConditionText: "Do it",
-            RequiredCount: 1,
-            RequiredItems: null,
-            CompletionState: "Unknown",
-            ConditionIndex: 0,
-            ParentId: null,
-            VisibilityConditionTargets: [],
-            Children: []);
 
     private static QuestIndexTreeBuilder CreateTreeBuilder()
     {

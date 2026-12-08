@@ -358,25 +358,59 @@ public sealed partial class QuestIndexBuilder
 
             foreach (var leaf in obj.Leaves)
             {
-                if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
+                var updatedLeaf = leaf;
+                var changed = false;
+
+                if (updatedLeaf.RequiredItems is { Count: > 0 })
                 {
-                    updatedLeaves.Add(leaf);
-                    continue;
+                    var updatedReqs = updatedLeaf.RequiredItems
+                        .Select(req =>
+                        {
+                            if (req.TargetItemTpls.Count == 0)
+                                return req;
+
+                            var labels = _displayNameResolver.ItemNamesOrTpls(req.TargetItemTpls);
+
+                            return req with { TargetItemLabels = labels };
+                        })
+                        .ToList();
+
+                    updatedLeaf = updatedLeaf with { RequiredItems = updatedReqs };
+                    changed = true;
                 }
 
-                var updatedReqs = leaf.RequiredItems
-                    .Select(req =>
+                if (updatedLeaf.WeaponAssembly is { } weapon)
+                {
+                    var targetLabels = weapon.TargetItemTpls.Count > 0
+                        ? _displayNameResolver.ItemNamesOrTpls(weapon.TargetItemTpls)
+                        : null;
+                    var containsLabels = weapon.ContainsItemTpls.Count > 0
+                        ? _displayNameResolver.ItemNamesOrTpls(weapon.ContainsItemTpls)
+                        : null;
+                    var categoryLabels = weapon.RequiredCategoryIds.Count > 0
+                        ? weapon.RequiredCategoryIds
+                            .Select(id => _displayNameResolver.TryGetGlobalLocaleValue(id, out var locName) && !string.IsNullOrWhiteSpace(locName)
+                                ? locName
+                                : _displayNameResolver.ItemNameOrTpl(id))
+                            .ToArray()
+                        : null;
+
+                    if (targetLabels is not null || containsLabels is not null || categoryLabels is not null)
                     {
-                        if (req.TargetItemTpls.Count == 0)
-                            return req;
+                        updatedLeaf = updatedLeaf with
+                        {
+                            WeaponAssembly = weapon with
+                            {
+                                TargetItemLabels = targetLabels,
+                                ContainsItemLabels = containsLabels,
+                                RequiredCategoryLabels = categoryLabels,
+                            },
+                        };
+                        changed = true;
+                    }
+                }
 
-                        var labels = _displayNameResolver.ItemNamesOrTpls(req.TargetItemTpls);
-
-                        return req with { TargetItemLabels = labels };
-                    })
-                    .ToList();
-
-                updatedLeaves.Add(leaf with { RequiredItems = updatedReqs });
+                updatedLeaves.Add(changed ? updatedLeaf : leaf);
             }
 
             updatedObjectives.Add(obj with { Leaves = updatedLeaves });

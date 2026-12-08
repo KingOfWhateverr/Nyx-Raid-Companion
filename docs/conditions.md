@@ -18,22 +18,26 @@ That split matters because one raw condition does not always become one player-f
 
 ## Flattening
 
-Objective rows come from flattening `conditions.AvailableForFinish` trees.
+Objective rows come from flattening `conditions.AvailableForFinish` (and `conditions.Fail`) trees via
+`ConditionFlattener`.
 
-### Leaves
+### Leaves and CounterCreator
 
-A leaf is a condition that becomes an objective row.
+- A **leaf** is a condition that becomes an objective leaf row (`QuestIndexObjectiveLeafDto`).
+- Most non-`CounterCreator` containers with child conditions traverse into their children while inheriting location
+  hints (`zoneId`, `locationId`, `target`, `exitName`).
+- **`CounterCreator` is the special case**: `ConditionFlattener` emits the `CounterCreator` node itself as the
+  objective leaf so structural fields on the wrapper (`parentId`, `index`, `visibilityConditions`) stay intact. It mines
+  `counter.conditions[]` for the primary child `conditionType` (preferring `Kills` when present, otherwise the first
+  non-`Location` child, falling back to `CounterCreator`), `botRoles` (`savageRole`), location/zone/exit hints,
+  `requiredCount`, `requiredItems`, and `weaponAssembly`.
 
-### Containers
+## Item placement and hand-in extraction
 
-A container groups child conditions and is traversed to produce leaves. `CounterCreator` is the main special case.
-
-## Context inheritance
-
-When flattening a `CounterCreator`, the flattener may infer context such as map information from child conditions
-and reuse it for sibling leaves in the same container.
-
-This is a targeted rule, not a general promise about every container or nesting shape.
+`ConditionFlattener` extracts `RequiredItems` (`QuestItemRequirementDto`) for `HandoverItem`, `FindItem`,
+`CollectItem`, `ItemHandover`, `ItemDelivery`, `PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, and
+`LeaveItemAtLocationCondition`. Item targets come from `target` (with `item` / `items` fallbacks) and quantities come
+from `value`, `count`, or `amount` (with `PlaceBeacon` defaulting to `1` when omitted).
 
 ## Unknown and unsupported shapes
 

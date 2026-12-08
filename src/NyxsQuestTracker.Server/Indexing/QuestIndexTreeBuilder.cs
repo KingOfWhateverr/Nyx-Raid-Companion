@@ -44,10 +44,17 @@ public sealed class QuestIndexTreeBuilder
         var failEdgesBySource = new Dictionary<string, List<QuestLinkDtoV2>>(StringComparer.OrdinalIgnoreCase);
         var failEdgesByTarget = new Dictionary<string, List<QuestLinkDtoV2>>(StringComparer.OrdinalIgnoreCase);
 
-        void AddEdge(Dictionary<string, List<QuestLinkDtoV2>> bySource, Dictionary<string, List<QuestLinkDtoV2>> byTarget, string sourceId, string targetId, string trigger, IReadOnlyList<int>? statuses)
+        void AddEdge(
+            Dictionary<string, List<QuestLinkDtoV2>> bySource,
+            Dictionary<string, List<QuestLinkDtoV2>> byTarget,
+            string sourceId,
+            string targetId,
+            string trigger,
+            IReadOnlyList<int>? statuses,
+            int? availableAfterSeconds = null)
         {
             var targetTrader = questTraderById.TryGetValue(targetId, out var t) ? t : null;
-            var edge = new QuestLinkDtoV2(trigger, sourceId, targetId, targetTrader, statuses);
+            var edge = new QuestLinkDtoV2(trigger, sourceId, targetId, targetTrader, statuses, availableAfterSeconds);
 
             if (!bySource.TryGetValue(sourceId, out var sList))
             {
@@ -75,11 +82,25 @@ public sealed class QuestIndexTreeBuilder
 
                 if (string.Equals(link.Kind, "Prerequisite", StringComparison.OrdinalIgnoreCase))
                 {
-                    AddEdge(prereqEdgesBySource, prereqEdgesByTarget, link.TargetQuestId, q.QuestId, "Prerequisite", link.TargetStatuses);
+                    var availableAfterSeconds = ResolveAvailableAfterSeconds(q.StartRequirements, link.TargetQuestId);
+                    AddEdge(
+                        prereqEdgesBySource,
+                        prereqEdgesByTarget,
+                        link.TargetQuestId,
+                        q.QuestId,
+                        InferTrigger(link.TargetStatuses),
+                        link.TargetStatuses,
+                        availableAfterSeconds);
                 }
                 else if (string.Equals(link.Kind, "FailsWhenTargetStatus", StringComparison.OrdinalIgnoreCase))
                 {
-                    AddEdge(failEdgesBySource, failEdgesByTarget, link.TargetQuestId, q.QuestId, InferTrigger(link.TargetStatuses), link.TargetStatuses);
+                    AddEdge(
+                        failEdgesBySource,
+                        failEdgesByTarget,
+                        link.TargetQuestId,
+                        q.QuestId,
+                        InferTrigger(link.TargetStatuses),
+                        link.TargetStatuses);
                 }
             }
         }
@@ -403,16 +424,71 @@ public sealed class QuestIndexTreeBuilder
             Traders: traders);
     }
 
-    private static string InferTrigger(IReadOnlyList<int>? statuses)
+    internal static int? ResolveAvailableAfterSeconds(
+        IReadOnlyList<QuestStartRequirementDto>? startRequirements,
+        string? sourceQuestId)
+    {
+        if (startRequirements is null || startRequirements.Count == 0 || string.IsNullOrWhiteSpace(sourceQuestId))
+        {
+            return null;
+        }
+
+        int? resolved = null;
+        foreach (var req in startRequirements)
+        {
+            if (req is null ||
+                !string.Equals(req.QuestId, sourceQuestId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var seconds = req.AvailableAfterSecondsMin ?? req.AvailableAfterSecondsMax;
+            if (seconds is > 0)
+            {
+                resolved = resolved.HasValue ? Math.Max(resolved.Value, seconds.Value) : seconds.Value;
+            }
+        }
+
+        return resolved;
+    }
+
+    internal static string InferTrigger(IReadOnlyList<int>? statuses)
     {
         if (statuses is null || statuses.Count == 0)
         {
             return "Unknown";
         }
 
-        if (statuses.Contains(4)) return "OnComplete";
-        if (statuses.Contains(5)) return "OnFail";
-        if (statuses.Contains(2) || statuses.Contains(3)) return "OnAccept";
+        var has2 = statuses.Contains(2);
+        var has3 = statuses.Contains(3);
+        var has4 = statuses.Contains(4);
+        var has5 = statuses.Contains(5);
+
+        if (has2 && has4)
+        {
+            return "OnAcceptOrComplete";
+        }
+
+        if (has4 && has5)
+        {
+            return "OnCompleteOrFail";
+        }
+
+        if (has4)
+        {
+            return "OnComplete";
+        }
+
+        if (has5)
+        {
+            return "OnFail";
+        }
+
+        if (has2 || has3)
+        {
+            return "OnAccept";
+        }
+
         return "Unknown";
     }
 

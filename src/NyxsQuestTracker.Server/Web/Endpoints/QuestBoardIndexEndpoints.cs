@@ -8,7 +8,6 @@ using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
-using NyxsQuestTracker.Server.Maps;
 using SPTarkov.Server.Core.Models.Utils;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
@@ -119,114 +118,6 @@ internal static class QuestBoardIndexEndpoints
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_v1_failed" });
-        }
-    }
-
-    internal static async Task HandleClientZonesGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        try
-        {
-            context.Response.Headers["Cache-Control"] = "no-store";
-            var catalog = context.RequestServices.GetRequiredService<QuestZoneCatalogService>();
-
-            await context.Response.WriteAsJsonAsync(new
-            {
-                ok = true,
-                snapshot = catalog.GetSnapshot()
-            }, QuestBoardEndpointUtilities.DumpJsonOptions);
-        }
-        catch (Exception ex)
-        {
-            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/client/zones GET", ex);
-            context.Response.StatusCode = 500;
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_get_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-        }
-    }
-
-    internal static async Task HandleClientZonesPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        try
-        {
-            context.Response.Headers["Cache-Control"] = "no-store";
-
-            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
-            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
-            {
-                return;
-            }
-
-            var body = bodyRead.Document!;
-            if (!TryDeserializeClientZoneCatalog(body, out var payload))
-            {
-                context.Response.StatusCode = 400;
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                return;
-            }
-
-            if (payload is null)
-            {
-                context.Response.StatusCode = 400;
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_payload" }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                return;
-            }
-
-            var catalog = context.RequestServices.GetRequiredService<QuestZoneCatalogService>();
-            var result = catalog.Apply(payload);
-            if (!result.Ok)
-            {
-                context.Response.StatusCode = 400;
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = false,
-                    error = result.Error ?? "apply_failed"
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                return;
-            }
-
-            var reindex =
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "reindex", defaultValue: true) ||
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: true);
-
-            if (reindex)
-            {
-                var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-                if (!await TryCompleteForcedRebuildAsync(
-                        context,
-                        provider,
-                        trigger: "client_zones",
-                        requireBuildAfterCurrent: true))
-                {
-                    return;
-                }
-
-                provider.GetOrBuildTree(forceRebuild: false);
-            }
-
-            var writeFile = QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false);
-            if (writeFile)
-            {
-                await DebugDumpWriter.WriteJsonAsync("client-zone-catalog", new
-                {
-                    ok = true,
-                    reindexed = reindex,
-                    result
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
-            }
-
-            await context.Response.WriteAsJsonAsync(new
-            {
-                ok = true,
-                reindexed = reindex,
-                result
-            }, QuestBoardEndpointUtilities.DumpJsonOptions);
-        }
-        catch (Exception ex)
-        {
-            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/client/zones POST", ex);
-            context.Response.StatusCode = 500;
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "client_zones_post_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
         }
     }
 
@@ -355,20 +246,6 @@ internal static class QuestBoardIndexEndpoints
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            return false;
-        }
-    }
-
-    private static bool TryDeserializeClientZoneCatalog(JsonDocument body, out ClientZoneCatalogEnvelopeDto? payload)
-    {
-        try
-        {
-            payload = JsonSerializer.Deserialize<ClientZoneCatalogEnvelopeDto>(body.RootElement.GetRawText(), QuestBoardEndpointUtilities.DumpJsonOptions);
-            return true;
-        }
-        catch
-        {
-            payload = null;
             return false;
         }
     }

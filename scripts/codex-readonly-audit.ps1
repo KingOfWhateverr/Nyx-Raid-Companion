@@ -54,8 +54,19 @@ try {
     npx --yes markdownlint-cli2@0.18.1 "**/*.md"
   }
 
-  Invoke-Step -Name 'embedded-javascript' -Action {
-    pwsh -NoProfile -File (Join-Path $repoRoot 'scripts/validate-embedded-js.ps1')
+  Invoke-Step -Name 'web-typecheck' -Action {
+    $webRoot = Join-Path $repoRoot 'src/NyxsQuestTracker.Web'
+    if (-not (Test-Path -LiteralPath $webRoot)) {
+      Write-Error "Web SPA directory not found at: $webRoot"
+    }
+
+    Push-Location $webRoot
+    try {
+      npm run typecheck
+    }
+    finally {
+      Pop-Location
+    }
   }
 
   Invoke-Step -Name 'doc-contract-check' -Action {

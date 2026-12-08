@@ -23,8 +23,6 @@ public sealed partial class QuestIndexProvider : IOnLoad
     internal readonly QuestIndexSourceReader _questSourceReader;
     internal readonly QuestIndexBuildPipeline _buildPipeline;
     internal readonly QuestIndexWarmupService _warmupService;
-    internal readonly QuestIndexDiagnosticsService _diagnosticsService;
-    internal readonly QuestTreeDebugService _treeDebugService;
     internal readonly SptDisplayNameResolver _displayNameResolver;
 
     public sealed record IndexBuildStateSnapshot(
@@ -50,16 +48,12 @@ public sealed partial class QuestIndexProvider : IOnLoad
         QuestIndexSourceReader questSourceReader,
         QuestIndexBuildPipeline buildPipeline,
         QuestIndexWarmupService warmupService,
-        QuestIndexDiagnosticsService diagnosticsService,
-        QuestTreeDebugService treeDebugService,
         SptDisplayNameResolver displayNameResolver)
     {
         _runtimeState = runtimeState;
         _questSourceReader = questSourceReader;
         _buildPipeline = buildPipeline;
         _warmupService = warmupService;
-        _diagnosticsService = diagnosticsService;
-        _treeDebugService = treeDebugService;
         _displayNameResolver = displayNameResolver;
     }
 
@@ -101,31 +95,6 @@ public sealed partial class QuestIndexProvider : IOnLoad
     public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
     {
         return _buildPipeline.GetOrBuild(forceRebuild, trigger);
-    }
-
-    public ConditionDiagnosticsResponseDto GetOrBuildConditionDiagnostics(bool forceRebuild = false)
-    {
-        return _diagnosticsService.GetOrBuildConditionDiagnostics(forceRebuild);
-    }
-
-    public MinLevelDiagnosticsResponseDto GetOrBuildMinLevelDiagnostics(bool forceRebuild = false)
-    {
-        return _diagnosticsService.GetOrBuildMinLevelDiagnostics(forceRebuild);
-    }
-
-    public QuestDiagnosticsResponseDto? TryGetQuestDiagnostics(string questId, bool forceRebuild = false)
-    {
-        return _diagnosticsService.TryGetQuestDiagnostics(questId, forceRebuild);
-    }
-
-    internal QuestTreeDebugDto? TryGetQuestTreeDebug(string questId, bool includeTree = false, bool forceRebuild = false)
-    {
-        if (forceRebuild)
-        {
-            _buildPipeline.GetOrBuild(forceRebuild: true, trigger: "tree_debug");
-        }
-
-        return _treeDebugService.TryGetQuestTreeDebug(questId, includeTree);
     }
 
     internal QuestLocaleDumpDto GetQuestLocalesDump(string questId, bool includeObjectives, bool forceRebuild = false)

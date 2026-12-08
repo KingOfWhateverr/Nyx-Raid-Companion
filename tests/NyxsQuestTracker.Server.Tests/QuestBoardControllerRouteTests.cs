@@ -29,7 +29,11 @@ public sealed class QuestBoardControllerRouteTests
         var expected = new[]
         {
             "GET /questboard",
+            "GET /questboard/api/meta",
+            "GET /questboard/assets/app.css",
+            "GET /questboard/assets/app.js",
             "GET /questboard/assets/map-banner/{mapId}",
+            "GET /questboard/assets/trader-avatar/{traderId}",
             "GET /questboard/css/site.css",
             "GET /questboard/js/{asset}",
             "GET /questboard/ping",
@@ -51,8 +55,6 @@ public sealed class QuestBoardControllerRouteTests
             "GET /questboard/api/skills/version",
             "GET /questboard/api/status",
             "GET /questboard/api/status/version",
-            "GET /questboard/api/v1/client/zones",
-            "POST /questboard/api/v1/client/zones",
             "GET /questboard/api/v1/index",
             "POST /questboard/api/v1/index",
             "GET /questboard/debug/location-hints",

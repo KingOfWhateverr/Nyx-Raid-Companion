@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -12,84 +11,44 @@ namespace NyxsQuestTracker.Core.Tests;
 public sealed class QuestDatabaseAuditTests
 {
     [Fact]
-    public void MergerAppliesOverridesWithPrecedenceAndPrunesUnassigned()
+    public void MapLocaleTextMatcherMatchesUnambiguousSingleMapAndHonorsExclusions()
     {
-        var baseline = new QuestZoneCatalogFileDto
-        {
-            Version = 6,
-            Maps = new Dictionary<string, QuestZoneCatalogFileMapDto>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["woods"] = new()
-                {
-                    ["zone"] = new(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["zone_alpha"] = new QuestZoneCatalogFileZoneDto
-                        {
-                            Quests = new(StringComparer.OrdinalIgnoreCase)
-                            {
-                                ["q1"] = new(StringComparer.OrdinalIgnoreCase)
-                                {
-                                    ["c1"] = new QuestZoneCatalogFileConditionOccurrenceDto { ConditionId = "c1" }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            UnassignedZones = new Dictionary<string, QuestZoneCatalogFileUnassignedZoneDto>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["zone_alpha"] = new()
-                {
-                    Type = "zone",
-                    Occurrences = new(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["q1:c1"] = new() { QuestId = "q1", ObjectiveId = "c1" }
-                    }
-                },
-                ["zone_beta"] = new()
-                {
-                    Type = "visit",
-                    Occurrences = new(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["q2:c2"] = new() { QuestId = "q2", ObjectiveId = "c2" }
-                    }
-                }
-            }
-        };
+        Assert.True(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Launch a yellow signal flare at the pier on Lighthouse",
+            out var lighthouseMap));
+        Assert.Equal("lighthouse", lighthouseMap);
 
-        var overrides = new QuestZoneCatalogFileDto
-        {
-            Version = 6,
-            Maps = new Dictionary<string, QuestZoneCatalogFileMapDto>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["bigmap"] = new()
-                {
-                    ["zone"] = new(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["zone_alpha"] = new QuestZoneCatalogFileZoneDto(),
-                        ["zone_beta"] = new QuestZoneCatalogFileZoneDto()
-                    }
-                }
-            }
-        };
+        Assert.True(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Locate the ritual spot on Chekannaya st. on Streets of Tarkov",
+            out var streetsMap));
+        Assert.Equal("tarkovstreets", streetsMap);
 
-        var merged = QuestZoneCatalogMerger.Merge(baseline, overrides);
+        Assert.False(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Eliminate PMC operatives on any location (excluding Factory)",
+            out _));
 
-        Assert.False(merged.Maps.ContainsKey("woods"));
-        Assert.True(merged.Maps["bigmap"]["zone"].ContainsKey("zone_alpha"));
-        Assert.True(merged.Maps["bigmap"]["zone"].ContainsKey("zone_beta"));
-        Assert.False(merged.UnassignedZones.ContainsKey("zone_alpha"));
-        Assert.False(merged.UnassignedZones.ContainsKey("zone_beta"));
+        Assert.False(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Obtain the folder in the laboratory on Customs",
+            out var customsMapOnly) && customsMapOnly != "bigmap");
+        Assert.True(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Obtain the folder in the laboratory on Customs",
+            out var matchedCustoms));
+        Assert.Equal("bigmap", matchedCustoms);
+
+        Assert.False(MapLocaleTextMatcher.TryMatchSingleCanonicalMap(
+            "Use the transit from Woods to Lighthouse",
+            out _));
     }
 
     [Fact]
-    public void AnalyzerExtractsZonesReportsUnknownsAndSurvivesBoundsErrors()
+    public void AnalyzerHarvestsLocationSignalsAppliesOverridesReportsUnknownsAndSurvivesBoundsErrors()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "nqt-audit-test-" + Guid.NewGuid().ToString("N"));
         try
         {
             var dbRoot = Path.Combine(tempRoot, "database");
             Directory.CreateDirectory(Path.Combine(dbRoot, "locations", "bigmap"));
+            Directory.CreateDirectory(Path.Combine(dbRoot, "locations", "develop"));
             Directory.CreateDirectory(Path.Combine(dbRoot, "templates"));
             Directory.CreateDirectory(Path.Combine(dbRoot, "locales", "global"));
 
@@ -100,8 +59,32 @@ public sealed class QuestDatabaseAuditTests
                     { "Name": "Crossroads" }
                   ],
                   "BossLocationSpawn": [
-                    { "BossName": "bossBully", "BossEscortType": "followerBully" }
+                    { "BossName": "bossBully", "BossChance": 35, "BossEscortType": "followerBully", "BossEscortAmount": "4" },
+                    { "BossName": "assault", "BossChance": 100 },
+                    { "BossName": "gifter", "BossChance": 0 }
                   ]
+                }
+                """);
+
+            File.WriteAllText(Path.Combine(dbRoot, "locations", "bigmap", "looseLoot.json"), """
+                {
+                  "spawnpointsForced": [
+                    {
+                      "template": {
+                        "Items": [
+                          { "_tpl": "tpl-quest-item" }
+                        ]
+                      }
+                    }
+                  ],
+                  "spawnpoints": []
+                }
+                """);
+
+            File.WriteAllText(Path.Combine(dbRoot, "locations", "develop", "base.json"), """
+                {
+                  "exits": [ { "Name": "DevExit" } ],
+                  "BossLocationSpawn": [ { "BossName": "bossKnight", "BossChance": 100 } ]
                 }
                 """);
 
@@ -161,6 +144,11 @@ public sealed class QuestDatabaseAuditTests
                     "conditions": {
                       "AvailableForFinish": [
                         {
+                          "id": "c-overridden",
+                          "conditionType": "VisitPlace",
+                          "target": "token_override_zone"
+                        },
+                        {
                           "id": "c-unresolved",
                           "conditionType": "InZone",
                           "zoneIds": ["mystery_zone_1"]
@@ -183,15 +171,27 @@ public sealed class QuestDatabaseAuditTests
                 }
                 """);
 
-            var result = QuestDatabaseAuditAnalyzer.Analyze(dbRoot);
+            var overrides = new QuestMapOverrideFileDto
+            {
+                Version = 1,
+                TokenOverrides = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["token_override_zone"] = ["woods"]
+                }
+            };
+
+            var result = QuestDatabaseAuditAnalyzer.Analyze(dbRoot, overrides);
 
             Assert.Equal(3, result.Report.QuestCount);
             Assert.Equal(1, result.Report.ConcreteMapCount);
-            Assert.True(result.AutoDerivedCatalog.Maps["bigmap"]["extract"].ContainsKey("ZB-1011"));
-            Assert.True(result.AutoDerivedCatalog.Maps["bigmap"]["bot"].ContainsKey("bossBully"));
-            Assert.True(result.AutoDerivedCatalog.Maps["bigmap"]["visit"].ContainsKey("dorm_room_206"));
-            Assert.True(result.AutoDerivedCatalog.Maps["bigmap"]["item"].ContainsKey("tpl-quest-item"));
-            Assert.Equal(true, result.AutoDerivedCatalog.Maps["bigmap"]["item"]["tpl-quest-item"].QuestItem);
+            Assert.Equal(1, result.Report.OverrideEntryCount);
+            Assert.Equal(["bigmap"], result.LocationSignals.ExtractToMaps["ZB-1011"]);
+            Assert.Equal(["bigmap"], result.LocationSignals.BossRoleToMaps["bossBully"]);
+            Assert.Equal(["bigmap"], result.LocationSignals.BossRoleToMaps["followerBully"]);
+            Assert.False(result.LocationSignals.BossRoleToMaps.ContainsKey("assault"));
+            Assert.False(result.LocationSignals.BossRoleToMaps.ContainsKey("gifter"));
+            Assert.False(result.LocationSignals.ExtractToMaps.ContainsKey("DevExit"));
+            Assert.Equal(["bigmap"], result.LocationSignals.QuestItemTplToMaps["tpl-quest-item"]);
 
             Assert.True(result.Report.UnknownConditionTypes.TryGetValue("FutureConditionType", out var unknownCondCount) && unknownCondCount > 0);
             Assert.Equal(1, result.Report.UnknownRewardTypes["FutureRewardType"]);

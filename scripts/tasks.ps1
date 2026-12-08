@@ -7,10 +7,10 @@
 
 .NOTES
   Tasks
-    build   : restore, format, Markdown lint, embedded JavaScript syntax, then build
-    lint    : restore, format, Markdown lint, embedded JavaScript syntax, then build with deploy disabled
-    ci      : restore, format, Markdown lint, embedded JavaScript syntax, Release build, then test
-    release : restore, format, Markdown lint, embedded JavaScript syntax, build, test, publish, then package
+    build   : restore, format, Markdown lint, Web SPA typecheck and build, then build
+    lint    : restore, format, Markdown lint, Web SPA typecheck and build, then build with deploy disabled
+    ci      : restore, format, Markdown lint, Web SPA typecheck, test, and build, Release build, then test
+    release : restore, format, Markdown lint, Web SPA typecheck, test, and build, build, test, publish, then package
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -223,11 +223,49 @@ function Invoke-MarkdownLint {
   Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
 }
 
-function Invoke-EmbeddedJavaScriptValidation {
-  $validationScript = Join-Path $PSScriptRoot 'validate-embedded-js.ps1'
-  Write-Step -TaskName $Task -CommandLine "pwsh -NoProfile -File $validationScript"
-  pwsh -NoProfile -File $validationScript | Out-Host
-  Assert-NativeCommandSucceeded -CommandName 'embedded JavaScript validation' -ExitCode $LASTEXITCODE
+function Invoke-WebBuildAndTest {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$RepoRoot,
+
+    [switch]$RunTests
+  )
+
+  $npm = Get-Command npm -ErrorAction SilentlyContinue
+  if (-not $npm) {
+    throw 'npm was not found. Install Node.js, or make sure it is on PATH, to build the Web SPA.'
+  }
+
+  $webRoot = Join-Path $RepoRoot 'src/NyxsQuestTracker.Web'
+  if (-not (Test-Path -LiteralPath $webRoot)) {
+    throw "Web SPA directory not found at: $webRoot"
+  }
+
+  Push-Location $webRoot
+  try {
+    if (-not (Test-Path -LiteralPath (Join-Path $webRoot 'node_modules'))) {
+      Write-Step -TaskName $Task -CommandLine 'npm ci --no-audit --no-fund'
+      npm ci --no-audit --no-fund | Out-Host
+      Assert-NativeCommandSucceeded -CommandName 'npm ci' -ExitCode $LASTEXITCODE
+    }
+
+    Write-Step -TaskName $Task -CommandLine 'npm run typecheck'
+    npm run typecheck | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'npm run typecheck' -ExitCode $LASTEXITCODE
+
+    if ($RunTests) {
+      Write-Step -TaskName $Task -CommandLine 'npm test'
+      npm test | Out-Host
+      Assert-NativeCommandSucceeded -CommandName 'npm test' -ExitCode $LASTEXITCODE
+    }
+
+    Write-Step -TaskName $Task -CommandLine 'npm run build'
+    npm run build | Out-Host
+    Assert-NativeCommandSucceeded -CommandName 'npm run build' -ExitCode $LASTEXITCODE
+  }
+  finally {
+    Pop-Location
+  }
 }
 
 function Invoke-VersionConsistencyValidation {
@@ -348,7 +386,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
-      Invoke-EmbeddedJavaScriptValidation
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
     }
 
@@ -356,7 +394,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
-      Invoke-EmbeddedJavaScriptValidation
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors
     }
 
@@ -364,7 +402,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution
       Invoke-Format -Solution $solution
       Invoke-MarkdownLint
-      Invoke-EmbeddedJavaScriptValidation
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests
     }
 
@@ -372,7 +410,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
       Invoke-MarkdownLint
-      Invoke-EmbeddedJavaScriptValidation
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests
       Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -OutputPath $PublishOutput
       Write-Step -TaskName $Task -CommandLine "pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration"

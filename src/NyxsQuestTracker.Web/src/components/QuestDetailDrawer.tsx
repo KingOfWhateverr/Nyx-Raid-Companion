@@ -1,0 +1,66 @@
+import type { JSX } from "preact";
+import { useEffect } from "preact/hooks";
+import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import { appStore } from "../state/store";
+import { IconClose } from "./Icons";
+import { QuestDetailContent } from "./QuestDetailContent";
+
+interface QuestDetailDrawerProps {
+  questId: string | null;
+  questIndex: BuiltQuestIndex;
+  statusMaps: LiveStatusMaps;
+}
+
+export function QuestDetailDrawer({
+  questId,
+  questIndex,
+  statusMaps,
+}: QuestDetailDrawerProps): JSX.Element | null {
+  const quest = questId ? questIndex.questById.get(questId) ?? null : null;
+
+  useEffect(() => {
+    if (!quest) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        appStore.closeQuestDrawer();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [quest]);
+
+  if (!quest) return null;
+
+  return (
+    <div
+      class="nqt-drawer-backdrop"
+      onClick={() => appStore.closeQuestDrawer()}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quest details"
+    >
+      <aside class="nqt-drawer" onClick={(e) => e.stopPropagation()}>
+        <div class="nqt-drawer-topbar">
+          <span class="nqt-drawer-kicker">Quest Dossier</span>
+          <button
+            type="button"
+            class="nqt-icon-btn"
+            onClick={() => appStore.closeQuestDrawer()}
+            aria-label="Close quest drawer"
+            title="Close (Esc)"
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+        <div class="nqt-drawer-scroll">
+          <QuestDetailContent
+            quest={quest}
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            onSelectQuest={(nextId) => appStore.openQuestDrawer(nextId)}
+          />
+        </div>
+      </aside>
+    </div>
+  );
+}

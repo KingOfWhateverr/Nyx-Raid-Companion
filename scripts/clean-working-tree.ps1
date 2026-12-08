@@ -33,12 +33,16 @@ $paths = @(
   'npm-debug.log*',
   '*.zip',
   '*.7z',
-  '*.rar'
+  '*.rar',
+  'src/NyxsQuestTracker.Server/Web/Ui/Dist',
+  'src/NyxsQuestTracker.Web/dist',
+  'src/NyxsQuestTracker.Web/.vite'
 )
 
 Write-Host "Cleaning working tree artifacts (WhatIf=$WhatIf)" -ForegroundColor Cyan
 
 foreach ($p in $paths) {
+  $normalizedRelativePath = $p -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar
   $items = Get-ChildItem -LiteralPath . -Force -Recurse -ErrorAction SilentlyContinue |
     Where-Object {
       $full = $_.FullName
@@ -47,7 +51,7 @@ foreach ($p in $paths) {
         '**/obj' { $full -match '\\obj$' -or $full -match '/obj$' }
         '**/.idea' { $full -match '\\\.idea$' -or $full -match '/\.idea$' }
         '**/node_modules' { $full -match '\\node_modules$' -or $full -match '/node_modules$' }
-        default { $_.Name -like $p -or $full -like (Join-Path (Get-Location) $p) }
+        default { $_.Name -like $p -or $full -like (Join-Path (Get-Location) $normalizedRelativePath) }
       }
     }
 

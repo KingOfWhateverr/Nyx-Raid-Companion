@@ -103,14 +103,25 @@ public sealed record QuestLinkDtoV2
     [JsonPropertyName("targetStatuses")]
     public IReadOnlyList<int>? TargetStatuses { get; init; }
 
+    [JsonPropertyName("availableAfterSeconds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AvailableAfterSeconds { get; init; }
+
     [JsonConstructor]
-    public QuestLinkDtoV2(string trigger, string sourceQuestId, string targetQuestId, string? targetTraderId, IReadOnlyList<int>? targetStatuses)
+    public QuestLinkDtoV2(
+        string trigger,
+        string sourceQuestId,
+        string targetQuestId,
+        string? targetTraderId,
+        IReadOnlyList<int>? targetStatuses,
+        int? availableAfterSeconds = null)
     {
         Trigger = trigger;
         SourceQuestId = sourceQuestId;
         TargetQuestId = targetQuestId;
         TargetTraderId = targetTraderId;
         TargetStatuses = targetStatuses;
+        AvailableAfterSeconds = availableAfterSeconds;
     }
 }
 

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Http;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Web.Endpoints;
-using NyxsQuestTracker.Server.Web.Requests;
 using Xunit;
 
 namespace NyxsQuestTracker.Server.Tests;
@@ -115,35 +114,6 @@ public sealed class PersistenceAndRequestTests
 
         Assert.True(rejected);
         Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
-    }
-
-    [Fact]
-    public void QuestBoardRequestParsesQueryOnceWithStableDefaultsAndAliases()
-    {
-        var context = new DefaultHttpContext();
-        context.Request.QueryString = new QueryString(
-            "?trader=%20Prapor%20&hideCompleted=off&objectives=yes&dense=invalid");
-
-        var request = QuestBoardRequest.FromQuery(context.Request.Query);
-
-        Assert.Equal("Prapor", request.Trader);
-        Assert.False(request.HideCompleted);
-        Assert.True(request.HideLocked);
-        Assert.True(request.ShowObjectiveDetails);
-        Assert.False(request.DenseMode);
-    }
-
-    [Fact]
-    public void QuestBoardRequestTreatsBareDisplayFlagsAsEnabled()
-    {
-        var context = new DefaultHttpContext();
-        context.Request.QueryString = new QueryString("?dense&objectives&graphCompact");
-
-        var request = QuestBoardRequest.FromQuery(context.Request.Query);
-
-        Assert.True(request.DenseMode);
-        Assert.True(request.ShowObjectiveDetails);
-        Assert.True(request.GraphCompactMode);
     }
 
     [Fact]

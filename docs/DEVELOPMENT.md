@@ -3,20 +3,34 @@
 ## Prerequisites
 
 - .NET SDK 10.x
+- Node.js on `PATH` (for building/testing `src/NyxsQuestTracker.Web` and running Markdown linting via `npx`)
 - An SPT server install matching `NyxSptVersion` in `Directory.Build.props`
 
-## Build
+## Build and task runner
 
 From repo root:
 
 ```powershell
 pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release -NoDeploy
-pwsh -File .\scripts\ci.ps1
+pwsh -File .\scripts\tasks.ps1 -Task lint
+pwsh -File .\scripts\tasks.ps1 -Task ci
+pwsh -File .\scripts\tasks.ps1 -Task release -Configuration Release -NoDeploy -WarningsAsErrors
+pwsh -File .\scripts\tasks.ps1 -Task clean
 ```
 
-The shared task script restores locked dependencies, checks C# formatting, lints Markdown, validates the
-embedded JavaScript with `node --check`, verifies version metadata, and builds the solution. The CI wrapper also
-runs all test projects.
+Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.ps1` delegate to
+`scripts/tasks.ps1`:
+
+- `build`: checks version consistency, restores NuGet packages (locked mode when `packages.lock.json` is present),
+  verifies `dotnet format`, lints Markdown (`markdownlint-cli2`), runs `npm run typecheck` and `npm run build` in
+  `src/NyxsQuestTracker.Web`, and runs `dotnet build`.
+- `lint`: runs the same checks as `build` with deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C# formatting and
+  Markdown fixes.
+- `ci`: verify-only Release path that runs restore, formatting check, Markdown lint, Web SPA `npm run typecheck`,
+  `npm test`, and `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release`: runs the verification steps, `dotnet publish`, and `scripts/package-mod.ps1` to write a packaged mod zip
+  to `dist/`.
+- `clean`: delegates to `scripts/clean-working-tree.ps1`.
 
 ## Version metadata
 
@@ -24,16 +38,20 @@ Update `NyxModVersion` and `NyxSptVersion` in `Directory.Build.props`. The serve
 references consume those properties directly. The external packaging format also needs the corresponding values in
 `build.json`; `scripts/validate-version-consistency.ps1` and the shared task runner reject mismatches.
 
-## Embedded browser assets
+## Embedded Web SPA assets
 
-Quest Board JavaScript lives as C# raw-string constants under
-`src/NyxsQuestTracker.Server/Web/Rendering/QuestBoard/Assets/Js/`. Keep it there: SPT rejects packaged mods
-that contain `.js` or `.ts` files. Run `scripts/validate-embedded-js.ps1` after editing an embedded script;
-the normal build, CI, and release tasks run it automatically.
+The Quest Board UI is a Vite + TypeScript + Preact + `@dagrejs/dagre` SPA located in `src/NyxsQuestTracker.Web`.
+Building the Web SPA outputs `src/NyxsQuestTracker.Server/Web/Ui/Dist/app.js` and `app.css`.
 
-## Install into SPT
+`NyxsQuestTracker.Server.csproj` embeds those built bundles into `NyxsQuestTracker-Server.dll` as `<EmbeddedResource>`
+entries (`NyxsQuestTracker.Web.app.js` and `NyxsQuestTracker.Web.app.css`), and
+`src/NyxsQuestTracker.Server/Web/Ui/EmbeddedWebAssets.cs` serves the HTML shell and assets with content hashes and
+`ETag` headers. Zero `.js` or `.ts` files are deployed on disk: SPT's `ModValidator` rejects packaged mods containing
+`.js` or `.ts` files.
 
-Copy the built server DLL into your active SPT install:
+## Install into SPT and headless testing
+
+Copy the built server output into your active SPT install:
 
 - `.../SPT_Runtime/user/mods/<YourModFolder>/`
 
@@ -54,6 +72,10 @@ Expected output after build:
 
 - `src/NyxsQuestTracker.Server/bin/Release/net10.0/NyxsQuestTracker-Server.dll`
 
+You can test the mod locally in headless mode by starting `SPT.Server.exe` directly without launching the EFT client or
+SPT Launcher. Once the server is listening, open `https://127.0.0.1:6969/questboard` in a browser or query the JSON API
+endpoints with Bruno or `curl`.
+
 ## Plain JSON in tooling
 
 For JSON endpoints, add:
@@ -65,15 +87,19 @@ Bruno default headers:
 - `responsecompressed: 0`
 - `Accept: application/json`
 
-## Quest data audit and zone overrides
+## Quest data audit and flat map overrides
 
-Run the dev-only database audit tool against an SPT database directory or SPT install root to auto-derive
-location exits/bots/zones, merge `Assets/quest-zones.overrides.json`, and generate a compatibility report
-(unknown condition types, unknown reward types, unresolved zones, and event candidates):
+Run the dev-only database audit tool against an SPT database directory or SPT install root to harvest live
+`LocationTable` signals (extracts, boss spawns, loose-loot quest items), apply `Assets/quest-map-overrides.json` and
+`Assets/event-quests.master.json`, and generate a compatibility report covering unknown condition types, unknown reward
+types, unresolved objectives, and unclassified event candidates:
 
 ```powershell
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev" -ReportOut .\tmp\spt-audit
+pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev41" -ReportOut .\tmp\spt-audit
 ```
 
-Pass `-WriteMaster` to write the deterministically merged catalog back to `src/NyxsQuestTracker.Server/Assets/quest-zones.master.json`.
 `NyxsQuestTracker.DataAudit` is a dev-only project under `tools/` and is never packaged into `dist/`.
+
+## Future Roadmap (Tabled)
+
+- FIKA / multiplayer support and third-party quest framework integrations are tabled for future milestones.

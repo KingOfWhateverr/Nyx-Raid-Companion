@@ -425,6 +425,9 @@ Thumbs.db
 desktop.ini
 
 # Web UI build output
+src/NyxsQuestTracker.Server/Web/Ui/Dist/
+src/NyxsQuestTracker.Web/dist/
+src/NyxsQuestTracker.Web/.vite/
 ui/node_modules/
 ui/dist/
 ui/.vite/
