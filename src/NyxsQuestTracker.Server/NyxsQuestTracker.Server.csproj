@@ -26,6 +26,9 @@
     <None Include="Assets\quest-zones.master.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="Assets\quest-zones.overrides.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="Assets\event-quests.master.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

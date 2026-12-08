@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
@@ -13,7 +14,9 @@ namespace NyxsQuestTracker.Server.Maps;
 public sealed class QuestZoneCatalogRepository
 {
     private const string RuntimeFileName = "quest-zones.json";
+    private const string OverridesFileName = "quest-zones.overrides.json";
     private const string MasterFileRelativePath = "Assets/quest-zones.master.json";
+    private const string ShippedOverridesRelativePath = "Assets/quest-zones.overrides.json";
 
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
 
@@ -25,7 +28,25 @@ public sealed class QuestZoneCatalogRepository
     public QuestZoneCatalogFileDto LoadOrCreate()
     {
         var runtimePath = EnsureRuntimeFileExists();
-        return Load(runtimePath);
+        var catalog = Load(runtimePath);
+
+        var assemblyDir = ModPathResolver.GetAssemblyDirectory();
+        var shippedOverridesPath = Path.Combine(assemblyDir, ShippedOverridesRelativePath);
+        var shippedOverrides = TryLoad(shippedOverridesPath);
+        if (shippedOverrides is not null)
+        {
+            catalog = QuestZoneCatalogMerger.Merge(catalog, shippedOverrides);
+        }
+
+        var dataDir = ModPathResolver.EnsureDataDirectory();
+        var runtimeOverridesPath = Path.Combine(dataDir, OverridesFileName);
+        var runtimeOverrides = TryLoad(runtimeOverridesPath);
+        if (runtimeOverrides is not null)
+        {
+            catalog = QuestZoneCatalogMerger.Merge(catalog, runtimeOverrides);
+        }
+
+        return catalog;
     }
 
     private string EnsureRuntimeFileExists()

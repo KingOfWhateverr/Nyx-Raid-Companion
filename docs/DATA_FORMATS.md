@@ -87,6 +87,11 @@ Map resolution uses a fixed set of rules and stays conservative on purpose.
 
 If a zone id or similar token cannot be mapped cleanly, leave it unresolved instead of guessing.
 
+Shipped and runtime overrides live in `Assets/quest-zones.overrides.json` and `data/quest-zones.overrides.json`
+using the same `QuestZoneCatalogFileDto` shape as `quest-zones.master.json`. Overrides are merged deterministically
+on top of the base catalog (`base -> shipped overrides -> runtime overrides`) with override precedence removing any
+reassigned zone from `unassignedZones`.
+
 ## Live progress responses
 
 The server-rendered board polls the full progress endpoints conditionally instead of fetching a separate version

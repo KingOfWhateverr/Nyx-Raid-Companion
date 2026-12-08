@@ -64,3 +64,16 @@ Bruno default headers:
 
 - `responsecompressed: 0`
 - `Accept: application/json`
+
+## Quest data audit and zone overrides
+
+Run the dev-only database audit tool against an SPT database directory or SPT install root to auto-derive
+location exits/bots/zones, merge `Assets/quest-zones.overrides.json`, and generate a compatibility report
+(unknown condition types, unknown reward types, unresolved zones, and event candidates):
+
+```powershell
+pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev" -ReportOut .\tmp\spt-audit
+```
+
+Pass `-WriteMaster` to write the deterministically merged catalog back to `src/NyxsQuestTracker.Server/Assets/quest-zones.master.json`.
+`NyxsQuestTracker.DataAudit` is a dev-only project under `tools/` and is never packaged into `dist/`.
