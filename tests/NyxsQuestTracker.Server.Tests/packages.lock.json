@@ -301,10 +301,10 @@
           "Spectre.Console": "0.55.0"
         }
       },
-      "SPTarkov.Common": {
+      "SPTushonka.Common": {
         "type": "Transitive",
-        "resolved": "4.1.2",
-        "contentHash": "XmarKnxmUCe962LCFUPBBRx9khMofQyZxaGyD9T7pO33MZHma6MJpWrUOc+lBV+768LvH5reMXXvCSV0aiZIXw==",
+        "resolved": "4.1.6",
+        "contentHash": "ETyb1ta96LC4GBhJprY/RApzHTqgI18Nxwl1izxX9N9++ufr5kpay5I42x0P7jFMC1CtaJxql65498kPk1/8aw==",
         "dependencies": {
           "SemanticVersioning": "3.0.0",
           "Spectre.Console": "0.57.2",
@@ -313,35 +313,35 @@
           "ZLogger": "2.5.10"
         }
       },
-      "SPTarkov.DI": {
+      "SPTushonka.DI": {
         "type": "Transitive",
-        "resolved": "4.1.2",
-        "contentHash": "1m/yXGCE3kfVWWlhEchtuxWB9usbzZHWNVzM8S3DeK+tat7FmpxohDVbXZkuEsgLsLwLwBbdT6Y7bbXLkwrs4w==",
+        "resolved": "4.1.6",
+        "contentHash": "HCDXBHs0pKi9mGpAdZYQ+FD/6k91OYvqqGT8uyGscCSzf+B3GtrIjFSIBIQS726SqXwUeGBV06AthBmrBZFQgg==",
         "dependencies": {
           "JetBrains.Annotations": "2026.2.0",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.9",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.9"
         }
       },
-      "SPTarkov.Server.Core": {
+      "SPTushonka.Server.Core": {
         "type": "Transitive",
-        "resolved": "4.1.2",
-        "contentHash": "EZ+gKzlmvLLAAHyCcrXQmt9J9LAPTG45WHSnlQwUbtwF20/LfDK+HIPJKDnb4/NKvSNgJSoMc+jrW7Ls06H1pw==",
+        "resolved": "4.1.6",
+        "contentHash": "n9nYklfzvTqn2gvLzqJ1oykakcDETG0bF0xBDEU4LaDAiWIhBpgeXVUafgTlkJGjUR8HO1rU9jyPIT4qGIKl1Q==",
         "dependencies": {
           "FastCloner": "3.5.5",
-          "SPTarkov.Common": "4.1.2",
-          "SPTarkov.DI": "4.1.2",
+          "SPTushonka.Common": "4.1.6",
+          "SPTushonka.DI": "4.1.6",
           "System.IO.Hashing": "10.0.9"
         }
       },
-      "SPTarkov.Server.Web": {
+      "SPTushonka.Server.Web": {
         "type": "Transitive",
-        "resolved": "4.1.2",
-        "contentHash": "XMH0QIN/cyKZifAmz2EbI8uhgdKEQflXvQKu6PyDZblaivsHIMxQE1EHQsvzWZSqTFilxaNDDF5G2chwabYKpA==",
+        "resolved": "4.1.6",
+        "contentHash": "sgr1TL586utRRU9ryt2vmK2Z6kxNhvqjL2aw+rIMshV5A6HJlGHFgawnGzGzrK4X8eCj5w6ZKyWPC/mzxxDT2w==",
         "dependencies": {
           "Argon2Sharp": "4.0.1",
           "MudBlazor": "9.7.0",
-          "SPTarkov.Server.Core": "4.1.2"
+          "SPTushonka.Server.Core": "4.1.6"
         }
       },
       "System.IO.Hashing": {
@@ -416,10 +416,10 @@
         "type": "Project",
         "dependencies": {
           "NyxsQuestTracker-Core": "[1.0.0, )",
-          "SPTarkov.Common": "[4.1.2, )",
-          "SPTarkov.DI": "[4.1.2, )",
-          "SPTarkov.Server.Core": "[4.1.2, )",
-          "SPTarkov.Server.Web": "[4.1.2, )"
+          "SPTushonka.Common": "[4.1.6, )",
+          "SPTushonka.DI": "[4.1.6, )",
+          "SPTushonka.Server.Core": "[4.1.6, )",
+          "SPTushonka.Server.Web": "[4.1.6, )"
         }
       }
     }

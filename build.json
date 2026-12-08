@@ -1,8 +1,8 @@
 {
   "info": {
     "name": "nyxsquesttracker",
-    "version": "0.0.2",
-    "spt": "4.1.2"
+    "version": "0.1.0",
+    "spt": "4.1.6"
   },
   "dest": {
     "server": "SPT_Runtime/user/mods/NyxsQuestTracker/"
