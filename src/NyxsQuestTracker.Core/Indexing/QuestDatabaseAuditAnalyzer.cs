@@ -31,6 +31,7 @@ public static class QuestDatabaseAuditAnalyzer
         "Experience",
         "Item",
         "NotificationPopup",
+        "Pockets",
         "ProductionScheme",
         "Skill",
         "TraderStanding",
