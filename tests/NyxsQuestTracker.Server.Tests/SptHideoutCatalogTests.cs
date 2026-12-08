@@ -105,7 +105,13 @@ public sealed class SptHideoutCatalogTests
             ],
             EndProduct = new MongoId("222222222222222222222222"),
             Count = 2,
-            Locked = true
+            Locked = true,
+            Continuous = false,
+            IsCodeProduction = false,
+            IsEncoded = false,
+            NeedFuelForAllProductionTime = false,
+            ProductionLimitCount = 0,
+            ProductionTime = 0
         });
         hideout.Production!.ScavRecipes!.Add(new ScavRecipe
         {
@@ -119,7 +125,8 @@ public sealed class SptHideoutCatalogTests
                     Type = "Item"
                 }
             ],
-            EndProducts = null!
+            EndProducts = null!,
+            ProductionTime = 0
         });
         hideout.Production!.CultistRecipes!.Add(new CultistRecipe
         {
@@ -155,6 +162,12 @@ public sealed class SptHideoutCatalogTests
             Id = new MongoId($"{((int)type + 100):x24}"),
             Type = type,
             Requirements = [],
+            CraftGivesExperience = false,
+            DisplayLevel = true,
+            EnableAreaRequirements = false,
+            IsEnabled = true,
+            IsTakeFromSlotLocked = false,
+            NeedsFuel = false,
             Stages = new Dictionary<string, Stage>
             {
                 ["0"] = CreateStage(),
@@ -166,7 +179,14 @@ public sealed class SptHideoutCatalogTests
         => new()
         {
             Description = string.Empty,
-            Requirements = [.. requirements]
+            Requirements = [.. requirements],
+            AutoUpgrade = false,
+            Bonuses = [],
+            ConstructionTime = 0,
+            Container = default,
+            DisplayInterface = true,
+            Improvements = [],
+            Slots = 0
         };
 
     private static int ReadInt(JsonElement element, string propertyName)

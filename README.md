@@ -24,7 +24,7 @@ If you are trying to find route ownership, start with:
 ### Prerequisites
 
 - .NET SDK 10.x
-- SPT 4.1.6
+- SPT 5.0.0-pre.202612031808 (5.0 development branch)
 - Node.js on `PATH` for Markdown linting through `npx`
 
 ### Common commands

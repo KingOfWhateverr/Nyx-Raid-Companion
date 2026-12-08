@@ -42,7 +42,7 @@ public sealed class QuestTreeDebugService
                 return null;
             }
 
-            var name = quest.Name ?? quest.QuestName;
+            var name = quest.Name ?? QuestIndexBuilder.TryGetLegacyQuestName(quest);
             var questName = _displayNameResolver.QuestNameOrId(questId, name);
 
             var finishConditions = quest.Conditions?.AvailableForFinish ?? [];

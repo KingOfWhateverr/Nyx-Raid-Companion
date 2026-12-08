@@ -21,8 +21,9 @@ internal sealed class QuestDefinitionProjector
         var questId = quest.Id.ToString();
         var requiredSide = questConfig.TryGetRequiredSideOverride(questId) ?? QuestIndexBuilder.NormalizeRequiredSide(quest.Side);
 
-        var internalQuestName = quest.QuestName ?? questId;
-        var nameLocaleKey = quest.Name ?? quest.QuestName ?? questId;
+        var legacyQuestName = QuestIndexBuilder.TryGetLegacyQuestName(quest);
+        var internalQuestName = legacyQuestName ?? quest.Name ?? quest.TemplateId ?? questId;
+        var nameLocaleKey = quest.Name ?? legacyQuestName ?? questId;
         var displayQuestName = _owner._displayNameResolver.QuestNameOrId(questId, nameLocaleKey);
 
         string? dbLocation;

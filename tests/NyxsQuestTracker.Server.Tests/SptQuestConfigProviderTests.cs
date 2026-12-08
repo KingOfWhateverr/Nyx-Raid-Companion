@@ -84,6 +84,8 @@ public sealed class SptQuestConfigProviderTests
             ShowNonSeasonalEventQuests = false,
             EventQuests = [],
             RepeatableQuests = [],
-            LocationIdMap = []
+            LocationIdMap = [],
+            HiddenVariableGates = [],
+            WithheldQuests = []
         };
 }

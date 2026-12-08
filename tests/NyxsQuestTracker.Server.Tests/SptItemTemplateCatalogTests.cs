@@ -77,6 +77,15 @@ public sealed class SptItemTemplateCatalogTests
             DefaultEquipmentPresets = [],
             Achievements = [],
             CustomAchievements = [],
-            LocationServices = null!
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
         };
 }

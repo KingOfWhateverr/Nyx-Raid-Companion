@@ -266,7 +266,16 @@ public sealed class EventQuestPipelineIntegrationTests
                 DefaultEquipmentPresets = [],
                 Achievements = [],
                 CustomAchievements = [],
-                LocationServices = null!
+                LocationServices = null!,
+                MainQuestNotes = [],
+                MainQuests = null!,
+                QuestChains = null!,
+                VariableGroups = [],
+                QuestVariables = [],
+                SubtitleTracks = [],
+                Tapes = [],
+                Endings = null!,
+                LeagueRanks = []
             },
             static _ => "Trader",
             static id => id,

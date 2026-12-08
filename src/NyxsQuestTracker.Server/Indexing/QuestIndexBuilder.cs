@@ -117,7 +117,7 @@ public sealed partial class QuestIndexBuilder
                 .Where(q => q is not null)
                 .ToDictionary(
                     q => q.Id.ToString(),
-                    q => SelectQuestNameHint(q.Id.ToString(), q.Name, q.QuestName),
+                    q => SelectQuestNameHint(q.Id.ToString(), q.Name, TryGetLegacyQuestName(q)),
                     StringComparer.OrdinalIgnoreCase);
 
             var builtQuests = new List<QuestIndexQuestDto>(questsFromDb.Count);
@@ -480,6 +480,29 @@ public sealed partial class QuestIndexBuilder
         }
 
         return string.IsNullOrWhiteSpace(localeKeyOrName) ? questId : localeKeyOrName.Trim();
+    }
+
+    internal static string? TryGetLegacyQuestName(SptQuest quest)
+    {
+        if (quest.ExtensionData is not null
+            && quest.ExtensionData.TryGetValue("QuestName", out var raw))
+        {
+            switch (raw)
+            {
+                case string text when !string.IsNullOrWhiteSpace(text):
+                    return text;
+                case JsonElement el when el.ValueKind == JsonValueKind.String:
+                    var elText = el.GetString();
+                    if (!string.IsNullOrWhiteSpace(elText))
+                    {
+                        return elText;
+                    }
+
+                    break;
+            }
+        }
+
+        return null;
     }
 
     private static bool LooksLikeQuestLocaleKey(string value)

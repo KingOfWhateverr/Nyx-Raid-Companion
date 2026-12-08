@@ -142,7 +142,22 @@ public sealed class QuestSkillRequirementCatalogTests
             Type = default,
             Restartable = false,
             Side = "Pmc",
-            Rewards = []
+            Rewards = [],
+            ArenaLocations = [],
+            ChangeQuestMessageText = string.Empty,
+            CompletePlayerMessage = string.Empty,
+            DeclinePlayerMessage = string.Empty,
+            FailMessageText = string.Empty,
+            GameModes = [],
+            InstantComplete = false,
+            IsKey = false,
+            Note = string.Empty,
+            ProgressSource = string.Empty,
+            RankingModes = [],
+            SecretQuest = false,
+            StartedMessageText = string.Empty,
+            Status = default,
+            SuccessMessageText = string.Empty
         };
 
     private static ListOrT<string> SingleTarget(string value)
@@ -174,6 +189,15 @@ public sealed class QuestSkillRequirementCatalogTests
             DefaultEquipmentPresets = [],
             Achievements = [],
             CustomAchievements = [],
-            LocationServices = null!
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
         };
 }
