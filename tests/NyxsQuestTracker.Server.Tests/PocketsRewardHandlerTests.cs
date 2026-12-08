@@ -19,6 +19,7 @@ public sealed class PocketsRewardHandlerTests
     public void ResolveLabelUsesResolvedNameAndFallsBackWhenUnresolved()
     {
         Assert.Equal("Pockets 1x4 TUE", PocketsRewardHandler.ResolveLabel("65e080be269cbd5c5005e529", static _ => "Pockets 1x4 TUE"));
+        Assert.Equal("Expanded Pockets", PocketsRewardHandler.ResolveLabel("65e080be269cbd5c5005e529", static _ => "Pockets"));
         Assert.Equal("Expanded Pockets", PocketsRewardHandler.ResolveLabel("65e080be269cbd5c5005e529", static tpl => tpl));
         Assert.Equal("Expanded Pockets", PocketsRewardHandler.ResolveLabel("65e080be269cbd5c5005e529", static _ => "   "));
         Assert.Equal("Expanded Pockets", PocketsRewardHandler.ResolveLabel(null, static tpl => tpl));
