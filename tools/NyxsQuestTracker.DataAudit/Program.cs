@@ -159,6 +159,8 @@ internal static class Program
         var candidates = new[]
         {
             full,
+            Path.Combine(full, "SPT_Data", "database"),
+            Path.Combine(full, "SPT_Runtime", "SPT_Data", "database"),
             Path.Combine(full, "SPT_Data", "Server", "database"),
             Path.Combine(full, "SPT_Runtime", "SPT_Data", "Server", "database")
         };

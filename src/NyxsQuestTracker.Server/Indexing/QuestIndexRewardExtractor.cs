@@ -43,6 +43,7 @@ public sealed class QuestIndexRewardExtractor
         var traderStandingRestoreHandler = new TraderStandingRestoreRewardHandler();
         var webPromoCodeHandler = new WebPromoCodeRewardHandler();
         var notificationPopupHandler = new NotificationPopupRewardHandler();
+        var pocketsHandler = new PocketsRewardHandler();
         var fallbackHandler = new FallbackRewardHandler();
 
         _successHandlers = new IQuestRewardHandler[]
@@ -59,6 +60,7 @@ public sealed class QuestIndexRewardExtractor
             traderStandingRestoreHandler,
             webPromoCodeHandler,
             notificationPopupHandler,
+            pocketsHandler,
             fallbackHandler,
         };
 
