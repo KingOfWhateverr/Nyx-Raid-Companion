@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 using NyxsQuestTracker.Server.Web.Rendering.QuestBoard.Models;
@@ -31,6 +32,11 @@ internal sealed class QuestBoardByMapViewRenderer
         Func<string?, string> html,
         Func<string, string> mapDisplayName)
     {
+        if (model.RaidPrep is not null)
+        {
+            AppendRaidPrepCard(sb, html, model.RaidPrep);
+        }
+
         sb.Append("<div class='qbQuestPane' data-qb-quest-pane='1'>");
         sb.Append("<div class='qbQuestPaneList'><div class='qbQuestPaneListHeader'>Quests</div><div class='qbQuestPaneRows'>");
 
@@ -87,12 +93,22 @@ internal sealed class QuestBoardByMapViewRenderer
                 .Append("'");
         }
 
+        if (quest.IsModded)
+        {
+            sb.Append(" data-qb-modded='1'");
+        }
+
         sb.Append(" role='button' tabindex='0'>");
         sb.Append("<div class='qbQuestPaneRowTop'><div class='qbQuestPaneRowMain'><div class='qbQuestPaneRowTitle'>");
         sb.Append("<span class='qbQuestPaneTitleText'>").Append(html(quest.Title)).Append("</span>");
         if (quest.IsEventQuest)
         {
             sb.Append(" <span class='qbEventTag'>Event</span>");
+        }
+
+        if (quest.IsModded)
+        {
+            sb.Append(" <span class='qbModdedTag'>Modded</span>");
         }
 
         if (!string.IsNullOrWhiteSpace(quest.Side) && !string.Equals(quest.Side, "any", StringComparison.OrdinalIgnoreCase))
@@ -127,5 +143,116 @@ internal sealed class QuestBoardByMapViewRenderer
             .Append("' data-quest-ids='")
             .Append(html(string.Join(",", quest.StatusQuestIds)))
             .Append("'></span></div></div></div>");
+    }
+
+    private static void AppendRaidPrepCard(
+        StringBuilder sb,
+        Func<string?, string> html,
+        QuestBoardMapRaidPrepModel raidPrep)
+    {
+        sb.Append("<details class='qbRaidPrepCard' data-qb-raid-prep='1' data-map-id='")
+            .Append(html(raidPrep.MapId))
+            .Append("'>");
+        sb.Append("<summary class='qbRaidPrepSummary'>");
+        sb.Append("<span class='qbRaidPrepTitle'>Raid Prep: ").Append(html(raidPrep.MapLabel)).Append("</span>");
+        sb.Append("<span class='qbRaidPrepCounts'>")
+            .Append(raidPrep.QuestCount.ToString(CultureInfo.InvariantCulture))
+            .Append(raidPrep.QuestCount == 1 ? " quest" : " quests");
+
+        if (raidPrep.BringOrPlantItems.Count > 0)
+        {
+            sb.Append(" · ").Append(raidPrep.BringOrPlantItems.Count.ToString(CultureInfo.InvariantCulture)).Append(" bring/plant");
+        }
+
+        if (raidPrep.FindOrHandoverItems.Count > 0)
+        {
+            sb.Append(" · ").Append(raidPrep.FindOrHandoverItems.Count.ToString(CultureInfo.InvariantCulture)).Append(" find/handover");
+        }
+
+        if (raidPrep.SpecialConstraints.Count > 0)
+        {
+            sb.Append(" · ").Append(raidPrep.SpecialConstraints.Count.ToString(CultureInfo.InvariantCulture)).Append(" constraints");
+        }
+
+        sb.Append("</span></summary>");
+        sb.Append("<div class='qbRaidPrepGrid'>");
+
+        AppendRaidPrepItemSection(sb, html, "Bring / Plant", raidPrep.BringOrPlantItems);
+        AppendRaidPrepItemSection(sb, html, "Find / Hand Over", raidPrep.FindOrHandoverItems);
+        AppendRaidPrepConstraintSection(sb, html, "Keys &amp; Gear", raidPrep.SpecialConstraints);
+
+        sb.Append("</div></details>");
+    }
+
+    private static void AppendRaidPrepItemSection(
+        StringBuilder sb,
+        Func<string?, string> html,
+        string heading,
+        IReadOnlyList<QuestBoardMapRaidPrepItemModel> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("<div class='qbRaidPrepSection'><div class='qbRaidPrepSectionTitle'>")
+            .Append(heading)
+            .Append("</div><ul class='qbRaidPrepList'>");
+
+        foreach (var item in items)
+        {
+            sb.Append("<li class='qbRaidPrepItem'>");
+            sb.Append("<span class='qbRaidPrepQty'>").Append(item.TotalCount.ToString(CultureInfo.InvariantCulture)).Append("x</span> ");
+            sb.Append("<span class='qbRaidPrepLabel'>").Append(html(item.Label)).Append("</span>");
+            if (item.FoundInRaidOnly)
+            {
+                sb.Append(" <span class='qbRaidPrepBadge'>FiR</span>");
+            }
+
+            if (item.IsQuestItem)
+            {
+                sb.Append(" <span class='qbRaidPrepBadge'>Quest Item</span>");
+            }
+
+            if (item.QuestTitles.Count > 0)
+            {
+                sb.Append(" <span class='dim'>(").Append(html(string.Join(", ", item.QuestTitles))).Append(")</span>");
+            }
+
+            sb.Append("</li>");
+        }
+
+        sb.Append("</ul></div>");
+    }
+
+    private static void AppendRaidPrepConstraintSection(
+        StringBuilder sb,
+        Func<string?, string> html,
+        string heading,
+        IReadOnlyList<QuestBoardMapRaidPrepConstraintModel> constraints)
+    {
+        if (constraints.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("<div class='qbRaidPrepSection'><div class='qbRaidPrepSectionTitle'>")
+            .Append(heading)
+            .Append("</div><ul class='qbRaidPrepList'>");
+
+        foreach (var c in constraints)
+        {
+            sb.Append("<li class='qbRaidPrepItem'>");
+            sb.Append("<span class='qbRaidPrepBadge'>").Append(html(c.Kind)).Append("</span> ");
+            sb.Append("<span class='qbRaidPrepLabel'>").Append(html(c.Summary)).Append("</span>");
+            if (c.QuestTitles.Count > 0)
+            {
+                sb.Append(" <span class='dim'>(").Append(html(string.Join(", ", c.QuestTitles))).Append(")</span>");
+            }
+
+            sb.Append("</li>");
+        }
+
+        sb.Append("</ul></div>");
     }
 }

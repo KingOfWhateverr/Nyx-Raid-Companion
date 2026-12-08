@@ -38,6 +38,11 @@ internal static class QuestBoardQuestDetailRenderer
                 .Append("'");
         }
 
+        if (detail.IsModded)
+        {
+            sb.Append(" data-qb-modded='1'");
+        }
+
         sb.Append(">\n");
         sb.Append("<div class='qbQuestPaneDetailHeader'>");
         sb.Append("<div class='qbQuestPaneDetailHeadingLine'><div class='qbQuestPaneDetailTitle'><div class='name'>").Append(html(detail.Title)).Append("</div></div>");
@@ -57,6 +62,11 @@ internal static class QuestBoardQuestDetailRenderer
         if (detail.IsEventQuest)
         {
             sb.Append("<span class='qbEventTag'>Event</span>");
+        }
+
+        if (detail.IsModded)
+        {
+            sb.Append("<span class='qbModdedTag'>Modded</span>");
         }
 
         if (!string.IsNullOrWhiteSpace(detail.StartDelay))

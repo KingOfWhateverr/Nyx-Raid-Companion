@@ -147,6 +147,7 @@ internal static class QuestBoardQuestDetailFactory
             statusQuestIds: statusQuestIds,
             btrVariantFamilyKey: btrVariantFamilyKey,
             isBtrVariantFamilySummary: isBtrVariantFamilySummary,
-            isBtrVariantFamilyMember: isBtrVariantFamilyMember);
+            isBtrVariantFamilyMember: isBtrVariantFamilyMember,
+            isModded: quest.IsModded);
     }
 }

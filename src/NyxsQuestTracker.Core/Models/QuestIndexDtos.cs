@@ -48,7 +48,8 @@ public sealed record QuestIndexQuestDto(
     [property: JsonPropertyName("objectives")] IReadOnlyList<QuestIndexObjectiveDto> Objectives,
     [property: JsonPropertyName("failObjectives")] IReadOnlyList<QuestIndexObjectiveDto> FailObjectives,
     [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules,
-    [property: JsonPropertyName("event")] QuestEventMetadataDto? Event = null
+    [property: JsonPropertyName("event")] QuestEventMetadataDto? Event = null,
+    [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false
 );
 
 public sealed record QuestDisplayLocationDto(

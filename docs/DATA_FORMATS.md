@@ -32,6 +32,9 @@ Index and tree quest DTOs may include an additive `event` object:
 - `gateQuestIds`: every gate that contributes to the component
 - `categories`: normalized filter tokens such as `general`, `christmas`, `halloween`, or `mortarStrikes`
 
+Index and tree quest DTOs also include an optional `isModded` boolean (`false` omitted by default) derived from
+vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded quests can be tagged in the UI.
+
 `data/event-quests.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
 `chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
 their quest-id lists are read as category hints and combined with the live SPT gates in memory.

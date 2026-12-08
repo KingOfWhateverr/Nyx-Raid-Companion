@@ -153,7 +153,15 @@ internal sealed class QuestBoardByMapViewModelBuilder
             }
         }
 
-        return new QuestBoardByMapRenderModel(labels, sections, details);
+        var raidPrep = QuestBoardMapRaidPrepBuilder.Build(
+            selectedMapFilter,
+            sections,
+            questRowsByQuestId,
+            mapDisplayName,
+            globalLocaleValue,
+            isSpecialItemTpl);
+
+        return new QuestBoardByMapRenderModel(labels, sections, details, raidPrep);
     }
 
     private static IReadOnlyList<QuestBoardQuestObjectiveLineModel> BuildMapObjectiveLines(
@@ -182,7 +190,8 @@ internal sealed class QuestBoardByMapViewModelBuilder
             StatusQuestIds: item.StatusQuestIds,
             BtrVariantFamilyKey: item.BtrVariantFamilyKey,
             IsBtrVariantFamilySummary: item.IsBtrVariantFamilySummary,
-            IsBtrVariantFamilyMember: item.IsBtrVariantFamilyMember);
+            IsBtrVariantFamilyMember: item.IsBtrVariantFamilyMember,
+            IsModded: item.IsModded);
 
     private static IReadOnlyList<(string SectionKey, string SectionLabel, List<string> QuestIds)> BuildMapSections(
         IReadOnlyList<string> orderedQuestIds,

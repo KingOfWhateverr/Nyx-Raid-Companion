@@ -19,7 +19,8 @@ internal sealed record QuestBoardQuestListItemData(
     IReadOnlyList<string> StatusQuestIds,
     string? BtrVariantFamilyKey = null,
     bool IsBtrVariantFamilySummary = false,
-    bool IsBtrVariantFamilyMember = false);
+    bool IsBtrVariantFamilyMember = false,
+    bool IsModded = false);
 
 internal static class QuestBoardQuestListItemFactory
 {
@@ -108,6 +109,7 @@ internal static class QuestBoardQuestListItemFactory
             StatusQuestIds: statusQuestIds,
             BtrVariantFamilyKey: btrVariantFamilyKey,
             IsBtrVariantFamilySummary: isBtrVariantFamilySummary,
-            IsBtrVariantFamilyMember: isBtrVariantFamilyMember);
+            IsBtrVariantFamilyMember: isBtrVariantFamilyMember,
+            IsModded: quest.IsModded);
     }
 }

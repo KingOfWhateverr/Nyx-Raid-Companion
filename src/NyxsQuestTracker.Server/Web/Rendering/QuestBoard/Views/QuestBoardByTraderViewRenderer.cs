@@ -90,6 +90,11 @@ internal sealed class QuestBoardByTraderViewRenderer
                 .Append("'");
         }
 
+        if (quest.IsModded)
+        {
+            sb.Append(" data-qb-modded='1'");
+        }
+
         sb.Append(" role='button' tabindex='0'>");
         sb.Append("<div class='qbQuestPaneRowTop'><div class='qbQuestPaneRowMain'><div class='qbQuestPaneRowTitle'>");
         sb.Append("<span class='qbQuestPaneTitleText'>").Append(html(quest.Title)).Append("</span>");
@@ -97,6 +102,11 @@ internal sealed class QuestBoardByTraderViewRenderer
         if (quest.IsEventQuest)
         {
             sb.Append(" <span class='qbEventTag'>Event</span>");
+        }
+
+        if (quest.IsModded)
+        {
+            sb.Append(" <span class='qbModdedTag'>Modded</span>");
         }
 
         if (!string.IsNullOrWhiteSpace(quest.Side) && !string.Equals(quest.Side, "any", StringComparison.OrdinalIgnoreCase))

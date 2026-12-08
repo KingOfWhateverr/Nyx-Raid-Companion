@@ -4,6 +4,16 @@ internal static class QuestBoardQuestPaneCss
 {
     internal const string Value = """
 /* Trader/Map quest pane layout */
+.qbRaidPrepCard { margin-top: 10px; border: 1px solid #3b4558; border-radius: 12px; background: #121622; padding: 8px 12px; }
+.qbRaidPrepSummary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; color: #e5ecf5; }
+.qbRaidPrepCounts { font-size: 12px; font-weight: 500; color: #a9b1c1; }
+.qbRaidPrepGrid { margin-top: 10px; padding-top: 10px; border-top: 1px solid #253042; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.qbRaidPrepSection { border: 1px solid #253042; border-radius: 8px; background: #0f1115; padding: 8px 10px; }
+.qbRaidPrepSectionTitle { font-size: 12px; font-weight: 700; color: #c7d2fe; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+.qbRaidPrepList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.qbRaidPrepItem { line-height: 1.4; }
+.qbRaidPrepQty { font-weight: 700; color: #93c5fd; font-variant-numeric: tabular-nums; }
+.qbRaidPrepBadge { display: inline-block; padding: 1px 6px; border: 1px solid #3b4558; border-radius: 999px; background: #111827; color: #cbd5e1; font-size: 11px; }
 .qbQuestPane { margin-top: 10px; display: grid; grid-template-columns: minmax(var(--qb-pane-list-min), 1fr) minmax(var(--qb-pane-detail-min), 1.4fr); gap: var(--qb-pane-gap); align-items: stretch; flex: 1 1 auto; min-height: 0; }
 .qbQuestPaneList, .qbQuestPaneInfo { border: 1px solid #3b4558; border-radius: 12px; background: #121622; min-height: 0; display: flex; flex-direction: column; }
 .qbQuestPaneList { overflow: hidden; }

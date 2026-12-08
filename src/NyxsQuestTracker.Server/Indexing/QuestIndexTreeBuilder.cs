@@ -366,7 +366,8 @@ public sealed class QuestIndexTreeBuilder
                         Objectives: objectives,
                         FailConditions: failConditions,
                         FailRules: q.FailRules,
-                        Event: q.Event);
+                        Event: q.Event,
+                        IsModded: q.IsModded);
                 }).ToList();
 
                 return new QuestTreeTraderDto(TraderId: traderId, Name: traderName, Quests: branches);

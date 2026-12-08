@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Models;
 
 namespace NyxsQuestTracker.Server.Indexing;
@@ -39,7 +40,8 @@ internal sealed class QuestIndexDtoAssembler
             Objectives: objectiveBuild.Objectives,
             FailObjectives: objectiveBuild.FailObjectives,
             FailRules: objectiveBuild.FailRules,
-            Event: eventMetadata);
+            Event: eventMetadata,
+            IsModded: QuestSourceClassifier.Classify(definition.QuestId, definition.TraderId).IsModded);
     }
 
     public List<QuestIndexQuestDto> FinalizeQuestOrdering(List<QuestIndexQuestDto> quests)

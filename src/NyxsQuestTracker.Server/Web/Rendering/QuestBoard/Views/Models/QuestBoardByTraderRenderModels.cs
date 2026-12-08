@@ -25,4 +25,5 @@ internal sealed record QuestBoardByTraderQuestListItemModel(
     IReadOnlyList<string> StatusQuestIds,
     string? BtrVariantFamilyKey = null,
     bool IsBtrVariantFamilySummary = false,
-    bool IsBtrVariantFamilyMember = false);
+    bool IsBtrVariantFamilyMember = false,
+    bool IsModded = false);

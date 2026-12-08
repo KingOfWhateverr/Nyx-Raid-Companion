@@ -161,5 +161,6 @@ internal sealed class QuestBoardByTraderViewModelBuilder
             StatusQuestIds: item.StatusQuestIds,
             BtrVariantFamilyKey: item.BtrVariantFamilyKey,
             IsBtrVariantFamilySummary: item.IsBtrVariantFamilySummary,
-            IsBtrVariantFamilyMember: item.IsBtrVariantFamilyMember);
+            IsBtrVariantFamilyMember: item.IsBtrVariantFamilyMember,
+            IsModded: item.IsModded);
 }

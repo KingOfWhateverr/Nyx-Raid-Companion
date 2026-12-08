@@ -184,6 +184,7 @@ td { font-size: 15px; }
 .qbObjState.is-unknown { color: #9ca3af; }
 .qbQuestPaneTitleText { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .qbEventTag { display:inline-block; margin-left:6px; font-size:11px; padding: 1px 7px; border-radius:999px; border:1px solid #7c3aed; color:#ddd6fe; background:#2e1065; }
+.qbModdedTag { display:inline-block; margin-left:6px; font-size:11px; padding: 1px 7px; border-radius:999px; border:1px solid #0d9488; color:#99f6e4; background:#134e4a; }
 .qbQuestStatusBadge { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius:999px; border: 1px solid #2a2f3a; }
 .qbQuestStatusBadge.is-status-complete { color: #86efac; border-color: #166534; background: #052e16; }
 .qbQuestStatusBadge.is-status-active { color: #fef08a; border-color: #a16207; background: #422006; }

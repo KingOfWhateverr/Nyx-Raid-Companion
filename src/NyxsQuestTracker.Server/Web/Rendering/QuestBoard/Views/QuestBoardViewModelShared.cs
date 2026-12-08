@@ -129,7 +129,8 @@ internal static class QuestBoardViewModelShared
         IReadOnlyList<string> statusQuestIds,
         string? btrVariantFamilyKey = null,
         bool isBtrVariantFamilySummary = false,
-        bool isBtrVariantFamilyMember = false)
+        bool isBtrVariantFamilyMember = false,
+        bool isModded = false)
         => new(
             PaneKey: paneKey,
             QuestId: questId,
@@ -147,7 +148,8 @@ internal static class QuestBoardViewModelShared
             StatusQuestIds: statusQuestIds,
             BtrVariantFamilyKey: btrVariantFamilyKey,
             IsBtrVariantFamilySummary: isBtrVariantFamilySummary,
-            IsBtrVariantFamilyMember: isBtrVariantFamilyMember);
+            IsBtrVariantFamilyMember: isBtrVariantFamilyMember,
+            IsModded: isModded);
 
     internal static QuestPaneSectionLabelsModel BuildSectionLabels(Func<string, string?> globalLocaleValue)
     {

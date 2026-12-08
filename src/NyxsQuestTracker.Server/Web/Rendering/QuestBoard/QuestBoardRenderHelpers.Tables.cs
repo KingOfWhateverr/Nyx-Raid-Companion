@@ -6,13 +6,20 @@ namespace NyxsQuestTracker.Server.Web.Rendering.QuestBoard;
 
 internal static partial class QuestBoardRenderHelpers
 {
-    internal static void AppendSectionHeader(StringBuilder sb, Func<string?, string> html, string title, int leafCount)
+    internal static void AppendSectionHeader(StringBuilder sb, Func<string?, string> html, string title, int leafCount, bool isModded = false)
     {
         _ = leafCount;
-        sb.Append("<section class=\"map\">");
+        sb.Append("<section class=\"map\"")
+            .Append(isModded ? " data-qb-modded=\"1\"" : string.Empty)
+            .Append(">");
         sb.Append("<div class=\"maphdr\"><div class=\"name\">")
-            .Append(html(title))
-            .Append("</div></div>");
+            .Append(html(title));
+        if (isModded)
+        {
+            sb.Append(" <span class=\"qbModdedTag\">Modded</span>");
+        }
+
+        sb.Append("</div></div>");
     }
 
     internal static void AppendTableStart(StringBuilder sb, params string[] headers)

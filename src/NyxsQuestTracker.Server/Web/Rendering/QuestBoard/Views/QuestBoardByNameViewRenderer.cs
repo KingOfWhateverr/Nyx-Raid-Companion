@@ -41,7 +41,8 @@ internal sealed class QuestBoardByNameViewRenderer
         foreach (var qg in questGroups)
         {
             var questTitle = qg.FirstOrDefault()?.Quest.Title ?? "(Unknown quest)";
-            QuestBoardRenderHelpers.AppendSectionHeader(sb, html, questTitle, QuestBoardRenderHelpers.LeafCount(qg));
+            var isModded = qg.Any(r => r.Quest.IsModded);
+            QuestBoardRenderHelpers.AppendSectionHeader(sb, html, questTitle, QuestBoardRenderHelpers.LeafCount(qg), isModded);
             QuestBoardRenderHelpers.AppendTableStart(sb, "Map", "Trader", "Description", "Type");
 
             // Preserve upstream objective ordering.
