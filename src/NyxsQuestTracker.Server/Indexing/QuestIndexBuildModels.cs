@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using SPTarkov.Server.Core.Models.Utils;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
@@ -22,7 +23,8 @@ internal sealed record QuestDefinitionBuildModel(
 
 internal sealed record QuestPreparedDefinitionBuildModel(
     QuestDefinitionBuildModel Definition,
-    IReadOnlyList<string> EventPrerequisiteQuestIds);
+    IReadOnlyList<string> EventPrerequisiteQuestIds,
+    IReadOnlyList<JsonElement>? SerializedStartConditions = null);
 
 internal sealed record QuestObjectiveBuildModel(
     IReadOnlyList<QuestIndexObjectiveDto> Objectives,

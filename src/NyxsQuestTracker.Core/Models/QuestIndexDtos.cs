@@ -120,7 +120,10 @@ public sealed record QuestWeaponAssemblyRequirementDto(
     [property: JsonPropertyName("baseAccuracy")] QuestNumericComparisonDto? BaseAccuracy,
     [property: JsonPropertyName("effectiveDistance")] QuestNumericComparisonDto? EffectiveDistance,
     [property: JsonPropertyName("muzzleVelocity")] QuestNumericComparisonDto? MuzzleVelocity,
-    [property: JsonPropertyName("emptyTacticalSlot")] QuestNumericComparisonDto? EmptyTacticalSlot);
+    [property: JsonPropertyName("emptyTacticalSlot")] QuestNumericComparisonDto? EmptyTacticalSlot,
+    [property: JsonPropertyName("targetItemLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetItemLabels = null,
+    [property: JsonPropertyName("containsItemLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ContainsItemLabels = null,
+    [property: JsonPropertyName("requiredCategoryLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? RequiredCategoryLabels = null);
 
 public sealed record QuestNumericComparisonDto(
     [property: JsonPropertyName("compareMethod")] string CompareMethod,

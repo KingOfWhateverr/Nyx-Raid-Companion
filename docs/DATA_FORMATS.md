@@ -1,6 +1,6 @@
 # Data formats and parsing notes
 
-These are the data shapes the indexer actually reads.
+These are the data shapes the indexer actually reads and produces.
 
 ## How strict parsing is
 
@@ -10,15 +10,14 @@ These are the data shapes the indexer actually reads.
 
 ## Raw quest objects
 
-Quests come from the SPT quest database. The indexer only depends on the fields it actually uses:
+Quests come from the SPT quest database (`QuestDefinitionProjector.Project`):
 
-- `name` (string): includes the quest id prefix in the form `"{questId} ..."`
-  - `questId` is read from the prefix token
-- `traderId` (string): trader identifier
-- `conditions` (object): contains the known top-level condition groups
-  - the indexer currently reads `AvailableForFinish` to build objective rows
-
-If `questId` cannot be read from `name`, skip the quest as broken.
+- `questId` comes directly from `quest.Id.ToString()` (it is not parsed from a `name` prefix).
+- `name` (`quest.Name` / `quest.QuestName`) is used as the locale key / name hint and resolved through
+  `SptDisplayNameResolver`.
+- `traderId` comes from `quest.TraderId.ToString()`.
+- `dbLocation` comes from `quest.Location`.
+- `conditions` supplies `AvailableForStart`, `AvailableForFinish`, and `Fail`.
 
 ## Event quest chains
 
@@ -39,27 +38,48 @@ vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded quests c
 `chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
 their quest-id lists are read as category hints and combined with the live SPT gates in memory.
 
+## Typed prerequisite and tree edges
+
+The tree index endpoint (`/questboard/api/index`, `apiVersion: "2"`) projects prerequisite and fail-link edges as
+`QuestLinkDtoV2` entries in `leadsTo`, `unlockedBy`, and `linkedOtherTraderQuests`:
+
+- `trigger`: inferred from `targetStatuses` by `QuestIndexTreeBuilder.InferTrigger`:
+  - `OnComplete` (status `4`)
+  - `OnAccept` (status `2` or `3`)
+  - `OnFail` (status `5`)
+  - `OnAcceptOrComplete` (statuses `2` and `4`)
+  - `OnCompleteOrFail` (statuses `4` and `5`)
+  - `Unknown` (when statuses are missing/empty or do not match the cases above)
+- `sourceQuestId`, `targetQuestId`, optional `targetTraderId`, and optional `targetStatuses`
+- `availableAfterSeconds`: optional integer (omitted when null) populated on prerequisite edges from matching `Quest`
+  `startRequirements` (`availableAfter` plus optional `dispersion`)
+
 ## Objective rows
 
-Objective rows come from flattening the quest's `conditions.AvailableForFinish` tree.
+Objective rows come from flattening `conditions.AvailableForFinish` (and `conditions.Fail` for `failObjectives`) via
+`ConditionFlattener`.
 
-### Containers versus leaves
+### Leaves and CounterCreator
 
-- **Leaf**: a condition object that becomes one objective row
-- **Container**: a condition object that groups sub-conditions and does not itself become a row
+- **Leaf**: a condition object that becomes one objective leaf row (`QuestIndexObjectiveLeafDto`).
+- **CounterCreator**: emitted as the objective leaf itself (preserving wrapper structural fields such as `parentId`,
+  `index`, and `visibilityConditions`), while mining `counter.conditions[]` children for:
+  - primary child `conditionType` (preferring `Kills` when present; otherwise the first non-`Location` child, falling
+    back to `CounterCreator`)
+  - `botRoles` from `Kills` children (`savageRole`)
+  - location, zone, and exit hints (`Location` child `target` mapped to `LocationId`, child `zoneId`/`exitName`, and
+    primary child hints)
+  - `requiredCount`, `requiredItems`, and `weaponAssembly`
+- Other non-`CounterCreator` containers with child conditions recurse into their children while inheriting location
+  hints (`zoneId`, `locationId`, `target`, `exitName`).
 
-Right now the only special-case container is:
+### Required items and placement objectives
 
-- `CounterCreator`
-  - child conditions live under `counter`
-  - the container itself never becomes a row
-
-### CounterCreator context sharing
-
-When flattening a `CounterCreator`, the flattener may pick up map context from child conditions. If it can,
-that context may be reused for leaves in the same container.
-
-This is narrow on purpose. Do not treat it as a general rule for every nested shape.
+`ConditionFlattener` extracts `requiredItems` (`QuestItemRequirementDto`) for `HandoverItem`, `FindItem`, `CollectItem`,
+`ItemHandover`, `ItemDelivery`, `PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, and `LeaveItemAtLocationCondition`.
+Targets are read from `target` (or `item` / `items` fallbacks) and support strings, arrays, or wrapper objects
+(`List`, `id`, `item`, `value`). Quantity is read from `value` ?? `count` ?? `amount`, and `PlaceBeacon` defaults to
+quantity `1` when those fields are omitted.
 
 ## How condition ids are chosen
 
@@ -77,28 +97,43 @@ If none of those are present, parsing fails. The tracker does not invent replace
 GUIDs are normalized to `D` format. Other ids are kept as-is after trimming. The chosen source is still tracked
 through `IdSource`.
 
-## Map resolution
+## Runtime map resolution
 
-Map resolution uses a fixed set of rules and stays conservative on purpose.
+Map resolution combines live SPT `LocationTable` signals, flat overrides, quest `location`, sibling inference, and
+guarded English locale hints in `ObjectiveMapAssigner` and `QuestObjectiveMapFinalizer`:
 
-- Some condition types map directly to tracker buckets such as `Any Location`, `No Map`, `Hideout`, and `Arena`.
-- Zone- and exfil-based conditions look through tables such as:
-  - `placeItemZoneId`
-  - `visitZoneId`
-  - `inZone.zoneIds`
-  - `exfilIds`
+1. **Synthetic categories**: `Arena*` -> `Arena`, `HandoverItem` / `ItemHandover` / `ItemDelivery` -> `HandIn`,
+   `Skill` -> `Skill`, `Quest` -> `Quest`, `TraderLoyalty` / `TraderStanding` -> `Loyalty`,
+   `WeaponAssembly` -> `Gunsmith`, `SellItemToTrader` -> `Sell`, `Equipment` -> `Equipment`, `HideoutArea` -> `Hideout`.
+2. **Explicit condition locations**: `Location` conditions, `ExitStatus.target`, and non-quest-item `locationId`
+   constraints.
+3. **Flat overrides (`Assets/quest-map-overrides.json`)**: `QuestMapOverrideCatalog` loads `QuestMapOverrideFileDto`
+   (`version: 1`) with `scopedOverrides` (`"<questId>:<conditionId>"`) taking precedence over `tokenOverrides`
+   (zone ids, exfil names, boss roles, or quest item template ids).
+4. **Live SPT location signals (`SptLocationMapSignalCatalog`)**: lazily harvests `LocationTable` across playable maps
+   for extracts (`Exits`, `SecretExits`, `AllExtracts`), boss and positive-count escort roles (`BossLocationSpawn`),
+   and `LooseLoot` quest-item templates (`Spawnpoints`, `SpawnpointsForced`), narrowing multi-map matches with a
+   single canonical quest `dbLocation` when present.
+5. **Quest-level `dbLocation`**: used when non-empty and not `"any"`.
+6. **Parent and sibling inference**: propagates resolved maps through `parentId`, resolves `ExitStatus` from sibling
+   `ExitName`, same-objective siblings, `visibilityConditions` prerequisites, adjacent objectives, or a multi-map
+   allow-list (`MultipleMaps` with 3+ candidate maps), and infers un-zoned `Kills` when a quest has a unique concrete
+   map (unless text says `"any location"`).
+7. **Guarded `LocaleHint`**: `MapLocaleTextMatcher` matches unambiguous single-map English names with word boundaries
+   and `excluding` / `except` guards (skipped for non-quest-item `FindItem` / `CollectItem` without `zoneId`). When a
+   locale hint resolves, `ExitStatus` / sibling inference runs again.
+8. **Open-objective fallback**: remaining unresolved non-spatial objectives fall back to `AnyLocation`, while unresolved
+   spatial or quest-item objectives (`PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, `LeaveItemAtLocationCondition`,
+   `VisitPlace`, `InZone`, `ConditionInZone`, `ExitName`, quest-item `FindItem`/`CollectItem`, `ExitName`-bearing or
+   concrete-map-scoped `ExitStatus`, and zone-scoped `Kills`) stay visibly `Unresolved`.
 
-If a zone id or similar token cannot be mapped cleanly, leave it unresolved instead of guessing.
-
-Shipped and runtime overrides live in `Assets/quest-zones.overrides.json` and `data/quest-zones.overrides.json`
-using the same `QuestZoneCatalogFileDto` shape as `quest-zones.master.json`. Overrides are merged deterministically
-on top of the base catalog (`base -> shipped overrides -> runtime overrides`) with override precedence removing any
-reassigned zone from `unassignedZones`.
+When multiple concrete maps remain valid, `MapRefDto` sets `id: null`, `name: null`, `source: "MultipleMaps"`, and
+populates `ids` and `names`.
 
 ## Live progress responses
 
-The server-rendered board polls the full progress endpoints conditionally instead of fetching a separate version
-resource first:
+The Quest Board SPA polls the full progress endpoints conditionally instead of fetching a separate version resource
+first:
 
 - `api/status?knownStatusVersion=...`
 - `api/items?knownItemsVersion=...`

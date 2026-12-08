@@ -17,19 +17,29 @@ public sealed class QuestBoardUiController : ControllerBase
 
     [HttpGet]
     public Task RenderQuestBoardPageAsync()
-        => QuestBoardUiEndpoints.RenderQuestBoardPageAsync(HttpContext, _logger);
+        => QuestBoardUiEndpoints.RenderQuestBoardPageAsync(HttpContext);
 
     [HttpGet("css/site.css")]
+    [HttpGet("assets/app.css")]
     public Task WriteSiteCssAsync()
         => QuestBoardUiEndpoints.WriteSiteCssAsync(HttpContext);
 
     [HttpGet("js/{asset}")]
+    [HttpGet("assets/app.js")]
     public Task WriteScriptAssetAsync()
         => QuestBoardUiEndpoints.WriteScriptAssetAsync(HttpContext);
 
     [HttpGet("assets/map-banner/{mapId}")]
     public Task WriteMapBannerAsync()
         => QuestBoardUiEndpoints.WriteMapBannerAsync(HttpContext);
+
+    [HttpGet("assets/trader-avatar/{traderId}")]
+    public Task WriteTraderAvatarAsync()
+        => QuestBoardUiEndpoints.WriteTraderAvatarAsync(HttpContext);
+
+    [HttpGet("api/meta")]
+    public Task WriteMetaAsync()
+        => QuestBoardUiEndpoints.WriteMetaAsync(HttpContext, _logger);
 
     [HttpGet("ping")]
     public Task WritePingAsync()

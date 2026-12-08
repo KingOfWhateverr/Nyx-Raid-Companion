@@ -29,7 +29,6 @@ namespace NyxsQuestTracker.Server.Indexing;
 public sealed partial class QuestIndexBuilder
 {
     internal readonly ObjectiveMapAssigner _objectiveMapAssigner;
-    internal readonly QuestZoneCatalogFileService _questZoneCatalogFile;
     internal readonly EventQuestCatalogFileService _eventQuestCatalogFile;
     internal readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     internal readonly SptDisplayNameResolver _displayNameResolver;
@@ -52,7 +51,6 @@ public sealed partial class QuestIndexBuilder
         QuestVisibilityStore questVisibility,
         SptQuestConfigProvider questConfig,
         ObjectiveMapAssigner objectiveMapAssigner,
-        QuestZoneCatalogFileService questZoneCatalogFile,
         EventQuestCatalogFileService eventQuestCatalogFile,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
@@ -70,7 +68,6 @@ public sealed partial class QuestIndexBuilder
         _questVisibility = questVisibility;
         _questConfig = questConfig;
         _objectiveMapAssigner = objectiveMapAssigner;
-        _questZoneCatalogFile = questZoneCatalogFile;
         _eventQuestCatalogFile = eventQuestCatalogFile;
         _mapLocale = mapLocale;
         _traderLocale = traderLocale;
@@ -94,17 +91,12 @@ public sealed partial class QuestIndexBuilder
             _questServiceUnlockIndex.Invalidate();
             _questProductionUnlockIndex.Refresh();
             var diagnostics = new QuestIndexDiagnosticsCollector();
-            MapCatalog? mapCatalog = null;
             var mapCatalogDiagnostics = QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics();
             var mapResolutionCounters = new MapResolutionCounters();
             var definitionProjector = new QuestDefinitionProjector(this);
             var objectiveExtractor = new QuestObjectiveExtractor(this);
             var prerequisiteExtractor = new QuestPrerequisiteExtractor(this);
             var dtoAssembler = new QuestIndexDtoAssembler();
-
-            // Ensure the shipped/runtime quest zone catalog exists and is loaded for this build.
-            // Use this catalog for zoneId -> mapId lookups unless a later client scrape replaces it.
-            _questZoneCatalogFile.LoadOrCreate();
 
             // Ensure the shipped/runtime event quest catalog exists and is loaded for this build.
             // SPT's eventQuests are offer gates; descendants are classified after all
@@ -139,12 +131,15 @@ public sealed partial class QuestIndexBuilder
                     questConfig,
                     diagnostics,
                     context.MaxValidQuestLevel);
-                var eventPrerequisiteQuestIds = ExtractEventPrerequisiteQuestIds(
+                var (eventPrerequisiteQuestIds, serializedStartConditions) = SerializeAndScanStartConditions(
                     definition.QuestId,
                     definition.StartConditions.Cast<object?>().ToArray(),
                     SerializeToJsonElement,
                     diagnostics.EventGraphWarnings);
-                preparedDefinitions.Add(new QuestPreparedDefinitionBuildModel(definition, eventPrerequisiteQuestIds));
+                preparedDefinitions.Add(new QuestPreparedDefinitionBuildModel(
+                    definition,
+                    eventPrerequisiteQuestIds,
+                    serializedStartConditions));
             }
 
             var eventClassification = EventQuestChainClassifier.Classify(
@@ -168,7 +163,6 @@ public sealed partial class QuestIndexBuilder
                 var extractedObjectives = objectiveExtractor.Extract(
                     definition,
                     questNameHintsById,
-                    mapCatalog,
                     mapResolutionCounters,
                     diagnostics);
 
@@ -180,7 +174,10 @@ public sealed partial class QuestIndexBuilder
                 // Visible quests retain the existing fail-fast parsing contract. The earlier
                 // event graph pass is deliberately tolerant so malformed hidden/modded quests
                 // cannot empty the complete player-facing index.
-                var prerequisites = prerequisiteExtractor.Extract(definition, diagnostics.UnknownConditionTypes);
+                var prerequisites = prerequisiteExtractor.Extract(
+                    definition,
+                    diagnostics.UnknownConditionTypes,
+                    prepared.SerializedStartConditions);
                 var rewards = AssembleRewards(definition);
                 var questDto = dtoAssembler.AssembleQuest(
                     definition,
@@ -296,37 +293,55 @@ public sealed partial class QuestIndexBuilder
         Func<object, JsonElement> serialize,
         ICollection<string> warnings)
     {
+        return SerializeAndScanStartConditions(questId, startConditions, serialize, warnings).EventPrerequisiteQuestIds;
+    }
+
+    internal static (IReadOnlyList<string> EventPrerequisiteQuestIds, IReadOnlyList<JsonElement>? SerializedStartConditions) SerializeAndScanStartConditions(
+        string questId,
+        IReadOnlyList<object?> startConditions,
+        Func<object, JsonElement> serialize,
+        ICollection<string> warnings)
+    {
         ArgumentNullException.ThrowIfNull(startConditions);
         ArgumentNullException.ThrowIfNull(serialize);
         ArgumentNullException.ThrowIfNull(warnings);
 
         var prerequisiteQuestIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var serializedRoots = new List<JsonElement>(startConditions.Count);
+        var allSerialized = true;
+
         for (var conditionIndex = 0; conditionIndex < startConditions.Count; conditionIndex++)
         {
             var condition = startConditions[conditionIndex];
             if (condition is null)
             {
                 warnings.Add($"quest={questId}, start[{conditionIndex}]: null condition");
+                allSerialized = false;
                 continue;
             }
 
             try
             {
+                var root = serialize(condition);
+                serializedRoots.Add(root);
                 ScanForQuestLinks(
-                    serialize(condition),
+                    root,
                     QuestLinkKinds.Prerequisite,
                     (_, targetQuestId, _) => prerequisiteQuestIds.Add(targetQuestId.Trim()));
             }
             catch (Exception ex)
             {
                 warnings.Add($"quest={questId}, start[{conditionIndex}]: {ex.Message}");
+                allSerialized = false;
             }
         }
 
-        return prerequisiteQuestIds
+        var sortedPrereqs = prerequisiteQuestIds
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+        return (sortedPrereqs, allSerialized ? serializedRoots.ToArray() : null);
     }
 
     internal IReadOnlyList<QuestStartRequirementDto> ExtractStartRequirements(
@@ -376,17 +391,10 @@ public sealed partial class QuestIndexBuilder
         string questId,
         string? dbLocation,
         IReadOnlyList<QuestIndexObjectiveDto> objectives,
-        MapCatalog? catalog,
         MapResolutionCounters counters)
     {
         return new QuestObjectiveMapFinalizer(this)
-            .Finalize(questId, dbLocation, objectives, catalog, counters);
-    }
-
-
-    internal void ObserveQuestZones(string questId, QuestIndexObjectiveLeafDto leaf)
-    {
-        // Runtime quest-zone catalog mutation is intentionally disabled.
+            .Finalize(questId, dbLocation, objectives, counters);
     }
 
 
@@ -565,10 +573,18 @@ public sealed partial class QuestIndexBuilder
         var rewards = questJson.ValueKind == JsonValueKind.Object
             ? _rewardExtractor.ExtractQuestSuccessRewards(questJson, definition.TraderId)
             : Array.Empty<QuestRewardDto>();
+        var startedUnlockRewards = questJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractQuestStartedUnlockRewards(questJson, definition.TraderId)
+            : Array.Empty<QuestRewardDto>();
         var derivedAssortRewards = _questAssortUnlockIndex.GetRewardsForQuest(definition.QuestId);
         var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(definition.QuestId);
         var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(definition.QuestId);
-        rewards = _rewardExtractor.MergeRewards(rewards, derivedAssortRewards, derivedServiceRewards, derivedProductionRewards);
+        rewards = _rewardExtractor.MergeRewards(
+            rewards,
+            startedUnlockRewards,
+            derivedAssortRewards,
+            derivedServiceRewards,
+            derivedProductionRewards);
 
         var startingItems = questJson.ValueKind == JsonValueKind.Object
             ? _rewardExtractor.ExtractQuestStartedItemRewards(questJson)

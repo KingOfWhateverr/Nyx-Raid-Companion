@@ -1,0 +1,746 @@
+import { useEffect, useState } from "preact/hooks";
+import {
+  ApiError,
+  fetchHideout,
+  fetchHideoutVersion,
+  fetchIndexTree,
+  fetchItems,
+  fetchItemsVersion,
+  fetchLocaleSettings,
+  fetchMeta,
+  fetchProfiles,
+  fetchQuestVisibility,
+  fetchRebuildStatus,
+  fetchSkills,
+  fetchSkillsVersion,
+  fetchStatus,
+  fetchStatusVersion,
+  setProfile as apiSetProfile,
+  triggerRebuild as apiTriggerRebuild,
+  updateQuestVisibility as apiUpdateQuestVisibility,
+} from "../api/client";
+import {
+  buildLiveStatusMaps,
+  buildQuestIndex,
+  type BuiltQuestIndex,
+  type LiveStatusMaps,
+} from "../domain/questIndex";
+import type {
+  HideoutProgressResponseDto,
+  IndexBuildStateSnapshotDto,
+  LocaleSettingsResponseDto,
+  QuestBoardMetaDto,
+  QuestBoardProfileSummaryDto,
+  QuestStatusProfileDto,
+  QuestStatusTraderInfoDto,
+  QuestTreeIndexResponseDto,
+  QuestVisibilitySettingsDto,
+  RequiredItemInventoryStackDto,
+  SkillProgressGroupDto,
+} from "../types/api";
+import {
+  parseRouteFromLocation,
+  pushRoute,
+  type AppView,
+  type ProgressTab,
+  type RouteState,
+} from "./router";
+
+export type BootPhase =
+  | "connecting"
+  | "warming"
+  | "loading_index"
+  | "loading_live"
+  | "ready"
+  | "error";
+
+export type SyncHealth = "live" | "syncing" | "paused" | "retrying";
+
+export interface AppStoreState {
+  bootPhase: BootPhase;
+  bootMessage: string;
+  bootError: string | null;
+  warmingState: IndexBuildStateSnapshotDto | null;
+  syncHealth: SyncHealth;
+  lastSyncedAt: string | null;
+  route: RouteState;
+
+  meta: QuestBoardMetaDto | null;
+  tree: QuestTreeIndexResponseDto | null;
+  questIndex: BuiltQuestIndex | null;
+
+  profiles: QuestBoardProfileSummaryDto[];
+  selectedProfileId: string;
+  activeProfile: QuestStatusProfileDto | null;
+
+  statusVersion: string;
+  itemsVersion: string;
+  hideoutVersion: string;
+  skillsVersion: string;
+
+  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  statusMaps: LiveStatusMaps;
+  inventoryStacks: RequiredItemInventoryStackDto[];
+  hideoutProgress: HideoutProgressResponseDto | null;
+  skillGroups: SkillProgressGroupDto[];
+
+  questVisibility: QuestVisibilitySettingsDto | null;
+  localeSettings: LocaleSettingsResponseDto | null;
+  rebuildState: IndexBuildStateSnapshotDto | null;
+  isUpdatingSettings: boolean;
+}
+
+const INDEX_CACHE_PREFIX = "nqt:index:v2:";
+const POLL_INTERVAL_MS = 3500;
+const WARMING_RETRY_MS = 2000;
+
+function readCachedIndex(indexVersion: string): QuestTreeIndexResponseDto | null {
+  if (!indexVersion) return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${INDEX_CACHE_PREFIX}${indexVersion}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as QuestTreeIndexResponseDto;
+    if (parsed && parsed.indexVersion === indexVersion && Array.isArray(parsed.traders)) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage read/parse errors
+  }
+  return null;
+}
+
+function writeCachedIndex(indexVersion: string, tree: QuestTreeIndexResponseDto): void {
+  if (!indexVersion) return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(INDEX_CACHE_PREFIX) && k !== `${INDEX_CACHE_PREFIX}${indexVersion}`) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.sessionStorage.removeItem(k);
+    }
+    window.sessionStorage.setItem(`${INDEX_CACHE_PREFIX}${indexVersion}`, JSON.stringify(tree));
+  } catch {
+    // Graceful fallback if sessionStorage quota is exceeded (e.g. large modded DBs)
+  }
+}
+
+class AppStore {
+  private state: AppStoreState;
+  private listeners = new Set<() => void>();
+  private pollTimer: number | null = null;
+  private rebuildTimer: number | null = null;
+  private started = false;
+  private isPollingInFlight = false;
+  private isRefreshingIndex = false;
+  private lastPollTimeMs = 0;
+
+  constructor() {
+    this.state = {
+      bootPhase: "connecting",
+      bootMessage: "Connecting to SPT Quest Tracker…",
+      bootError: null,
+      warmingState: null,
+      syncHealth: "syncing",
+      lastSyncedAt: null,
+      route:
+        typeof window !== "undefined"
+          ? parseRouteFromLocation()
+          : {
+              view: "tree",
+              trader: null,
+              map: null,
+              quest: null,
+              focus: null,
+              tab: "overview",
+            },
+      meta: null,
+      tree: null,
+      questIndex: null,
+      profiles: [],
+      selectedProfileId: "",
+      activeProfile: null,
+      statusVersion: "",
+      itemsVersion: "",
+      hideoutVersion: "",
+      skillsVersion: "",
+      traderStatusById: new Map(),
+      statusMaps: buildLiveStatusMaps([]),
+      inventoryStacks: [],
+      hideoutProgress: null,
+      skillGroups: [],
+      questVisibility: null,
+      localeSettings: null,
+      rebuildState: null,
+      isUpdatingSettings: false,
+    };
+  }
+
+  getState(): AppStoreState {
+    return this.state;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private setState(patch: Partial<AppStoreState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  start(): void {
+    if (this.started || typeof window === "undefined") {
+      return;
+    }
+    this.started = true;
+
+    window.addEventListener("popstate", this.handlePopState);
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    window.addEventListener("focus", this.handleWindowFocus);
+
+    void this.bootstrap();
+  }
+
+  destroy(): void {
+    if (!this.started || typeof window === "undefined") {
+      return;
+    }
+    this.started = false;
+    window.removeEventListener("popstate", this.handlePopState);
+    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    window.removeEventListener("focus", this.handleWindowFocus);
+    this.clearPollTimer();
+    this.clearRebuildTimer();
+  }
+
+  private handlePopState = (): void => {
+    this.setState({ route: parseRouteFromLocation() });
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.visibilityState === "hidden") {
+      this.clearPollTimer();
+      if (this.state.bootPhase === "ready") {
+        this.setState({ syncHealth: "paused" });
+      }
+    } else {
+      if (this.state.bootPhase === "ready") {
+        void this.pollTick(true);
+      } else if (this.state.bootPhase === "warming") {
+        void this.bootstrap();
+      }
+    }
+  };
+
+  private handleWindowFocus = (): void => {
+    if (document.visibilityState !== "visible") return;
+    if (this.state.bootPhase === "ready" && Date.now() - this.lastPollTimeMs >= 1000) {
+      void this.pollTick(true);
+    }
+  };
+
+  private clearPollTimer(): void {
+    if (this.pollTimer !== null) {
+      window.clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  private clearRebuildTimer(): void {
+    if (this.rebuildTimer !== null) {
+      window.clearTimeout(this.rebuildTimer);
+      this.rebuildTimer = null;
+    }
+  }
+
+  private scheduleNextPoll(delayMs = POLL_INTERVAL_MS): void {
+    this.clearPollTimer();
+    if (!this.started || document.visibilityState === "hidden") {
+      return;
+    }
+    this.pollTimer = window.setTimeout(() => {
+      void this.pollTick(false);
+    }, delayMs);
+  }
+
+  private ensureDefaultRouteSelections(questIndex: BuiltQuestIndex): void {
+    const route = this.state.route;
+    let changed = false;
+    let nextTrader = route.trader;
+    let nextMap = route.map;
+
+    if (nextTrader && !questIndex.traderById.has(nextTrader)) {
+      nextTrader = null;
+      changed = true;
+    }
+    if (!nextTrader && questIndex.traders.length > 0) {
+      nextTrader = questIndex.traders[0].traderId;
+      changed = true;
+    }
+
+    if (nextMap && !questIndex.mapById.has(nextMap)) {
+      nextMap = null;
+      changed = true;
+    }
+    if (!nextMap) {
+      const firstRaidMap =
+        questIndex.maps.find((m) => !m.isSynthetic) ?? questIndex.maps[0] ?? null;
+      if (firstRaidMap) {
+        nextMap = firstRaidMap.mapId;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      const nextRoute = { ...route, trader: nextTrader, map: nextMap };
+      pushRoute(nextRoute, { replace: true });
+      this.setState({ route: nextRoute });
+    }
+  }
+
+  async bootstrap(): Promise<void> {
+    this.clearPollTimer();
+    this.setState({
+      bootPhase: "connecting",
+      bootMessage: "Connecting to SPT server & loading metadata…",
+      bootError: null,
+      warmingState: null,
+    });
+
+    try {
+      const [meta, profilesRes] = await Promise.all([fetchMeta(), fetchProfiles()]);
+
+      if (meta.indexState?.state === "Building" && !meta.indexVersion) {
+        this.setState({
+          bootPhase: "warming",
+          bootMessage: "SPT quest index is building…",
+          warmingState: meta.indexState,
+          meta,
+        });
+        this.scheduleWarmRetry();
+        return;
+      }
+
+      const selectedProfileId =
+        profilesRes.selectedProfileId || profilesRes.profiles[0]?.profileId || "";
+
+      this.setState({
+        meta,
+        profiles: profilesRes.profiles ?? [],
+        selectedProfileId,
+        rebuildState: meta.indexState ?? null,
+        bootPhase: "loading_index",
+        bootMessage: `Loading quest catalog (${meta.indexVersion || "current"})…`,
+      });
+
+      const tree = await this.loadTreeWithCache(meta.indexVersion);
+      const questIndex = buildQuestIndex(tree, meta);
+
+      this.setState({
+        tree,
+        questIndex,
+        bootPhase: "loading_live",
+        bootMessage: "Syncing live profile status, stash, hideout, and skills…",
+      });
+
+      this.ensureDefaultRouteSelections(questIndex);
+
+      await this.fetchAllLiveData(selectedProfileId, true);
+
+      this.setState({
+        bootPhase: "ready",
+        bootMessage: "Ready",
+        bootError: null,
+        syncHealth: document.visibilityState === "hidden" ? "paused" : "live",
+        lastSyncedAt: new Date().toISOString(),
+      });
+
+      this.scheduleNextPoll();
+    } catch (err) {
+      if (err instanceof ApiError && err.isWarmingUp) {
+        this.setState({
+          bootPhase: "warming",
+          bootMessage: "SPT database is still warming up. Retrying automatically…",
+          bootError: err.message,
+          warmingState: err.indexState ?? null,
+        });
+        this.scheduleWarmRetry();
+        return;
+      }
+
+      this.setState({
+        bootPhase: "error",
+        bootMessage: "Failed to initialize Quest Tracker",
+        bootError: err instanceof Error ? err.message : "Unknown network error",
+      });
+    }
+  }
+
+  private scheduleWarmRetry(): void {
+    this.clearPollTimer();
+    if (!this.started || document.visibilityState === "hidden") {
+      return;
+    }
+    this.pollTimer = window.setTimeout(() => {
+      void this.bootstrap();
+    }, WARMING_RETRY_MS);
+  }
+
+  private async loadTreeWithCache(indexVersion: string): Promise<QuestTreeIndexResponseDto> {
+    const cached = readCachedIndex(indexVersion);
+    if (cached) {
+      return cached;
+    }
+    const fresh = await fetchIndexTree();
+    writeCachedIndex(fresh.indexVersion || indexVersion, fresh);
+    return fresh;
+  }
+
+  private async fetchAllLiveData(
+    profileId: string,
+    includeSettings: boolean
+  ): Promise<void> {
+    const pid = profileId || undefined;
+    const [statusRes, itemsRes, hideoutRes, skillsRes, visibilityRes, localeRes] =
+      await Promise.all([
+        fetchStatus(pid),
+        fetchItems(pid).catch(() => null),
+        fetchHideout(pid).catch(() => null),
+        fetchSkills(pid).catch(() => null),
+        includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
+        includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
+      ]);
+
+    const patch: Partial<AppStoreState> = {};
+
+    if (statusRes && !("unchanged" in statusRes && statusRes.unchanged)) {
+      const fullStatus = statusRes as Exclude<typeof statusRes, { unchanged: boolean }>;
+      const traderStatusById = new Map<string, QuestStatusTraderInfoDto>();
+      for (const t of fullStatus.traders ?? []) {
+        if (t.traderId) traderStatusById.set(t.traderId, t);
+      }
+      patch.statusVersion = fullStatus.statusVersion;
+      patch.activeProfile = fullStatus.profile;
+      patch.traderStatusById = traderStatusById;
+      patch.statusMaps = buildLiveStatusMaps(fullStatus.quests);
+    }
+
+    if (itemsRes && !("unchanged" in itemsRes && itemsRes.unchanged)) {
+      const fullItems = itemsRes as Exclude<typeof itemsRes, { unchanged: boolean }>;
+      patch.itemsVersion = fullItems.itemsVersion;
+      patch.inventoryStacks = fullItems.items ?? [];
+    }
+
+    if (hideoutRes && !("unchanged" in hideoutRes && hideoutRes.unchanged)) {
+      const fullHideout = hideoutRes as Exclude<typeof hideoutRes, { unchanged: boolean }>;
+      patch.hideoutVersion = fullHideout.hideoutVersion;
+      patch.hideoutProgress = fullHideout;
+    }
+
+    if (skillsRes && !("unchanged" in skillsRes && skillsRes.unchanged)) {
+      const fullSkills = skillsRes as Exclude<typeof skillsRes, { unchanged: boolean }>;
+      patch.skillsVersion = fullSkills.skillsVersion;
+      patch.skillGroups = fullSkills.groups ?? [];
+    }
+
+    if (visibilityRes) {
+      patch.questVisibility = visibilityRes;
+    }
+
+    if (localeRes) {
+      patch.localeSettings = localeRes;
+    }
+
+    this.setState(patch);
+  }
+
+  private async refreshIndexOnly(): Promise<void> {
+    if (this.isRefreshingIndex) return;
+    this.isRefreshingIndex = true;
+    try {
+      const meta = await fetchMeta();
+      const tree = await this.loadTreeWithCache(meta.indexVersion);
+      const questIndex = buildQuestIndex(tree, meta);
+      this.setState({
+        meta,
+        tree,
+        questIndex,
+        rebuildState: meta.indexState ?? null,
+      });
+      this.ensureDefaultRouteSelections(questIndex);
+    } finally {
+      this.isRefreshingIndex = false;
+    }
+  }
+
+  async pollTick(immediate: boolean): Promise<void> {
+    if (!this.started || document.visibilityState === "hidden") {
+      return;
+    }
+    if (this.isPollingInFlight) {
+      return;
+    }
+
+    this.isPollingInFlight = true;
+    this.lastPollTimeMs = Date.now();
+    if (immediate) {
+      this.setState({ syncHealth: "syncing" });
+    }
+
+    try {
+      const pid = this.state.selectedProfileId || undefined;
+      const [statusVer, itemsVer, hideoutVer, skillsVer] = await Promise.all([
+        fetchStatusVersion(pid),
+        fetchItemsVersion(pid).catch(() => null),
+        fetchHideoutVersion(pid).catch(() => null),
+        fetchSkillsVersion(pid).catch(() => null),
+      ]);
+
+      // 1. Check if indexVersion changed (e.g. rebuild or visibility toggle completed)
+      const currentIdxVer = this.state.meta?.indexVersion ?? "";
+      if (statusVer.indexVersion && statusVer.indexVersion !== currentIdxVer) {
+        await this.refreshIndexOnly();
+      }
+
+      const patch: Partial<AppStoreState> = {};
+      const fetches: Promise<void>[] = [];
+
+      // 2. Fetch status ONLY if version hash or profile changed
+      const profileChanged =
+        statusVer.profile?.profileId &&
+        this.state.activeProfile?.profileId &&
+        statusVer.profile.profileId !== this.state.activeProfile.profileId;
+
+      if (statusVer.statusVersion !== this.state.statusVersion || profileChanged) {
+        fetches.push(
+          fetchStatus(pid, profileChanged ? undefined : this.state.statusVersion).then((res) => {
+            if ("unchanged" in res && res.unchanged) return;
+            const full = res as Exclude<typeof res, { unchanged: boolean }>;
+            const traderStatusById = new Map<string, QuestStatusTraderInfoDto>();
+            for (const t of full.traders ?? []) {
+              if (t.traderId) traderStatusById.set(t.traderId, t);
+            }
+            patch.statusVersion = full.statusVersion;
+            patch.activeProfile = full.profile;
+            patch.traderStatusById = traderStatusById;
+            patch.statusMaps = buildLiveStatusMaps(full.quests);
+          })
+        );
+      }
+
+      // 3. Fetch items ONLY if version hash changed
+      if (itemsVer && itemsVer.itemsVersion !== this.state.itemsVersion) {
+        fetches.push(
+          fetchItems(pid, this.state.itemsVersion).then((res) => {
+            if ("unchanged" in res && res.unchanged) return;
+            const full = res as Exclude<typeof res, { unchanged: boolean }>;
+            patch.itemsVersion = full.itemsVersion;
+            patch.inventoryStacks = full.items ?? [];
+          })
+        );
+      }
+
+      // 4. Fetch hideout ONLY if version hash changed
+      if (hideoutVer && hideoutVer.hideoutVersion !== this.state.hideoutVersion) {
+        fetches.push(
+          fetchHideout(pid, this.state.hideoutVersion).then((res) => {
+            if ("unchanged" in res && res.unchanged) return;
+            const full = res as Exclude<typeof res, { unchanged: boolean }>;
+            patch.hideoutVersion = full.hideoutVersion;
+            patch.hideoutProgress = full;
+          })
+        );
+      }
+
+      // 5. Fetch skills ONLY if version hash changed
+      if (skillsVer && skillsVer.skillsVersion !== this.state.skillsVersion) {
+        fetches.push(
+          fetchSkills(pid, this.state.skillsVersion).then((res) => {
+            if ("unchanged" in res && res.unchanged) return;
+            const full = res as Exclude<typeof res, { unchanged: boolean }>;
+            patch.skillsVersion = full.skillsVersion;
+            patch.skillGroups = full.groups ?? [];
+          })
+        );
+      }
+
+      if (fetches.length > 0) {
+        await Promise.all(fetches);
+      }
+
+      this.setState({
+        ...patch,
+        syncHealth: "live",
+        lastSyncedAt: new Date().toISOString(),
+      });
+      this.scheduleNextPoll(POLL_INTERVAL_MS);
+    } catch {
+      this.setState({ syncHealth: "retrying" });
+      this.scheduleNextPoll(5000);
+    } finally {
+      this.isPollingInFlight = false;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Navigation & Actions
+  // -------------------------------------------------------------------------
+
+  navigate(patch: Partial<RouteState>, options: { replace?: boolean } = {}): void {
+    const nextRoute: RouteState = {
+      ...this.state.route,
+      ...patch,
+    };
+    pushRoute(nextRoute, options);
+    this.setState({ route: nextRoute });
+  }
+
+  setView(view: AppView): void {
+    this.navigate({ view });
+  }
+
+  setProgressTab(tab: ProgressTab): void {
+    this.navigate({ view: "progress", tab });
+  }
+
+  selectTrader(traderId: string): void {
+    this.navigate({ trader: traderId });
+  }
+
+  selectMap(mapId: string): void {
+    this.navigate({ map: mapId });
+  }
+
+  openQuestDrawer(questId: string): void {
+    this.navigate({ quest: questId });
+  }
+
+  closeQuestDrawer(): void {
+    if (!this.state.route.quest) return;
+    this.navigate({ quest: null });
+  }
+
+  showQuestInTraderTree(questId: string): void {
+    const quest = this.state.questIndex?.questById.get(questId);
+    this.navigate({
+      view: "tree",
+      trader: quest?.traderId ?? this.state.route.trader,
+      focus: null,
+      quest: questId,
+    });
+  }
+
+  focusQuestPath(questId: string): void {
+    this.navigate({
+      view: "tree",
+      focus: questId,
+    });
+  }
+
+  async selectProfile(profileId: string): Promise<void> {
+    if (!profileId || profileId === this.state.selectedProfileId) return;
+    this.setState({
+      selectedProfileId: profileId,
+      syncHealth: "syncing",
+      statusVersion: "",
+      itemsVersion: "",
+      hideoutVersion: "",
+      skillsVersion: "",
+    });
+
+    try {
+      const res = await apiSetProfile(profileId);
+      this.setState({
+        activeProfile: res.profile,
+        selectedProfileId: res.profile.profileId,
+      });
+      await this.fetchAllLiveData(res.profile.profileId, false);
+      this.setState({
+        syncHealth: "live",
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch {
+      this.setState({ syncHealth: "retrying" });
+    }
+  }
+
+  async saveQuestVisibility(settings: QuestVisibilitySettingsDto): Promise<void> {
+    this.setState({ isUpdatingSettings: true, questVisibility: settings });
+    try {
+      const res = await apiUpdateQuestVisibility(settings);
+      if (res.kicked) {
+        this.startRebuildPolling();
+      } else {
+        await this.refreshIndexOnly();
+        await this.fetchAllLiveData(this.state.selectedProfileId, false);
+      }
+    } finally {
+      this.setState({ isUpdatingSettings: false });
+    }
+  }
+
+  async triggerIndexRebuild(): Promise<void> {
+    this.setState({ isUpdatingSettings: true });
+    try {
+      const res = await apiTriggerRebuild();
+      this.setState({ rebuildState: res.state });
+      this.startRebuildPolling();
+    } finally {
+      this.setState({ isUpdatingSettings: false });
+    }
+  }
+
+  async refreshRebuildStatus(): Promise<void> {
+    const res = await fetchRebuildStatus();
+    this.setState({ rebuildState: res.state });
+    if (res.state.state === "Ready") {
+      await this.refreshIndexOnly();
+      await this.fetchAllLiveData(this.state.selectedProfileId, false);
+    }
+  }
+
+  private startRebuildPolling(): void {
+    this.clearRebuildTimer();
+    const poll = async () => {
+      try {
+        const res = await fetchRebuildStatus();
+        this.setState({ rebuildState: res.state });
+        if (res.state.state === "Building") {
+          this.rebuildTimer = window.setTimeout(() => void poll(), 900);
+          return;
+        }
+        if (res.state.state === "Ready") {
+          await this.refreshIndexOnly();
+          await this.fetchAllLiveData(this.state.selectedProfileId, false);
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
+    this.rebuildTimer = window.setTimeout(() => void poll(), 700);
+  }
+}
+
+export const appStore = new AppStore();
+
+export function useAppStore(): AppStoreState {
+  const [snapshot, setSnapshot] = useState<AppStoreState>(() => appStore.getState());
+
+  useEffect(() => {
+    setSnapshot(appStore.getState());
+    return appStore.subscribe(() => {
+      setSnapshot(appStore.getState());
+    });
+  }, []);
+
+  return snapshot;
+}

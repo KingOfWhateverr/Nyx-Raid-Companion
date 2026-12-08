@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Core.Maps;
@@ -7,194 +8,217 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Maps;
 
-// Resolve zone and exit tokens through the quest-zone catalog.
-// Leave unknown tokens unresolved so missing mappings stay visible in the UI.
+// Resolve zones, exits, boss roles, and quest items via flat overrides + live SPT location signals.
+// Unresolved leaves continue through quest-level dbLocation, sibling inference, and guarded locale hints.
 [Injectable(InjectionType.Singleton)]
 public sealed class ObjectiveMapTables
 {
-    private readonly QuestZoneCatalogService _questZones;
+    private readonly QuestMapOverrideCatalog _overrides;
+    private readonly SptLocationMapSignalCatalog _signals;
     private readonly MapLocaleResolver _mapLocale;
 
     public ObjectiveMapTables(
-        QuestZoneCatalogService questZones,
+        QuestMapOverrideCatalog overrides,
+        SptLocationMapSignalCatalog signals,
         MapLocaleResolver mapLocale)
     {
-        _questZones = questZones;
+        _overrides = overrides;
+        _signals = signals;
         _mapLocale = mapLocale;
     }
 
-    public MapRefDto ResolvePlaceItemZoneId(string? zoneId, string questId, string conditionId)
+    public bool TryResolveScopedOverride(string? questId, string? conditionId, out MapRefDto mapRef)
     {
-        if (string.IsNullOrWhiteSpace(zoneId))
+        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        {
+            mapRef = ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
+            return mapRef.Source != MapSource.Unresolved;
+        }
+
+        mapRef = Unresolved();
+        return false;
+    }
+
+    public MapRefDto ResolvePlaceItemZoneId(
+        string? zoneId,
+        string questId,
+        string conditionId,
+        string? preferredCanonicalMapId = null)
+    {
+        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        {
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
+        }
+
+        var token = zoneId?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
         {
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(zoneId, questId, conditionId);
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-
-        if (!string.IsNullOrWhiteSpace(canonical))
+        if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
-            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
 
-        // If the zone token maps to more than one place, return MultipleMaps.
-        var candidates = _questZones.TryResolveMapIds(zoneId, questId, conditionId);
-        return ResolveMultipleMaps(candidates);
+        if (_signals.TryGetMapsForQuestItemTpl(token, out var lootMaps))
+        {
+            return ResolveCandidateMaps(NarrowWithPreferred(lootMaps, preferredCanonicalMapId), MapSource.ZoneId);
+        }
+
+        return Unresolved();
     }
 
     public MapRefDto ResolveVisitZoneId(string? target, string questId, string conditionId)
     {
-        if (string.IsNullOrWhiteSpace(target))
+        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        {
+            return ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
+        }
+
+        var token = target?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
         {
             return Unresolved();
         }
 
-        var mapId = _questZones.TryResolveMapId(target, questId, conditionId);
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-
-        if (!string.IsNullOrWhiteSpace(canonical))
+        if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
-            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
+            return ResolveCandidateMaps(overrideMaps, MapSource.ZoneId);
         }
 
-        var candidates = _questZones.TryResolveMapIds(target, questId, conditionId);
-        return ResolveMultipleMaps(candidates);
+        return Unresolved();
     }
 
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
-    {
-        return ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null);
-    }
+        => ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null, questId: null, conditionId: null);
 
-    public MapRefDto ResolveExfilId(string? exfilIdOrName, string? preferredCanonicalMapId)
+    public MapRefDto ResolveExfilId(
+        string? exfilIdOrName,
+        string? preferredCanonicalMapId,
+        string? questId = null,
+        string? conditionId = null)
     {
-        if (string.IsNullOrWhiteSpace(exfilIdOrName))
+        if (!string.IsNullOrWhiteSpace(questId) &&
+            !string.IsNullOrWhiteSpace(conditionId) &&
+            _overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        {
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ExitName);
+        }
+
+        var token = exfilIdOrName?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
         {
             return Unresolved();
         }
 
-        var token = exfilIdOrName.Trim();
-        if (token.Length == 0)
+        if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
-            return Unresolved();
+            return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ExitName);
         }
 
-        // Exit names now resolve through quest-zones catalog entries (zone tokens with type "exit").
-        var mapId = _questZones.TryResolveMapId(token);
-
-        if (!string.IsNullOrWhiteSpace(mapId))
+        if (_signals.TryGetMapsForExtract(token, out var extractMaps))
         {
-            var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-            if (!string.IsNullOrWhiteSpace(canonical))
-            {
-                return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ExitName);
-            }
+            return ResolveCandidateMaps(NarrowWithPreferred(extractMaps, preferredCanonicalMapId), MapSource.ExitName);
         }
 
-        // If the exit token maps to more than one place, return MultipleMaps.
-        var candidates = _questZones.TryResolveMapIds(token);
-        return ResolveMultipleMaps(candidates);
+        return Unresolved();
     }
 
     public MapRefDto ResolveInZoneZoneId(string? zoneId, string questId, string conditionId)
     {
-        if (string.IsNullOrWhiteSpace(zoneId))
+        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        {
+            return ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
+        }
+
+        var token = zoneId?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
         {
             return Unresolved();
         }
 
-        // ConditionFlattener stores zoneIds as a comma-delimited string.
-        // Only resolve a single zone here. Multiple zoneIds stay unresolved.
-        var token = zoneId.Trim();
-        if (token.Length == 0)
+        if (_overrides.TryResolveToken(token, out var overrideMaps))
+        {
+            return ResolveCandidateMaps(overrideMaps, MapSource.ZoneId);
+        }
+
+        if (!token.Contains(','))
         {
             return Unresolved();
         }
 
-        if (token.Contains(','))
+        var merged = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            return Unresolved();
+            if (!_overrides.TryResolveToken(part, out var partMaps))
+            {
+                return Unresolved();
+            }
+
+            foreach (var map in partMaps)
+            {
+                if (seen.Add(map))
+                {
+                    merged.Add(map);
+                }
+            }
         }
 
-        var mapId = _questZones.TryResolveMapId(token, questId, conditionId);
-        var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-
-        if (!string.IsNullOrWhiteSpace(canonical))
-        {
-            return new MapRefDto(Id: canonical, Name: _mapLocale.GetDisplayName(canonical), Source: MapSource.ZoneId);
-        }
-
-        var candidates = _questZones.TryResolveMapIds(token, questId, conditionId);
-        return ResolveMultipleMaps(candidates);
+        return merged.Count > 0
+            ? ResolveCandidateMaps(merged, MapSource.ZoneId)
+            : Unresolved();
     }
 
-    // Bot roles are curated by hand in Assets/quest-zones.master.json.
-    // If none resolve, keep this as Any Location instead of guessing.
-    public MapRefDto ResolveBotRoles(IReadOnlyList<string>? botRoles, string questId, string conditionId)
+    public MapRefDto ResolveBotRoles(
+        IReadOnlyList<string>? botRoles,
+        string questId,
+        string conditionId,
+        string? preferredCanonicalMapId = null)
     {
-        if (botRoles is null || botRoles.Count == 0)
+        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
         {
-            return AnyLocation();
+            return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
 
-        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (botRoles is null || botRoles.Count == 0)
+        {
+            return Unresolved();
+        }
+
+        var candidates = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var role in botRoles)
         {
-            if (string.IsNullOrWhiteSpace(role))
+            var key = role?.Trim();
+            if (string.IsNullOrWhiteSpace(key))
             {
                 continue;
             }
 
-            var key = role.Trim();
-            if (key.Length == 0)
+            if (_overrides.TryResolveToken(key, out var overrideMaps))
             {
+                AddDistinct(overrideMaps, candidates, seen);
                 continue;
             }
 
-            // Prefer a single mapped role when one exists.
-            var mapId = _questZones.TryResolveMapId(key, questId, conditionId);
-            if (!string.IsNullOrWhiteSpace(mapId))
+            if (_signals.TryGetMapsForBossRole(key, out var signalMaps))
             {
-                var canonical = MapIdentityRegistry.TryResolveCanonicalId(mapId) ?? mapId;
-                if (!string.IsNullOrWhiteSpace(canonical))
-                {
-                    candidates.Add(canonical);
-                }
-
-                continue;
-            }
-
-            // Otherwise keep all mapped candidates, including multi-map roles like cultists/raiders.
-            foreach (var c in _questZones.TryResolveMapIds(key, questId, conditionId))
-            {
-                var canonical = MapIdentityRegistry.TryResolveCanonicalId(c) ?? c;
-                if (!string.IsNullOrWhiteSpace(canonical))
-                {
-                    candidates.Add(canonical);
-                }
+                AddDistinct(signalMaps, candidates, seen);
             }
         }
 
         if (candidates.Count == 0)
         {
-            return AnyLocation();
+            return Unresolved();
         }
 
-        if (candidates.Count == 1)
-        {
-            var id = candidates.First();
-            return new MapRefDto(Id: id, Name: _mapLocale.GetDisplayName(id), Source: MapSource.ZoneId);
-        }
-
-        var list = candidates.ToList();
-        list.Sort(StringComparer.OrdinalIgnoreCase);
-        return ResolveMultipleMaps(list);
+        return ResolveCandidateMaps(NarrowWithPreferred(candidates, preferredCanonicalMapId), MapSource.ZoneId);
     }
 
-
-    private MapRefDto ResolveMultipleMaps(IReadOnlyList<string> candidateMapIds)
+    internal MapRefDto ResolveCandidateMaps(IReadOnlyList<string> candidateMapIds, MapSource singleSource)
     {
         if (candidateMapIds is null || candidateMapIds.Count == 0)
         {
@@ -210,12 +234,7 @@ public sealed class ObjectiveMapTables
             }
 
             var canonical = MapIdentityRegistry.TryResolveCanonicalId(raw) ?? raw;
-            if (string.IsNullOrWhiteSpace(canonical))
-            {
-                continue;
-            }
-
-            if (!ids.Contains(canonical, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(canonical) && !ids.Contains(canonical, StringComparer.OrdinalIgnoreCase))
             {
                 ids.Add(canonical);
             }
@@ -229,12 +248,44 @@ public sealed class ObjectiveMapTables
         if (ids.Count == 1)
         {
             var id = ids[0];
-            return new MapRefDto(Id: id, Name: _mapLocale.GetDisplayName(id), Source: MapSource.ZoneId);
+            return new MapRefDto(Id: id, Name: _mapLocale.GetDisplayName(id), Source: singleSource);
         }
 
         ids.Sort(StringComparer.OrdinalIgnoreCase);
         var names = ids.Select(id => _mapLocale.GetDisplayName(id) ?? id).ToList();
         return new MapRefDto(Id: null, Name: null, Source: MapSource.MultipleMaps, Ids: ids, Names: names);
+    }
+
+    private static IReadOnlyList<string> NarrowWithPreferred(
+        IReadOnlyList<string> candidates,
+        string? preferredCanonicalMapId)
+    {
+        if (candidates.Count <= 1 || string.IsNullOrWhiteSpace(preferredCanonicalMapId))
+        {
+            return candidates;
+        }
+
+        var canonicalPreferred = MapIdentityRegistry.TryResolveCanonicalId(preferredCanonicalMapId) ?? preferredCanonicalMapId.Trim();
+        foreach (var candidate in candidates)
+        {
+            if (string.Equals(candidate, canonicalPreferred, StringComparison.OrdinalIgnoreCase))
+            {
+                return new[] { candidate };
+            }
+        }
+
+        return candidates;
+    }
+
+    private static void AddDistinct(IEnumerable<string> source, List<string> target, HashSet<string> seen)
+    {
+        foreach (var item in source)
+        {
+            if (!string.IsNullOrWhiteSpace(item) && seen.Add(item))
+            {
+                target.Add(item);
+            }
+        }
     }
 
     public static MapRefDto Unresolved() => new(Id: null, Name: null, Source: MapSource.Unresolved);

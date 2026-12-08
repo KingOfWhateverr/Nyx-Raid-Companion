@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NyxsQuestTracker;
+using NyxsQuestTracker.Core.Localization;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Services.Locales;
@@ -8,7 +9,7 @@ using SPTarkov.Server.Core.Services.Locales;
 namespace NyxsQuestTracker.Server.Localization;
 
 [Injectable(InjectionType.Singleton)]
-public sealed class SptLocaleCatalog
+public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 {
     private const string FallbackLanguage = "en";
     private static readonly TimeSpan s_retryDelay = TimeSpan.FromSeconds(1);
@@ -34,6 +35,9 @@ public sealed class SptLocaleCatalog
         EnsureLoaded();
         return _globalLocale.TryGetValue(key, out value!);
     }
+
+    public bool TryGet(string key, out string value)
+        => TryGetGlobalLocaleValue(key, out value);
 
     public bool TryGetEnglishGlobalLocaleValue(string key, out string value)
     {

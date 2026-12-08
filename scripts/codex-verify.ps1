@@ -3,7 +3,7 @@
   Deterministic verification wrapper for Codex agents.
 
 .DESCRIPTION
-  Runs lint, build, and any repository test projects in a fixed order and exits non-zero on first failure.
+  Runs lint, Web SPA checks/tests, C# build, and repository test projects in a fixed order and exits non-zero on first failure.
   Prints a short pass/fail summary suitable for agent logs.
 
 .EXAMPLE
@@ -50,8 +50,30 @@ function Invoke-Step {
 
 Push-Location $repoRoot
 try {
+  if ($Configuration -eq 'Release') {
+    Invoke-Step -Name 'ci' -Action {
+      pwsh -File (Join-Path $repoRoot 'scripts/tasks.ps1') -Task ci
+    }
+
+    Write-Host 'SUMMARY: PASS (ci).' -ForegroundColor Green
+    exit 0
+  }
+
   Invoke-Step -Name 'lint-and-build' -Action {
     pwsh -File (Join-Path $repoRoot 'scripts/tasks.ps1') -Task lint -Configuration $Configuration -WarningsAsErrors
+  }
+
+  $webRoot = Join-Path $repoRoot 'src/NyxsQuestTracker.Web'
+  if (Test-Path -LiteralPath (Join-Path $webRoot 'package.json')) {
+    Invoke-Step -Name 'web-tests' -Action {
+      Push-Location $webRoot
+      try {
+        npm test
+      }
+      finally {
+        Pop-Location
+      }
+    }
   }
 
   if ($testProjects.Count -gt 0) {
@@ -62,11 +84,11 @@ try {
       }
     }
 
-    Write-Host 'SUMMARY: PASS (lint/build -> tests).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (lint/build -> web-tests -> tests).' -ForegroundColor Green
   }
   else {
     Write-Host '[tests] SKIP (no test projects found)' -ForegroundColor Yellow
-    Write-Host 'SUMMARY: PASS (lint/build).' -ForegroundColor Green
+    Write-Host 'SUMMARY: PASS (lint/build -> web-tests).' -ForegroundColor Green
   }
   exit 0
 }

@@ -16,6 +16,7 @@ public sealed class QuestIndexRewardExtractor
 {
     private readonly IReadOnlyList<IQuestRewardHandler> _successHandlers;
     private readonly IReadOnlyList<IQuestRewardHandler> _startedHandlers;
+    private readonly IReadOnlyList<IQuestRewardHandler> _startedUnlockHandlers;
     private readonly IReadOnlyList<IQuestRewardHandler> _failHandlers;
     private readonly QuestRewardHandlerContext _handlerContext;
 
@@ -69,6 +70,12 @@ public sealed class QuestIndexRewardExtractor
             itemHandler,
         };
 
+        _startedUnlockHandlers = new IQuestRewardHandler[]
+        {
+            assortmentUnlockHandler,
+            productionSchemeHandler,
+        };
+
         _failHandlers = new IQuestRewardHandler[]
         {
             experienceHandler,
@@ -101,7 +108,8 @@ public sealed class QuestIndexRewardExtractor
 
         void Add(QuestRewardDto r)
         {
-            var key = $"{r.Type}|{r.Label}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}|{r.SourceItemTpl}";
+            var labelForKey = NormalizeUnlockLabelForDedupe(r.Type, r.Label);
+            var key = $"{r.Type}|{labelForKey}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}|{r.SourceItemTpl}";
             if (seen.Add(key))
             {
                 merged.Add(r);
@@ -129,6 +137,51 @@ public sealed class QuestIndexRewardExtractor
 
     public IReadOnlyList<QuestRewardDto> ExtractQuestStartedItemRewards(JsonElement questJson)
         => ExtractRewards(questJson, rewardBucketName: "Started", traderId: null, _startedHandlers, includeNotificationPopupSummaries: false);
+
+    public IReadOnlyList<QuestRewardDto> ExtractQuestStartedUnlockRewards(JsonElement questJson, string? traderId)
+    {
+        var extracted = ExtractRewards(
+            questJson,
+            rewardBucketName: "Started",
+            traderId: traderId,
+            _startedUnlockHandlers,
+            includeNotificationPopupSummaries: false);
+
+        if (extracted.Count == 0)
+        {
+            return extracted;
+        }
+
+        var labeled = new QuestRewardDto[extracted.Count];
+        for (var i = 0; i < extracted.Count; i++)
+        {
+            var reward = extracted[i];
+            var baseLabel = string.IsNullOrWhiteSpace(reward.Label) ? reward.Type : reward.Label;
+            var label = baseLabel.EndsWith(" (On Accept)", StringComparison.OrdinalIgnoreCase)
+                ? baseLabel
+                : $"{baseLabel} (On Accept)";
+            labeled[i] = reward with { Label = label };
+        }
+
+        return labeled;
+    }
+
+    private static string? NormalizeUnlockLabelForDedupe(string? rewardType, string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        if ((string.Equals(rewardType, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(rewardType, "ProductionScheme", StringComparison.OrdinalIgnoreCase)) &&
+            label.EndsWith(" (On Accept)", StringComparison.OrdinalIgnoreCase))
+        {
+            return label[..^" (On Accept)".Length];
+        }
+
+        return label;
+    }
 
     public IReadOnlyList<QuestRewardDto> ExtractQuestFailRewards(JsonElement questJson, string? traderId)
         => ExtractRewards(questJson, rewardBucketName: "Fail", traderId, _failHandlers, includeNotificationPopupSummaries: false);

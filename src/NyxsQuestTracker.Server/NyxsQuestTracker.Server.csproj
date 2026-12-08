@@ -6,7 +6,7 @@
 
     <TargetFramework>net10.0</TargetFramework>
 
-    <!-- Prevent implicit static web asset discovery; the mod serves server-rendered HTML/CSS only. -->
+    <!-- Prevent implicit static web asset discovery; Web UI bundles are embedded resources inside the assembly. -->
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
 
     <RootNamespace>NyxsQuestTracker</RootNamespace>
@@ -23,10 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Assets\quest-zones.master.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="Assets\quest-zones.overrides.json">
+    <None Include="Assets\quest-map-overrides.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="Assets\event-quests.master.json">
@@ -44,6 +41,21 @@
   <ItemGroup>
     <AssemblyMetadata Include="NyxSptVersion" Value="$(NyxSptVersion)" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\Ui\Dist\app.js" LogicalName="NyxsQuestTracker.Web.app.js" />
+    <EmbeddedResource Include="Web\Ui\Dist\app.css" LogicalName="NyxsQuestTracker.Web.app.css" />
+  </ItemGroup>
+
+  <Target Name="EnsureWebBundleBuilt"
+          BeforeTargets="BeforeBuild"
+          Condition="!Exists('Web\Ui\Dist\app.js') Or !Exists('Web\Ui\Dist\app.css')">
+    <Exec Condition="!Exists('..\NyxsQuestTracker.Web\node_modules')"
+          WorkingDirectory="..\NyxsQuestTracker.Web"
+          Command="npm ci --no-audit --no-fund" />
+    <Exec WorkingDirectory="..\NyxsQuestTracker.Web"
+          Command="npm run build" />
+  </Target>
 
   <!--
     Do not deploy *.js or *.ts files under the mod folder.

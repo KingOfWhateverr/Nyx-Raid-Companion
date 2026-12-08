@@ -19,6 +19,7 @@ public static partial class ConditionFlattener
             && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
+            && !IsPlantItemConditionType(nodeType)
             && !nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Skill", StringComparison.OrdinalIgnoreCase)
@@ -33,6 +34,11 @@ public static partial class ConditionFlattener
                        ?? TryGetInt(node, "loyaltyLevel")
                        ?? TryGetInt(node, "level");
 
+        if (required is null && nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase))
+        {
+            required = 1;
+        }
+
         return required is > 0 ? required : null;
     }
 
@@ -43,15 +49,16 @@ public static partial class ConditionFlattener
             return null;
         }
 
-        // Focus on item hand-in style requirements in AvailableForFinish.
-        // These are the most common “required item” objectives that the UI needs to aggregate.
+        // Focus on item hand-in and placement style requirements in AvailableForFinish.
+        // These are the required item objectives that the UI aggregates for stash tracking and raid prep.
         //
         // We intentionally treat multi-target lists as a single "choose one" requirement.
         if (!nodeType.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
-            && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase))
+            && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
+            && !IsPlantItemConditionType(nodeType))
         {
             return null;
         }
@@ -65,7 +72,7 @@ public static partial class ConditionFlattener
         var qty = TryGetInt(node, "value")
                   ?? TryGetInt(node, "count")
                   ?? TryGetInt(node, "amount")
-                  ?? 0;
+                  ?? (nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
 
         if (qty <= 0)
         {
@@ -101,6 +108,14 @@ public static partial class ConditionFlattener
                 MaxDurability: maxDurability,
                 IsEncoded: isEncoded)
         };
+    }
+
+    private static bool IsPlantItemConditionType(string nodeType)
+    {
+        return nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("LeaveItemAtLocation", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("PlaceItem", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("LeaveItemAtLocationCondition", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryGet(JsonElement obj, string key, out JsonElement v)

@@ -16,11 +16,38 @@ internal sealed class QuestConditionTreeScanner
         _owner = owner;
     }
 
+    public QuestPrerequisiteBuildModel ExtractPrerequisites(
+            string questId,
+            IReadOnlyList<JsonElement>? preserializedStartRoots,
+            IReadOnlyList<object?> startConditions,
+            IReadOnlyList<object?> failConditions,
+            Dictionary<string, int> unknownConditionTypes)
+    {
+        var startRoots = preserializedStartRoots
+            ?? SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start").ToArray();
+        var failRoots = SafeSerializeConditionRoots(failConditions, unknownConditionTypes, questId, "fail").ToArray();
+
+        var startRequirements = ExtractStartRequirementsFromRoots(startRoots);
+        var links = ExtractQuestLinksFromRoots(startRoots, failRoots);
+        var (acceptDelayMin, acceptDelayMax) = ExtractAcceptDelaySecondsRangeFromRoots(startRoots);
+
+        return new QuestPrerequisiteBuildModel(startRequirements, links, acceptDelayMin, acceptDelayMax);
+    }
+
     public IReadOnlyList<QuestLinkDto> ExtractQuestLinks(
             string questId,
             IReadOnlyList<object?> startConditions,
             IReadOnlyList<object?> failConditions,
             Dictionary<string, int> unknownConditionTypes)
+    {
+        var startRoots = SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start");
+        var failRoots = SafeSerializeConditionRoots(failConditions, unknownConditionTypes, questId, "fail");
+        return ExtractQuestLinksFromRoots(startRoots, failRoots);
+    }
+
+    private static IReadOnlyList<QuestLinkDto> ExtractQuestLinksFromRoots(
+            IEnumerable<JsonElement> startRoots,
+            IEnumerable<JsonElement> failRoots)
     {
         var links = new List<QuestLinkDto>();
         var dedupe = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -50,12 +77,12 @@ internal sealed class QuestConditionTreeScanner
             links.Add(new QuestLinkDto(kind, targetQuestId.Trim(), statuses));
         }
 
-        foreach (var root in _owner.SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
+        foreach (var root in startRoots)
         {
             QuestIndexBuilder.ScanForQuestLinks(root, kind: QuestLinkKinds.Prerequisite, AddLink);
         }
 
-        foreach (var root in _owner.SafeSerializeConditionRoots(failConditions, unknownConditionTypes, questId, "fail"))
+        foreach (var root in failRoots)
         {
             QuestIndexBuilder.ScanForQuestLinks(root, kind: QuestLinkKinds.FailsWhenTargetStatus, AddLink);
         }
@@ -72,6 +99,13 @@ internal sealed class QuestConditionTreeScanner
             string questId,
             IReadOnlyList<object?> startConditions,
             Dictionary<string, int> unknownConditionTypes)
+    {
+        var startRoots = SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start");
+        return ExtractStartRequirementsFromRoots(startRoots);
+    }
+
+    private static IReadOnlyList<QuestStartRequirementDto> ExtractStartRequirementsFromRoots(
+            IEnumerable<JsonElement> startRoots)
     {
         var requirements = new List<QuestStartRequirementDto>();
         var dedupe = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -95,7 +129,7 @@ internal sealed class QuestConditionTreeScanner
             }
         }
 
-        foreach (var root in _owner.SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
+        foreach (var root in startRoots)
         {
             QuestIndexBuilder.ScanForStartRequirements(root, AddRequirement);
         }
@@ -151,6 +185,13 @@ internal sealed class QuestConditionTreeScanner
             IReadOnlyList<object?> startConditions,
             Dictionary<string, int> unknownConditionTypes)
     {
+        var startRoots = SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start");
+        return ExtractAcceptDelaySecondsRangeFromRoots(startRoots);
+    }
+
+    private static (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRangeFromRoots(
+            IEnumerable<JsonElement> startRoots)
+    {
         int? maxMin = null;
         int? maxMax = null;
 
@@ -165,7 +206,7 @@ internal sealed class QuestConditionTreeScanner
             maxMax = maxMax.HasValue ? Math.Max(maxMax.Value, maxSeconds) : maxSeconds;
         }
 
-        foreach (var root in _owner.SafeSerializeConditionRoots(startConditions, unknownConditionTypes, questId, "start"))
+        foreach (var root in startRoots)
         {
             QuestIndexBuilder.ScanForAcceptDelayRanges(root, Consider);
         }

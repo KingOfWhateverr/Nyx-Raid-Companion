@@ -24,12 +24,4 @@ public sealed class QuestBoardIndexController : ControllerBase
     [HttpPost("api/v1/index")]
     public Task GetIndexAsync()
         => QuestBoardIndexEndpoints.HandleIndexDtoAsync(HttpContext, _logger);
-
-    [HttpGet("api/v1/client/zones")]
-    public Task GetClientZonesAsync()
-        => QuestBoardIndexEndpoints.HandleClientZonesGetAsync(HttpContext, _logger);
-
-    [HttpPost("api/v1/client/zones")]
-    public Task SetClientZonesAsync()
-        => QuestBoardIndexEndpoints.HandleClientZonesPostAsync(HttpContext, _logger);
 }

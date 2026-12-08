@@ -1,0 +1,334 @@
+import type { JSX } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { QuestDetailContent } from "../components/QuestDetailContent";
+import { QuestStatusBadge } from "../components/StatusViews";
+import { TraderAvatar } from "../components/TraderBadge";
+import {
+  formatMapRefLabel,
+  getObjectiveProgressSummary,
+  getQuestDisplayTitle,
+  getQuestStatus,
+  getQuestStatusCategory,
+  isQuestActiveStatus,
+  isQuestAvailableStatus,
+  resolveBtrActiveFamilyMember,
+  type BuiltQuestIndex,
+  type LiveStatusMaps,
+} from "../domain/questIndex";
+import { appStore } from "../state/store";
+import type { QuestBranchDto, QuestStatusTraderInfoDto } from "../types/api";
+import { QuestStatus } from "../types/api";
+
+interface ByTraderViewProps {
+  questIndex: BuiltQuestIndex;
+  statusMaps: LiveStatusMaps;
+  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  selectedTraderId: string | null;
+}
+
+type StatusFilter = "all" | "active" | "available" | "complete" | "locked" | "failed";
+
+export function ByTraderView({
+  questIndex,
+  statusMaps,
+  traderStatusById,
+  selectedTraderId,
+}: ByTraderViewProps): JSX.Element {
+  const activeTraderId =
+    selectedTraderId && questIndex.traderById.has(selectedTraderId)
+      ? selectedTraderId
+      : questIndex.traders[0]?.traderId ?? "";
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [kappaOnly, setKappaOnly] = useState(false);
+  const [moddedOnly, setModdedOnly] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(false);
+  const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
+
+  const traderCounts = useMemo(() => {
+    const map = new Map<string, { total: number; complete: number; active: number }>();
+    for (const trader of questIndex.traders) {
+      map.set(trader.traderId, { total: 0, complete: 0, active: 0 });
+    }
+    for (const q of questIndex.allQuests) {
+      const b = map.get(q.traderId);
+      if (!b) continue;
+      b.total++;
+      const s = getQuestStatus(q.questId, statusMaps);
+      if (s === QuestStatus.Success) b.complete++;
+      else if (isQuestActiveStatus(s)) b.active++;
+    }
+    return map;
+  }, [questIndex, statusMaps]);
+
+  const filteredQuests = useMemo(() => {
+    const qLower = search.trim().toLowerCase();
+    const seenBtrFamilies = new Set<string>();
+    const list: QuestBranchDto[] = [];
+
+    for (const quest of questIndex.allQuests) {
+      if (quest.traderId !== activeTraderId) continue;
+
+      // Collapse BTR variant duplicates cleanly
+      const fam = questIndex.btrFamilyByQuestId.get(quest.questId);
+      if (fam) {
+        if (seenBtrFamilies.has(fam.familyKey)) continue;
+        seenBtrFamilies.add(fam.familyKey);
+        const resolvedId = resolveBtrActiveFamilyMember(fam, statusMaps) ?? fam.summaryQuestId;
+        const resolvedQuest = questIndex.questById.get(resolvedId) ?? quest;
+        list.push(resolvedQuest);
+        continue;
+      }
+
+      list.push(quest);
+    }
+
+    return list.filter((quest) => {
+      const status = getQuestStatus(quest.questId, statusMaps);
+      const cat = getQuestStatusCategory(status);
+      if (hideCompleted && status === QuestStatus.Success) return false;
+      if (statusFilter !== "all" && cat !== statusFilter) return false;
+      if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) return false;
+      if (moddedOnly && !quest.isModded) return false;
+      if (qLower) {
+        const title = getQuestDisplayTitle(quest).toLowerCase();
+        if (!title.includes(qLower) && !quest.questId.toLowerCase().includes(qLower)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    questIndex,
+    activeTraderId,
+    statusMaps,
+    statusFilter,
+    search,
+    kappaOnly,
+    moddedOnly,
+    hideCompleted,
+  ]);
+
+  // Keep selectedQuestId valid inside active trader list
+  useEffect(() => {
+    if (
+      selectedQuestId &&
+      filteredQuests.some((q) => q.questId === selectedQuestId)
+    ) {
+      return;
+    }
+    const firstActive =
+      filteredQuests.find((q) => isQuestActiveStatus(getQuestStatus(q.questId, statusMaps))) ??
+      filteredQuests.find((q) => isQuestAvailableStatus(getQuestStatus(q.questId, statusMaps))) ??
+      filteredQuests[0] ??
+      null;
+    setSelectedQuestId(firstActive?.questId ?? null);
+  }, [filteredQuests, selectedQuestId, statusMaps]);
+
+  const selectedQuest = selectedQuestId
+    ? questIndex.questById.get(selectedQuestId) ?? null
+    : null;
+
+  return (
+    <div class="nqt-split-shell nqt-bytrader-layout">
+      {/* Left Trader Rail */}
+      <aside class="nqt-trader-rail" aria-label="Traders">
+        <div class="nqt-panel-head">Traders</div>
+        <div class="nqt-trader-rail-list">
+          {questIndex.traders.map((trader) => {
+            const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
+            const counts = traderCounts.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
+            const pct = counts.total > 0 ? Math.round((counts.complete / counts.total) * 100) : 0;
+            const info = traderStatusById.get(trader.traderId);
+            const active = trader.traderId === activeTraderId;
+
+            return (
+              <button
+                key={trader.traderId}
+                type="button"
+                class={`nqt-trader-rail-item ${active ? "is-active" : ""}`}
+                style={{ borderLeftColor: active ? color : "transparent" }}
+                onClick={() => appStore.selectTrader(trader.traderId)}
+              >
+                <TraderAvatar
+                  traderId={trader.traderId}
+                  name={trader.name}
+                  avatarUrl={trader.avatarUrl}
+                  color={color}
+                  size={30}
+                />
+                <div class="nqt-trader-rail-info">
+                  <div class="nqt-trader-rail-top">
+                    <span class="nqt-trader-rail-name">{trader.name}</span>
+                    {info && (
+                      <span class="nqt-ll-badge">
+                        {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
+                      </span>
+                    )}
+                  </div>
+                  <div class="nqt-progress-track is-thin">
+                    <div
+                      class="nqt-progress-fill"
+                      style={{ width: `${pct}%`, backgroundColor: color }}
+                    />
+                  </div>
+                  <div class="nqt-trader-rail-meta nqt-mono">
+                    <span>
+                      {counts.complete}/{counts.total} done
+                    </span>
+                    {counts.active > 0 && (
+                      <span class="nqt-count-active">{counts.active} active</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Center Quest List */}
+      <section class="nqt-list-pane" aria-label="Trader quests">
+        <div class="nqt-filter-bar">
+          <input
+            type="search"
+            class="nqt-input"
+            placeholder="Filter quests by title or ID…"
+            value={search}
+            onInput={(e) => setSearch(e.currentTarget.value)}
+          />
+          <select
+            class="nqt-select"
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.currentTarget.value as StatusFilter)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">In Progress / Ready</option>
+            <option value="available">Available</option>
+            <option value="locked">Locked</option>
+            <option value="complete">Complete</option>
+            <option value="failed">Failed</option>
+          </select>
+          <div class="nqt-filter-toggles">
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={hideCompleted}
+                onChange={(e) => setHideCompleted(e.currentTarget.checked)}
+              />
+              <span>Hide Done</span>
+            </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={kappaOnly}
+                onChange={(e) => setKappaOnly(e.currentTarget.checked)}
+              />
+              <span>Kappa</span>
+            </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={moddedOnly}
+                onChange={(e) => setModdedOnly(e.currentTarget.checked)}
+              />
+              <span>Modded</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="nqt-quest-list-scroll">
+          {filteredQuests.length === 0 ? (
+            <div class="nqt-empty-state">
+              <strong>No quests match filters</strong>
+              <p>Try clearing status filters or search text.</p>
+            </div>
+          ) : (
+            filteredQuests.map((quest) => {
+              const status = getQuestStatus(quest.questId, statusMaps);
+              const progress = getObjectiveProgressSummary(
+                quest,
+                statusMaps,
+                questIndex.flattenedObjectivesByQuestId.get(quest.questId)
+              );
+              const isSelected = quest.questId === selectedQuestId;
+              const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
+              const mapLabels = Array.from(
+                new Set(
+                  (questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [])
+                    .map((o) => formatMapRefLabel(o.node.map, questIndex.mapById))
+                    .filter(Boolean)
+                )
+              ).slice(0, 2);
+
+              return (
+                <button
+                  key={quest.questId}
+                  type="button"
+                  class={`nqt-quest-row ${isSelected ? "is-active" : ""}`}
+                  onClick={() => setSelectedQuestId(quest.questId)}
+                >
+                  <div class="nqt-quest-row-top">
+                    <span class="nqt-quest-row-title">{getQuestDisplayTitle(quest)}</span>
+                    <QuestStatusBadge status={status} compact />
+                  </div>
+                  <div class="nqt-quest-row-meta">
+                    {quest.minLevel !== null && (
+                      <span class="nqt-mono nqt-text-muted">Lv {quest.minLevel}+</span>
+                    )}
+                    {mapLabels.length > 0 && (
+                      <span class="nqt-text-secondary">{mapLabels.join(", ")}</span>
+                    )}
+                    {isKappa && <span class="nqt-tag nqt-tag-kappa">Kappa</span>}
+                    {quest.isModded && <span class="nqt-tag nqt-tag-modded">Modded</span>}
+                  </div>
+                  {progress.total > 0 && (
+                    <div class="nqt-quest-row-progress">
+                      <div class="nqt-progress-track is-thin">
+                        <div
+                          class={`nqt-progress-fill ${status === QuestStatus.Success ? "is-complete" : ""}`}
+                          style={{ width: `${progress.percent}%` }}
+                        />
+                      </div>
+                      <span class="nqt-mono nqt-text-muted">
+                        {progress.completed}/{progress.total}
+                      </span>
+                    </div>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      {/* Right Split Detail Pane */}
+      <section class="nqt-detail-pane" aria-label="Selected quest details">
+        {selectedQuest ? (
+          <div class="nqt-detail-pane-scroll">
+            <QuestDetailContent
+              quest={selectedQuest}
+              questIndex={questIndex}
+              statusMaps={statusMaps}
+              onSelectQuest={(nextId) => {
+                const target = questIndex.questById.get(nextId);
+                if (target && target.traderId === activeTraderId) {
+                  setSelectedQuestId(nextId);
+                } else {
+                  appStore.openQuestDrawer(nextId);
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <div class="nqt-empty-state">
+            <strong>Select a quest</strong>
+            <p>Choose a quest from the list to inspect objectives and requirements.</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

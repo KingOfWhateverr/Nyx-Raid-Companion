@@ -11,8 +11,9 @@ When the source data is incomplete, prefer a visible limitation over a polished 
 
 ### Zone and map resolution
 
-Some quests point at zones or place identifiers that do not map cleanly to a single display location from
-server-side data alone.
+Some quests point at zones, quest items, or place identifiers that do not resolve unambiguously from SPT
+`LocationTable` signals, `Assets/quest-map-overrides.json`, quest `location`, sibling inference, or guarded English
+locale hints. Those spatial or quest-item objectives intentionally stay `Unresolved` instead of guessing.
 
 ### Reward labeling
 
