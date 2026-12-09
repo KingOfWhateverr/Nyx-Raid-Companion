@@ -8,7 +8,10 @@ public sealed record HideoutProgressResponseDto(
     [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
-    [property: JsonPropertyName("areas")] IReadOnlyList<HideoutAreaProgressDto> Areas);
+    [property: JsonPropertyName("areas")] IReadOnlyList<HideoutAreaProgressDto> Areas,
+    [property: JsonPropertyName("hideoutFirPolicy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HideoutFirPolicy = null,
+    [property: JsonPropertyName("craftRecipes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutCraftRecipeDto>? CraftRecipes = null,
+    [property: JsonPropertyName("activeCrafts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutActiveCraftDto>? ActiveCrafts = null);
 
 public sealed record HideoutProgressVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
@@ -32,12 +35,15 @@ public sealed record HideoutAreaProgressDto(
     [property: JsonPropertyName("isConstructing")] bool IsConstructing,
     [property: JsonPropertyName("currentStageDescription")] string CurrentStageDescription,
     [property: JsonPropertyName("nextStage")] HideoutNextStageDto? NextStage,
-    [property: JsonPropertyName("upcomingStages")] IReadOnlyList<HideoutNextStageDto> UpcomingStages);
+    [property: JsonPropertyName("upcomingStages")] IReadOnlyList<HideoutNextStageDto> UpcomingStages,
+    [property: JsonPropertyName("completeTimeUnix"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? CompleteTimeUnix = null,
+    [property: JsonPropertyName("canUpgradeNow")] bool CanUpgradeNow = false);
 
 public sealed record HideoutNextStageDto(
     [property: JsonPropertyName("level")] int Level,
     [property: JsonPropertyName("description")] string Description,
-    [property: JsonPropertyName("requirements")] IReadOnlyList<HideoutRequirementDto> Requirements);
+    [property: JsonPropertyName("requirements")] IReadOnlyList<HideoutRequirementDto> Requirements,
+    [property: JsonPropertyName("constructionTimeSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConstructionTimeSeconds = null);
 
 public sealed record HideoutRequirementDto(
     [property: JsonPropertyName("kind")] string Kind,
@@ -46,4 +52,40 @@ public sealed record HideoutRequirementDto(
     [property: JsonPropertyName("current")] int? Current,
     [property: JsonPropertyName("isMet")] bool IsMet,
     [property: JsonPropertyName("requiresFoundInRaid")] bool RequiresFoundInRaid,
-    [property: JsonPropertyName("templateId")] string? TemplateId = null);
+    [property: JsonPropertyName("templateId")] string? TemplateId = null,
+    [property: JsonPropertyName("areaType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AreaType = null);
+
+public sealed record HideoutCraftIngredientDto(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("isTool")] bool IsTool,
+    [property: JsonPropertyName("requiresFoundInRaid")] bool RequiresFoundInRaid,
+    [property: JsonPropertyName("inStashCount")] int InStashCount);
+
+public sealed record HideoutCraftRecipeDto(
+    [property: JsonPropertyName("recipeId")] string RecipeId,
+    [property: JsonPropertyName("areaType")] int AreaType,
+    [property: JsonPropertyName("areaName")] string AreaName,
+    [property: JsonPropertyName("requiredAreaLevel")] int RequiredAreaLevel,
+    [property: JsonPropertyName("endProductTpl")] string EndProductTpl,
+    [property: JsonPropertyName("endProductLabel")] string EndProductLabel,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("productionTimeSeconds")] int ProductionTimeSeconds,
+    [property: JsonPropertyName("requiredQuestIds")] IReadOnlyList<string> RequiredQuestIds,
+    [property: JsonPropertyName("ingredients")] IReadOnlyList<HideoutCraftIngredientDto> Ingredients);
+
+public sealed record HideoutActiveCraftDto(
+    [property: JsonPropertyName("recipeId")] string RecipeId,
+    [property: JsonPropertyName("areaType")] int? AreaType,
+    [property: JsonPropertyName("areaName")] string AreaName,
+    [property: JsonPropertyName("endProductTpl")] string? EndProductTpl,
+    [property: JsonPropertyName("productLabel")] string ProductLabel,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("startTimestampUnix")] long? StartTimestampUnix,
+    [property: JsonPropertyName("productionTimeSeconds")] int ProductionTimeSeconds,
+    [property: JsonPropertyName("completeTimeUnix")] long? CompleteTimeUnix,
+    [property: JsonPropertyName("isReadyToCollect")] bool IsReadyToCollect,
+    [property: JsonPropertyName("isContinuous")] bool IsContinuous,
+    [property: JsonPropertyName("isScavCase")] bool IsScavCase,
+    [property: JsonPropertyName("isCultistCircle")] bool IsCultistCircle);

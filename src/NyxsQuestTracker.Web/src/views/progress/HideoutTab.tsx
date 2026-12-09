@@ -1,7 +1,15 @@
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { IconPin } from "../../components/Icons";
+import {
+  computeHideoutUpgradeChain,
+  makeHideoutPinKey,
+  parseHideoutPinKey,
+} from "../../domain/hideoutIntel";
+import { formatDurationSeconds } from "../../domain/questIndex";
 import { formatNumber, type Translator } from "../../i18n";
-import type { HideoutProgressResponseDto } from "../../types/api";
+import { appStore, useAppStore } from "../../state/store";
+import type { HideoutAreaProgressDto, HideoutProgressResponseDto } from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
 export interface HideoutTabProps {
@@ -10,18 +18,136 @@ export interface HideoutTabProps {
   t: Translator;
 }
 
+type HideoutStatusFilter = "all" | "ready" | "constructing" | "in_progress" | "maxed" | "pinned";
+
+function formatCountdown(completeTimeUnix: number | null | undefined, nowUnix: number): string {
+  if (
+    completeTimeUnix === null ||
+    completeTimeUnix === undefined ||
+    !Number.isFinite(completeTimeUnix) ||
+    completeTimeUnix <= 0
+  ) {
+    return "";
+  }
+  const remaining = Math.max(0, Math.floor(completeTimeUnix) - nowUnix);
+  if (remaining <= 0) {
+    return "";
+  }
+  if (remaining >= 86400) {
+    const days = Math.floor(remaining / 86400);
+    const hours = Math.floor((remaining % 86400) / 3600);
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  if (remaining >= 3600) {
+    const hours = Math.floor(remaining / 3600);
+    const mins = Math.floor((remaining % 3600) / 60);
+    const secs = remaining % 60;
+    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
+  if (remaining >= 60) {
+    const mins = Math.floor(remaining / 60);
+    const secs = remaining % 60;
+    return `${mins}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${remaining}s`;
+}
+
 export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX.Element {
+  const state = useAppStore();
   const areas = hideoutProgress?.areas ?? [];
+  const activeCrafts = hideoutProgress?.activeCrafts ?? [];
   const [selectedType, setSelectedType] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<HideoutStatusFilter>("all");
+  const [expandedChains, setExpandedChains] = useState<Record<string, boolean>>({});
+  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
+
+  const hasActiveTimer = useMemo(
+    () =>
+      areas.some(
+        (a) => a.isConstructing && Boolean(a.completeTimeUnix && a.completeTimeUnix > 0)
+      ) ||
+      activeCrafts.some(
+        (c) => !c.isReadyToCollect && Boolean(c.completeTimeUnix && c.completeTimeUnix > 0)
+      ),
+    [areas, activeCrafts]
+  );
+
+  useEffect(() => {
+    setNowUnix(Math.floor(Date.now() / 1000));
+    if (!hasActiveTimer) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowUnix(Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveTimer]);
+
+  const pinnedAreaTypes = useMemo(() => {
+    const set = new Set<number>();
+    for (const rawKey of state.pinnedHideoutTargets) {
+      const parsed = parseHideoutPinKey(rawKey);
+      if (parsed) {
+        set.add(parsed.areaType);
+      }
+    }
+    return set;
+  }, [state.pinnedHideoutTargets]);
+
+  const matchesFilter = (area: HideoutAreaProgressDto, filter: HideoutStatusFilter): boolean => {
+    switch (filter) {
+      case "ready":
+        return Boolean(area.canUpgradeNow);
+      case "constructing":
+        return Boolean(area.isConstructing);
+      case "in_progress":
+        return area.currentLevel > 0 && area.currentLevel < area.maxLevel;
+      case "maxed":
+        return area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
+      case "pinned":
+        return pinnedAreaTypes.has(area.type);
+      default:
+        return true;
+    }
+  };
+
+  const filterCounts = useMemo(() => {
+    let ready = 0;
+    let constructing = 0;
+    let inProgress = 0;
+    let maxed = 0;
+    let pinned = 0;
+    for (const area of areas) {
+      if (area.canUpgradeNow) ready++;
+      if (area.isConstructing) constructing++;
+      if (area.currentLevel > 0 && area.currentLevel < area.maxLevel) inProgress++;
+      if (area.maxLevel > 0 && area.currentLevel >= area.maxLevel) maxed++;
+      if (pinnedAreaTypes.has(area.type)) pinned++;
+    }
+    return {
+      all: areas.length,
+      ready,
+      constructing,
+      inProgress,
+      maxed,
+      pinned,
+    };
+  }, [areas, pinnedAreaTypes]);
+
+  const filteredAreas = useMemo(
+    () => areas.filter((a) => matchesFilter(a, statusFilter)),
+    [areas, statusFilter, pinnedAreaTypes]
+  );
 
   useEffect(() => {
     if (selectedType !== null && areas.some((a) => a.type === selectedType)) {
       return;
     }
-    setSelectedType(areas[0]?.type ?? null);
-  }, [areas, selectedType]);
+    setSelectedType(filteredAreas[0]?.type ?? areas[0]?.type ?? null);
+  }, [areas, filteredAreas, selectedType]);
 
-  const activeArea = areas.find((a) => a.type === selectedType) ?? areas[0] ?? null;
+  const activeArea =
+    areas.find((a) => a.type === selectedType) ?? filteredAreas[0] ?? areas[0] ?? null;
 
   if (areas.length === 0) {
     return (
@@ -31,127 +157,503 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
     );
   }
 
+  const firPolicyNorm = (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase();
+  const firPolicyBanner =
+    firPolicyNorm === "non_fir"
+      ? { label: t("hideout.firPolicyNonFir"), cssClass: "is-non-fir" }
+      : firPolicyNorm === "mixed"
+        ? { label: t("hideout.firPolicyMixed"), cssClass: "is-mixed" }
+        : firPolicyNorm === "all_fir"
+          ? { label: t("hideout.firPolicyAllFir"), cssClass: "is-all-fir" }
+          : null;
+
+  const filterOptions: Array<{ id: HideoutStatusFilter; label: string }> = [
+    { id: "all", label: t("hideout.filterAll", { count: filterCounts.all }) },
+    { id: "ready", label: t("hideout.filterReady", { count: filterCounts.ready }) },
+    {
+      id: "constructing",
+      label: t("hideout.filterConstructing", { count: filterCounts.constructing }),
+    },
+    {
+      id: "in_progress",
+      label: t("hideout.filterInProgress", { count: filterCounts.inProgress }),
+    },
+    { id: "maxed", label: t("hideout.filterMaxed", { count: filterCounts.maxed }) },
+    { id: "pinned", label: t("hideout.filterPinned", { count: filterCounts.pinned }) },
+  ];
+
+  const toggleChainExpanded = (pinKey: string) => {
+    setExpandedChains((prev) => ({ ...prev, [pinKey]: !prev[pinKey] }));
+  };
+
   return (
-    <div class="nqt-split-shell nqt-hideout-split">
-      <div class="nqt-list-pane">
-        <div class="nqt-panel-head">{t("progress.hideoutStations", { count: areas.length })}</div>
-        <div class="nqt-hideout-cards">
-          {areas.map((area) => {
-            const pct = clampPercent(area.progress01, 1);
-            const active = area.type === activeArea?.type;
-            return (
-              <button
-                key={area.type}
-                type="button"
-                class={`nqt-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""}`}
-                onClick={() => setSelectedType(area.type)}
-              >
-                <div class="nqt-quest-row-top">
-                  <strong>{area.name}</strong>
-                  <span class="nqt-mono nqt-text-xs">
-                    {t("common.levelShortRange", {
-                      current: area.currentLevel,
-                      max: area.maxLevel,
-                    })}
-                  </span>
-                </div>
-                <div class="nqt-progress-track is-thin">
-                  <div
-                    class={`nqt-progress-fill ${pct === 100 ? "is-complete" : ""}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <div class="nqt-text-xs nqt-text-muted">
-                  {area.isConstructing
-                    ? t("progress.constructing")
-                    : t("progress.pctComplete", { pct })}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div class="nqt-detail-pane">
-        {activeArea && (
-          <div class="nqt-detail-pane-scroll">
-            <div class="nqt-detail-hero">
-              <div class="nqt-quest-row-top">
-                <h3 class="nqt-detail-title">{activeArea.name}</h3>
-                <span class="nqt-tag">
-                  {t("common.levelRange", {
-                    current: activeArea.currentLevel,
-                    max: activeArea.maxLevel,
-                  })}
-                </span>
-              </div>
-              {activeArea.currentStageDescription && (
-                <p class="nqt-text-secondary nqt-text-sm">{activeArea.currentStageDescription}</p>
-              )}
+    <div class="nqt-hideout-tab">
+      {(firPolicyBanner || activeCrafts.length > 0) && (
+        <div class="nqt-hideout-top-bar">
+          {firPolicyBanner && (
+            <div class={`nqt-hideout-policy-pill ${firPolicyBanner.cssClass}`}>
+              {firPolicyBanner.label}
             </div>
+          )}
 
-            {(() => {
-              const stages =
-                activeArea.upcomingStages.length > 0
-                  ? activeArea.upcomingStages
-                  : activeArea.nextStage
-                    ? [activeArea.nextStage]
-                    : [];
+          {activeCrafts.length > 0 && (
+            <div class="nqt-active-crafts">
+              <span class="nqt-active-crafts-title">
+                {t("hideout.activeCraftsTitle", { count: activeCrafts.length })}
+              </span>
+              <div class="nqt-active-crafts-list">
+                {activeCrafts.map((craft, idx) => {
+                  const countdown = formatCountdown(craft.completeTimeUnix, nowUnix);
+                  const isReady =
+                    craft.isReadyToCollect ||
+                    (craft.completeTimeUnix != null &&
+                      craft.completeTimeUnix > 0 &&
+                      craft.completeTimeUnix <= nowUnix);
 
-              if (stages.length === 0) {
-                return <p class="nqt-ok-text">{t("progress.maxStationLevel")}</p>;
-              }
+                  return (
+                    <div
+                      key={`${craft.recipeId}-${idx}`}
+                      class={`nqt-active-craft-chip ${isReady ? "is-ready" : ""}`}
+                    >
+                      <strong class="nqt-active-craft-product">
+                        {craft.productLabel}
+                        {craft.count > 1 && (
+                          <span class="nqt-mono"> ×{formatNumber(craft.count, locale)}</span>
+                        )}
+                      </strong>
+                      <span class="nqt-text-secondary nqt-text-xs">{craft.areaName}</span>
+                      {craft.isScavCase && (
+                        <span class="nqt-tag is-compact">{t("hideout.scavCase")}</span>
+                      )}
+                      {craft.isCultistCircle && (
+                        <span class="nqt-tag is-compact">{t("hideout.cultistCircle")}</span>
+                      )}
+                      {craft.isContinuous && (
+                        <span class="nqt-tag is-compact">{t("hideout.continuous")}</span>
+                      )}
+                      {isReady ? (
+                        <span class="nqt-status-badge is-complete is-compact">
+                          {t("hideout.readyToCollect")}
+                        </span>
+                      ) : countdown ? (
+                        <span class="nqt-timegate-pill">{countdown}</span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
-              return stages.map((stage) => (
-                <section key={stage.level} class="nqt-detail-section">
-                  <h4 class="nqt-section-heading">
-                    {t("progress.levelUpgrade", { level: stage.level })}
-                  </h4>
-                  {stage.description && (
-                    <p class="nqt-text-muted nqt-text-sm">{stage.description}</p>
-                  )}
-                  <div class="nqt-table-wrap">
-                    <table class="nqt-table">
-                      <thead>
-                        <tr>
-                          <th>{t("progress.colType")}</th>
-                          <th>{t("progress.colRequirement")}</th>
-                          <th>{t("progress.colProgress")}</th>
-                          <th>{t("catalog.colStatus")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {stage.requirements.map((req, idx) => (
-                          <tr key={`${stage.level}-${req.kind}-${idx}`}>
-                            <td>{req.kind}</td>
-                            <td>
-                              {req.display}
-                              {req.requiresFoundInRaid && (
-                                <span class="nqt-fir-badge"> {t("common.fir")}</span>
-                              )}
-                            </td>
-                            <td class="nqt-mono">
-                              {req.current !== null && req.required !== null
-                                ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
-                                : "—"}
-                            </td>
-                            <td>
-                              <span
-                                class={`nqt-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
-                              >
-                                {req.isMet ? t("progress.met") : t("progress.unmet")}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ));
-            })()}
+      <div class="nqt-split-shell nqt-hideout-split">
+        <div class="nqt-list-pane">
+          <div class="nqt-panel-head">{t("progress.hideoutStations", { count: areas.length })}</div>
+          <div class="nqt-hideout-filters" role="group" aria-label={t("progress.hideout")}>
+            {filterOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                class={`nqt-hideout-filter-btn ${statusFilter === opt.id ? "is-active" : ""}`}
+                onClick={() => setStatusFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-        )}
+
+          <div class="nqt-hideout-cards">
+            {filteredAreas.length === 0 ? (
+              <div class="nqt-empty-inline">{t("hideout.noMatchFilter")}</div>
+            ) : (
+              filteredAreas.map((area) => {
+                const pct = clampPercent(area.progress01, 1);
+                const active = area.type === activeArea?.type;
+                const countdown = area.isConstructing
+                  ? formatCountdown(area.completeTimeUnix, nowUnix)
+                  : "";
+                const hasPinned = pinnedAreaTypes.has(area.type);
+
+                return (
+                  <button
+                    key={area.type}
+                    type="button"
+                    class={`nqt-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
+                    onClick={() => setSelectedType(area.type)}
+                  >
+                    <div class="nqt-quest-row-top">
+                      <strong>{area.name}</strong>
+                      <div class="nqt-tag-row">
+                        {hasPinned && (
+                          <span class="nqt-gold-text" title={t("pin.pinned")}>
+                            <IconPin size={11} filled />
+                          </span>
+                        )}
+                        {area.canUpgradeNow && (
+                          <span class="nqt-status-badge is-complete is-compact">
+                            {t("hideout.readyToBuild")}
+                          </span>
+                        )}
+                        <span class="nqt-mono nqt-text-xs">
+                          {t("common.levelShortRange", {
+                            current: area.currentLevel,
+                            max: area.maxLevel,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="nqt-progress-track is-thin">
+                      <div
+                        class={`nqt-progress-fill ${pct === 100 ? "is-complete" : ""}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div class="nqt-text-xs nqt-text-muted">
+                      {area.isConstructing
+                        ? countdown
+                          ? t("hideout.constructingTime", { duration: countdown })
+                          : t("progress.constructing")
+                        : t("progress.pctComplete", { pct })}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div class="nqt-detail-pane">
+          {activeArea && (
+            <div class="nqt-detail-pane-scroll">
+              <div class="nqt-detail-hero">
+                <div class="nqt-quest-row-top">
+                  <h3 class="nqt-detail-title">{activeArea.name}</h3>
+                  <div class="nqt-tag-row">
+                    {activeArea.canUpgradeNow && (
+                      <span class="nqt-status-badge is-complete">{t("hideout.readyToBuild")}</span>
+                    )}
+                    {activeArea.isConstructing && (
+                      <span class="nqt-timegate-pill">
+                        {(() => {
+                          const c = formatCountdown(activeArea.completeTimeUnix, nowUnix);
+                          return c
+                            ? t("hideout.constructingTime", { duration: c })
+                            : t("progress.constructing");
+                        })()}
+                      </span>
+                    )}
+                    <span class="nqt-tag">
+                      {t("common.levelRange", {
+                        current: activeArea.currentLevel,
+                        max: activeArea.maxLevel,
+                      })}
+                    </span>
+                  </div>
+                </div>
+                {activeArea.currentStageDescription && (
+                  <p class="nqt-text-secondary nqt-text-sm">{activeArea.currentStageDescription}</p>
+                )}
+              </div>
+
+              {(() => {
+                const stages =
+                  activeArea.upcomingStages.length > 0
+                    ? activeArea.upcomingStages
+                    : activeArea.nextStage
+                      ? [activeArea.nextStage]
+                      : [];
+
+                if (stages.length === 0) {
+                  return <p class="nqt-ok-text">{t("progress.maxStationLevel")}</p>;
+                }
+
+                return stages.map((stage, stageIdx) => {
+                  const pinKey = makeHideoutPinKey(activeArea.type, stage.level);
+                  const isStagePinned = state.pinnedHideoutTargets.has(pinKey);
+                  const isNextStage = stage.level === activeArea.currentLevel + 1;
+                  const stageCountdown =
+                    isNextStage && activeArea.isConstructing
+                      ? formatCountdown(activeArea.completeTimeUnix, nowUnix)
+                      : "";
+                  const stageDuration = formatDurationSeconds(stage.constructionTimeSeconds);
+
+                  const chain = computeHideoutUpgradeChain(
+                    activeArea.type,
+                    stage.level,
+                    hideoutProgress,
+                    state.inventoryStacks,
+                    { nowUnix }
+                  );
+                  const showUpgradeChain =
+                    chain.stagesToBuild.length > 1 ||
+                    (chain.stagesToBuild.length === 1 && stageIdx > 0);
+                  const chainExpanded = Boolean(expandedChains[pinKey]);
+                  const allChainPinned =
+                    chain.stagesToBuild.length > 0 &&
+                    chain.stagesToBuild.every((s) => state.pinnedHideoutTargets.has(s.pinKey));
+                  const totalChainDuration = formatDurationSeconds(
+                    chain.totalConstructionTimeSeconds
+                  );
+
+                  return (
+                    <section key={stage.level} class="nqt-detail-section nqt-hideout-stage-section">
+                      <div class="nqt-hideout-stage-head">
+                        <div class="nqt-tag-row">
+                          <h4 class="nqt-section-heading nqt-hideout-stage-title">
+                            {t("progress.levelUpgrade", { level: stage.level })}
+                          </h4>
+                          {isNextStage && activeArea.canUpgradeNow && (
+                            <span class="nqt-status-badge is-complete is-compact">
+                              {t("hideout.readyToBuild")}
+                            </span>
+                          )}
+                          {isNextStage && activeArea.isConstructing && (
+                            <span class="nqt-timegate-pill">
+                              {stageCountdown
+                                ? t("hideout.constructingTime", { duration: stageCountdown })
+                                : t("progress.constructing")}
+                            </span>
+                          )}
+                          {stageDuration && (
+                            <span class="nqt-tag nqt-mono">
+                              {t("hideout.buildTime", { duration: stageDuration })}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          class={`nqt-pin-btn is-compact ${isStagePinned ? "is-pinned" : ""}`}
+                          aria-pressed={isStagePinned}
+                          onClick={() => appStore.togglePinHideout(activeArea.type, stage.level)}
+                        >
+                          <IconPin size={11} filled={isStagePinned} />
+                          <span>
+                            {isStagePinned ? t("hideout.stagePinned") : t("hideout.pinStage")}
+                          </span>
+                        </button>
+                      </div>
+
+                      {stage.description && (
+                        <p class="nqt-text-muted nqt-text-sm">{stage.description}</p>
+                      )}
+
+                      <div class="nqt-table-wrap">
+                        <table class="nqt-table">
+                          <thead>
+                            <tr>
+                              <th>{t("progress.colType")}</th>
+                              <th>{t("progress.colRequirement")}</th>
+                              <th>{t("progress.colProgress")}</th>
+                              <th>{t("catalog.colStatus")}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {stage.requirements.map((req, idx) => (
+                              <tr key={`${stage.level}-${req.kind}-${idx}`}>
+                                <td>{req.kind}</td>
+                                <td>
+                                  {req.display}
+                                  {req.requiresFoundInRaid && (
+                                    <span class="nqt-fir-badge"> {t("common.fir")}</span>
+                                  )}
+                                </td>
+                                <td class="nqt-mono">
+                                  {req.current !== null && req.required !== null
+                                    ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
+                                    : "—"}
+                                </td>
+                                <td>
+                                  <span
+                                    class={`nqt-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
+                                  >
+                                    {req.isMet ? t("progress.met") : t("progress.unmet")}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {showUpgradeChain && (
+                        <div class="nqt-hideout-chain">
+                          <div class="nqt-hideout-chain-head">
+                            <button
+                              type="button"
+                              class="nqt-raidprep-toggle nqt-hideout-chain-toggle"
+                              aria-expanded={chainExpanded}
+                              onClick={() => toggleChainExpanded(pinKey)}
+                            >
+                              <span>{chainExpanded ? "▾" : "▸"}</span>
+                              <strong>
+                                {t("hideout.fullChainTitle", {
+                                  count: chain.stagesToBuild.length,
+                                })}
+                              </strong>
+                              {totalChainDuration && (
+                                <span class="nqt-tag nqt-mono">
+                                  {t("hideout.totalBuildTime", { duration: totalChainDuration })}
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              class={`nqt-btn nqt-btn-xs ${allChainPinned ? "is-highlight" : ""}`}
+                              onClick={() =>
+                                appStore.pinHideoutTargets(chain.stagesToBuild.map((s) => s.pinKey))
+                              }
+                            >
+                              {allChainPinned
+                                ? t("hideout.chainPinned")
+                                : t("hideout.pinFullChain")}
+                            </button>
+                          </div>
+
+                          {chainExpanded && (
+                            <div class="nqt-hideout-chain-body">
+                              <div>
+                                <div class="nqt-hideout-chain-subhead">
+                                  {t("hideout.chainStagesHeading")}
+                                </div>
+                                <div class="nqt-tag-row">
+                                  {chain.stagesToBuild.map((s, idx) => {
+                                    const sDur = formatDurationSeconds(s.constructionTimeSeconds);
+                                    return (
+                                      <span
+                                        key={s.pinKey}
+                                        class={`nqt-tag ${s.canUpgradeNow ? "nqt-tag-handin" : s.isConstructing ? "nqt-tag-timegate" : ""}`}
+                                      >
+                                        <span class="nqt-mono">{idx + 1}.</span>
+                                        <span>
+                                          {s.areaName} Lv.{s.level}
+                                        </span>
+                                        {s.canUpgradeNow && <span>✓</span>}
+                                        {s.isConstructing && (
+                                          <span class="nqt-mono">{t("progress.constructing")}</span>
+                                        )}
+                                        {sDur && !s.isConstructing && (
+                                          <span class="nqt-mono nqt-text-muted">({sDur})</span>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {(chain.unmetTraderRequirements.length > 0 ||
+                                chain.unmetSkillRequirements.length > 0) && (
+                                <div>
+                                  <div class="nqt-hideout-chain-subhead">
+                                    {t("hideout.chainGateRequirements")}
+                                  </div>
+                                  <div class="nqt-tag-row">
+                                    {chain.unmetTraderRequirements.map((gap) => (
+                                      <span
+                                        key={`trader-${gap.areaType}-${gap.level}-${gap.display}`}
+                                        class="nqt-tag nqt-tag-derank"
+                                      >
+                                        {gap.current !== null && gap.required !== null
+                                          ? t("hideout.chainGateProgress", {
+                                              display: gap.display,
+                                              current: gap.current,
+                                              required: gap.required,
+                                            })
+                                          : gap.display}{" "}
+                                        · {gap.areaName} Lv.{gap.level}
+                                      </span>
+                                    ))}
+                                    {chain.unmetSkillRequirements.map((gap) => (
+                                      <span
+                                        key={`skill-${gap.areaType}-${gap.level}-${gap.display}`}
+                                        class="nqt-tag nqt-tag-timegate"
+                                      >
+                                        {gap.current !== null && gap.required !== null
+                                          ? t("hideout.chainGateProgress", {
+                                              display: gap.display,
+                                              current: gap.current,
+                                              required: gap.required,
+                                            })
+                                          : gap.display}{" "}
+                                        · {gap.areaName} Lv.{gap.level}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {chain.items.length > 0 && (
+                                <div>
+                                  <div class="nqt-hideout-chain-subhead">
+                                    {t("hideout.chainItemsHeading")}
+                                  </div>
+                                  <div class="nqt-table-wrap">
+                                    <table class="nqt-table">
+                                      <thead>
+                                        <tr>
+                                          <th>{t("globalLoot.colItem")}</th>
+                                          <th class="nqt-text-right">
+                                            {t("globalLoot.colNeeded")}
+                                          </th>
+                                          <th class="nqt-text-right">
+                                            {t("globalLoot.colInStash")}
+                                          </th>
+                                          <th class="nqt-text-right">
+                                            {t("globalLoot.colShortage")}
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {chain.items.map((item) => (
+                                          <tr
+                                            key={`${item.templateId}-${item.requiresFoundInRaid ? 1 : 0}`}
+                                          >
+                                            <td>
+                                              {item.label}
+                                              {item.requiresFoundInRaid && (
+                                                <span class="nqt-fir-badge">
+                                                  {" "}
+                                                  {t("common.fir")}
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td class="nqt-mono nqt-text-right">
+                                              {formatNumber(item.needed, locale)}
+                                            </td>
+                                            <td class="nqt-mono nqt-text-right">
+                                              {formatNumber(item.owned, locale)}
+                                            </td>
+                                            <td class="nqt-mono nqt-text-right">
+                                              {item.shortage === 0 ? (
+                                                <span class="nqt-covered-badge">
+                                                  {t("globalLoot.shortageDone")}
+                                                </span>
+                                              ) : (
+                                                <span class="nqt-shortage-badge">
+                                                  -{formatNumber(item.shortage, locale)}
+                                                </span>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  );
+                });
+              })()}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

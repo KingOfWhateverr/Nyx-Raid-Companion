@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
+import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
 import {
   EventCategoryBadge,
   formatHourPad,
@@ -535,6 +536,14 @@ export function ByMapView({
           </div>
         </section>
       )}
+
+      {/* Global Pinned Loot Goals (Hideout + Quests) */}
+      <GlobalPinnedLootPanel
+        questIndex={questIndex}
+        statusMaps={statusMaps}
+        inventoryStacks={inventoryStacks}
+        hideoutProgress={state.hideoutProgress}
+      />
 
       {/* Map Selector Grid */}
       <section class="nqt-maps-header">

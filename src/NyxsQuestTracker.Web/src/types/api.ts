@@ -320,6 +320,7 @@ export interface PinnedQuestsResponseDto {
   ok: boolean;
   profileId: string;
   pinnedQuestIds: string[];
+  pinnedHideoutTargets?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -528,6 +529,8 @@ export type RequiredItemInventoryApiResponse =
 // Hideout Progress (/questboard/api/hideout & /questboard/api/hideout/version)
 // ---------------------------------------------------------------------------
 
+export type HideoutFirPolicy = "all_fir" | "mixed" | "non_fir";
+
 export interface HideoutRequirementDto {
   kind: string;
   display: string;
@@ -536,12 +539,14 @@ export interface HideoutRequirementDto {
   isMet: boolean;
   requiresFoundInRaid: boolean;
   templateId?: string | null;
+  areaType?: number | null;
 }
 
 export interface HideoutNextStageDto {
   level: number;
   description: string;
   requirements: HideoutRequirementDto[];
+  constructionTimeSeconds?: number | null;
 }
 
 export interface HideoutAreaProgressDto {
@@ -554,6 +559,46 @@ export interface HideoutAreaProgressDto {
   currentStageDescription: string;
   nextStage: HideoutNextStageDto | null;
   upcomingStages: HideoutNextStageDto[];
+  completeTimeUnix?: number | null;
+  canUpgradeNow?: boolean;
+}
+
+export interface HideoutCraftIngredientDto {
+  templateId: string;
+  label: string;
+  count: number;
+  isTool: boolean;
+  requiresFoundInRaid: boolean;
+  inStashCount: number;
+}
+
+export interface HideoutCraftRecipeDto {
+  recipeId: string;
+  areaType: number;
+  areaName: string;
+  requiredAreaLevel: number;
+  endProductTpl: string;
+  endProductLabel: string;
+  count: number;
+  productionTimeSeconds: number;
+  requiredQuestIds: string[];
+  ingredients: HideoutCraftIngredientDto[];
+}
+
+export interface HideoutActiveCraftDto {
+  recipeId: string;
+  areaType?: number | null;
+  areaName: string;
+  endProductTpl?: string | null;
+  productLabel: string;
+  count: number;
+  startTimestampUnix?: number | null;
+  productionTimeSeconds: number;
+  completeTimeUnix?: number | null;
+  isReadyToCollect: boolean;
+  isContinuous: boolean;
+  isScavCase: boolean;
+  isCultistCircle: boolean;
 }
 
 export interface HideoutProgressVersionResponseDto {
@@ -577,6 +622,9 @@ export interface HideoutProgressResponseDto {
   generatedAtUtc: string;
   profile: QuestStatusProfileDto;
   areas: HideoutAreaProgressDto[];
+  hideoutFirPolicy?: HideoutFirPolicy | string | null;
+  craftRecipes?: HideoutCraftRecipeDto[] | null;
+  activeCrafts?: HideoutActiveCraftDto[] | null;
 }
 
 export type HideoutProgressApiResponse =

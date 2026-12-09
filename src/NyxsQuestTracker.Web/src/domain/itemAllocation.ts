@@ -8,10 +8,12 @@ import type {
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 import {
   type BuiltQuestIndex,
+  extractMapIdsFromRef,
   flattenObjectives,
   type GunsmithQuestEntry,
   getQuestDisplayTitle,
   getQuestStatus,
+  isNonRaidMapId,
   isQuestActiveStatus,
   isQuestAvailableStatus,
   type LiveStatusMaps,
@@ -39,6 +41,8 @@ export interface ItemAllocationCommitment {
   objectiveType: string;
   isKappaRequired: boolean;
   isNextHideoutStage: boolean;
+  hideoutAreaType?: number | null;
+  hideoutStageLevel?: number | null;
   isRepeatable?: boolean;
   foundInRaid: boolean;
   totalRequired: number;
@@ -79,10 +83,13 @@ export interface ItemAllocationGroup {
 
 export interface ItemAllocationOptions {
   priorityMode?: "quests_first" | "hideout_first";
+  sourceFilter?: "all" | "quests" | "hideout";
+  nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
   repeatableQuests?: readonly RepeatableQuestDto[];
   pinnedOnly?: boolean;
   pinnedQuestIds?: ReadonlySet<string>;
+  pinnedHideoutTargets?: ReadonlySet<string>;
 }
 
 export interface ItemAllocationResult {
@@ -107,6 +114,11 @@ const CURRENCY_TEMPLATE_IDS = new Set([
   "59faff1d86f7746c51718c9c", // Physical Bitcoin
   "5d235b4d86f7742e017bc88a", // GP coin
 ]);
+
+export function isCurrencyTemplateId(tpl: string | null | undefined): boolean {
+  const normalized = tpl?.trim().toLowerCase();
+  return Boolean(normalized && CURRENCY_TEMPLATE_IDS.has(normalized));
+}
 
 export function isHandInObjectiveType(value: string | null | undefined): boolean {
   const lower = (value ?? "").trim().toLowerCase();
@@ -206,7 +218,7 @@ export function stackMatchesQualifiers(
   return true;
 }
 
-interface RawObjectiveItemInput {
+export interface RawObjectiveItemInput {
   objectiveId: string;
   objectiveType: string;
   conditionText: string;
@@ -214,9 +226,10 @@ interface RawObjectiveItemInput {
   isHandIn: boolean;
   isComplete: boolean;
   currentProgress: number;
+  mapId?: string | null;
 }
 
-interface PairedQuestRequirement {
+export interface PairedQuestRequirement {
   questId: string;
   questTitle: string;
   traderId: string;
@@ -233,9 +246,10 @@ interface PairedQuestRequirement {
   totalRequired: number;
   alreadyHandedOver: number;
   remainingNeeded: number;
+  mapId: string | null;
 }
 
-function pairObjectiveItemsForQuest(
+export function pairObjectiveItemsForQuest(
   questId: string,
   questTitle: string,
   traderId: string,
@@ -312,6 +326,7 @@ function pairObjectiveItemsForQuest(
     const remainingNeeded = Math.max(0, totalRequired - alreadyHandedOver);
     const primary = handIns[0] ?? nonHandIns[0];
     const foundInRaid = items.some((i) => i.requirement.foundInRaid);
+    const mapId = items.find((i) => i.mapId)?.mapId ?? null;
 
     results.push({
       questId,
@@ -330,16 +345,18 @@ function pairObjectiveItemsForQuest(
       totalRequired,
       alreadyHandedOver,
       remainingNeeded,
+      mapId,
     });
   }
 
   return results;
 }
 
-function collectDedupedQuestRequirements(
+export function collectDedupedQuestRequirements(
   index: BuiltQuestIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  options: ItemAllocationOptions
+  options: ItemAllocationOptions,
+  includeAvailableRepeatables = false
 ): PairedQuestRequirement[] {
   const results: PairedQuestRequirement[] = [];
   const pinnedOnly = options.pinnedOnly ?? false;
@@ -363,6 +380,7 @@ function collectDedupedQuestRequirements(
         Boolean(obj.conditionId && completedSet?.has(obj.conditionId));
       const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
 
+      const mapId = extractMapIdsFromRef(obj.map).find((id) => !isNonRaidMapId(id)) ?? null;
       for (const req of obj.requiredItems ?? []) {
         rawItems.push({
           objectiveId: obj.objectiveId,
@@ -372,6 +390,7 @@ function collectDedupedQuestRequirements(
           isHandIn: isHandInObjectiveType(obj.questType),
           isComplete,
           currentProgress,
+          mapId,
         });
       }
     }
@@ -395,7 +414,10 @@ function collectDedupedQuestRequirements(
 
   if (options.includeRepeatables !== false) {
     for (const rq of options.repeatableQuests ?? []) {
-      if (!isQuestActiveStatus(rq.status)) {
+      const isIncluded =
+        isQuestActiveStatus(rq.status) ||
+        (includeAvailableRepeatables && isQuestAvailableStatus(rq.status));
+      if (!isIncluded) {
         continue;
       }
       if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) {
@@ -405,6 +427,7 @@ function collectDedupedQuestRequirements(
       const rawItems: RawObjectiveItemInput[] = [];
       for (const obj of rq.objectives) {
         const isComplete = obj.state === ObjectiveProgressState.Complete;
+        const mapId = extractMapIdsFromRef(obj.map).find((id) => !isNonRaidMapId(id)) ?? null;
         for (const req of obj.requiredItems ?? []) {
           rawItems.push({
             objectiveId: obj.objectiveId,
@@ -414,6 +437,7 @@ function collectDedupedQuestRequirements(
             isHandIn: isHandInObjectiveType(obj.conditionType),
             isComplete,
             currentProgress: obj.currentCount,
+            mapId,
           });
         }
       }
@@ -500,6 +524,10 @@ export function buildItemAllocations(
   options: ItemAllocationOptions = {}
 ): ItemAllocationResult {
   const priorityMode = options.priorityMode ?? "quests_first";
+  const sourceFilter = options.sourceFilter ?? "all";
+  const pinnedOnly = options.pinnedOnly ?? false;
+  const nextHideoutStageOnly = options.nextHideoutStageOnly ?? false;
+  const pinnedHideoutTargets = options.pinnedHideoutTargets;
 
   interface GroupMeta {
     key: string;
@@ -537,108 +565,121 @@ export function buildItemAllocations(
   };
 
   // 1. Collect deduplicated quest + optional repeatable quest item commitments
-  const questReqs = collectDedupedQuestRequirements(index, statusMaps, options);
-  for (const req of questReqs) {
-    const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
-    const labels = (req.requirement.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
-    const qualifiers: ItemQualifierInfo = {
-      dogtagLevel: req.requirement.dogtagLevel ?? null,
-      minDurability: req.requirement.minDurability ?? null,
-      maxDurability: req.requirement.maxDurability ?? null,
-      isEncoded: req.requirement.isEncoded === true,
-    };
+  if (sourceFilter !== "hideout") {
+    const questReqs = collectDedupedQuestRequirements(index, statusMaps, options);
+    for (const req of questReqs) {
+      const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
+      const labels = (req.requirement.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
+      const qualifiers: ItemQualifierInfo = {
+        dogtagLevel: req.requirement.dogtagLevel ?? null,
+        minDurability: req.requirement.minDurability ?? null,
+        maxDurability: req.requirement.maxDurability ?? null,
+        isEncoded: req.requirement.isEncoded === true,
+      };
 
-    const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
+      const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
 
-    group.commitments.push({
-      id: `${req.isRepeatable ? "repeatable" : "quest"}|${req.questId}|${req.signature}`,
-      groupKey: req.signature,
-      source: "quest",
-      tier: tierForQuestStatus(req.questStatus),
-      questId: req.questId,
-      questTitle: req.questTitle,
-      traderId: req.traderId,
-      traderName: req.traderName,
-      objectiveId: req.objectiveId,
-      objectiveType: req.objectiveType,
-      isKappaRequired: req.isKappaRequired,
-      isNextHideoutStage: false,
-      isRepeatable: req.isRepeatable,
-      foundInRaid: req.foundInRaid,
-      totalRequired: req.totalRequired,
-      alreadyHandedOver: req.alreadyHandedOver,
-      remainingNeeded: req.remainingNeeded,
-      allocatedFromStash: 0,
-      shortage: req.remainingNeeded,
-      questStatus: req.questStatus,
-    });
+      group.commitments.push({
+        id: `${req.isRepeatable ? "repeatable" : "quest"}|${req.questId}|${req.signature}`,
+        groupKey: req.signature,
+        source: "quest",
+        tier: tierForQuestStatus(req.questStatus),
+        questId: req.questId,
+        questTitle: req.questTitle,
+        traderId: req.traderId,
+        traderName: req.traderName,
+        objectiveId: req.objectiveId,
+        objectiveType: req.objectiveType,
+        isKappaRequired: req.isKappaRequired,
+        isNextHideoutStage: false,
+        isRepeatable: req.isRepeatable,
+        foundInRaid: req.foundInRaid,
+        totalRequired: req.totalRequired,
+        alreadyHandedOver: req.alreadyHandedOver,
+        remainingNeeded: req.remainingNeeded,
+        allocatedFromStash: 0,
+        shortage: req.remainingNeeded,
+        questStatus: req.questStatus,
+      });
+    }
   }
 
   // 2. Collect upcoming hideout item requirements
-  for (const area of hideoutProgress?.areas ?? []) {
-    const stages =
-      area.upcomingStages && area.upcomingStages.length > 0
-        ? area.upcomingStages
-        : area.nextStage
-          ? [area.nextStage]
-          : [];
+  if (sourceFilter !== "quests") {
+    for (const area of hideoutProgress?.areas ?? []) {
+      const stages =
+        area.upcomingStages && area.upcomingStages.length > 0
+          ? area.upcomingStages
+          : area.nextStage
+            ? [area.nextStage]
+            : [];
 
-    for (let stageIdx = 0; stageIdx < stages.length; stageIdx++) {
-      const stage = stages[stageIdx];
-      const isConstructingThisStage = area.isConstructing && stageIdx === 0;
-      for (let reqIdx = 0; reqIdx < stage.requirements.length; reqIdx++) {
-        const req = stage.requirements[reqIdx];
-        if (
-          req.kind.toLowerCase() !== "item" ||
-          !req.templateId ||
-          !req.required ||
-          req.required <= 0
-        ) {
+      for (let stageIdx = 0; stageIdx < stages.length; stageIdx++) {
+        if (nextHideoutStageOnly && stageIdx !== 0) {
           continue;
         }
-        const tpl = req.templateId.trim();
-        const sig = `Single|${qualifierKey({
-          dogtagLevel: null,
-          minDurability: null,
-          maxDurability: null,
-          isEncoded: false,
-        })}|${tpl.toLowerCase()}`;
-
-        const group = ensureGroup(
-          sig,
-          [tpl],
-          [req.display || tpl],
-          {
+        const stage = stages[stageIdx];
+        const pinKey = `${area.type}:${stage.level}`;
+        if (pinnedOnly && !pinnedHideoutTargets?.has(pinKey)) {
+          continue;
+        }
+        const isConstructingThisStage = area.isConstructing && stageIdx === 0;
+        for (let reqIdx = 0; reqIdx < stage.requirements.length; reqIdx++) {
+          const req = stage.requirements[reqIdx];
+          if (
+            req.kind.toLowerCase() !== "item" ||
+            !req.templateId ||
+            !req.required ||
+            req.required <= 0
+          ) {
+            continue;
+          }
+          const tpl = req.templateId.trim();
+          const sig = `Single|${qualifierKey({
             dogtagLevel: null,
             minDurability: null,
             maxDurability: null,
             isEncoded: false,
-          },
-          req.display || tpl
-        );
+          })}|${tpl.toLowerCase()}`;
 
-        const needed = isConstructingThisStage ? 0 : req.required;
-        group.commitments.push({
-          id: `hideout|${area.type}|${stage.level}|${reqIdx}`,
-          groupKey: sig,
-          source: "hideout",
-          tier: "hideout",
-          questId: null,
-          questTitle: `${area.name} Lv.${stage.level}`,
-          traderId: null,
-          traderName: "Hideout",
-          objectiveId: `hideout:${area.type}:${stage.level}:${reqIdx}`,
-          objectiveType: "Hideout",
-          isKappaRequired: false,
-          isNextHideoutStage: stageIdx === 0,
-          foundInRaid: req.requiresFoundInRaid,
-          totalRequired: req.required,
-          alreadyHandedOver: isConstructingThisStage ? req.required : 0,
-          remainingNeeded: needed,
-          allocatedFromStash: 0,
-          shortage: needed,
-          questStatus: null,
-        });
+          const group = ensureGroup(
+            sig,
+            [tpl],
+            [req.display || tpl],
+            {
+              dogtagLevel: null,
+              minDurability: null,
+              maxDurability: null,
+              isEncoded: false,
+            },
+            req.display || tpl
+          );
+
+          const needed = isConstructingThisStage ? 0 : req.required;
+          group.commitments.push({
+            id: `hideout|${area.type}|${stage.level}|${reqIdx}`,
+            groupKey: sig,
+            source: "hideout",
+            tier: "hideout",
+            questId: null,
+            questTitle: `${area.name} Lv.${stage.level}`,
+            traderId: null,
+            traderName: "Hideout",
+            objectiveId: `hideout:${area.type}:${stage.level}:${reqIdx}`,
+            objectiveType: "Hideout",
+            isKappaRequired: false,
+            isNextHideoutStage: stageIdx === 0,
+            hideoutAreaType: area.type,
+            hideoutStageLevel: stage.level,
+            foundInRaid: req.requiresFoundInRaid,
+            totalRequired: req.required,
+            alreadyHandedOver: isConstructingThisStage ? req.required : 0,
+            remainingNeeded: needed,
+            allocatedFromStash: 0,
+            shortage: needed,
+            questStatus: null,
+          });
+        }
       }
     }
   }

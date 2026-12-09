@@ -797,4 +797,217 @@ describe("itemAllocation engine", () => {
     expect(ready.partOwnedByTpl[partTpl]).toBe(1);
     expect(ready.categoryOwnedById[catId]).toBe(2);
   });
+
+  it("supports sourceFilter, nextHideoutStageOnly, pinnedHideoutTargets, and hideout metadata on commitments", () => {
+    const wiresTpl = "5c06779c86f77426e00dd782";
+    const boltsTpl = "57347c5b245977448d35f6e1";
+
+    const qSalewa = makeItemQuest("q-salewa", "Medical Prep", [
+      {
+        objectiveId: "o-sal",
+        conditionId: "c-sal",
+        rootConditionId: "c-sal",
+        questId: "q-salewa",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 2 Salewa",
+        requiredCount: 2,
+        requiredItems: [
+          {
+            targetItemTpls: [SALEWA_TPL],
+            targetItemLabels: ["Salewa first aid kit"],
+            quantity: 2,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "filters-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      traders: [{ traderId: THERAPIST_ID, name: "Therapist", quests: [qSalewa] }],
+    };
+    const index = buildQuestIndex(tree, null);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-salewa",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const hideout: HideoutProgressResponseDto = {
+      apiVersion: "1",
+      hideoutVersion: "h-filters",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 10 },
+      areas: [
+        {
+          type: 10,
+          name: "Workbench",
+          currentLevel: 0,
+          maxLevel: 3,
+          progress01: 0,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [
+            {
+              level: 1,
+              description: "Lv 1",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Bolts",
+                  required: 2,
+                  current: 0,
+                  isMet: false,
+                  requiresFoundInRaid: false,
+                  templateId: boltsTpl,
+                },
+              ],
+            },
+            {
+              level: 2,
+              description: "Lv 2",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "Wires",
+                  required: 4,
+                  current: 0,
+                  isMet: false,
+                  requiresFoundInRaid: true,
+                  templateId: wiresTpl,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: boltsTpl, count: 1, foundInRaid: false },
+    ];
+
+    // sourceFilter: "hideout" skips quests and populates hideoutAreaType/hideoutStageLevel
+    const hideoutOnly = buildItemAllocations(index, statusMaps, stash, hideout, {
+      sourceFilter: "hideout",
+    });
+    expect(hideoutOnly.groups.some((g) => g.hasQuestSource)).toBe(false);
+    expect(hideoutOnly.groups).toHaveLength(2);
+    const boltsCommit = hideoutOnly.groups.find((g) => g.targetItemTpls.includes(boltsTpl))!
+      .commitments[0];
+    expect(boltsCommit.hideoutAreaType).toBe(10);
+    expect(boltsCommit.hideoutStageLevel).toBe(1);
+    expect(boltsCommit.isNextHideoutStage).toBe(true);
+
+    // sourceFilter: "quests" skips hideout commitments
+    const questsOnly = buildItemAllocations(index, statusMaps, stash, hideout, {
+      sourceFilter: "quests",
+    });
+    expect(questsOnly.groups.some((g) => g.hasHideoutSource)).toBe(false);
+    expect(questsOnly.groups).toHaveLength(1);
+    expect(questsOnly.groups[0].targetItemTpls).toEqual([SALEWA_TPL]);
+
+    // nextHideoutStageOnly: true keeps only stageIdx === 0 (Lv 1 Bolts, excludes Lv 2 Wires)
+    const nextOnly = buildItemAllocations(index, statusMaps, stash, hideout, {
+      sourceFilter: "hideout",
+      nextHideoutStageOnly: true,
+    });
+    expect(nextOnly.groups).toHaveLength(1);
+    expect(nextOnly.groups[0].targetItemTpls).toEqual([boltsTpl]);
+
+    // pinnedOnly: true filters quests by pinnedQuestIds AND hideout stages by pinnedHideoutTargets
+    const pinnedMixed = buildItemAllocations(index, statusMaps, stash, hideout, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(),
+      pinnedHideoutTargets: new Set(["10:2"]),
+    });
+    expect(pinnedMixed.groups).toHaveLength(1);
+    expect(pinnedMixed.groups[0].targetItemTpls).toEqual([wiresTpl]);
+    expect(pinnedMixed.groups[0].commitments[0].hideoutStageLevel).toBe(2);
+
+    // sourceFilter: "all" + nextHideoutStageOnly: true keeps quests + Lv.1 hideout stage only
+    const allNextOnly = buildItemAllocations(index, statusMaps, stash, hideout, {
+      sourceFilter: "all",
+      nextHideoutStageOnly: true,
+    });
+    expect(allNextOnly.groups.some((g) => g.targetItemTpls.includes(SALEWA_TPL))).toBe(true);
+    expect(allNextOnly.groups.some((g) => g.targetItemTpls.includes(boltsTpl))).toBe(true);
+    expect(allNextOnly.groups.some((g) => g.targetItemTpls.includes(wiresTpl))).toBe(false);
+
+    // pinnedOnly: true without pinnedHideoutTargets excludes all hideout commitments
+    const pinnedNoHideout = buildItemAllocations(index, statusMaps, stash, hideout, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(["q-salewa"]),
+    });
+    expect(pinnedNoHideout.groups).toHaveLength(1);
+    expect(pinnedNoHideout.groups[0].hasHideoutSource).toBe(false);
+    expect(pinnedNoHideout.groups[0].targetItemTpls).toEqual([SALEWA_TPL]);
+
+    // Constructing stage 0 zeros remainingNeeded for Lv.1 while preserving Lv.2 when nextHideoutStageOnly is false,
+    // and nextStage fallback works when upcomingStages is empty
+    const constructingHideout: HideoutProgressResponseDto = {
+      ...hideout,
+      areas: [
+        {
+          ...hideout.areas[0],
+          isConstructing: true,
+        },
+        {
+          type: 5,
+          name: "Heating",
+          currentLevel: 0,
+          maxLevel: 2,
+          progress01: 0,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: {
+            level: 1,
+            description: "Heating Lv1",
+            requirements: [
+              {
+                kind: "Item",
+                display: "Salewa first aid kit",
+                required: 1,
+                current: 0,
+                isMet: false,
+                requiresFoundInRaid: false,
+                templateId: SALEWA_TPL,
+              },
+            ],
+          },
+          upcomingStages: [],
+        },
+      ],
+    };
+    const constructingRes = buildItemAllocations(index, statusMaps, stash, constructingHideout, {
+      sourceFilter: "all",
+    });
+    const boltsGroup = constructingRes.groups.find((g) => g.targetItemTpls.includes(boltsTpl))!;
+    expect(boltsGroup.totalNeeded).toBe(0);
+    expect(boltsGroup.commitments[0].alreadyHandedOver).toBe(2);
+    expect(constructingRes.groups.some((g) => g.targetItemTpls.includes(wiresTpl))).toBe(true);
+
+    // Shared Salewa group combines Quest (2 FIR) + Heating Lv.1 (1 non-FIR)
+    const sharedSalewa = constructingRes.groups.find((g) => g.targetItemTpls.includes(SALEWA_TPL))!;
+    expect(sharedSalewa.hasQuestSource).toBe(true);
+    expect(sharedSalewa.hasHideoutSource).toBe(true);
+    expect(sharedSalewa.questNeeded).toBe(2);
+    expect(sharedSalewa.hideoutNeeded).toBe(1);
+  });
 });

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
@@ -51,7 +52,7 @@ public sealed class PinnedQuestsStore
         }
     }
 
-    public IReadOnlyList<string> SetPinnedQuestIds(string? profileId, IEnumerable<string>? questIds)
+    public IReadOnlyList<string> GetPinnedHideoutTargets(string? profileId)
     {
         if (string.IsNullOrWhiteSpace(profileId))
         {
@@ -59,35 +60,111 @@ public sealed class PinnedQuestsStore
         }
 
         var normalizedProfileId = profileId.Trim();
-        var normalizedPins = NormalizeQuestIds(questIds);
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return _document.HideoutByProfileId.TryGetValue(normalizedProfileId, out var targets)
+                ? targets
+                : Array.Empty<string>();
+        }
+    }
+
+    public IReadOnlyList<string> SetPinnedQuestIds(string? profileId, IEnumerable<string>? questIds)
+        => UpdateProfilePins(
+            profileId,
+            updateQuests: true,
+            questIds: questIds,
+            updateHideout: false,
+            hideoutTargets: null).PinnedQuestIds;
+
+    public IReadOnlyList<string> SetPinnedHideoutTargets(string? profileId, IEnumerable<string>? targets)
+        => UpdateProfilePins(
+            profileId,
+            updateQuests: false,
+            questIds: null,
+            updateHideout: true,
+            hideoutTargets: targets).PinnedHideoutTargets;
+
+    public (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets) SetAllPins(
+        string? profileId,
+        IEnumerable<string>? questIds,
+        IEnumerable<string>? hideoutTargets)
+        => UpdateProfilePins(
+            profileId,
+            updateQuests: true,
+            questIds: questIds,
+            updateHideout: true,
+            hideoutTargets: hideoutTargets);
+
+    private (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets) UpdateProfilePins(
+        string? profileId,
+        bool updateQuests,
+        IEnumerable<string>? questIds,
+        bool updateHideout,
+        IEnumerable<string>? hideoutTargets)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return (Array.Empty<string>(), Array.Empty<string>());
+        }
+
+        var normalizedProfileId = profileId.Trim();
+        var normalizedQuests = updateQuests ? NormalizeQuestIds(questIds) : null;
+        var normalizedHideout = updateHideout ? NormalizeHideoutTargets(hideoutTargets) : null;
 
         lock (_gate)
         {
             EnsureLoaded();
 
-            var updatedMap = new Dictionary<string, IReadOnlyList<string>>(
+            var updatedQuestsMap = new Dictionary<string, IReadOnlyList<string>>(
                 _document.ByProfileId,
                 StringComparer.OrdinalIgnoreCase);
+            var updatedHideoutMap = new Dictionary<string, IReadOnlyList<string>>(
+                _document.HideoutByProfileId,
+                StringComparer.OrdinalIgnoreCase);
 
-            if (normalizedPins.Count == 0)
+            if (normalizedQuests is not null)
             {
-                updatedMap.Remove(normalizedProfileId);
+                if (normalizedQuests.Count == 0)
+                {
+                    updatedQuestsMap.Remove(normalizedProfileId);
+                }
+                else
+                {
+                    updatedQuestsMap[normalizedProfileId] = normalizedQuests;
+                }
             }
-            else
+
+            if (normalizedHideout is not null)
             {
-                updatedMap[normalizedProfileId] = normalizedPins;
+                if (normalizedHideout.Count == 0)
+                {
+                    updatedHideoutMap.Remove(normalizedProfileId);
+                }
+                else
+                {
+                    updatedHideoutMap[normalizedProfileId] = normalizedHideout;
+                }
             }
 
             var updatedDoc = new PinnedQuestsDocumentDto
             {
                 SchemaVersion = CurrentSchemaVersion,
-                ByProfileId = updatedMap,
+                ByProfileId = updatedQuestsMap,
+                HideoutByProfileId = updatedHideoutMap,
             };
 
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, updatedDoc, Sanitize);
             _document = updatedDoc;
-            return normalizedPins;
+
+            var resultQuests = updatedQuestsMap.TryGetValue(normalizedProfileId, out var q)
+                ? q
+                : Array.Empty<string>();
+            var resultHideout = updatedHideoutMap.TryGetValue(normalizedProfileId, out var h)
+                ? h
+                : Array.Empty<string>();
+            return (resultQuests, resultHideout);
         }
     }
 
@@ -104,6 +181,73 @@ public sealed class PinnedQuestsStore
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MaxPinsPerProfile)
             .ToArray();
+    }
+
+    internal static IReadOnlyList<string> NormalizeHideoutTargets(IEnumerable<string>? targets)
+    {
+        if (targets is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in targets)
+        {
+            if (!TryNormalizeHideoutTarget(raw, out var normalized))
+            {
+                continue;
+            }
+
+            if (seen.Add(normalized))
+            {
+                list.Add(normalized);
+                if (list.Count >= MaxPinsPerProfile)
+                {
+                    break;
+                }
+            }
+        }
+
+        return list.ToArray();
+    }
+
+    private static bool TryNormalizeHideoutTarget(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        var colonIndex = trimmed.IndexOf(':');
+        if (colonIndex <= 0 || colonIndex >= trimmed.Length - 1)
+        {
+            return false;
+        }
+
+        if (trimmed.IndexOf(':', colonIndex + 1) >= 0)
+        {
+            return false;
+        }
+
+        var areaPart = trimmed.AsSpan(0, colonIndex).Trim();
+        var levelPart = trimmed.AsSpan(colonIndex + 1).Trim();
+        if (!int.TryParse(areaPart, NumberStyles.None, CultureInfo.InvariantCulture, out var areaType)
+            || !int.TryParse(levelPart, NumberStyles.None, CultureInfo.InvariantCulture, out var level))
+        {
+            return false;
+        }
+
+        if (areaType < 0 || level < 1)
+        {
+            return false;
+        }
+
+        normalized = $"{areaType.ToString(CultureInfo.InvariantCulture)}:{level.ToString(CultureInfo.InvariantCulture)}";
+        return true;
     }
 
     private void EnsureLoaded()
@@ -132,29 +276,39 @@ public sealed class PinnedQuestsStore
             return null;
         }
 
-        var normalizedMap = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
-        if (dto.ByProfileId is not null)
-        {
-            foreach (var (rawProfileId, rawQuestIds) in dto.ByProfileId)
-            {
-                if (string.IsNullOrWhiteSpace(rawProfileId))
-                {
-                    continue;
-                }
-
-                var pins = NormalizeQuestIds(rawQuestIds);
-                if (pins.Count > 0)
-                {
-                    normalizedMap[rawProfileId.Trim()] = pins;
-                }
-            }
-        }
-
         return new PinnedQuestsDocumentDto
         {
             SchemaVersion = CurrentSchemaVersion,
-            ByProfileId = normalizedMap,
+            ByProfileId = SanitizeProfileMap(dto.ByProfileId, NormalizeQuestIds),
+            HideoutByProfileId = SanitizeProfileMap(dto.HideoutByProfileId, NormalizeHideoutTargets),
         };
+    }
+
+    private static Dictionary<string, IReadOnlyList<string>> SanitizeProfileMap(
+        Dictionary<string, IReadOnlyList<string>>? source,
+        Func<IEnumerable<string>?, IReadOnlyList<string>> normalizer)
+    {
+        var normalizedMap = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        if (source is null)
+        {
+            return normalizedMap;
+        }
+
+        foreach (var (rawProfileId, rawValues) in source)
+        {
+            if (string.IsNullOrWhiteSpace(rawProfileId))
+            {
+                continue;
+            }
+
+            var pins = normalizer(rawValues);
+            if (pins.Count > 0)
+            {
+                normalizedMap[rawProfileId.Trim()] = pins;
+            }
+        }
+
+        return normalizedMap;
     }
 
     private string ResolvePath()
@@ -175,5 +329,8 @@ public sealed class PinnedQuestsStore
 
         [JsonPropertyName("byProfileId")]
         public Dictionary<string, IReadOnlyList<string>> ByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        [JsonPropertyName("hideoutByProfileId")]
+        public Dictionary<string, IReadOnlyList<string>> HideoutByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }

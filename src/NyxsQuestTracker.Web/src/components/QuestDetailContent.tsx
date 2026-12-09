@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
+import { findCraftSuggestionsForItem } from "../domain/hideoutIntel";
 import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
@@ -33,6 +34,7 @@ import type {
   QuestWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
 import { IconAlert, IconClock, IconCrosshair, IconTree } from "./Icons";
 import {
   DerankRiskBadge,
@@ -543,17 +545,31 @@ export function QuestDetailContent({
             {obj.requiredItems.map((req, rIdx) => {
               const label =
                 req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
+              const craftSuggestions =
+                !isComplete && req.foundInRaid && req.targetItemTpls.length > 0 && !req.isQuestItem
+                  ? findCraftSuggestionsForItem(
+                      req.targetItemTpls[0],
+                      state.hideoutProgress,
+                      questIndex,
+                      statusMaps
+                    )
+                  : [];
               return (
-                <span key={rIdx} class="nqt-item-pill">
-                  <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong> {label}
-                  {req.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
-                  {req.dogtagLevel ? (
-                    <span class="nqt-mono">
-                      {t("common.levelPlus", { level: req.dogtagLevel })}
-                    </span>
-                  ) : null}
-                  {req.isEncoded ? <span class="nqt-mono">{t("common.encoded")}</span> : null}
-                </span>
+                <div key={rIdx} class="nqt-obj-item-entry">
+                  <span class="nqt-item-pill">
+                    <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong> {label}
+                    {req.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
+                    {req.dogtagLevel ? (
+                      <span class="nqt-mono">
+                        {t("common.levelPlus", { level: req.dogtagLevel })}
+                      </span>
+                    ) : null}
+                    {req.isEncoded ? <span class="nqt-mono">{t("common.encoded")}</span> : null}
+                  </span>
+                  {craftSuggestions.length > 0 && (
+                    <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
+                  )}
+                </div>
               );
             })}
           </div>

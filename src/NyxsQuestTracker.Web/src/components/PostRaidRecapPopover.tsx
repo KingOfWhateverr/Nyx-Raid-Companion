@@ -51,6 +51,12 @@ export function getRecapEventBadge(
       };
     case "quest_raid_item":
       return { label: t("recap.kindQuestItem"), tone: "is-warn" };
+    case "hideout_upgraded":
+      return { label: t("recap.kindHideoutUpgraded"), tone: "is-complete" };
+    case "hideout_ready":
+      return { label: t("recap.kindHideoutReady"), tone: "is-handin" };
+    case "craft_ready":
+      return { label: t("recap.kindCraftReady"), tone: "is-gold" };
   }
 }
 
@@ -58,9 +64,13 @@ export function getRecapKindDefaultTone(kind: PostRaidRecapEventKind): string {
   switch (kind) {
     case "quest_completed":
     case "objective_completed":
+    case "hideout_upgraded":
       return "is-complete";
     case "quest_ready":
+    case "hideout_ready":
       return "is-handin";
+    case "craft_ready":
+      return "is-gold";
     case "quest_failed":
       return "is-failed";
     case "quest_raid_item":

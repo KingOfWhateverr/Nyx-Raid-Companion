@@ -121,14 +121,16 @@ includes optional fields (omitted when `null`):
   or `traderId`, falling back to the quest's own trader)
 - `standingDelta`: signed numeric reputation delta (`double?`) from the reward's `value`
 
-### Pinned quests (`data/pins.json`)
+### Pinned quests and Hideout stages (`data/pins.json`)
 
-Per-profile quest pins are stored in `data/pins.json` by `PinnedQuestsStore` (`PinnedQuestsDocumentDto`, schema
-version `1`):
+Per-profile quest and Hideout stage pins are stored in `data/pins.json` by `PinnedQuestsStore`
+(`PinnedQuestsDocumentDto`, schema version `1`):
 
 - `schemaVersion`: `1`
 - `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` quest IDs (trimmed, case-insensitive
   deduplicated, capped at `500` per profile; empty profiles are removed on save)
+- `hideoutByProfileId`: case-insensitive map of `profileId` to normalized `"<areaType>:<level>"` Hideout stage keys
+  (`areaType >= 0`, `level >= 1`, trimmed, deduplicated, capped at `500` per profile; empty profiles are removed on save)
 
 ### Required items and placement objectives
 
@@ -202,9 +204,27 @@ When the supplied version still matches, the response includes `unchanged: true`
 metadata. Otherwise, the endpoint returns the full snapshot. A request prepares profile state once, so the version
 comparison and full response always describe the same captured state.
 
-Full hideout responses include `apiVersion`, `hideoutVersion`, `generatedAtUtc`, and `profile` alongside `areas`.
-Item requirements expose their source `templateId` so other progress views can join the typed Hideout catalog to
-the selected profile inventory without parsing the display label.
+Full hideout responses (`HideoutProgressResponseDto`) include `apiVersion`, `hideoutVersion`, `generatedAtUtc`,
+`profile`, `areas`, optional `hideoutFirPolicy` (`"all_fir" | "mixed" | "non_fir"`, omitted when `null`), optional
+`craftRecipes` (`HideoutCraftRecipeDto[]`, omitted when `null`), and optional `activeCrafts` (`HideoutActiveCraftDto[]`,
+omitted when `null`). `hideoutVersion` incorporates profile metadata, catalog/production versions, area levels and
+constructing `completeTimeUnix`, `firByTpl`, `totalByTpl`, trader/skill progress, and `activeCrafts`:
+
+- `HideoutAreaProgressDto`: `type`, `name`, `currentLevel`, `maxLevel`, `progress01`, `isConstructing`,
+  `currentStageDescription`, `nextStage`, `upcomingStages`, optional `completeTimeUnix` (omitted when `null`), and
+  `canUpgradeNow` (`bool`).
+- `HideoutNextStageDto`: `level`, `description`, `requirements`, and optional `constructionTimeSeconds` (omitted when
+  `null`).
+- `HideoutRequirementDto`: `kind`, `display`, `required`, `current`, `isMet`, `requiresFoundInRaid`, optional
+  `templateId` (so progress views join the typed Hideout catalog to profile inventory without parsing labels), and
+  optional `areaType` (omitted when `null`, set on `Area` prerequisites).
+- `HideoutCraftRecipeDto`: `recipeId`, `areaType`, `areaName`, `requiredAreaLevel`, `endProductTpl`, `endProductLabel`,
+  `count`, `productionTimeSeconds`, `requiredQuestIds`, and `ingredients` (`HideoutCraftIngredientDto[]`).
+- `HideoutCraftIngredientDto`: `templateId`, `label`, `count`, `isTool`, `requiresFoundInRaid`, and `inStashCount`
+  (counted from FiR stock when `requiresFoundInRaid` is `true`, otherwise total stash stock).
+- `HideoutActiveCraftDto`: `recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
+  `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`, `isScavCase`,
+  and `isCultistCircle`.
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
 `groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.
 

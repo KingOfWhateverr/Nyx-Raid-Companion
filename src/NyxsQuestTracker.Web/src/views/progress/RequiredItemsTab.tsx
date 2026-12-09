@@ -1,5 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
+import { evaluateItemKeepVerdict, findCraftSuggestionsForItem } from "../../domain/hideoutIntel";
 import {
   type AllocationSourceTier,
   buildItemAllocations,
@@ -34,18 +36,22 @@ export function RequiredItemsTab({
   const includeRepeatables = state.includeRepeatablesInItems;
   const repeatableQuests = state.repeatableQuests;
   const pinnedQuestIds = state.pinnedQuestIds;
+  const pinnedHideoutTargets = state.pinnedHideoutTargets;
 
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | "items" | "currency">("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "quests" | "hideout">("all");
+  const [nextHideoutStageOnly, setNextHideoutStageOnly] = useState(false);
   const [activeOnly, setActiveOnly] = useState(false);
   const [remainingOnly, setRemainingOnly] = useState(true);
   const [kappaOnly, setKappaOnly] = useState(false);
   const [firOnly, setFirOnly] = useState(false);
-  const [includeHideout, setIncludeHideout] = useState(true);
   const [shortageOnly, setShortageOnly] = useState(false);
   const [contendedOnly, setContendedOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  const includeHideout = sourceFilter !== "quests";
 
   const allocation = useMemo(
     () =>
@@ -56,10 +62,13 @@ export function RequiredItemsTab({
         includeHideout ? hideoutProgress : null,
         {
           priorityMode: allocationPriority,
+          sourceFilter,
+          nextHideoutStageOnly,
           includeRepeatables,
           repeatableQuests,
           pinnedOnly,
           pinnedQuestIds,
+          pinnedHideoutTargets,
         }
       ),
     [
@@ -69,12 +78,41 @@ export function RequiredItemsTab({
       hideoutProgress,
       includeHideout,
       allocationPriority,
+      sourceFilter,
+      nextHideoutStageOnly,
       includeRepeatables,
       repeatableQuests,
       pinnedOnly,
       pinnedQuestIds,
+      pinnedHideoutTargets,
     ]
   );
+
+  const isAllocationUnfiltered =
+    sourceFilter === "all" && !nextHideoutStageOnly && !pinnedOnly && includeRepeatables;
+
+  const fullAllocation = useMemo(() => {
+    if (isAllocationUnfiltered) {
+      return allocation;
+    }
+    return buildItemAllocations(questIndex, statusMaps, inventoryStacks, hideoutProgress, {
+      priorityMode: allocationPriority,
+      sourceFilter: "all",
+      nextHideoutStageOnly: false,
+      includeRepeatables: true,
+      repeatableQuests,
+      pinnedOnly: false,
+    });
+  }, [
+    isAllocationUnfiltered,
+    allocation,
+    questIndex,
+    statusMaps,
+    inventoryStacks,
+    hideoutProgress,
+    allocationPriority,
+    repeatableQuests,
+  ]);
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -116,6 +154,21 @@ export function RequiredItemsTab({
 
   const activeGroup: ItemAllocationGroup | null =
     filteredGroups.find((g) => g.key === selectedKey) ?? filteredGroups[0] ?? null;
+
+  const activePrimaryTpl = activeGroup?.targetItemTpls[0] ?? "";
+
+  const keepVerdict = useMemo(() => {
+    if (!activePrimaryTpl) return null;
+    return evaluateItemKeepVerdict(activePrimaryTpl, fullAllocation, inventoryStacks);
+  }, [activePrimaryTpl, fullAllocation, inventoryStacks]);
+
+  const craftSuggestions = useMemo(() => {
+    if (!activePrimaryTpl) return [];
+    return findCraftSuggestionsForItem(activePrimaryTpl, hideoutProgress, questIndex, statusMaps);
+  }, [activePrimaryTpl, hideoutProgress, questIndex, statusMaps]);
+
+  const isNonFirHideoutPolicy =
+    (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase() === "non_fir";
 
   const isHandInReadyGroup = (group: ItemAllocationGroup): boolean =>
     group.hasActiveRequirement &&
@@ -174,6 +227,30 @@ export function RequiredItemsTab({
             onClick={() => setKindFilter("currency")}
           >
             {t("progress.itemsFilterCurrency", { count: allocation.currencyGroups.length })}
+          </button>
+        </div>
+
+        <div class="nqt-segmented">
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sourceFilter === "all" ? "is-active" : ""}`}
+            onClick={() => setSourceFilter("all")}
+          >
+            {t("progress.sourceAll")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sourceFilter === "quests" ? "is-active" : ""}`}
+            onClick={() => setSourceFilter("quests")}
+          >
+            {t("progress.sourceQuests")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sourceFilter === "hideout" ? "is-active" : ""}`}
+            onClick={() => setSourceFilter("hideout")}
+          >
+            {t("progress.sourceHideout")}
           </button>
         </div>
 
@@ -255,9 +332,17 @@ export function RequiredItemsTab({
             <input
               type="checkbox"
               checked={includeHideout}
-              onChange={(e) => setIncludeHideout(e.currentTarget.checked)}
+              onChange={(e) => setSourceFilter(e.currentTarget.checked ? "all" : "quests")}
             />
             <span>{t("progress.hideout")}</span>
+          </label>
+          <label class="nqt-toggle-chip">
+            <input
+              type="checkbox"
+              checked={nextHideoutStageOnly}
+              onChange={(e) => setNextHideoutStageOnly(e.currentTarget.checked)}
+            />
+            <span>{t("progress.nextStageOnly")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -267,6 +352,11 @@ export function RequiredItemsTab({
             />
             <span>{t("progress.shortageOnly")}</span>
           </label>
+          {isNonFirHideoutPolicy && (
+            <span class="nqt-hideout-policy-pill is-non-fir">
+              {t("progress.nonFirHideoutPill")}
+            </span>
+          )}
         </div>
       </div>
 
@@ -427,6 +517,59 @@ export function RequiredItemsTab({
                   </strong>
                 </div>
               </div>
+
+              {(keepVerdict || craftSuggestions.length > 0) && (
+                <div class="nqt-item-intel-row">
+                  {keepVerdict && (
+                    <div
+                      class={`nqt-verdict-banner is-${keepVerdict.verdict === "safe_to_sell" ? "sell" : keepVerdict.verdict}`}
+                    >
+                      <div class="nqt-verdict-head">
+                        <span class="nqt-verdict-kicker">{t("verdict.heading")}</span>
+                        <strong class="nqt-verdict-title">
+                          {keepVerdict.verdict === "keep"
+                            ? t("verdict.keepAll")
+                            : keepVerdict.verdict === "surplus"
+                              ? t("verdict.surplusCount", {
+                                  count: formatNumber(keepVerdict.surplusTotal, locale),
+                                })
+                              : keepVerdict.inStashTotal > 0
+                                ? t("verdict.safeToSellCount", {
+                                    count: formatNumber(keepVerdict.inStashTotal, locale),
+                                  })
+                                : t("verdict.safeToSellNone")}
+                        </strong>
+                      </div>
+                      <div class="nqt-verdict-meta nqt-mono">
+                        <span>
+                          {t("verdict.breakdown", {
+                            needed: formatNumber(keepVerdict.totalNeeded, locale),
+                            firNeeded: formatNumber(keepVerdict.firNeeded, locale),
+                            nonFirNeeded: formatNumber(keepVerdict.nonFirNeeded, locale),
+                            stash: formatNumber(keepVerdict.inStashTotal, locale),
+                            stashFir: formatNumber(keepVerdict.inStashFir, locale),
+                            stashNonFir: formatNumber(keepVerdict.inStashNonFir, locale),
+                          })}
+                        </span>
+                        {(keepVerdict.surplusFir > 0 || keepVerdict.surplusNonFir > 0) && (
+                          <span>
+                            {t("verdict.surplusBreakdown", {
+                              surplusFir: formatNumber(keepVerdict.surplusFir, locale),
+                              surplusNonFir: formatNumber(keepVerdict.surplusNonFir, locale),
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {craftSuggestions.length > 0 && (
+                    <div class="nqt-item-craft-slot">
+                      <CraftSuggestionsBadge suggestions={craftSuggestions} />
+                    </div>
+                  )}
+                </div>
+              )}
 
               <h4 class="nqt-section-heading">
                 {allocationPriority === "hideout_first"
