@@ -79,9 +79,9 @@ public sealed class SptProgressionMetadataProvider
 
             result.Add(new TraderLoyaltyThresholdDto(
                 LoyaltyLevel: i + 1,
-                MinLevel: level.MinLevel ?? 1,
-                MinSalesSum: (double)(level.MinSalesSum ?? 0L),
-                MinStanding: level.MinStanding ?? 0d));
+                MinLevel: level.MinLevel,
+                MinSalesSum: (double)level.MinSalesSum,
+                MinStanding: level.MinStanding));
         }
 
         return result;

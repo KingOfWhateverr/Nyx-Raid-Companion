@@ -26,6 +26,7 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Image;
@@ -258,10 +259,10 @@ public sealed class ProgressionIntelAndPinsTests
                     Nickname = "Prapor",
                     LoyaltyLevels =
                     [
-                        new TraderLoyaltyLevel { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0 },
-                        new TraderLoyaltyLevel { MinLevel = 15, MinSalesSum = 750_000, MinStanding = 0.2 },
-                        new TraderLoyaltyLevel { MinLevel = 26, MinSalesSum = 1_500_000, MinStanding = 0.35 },
-                        new TraderLoyaltyLevel { MinLevel = 36, MinSalesSum = 2_300_000, MinStanding = 0.5 },
+                        CreateLoyaltyLevel(1, 0, 0.0),
+                        CreateLoyaltyLevel(15, 750_000, 0.2),
+                        CreateLoyaltyLevel(26, 1_500_000, 0.35),
+                        CreateLoyaltyLevel(36, 2_300_000, 0.5),
                     ]
                 },
                 Assort = new TraderAssort(),
@@ -276,8 +277,8 @@ public sealed class ProgressionIntelAndPinsTests
                     Nickname = "Therapist",
                     LoyaltyLevels =
                     [
-                        new TraderLoyaltyLevel { MinLevel = 1, MinSalesSum = 0, MinStanding = 0.0 },
-                        new TraderLoyaltyLevel { MinLevel = 13, MinSalesSum = 400_000, MinStanding = 0.15 },
+                        CreateLoyaltyLevel(1, 0, 0.0),
+                        CreateLoyaltyLevel(13, 400_000, 0.15),
                     ]
                 },
                 Assort = new TraderAssort(),
@@ -466,15 +467,15 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(directQuestId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.AvailableAfter,
-                        AvailableAfter = 1_700_005_000.8d,
+                        AvailableAfter = 1_700_005_000L,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(prereqOneId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Success,
                         StatusTimers = new Dictionary<QuestStatusEnum, double>
                         {
@@ -485,7 +486,7 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(prereqTwoId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Success,
                         StatusTimers = new Dictionary<QuestStatusEnum, double>
                         {
@@ -496,7 +497,7 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(derivedQuestId),
-                        StartTime = 0d,
+                        StartTime = 0L,
                         Status = QuestStatusEnum.AvailableAfter,
                         AvailableAfter = null,
                         StatusTimers = [],
@@ -504,22 +505,22 @@ public sealed class ProgressionIntelAndPinsTests
                     new SptQuestStatus
                     {
                         QId = new MongoId(startedQuestId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
-                        AvailableAfter = 1_700_009_000d,
+                        AvailableAfter = 1_700_009_000L,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(dailyQuestId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
                         QId = new MongoId(weeklyQuestId),
-                        StartTime = 1_700_000_000d,
+                        StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         CompletedConditions = [weeklyHandoverId],
                         StatusTimers = [],
@@ -835,12 +836,12 @@ public sealed class ProgressionIntelAndPinsTests
         const string selfCycleId = "500000000000000000000006";
 
         var templates = CreateEmptyTemplateTable();
-        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(leafItemId)] = new TemplateItem { Id = new MongoId(leafItemId), Parent = new MongoId(subCategoryId) };
-        templates.Items[new MongoId(cycleAId)] = new TemplateItem { Id = new MongoId(cycleAId), Parent = new MongoId(cycleBId) };
-        templates.Items[new MongoId(cycleBId)] = new TemplateItem { Id = new MongoId(cycleBId), Parent = new MongoId(cycleAId) };
-        templates.Items[new MongoId(selfCycleId)] = new TemplateItem { Id = new MongoId(selfCycleId), Parent = new MongoId(selfCycleId) };
+        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(leafItemId)] = new TemplateItem { Id = new MongoId(leafItemId), Parent = new MongoId(subCategoryId), Properties = null! };
+        templates.Items[new MongoId(cycleAId)] = new TemplateItem { Id = new MongoId(cycleAId), Parent = new MongoId(cycleBId), Properties = null! };
+        templates.Items[new MongoId(cycleBId)] = new TemplateItem { Id = new MongoId(cycleBId), Parent = new MongoId(cycleAId), Properties = null! };
+        templates.Items[new MongoId(selfCycleId)] = new TemplateItem { Id = new MongoId(selfCycleId), Parent = new MongoId(selfCycleId), Properties = null! };
 
         var catalog = new SptItemTemplateCatalog(templates);
 
@@ -883,13 +884,13 @@ public sealed class ProgressionIntelAndPinsTests
         const string inactiveRepTpl = "630000000000000000000004";
 
         var templates = CreateEmptyTemplateTable();
-        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(emptyCategoryId)] = new TemplateItem { Id = new MongoId(emptyCategoryId) };
-        templates.Items[new MongoId(otherCategoryId)] = new TemplateItem { Id = new MongoId(otherCategoryId) };
-        templates.Items[new MongoId(childItemA)] = new TemplateItem { Id = new MongoId(childItemA), Parent = new MongoId(subCategoryId) };
-        templates.Items[new MongoId(childItemB)] = new TemplateItem { Id = new MongoId(childItemB), Parent = new MongoId(rootCategoryId) };
-        templates.Items[new MongoId(unrelatedItem)] = new TemplateItem { Id = new MongoId(unrelatedItem), Parent = new MongoId(otherCategoryId) };
+        templates.Items[new MongoId(rootCategoryId)] = new TemplateItem { Id = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(subCategoryId)] = new TemplateItem { Id = new MongoId(subCategoryId), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(emptyCategoryId)] = new TemplateItem { Id = new MongoId(emptyCategoryId), Properties = null! };
+        templates.Items[new MongoId(otherCategoryId)] = new TemplateItem { Id = new MongoId(otherCategoryId), Properties = null! };
+        templates.Items[new MongoId(childItemA)] = new TemplateItem { Id = new MongoId(childItemA), Parent = new MongoId(subCategoryId), Properties = null! };
+        templates.Items[new MongoId(childItemB)] = new TemplateItem { Id = new MongoId(childItemB), Parent = new MongoId(rootCategoryId), Properties = null! };
+        templates.Items[new MongoId(unrelatedItem)] = new TemplateItem { Id = new MongoId(unrelatedItem), Parent = new MongoId(otherCategoryId), Properties = null! };
 
         var itemCatalog = new SptItemTemplateCatalog(templates);
 
@@ -1282,7 +1283,7 @@ public sealed class ProgressionIntelAndPinsTests
             serverLocalisationService: null!,
             inventoryConfig: null!);
 
-        var activityService = new ProfileActivityService(new TimeUtil());
+        var activityService = new ProfileActivityService(new TimeUtil(), saveServer);
         var activeTracker = new ActiveProfileTracker(activityService);
         var selectionService = new ProfileSelectionService(
             profileHelper,
@@ -1362,13 +1363,28 @@ public sealed class ProgressionIntelAndPinsTests
                 Fail = [],
             },
             Description = string.Empty,
+            FailMessageText = string.Empty,
             Name = name,
+            Note = string.Empty,
             TraderId = new MongoId(traderId),
             Location = location,
             Image = string.Empty,
             Type = questType,
+            IsKey = false,
             Restartable = true,
+            InstantComplete = false,
+            SecretQuest = false,
+            StartedMessageText = string.Empty,
+            SuccessMessageText = string.Empty,
+            DeclinePlayerMessage = string.Empty,
+            CompletePlayerMessage = string.Empty,
+            Status = (QuestStatusEnum)0,
+            ChangeQuestMessageText = string.Empty,
             Side = "Pmc",
+            ProgressSource = "eft",
+            RankingModes = [],
+            GameModes = [],
+            ArenaLocations = [],
             ChangeCost = [],
             Rewards = new Dictionary<string, List<Reward>>(StringComparer.OrdinalIgnoreCase)
             {
@@ -1432,20 +1448,63 @@ public sealed class ProgressionIntelAndPinsTests
         return (localeCatalog, displayNameResolver, localeCatalog);
     }
 
+    private static TraderLoyaltyLevel CreateLoyaltyLevel(int minLevel, long minSalesSum, double minStanding)
+        => new()
+        {
+            BuyPriceCoefficient = 1d,
+            ExchangePriceCoefficient = 1d,
+            HealPriceCoefficient = 1d,
+            InsurancePriceCoefficient = 1d,
+            MinLevel = minLevel,
+            MinSalesSum = minSalesSum,
+            MinStanding = minStanding,
+            RepairPriceCoefficient = 1d,
+        };
+
     private static GlobalTable CreateGlobalTable(params int[] expDeltas)
         => new()
         {
             Configuration = new GlobalConfig
             {
+                MaxMatchingTimeInSeconds = 0,
                 Mastering = [],
                 ArenaEftTransferSettings = null!,
+                Health = null!,
                 RestrictionsInRaid = [],
                 EventType = [],
-                Exp = new Exp
+                RepairSettings = null!,
+                CoopSettings = null!,
+                PveSettings = null!,
+                ExtensionsSettings = null!,
+                BattlePassUniversalDocument = null!,
+                FinalConsequenceSettings = [],
+                FinalMissionSettings = null!,
+                KolotunSettings = null!,
+                MatchMakerEstimateSettings = null!,
+                PasscodeSettings = null!,
+                SteamStatusSettings = null!,
+                Tutorial = null!,
+                WishlistSettings = null!,
+                GroupQuestSetting = null!,
+                Exp = new ExpGlobals
                 {
-                    Level = new Level
+                    ExperienceByGameEditionMultiplier = [],
+                    ExperienceForLevelOneDogtag = 0,
+                    ExperienceForLockedDoorBreach = 0,
+                    ExperienceForLockedDoorOpen = 0,
+                    Heal = null!,
+                    Kill = null!,
+                    LootAttempts = [],
+                    MatchEnd = null!,
+                    TriggerMult = 1d,
+                    Level = new ExperienceLevel
                     {
-                        ExperienceTable = expDeltas.Select(static xp => new ExpTable { Experience = xp }).ToArray(),
+                        ClanLevel = 0,
+                        Mastering1 = 0,
+                        Mastering2 = 0,
+                        SavageLevel = 0,
+                        TradeLevel = 0,
+                        ExperienceTable = expDeltas.Select(static xp => new ExperienceTable { Experience = xp }).ToArray(),
                     }
                 }
             },
@@ -1453,6 +1512,7 @@ public sealed class ProgressionIntelAndPinsTests
             BotPresets = [],
             BotWeaponScatterings = [],
             ItemPresets = [],
+            InventoryTarcoinMigrationProdAllowedAids = [],
         };
 
     private static TemplateTable CreateEmptyTemplateTable()
@@ -1472,7 +1532,16 @@ public sealed class ProgressionIntelAndPinsTests
             DefaultEquipmentPresets = [],
             Achievements = [],
             CustomAchievements = [],
-            LocationServices = null!
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = [],
         };
 
     private static QuestConfig CreateEmptyQuestConfig()
@@ -1483,6 +1552,8 @@ public sealed class ProgressionIntelAndPinsTests
             BearOnlyQuests = [],
             ProfileBlacklist = [],
             ProfileWhitelist = [],
+            WithheldQuests = [],
+            HiddenVariableGates = [],
             RepeatableQuestTemplates = null!,
             ShowNonSeasonalEventQuests = false,
             EventQuests = [],

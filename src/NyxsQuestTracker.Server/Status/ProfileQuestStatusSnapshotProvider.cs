@@ -220,7 +220,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
             if (quest.AvailableAfter is > 0)
             {
-                pmcAvailableAfterByQuestId[questId] = (long)Math.Floor(quest.AvailableAfter.Value);
+                pmcAvailableAfterByQuestId[questId] = quest.AvailableAfter.Value;
             }
         }
 
@@ -469,7 +469,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
     private string ResolveRepeatableTitle(string questId, RepeatableQuest rq)
     {
         var rawName = rq.Name?.Trim();
-        var rawQuestName = rq.QuestName?.Trim();
 
         if (!string.IsNullOrWhiteSpace(rawName)
             && _displayNameResolver is not null
@@ -481,7 +480,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
 
         if (_displayNameResolver is not null)
         {
-            var candidate = _displayNameResolver.QuestNameOrId(questId, rawName ?? rawQuestName);
+            var candidate = _displayNameResolver.QuestNameOrId(questId, rawName);
             if (!string.IsNullOrWhiteSpace(candidate)
                 && !string.Equals(candidate, questId, StringComparison.OrdinalIgnoreCase)
                 && !LooksLikeUnresolvedRepeatableName(candidate))
@@ -493,11 +492,6 @@ public sealed class ProfileQuestStatusSnapshotProvider
         if (!string.IsNullOrWhiteSpace(rawName) && !LooksLikeUnresolvedRepeatableName(rawName))
         {
             return rawName;
-        }
-
-        if (!string.IsNullOrWhiteSpace(rawQuestName) && !LooksLikeUnresolvedRepeatableName(rawQuestName))
-        {
-            return rawQuestName;
         }
 
         var typeKey = $"DailyQuestName/{rq.Type}";
@@ -552,7 +546,8 @@ public sealed class ProfileQuestStatusSnapshotProvider
             return (QuestStatus)(int)rq.SptStatus.Value;
         }
 
-        if (rq.Status is int rawStatus && rawStatus > 0 && Enum.IsDefined(typeof(QuestStatus), rawStatus))
+        var rawStatus = (int)rq.Status;
+        if (rawStatus > 0 && Enum.IsDefined(typeof(QuestStatus), rawStatus))
         {
             return (QuestStatus)rawStatus;
         }
