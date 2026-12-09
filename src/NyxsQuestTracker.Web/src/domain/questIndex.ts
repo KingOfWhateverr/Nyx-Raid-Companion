@@ -27,6 +27,7 @@ export interface LiveStatusMaps {
   questDataById: Map<string, QuestStatusQuestDto>;
   objectiveById: Map<string, QuestStatusObjectiveDto>;
   completedConditionIdsByQuestId: Map<string, Set<string>>;
+  availableAfterUnlockUnixByQuestId: Map<string, number>;
 }
 
 export interface BtrVariantFamily {
@@ -98,8 +99,8 @@ const NON_RAID_MAP_IDS = new Set([
   "hand_in",
 ]);
 
-const BTR_DRIVER_TRADER_ID = "656f0f98d80a697f855d34b1";
-const LIGHTKEEPER_TRADER_ID = "638f541a29ffd1183d187f57";
+export const BTR_DRIVER_TRADER_ID = "656f0f98d80a697f855d34b1";
+export const LIGHTKEEPER_TRADER_ID = "638f541a29ffd1183d187f57";
 
 export function normalizeMapBucketId(mapId: string | null | undefined): string | null {
   if (!mapId) {
@@ -489,6 +490,7 @@ export function buildLiveStatusMaps(
   const questDataById = new Map<string, QuestStatusQuestDto>();
   const objectiveById = new Map<string, QuestStatusObjectiveDto>();
   const completedConditionIdsByQuestId = new Map<string, Set<string>>();
+  const availableAfterUnlockUnixByQuestId = new Map<string, number>();
 
   for (const q of quests ?? []) {
     if (!q.questId) continue;
@@ -498,6 +500,13 @@ export function buildLiveStatusMaps(
       q.questId,
       new Set((q.completedConditionIds ?? []).filter(Boolean))
     );
+    if (
+      typeof q.availableAfterUnlockUnix === "number" &&
+      Number.isFinite(q.availableAfterUnlockUnix) &&
+      q.availableAfterUnlockUnix > 0
+    ) {
+      availableAfterUnlockUnixByQuestId.set(q.questId, q.availableAfterUnlockUnix);
+    }
     for (const obj of q.objectives ?? []) {
       if (obj.objectiveId) {
         objectiveById.set(obj.objectiveId, obj);
@@ -510,6 +519,7 @@ export function buildLiveStatusMaps(
     questDataById,
     objectiveById,
     completedConditionIdsByQuestId,
+    availableAfterUnlockUnixByQuestId,
   };
 }
 

@@ -311,7 +311,8 @@ public sealed class QuestIndexTreeBuilder
                                 ParentId: x.Leaf.ParentId,
                                 VisibilityConditionTargets: x.Leaf.VisibilityConditionTargets ?? Array.Empty<string>(),
                                 Children: new List<QuestConditionNodeDto>(),
-                                WeaponAssembly: x.Leaf.WeaponAssembly);
+                                WeaponAssembly: x.Leaf.WeaponAssembly,
+                                RaidConstraints: x.Leaf.RaidConstraints);
                         }
 
                         var roots = new List<QuestConditionNodeDto>();

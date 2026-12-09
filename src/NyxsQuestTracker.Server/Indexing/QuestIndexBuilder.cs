@@ -560,6 +560,9 @@ public sealed partial class QuestIndexBuilder
 
 
     internal MapRefDto NormalizeMapRef(MapRefDto map)
+        => NormalizeMapRef(map, _mapLocale);
+
+    internal static MapRefDto NormalizeMapRef(MapRefDto map, MapLocaleResolver? mapLocale)
     {
         if (map.Id is null)
         {
@@ -582,7 +585,7 @@ public sealed partial class QuestIndexBuilder
         }
 
         // Locale-backed display name (English-only for now, but sourced from global locale packs).
-        var pretty = _mapLocale.GetDisplayName(canonicalId);
+        var pretty = mapLocale?.GetDisplayName(canonicalId) ?? map.Name;
 
         return map with { Id = canonicalId, Name = pretty };
     }

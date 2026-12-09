@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildItemAllocations } from "../domain/itemAllocation";
+import { buildItemAllocations, computeGunsmithReadiness } from "../domain/itemAllocation";
 import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
 import type {
   HideoutProgressResponseDto,
   QuestBoardMetaDto,
   QuestBranchDto,
   QuestTreeIndexResponseDto,
+  RepeatableQuestDto,
+  RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
@@ -452,5 +454,347 @@ describe("itemAllocation engine", () => {
     expect(res.itemGroups[0].inStashTotal).toBe(1);
     expect(res.itemGroups[0].allocatedTotal).toBe(1);
     expect(res.itemGroups[0].shortageTotal).toBe(1);
+  });
+
+  it("shifts contended FIR allocation between quests_first and hideout_first priority modes and marks isContended", () => {
+    const ledxTpl = "5c0530ee86f774697952d952";
+    const qCrisis = makeItemQuest("q-private-clinic", "Private Clinic", [
+      {
+        objectiveId: "o-ledx",
+        conditionId: "c-ledx",
+        rootConditionId: "c-ledx",
+        questId: "q-private-clinic",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 1 FIR LEDX",
+        requiredCount: 1,
+        requiredItems: [
+          {
+            targetItemTpls: [ledxTpl],
+            targetItemLabels: ["LEDX Skin Transilluminator"],
+            quantity: 1,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "contend-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      traders: [{ traderId: THERAPIST_ID, name: "Therapist", quests: [qCrisis] }],
+    };
+    const index = buildQuestIndex(tree, null);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-private-clinic",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const hideout: HideoutProgressResponseDto = {
+      apiVersion: "1",
+      hideoutVersion: "h-contend",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 25 },
+      areas: [
+        {
+          type: 7,
+          name: "Medstation",
+          currentLevel: 2,
+          maxLevel: 3,
+          progress01: 0,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [
+            {
+              level: 3,
+              description: "Level 3",
+              requirements: [
+                {
+                  kind: "Item",
+                  display: "LEDX Skin Transilluminator",
+                  required: 1,
+                  current: 1,
+                  isMet: true,
+                  requiresFoundInRaid: true,
+                  templateId: ledxTpl,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    // Only 1 FIR LEDX in stash, needed by both 1x Active Quest and 1x Hideout Lv.3
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: ledxTpl, count: 1, foundInRaid: true },
+    ];
+
+    const questsFirst = buildItemAllocations(index, statusMaps, stash, hideout, {
+      priorityMode: "quests_first",
+    });
+    const qGroup = questsFirst.itemGroups[0];
+    expect(qGroup.isContended).toBe(true);
+    expect(qGroup.questNeeded).toBe(1);
+    expect(qGroup.hideoutNeeded).toBe(1);
+    expect(qGroup.shortageTotal).toBe(1);
+    expect(qGroup.commitments.find((c) => c.source === "quest")!.allocatedFromStash).toBe(1);
+    expect(qGroup.commitments.find((c) => c.source === "hideout")!.allocatedFromStash).toBe(0);
+
+    const hideoutFirst = buildItemAllocations(index, statusMaps, stash, hideout, {
+      priorityMode: "hideout_first",
+    });
+    const hGroup = hideoutFirst.itemGroups[0];
+    expect(hGroup.isContended).toBe(true);
+    expect(hGroup.commitments.find((c) => c.source === "hideout")!.allocatedFromStash).toBe(1);
+    expect(hGroup.commitments.find((c) => c.source === "quest")!.allocatedFromStash).toBe(0);
+  });
+
+  it("supports includeRepeatables opt-out and pinnedOnly filtering", () => {
+    const qPinned = makeItemQuest("q-pinned", "Pinned Quest", [
+      {
+        objectiveId: "o-pin",
+        conditionId: "c-pin",
+        rootConditionId: "c-pin",
+        questId: "q-pinned",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 2 Salewa",
+        requiredCount: 2,
+        requiredItems: [
+          {
+            targetItemTpls: [SALEWA_TPL],
+            targetItemLabels: ["Salewa first aid kit"],
+            quantity: 2,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+    const qUnpinned = makeItemQuest("q-unpinned", "Unpinned Quest", [
+      {
+        objectiveId: "o-unpin",
+        conditionId: "c-unpin",
+        rootConditionId: "c-unpin",
+        questId: "q-unpinned",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 1 Gas Analyzer",
+        requiredCount: 1,
+        requiredItems: [
+          {
+            targetItemTpls: [GASAN_TPL],
+            targetItemLabels: ["Gas analyzer"],
+            quantity: 1,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "opts-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 2, leafCount: 2, unresolvedLeafCount: 0 },
+      traders: [{ traderId: THERAPIST_ID, name: "Therapist", quests: [qPinned, qUnpinned] }],
+    };
+    const index = buildQuestIndex(tree, null);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-pinned",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-unpinned",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const repeatables: RepeatableQuestDto[] = [
+      {
+        questId: "rep-daily-items",
+        category: "Daily",
+        traderId: THERAPIST_ID,
+        traderName: "Therapist",
+        title: "Daily Meds",
+        status: QuestStatus.Started,
+        endTimeUnix: null,
+        xpReward: 3000,
+        rewards: [],
+        objectives: [
+          {
+            objectiveId: "rep-o-salewa",
+            conditionId: "rep-c-salewa",
+            conditionType: "HandoverItem",
+            text: "Hand over 1 Salewa",
+            map: null,
+            requiredCount: 1,
+            currentCount: 0,
+            state: ObjectiveProgressState.InProgress,
+            requiredItems: [
+              {
+                targetItemTpls: [SALEWA_TPL],
+                targetItemLabels: ["Salewa first aid kit"],
+                quantity: 1,
+                foundInRaid: true,
+                targetMatch: "AnyOf",
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: SALEWA_TPL, count: 2, foundInRaid: true },
+    ];
+
+    // includeRepeatables: true (default) includes the 1x Salewa repeatable commitment (total 3)
+    const withRep = buildItemAllocations(index, statusMaps, stash, null, {
+      includeRepeatables: true,
+      repeatableQuests: repeatables,
+    });
+    const salewaWithRep = withRep.itemGroups.find((g) => g.targetItemTpls.includes(SALEWA_TPL))!;
+    expect(salewaWithRep.totalNeeded).toBe(3);
+    expect(salewaWithRep.commitments.some((c) => c.isRepeatable)).toBe(true);
+
+    // includeRepeatables: false excludes repeatable quest demand (total 2)
+    const withoutRep = buildItemAllocations(index, statusMaps, stash, null, {
+      includeRepeatables: false,
+      repeatableQuests: repeatables,
+    });
+    const salewaWithoutRep = withoutRep.itemGroups.find((g) =>
+      g.targetItemTpls.includes(SALEWA_TPL)
+    )!;
+    expect(salewaWithoutRep.totalNeeded).toBe(2);
+    expect(salewaWithoutRep.commitments.some((c) => c.isRepeatable)).toBe(false);
+
+    // pinnedOnly: true filters out q-unpinned and unpinned repeatables
+    const pinnedOnly = buildItemAllocations(index, statusMaps, stash, null, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(["q-pinned"]),
+      includeRepeatables: true,
+      repeatableQuests: repeatables,
+    });
+    expect(pinnedOnly.itemGroups).toHaveLength(1);
+    expect(pinnedOnly.itemGroups[0].targetItemTpls).toEqual([SALEWA_TPL]);
+    expect(pinnedOnly.itemGroups[0].totalNeeded).toBe(2);
+  });
+
+  it("computes Gunsmith readiness (ready, partial, missing) across weapon, parts, and categoryCounts", () => {
+    const weaponTpl = "tpl-mp133";
+    const partTpl = "tpl-gk02";
+    const catId = "cat-tactical";
+
+    const gunsmithEntry = {
+      objectives: [
+        {
+          objectiveId: "obj-gs-1",
+          conditionId: "c-gs-1",
+          rootConditionId: "c-gs-1",
+          questId: "q-gs-1",
+          map: null,
+          questType: "WeaponAssembly",
+          targetQuestId: null,
+          conditionText: "Modify MP-133",
+          requiredCount: 1,
+          requiredItems: null,
+          completionState: "Unknown",
+          conditionIndex: 0,
+          parentId: null,
+          visibilityConditionTargets: [],
+          children: [],
+          weaponAssembly: {
+            targetItemTpls: [weaponTpl],
+            containsItemTpls: [partTpl],
+            requiredCategoryIds: [catId],
+            durability: null,
+            ergonomics: null,
+            recoil: null,
+            magazineCapacity: null,
+            weight: null,
+            width: null,
+            height: null,
+            baseAccuracy: null,
+            effectiveDistance: null,
+            muzzleVelocity: null,
+            emptyTacticalSlot: null,
+          },
+        },
+      ],
+    };
+
+    // Missing: nothing in stash or categoryCounts
+    const missing = computeGunsmithReadiness(gunsmithEntry, [], {});
+    expect(missing.status).toBe("missing");
+    expect(missing.ownedCount).toBe(0);
+    expect(missing.totalChecks).toBe(3);
+    expect(missing.weaponOwned).toBe(false);
+
+    // Partial: weapon owned + category owned, but required part missing
+    const catPartial: Record<string, RequiredItemCategoryCountDto> = {
+      [catId]: { total: 2, fir: 1 },
+    };
+    const partial = computeGunsmithReadiness(
+      gunsmithEntry,
+      [{ templateId: weaponTpl, count: 1, foundInRaid: false }],
+      catPartial
+    );
+    expect(partial.status).toBe("partial");
+    expect(partial.ownedCount).toBe(2);
+    expect(partial.totalChecks).toBe(3);
+    expect(partial.weaponOwned).toBe(true);
+    expect(partial.partOwnedByTpl[partTpl]).toBe(0);
+    expect(partial.categoryOwnedById[catId]).toBe(2);
+
+    // Ready: weapon + part + category all satisfied
+    const ready = computeGunsmithReadiness(
+      gunsmithEntry,
+      [
+        { templateId: weaponTpl, count: 1, foundInRaid: false },
+        { templateId: partTpl, count: 1, foundInRaid: false },
+      ],
+      catPartial
+    );
+    expect(ready.status).toBe("ready");
+    expect(ready.ownedCount).toBe(3);
+    expect(ready.totalChecks).toBe(3);
+    expect(ready.weaponOwned).toBe(true);
+    expect(ready.partOwnedByTpl[partTpl]).toBe(1);
+    expect(ready.categoryOwnedById[catId]).toBe(2);
   });
 });

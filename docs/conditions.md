@@ -30,7 +30,28 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   objective leaf so structural fields on the wrapper (`parentId`, `index`, `visibilityConditions`) stay intact. It mines
   `counter.conditions[]` for the primary child `conditionType` (preferring `Kills` when present, otherwise the first
   non-`Location` child, falling back to `CounterCreator`), `botRoles` (`savageRole`), location/zone/exit hints,
-  `requiredCount`, `requiredItems`, and `weaponAssembly`.
+  `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`.
+
+## Raid constraint extraction
+
+`ConditionFlattener` (`ConditionFlattener.RaidConstraints.cs`) extracts `raidConstraints` (`QuestRaidConstraintsDto`)
+from two shapes:
+
+- **Standalone leaves**: only `Kills`, `Shots`, and `Equipment` leaf nodes are inspected directly.
+- **`CounterCreator` children**: all `counter.conditions[]` children are scanned and merged (`daytimeFrom`/`daytimeTo`
+  from the first child with a non-zero `daytime` range, distinct union of `weapon` TPLs and `weaponModsInclusive` /
+  `equipmentInclusive` groups, and the first `distance` comparison with `value > 0`).
+
+From each inspected node, the extractor reads:
+
+- `daytime` (`from` / `to`, rounded to integer hours; omitted if both are `0` or missing)
+- `weapon` (distinct template IDs into `weaponTpls`)
+- `weaponModsInclusive` (nested any-of template groups into `weaponModGroups`)
+- `equipmentInclusive` (nested any-of template groups into `equipmentGroups`)
+- `distance` (`compareMethod` + positive `value` into `distance`)
+
+`QuestIndexBuilder.LocalizeRaidConstraints` then resolves display names into `weaponLabels`, `weaponModGroupLabels`,
+and `equipmentGroupLabels`.
 
 ## Item placement and hand-in extraction
 

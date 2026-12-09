@@ -234,7 +234,8 @@ public sealed class TraderQuestAssortUnlockIndex
                 var loyaltyLevel = 0;
                 assort.LoyalLevelItems?.TryGetValue(assortId, out loyaltyLevel);
 
-                var itemName = _itemNameResolver(itemTpl.ToString());
+                var itemTplStr = itemTpl.ToString();
+                var itemName = _itemNameResolver(itemTplStr);
                 var activeLocale = _localeCodeProvider();
                 var label = loyaltyLevel > 0
                     ? ServerPhraseCatalog.Format(activeLocale, "reward.assortment_unlock_full", itemName, traderName, loyaltyLevel)
@@ -244,7 +245,7 @@ public sealed class TraderQuestAssortUnlockIndex
                 AddReward(
                     byQuest,
                     questId.ToString(),
-                    new QuestRewardDto("AssortmentUnlock", label, null),
+                    new QuestRewardDto("AssortmentUnlock", label, null, sourceItemTpl: itemTplStr),
                     deduplicate: false);
             }
         }

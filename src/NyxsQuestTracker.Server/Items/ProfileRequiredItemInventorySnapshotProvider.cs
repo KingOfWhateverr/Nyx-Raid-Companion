@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -7,9 +8,11 @@ using System.Text;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxsQuestTracker.Server.Items;
 
@@ -24,19 +27,25 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly ProfileInventoryCounter _inventoryCounter;
     private readonly HideoutCatalogFileService _hideoutCatalog;
     private readonly QuestBoardSnapshotCache _snapshotCache;
+    private readonly SptItemTemplateCatalog? _itemTemplateCatalog;
+    private readonly JsonUtil? _jsonUtil;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
         QuestIndexProvider questIndexProvider,
         ProfileInventoryCounter inventoryCounter,
         HideoutCatalogFileService hideoutCatalog,
-        QuestBoardSnapshotCache snapshotCache)
+        QuestBoardSnapshotCache snapshotCache,
+        SptItemTemplateCatalog? itemTemplateCatalog = null,
+        JsonUtil? jsonUtil = null)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
         _inventoryCounter = inventoryCounter;
         _hideoutCatalog = hideoutCatalog;
         _snapshotCache = snapshotCache;
+        _itemTemplateCatalog = itemTemplateCatalog;
+        _jsonUtil = jsonUtil;
     }
 
     public RequiredItemInventoryVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -60,17 +69,26 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
         var relevantTemplateIds = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
         AddHideoutTemplateIds(_hideoutCatalog.LoadAreas(out _), relevantTemplateIds);
-        var stacks = _inventoryCounter.CountRelevantItems(GetInventoryItems(pmc), relevantTemplateIds);
+        AddRepeatableTemplateIds(pmc, relevantTemplateIds, _jsonUtil);
+
+        var inventoryItems = MaterializeInventoryItems(GetInventoryItems(pmc));
+        var stacks = _inventoryCounter.CountRelevantItems(inventoryItems, relevantTemplateIds);
+
+        var requiredCategoryIds = ExtractRequiredCategoryIds(tree);
+        var categoryCounts = requiredCategoryIds.Count > 0 && _itemTemplateCatalog is not null
+            ? CountRequiredCategories(inventoryItems, requiredCategoryIds, _itemTemplateCatalog)
+            : null;
+
         var profile = BuildProfile(profileId, pmc);
         var version = new RequiredItemInventoryVersionResponseDto(
             ApiVersion,
             tree.IndexVersion,
-            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks),
+            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts),
             DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             profile,
             relevantTemplateIds.Count);
 
-        return new PreparedRequiredItemInventorySnapshot(version, stacks);
+        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts);
     }
 
     internal static RequiredItemInventoryVersionResponseDto BuildVersion(
@@ -85,7 +103,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             prepared.Version.GeneratedAtUtc,
             prepared.Version.Profile,
             prepared.Version.TrackedTemplateCount,
-            prepared.Stacks);
+            prepared.Stacks,
+            prepared.CategoryCounts);
 
     internal static RequiredItemInventoryUnchangedResponseDto BuildUnchanged(
         RequiredItemInventoryVersionResponseDto version)
@@ -132,14 +151,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                         continue;
                     }
 
-                    foreach (var templateId in requirement.TargetItemTpls)
-                    {
-                        if (!string.IsNullOrWhiteSpace(templateId))
-                        {
-                            result.Add(templateId.Trim());
-                        }
-                    }
+                    AddNormalizedTemplateIds(requirement.TargetItemTpls, result);
                 }
+            }
+
+            if (objective.WeaponAssembly is { } weaponAssembly)
+            {
+                AddNormalizedTemplateIds(weaponAssembly.TargetItemTpls, result);
+                AddNormalizedTemplateIds(weaponAssembly.ContainsItemTpls, result);
             }
 
             if (objective.Children is not { Count: > 0 })
@@ -186,7 +205,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         QuestStatusProfileDto profile,
         string indexVersion,
         IEnumerable<string> relevantTemplateIds,
-        IReadOnlyList<RequiredItemInventoryStackDto> stacks)
+        IReadOnlyList<RequiredItemInventoryStackDto> stacks,
+        IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null)
     {
         var canonical = new StringBuilder(8 * 1024);
         canonical.Append(ApiVersion).Append('|')
@@ -220,8 +240,206 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(stack.IsEncoded?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('\n');
         }
 
+        if (categoryCounts is { Count: > 0 })
+        {
+            foreach (var entry in categoryCounts.OrderBy(static kvp => kvp.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                canonical.Append("cat|").Append(entry.Key).Append('|')
+                    .Append(entry.Value.Total).Append('|')
+                    .Append(entry.Value.Fir).Append('\n');
+            }
+        }
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
             .ToLowerInvariant();
+    }
+
+    internal static void AddRepeatableTemplateIds(
+        object? pmc,
+        ISet<string> result,
+        JsonUtil? jsonUtil)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        foreach (var (_, _, rq) in RepeatableQuestConditionReader.EnumerateActiveQuests(pmc))
+        {
+            try
+            {
+                var (_, objectives) = RepeatableQuestConditionReader.FlattenAvailableForFinish(rq, jsonUtil);
+                foreach (var obj in objectives)
+                {
+                    foreach (var leaf in obj.Leaves)
+                    {
+                        if (leaf.RequiredItems is { Count: > 0 })
+                        {
+                            foreach (var req in leaf.RequiredItems)
+                            {
+                                if (req.IsQuestItem != true)
+                                {
+                                    AddNormalizedTemplateIds(req.TargetItemTpls, result);
+                                }
+                            }
+                        }
+
+                        if (leaf.WeaponAssembly is { } weapon)
+                        {
+                            AddNormalizedTemplateIds(weapon.TargetItemTpls, result);
+                            AddNormalizedTemplateIds(weapon.ContainsItemTpls, result);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore malformed repeatable quest payloads during inventory tracking.
+            }
+        }
+    }
+
+    internal static IReadOnlySet<string> ExtractRequiredCategoryIds(QuestTreeIndexResponseDto tree)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var quest in tree.Traders.SelectMany(static trader => trader.Quests))
+        {
+            if (quest.Objectives is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            var stack = new Stack<QuestConditionNodeDto>(quest.Objectives);
+            while (stack.Count > 0)
+            {
+                var node = stack.Pop();
+                if (node.WeaponAssembly?.RequiredCategoryIds is { Count: > 0 } categories)
+                {
+                    AddNormalizedTemplateIds(categories, result);
+                }
+
+                if (node.Children is { Count: > 0 })
+                {
+                    foreach (var child in node.Children)
+                    {
+                        stack.Push(child);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    internal static IReadOnlyDictionary<string, RequiredItemCategoryCountDto> CountRequiredCategories(
+        IEnumerable<object?> inventoryItems,
+        IReadOnlySet<string> requiredCategoryIds,
+        SptItemTemplateCatalog itemTemplateCatalog)
+    {
+        var totals = new Dictionary<string, (long Total, long Fir)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var catId in requiredCategoryIds)
+        {
+            totals[catId] = (0, 0);
+        }
+
+        foreach (var item in inventoryItems)
+        {
+            if (item is null)
+            {
+                continue;
+            }
+
+            var templateId = ProfileValueReader.GetString(item, "Template", "_tpl", "Tpl", "tpl")?.Trim();
+            if (string.IsNullOrWhiteSpace(templateId))
+            {
+                continue;
+            }
+
+            var ancestors = itemTemplateCatalog.GetAncestorChain(templateId);
+            if (ancestors.Count == 0)
+            {
+                continue;
+            }
+
+            List<string>? matchedCategories = null;
+            for (var i = 0; i < ancestors.Count; i++)
+            {
+                var ancestor = ancestors[i];
+                if (requiredCategoryIds.Contains(ancestor))
+                {
+                    matchedCategories ??= new List<string>(2);
+                    if (!matchedCategories.Contains(ancestor, StringComparer.OrdinalIgnoreCase))
+                    {
+                        matchedCategories.Add(ancestor);
+                    }
+                }
+            }
+
+            if (matchedCategories is null)
+            {
+                continue;
+            }
+
+            var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
+            var stack = ProfileValueReader.GetLong(upd, "StackObjectsCount", "stackObjectsCount");
+            if (stack < 1)
+            {
+                stack = 1;
+            }
+
+            var foundInRaid = ProfileValueReader.TryGetBool(upd, "SpawnedInSession", "spawnedInSession") ?? false;
+
+            for (var i = 0; i < matchedCategories.Count; i++)
+            {
+                var catId = matchedCategories[i];
+                var (prevTotal, prevFir) = totals[catId];
+                totals[catId] = (prevTotal + stack, prevFir + (foundInRaid ? stack : 0L));
+            }
+        }
+
+        var result = new Dictionary<string, RequiredItemCategoryCountDto>(totals.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var (catId, counts) in totals)
+        {
+            result[catId] = new RequiredItemCategoryCountDto(
+                Total: (int)Math.Clamp(counts.Total, 0L, int.MaxValue),
+                Fir: (int)Math.Clamp(counts.Fir, 0L, int.MaxValue));
+        }
+
+        return result;
+    }
+
+    private static void AddNormalizedTemplateIds(IEnumerable<string>? templateIds, ISet<string> result)
+    {
+        if (templateIds is null)
+        {
+            return;
+        }
+
+        foreach (var templateId in templateIds)
+        {
+            if (!string.IsNullOrWhiteSpace(templateId))
+            {
+                result.Add(templateId.Trim());
+            }
+        }
+    }
+
+    private static IReadOnlyList<object?> MaterializeInventoryItems(object? inventoryItems)
+    {
+        if (inventoryItems is not IEnumerable enumerable)
+        {
+            return Array.Empty<object?>();
+        }
+
+        if (inventoryItems is IReadOnlyList<object?> list)
+        {
+            return list;
+        }
+
+        var materialized = new List<object?>();
+        foreach (var item in enumerable)
+        {
+            materialized.Add(item);
+        }
+
+        return materialized;
     }
 
     private static object? GetInventoryItems(object? pmc)
@@ -234,21 +452,26 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             profileId ?? string.Empty,
             ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
             ProfileValueReader.GetString(info, "Side") ?? string.Empty,
-            ProfileValueReader.GetInt(info, "Level"));
+            ProfileValueReader.GetInt(info, "Level"),
+            Math.Max(0L, ProfileValueReader.GetLong(info, "Experience")));
     }
 
     internal sealed class PreparedRequiredItemInventorySnapshot
     {
         internal PreparedRequiredItemInventorySnapshot(
             RequiredItemInventoryVersionResponseDto version,
-            IReadOnlyList<RequiredItemInventoryStackDto> stacks)
+            IReadOnlyList<RequiredItemInventoryStackDto> stacks,
+            IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null)
         {
             Version = version;
             Stacks = stacks;
+            CategoryCounts = categoryCounts;
         }
 
         internal RequiredItemInventoryVersionResponseDto Version { get; }
 
         internal IReadOnlyList<RequiredItemInventoryStackDto> Stacks { get; }
+
+        internal IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts { get; }
     }
 }

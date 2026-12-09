@@ -103,7 +103,20 @@ public sealed record QuestIndexObjectiveLeafDto(
     [property: JsonPropertyName("conditionIndex")] int? ConditionIndex = null,
     [property: JsonPropertyName("parentId")] string? ParentId = null,
     [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string>? VisibilityConditionTargets = null,
-    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null
+    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null,
+    [property: JsonPropertyName("raidConstraints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRaidConstraintsDto? RaidConstraints = null
+);
+
+public sealed record QuestRaidConstraintsDto(
+    [property: JsonPropertyName("daytimeFrom"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DaytimeFrom = null,
+    [property: JsonPropertyName("daytimeTo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DaytimeTo = null,
+    [property: JsonPropertyName("weaponTpls"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponTpls = null,
+    [property: JsonPropertyName("weaponLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? WeaponLabels = null,
+    [property: JsonPropertyName("weaponModGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroups = null,
+    [property: JsonPropertyName("weaponModGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroupLabels = null,
+    [property: JsonPropertyName("equipmentGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroups = null,
+    [property: JsonPropertyName("equipmentGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroupLabels = null,
+    [property: JsonPropertyName("distance"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestNumericComparisonDto? Distance = null
 );
 
 public sealed record QuestWeaponAssemblyRequirementDto(

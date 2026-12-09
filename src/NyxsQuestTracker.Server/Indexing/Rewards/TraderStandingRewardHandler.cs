@@ -23,6 +23,14 @@ internal sealed class TraderStandingRewardHandler : IQuestRewardHandler
             label = $"{label} {QuestRewardHandlerContext.FormatTraderStandingValue(value.Value)}";
         }
 
-        return new[] { new QuestRewardDto("TraderStanding", label, null) };
+        return new[]
+        {
+            new QuestRewardDto(
+                "TraderStanding",
+                label,
+                null,
+                targetTraderId: string.IsNullOrWhiteSpace(targetTraderId) ? null : targetTraderId.Trim(),
+                standingDelta: value)
+        };
     }
 }

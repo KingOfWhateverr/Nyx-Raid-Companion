@@ -243,6 +243,113 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
+    internal static async Task HandlePinsGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var store = context.RequestServices.GetRequiredService<PinnedQuestsStore>();
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
+                ? requestedProfileId.Trim()
+                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+
+            var pinnedQuestIds = store.GetPinnedQuestIds(profileId);
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                profileId = profileId ?? string.Empty,
+                pinnedQuestIds,
+            });
+        }
+        catch (Exception ex)
+        {
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "pins GET", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "pins_get_failed" });
+        }
+    }
+
+    internal static async Task HandlePinsPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var store = context.RequestServices.GetRequiredService<PinnedQuestsStore>();
+
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
+            {
+                return;
+            }
+
+            var root = bodyRead.Document!.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+                return;
+            }
+
+            if (!TryGetPropertyIgnoreCase(root, "pinnedQuestIds", out var pinsProp)
+                || pinsProp.ValueKind != JsonValueKind.Array)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
+                return;
+            }
+
+            var parsedIds = new System.Collections.Generic.List<string>(pinsProp.GetArrayLength());
+            foreach (var entry in pinsProp.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.String)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
+                    return;
+                }
+
+                var value = entry.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    parsedIds.Add(value);
+                }
+            }
+
+            var requestedProfileId = ReadString(root, "profileId", string.Empty);
+            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
+                ? requestedProfileId.Trim()
+                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+
+            if (string.IsNullOrWhiteSpace(profileId))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "no_profile_selected" });
+                return;
+            }
+
+            var saved = store.SetPinnedQuestIds(profileId, parsedIds);
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                profileId,
+                pinnedQuestIds = saved,
+            });
+        }
+        catch (Exception ex)
+        {
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "pins POST", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "pins_post_failed" });
+        }
+    }
+
     private static object BuildVisibilityGetPayload(EffectiveQuestVisibilitySnapshot snapshot) => new
     {
         christmasMode = snapshot.Configured.ChristmasMode,

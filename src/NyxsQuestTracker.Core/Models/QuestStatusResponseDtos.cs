@@ -11,7 +11,8 @@ public sealed record QuestStatusResponseDto(
     [property: JsonPropertyName("stats")] QuestStatusStatsDto Stats,
     [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("traders")] IReadOnlyList<QuestStatusTraderInfoDto> Traders,
-    [property: JsonPropertyName("quests")] IReadOnlyList<QuestStatusQuestDto> Quests
+    [property: JsonPropertyName("quests")] IReadOnlyList<QuestStatusQuestDto> Quests,
+    [property: JsonPropertyName("repeatableQuests"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RepeatableQuestDto>? RepeatableQuests = null
 );
 
 public sealed record QuestStatusVersionResponseDto(
@@ -43,7 +44,8 @@ public sealed record QuestStatusProfileDto(
     [property: JsonPropertyName("profileId")] string ProfileId,
     [property: JsonPropertyName("nickname")] string Nickname,
     [property: JsonPropertyName("side")] string Side,
-    [property: JsonPropertyName("level")] int Level
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("experience")] long Experience = 0
 );
 
 public sealed record QuestStatusTraderInfoDto(
@@ -60,7 +62,8 @@ public sealed record QuestStatusQuestDto(
     [property: JsonPropertyName("questId")] string QuestId,
     [property: JsonPropertyName("status")] QuestStatus Status,
     [property: JsonPropertyName("completedConditionIds")] IReadOnlyList<string> CompletedConditionIds,
-    [property: JsonPropertyName("objectives")] IReadOnlyList<QuestStatusObjectiveDto> Objectives
+    [property: JsonPropertyName("objectives")] IReadOnlyList<QuestStatusObjectiveDto> Objectives,
+    [property: JsonPropertyName("availableAfterUnlockUnix"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AvailableAfterUnlockUnix = null
 );
 
 public sealed record QuestStatusObjectiveDto(
@@ -80,4 +83,30 @@ public sealed record QuestStatusObjectiveProgressDto(
 public sealed record QuestStatusObjectiveQuantityDto(
     [property: JsonPropertyName("current")] int Current,
     [property: JsonPropertyName("required")] int Required
+);
+
+public sealed record RepeatableQuestDto(
+    [property: JsonPropertyName("questId")] string QuestId,
+    [property: JsonPropertyName("category")] string Category,
+    [property: JsonPropertyName("traderId")] string TraderId,
+    [property: JsonPropertyName("traderName")] string TraderName,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("status")] QuestStatus Status,
+    [property: JsonPropertyName("endTimeUnix")] long? EndTimeUnix,
+    [property: JsonPropertyName("xpReward")] int XpReward,
+    [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards,
+    [property: JsonPropertyName("objectives")] IReadOnlyList<RepeatableQuestObjectiveDto> Objectives
+);
+
+public sealed record RepeatableQuestObjectiveDto(
+    [property: JsonPropertyName("objectiveId")] string ObjectiveId,
+    [property: JsonPropertyName("conditionId")] string ConditionId,
+    [property: JsonPropertyName("conditionType")] string? ConditionType,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("map")] MapRefDto? Map,
+    [property: JsonPropertyName("requiredCount")] int RequiredCount,
+    [property: JsonPropertyName("currentCount")] int CurrentCount,
+    [property: JsonPropertyName("state")] ObjectiveProgressState State,
+    [property: JsonPropertyName("requiredItems")] IReadOnlyList<QuestItemRequirementDto>? RequiredItems = null,
+    [property: JsonPropertyName("raidConstraints")] QuestRaidConstraintsDto? RaidConstraints = null
 );

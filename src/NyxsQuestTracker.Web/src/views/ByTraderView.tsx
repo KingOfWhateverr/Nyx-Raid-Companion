@@ -1,11 +1,19 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { QuestDetailContent } from "../components/QuestDetailContent";
-import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
+import {
+  EventCategoryBadge,
+  PinQuestButton,
+  QuestStatusBadge,
+  RaidConstraintsPills,
+  RepeatableCategoryBadge,
+} from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
+import { formatUnlockCountdown } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   formatMapRefLabel,
+  formatRewardAmount,
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
   getQuestStatus,
@@ -15,10 +23,12 @@ import {
   type LiveStatusMaps,
   resolveBtrActiveFamilyMember,
 } from "../domain/questIndex";
+import { formatNumber } from "../i18n";
+import { formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import type { QuestBranchDto, QuestStatusTraderInfoDto } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { ObjectiveProgressState, QuestStatus } from "../types/api";
 
 interface ByTraderViewProps {
   questIndex: BuiltQuestIndex;
@@ -35,7 +45,11 @@ export function ByTraderView({
   traderStatusById,
   selectedTraderId,
 }: ByTraderViewProps): JSX.Element {
-  const { t } = useTranslation();
+  const { locale, t } = useTranslation();
+  const state = useAppStore();
+  const pinnedQuestIds = state.pinnedQuestIds;
+  const repeatableQuests = state.repeatableQuests;
+
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
@@ -63,6 +77,10 @@ export function ByTraderView({
     }
     return map;
   }, [questIndex, statusMaps]);
+
+  const traderRepeatables = useMemo(() => {
+    return repeatableQuests.filter((rq) => rq.traderId === activeTraderId);
+  }, [repeatableQuests, activeTraderId]);
 
   const filteredQuests = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -248,6 +266,91 @@ export function ByTraderView({
         </div>
 
         <div class="nqt-quest-list-scroll">
+          {traderRepeatables.length > 0 && (
+            <div class="nqt-repeatable-section">
+              <div class="nqt-repeatable-head">
+                {t("repeatable.heading", { count: traderRepeatables.length })}
+              </div>
+              {traderRepeatables.map((rq) => {
+                const expiry = formatUnlockCountdown(rq.endTimeUnix);
+                const isPinned = pinnedQuestIds.has(rq.questId);
+                return (
+                  <div key={rq.questId} class="nqt-repeatable-card">
+                    <div class="nqt-quest-row-top">
+                      <span class="nqt-quest-row-title">{rq.title}</span>
+                      <div class="nqt-tag-row">
+                        <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
+                        <RepeatableCategoryBadge category={rq.category} compact />
+                        <QuestStatusBadge status={rq.status} compact />
+                      </div>
+                    </div>
+                    <div class="nqt-quest-row-meta nqt-mono">
+                      {expiry ? (
+                        <span class="nqt-timegate-pill">
+                          {t("repeatable.expiresIn", { duration: expiry })}
+                        </span>
+                      ) : rq.endTimeUnix ? (
+                        <span class="nqt-text-muted">{t("repeatable.expired")}</span>
+                      ) : null}
+                      {rq.xpReward > 0 && (
+                        <span class="nqt-ok-text">
+                          {t("repeatable.xpReward", { xp: formatNumber(rq.xpReward, locale) })}
+                        </span>
+                      )}
+                    </div>
+                    {rq.objectives.length > 0 && (
+                      <div class="nqt-repeatable-objs">
+                        {rq.objectives.map((obj) => {
+                          const reqCount = Math.max(1, obj.requiredCount || 1);
+                          const curCount = Math.min(reqCount, Math.max(0, obj.currentCount || 0));
+                          const pct =
+                            obj.state === ObjectiveProgressState.Complete
+                              ? 100
+                              : Math.min(100, Math.round((curCount / reqCount) * 100));
+                          const mapLbl = formatMapRefLabel(obj.map, questIndex.mapById);
+                          return (
+                            <div key={obj.objectiveId} class="nqt-repeatable-obj">
+                              <div class="nqt-repeatable-obj-top">
+                                <span>{obj.text}</span>
+                                <span class="nqt-mono nqt-text-muted">
+                                  {formatNumber(curCount, locale)}/{formatNumber(reqCount, locale)}
+                                </span>
+                              </div>
+                              <div class="nqt-obj-tags">
+                                {mapLbl && <span class="nqt-tag">{mapLbl}</span>}
+                                <RaidConstraintsPills constraints={obj.raidConstraints} />
+                              </div>
+                              <div class="nqt-progress-track is-thin">
+                                <div
+                                  class={`nqt-progress-fill ${pct >= 100 ? "is-complete" : ""}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {rq.rewards.length > 0 && (
+                      <div class="nqt-repeatable-rewards">
+                        {rq.rewards.slice(0, 4).map((r, idx) => {
+                          const disp = formatRewardDisplay(r, locale);
+                          const amt = formatRewardAmount(r, locale);
+                          return (
+                            <span key={`${r.type}-${idx}`} class="nqt-tag">
+                              {amt ? `${amt} ` : ""}
+                              {disp.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {filteredQuests.length === 0 ? (
             <div class="nqt-empty-state">
               <strong>{t("traders.emptyTitle")}</strong>
@@ -263,6 +366,7 @@ export function ByTraderView({
               );
               const isSelected = quest.questId === selectedQuestId;
               const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
+              const isPinned = pinnedQuestIds.has(quest.questId);
               const mapLabels = Array.from(
                 new Set(
                   (questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [])
@@ -272,15 +376,25 @@ export function ByTraderView({
               ).slice(0, 2);
 
               return (
-                <button
+                <div
                   key={quest.questId}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   class={`nqt-quest-row ${isSelected ? "is-active" : ""}`}
                   onClick={() => setSelectedQuestId(quest.questId)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedQuestId(quest.questId);
+                    }
+                  }}
                 >
                   <div class="nqt-quest-row-top">
                     <span class="nqt-quest-row-title">{getQuestDisplayTitle(quest)}</span>
-                    <QuestStatusBadge status={status} compact />
+                    <div class="nqt-tag-row">
+                      <PinQuestButton questId={quest.questId} pinned={isPinned} compact />
+                      <QuestStatusBadge status={status} compact />
+                    </div>
                   </div>
                   <div class="nqt-quest-row-meta">
                     {quest.minLevel !== null && (
@@ -310,7 +424,7 @@ export function ByTraderView({
                       </span>
                     </div>
                   )}
-                </button>
+                </div>
               );
             })
           )}

@@ -91,9 +91,40 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   - `botRoles` from `Kills` children (`savageRole`)
   - location, zone, and exit hints (`Location` child `target` mapped to `LocationId`, child `zoneId`/`exitName`, and
     primary child hints)
-  - `requiredCount`, `requiredItems`, and `weaponAssembly`
+  - `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`
 - Other non-`CounterCreator` containers with child conditions recurse into their children while inheriting location
   hints (`zoneId`, `locationId`, `target`, `exitName`).
+
+### Raid constraints (`QuestRaidConstraintsDto`)
+
+Objective leaves (and `RepeatableQuestObjectiveDto` items) may include an additive `raidConstraints` object (omitted
+when `null`) describing raid-prep and loadout requirements:
+
+- `daytimeFrom` / `daytimeTo`: optional integer raid hour bounds (`0`-`23` / `24`, omitted when both are `0` or absent)
+- `weaponTpls` / `weaponLabels`: optional distinct allowed weapon template IDs and localized display names
+- `weaponModGroups` / `weaponModGroupLabels`: optional nested any-of mod groups (`string[][]`) from
+  `weaponModsInclusive`
+- `equipmentGroups` / `equipmentGroupLabels`: optional nested any-of gear groups (`string[][]`) from
+  `equipmentInclusive`
+- `distance`: optional `QuestNumericComparisonDto` (`{ compareMethod, value }`) when `value > 0`
+
+### Reward attribution (`QuestRewardDto`)
+
+Alongside `type`, `label`, `amount`, `sourceItemTpl`, and `stage` (`"Started"` for on-accept unlocks), `QuestRewardDto`
+includes optional fields (omitted when `null`):
+
+- `targetTraderId`: target trader ID for `TraderStanding` and `TraderStandingRestore` rewards (resolved from `target`
+  or `traderId`, falling back to the quest's own trader)
+- `standingDelta`: signed numeric reputation delta (`double?`) from the reward's `value`
+
+### Pinned quests (`data/pins.json`)
+
+Per-profile quest pins are stored in `data/pins.json` by `PinnedQuestsStore` (`PinnedQuestsDocumentDto`, schema
+version `1`):
+
+- `schemaVersion`: `1`
+- `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` quest IDs (trimmed, case-insensitive
+  deduplicated, capped at `500` per profile; empty profiles are removed on save)
 
 ### Required items and placement objectives
 
@@ -173,9 +204,17 @@ the selected profile inventory without parsing the display label.
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
 `groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.
 
+Full quest status responses (`/questboard/api/status`) include `profile.experience`, optional
+`quests[].availableAfterUnlockUnix`, and optional `repeatableQuests` (`RepeatableQuestDto[]`, omitted when `null`). Each
+`RepeatableQuestDto` carries `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`,
+`xpReward`, `rewards` (`QuestRewardDto[]`), and `objectives` (`RepeatableQuestObjectiveDto[]` with `objectiveId`,
+`conditionId`, `conditionType`, `text`, `map`, `requiredCount`, `currentCount`, `state`, optional `requiredItems`, and
+optional `raidConstraints`).
+
 Full required-item inventory responses include `apiVersion`, `indexVersion`, `itemsVersion`, `generatedAtUtc`,
-`profile`, and `trackedTemplateCount`. The `items` array contains only tracked templates with a nonzero inventory
-count. Each entry is a qualifier-aware stack bucket:
+`profile`, `trackedTemplateCount`, `items`, and optional `categoryCounts` (`Dictionary<string,
+RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`). The `items` array contains
+only tracked templates with a nonzero inventory count. Each entry is a qualifier-aware stack bucket:
 
 ```text
 { templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded? }

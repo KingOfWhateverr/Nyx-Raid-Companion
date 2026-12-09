@@ -34,4 +34,12 @@ public sealed class QuestBoardSettingsController : ControllerBase
     [HttpPost("api/settings/profile")]
     public Task SetProfileAsync()
         => QuestBoardSettingsEndpoints.HandleProfilePostAsync(HttpContext, _logger);
+
+    [HttpGet("api/settings/pins")]
+    public Task GetPinsAsync()
+        => QuestBoardSettingsEndpoints.HandlePinsGetAsync(HttpContext, _logger);
+
+    [HttpPost("api/settings/pins")]
+    public Task SetPinsAsync()
+        => QuestBoardSettingsEndpoints.HandlePinsPostAsync(HttpContext, _logger);
 }

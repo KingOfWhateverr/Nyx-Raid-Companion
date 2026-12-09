@@ -12,6 +12,7 @@ import {
   fetchItemsVersion,
   fetchLocaleSettings,
   fetchMeta,
+  fetchPinnedQuests,
   fetchProfiles,
   fetchQuestVisibility,
   fetchRebuildStatus,
@@ -19,6 +20,7 @@ import {
   fetchSkillsVersion,
   fetchStatus,
   fetchStatusVersion,
+  updatePinnedQuests,
 } from "../api/client";
 import {
   type BuiltQuestIndex,
@@ -36,6 +38,8 @@ import type {
   QuestStatusTraderInfoDto,
   QuestTreeIndexResponseDto,
   QuestVisibilitySettingsDto,
+  RepeatableQuestDto,
+  RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
   SkillProgressGroupDto,
   UpdateQuestVisibilityRequestDto,
@@ -57,6 +61,8 @@ export type BootPhase =
   | "error";
 
 export type SyncHealth = "live" | "syncing" | "paused" | "retrying";
+
+export type AllocationPriorityMode = "quests_first" | "hideout_first";
 
 export interface AppStoreState {
   bootPhase: BootPhase;
@@ -82,9 +88,15 @@ export interface AppStoreState {
 
   traderStatusById: Map<string, QuestStatusTraderInfoDto>;
   statusMaps: LiveStatusMaps;
+  repeatableQuests: RepeatableQuestDto[];
   inventoryStacks: RequiredItemInventoryStackDto[];
+  categoryCounts: Record<string, RequiredItemCategoryCountDto>;
   hideoutProgress: HideoutProgressResponseDto | null;
   skillGroups: SkillProgressGroupDto[];
+
+  pinnedQuestIds: Set<string>;
+  allocationPriority: AllocationPriorityMode;
+  includeRepeatablesInItems: boolean;
 
   questVisibility: QuestVisibilitySettingsDto | null;
   localeSettings: LocaleSettingsResponseDto | null;
@@ -93,8 +105,92 @@ export interface AppStoreState {
 }
 
 const INDEX_CACHE_PREFIX = "nqt:index:v2:";
+const PINS_STORAGE_PREFIX = "nqt:pins:v1:";
+const ALLOC_PRIORITY_KEY = "nqt:pref:allocPriority:v1";
+const INCLUDE_REPEATABLES_KEY = "nqt:pref:includeRepeatables:v1";
+const MAX_PINS_PER_PROFILE = 500;
 const POLL_INTERVAL_MS = 3500;
 const WARMING_RETRY_MS = 2000;
+
+function normalizePinList(questIds: readonly string[] | null | undefined): string[] {
+  if (!questIds || questIds.length === 0) return [];
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of questIds) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(trimmed);
+    if (normalized.length >= MAX_PINS_PER_PROFILE) break;
+  }
+  return normalized;
+}
+
+function readLocalPins(profileId: string): string[] {
+  if (!profileId || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${PINS_STORAGE_PREFIX}${profileId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? normalizePinList(parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalPins(profileId: string, pins: readonly string[]): void {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${PINS_STORAGE_PREFIX}${profileId}`,
+      JSON.stringify(normalizePinList(pins))
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function readStoredAllocPriority(): AllocationPriorityMode {
+  if (typeof window === "undefined") return "quests_first";
+  try {
+    const raw = window.localStorage.getItem(ALLOC_PRIORITY_KEY);
+    return raw === "hideout_first" ? "hideout_first" : "quests_first";
+  } catch {
+    return "quests_first";
+  }
+}
+
+function writeStoredAllocPriority(mode: AllocationPriorityMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ALLOC_PRIORITY_KEY, mode);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function readStoredIncludeRepeatables(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(INCLUDE_REPEATABLES_KEY);
+    if (raw === "false" || raw === "0") return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function writeStoredIncludeRepeatables(include: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(INCLUDE_REPEATABLES_KEY, include ? "true" : "false");
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 function readCachedIndex(indexVersion: string): QuestTreeIndexResponseDto | null {
   if (!indexVersion) return null;
@@ -139,6 +235,7 @@ class AppStore {
   private isPollingInFlight = false;
   private isRefreshingIndex = false;
   private lastPollTimeMs = 0;
+  private pinMutationSeq = 0;
 
   constructor() {
     this.state = {
@@ -171,9 +268,14 @@ class AppStore {
       skillsVersion: "",
       traderStatusById: new Map(),
       statusMaps: buildLiveStatusMaps([]),
+      repeatableQuests: [],
       inventoryStacks: [],
+      categoryCounts: {},
       hideoutProgress: null,
       skillGroups: [],
+      pinnedQuestIds: new Set(),
+      allocationPriority: readStoredAllocPriority(),
+      includeRepeatablesInItems: readStoredIncludeRepeatables(),
       questVisibility: null,
       localeSettings: null,
       rebuildState: null,
@@ -339,6 +441,7 @@ class AppStore {
         meta,
         profiles: profilesRes.profiles ?? [],
         selectedProfileId,
+        pinnedQuestIds: new Set(readLocalPins(selectedProfileId)),
         rebuildState: meta.indexState ?? null,
         bootPhase: "loading_index",
         bootMessage: `Loading quest catalog (${meta.indexVersion || "current"})…`,
@@ -409,7 +512,8 @@ class AppStore {
 
   private async fetchAllLiveData(profileId: string, includeSettings: boolean): Promise<void> {
     const pid = profileId || undefined;
-    const [statusRes, itemsRes, hideoutRes, skillsRes, visibilityRes, localeRes] =
+    const pinSeqAtStart = this.pinMutationSeq;
+    const [statusRes, itemsRes, hideoutRes, skillsRes, visibilityRes, localeRes, pinsRes] =
       await Promise.all([
         fetchStatus(pid),
         fetchItems(pid).catch(() => null),
@@ -417,6 +521,7 @@ class AppStore {
         fetchSkills(pid).catch(() => null),
         includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
         includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
+        fetchPinnedQuests(pid).catch(() => null),
       ]);
 
     const patch: Partial<AppStoreState> = {};
@@ -431,12 +536,14 @@ class AppStore {
       patch.activeProfile = fullStatus.profile;
       patch.traderStatusById = traderStatusById;
       patch.statusMaps = buildLiveStatusMaps(fullStatus.quests);
+      patch.repeatableQuests = fullStatus.repeatableQuests ?? [];
     }
 
     if (itemsRes && !("unchanged" in itemsRes && itemsRes.unchanged)) {
       const fullItems = itemsRes as Exclude<typeof itemsRes, { unchanged: boolean }>;
       patch.itemsVersion = fullItems.itemsVersion;
       patch.inventoryStacks = fullItems.items ?? [];
+      patch.categoryCounts = fullItems.categoryCounts ?? {};
     }
 
     if (hideoutRes && !("unchanged" in hideoutRes && hideoutRes.unchanged)) {
@@ -457,6 +564,33 @@ class AppStore {
 
     if (localeRes) {
       patch.localeSettings = localeRes;
+    }
+
+    const effectiveProfileId =
+      patch.activeProfile?.profileId ||
+      pinsRes?.profileId ||
+      profileId ||
+      this.state.selectedProfileId;
+    const sameProfile =
+      !profileId || !this.state.selectedProfileId || this.state.selectedProfileId === profileId;
+
+    if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
+      const localPins = readLocalPins(effectiveProfileId);
+      if (pinsRes?.ok) {
+        const serverPins = normalizePinList(pinsRes.pinnedQuestIds);
+        if (serverPins.length > 0) {
+          writeLocalPins(effectiveProfileId, serverPins);
+          patch.pinnedQuestIds = new Set(serverPins);
+        } else if (localPins.length > 0) {
+          patch.pinnedQuestIds = new Set(localPins);
+          void updatePinnedQuests(localPins, effectiveProfileId).catch(() => null);
+        } else {
+          writeLocalPins(effectiveProfileId, []);
+          patch.pinnedQuestIds = new Set();
+        }
+      } else {
+        patch.pinnedQuestIds = new Set(localPins);
+      }
     }
 
     this.setState(patch);
@@ -542,6 +676,10 @@ class AppStore {
             patch.activeProfile = full.profile;
             patch.traderStatusById = traderStatusById;
             patch.statusMaps = buildLiveStatusMaps(full.quests);
+            patch.repeatableQuests = full.repeatableQuests ?? [];
+            if (profileChanged && full.profile?.profileId) {
+              patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
+            }
           })
         );
       }
@@ -554,6 +692,7 @@ class AppStore {
             const full = res as Exclude<typeof res, { unchanged: boolean }>;
             patch.itemsVersion = full.itemsVersion;
             patch.inventoryStacks = full.items ?? [];
+            patch.categoryCounts = full.categoryCounts ?? {};
           })
         );
       }
@@ -655,10 +794,67 @@ class AppStore {
     });
   }
 
+  togglePinnedQuest(questId: string): void {
+    const trimmed = questId.trim();
+    if (!trimmed) return;
+
+    this.pinMutationSeq++;
+    const next = new Set(this.state.pinnedQuestIds);
+    if (next.has(trimmed)) {
+      next.delete(trimmed);
+    } else {
+      const lower = trimmed.toLowerCase();
+      let removedMatch = false;
+      for (const existing of next) {
+        if (existing.toLowerCase() === lower) {
+          next.delete(existing);
+          removedMatch = true;
+        }
+      }
+      if (!removedMatch) {
+        next.add(trimmed);
+      }
+    }
+
+    const nextList = normalizePinList(Array.from(next));
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalPins(profileId, nextList);
+    this.setState({ pinnedQuestIds: new Set(nextList) });
+
+    void updatePinnedQuests(nextList, profileId || undefined).catch(() => null);
+  }
+
+  clearPinnedQuests(): void {
+    if (this.state.pinnedQuestIds.size === 0) return;
+
+    this.pinMutationSeq++;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalPins(profileId, []);
+    this.setState({ pinnedQuestIds: new Set() });
+
+    void updatePinnedQuests([], profileId || undefined).catch(() => null);
+  }
+
+  setAllocationPriority(mode: AllocationPriorityMode): void {
+    const next: AllocationPriorityMode =
+      mode === "hideout_first" ? "hideout_first" : "quests_first";
+    writeStoredAllocPriority(next);
+    this.setState({ allocationPriority: next });
+  }
+
+  setIncludeRepeatablesInItems(include: boolean): void {
+    const next = Boolean(include);
+    writeStoredIncludeRepeatables(next);
+    this.setState({ includeRepeatablesInItems: next });
+  }
+
   async selectProfile(profileId: string): Promise<void> {
     if (!profileId || profileId === this.state.selectedProfileId) return;
     this.setState({
       selectedProfileId: profileId,
+      pinnedQuestIds: new Set(readLocalPins(profileId)),
+      repeatableQuests: [],
+      categoryCounts: {},
       syncHealth: "syncing",
       statusVersion: "",
       itemsVersion: "",
@@ -668,11 +864,13 @@ class AppStore {
 
     try {
       const res = await apiSetProfile(profileId);
+      const resolvedId = res.profile.profileId;
       this.setState({
         activeProfile: res.profile,
-        selectedProfileId: res.profile.profileId,
+        selectedProfileId: resolvedId,
+        pinnedQuestIds: new Set(readLocalPins(resolvedId)),
       });
-      await this.fetchAllLiveData(res.profile.profileId, false);
+      await this.fetchAllLiveData(resolvedId, false);
       this.setState({
         syncHealth: "live",
         lastSyncedAt: new Date().toISOString(),

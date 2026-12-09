@@ -83,7 +83,8 @@ public sealed record QuestConditionNodeDto(
     [property: JsonPropertyName("parentId")] string? ParentId,
     [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string> VisibilityConditionTargets,
     [property: JsonPropertyName("children")] List<QuestConditionNodeDto> Children,
-    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null
+    [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null,
+    [property: JsonPropertyName("raidConstraints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRaidConstraintsDto? RaidConstraints = null
 );
 
 public sealed record QuestLinkDtoV2
@@ -143,18 +144,30 @@ public sealed record QuestRewardDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Stage { get; init; }
 
+    [JsonPropertyName("targetTraderId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetTraderId { get; init; }
+
+    [JsonPropertyName("standingDelta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? StandingDelta { get; init; }
+
     [JsonConstructor]
     public QuestRewardDto(
         string type,
         string? label,
         int? amount,
         string? sourceItemTpl = null,
-        string? stage = null)
+        string? stage = null,
+        string? targetTraderId = null,
+        double? standingDelta = null)
     {
         Type = type;
         Label = label;
         Amount = amount;
         SourceItemTpl = sourceItemTpl;
         Stage = stage;
+        TargetTraderId = targetTraderId;
+        StandingDelta = standingDelta;
     }
 }

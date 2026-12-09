@@ -28,7 +28,7 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/assets/app.js` | Read the embedded Quest Board JavaScript bundle (alias: `/questboard/js/{asset}` for `app.js`). |
 | GET | `/questboard/assets/map-banner/{mapId}` | Read a configured map banner asset. |
 | GET | `/questboard/assets/trader-avatar/{traderId}` | Read a configured trader avatar asset. |
-| GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `indexState`, `collectorQuestId`, `traders`, `maps`, `specialItemTpls`). |
+| GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`). |
 | GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "2"`). POST is required for `rebuild` or `file`/`writeFile`. |
 | GET/POST | `/questboard/api/v1/index` | Read the flat v1 quest index. POST is required for `rebuild`. |
 | POST | `/questboard/api/admin/rebuild` | Start a background index rebuild. |
@@ -44,6 +44,7 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
 | GET/POST | `/questboard/api/settings/quest-visibility` | Read or update 3-state event (`auto`/`show`/`hide`) and Arena quest visibility settings. |
 | GET/POST | `/questboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
+| GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs persisted in `data/pins.json`. |
 | POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
 
 Debug routes are registered and return `200` only when `enableDebugEndpoints` is `true` in the runtime settings file
@@ -74,3 +75,33 @@ routes are:
   `HideoutQuestProductionUnlockIndex`, clears `QuestBoardSnapshotCache`, and triggers an async index rebuild
   (`settings.locale`), returning `{ ok: true, localeCode, kicked }`. Unsupported codes return `400`
   (`unsupported_locale`).
+
+### Pinned quests (`/questboard/api/settings/pins`)
+
+- **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
+  returns `{ ok: true, profileId, pinnedQuestIds }` (`Cache-Control: no-store`).
+- **POST** accepts `{ "pinnedQuestIds": string[], "profileId"?: string }` (defaulting `profileId` to the resolved
+  selected profile when omitted), trims and deduplicates quest IDs case-insensitively (capped at 500 per profile),
+  persists `data/pins.json`, and returns `{ ok: true, profileId, pinnedQuestIds }`. Invalid JSON (`invalid_json`),
+  missing/non-array/non-string `pinnedQuestIds` (`invalid_pinned_quest_ids`), or an unresolved profile
+  (`no_profile_selected`) return `400`.
+
+## Additive response fields
+
+Recent progression, raid-prep, and item-planning endpoints expose additive fields while keeping existing shapes
+compatible:
+
+- **`GET /questboard/api/meta`**:
+  - `pmcLevelCumulativeXp`: array of cumulative PMC XP thresholds ordered by level (index `0` = level 1) for XP and
+    level-milestone forecasting.
+  - `traders[].loyaltyThresholds`: array of `{ loyaltyLevel, minLevel, minSalesSum, minStanding }` objects per trader.
+- **`GET /questboard/api/status`**:
+  - `profile.experience`: selected profile's cumulative PMC experience (`long`, defaulting to `0`).
+  - `quests[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
+    time-gated `AvailableAfter` (`9`) quest becomes available.
+  - `repeatableQuests`: optional array (omitted when `null`) of active/available repeatable quests (`RepeatableQuestDto`
+    with `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
+    `objectives`).
+- **`GET /questboard/api/items`**:
+  - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
+    counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.

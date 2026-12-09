@@ -121,7 +121,11 @@ public sealed class HideoutQuestProductionUnlockIndex
             }
 
             var label = BuildLabel(recipe, activeLocale);
-            var reward = new QuestRewardDto("ProductionScheme", label, null);
+            var productTpl = !string.IsNullOrWhiteSpace(recipe.EndProductTpl)
+                && SPTarkov.Server.Core.Models.Common.MongoId.IsValidMongoId(recipe.EndProductTpl.Trim())
+                ? recipe.EndProductTpl.Trim()
+                : null;
+            var reward = new QuestRewardDto("ProductionScheme", label, null, sourceItemTpl: productTpl);
 
             foreach (var questId in recipe.QuestIds)
             {

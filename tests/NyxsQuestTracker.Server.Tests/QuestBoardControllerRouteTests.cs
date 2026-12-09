@@ -48,6 +48,8 @@ public sealed class QuestBoardControllerRouteTests
             "GET /questboard/api/profiles",
             "GET /questboard/api/settings/locale",
             "POST /questboard/api/settings/locale",
+            "GET /questboard/api/settings/pins",
+            "POST /questboard/api/settings/pins",
             "POST /questboard/api/settings/profile",
             "GET /questboard/api/settings/quest-visibility",
             "POST /questboard/api/settings/quest-visibility",

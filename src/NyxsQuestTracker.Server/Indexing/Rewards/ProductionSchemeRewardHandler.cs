@@ -12,7 +12,7 @@ internal sealed class ProductionSchemeRewardHandler : IQuestRewardHandler
 
     public IReadOnlyList<QuestRewardDto> Handle(JsonElement reward, QuestRewardExtractionContext context)
     {
-        var productName = context.Helpers.TryResolveFirstRootItemName(reward);
+        var (productTpl, productName) = context.Helpers.TryResolveFirstRootItem(reward);
         var areaType = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "traderId")
             ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "areaType")
             ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "targetAreaType");
@@ -39,6 +39,6 @@ internal sealed class ProductionSchemeRewardHandler : IQuestRewardHandler
             label = context.Helpers.GetPhrase("reward.production_unlock_fallback");
         }
 
-        return new[] { new QuestRewardDto("ProductionScheme", label, null) };
+        return new[] { new QuestRewardDto("ProductionScheme", label, null, sourceItemTpl: productTpl) };
     }
 }

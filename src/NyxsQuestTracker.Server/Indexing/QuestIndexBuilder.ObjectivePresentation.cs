@@ -420,6 +420,16 @@ public sealed partial class QuestIndexBuilder
                     }
                 }
 
+                if (updatedLeaf.RaidConstraints is { } raidConstraints)
+                {
+                    var localized = LocalizeRaidConstraints(raidConstraints, _displayNameResolver);
+                    if (!Equals(localized, raidConstraints))
+                    {
+                        updatedLeaf = updatedLeaf with { RaidConstraints = localized };
+                        changed = true;
+                    }
+                }
+
                 updatedLeaves.Add(changed ? updatedLeaf : leaf);
             }
 
@@ -429,5 +439,93 @@ public sealed partial class QuestIndexBuilder
         return updatedObjectives;
     }
 
+    internal static QuestRaidConstraintsDto? LocalizeRaidConstraints(
+        QuestRaidConstraintsDto? raidConstraints,
+        SptDisplayNameResolver? displayNameResolver)
+    {
+        if (raidConstraints is null || displayNameResolver is null)
+        {
+            return raidConstraints;
+        }
 
+        IReadOnlyList<string>? weaponLabels = null;
+        if (raidConstraints.WeaponTpls is { Count: > 0 })
+        {
+            weaponLabels = LocalizeDistinctLabels(raidConstraints.WeaponTpls, displayNameResolver);
+        }
+
+        var weaponModGroupLabels = LocalizeGroupLabels(raidConstraints.WeaponModGroups, displayNameResolver);
+        var equipmentGroupLabels = LocalizeGroupLabels(raidConstraints.EquipmentGroups, displayNameResolver);
+
+        if (weaponLabels is null && weaponModGroupLabels is null && equipmentGroupLabels is null)
+        {
+            return raidConstraints;
+        }
+
+        return raidConstraints with
+        {
+            WeaponLabels = weaponLabels ?? raidConstraints.WeaponLabels,
+            WeaponModGroupLabels = weaponModGroupLabels ?? raidConstraints.WeaponModGroupLabels,
+            EquipmentGroupLabels = equipmentGroupLabels ?? raidConstraints.EquipmentGroupLabels,
+        };
+    }
+
+    private static IReadOnlyList<string>? LocalizeDistinctLabels(
+        IReadOnlyList<string> tpls,
+        SptDisplayNameResolver displayNameResolver)
+    {
+        var labels = new List<string>(tpls.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var tpl in tpls)
+        {
+            if (string.IsNullOrWhiteSpace(tpl))
+            {
+                continue;
+            }
+
+            var label = displayNameResolver.ItemNameOrTpl(tpl.Trim());
+            if (!string.IsNullOrWhiteSpace(label) && seen.Add(label))
+            {
+                labels.Add(label);
+            }
+        }
+
+        return labels.Count == 0 ? null : labels;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>>? LocalizeGroupLabels(
+        IReadOnlyList<IReadOnlyList<string>>? groups,
+        SptDisplayNameResolver displayNameResolver)
+    {
+        if (groups is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var localizedGroups = new List<IReadOnlyList<string>>(groups.Count);
+        var seenGroupKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in groups)
+        {
+            if (group is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            var labels = LocalizeDistinctLabels(group, displayNameResolver);
+            if (labels is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            var key = string.Join("\u001F", labels);
+            if (seenGroupKeys.Add(key))
+            {
+                localizedGroups.Add(labels);
+            }
+        }
+
+        return localizedGroups.Count == 0 ? null : localizedGroups;
+    }
 }

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
-import { buildRaidPrepSummary } from "../domain/raidPrep";
+import {
+  buildRaidPrepSummary,
+  detectMapSynergies,
+  rankRecommendedRaidMaps,
+} from "../domain/raidPrep";
 import type {
   QuestBoardMetaDto,
   QuestBranchDto,
   QuestTreeIndexResponseDto,
+  RepeatableQuestDto,
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
@@ -339,5 +344,545 @@ describe("raidPrep engine", () => {
     const { index, statusMaps, stash } = makeRaidPrepFixture();
     expect(buildRaidPrepSummary("any_location", index, statusMaps, stash)).toBeNull();
     expect(buildRaidPrepSummary("hideout", index, statusMaps, stash)).toBeNull();
+  });
+
+  it("filters by pinnedOnly + pinnedQuestIds and includes active repeatableQuests in checklist", () => {
+    const { index, statusMaps, stash } = makeRaidPrepFixture();
+    const repeatables: RepeatableQuestDto[] = [
+      {
+        questId: "rep-daily-customs",
+        category: "Daily",
+        traderId: "54cb50c76803fa8b248b4571",
+        traderName: "Prapor",
+        title: "Daily Scav Sweep",
+        status: QuestStatus.Started,
+        endTimeUnix: 1767229200,
+        xpReward: 4200,
+        rewards: [],
+        objectives: [
+          {
+            objectiveId: "rep-obj-1",
+            conditionId: "rep-c-1",
+            conditionType: "Kills",
+            text: "Eliminate 8 Scavs on Customs",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            requiredCount: 8,
+            currentCount: 3,
+            state: ObjectiveProgressState.InProgress,
+          },
+        ],
+      },
+      {
+        questId: "rep-avail-customs",
+        category: "Weekly",
+        traderId: "54cb50c76803fa8b248b4571",
+        traderName: "Prapor",
+        title: "Available Weekly",
+        status: QuestStatus.AvailableForStart,
+        endTimeUnix: 1767229200,
+        xpReward: 9000,
+        rewards: [],
+        objectives: [
+          {
+            objectiveId: "rep-obj-2",
+            conditionId: "rep-c-2",
+            conditionType: "Kills",
+            text: "Eliminate 20 Scavs on Customs",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            requiredCount: 20,
+            currentCount: 0,
+            state: ObjectiveProgressState.InProgress,
+          },
+        ],
+      },
+    ];
+
+    const withRepeatables = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
+      repeatableQuests: repeatables,
+    });
+    expect(withRepeatables!.repeatableQuestCount).toBe(1);
+    expect(withRepeatables!.questCount).toBe(3);
+    const repGroup = withRepeatables!.actionChecklist.find(
+      (g) => g.questId === "rep-daily-customs"
+    );
+    expect(repGroup).toBeDefined();
+    expect(repGroup!.isRepeatable).toBe(true);
+    expect(repGroup!.repeatableCategory).toBe("Daily");
+    expect(repGroup!.objectives[0].current).toBe(3);
+    expect(repGroup!.objectives[0].required).toBe(8);
+
+    // pinnedOnly restricts standard quests, bringIntoRaid, and repeatables to pinnedQuestIds
+    const pinnedOnlySummary = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(["q-checking", "rep-daily-customs"]),
+      repeatableQuests: repeatables,
+    });
+    expect(pinnedOnlySummary!.questCount).toBe(2);
+    expect(pinnedOnlySummary!.bringIntoRaid).toHaveLength(0);
+    expect(pinnedOnlySummary!.actionChecklist.map((g) => g.questId).sort()).toEqual([
+      "q-checking",
+      "rep-daily-customs",
+    ]);
+    expect(pinnedOnlySummary!.actionChecklist.every((g) => g.isPinned)).toBe(true);
+  });
+
+  it("extracts loadoutRequirements, daytime windows, and detects daytime + weapon conflicts and synergies", () => {
+    const praporId = "54cb50c76803fa8b248b4571";
+    const quests: QuestBranchDto[] = [
+      {
+        questId: "q-night-shotgun",
+        questName: "Night Shotgun",
+        title: "Night Shotgun",
+        traderId: praporId,
+        minLevel: 10,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "obj-ns",
+            conditionId: "c-ns",
+            rootConditionId: "c-ns",
+            questId: "q-night-shotgun",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            questType: "Kills",
+            targetQuestId: null,
+            conditionText: "Eliminate 10 Scavs at Dorms between 22:00 and 05:00",
+            requiredCount: 10,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+            raidConstraints: {
+              daytimeFrom: 22,
+              daytimeTo: 5,
+              weaponTpls: ["tpl-mp153"],
+              weaponLabels: ["MP-153"],
+              weaponModGroups: [["tpl-supp"]],
+              weaponModGroupLabels: [["12ga Suppressor"]],
+              equipmentGroups: [["tpl-ushanka"]],
+              equipmentGroupLabels: [["Ushanka ear flap hat"]],
+              distance: { compareMethod: ">=", value: 40 },
+            },
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-night-scavs-2",
+        questName: "Night Scavs 2",
+        title: "Night Scavs 2",
+        traderId: praporId,
+        minLevel: 12,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "obj-ns2",
+            conditionId: "c-ns2",
+            rootConditionId: "c-ns2",
+            questId: "q-night-scavs-2",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            questType: "Kills",
+            targetQuestId: null,
+            conditionText: "Eliminate 5 Scavs at Dorms at night",
+            requiredCount: 5,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+            raidConstraints: {
+              daytimeFrom: 23,
+              daytimeTo: 4,
+              weaponTpls: ["tpl-ak74n"],
+              weaponLabels: ["AK-74N"],
+            },
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-day-only",
+        questName: "Day Recon",
+        title: "Day Recon",
+        traderId: praporId,
+        minLevel: 14,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "obj-day",
+            conditionId: "c-day",
+            rootConditionId: "c-day",
+            questId: "q-day-only",
+            map: { id: "bigmap", name: "Customs", source: "LocationId" },
+            questType: "VisitPlace",
+            targetQuestId: null,
+            conditionText: "Scout area during daytime (08:00-18:00)",
+            requiredCount: 1,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+            raidConstraints: {
+              daytimeFrom: 8,
+              daytimeTo: 18,
+            },
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+    ];
+
+    const meta: QuestBoardMetaDto = {
+      modVersion: "4.1.0",
+      indexVersion: "synergy-1",
+      indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+      collectorQuestId: "collector",
+      traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
+      maps: [{ mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false }],
+      specialItemTpls: [],
+    };
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "synergy-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 3, leafCount: 3, unresolvedLeafCount: 0 },
+      traders: [{ traderId: praporId, name: "Prapor", quests }],
+    };
+
+    const index = buildQuestIndex(tree, meta);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-night-shotgun",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-night-scavs-2",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-day-only",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const summary = buildRaidPrepSummary("bigmap", index, statusMaps, []);
+    expect(summary).not.toBeNull();
+
+    // Loadout requirements extracted from raidConstraints
+    expect(summary!.loadoutRequirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "Weapon", summary: "MP-153" }),
+        expect.objectContaining({ kind: "Weapon", summary: "Mod: 12ga Suppressor" }),
+        expect.objectContaining({ kind: "Weapon", summary: "Distance >= 40m" }),
+        expect.objectContaining({ kind: "Equipment", summary: "Ushanka ear flap hat" }),
+      ])
+    );
+
+    // Daytime windows & conflict detection (22:00-05:00 vs 08:00-18:00)
+    expect(summary!.daytimeWindows).toHaveLength(3);
+    expect(summary!.hasTimeWindowConflict).toBe(true);
+
+    // Synergy clusters & conflicts from detectMapSynergies
+    expect(summary!.synergyClusters.some((c) => c.id === "kills:scav")).toBe(true);
+    expect(summary!.synergyClusters.some((c) => c.id === "night:window")).toBe(true);
+    expect(summary!.synergyClusters.some((c) => c.id === "zone:dorms")).toBe(true);
+    expect(summary!.loadoutConflicts.some((c) => c.kind === "time_conflict")).toBe(true);
+    expect(summary!.loadoutConflicts.some((c) => c.kind === "weapon_conflict")).toBe(true);
+
+    // Direct detectMapSynergies check with objectiveNodesById fallback
+    const directSynergy = detectMapSynergies(summary!.actionChecklist);
+    expect(directSynergy.clusters.find((c) => c.id === "kills:scav")?.questIds.sort()).toEqual([
+      "q-night-scavs-2",
+      "q-night-shotgun",
+    ]);
+    expect(
+      directSynergy.conflicts.find((c) => c.kind === "weapon_conflict")?.questIds.sort()
+    ).toEqual(["q-night-scavs-2", "q-night-shotgun"]);
+  });
+
+  it("ranks recommended raid maps using active, kappa, pinned, repeatable, synergy, and conflict signals", () => {
+    const praporId = "54cb50c76803fa8b248b4571";
+    const quests: QuestBranchDto[] = [
+      {
+        questId: "q-collector",
+        questName: "Collector",
+        title: "Collector",
+        traderId: praporId,
+        minLevel: 45,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: ["q-shore-1"],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-shore-1",
+        questName: "Shoreline Kappa",
+        title: "Shoreline Kappa",
+        traderId: praporId,
+        minLevel: 10,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "o-s1",
+            conditionId: "c-s1",
+            rootConditionId: "c-s1",
+            questId: "q-shore-1",
+            map: { id: "shoreline", name: "Shoreline", source: "LocationId" },
+            questType: "Kills",
+            targetQuestId: null,
+            conditionText: "Eliminate 5 Scavs at Health Resort",
+            requiredCount: 5,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-shore-2",
+        questName: "Shoreline Synergy",
+        title: "Shoreline Synergy",
+        traderId: praporId,
+        minLevel: 11,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "o-s2",
+            conditionId: "c-s2",
+            rootConditionId: "c-s2",
+            questId: "q-shore-2",
+            map: { id: "shoreline", name: "Shoreline", source: "LocationId" },
+            questType: "Kills",
+            targetQuestId: null,
+            conditionText: "Eliminate 3 Scavs at Health Resort",
+            requiredCount: 3,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-woods-1",
+        questName: "Woods Active",
+        title: "Woods Active",
+        traderId: praporId,
+        minLevel: 5,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "o-w1",
+            conditionId: "c-w1",
+            rootConditionId: "c-w1",
+            questId: "q-woods-1",
+            map: { id: "woods", name: "Woods", source: "LocationId" },
+            questType: "VisitPlace",
+            targetQuestId: null,
+            conditionText: "Locate USEC Camp",
+            requiredCount: 1,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+    ];
+
+    const meta: QuestBoardMetaDto = {
+      modVersion: "4.1.0",
+      indexVersion: "rank-1",
+      indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+      collectorQuestId: "q-collector",
+      traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
+      maps: [
+        { mapId: "shoreline", name: "Shoreline", order: 101, bannerUrl: null, isSynthetic: false },
+        { mapId: "woods", name: "Woods", order: 102, bannerUrl: null, isSynthetic: false },
+        {
+          mapId: "any_location",
+          name: "Any Location",
+          order: 0,
+          bannerUrl: null,
+          isSynthetic: true,
+        },
+      ],
+      specialItemTpls: [],
+    };
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "rank-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 4, leafCount: 3, unresolvedLeafCount: 0 },
+      traders: [{ traderId: praporId, name: "Prapor", quests }],
+    };
+
+    const index = buildQuestIndex(tree, meta);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-shore-1",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-shore-2",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-woods-1",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const repeatables: RepeatableQuestDto[] = [
+      {
+        questId: "rep-shore",
+        category: "Daily",
+        traderId: praporId,
+        traderName: "Prapor",
+        title: "Shoreline Daily",
+        status: QuestStatus.Started,
+        endTimeUnix: null,
+        xpReward: 2500,
+        rewards: [],
+        objectives: [
+          {
+            objectiveId: "rep-o1",
+            conditionId: "rep-c1",
+            conditionType: "Survive",
+            text: "Extract Shoreline",
+            map: { id: "shoreline", name: "Shoreline", source: "LocationId" },
+            requiredCount: 1,
+            currentCount: 0,
+            state: ObjectiveProgressState.InProgress,
+          },
+        ],
+      },
+    ];
+
+    const ranked = rankRecommendedRaidMaps(index, statusMaps, {
+      pinnedQuestIds: new Set(["q-shore-1"]),
+      repeatableQuests: repeatables,
+    });
+
+    // Synthetic map is excluded
+    expect(ranked.map((r) => r.mapId)).toEqual(["shoreline", "woods"]);
+    const shoreline = ranked[0];
+    expect(shoreline.activeQuestCount).toBe(3); // 2 active quests + 1 active repeatable
+    expect(shoreline.kappaQuestCount).toBe(1);
+    expect(shoreline.pinnedQuestCount).toBe(1);
+    expect(shoreline.repeatableQuestCount).toBe(1);
+    expect(shoreline.synergyCount).toBeGreaterThanOrEqual(2); // kills:scav + zone:health-resort
+    expect(shoreline.score).toBeGreaterThan(ranked[1].score);
   });
 });

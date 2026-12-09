@@ -1,7 +1,12 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconClock, IconCrosshair, IconSearch } from "../components/Icons";
-import { QuestStatusBadge } from "../components/StatusViews";
+import {
+  DerankRiskBadge,
+  PinQuestButton,
+  QuestStatusBadge,
+  TimeGateBadge,
+} from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import {
   type CrossTraderPortalChip,
@@ -10,6 +15,13 @@ import {
   layoutFocusSubgraph,
   layoutTraderTree,
 } from "../domain/dagLayout";
+import {
+  computeTargetPathCost,
+  evaluateTraderDerankRisks,
+  type MilestonePresetId,
+  resolveMilestonePreset,
+  type TraderDerankWarning,
+} from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   getObjectiveProgressSummary,
@@ -21,7 +33,7 @@ import {
 } from "../domain/questIndex";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import { QuestStatus } from "../types/api";
 
 interface QuestTreeViewProps {
@@ -51,6 +63,11 @@ export function QuestTreeView({
   onOpenSearch,
 }: QuestTreeViewProps): JSX.Element {
   const { locale, t } = useTranslation();
+  const state = useAppStore();
+  const pinnedQuestIds = state.pinnedQuestIds;
+  const traderStatusById = state.traderStatusById;
+  const playerLevel = state.activeProfile?.level ?? 1;
+
   const mode: "trader" | "focus" = focusQuestId ? "focus" : "trader";
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
@@ -61,9 +78,34 @@ export function QuestTreeView({
   const [includeDownstream, setIncludeDownstream] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
   const [dimCompleted, setDimCompleted] = useState(false);
+  const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
   const [hoveredQuestId, setHoveredQuestId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 1 });
   const [isPanning, setIsPanning] = useState(false);
+
+  // Clear pinned preset automatically if all pins are removed
+  useEffect(() => {
+    if (activePreset === "pinned" && pinnedQuestIds.size === 0) {
+      setActivePreset(null);
+    }
+  }, [activePreset, pinnedQuestIds.size]);
+
+  // Keep preset in sync if user manually focuses a non-preset quest
+  useEffect(() => {
+    if (!focusQuestId) return;
+    if (activePreset === "kappa" && focusQuestId === questIndex.collectorQuestId) return;
+    if (activePreset === "lightkeeper" && focusQuestId === questIndex.lightkeeperUnlockQuestId) {
+      return;
+    }
+    if (activePreset !== null) {
+      setActivePreset(null);
+    }
+  }, [
+    focusQuestId,
+    activePreset,
+    questIndex.collectorQuestId,
+    questIndex.lightkeeperUnlockQuestId,
+  ]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -113,6 +155,36 @@ export function QuestTreeView({
     hideCompleted,
   ]);
 
+  const presetResolution = useMemo(() => {
+    if (!activePreset) return null;
+    return resolveMilestonePreset(activePreset, questIndex, {
+      pinnedQuestIds,
+      statusMaps,
+    });
+  }, [activePreset, questIndex, pinnedQuestIds, statusMaps]);
+
+  const activePathCost = useMemo(() => {
+    const targets =
+      presetResolution && presetResolution.targetQuestIds.length > 0
+        ? presetResolution.targetQuestIds
+        : mode === "focus" && focusQuestId
+          ? [focusQuestId]
+          : [];
+    if (targets.length === 0) return null;
+    return computeTargetPathCost(targets, questIndex, statusMaps, traderStatusById, playerLevel);
+  }, [presetResolution, mode, focusQuestId, questIndex, statusMaps, traderStatusById, playerLevel]);
+
+  const derankRisksByQuestId = useMemo(() => {
+    const map = new Map<string, TraderDerankWarning[]>();
+    for (const node of layout.nodes) {
+      const risks = evaluateTraderDerankRisks(node.quest, questIndex, traderStatusById, "both");
+      if (risks.length > 0) {
+        map.set(node.questId, risks);
+      }
+    }
+    return map;
+  }, [layout.nodes, questIndex, traderStatusById]);
+
   // Connected neighbor highlight set when hovering or selecting a node
   const highlightedIds = useMemo(() => {
     const target = hoveredQuestId ?? selectedDrawerQuestId;
@@ -124,6 +196,11 @@ export function QuestTreeView({
     }
     return set;
   }, [hoveredQuestId, selectedDrawerQuestId, layout]);
+
+  const presetMatchesInView = useMemo(() => {
+    if (!presetResolution || mode !== "trader") return false;
+    return layout.nodes.some((n) => presetResolution.chainQuestIds.has(n.questId));
+  }, [presetResolution, mode, layout.nodes]);
 
   const fitToViewport = useCallback(() => {
     const el = viewportRef.current;
@@ -331,6 +408,7 @@ export function QuestTreeView({
   const hasActiveFilters =
     hideCompleted ||
     dimCompleted ||
+    activePreset !== null ||
     (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
 
   const resetFilters = () => {
@@ -338,6 +416,71 @@ export function QuestTreeView({
     setDimCompleted(false);
     setFocusScope("remaining");
     setIncludeDownstream(false);
+    setActivePreset(null);
+  };
+
+  const handleSelectPreset = (preset: MilestonePresetId) => {
+    if (activePreset === preset) {
+      setActivePreset(null);
+      if (mode === "focus" && (preset === "kappa" || preset === "lightkeeper")) {
+        appStore.navigate({ focus: null });
+      }
+      return;
+    }
+
+    setActivePreset(preset);
+
+    if (preset === "kappa" && collectorAvailable) {
+      appStore.focusQuestPath(questIndex.collectorQuestId);
+      return;
+    }
+    if (preset === "lightkeeper" && questIndex.lightkeeperUnlockQuestId) {
+      appStore.focusQuestPath(questIndex.lightkeeperUnlockQuestId);
+      return;
+    }
+
+    const res = resolveMilestonePreset(preset, questIndex, { pinnedQuestIds, statusMaps });
+    const hasMatchInCurrentTrader =
+      mode === "trader" &&
+      questIndex.allQuests.some(
+        (q) => q.traderId === activeTraderId && res.chainQuestIds.has(q.questId)
+      );
+
+    if (!hasMatchInCurrentTrader && res.targetQuestIds.length > 0) {
+      const preferredTargetId =
+        res.targetQuestIds.find((id) => getQuestStatus(id, statusMaps) !== QuestStatus.Success) ??
+        res.targetQuestIds[0];
+      const targetQuest = questIndex.questById.get(preferredTargetId);
+      if (targetQuest) {
+        appStore.navigate({
+          view: "tree",
+          trader: targetQuest.traderId,
+          focus: null,
+        });
+        return;
+      }
+    }
+
+    if (mode === "focus") {
+      appStore.navigate({ focus: null });
+    }
+  };
+
+  const presetLabel = (preset: MilestonePresetId): string => {
+    switch (preset) {
+      case "kappa":
+        return t("tree.presetKappa");
+      case "lightkeeper":
+        return t("tree.presetLightkeeper");
+      case "gunsmith":
+        return t("tree.presetGunsmith");
+      case "btr":
+        return t("tree.presetBtr");
+      case "labyrinth":
+        return t("tree.presetLabyrinth");
+      case "pinned":
+        return t("tree.presetPinned", { count: pinnedQuestIds.size });
+    }
   };
 
   const renderNodeCard = (node: DagNodeLayout) => {
@@ -346,6 +489,12 @@ export function QuestTreeView({
     const isActive = isQuestActiveStatus(status);
     const isAvailable = isQuestAvailableStatus(status);
     const isKappa = questIndex.kappaRequiredIds.has(node.questId);
+    const isPinned = pinnedQuestIds.has(node.questId);
+    const unlockUnix =
+      status === QuestStatus.AvailableAfter
+        ? statusMaps.availableAfterUnlockUnixByQuestId.get(node.questId)
+        : null;
+    const derankRisks = derankRisksByQuestId.get(node.questId) ?? [];
     const eventBadge = getEventBadgeDisplay(node.quest.event, locale);
     const progress = getObjectiveProgressSummary(
       node.quest,
@@ -353,9 +502,12 @@ export function QuestTreeView({
       questIndex.flattenedObjectivesByQuestId.get(node.questId)
     );
 
+    const isPresetMatch = Boolean(presetResolution?.chainQuestIds.has(node.questId));
+    const isPresetTarget = Boolean(presetResolution?.targetQuestIds.includes(node.questId));
+    const dimmedByPreset = presetMatchesInView && !isPresetMatch;
     const dimmedByToggle = dimCompleted && isComplete && !node.isFocusTarget;
     const dimmedByHover = highlightedIds !== null && !highlightedIds.has(node.questId);
-    const isDimmed = dimmedByToggle || dimmedByHover;
+    const isDimmed = dimmedByToggle || dimmedByHover || (highlightedIds === null && dimmedByPreset);
     const isSelected = selectedDrawerQuestId === node.questId;
 
     const statusClass = isComplete
@@ -369,7 +521,7 @@ export function QuestTreeView({
     return (
       <div
         key={node.questId}
-        class={`nqt-dag-node ${statusClass} ${node.isFocusTarget ? "is-focus-target" : ""} ${isSelected ? "is-selected" : ""} ${isDimmed ? "is-dimmed" : ""}`}
+        class={`nqt-dag-node ${statusClass} ${node.isFocusTarget || isPresetTarget ? "is-focus-target" : ""} ${isPresetMatch ? "is-preset-match" : ""} ${isSelected ? "is-selected" : ""} ${isDimmed ? "is-dimmed" : ""}`}
         style={{
           left: `${node.x}px`,
           top: `${node.y}px`,
@@ -397,6 +549,7 @@ export function QuestTreeView({
           <span class="nqt-dag-node-title" title={node.title}>
             {node.title}
           </span>
+          <PinQuestButton questId={node.questId} pinned={isPinned} compact />
           <QuestStatusBadge status={status} compact />
         </div>
 
@@ -421,6 +574,8 @@ export function QuestTreeView({
               {t("common.moddedShort")}
             </span>
           )}
+          <TimeGateBadge unlockUnix={unlockUnix} compact />
+          <DerankRiskBadge risks={derankRisks} compact />
           {eventBadge && (
             <span
               class={`nqt-mini-tag nqt-tag-event ${eventBadge.cssClass}`}
@@ -615,31 +770,63 @@ export function QuestTreeView({
             </button>
           </div>
 
-          {lkAvailable && questIndex.lightkeeperUnlockQuestId && (
-            <button
-              type="button"
-              class={`nqt-btn nqt-btn-xs ${focusQuestId === questIndex.lightkeeperUnlockQuestId ? "is-highlight" : ""}`}
-              onClick={() => {
-                if (questIndex.lightkeeperUnlockQuestId) {
-                  appStore.focusQuestPath(questIndex.lightkeeperUnlockQuestId);
-                }
-              }}
-              title={t("tree.focusLightkeeperTitle")}
-            >
-              {t("tree.focusLightkeeper")}
-            </button>
-          )}
+          <div class="nqt-preset-strip">
+            {collectorAvailable && (
+              <button
+                type="button"
+                class={`nqt-btn nqt-btn-xs ${activePreset === "kappa" || focusQuestId === questIndex.collectorQuestId ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("kappa")}
+                title={t("tree.focusKappaTitle")}
+              >
+                {t("tree.presetKappa")}
+              </button>
+            )}
 
-          {collectorAvailable && (
+            {lkAvailable && questIndex.lightkeeperUnlockQuestId && (
+              <button
+                type="button"
+                class={`nqt-btn nqt-btn-xs ${activePreset === "lightkeeper" || focusQuestId === questIndex.lightkeeperUnlockQuestId ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("lightkeeper")}
+                title={t("tree.focusLightkeeperTitle")}
+              >
+                {t("tree.presetLightkeeper")}
+              </button>
+            )}
+
             <button
               type="button"
-              class={`nqt-btn nqt-btn-xs ${focusQuestId === questIndex.collectorQuestId ? "is-highlight" : ""}`}
-              onClick={() => appStore.focusQuestPath(questIndex.collectorQuestId)}
-              title={t("tree.focusKappaTitle")}
+              class={`nqt-btn nqt-btn-xs ${activePreset === "gunsmith" ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("gunsmith")}
             >
-              {t("tree.focusKappa")}
+              {t("tree.presetGunsmith")}
             </button>
-          )}
+
+            <button
+              type="button"
+              class={`nqt-btn nqt-btn-xs ${activePreset === "btr" ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("btr")}
+            >
+              {t("tree.presetBtr")}
+            </button>
+
+            <button
+              type="button"
+              class={`nqt-btn nqt-btn-xs ${activePreset === "labyrinth" ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("labyrinth")}
+            >
+              {t("tree.presetLabyrinth")}
+            </button>
+
+            {pinnedQuestIds.size > 0 && (
+              <button
+                type="button"
+                class={`nqt-btn nqt-btn-xs ${activePreset === "pinned" ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("pinned")}
+              >
+                {t("tree.presetPinned", { count: pinnedQuestIds.size })}
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -652,38 +839,91 @@ export function QuestTreeView({
           </button>
         </div>
 
-        {mode === "focus" && focusQuest && (
+        {(mode === "focus" && focusQuest) || activePreset ? (
           <div class="nqt-toolbar-group">
-            <span class="nqt-focus-badge">
-              <IconCrosshair size={13} />
-              <strong>{getQuestDisplayTitle(focusQuest)}</strong>
-            </span>
-            <div class="nqt-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
+            {mode === "focus" && focusQuest ? (
+              <span class="nqt-focus-badge">
+                <IconCrosshair size={13} />
+                <strong>{getQuestDisplayTitle(focusQuest)}</strong>
+              </span>
+            ) : activePreset ? (
+              <span class="nqt-focus-badge">
+                <IconCrosshair size={13} />
+                <strong>{t("tree.presetLabel", { name: presetLabel(activePreset) })}</strong>
+              </span>
+            ) : null}
+
+            {activePathCost && (
+              <span class="nqt-pathcost-pill nqt-mono">
+                {t("pathCost.summary", {
+                  count: activePathCost.remainingQuestCount,
+                  level: activePathCost.maxMinLevel || playerLevel,
+                  hours: Math.round((activePathCost.criticalPathTimeGateSeconds / 3600) * 10) / 10,
+                })}
+                {activePathCost.unmetTraderRequirements.length > 0 && (
+                  <span class="nqt-warn-text">
+                    {" · "}
+                    {activePathCost.unmetTraderRequirements
+                      .slice(0, 2)
+                      .map((r) =>
+                        r.kind === "loyalty"
+                          ? t("pathCost.unmetTraderLl", {
+                              trader: r.traderName,
+                              current: r.currentValue,
+                              required: r.requiredValue,
+                            })
+                          : t("pathCost.unmetTraderRep", {
+                              trader: r.traderName,
+                              current: r.currentValue.toFixed(2),
+                              required: r.requiredValue.toFixed(2),
+                            })
+                      )
+                      .join(", ")}
+                  </span>
+                )}
+              </span>
+            )}
+
+            {activePreset && mode === "trader" && (
               <button
                 type="button"
-                class={`nqt-seg-btn ${focusScope === "remaining" ? "is-active" : ""}`}
-                onClick={() => setFocusScope("remaining")}
+                class="nqt-btn nqt-btn-xs"
+                onClick={() => setActivePreset(null)}
               >
-                {t("tree.remaining")}
+                {t("tree.clearPreset")}
               </button>
-              <button
-                type="button"
-                class={`nqt-seg-btn ${focusScope === "all" ? "is-active" : ""}`}
-                onClick={() => setFocusScope("all")}
-              >
-                {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
-              </button>
-            </div>
-            <label class="nqt-toggle-chip">
-              <input
-                type="checkbox"
-                checked={includeDownstream}
-                onChange={(e) => setIncludeDownstream(e.currentTarget.checked)}
-              />
-              <span>{t("tree.downstream")}</span>
-            </label>
+            )}
+
+            {mode === "focus" && focusQuest && (
+              <>
+                <div class="nqt-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
+                  <button
+                    type="button"
+                    class={`nqt-seg-btn ${focusScope === "remaining" ? "is-active" : ""}`}
+                    onClick={() => setFocusScope("remaining")}
+                  >
+                    {t("tree.remaining")}
+                  </button>
+                  <button
+                    type="button"
+                    class={`nqt-seg-btn ${focusScope === "all" ? "is-active" : ""}`}
+                    onClick={() => setFocusScope("all")}
+                  >
+                    {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                  </button>
+                </div>
+                <label class="nqt-toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={includeDownstream}
+                    onChange={(e) => setIncludeDownstream(e.currentTarget.checked)}
+                  />
+                  <span>{t("tree.downstream")}</span>
+                </label>
+              </>
+            )}
           </div>
-        )}
+        ) : null}
 
         <div class="nqt-toolbar-group nqt-toolbar-right">
           {mode === "trader" && (

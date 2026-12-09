@@ -1,11 +1,13 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   getQuestDisplayTitle,
   getQuestStatus,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { IconSearch } from "./Icons";
@@ -24,7 +26,7 @@ export function CommandSearchModal({
   statusMaps,
   onClose,
 }: CommandSearchModalProps): JSX.Element | null {
-  const { t } = useTranslation();
+  const { locale, t } = useTranslation();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -36,6 +38,11 @@ export function CommandSearchModal({
       window.setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [open]);
+
+  const allUnlockEntries = useMemo(
+    () => buildUnlockSearchEntries(questIndex, statusMaps),
+    [questIndex, statusMaps]
+  );
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -94,13 +101,23 @@ export function CommandSearchModal({
     return scored.slice(0, 30).map((s) => s.quest);
   }, [query, questIndex, statusMaps]);
 
+  const unlockMatches = useMemo(() => {
+    if (!query.trim()) return [];
+    return searchUnlockEntries(allUnlockEntries, query, 5);
+  }, [allUnlockEntries, query]);
+
+  const totalItems = matches.length + unlockMatches.length;
+
   useEffect(() => {
     setActiveIndex(0);
-  }, [matches.length, query]);
+  }, [totalItems, query]);
 
   if (!open) return null;
 
-  const selectedQuest = matches[activeIndex] ?? matches[0] ?? null;
+  const selectedQuestId =
+    activeIndex < matches.length
+      ? (matches[activeIndex]?.questId ?? null)
+      : (unlockMatches[activeIndex - matches.length]?.questId ?? null);
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -110,20 +127,20 @@ export function CommandSearchModal({
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((prev) => (matches.length ? (prev + 1) % matches.length : 0));
+      setActiveIndex((prev) => (totalItems ? (prev + 1) % totalItems : 0));
       return;
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((prev) => (matches.length ? (prev - 1 + matches.length) % matches.length : 0));
+      setActiveIndex((prev) => (totalItems ? (prev - 1 + totalItems) % totalItems : 0));
       return;
     }
-    if (e.key === "Enter" && selectedQuest) {
+    if (e.key === "Enter" && selectedQuestId) {
       e.preventDefault();
       if (e.shiftKey) {
-        appStore.focusQuestPath(selectedQuest.questId);
+        appStore.focusQuestPath(selectedQuestId);
       } else {
-        appStore.openQuestDrawer(selectedQuest.questId);
+        appStore.openQuestDrawer(selectedQuestId);
       }
       onClose();
     }
@@ -157,68 +174,133 @@ export function CommandSearchModal({
         </div>
 
         <div class="nqt-command-results" role="listbox">
-          {matches.length === 0 ? (
+          {matches.length === 0 && unlockMatches.length === 0 ? (
             <div class="nqt-empty-inline">{t("search.noMatches", { query })}</div>
           ) : (
-            matches.map((quest, idx) => {
-              const trader = questIndex.traderById.get(quest.traderId);
-              const color = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
-              const status = getQuestStatus(quest.questId, statusMaps);
-              const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
-              const active = idx === activeIndex;
-              return (
-                <div
-                  key={quest.questId}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={active}
-                  class={`nqt-command-item ${active ? "is-active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => {
-                    appStore.openQuestDrawer(quest.questId);
-                    onClose();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
+            <>
+              {matches.map((quest, idx) => {
+                const trader = questIndex.traderById.get(quest.traderId);
+                const color = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
+                const status = getQuestStatus(quest.questId, statusMaps);
+                const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
+                const active = idx === activeIndex;
+                return (
+                  <div
+                    key={quest.questId}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={active}
+                    class={`nqt-command-item ${active ? "is-active" : ""}`}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => {
                       appStore.openQuestDrawer(quest.questId);
                       onClose();
-                    }
-                  }}
-                >
-                  <div class="nqt-command-item-main">
-                    <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
-                    <span class="nqt-command-title">{getQuestDisplayTitle(quest)}</span>
-                    {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
-                    {quest.isModded && (
-                      <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
-                    )}
-                    <EventCategoryBadge event={quest.event} compact />
-                  </div>
-                  <div class="nqt-command-item-meta">
-                    <span class="nqt-text-secondary">{trader?.name ?? quest.traderId}</span>
-                    {quest.minLevel !== null && (
-                      <span class="nqt-mono nqt-text-muted">
-                        {t("common.levelPlus", { level: quest.minLevel })}
-                      </span>
-                    )}
-                    <QuestStatusBadge status={status} compact />
-                    <button
-                      type="button"
-                      class="nqt-btn-ghost-xs"
-                      title={t("search.focusPathTitle")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        appStore.focusQuestPath(quest.questId);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        appStore.openQuestDrawer(quest.questId);
                         onClose();
-                      }}
-                    >
-                      {t("common.path")}
-                    </button>
+                      }
+                    }}
+                  >
+                    <div class="nqt-command-item-main">
+                      <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
+                      <span class="nqt-command-title">{getQuestDisplayTitle(quest)}</span>
+                      {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
+                      {quest.isModded && (
+                        <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                      )}
+                      <EventCategoryBadge event={quest.event} compact />
+                    </div>
+                    <div class="nqt-command-item-meta">
+                      <span class="nqt-text-secondary">{trader?.name ?? quest.traderId}</span>
+                      {quest.minLevel !== null && (
+                        <span class="nqt-mono nqt-text-muted">
+                          {t("common.levelPlus", { level: quest.minLevel })}
+                        </span>
+                      )}
+                      <QuestStatusBadge status={status} compact />
+                      <button
+                        type="button"
+                        class="nqt-btn-ghost-xs"
+                        title={t("search.focusPathTitle")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          appStore.focusQuestPath(quest.questId);
+                          onClose();
+                        }}
+                      >
+                        {t("common.path")}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+
+              {unlockMatches.length > 0 && (
+                <>
+                  <div class="nqt-command-section-head">{t("search.unlocksHeading")}</div>
+                  {unlockMatches.map((unlock, uIdx) => {
+                    const combinedIdx = matches.length + uIdx;
+                    const active = combinedIdx === activeIndex;
+                    const color = questIndex.traderColorById.get(unlock.traderId) ?? "#64748b";
+                    const isOnAccept = unlock.stage?.trim().toLowerCase() === "started";
+
+                    return (
+                      <div
+                        key={unlock.id}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={active}
+                        class={`nqt-command-item ${active ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(combinedIdx)}
+                        onClick={() => {
+                          appStore.openQuestDrawer(unlock.questId);
+                          onClose();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            appStore.openQuestDrawer(unlock.questId);
+                            onClose();
+                          }
+                        }}
+                      >
+                        <div class="nqt-command-item-main">
+                          <span class="nqt-reward-type">
+                            {formatRewardTypeLabel(unlock.rewardType, locale)}
+                          </span>
+                          <span class="nqt-command-title">{unlock.label}</span>
+                          {isOnAccept && (
+                            <span class="nqt-reward-stage">{t("reward.onAccept")}</span>
+                          )}
+                        </div>
+                        <div class="nqt-command-item-meta">
+                          <span class="nqt-trader-inline nqt-text-secondary">
+                            <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
+                            <span>{unlock.questTitle}</span>
+                          </span>
+                          <QuestStatusBadge status={unlock.questStatus} compact />
+                          <button
+                            type="button"
+                            class="nqt-btn-ghost-xs"
+                            title={t("search.focusPathTitle")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              appStore.focusQuestPath(unlock.questId);
+                              onClose();
+                            }}
+                          >
+                            {t("common.path")}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </>
           )}
         </div>
 
