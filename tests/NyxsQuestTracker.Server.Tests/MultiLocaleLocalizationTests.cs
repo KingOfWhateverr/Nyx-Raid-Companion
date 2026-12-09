@@ -521,7 +521,14 @@ public sealed class MultiLocaleLocalizationTests
                                 new Requirement { QuestId = new MongoId(QuestId), Type = "QuestComplete" }
                             ],
                             EndProduct = new MongoId(ItemTpl),
-                            Count = 1
+                            Count = 1,
+                            ProductionTime = 60,
+                            IsEncoded = false,
+                            Locked = false,
+                            NeedFuelForAllProductionTime = false,
+                            Continuous = false,
+                            ProductionLimitCount = 0,
+                            IsCodeProduction = false
                         }
                     ],
                     ScavRecipes = [],
@@ -836,7 +843,16 @@ public sealed class MultiLocaleLocalizationTests
             DefaultEquipmentPresets = [],
             Achievements = [],
             CustomAchievements = [],
-            LocationServices = null!
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
         };
 
     private static DefaultHttpContext CreateGetContext(IServiceProvider services)
