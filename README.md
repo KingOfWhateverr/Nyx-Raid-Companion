@@ -1,11 +1,85 @@
 # Nyx's Quest Tracker
 
-Nyx's Quest Tracker is an SPT server mod written in C# on .NET 10 with a TypeScript/Preact Quest Board SPA.
+Nyx's Quest Tracker is a standalone SPT server mod written in C# on .NET 10 with an interactive Quest Board web UI.
 
-It reads quest, location, and profile data from SPT, exposes that data through ASP.NET controller endpoints inside
-the SPT host, and serves the Quest Board SPA from embedded resources inside `NyxsQuestTracker-Server.dll`.
+It reads quest, Hideout, skill, item, and live profile data directly from SPT in memory, exposes read-only progression
+endpoints inside the SPT server host (`https://127.0.0.1:6969/questboard`), and serves the UI from embedded resources
+inside `NyxsQuestTracker-Server.dll`.
 
-## Repository layout
+- Zero external mod dependencies
+- Zero modifications to core SPT database files or the in-game version watermark
+- Zero outbound network requests, analytics, or telemetry (localhost only)
+
+## Key Features
+
+- **Quest Tree & By Trader:** Interactive prerequisite graph per trader (`dagre`), Lightkeeper/Kappa/BTR/choice-fork
+  tracking, trader standing & derank risk warnings, live `AvailableAfter` time-gate countdowns, and daily/weekly
+  operational quests.
+- **By Map & Raid Prep:** Map quest breakdown, recommended next raid ranking, map synergies & weapon/time conflict
+  alerts, live **Pre-Raid Loadout Checker** against equipped weapons/mods/gear/cargo, and a **Global Pinned Loot
+  Goals** scavenging list across pinned Hideout upgrades and quests.
+- **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
+  Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed.
+- **Hideout Integration:** Live station readiness, non-FIR Hideout mod detection, construction countdowns, active crafts
+  with `Ready to Collect` status, recursive prerequisite upgrade chains, and **Craftable in Hideout** suggestions.
+- **Catalog, Required Items & `Ctrl+K` Search:** Full item/unlock reverse-lookup, shared Quest vs. Hideout stash
+  allocation (`Quests First` / `Hideout First`), **Keep / Safe to Sell** stash verdicts, and **17 SPT locales**.
+
+## Requirements & Compatibility
+
+- **SPT Version:** SPT `5.0.0-pre.202612031808` (pre-release `development-5.0` branch; see branch `4.1` for SPT 4.1.x).
+- **Dependencies:** None (standalone server mod; `.csproj` metadata and release packages do not require any external
+  mods).
+- **Client Plugin Required:** No. Everything runs server-side and opens in any modern browser.
+
+## Installation
+
+1. Download the release archive (`nyxsquesttracker-<version>.zip`) without password protection.
+2. Extract the archive directly into your SPT installation root directory so the mod files land under:
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/NyxsQuestTracker-Server.dll`
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/NyxsQuestTracker-Core.dll`
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/Assets/`
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/LICENSE`
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/THIRD-PARTY-NOTICES.txt`
+   - `SPT_Runtime/user/mods/NyxsQuestTracker/README.md`
+3. Start the SPT Server (`SPT.Server.exe`).
+4. Open [https://127.0.0.1:6969/questboard](https://127.0.0.1:6969/questboard) in your browser and accept the local
+   self-signed certificate prompt if prompted.
+
+## Basic Usage & Configuration
+
+- **Selecting a Profile:** Use the profile dropdown in the top bar. Changes in stash, gear, Hideout, and quests poll
+  automatically every few seconds while the SPT server is running.
+- **Pinning Goals:** Pin quests from any quest card/dossier or pin Hideout upgrades under **Progress -> Hideout**. Pins
+  are saved per profile in your browser and on disk at `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
+- **Settings Tab:** Switch among the 17 SPT-supported languages, configure seasonal event quest visibility (`Auto`,
+  `Show`, or `Hide`), or trigger an index rebuild if you add/update other quest or Hideout mods.
+- **Runtime Data Files:** All user state and cached index files stay confined inside
+  `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`index.json`, `locale.json`, `quest-visibility.json`,
+  `profile-selection.json`, `pins.json`, `event-quests.json`).
+
+## Uninstallation
+
+1. Stop the SPT Server.
+2. Delete the `SPT_Runtime/user/mods/NyxsQuestTracker/` folder.
+
+## Support
+
+If you hit an issue, please include:
+
+- Your SPT version and Nyx's Quest Tracker version (`build.json` / Top Bar or `/questboard/api/meta`)
+- Relevant lines from `SPT_Runtime/user/logs/` and any browser console/network errors
+- Your mod list (especially mods that alter quests, traders, or Hideout FIR rules)
+
+## License & Third-Party Notices
+
+- **Project License:** MIT License — see [LICENSE](./LICENSE).
+- **Third-Party Notices:** Preact, `@dagrejs/dagre`, and `@dagrejs/graphlib` (all MIT) are documented in
+  [THIRD-PARTY-NOTICES.txt](./THIRD-PARTY-NOTICES.txt).
+
+---
+
+## Repository layout (Development)
 
 - `src/NyxsQuestTracker.Server/` - SPT mod entrypoints, quest/profile indexing, runtime map resolution, ASP.NET
   controller REST API, and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)

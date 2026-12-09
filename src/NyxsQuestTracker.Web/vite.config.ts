@@ -20,10 +20,12 @@ export default defineConfig({
     outDir: resolve(__dirname, "../NyxsQuestTracker.Server/Web/Ui/Dist"),
     emptyOutDir: true,
     cssCodeSplit: false,
+    cssMinify: false,
+    minify: false,
     manifest: false,
     sourcemap: false,
-    // All 17 SPT UI locales and Dagre are intentionally bundled into one embedded app.js (~530 kB raw / ~133 kB gzip).
-    chunkSizeWarningLimit: 750,
+    // Keep the embedded localhost bundle unminified so reviewers can inspect it cleanly inside the assembly.
+    chunkSizeWarningLimit: 3000,
     rollupOptions: {
       input: resolve(__dirname, "src/main.tsx"),
       output: {
