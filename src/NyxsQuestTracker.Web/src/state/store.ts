@@ -23,6 +23,13 @@ import {
   updatePinnedQuests,
 } from "../api/client";
 import {
+  buildItemLabelsByTpl,
+  buildRecapBaseline,
+  diffRecapBaselines,
+  type PostRaidRecapEvent,
+  type ProfileRecapBaseline,
+} from "../domain/liveLoadout";
+import {
   type BuiltQuestIndex,
   buildLiveStatusMaps,
   buildQuestIndex,
@@ -32,6 +39,7 @@ import type {
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
+  PmcLoadoutSnapshotDto,
   QuestBoardMetaDto,
   QuestBoardProfileSummaryDto,
   QuestStatusProfileDto,
@@ -91,6 +99,10 @@ export interface AppStoreState {
   repeatableQuests: RepeatableQuestDto[];
   inventoryStacks: RequiredItemInventoryStackDto[];
   categoryCounts: Record<string, RequiredItemCategoryCountDto>;
+  loadout: PmcLoadoutSnapshotDto | null;
+  recapEvents: PostRaidRecapEvent[];
+  unreadRecapCount: number;
+  dismissedQuestRaidSignature: string | null;
   hideoutProgress: HideoutProgressResponseDto | null;
   skillGroups: SkillProgressGroupDto[];
 
@@ -106,11 +118,85 @@ export interface AppStoreState {
 
 const INDEX_CACHE_PREFIX = "nqt:index:v2:";
 const PINS_STORAGE_PREFIX = "nqt:pins:v1:";
+const RECAP_BASELINE_PREFIX = "nqt:recapBaseline:v1:";
+const RECAP_FEED_PREFIX = "nqt:recapFeed:v1:";
+const MAX_RECAP_FEED_EVENTS = 40;
 const ALLOC_PRIORITY_KEY = "nqt:pref:allocPriority:v1";
 const INCLUDE_REPEATABLES_KEY = "nqt:pref:includeRepeatables:v1";
 const MAX_PINS_PER_PROFILE = 500;
 const POLL_INTERVAL_MS = 3500;
 const WARMING_RETRY_MS = 2000;
+
+function readStoredRecapBaseline(profileId: string): ProfileRecapBaseline | null {
+  if (!profileId || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${RECAP_BASELINE_PREFIX}${profileId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ProfileRecapBaseline>;
+    if (
+      parsed &&
+      parsed.version === 1 &&
+      parsed.profileId === profileId &&
+      parsed.questStatuses &&
+      typeof parsed.questStatuses === "object" &&
+      parsed.objectiveProgress &&
+      typeof parsed.objectiveProgress === "object" &&
+      parsed.itemCounts &&
+      typeof parsed.itemCounts === "object" &&
+      Array.isArray(parsed.questRaidTpls)
+    ) {
+      return parsed as ProfileRecapBaseline;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRecapBaseline(profileId: string, baseline: ProfileRecapBaseline): void {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${RECAP_BASELINE_PREFIX}${profileId}`, JSON.stringify(baseline));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function readStoredRecapFeed(profileId: string): PostRaidRecapEvent[] {
+  if (!profileId || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${RECAP_FEED_PREFIX}${profileId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry): entry is PostRaidRecapEvent => {
+        if (!entry || typeof entry !== "object") return false;
+        const candidate = entry as Partial<PostRaidRecapEvent>;
+        return (
+          typeof candidate.id === "string" &&
+          typeof candidate.kind === "string" &&
+          typeof candidate.title === "string" &&
+          typeof candidate.timestampUtc === "string"
+        );
+      })
+      .slice(0, MAX_RECAP_FEED_EVENTS);
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredRecapFeed(profileId: string, events: readonly PostRaidRecapEvent[]): void {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${RECAP_FEED_PREFIX}${profileId}`,
+      JSON.stringify(events.slice(0, MAX_RECAP_FEED_EVENTS))
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 function normalizePinList(questIds: readonly string[] | null | undefined): string[] {
   if (!questIds || questIds.length === 0) return [];
@@ -271,6 +357,10 @@ class AppStore {
       repeatableQuests: [],
       inventoryStacks: [],
       categoryCounts: {},
+      loadout: null,
+      recapEvents: [],
+      unreadRecapCount: 0,
+      dismissedQuestRaidSignature: null,
       hideoutProgress: null,
       skillGroups: [],
       pinnedQuestIds: new Set(),
@@ -442,6 +532,9 @@ class AppStore {
         profiles: profilesRes.profiles ?? [],
         selectedProfileId,
         pinnedQuestIds: new Set(readLocalPins(selectedProfileId)),
+        recapEvents: readStoredRecapFeed(selectedProfileId),
+        unreadRecapCount: 0,
+        dismissedQuestRaidSignature: null,
         rebuildState: meta.indexState ?? null,
         bootPhase: "loading_index",
         bootMessage: `Loading quest catalog (${meta.indexVersion || "current"})…`,
@@ -544,6 +637,7 @@ class AppStore {
       patch.itemsVersion = fullItems.itemsVersion;
       patch.inventoryStacks = fullItems.items ?? [];
       patch.categoryCounts = fullItems.categoryCounts ?? {};
+      patch.loadout = fullItems.loadout ?? null;
     }
 
     if (hideoutRes && !("unchanged" in hideoutRes && hideoutRes.unchanged)) {
@@ -573,6 +667,9 @@ class AppStore {
       this.state.selectedProfileId;
     const sameProfile =
       !profileId || !this.state.selectedProfileId || this.state.selectedProfileId === profileId;
+    const profileSwitched = Boolean(
+      effectiveProfileId && effectiveProfileId !== this.state.selectedProfileId
+    );
 
     if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
       const localPins = readLocalPins(effectiveProfileId);
@@ -593,7 +690,100 @@ class AppStore {
       }
     }
 
+    const storedFeed = effectiveProfileId ? readStoredRecapFeed(effectiveProfileId) : [];
+    const baseFeed = profileSwitched
+      ? storedFeed
+      : this.state.recapEvents.length > 0
+        ? this.state.recapEvents
+        : storedFeed;
+    const baseUnreadCount = profileSwitched ? 0 : this.state.unreadRecapCount;
+    if (profileSwitched) {
+      patch.recapEvents = storedFeed;
+      patch.unreadRecapCount = 0;
+      patch.dismissedQuestRaidSignature = null;
+    }
+
+    const questIndex = this.state.questIndex;
+    const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
+    const hasStatusReady = Boolean(
+      (patch.statusVersion ?? this.state.statusVersion) && mergedProfile
+    );
+    const hasItemsReady = Boolean(itemsRes && !("unchanged" in itemsRes && itemsRes.unchanged));
+    if (effectiveProfileId && questIndex && mergedProfile && hasStatusReady && hasItemsReady) {
+      this.applyRecapDiffToPatch({
+        profile: { ...mergedProfile, profileId: effectiveProfileId },
+        questIndex,
+        indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
+        statusMaps: patch.statusMaps ?? this.state.statusMaps,
+        repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
+        inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
+        loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
+        hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+        baseFeed,
+        baseUnreadCount,
+        patch,
+      });
+    }
+
     this.setState(patch);
+  }
+
+  private applyRecapDiffToPatch(params: {
+    profile: QuestStatusProfileDto;
+    questIndex: BuiltQuestIndex;
+    indexVersion: string;
+    statusMaps: LiveStatusMaps;
+    repeatableQuests: readonly RepeatableQuestDto[];
+    inventoryStacks: readonly RequiredItemInventoryStackDto[];
+    loadout: PmcLoadoutSnapshotDto | null;
+    hideoutProgress: HideoutProgressResponseDto | null;
+    baseFeed: readonly PostRaidRecapEvent[];
+    baseUnreadCount: number;
+    patch: Partial<AppStoreState>;
+  }): void {
+    const profileId = params.profile.profileId;
+    if (!profileId) return;
+
+    const nextBaseline = buildRecapBaseline({
+      profileId,
+      indexVersion: params.indexVersion || params.questIndex.indexVersion,
+      level: params.profile.level ?? 0,
+      experience: params.profile.experience ?? 0,
+      questIndex: params.questIndex,
+      statusMaps: params.statusMaps,
+      repeatableQuests: params.repeatableQuests,
+      inventoryStacks: params.inventoryStacks,
+      loadout: params.loadout,
+    });
+
+    const prevBaseline = readStoredRecapBaseline(profileId);
+    if (!prevBaseline) {
+      writeStoredRecapBaseline(profileId, nextBaseline);
+      return;
+    }
+
+    const itemLabelsByTpl = buildItemLabelsByTpl(params.questIndex, {
+      repeatableQuests: params.repeatableQuests,
+      loadout: params.loadout,
+      hideoutProgress: params.hideoutProgress,
+    });
+
+    const newEvents = diffRecapBaselines(
+      prevBaseline,
+      nextBaseline,
+      params.questIndex,
+      params.statusMaps,
+      params.repeatableQuests,
+      itemLabelsByTpl
+    );
+
+    writeStoredRecapBaseline(profileId, nextBaseline);
+    if (newEvents.length > 0) {
+      const mergedFeed = [...newEvents, ...params.baseFeed].slice(0, MAX_RECAP_FEED_EVENTS);
+      writeStoredRecapFeed(profileId, mergedFeed);
+      params.patch.recapEvents = mergedFeed;
+      params.patch.unreadRecapCount = params.baseUnreadCount + newEvents.length;
+    }
   }
 
   private async refreshIndexOnly(): Promise<void> {
@@ -658,10 +848,18 @@ class AppStore {
       const fetches: Promise<void>[] = [];
 
       // 2. Fetch status ONLY if version hash or profile changed
-      const profileChanged =
+      const profileChanged = Boolean(
         statusVer.profile?.profileId &&
-        this.state.activeProfile?.profileId &&
-        statusVer.profile.profileId !== this.state.activeProfile.profileId;
+          this.state.activeProfile?.profileId &&
+          statusVer.profile.profileId !== this.state.activeProfile.profileId
+      );
+
+      if (profileChanged) {
+        patch.loadout = null;
+        patch.inventoryStacks = [];
+        patch.categoryCounts = {};
+        patch.itemsVersion = "";
+      }
 
       if (statusVer.statusVersion !== this.state.statusVersion || profileChanged) {
         fetches.push(
@@ -678,21 +876,26 @@ class AppStore {
             patch.statusMaps = buildLiveStatusMaps(full.quests);
             patch.repeatableQuests = full.repeatableQuests ?? [];
             if (profileChanged && full.profile?.profileId) {
+              patch.selectedProfileId = full.profile.profileId;
               patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
+              patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
+              patch.unreadRecapCount = 0;
+              patch.dismissedQuestRaidSignature = null;
             }
           })
         );
       }
 
-      // 3. Fetch items ONLY if version hash changed
-      if (itemsVer && itemsVer.itemsVersion !== this.state.itemsVersion) {
+      // 3. Fetch items ONLY if version hash or profile changed
+      if (itemsVer && (itemsVer.itemsVersion !== this.state.itemsVersion || profileChanged)) {
         fetches.push(
-          fetchItems(pid, this.state.itemsVersion).then((res) => {
+          fetchItems(pid, profileChanged ? undefined : this.state.itemsVersion).then((res) => {
             if ("unchanged" in res && res.unchanged) return;
             const full = res as Exclude<typeof res, { unchanged: boolean }>;
             patch.itemsVersion = full.itemsVersion;
             patch.inventoryStacks = full.items ?? [];
             patch.categoryCounts = full.categoryCounts ?? {};
+            patch.loadout = full.loadout ?? null;
           })
         );
       }
@@ -723,6 +926,56 @@ class AppStore {
 
       if (fetches.length > 0) {
         await Promise.all(fetches);
+      }
+
+      const questIndex = this.state.questIndex;
+      const statusUpdated = Boolean(patch.statusVersion);
+      const itemsUpdated = Boolean(patch.itemsVersion);
+      const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
+      const mergedStatusVersion = patch.statusVersion ?? this.state.statusVersion;
+      const mergedItemsVersion = patch.itemsVersion ?? this.state.itemsVersion;
+
+      if (
+        !profileChanged &&
+        (statusUpdated || itemsUpdated) &&
+        questIndex &&
+        mergedProfile?.profileId &&
+        mergedStatusVersion &&
+        mergedItemsVersion
+      ) {
+        this.applyRecapDiffToPatch({
+          profile: mergedProfile,
+          questIndex,
+          indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
+          statusMaps: patch.statusMaps ?? this.state.statusMaps,
+          repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
+          inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
+          loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
+          hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+          baseFeed: this.state.recapEvents,
+          baseUnreadCount: this.state.unreadRecapCount,
+          patch,
+        });
+      } else if (
+        profileChanged &&
+        statusUpdated &&
+        itemsUpdated &&
+        questIndex &&
+        mergedProfile?.profileId
+      ) {
+        this.applyRecapDiffToPatch({
+          profile: mergedProfile,
+          questIndex,
+          indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
+          statusMaps: patch.statusMaps ?? this.state.statusMaps,
+          repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
+          inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
+          loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
+          hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+          baseFeed: patch.recapEvents ?? readStoredRecapFeed(mergedProfile.profileId),
+          baseUnreadCount: 0,
+          patch,
+        });
       }
 
       this.setState({
@@ -848,6 +1101,23 @@ class AppStore {
     this.setState({ includeRepeatablesInItems: next });
   }
 
+  markRecapRead(): void {
+    if (this.state.unreadRecapCount === 0) return;
+    this.setState({ unreadRecapCount: 0 });
+  }
+
+  clearRecapEvents(): void {
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (profileId) {
+      writeStoredRecapFeed(profileId, []);
+    }
+    this.setState({ recapEvents: [], unreadRecapCount: 0 });
+  }
+
+  dismissQuestRaidWarning(signature: string): void {
+    this.setState({ dismissedQuestRaidSignature: signature || null });
+  }
+
   async selectProfile(profileId: string): Promise<void> {
     if (!profileId || profileId === this.state.selectedProfileId) return;
     this.setState({
@@ -855,6 +1125,10 @@ class AppStore {
       pinnedQuestIds: new Set(readLocalPins(profileId)),
       repeatableQuests: [],
       categoryCounts: {},
+      loadout: null,
+      recapEvents: readStoredRecapFeed(profileId),
+      unreadRecapCount: 0,
+      dismissedQuestRaidSignature: null,
       syncHealth: "syncing",
       statusVersion: "",
       itemsVersion: "",
@@ -869,6 +1143,9 @@ class AppStore {
         activeProfile: res.profile,
         selectedProfileId: resolvedId,
         pinnedQuestIds: new Set(readLocalPins(resolvedId)),
+        recapEvents: readStoredRecapFeed(resolvedId),
+        unreadRecapCount: 0,
+        dismissedQuestRaidSignature: null,
       });
       await this.fetchAllLiveData(resolvedId, false);
       this.setState({

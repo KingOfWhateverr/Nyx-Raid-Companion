@@ -116,7 +116,11 @@ public sealed record QuestRaidConstraintsDto(
     [property: JsonPropertyName("weaponModGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModGroupLabels = null,
     [property: JsonPropertyName("equipmentGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroups = null,
     [property: JsonPropertyName("equipmentGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentGroupLabels = null,
-    [property: JsonPropertyName("distance"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestNumericComparisonDto? Distance = null
+    [property: JsonPropertyName("distance"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestNumericComparisonDto? Distance = null,
+    [property: JsonPropertyName("weaponModExclusiveGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModExclusiveGroups = null,
+    [property: JsonPropertyName("weaponModExclusiveGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? WeaponModExclusiveGroupLabels = null,
+    [property: JsonPropertyName("equipmentExclusiveGroups"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentExclusiveGroups = null,
+    [property: JsonPropertyName("equipmentExclusiveGroupLabels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? EquipmentExclusiveGroupLabels = null
 );
 
 public sealed record QuestWeaponAssemblyRequirementDto(

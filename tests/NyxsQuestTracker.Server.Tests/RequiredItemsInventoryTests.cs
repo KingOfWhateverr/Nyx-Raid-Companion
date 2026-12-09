@@ -117,6 +117,87 @@ public sealed class RequiredItemsInventoryTests
     }
 
     [Fact]
+    public void ItemsVersionInvalidatesWhenLoadoutOrQuestPouchChangesAndIsOrderIndependent()
+    {
+        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);
+        var stacks = new RequiredItemInventoryStackDto[] { new("owned", 1, false) };
+
+        var loadoutA = new PmcLoadoutSnapshotDto(
+            EquippedWeapons:
+            [
+                new EquippedWeaponSnapshotDto(
+                    "FirstPrimaryWeapon",
+                    "wpn-1",
+                    "AK-74N",
+                    [new LoadoutItemRefDto("mod-b", "Mod B"), new LoadoutItemRefDto("mod-a", "Mod A")]),
+                new EquippedWeaponSnapshotDto(
+                    "Holster",
+                    "wpn-2",
+                    "PM",
+                    []),
+            ],
+            EquippedGear:
+            [
+                new LoadoutItemRefDto("helm-1", "Helmet", "Headwear"),
+                new LoadoutItemRefDto("nvg-1", "NVG", "mod_nvg"),
+            ],
+            CarriedItems:
+            [
+                new CarriedLoadoutItemDto("med-1", "Salewa", 2, 1, 1),
+                new CarriedLoadoutItemDto("ammo-1", "5.45 BT", 30, 0, 30),
+            ],
+            QuestRaidItems:
+            [
+                new QuestInventoryItemDto("qr-1", "q-tpl-1", "Pocket Watch"),
+            ],
+            QuestStashItems:
+            [
+                new QuestInventoryItemDto("qs-1", "q-tpl-2", "Secure Folder"),
+            ]);
+
+        var loadoutReordered = new PmcLoadoutSnapshotDto(
+            EquippedWeapons: [loadoutA.EquippedWeapons[1], loadoutA.EquippedWeapons[0] with { AttachedMods = [loadoutA.EquippedWeapons[0].AttachedMods[1], loadoutA.EquippedWeapons[0].AttachedMods[0]] }],
+            EquippedGear: [loadoutA.EquippedGear[1], loadoutA.EquippedGear[0]],
+            CarriedItems: [loadoutA.CarriedItems[1], loadoutA.CarriedItems[0]],
+            QuestRaidItems: loadoutA.QuestRaidItems,
+            QuestStashItems: loadoutA.QuestStashItems);
+
+        var versionA = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, loadoutA);
+        var versionReordered = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, loadoutReordered);
+        Assert.Equal(versionA, versionReordered);
+
+        var weaponChanged = loadoutA with
+        {
+            EquippedWeapons =
+            [
+                loadoutA.EquippedWeapons[0] with { TemplateId = "wpn-3", Label = "M4A1" },
+                loadoutA.EquippedWeapons[1],
+            ],
+        };
+        var weaponModChanged = loadoutA with
+        {
+            EquippedWeapons =
+            [
+                loadoutA.EquippedWeapons[0] with { AttachedMods = [new LoadoutItemRefDto("mod-a", "Mod A")] },
+                loadoutA.EquippedWeapons[1],
+            ],
+        };
+        var gearChanged = loadoutA with { EquippedGear = [new LoadoutItemRefDto("helm-1", "Helmet", "Headwear")] };
+        var carriedChanged = loadoutA with { CarriedItems = [new CarriedLoadoutItemDto("med-1", "Salewa", 2, 2, 1), loadoutA.CarriedItems[1]] };
+        var carriedSecuredChanged = loadoutA with { CarriedItems = [new CarriedLoadoutItemDto("med-1", "Salewa", 2, 1, 2), loadoutA.CarriedItems[1]] };
+        var questRaidChanged = loadoutA with { QuestRaidItems = [] };
+        var questStashChanged = loadoutA with { QuestStashItems = [] };
+
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, weaponChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, weaponModChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, gearChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, carriedChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, carriedSecuredChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, questRaidChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, questStashChanged));
+    }
+
+    [Fact]
     public void FullAndUnchangedSnapshotsShareVersionIdentityButOnlyFullCarriesCounts()
     {
         var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);

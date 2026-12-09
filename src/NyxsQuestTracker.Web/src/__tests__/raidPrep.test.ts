@@ -4,6 +4,7 @@ import {
   buildRaidPrepSummary,
   detectMapSynergies,
   rankRecommendedRaidMaps,
+  summarizeConstraintGroups,
 } from "../domain/raidPrep";
 import type {
   QuestBoardMetaDto,
@@ -884,5 +885,150 @@ describe("raidPrep engine", () => {
     expect(shoreline.repeatableQuestCount).toBe(1);
     expect(shoreline.synergyCount).toBeGreaterThanOrEqual(2); // kills:scav + zone:health-resort
     expect(shoreline.score).toBeGreaterThan(ranked[1].score);
+  });
+
+  it("summarizes DNF constraint groups and exclusive constraints cleanly without emitting row explosions", () => {
+    expect(
+      summarizeConstraintGroups([
+        ["Scav vest", "Ushanka ear flap hat", "scav vest"],
+        ["scav vest", "USHANKA EAR FLAP HAT"],
+        ["Idea rig", "Balaclava"],
+      ])
+    ).toBe("Scav vest + Ushanka ear flap hat / Idea rig + Balaclava");
+
+    expect(
+      summarizeConstraintGroups([
+        ["Suppressor A"],
+        ["Suppressor B"],
+        ["Suppressor C"],
+        ["Suppressor D"],
+        ["Suppressor E"],
+      ])
+    ).toBe("Suppressor A / Suppressor B / Suppressor C (+2)");
+
+    const praporId = "54cb50c76803fa8b248b4571";
+    const suppressors = Array.from({ length: 12 }, (_, idx) => [`Suppressor ${idx + 1}`]);
+    const suppressorTpls = Array.from({ length: 12 }, (_, idx) => [`tpl-supp-${idx + 1}`]);
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "dnf-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      traders: [
+        {
+          traderId: praporId,
+          name: "Prapor",
+          quests: [
+            {
+              questId: "q-dnf",
+              questName: "Setup DNF",
+              title: "Setup DNF",
+              traderId: praporId,
+              minLevel: 10,
+              requiredSide: "Pmc",
+              prerequisiteQuestIds: [],
+              startRequirements: [],
+              rewards: [],
+              startingItems: [],
+              failRewards: [],
+              completionState: "Unknown",
+              acceptDelaySecondsMin: null,
+              acceptDelaySecondsMax: null,
+              leadsTo: [],
+              unlockedBy: [],
+              linkedOtherTraderQuests: [],
+              objectives: [
+                {
+                  objectiveId: "obj-dnf",
+                  conditionId: "c-dnf",
+                  rootConditionId: "c-dnf",
+                  questId: "q-dnf",
+                  map: { id: "bigmap", name: "Customs", source: "LocationId" },
+                  questType: "Kills",
+                  targetQuestId: null,
+                  conditionText: "Eliminate targets",
+                  requiredCount: 15,
+                  requiredItems: null,
+                  completionState: "Unknown",
+                  conditionIndex: 0,
+                  parentId: null,
+                  visibilityConditionTargets: [],
+                  children: [],
+                  raidConstraints: {
+                    weaponModGroups: suppressorTpls,
+                    weaponModGroupLabels: suppressors,
+                    weaponModExclusiveGroups: [["tpl-thermal"]],
+                    weaponModExclusiveGroupLabels: [["REAP-IR thermal scope"]],
+                    equipmentGroups: [["tpl-vest", "tpl-ushanka"]],
+                    equipmentGroupLabels: [["Scav vest", "Ushanka ear flap hat"]],
+                    equipmentExclusiveGroups: [["tpl-nvg"], ["tpl-gp7"]],
+                    equipmentExclusiveGroupLabels: [["GPNVG-18"], ["GP-7 gas mask"]],
+                  },
+                },
+              ],
+              failConditions: [],
+              failRules: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const meta: QuestBoardMetaDto = {
+      modVersion: "4.1.0",
+      indexVersion: "dnf-1",
+      indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+      collectorQuestId: "collector",
+      traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
+      maps: [{ mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false }],
+      specialItemTpls: [],
+    };
+
+    const index = buildQuestIndex(tree, meta);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-dnf",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const summary = buildRaidPrepSummary("bigmap", index, statusMaps, []);
+    expect(summary).not.toBeNull();
+    expect(summary!.loadoutRequirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "Weapon",
+          summary: "Mod: Suppressor 1 / Suppressor 2 / Suppressor 3 (+9)",
+        }),
+        expect.objectContaining({
+          kind: "Weapon",
+          summary: "Forbidden mods: REAP-IR thermal scope",
+        }),
+        expect.objectContaining({
+          kind: "Equipment",
+          summary: "Scav vest + Ushanka ear flap hat",
+        }),
+        expect.objectContaining({
+          kind: "Equipment",
+          summary: "Forbidden gear: GPNVG-18 / GP-7 gas mask",
+        }),
+      ])
+    );
+    expect(summary!.specialConstraints).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "Weapon",
+          summary: "Forbidden mods: REAP-IR thermal scope",
+        }),
+        expect.objectContaining({
+          kind: "Special Item",
+          summary: "Forbidden gear: GPNVG-18 / GP-7 gas mask",
+        }),
+      ])
+    );
   });
 });

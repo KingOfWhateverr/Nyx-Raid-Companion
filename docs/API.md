@@ -36,8 +36,8 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/profiles` | Read available profiles and the selected profile. |
 | GET | `/questboard/api/status/version` | Read the current quest status version. |
 | GET | `/questboard/api/status` | Read quest progress for the selected profile. |
-| GET | `/questboard/api/items/version` | Read selected-profile required-item inventory metadata. |
-| GET | `/questboard/api/items` | Read qualifier-aware selected-profile inventory stacks for required item templates. |
+| GET | `/questboard/api/items/version` | Read selected-profile required-item inventory metadata (`itemsVersion` includes loadout and quest-pouch state). |
+| GET | `/questboard/api/items` | Read qualifier-aware selected-profile inventory stacks, optional category counts, and optional live PMC loadout/quest-pouch state. |
 | GET | `/questboard/api/hideout/version` | Read the current hideout progress version. |
 | GET | `/questboard/api/hideout` | Read hideout progress for the selected profile. |
 | GET | `/questboard/api/skills/version` | Read the current skill progress version. |
@@ -102,6 +102,13 @@ compatible:
   - `repeatableQuests`: optional array (omitted when `null`) of active/available repeatable quests (`RepeatableQuestDto`
     with `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
     `objectives`).
-- **`GET /questboard/api/items`**:
+- **`GET /questboard/api/items`** (and `itemsVersion` via `/questboard/api/items/version`):
   - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
     counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.
+  - `loadout`: optional `PmcLoadoutSnapshotDto` object (omitted when `null`) with `equippedWeapons`, `equippedGear`,
+    `carriedItems`, `questRaidItems`, and `questStashItems` extracted from the selected PMC's equipped slots, carried
+    containers, in-raid quest pouch, and quest stash.
+  - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items`, `categoryCounts`, and
+    the canonicalized `loadout` snapshot (including equipped weapons/mods, gear, carried containers, `questRaidItems`,
+    and `questStashItems`) so loadout or quest-pouch edits trigger fresh snapshots on conditional `?knownItemsVersion=`
+    polls.

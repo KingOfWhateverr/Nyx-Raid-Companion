@@ -32,6 +32,36 @@ public sealed record RequiredItemCategoryCountDto(
     [property: JsonPropertyName("total")] int Total,
     [property: JsonPropertyName("fir")] int Fir);
 
+public sealed record LoadoutItemRefDto(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("slotId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SlotId = null);
+
+public sealed record EquippedWeaponSnapshotDto(
+    [property: JsonPropertyName("slotId")] string SlotId,
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("attachedMods")] IReadOnlyList<LoadoutItemRefDto> AttachedMods);
+
+public sealed record CarriedLoadoutItemDto(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("firCount")] int FirCount,
+    [property: JsonPropertyName("inSecuredContainerCount")] int InSecuredContainerCount);
+
+public sealed record QuestInventoryItemDto(
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("label")] string Label);
+
+public sealed record PmcLoadoutSnapshotDto(
+    [property: JsonPropertyName("equippedWeapons")] IReadOnlyList<EquippedWeaponSnapshotDto> EquippedWeapons,
+    [property: JsonPropertyName("equippedGear")] IReadOnlyList<LoadoutItemRefDto> EquippedGear,
+    [property: JsonPropertyName("carriedItems")] IReadOnlyList<CarriedLoadoutItemDto> CarriedItems,
+    [property: JsonPropertyName("questRaidItems")] IReadOnlyList<QuestInventoryItemDto> QuestRaidItems,
+    [property: JsonPropertyName("questStashItems")] IReadOnlyList<QuestInventoryItemDto> QuestStashItems);
+
 public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
@@ -40,4 +70,5 @@ public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("trackedTemplateCount")] int TrackedTemplateCount,
     [property: JsonPropertyName("items")] IReadOnlyList<RequiredItemInventoryStackDto> Items,
-    [property: JsonPropertyName("categoryCounts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts = null);
+    [property: JsonPropertyName("categoryCounts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts = null,
+    [property: JsonPropertyName("loadout"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PmcLoadoutSnapshotDto? Loadout = null);

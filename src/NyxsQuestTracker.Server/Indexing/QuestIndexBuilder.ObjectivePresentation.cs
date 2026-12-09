@@ -455,9 +455,15 @@ public sealed partial class QuestIndexBuilder
         }
 
         var weaponModGroupLabels = LocalizeGroupLabels(raidConstraints.WeaponModGroups, displayNameResolver);
+        var weaponModExclusiveGroupLabels = LocalizeGroupLabels(raidConstraints.WeaponModExclusiveGroups, displayNameResolver);
         var equipmentGroupLabels = LocalizeGroupLabels(raidConstraints.EquipmentGroups, displayNameResolver);
+        var equipmentExclusiveGroupLabels = LocalizeGroupLabels(raidConstraints.EquipmentExclusiveGroups, displayNameResolver);
 
-        if (weaponLabels is null && weaponModGroupLabels is null && equipmentGroupLabels is null)
+        if (weaponLabels is null
+            && weaponModGroupLabels is null
+            && weaponModExclusiveGroupLabels is null
+            && equipmentGroupLabels is null
+            && equipmentExclusiveGroupLabels is null)
         {
             return raidConstraints;
         }
@@ -466,7 +472,9 @@ public sealed partial class QuestIndexBuilder
         {
             WeaponLabels = weaponLabels ?? raidConstraints.WeaponLabels,
             WeaponModGroupLabels = weaponModGroupLabels ?? raidConstraints.WeaponModGroupLabels,
+            WeaponModExclusiveGroupLabels = weaponModExclusiveGroupLabels ?? raidConstraints.WeaponModExclusiveGroupLabels,
             EquipmentGroupLabels = equipmentGroupLabels ?? raidConstraints.EquipmentGroupLabels,
+            EquipmentExclusiveGroupLabels = equipmentExclusiveGroupLabels ?? raidConstraints.EquipmentExclusiveGroupLabels,
         };
     }
 

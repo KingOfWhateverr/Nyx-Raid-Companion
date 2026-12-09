@@ -8,6 +8,8 @@ namespace NyxsQuestTracker.Core.Indexing;
 
 public static partial class ConditionFlattener
 {
+    private const int MaxCombinedDisjunctiveGroups = 256;
+
     private static QuestRaidConstraintsDto? ExtractStandaloneRaidConstraints(JsonElement node, string nodeType)
     {
         if (!nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase)
@@ -27,9 +29,11 @@ public static partial class ConditionFlattener
         List<string>? weaponTpls = null;
         HashSet<string>? weaponTplSet = null;
         List<IReadOnlyList<string>>? weaponModGroups = null;
-        HashSet<string>? weaponModGroupKeys = null;
+        List<IReadOnlyList<string>>? weaponModExclusiveGroups = null;
+        HashSet<string>? weaponModExclusiveGroupKeys = null;
         List<IReadOnlyList<string>>? equipmentGroups = null;
-        HashSet<string>? equipmentGroupKeys = null;
+        List<IReadOnlyList<string>>? equipmentExclusiveGroups = null;
+        HashSet<string>? equipmentExclusiveGroupKeys = null;
         QuestNumericComparisonDto? distance = null;
 
         for (var i = 0; i < children.Count; i++)
@@ -60,19 +64,10 @@ public static partial class ConditionFlattener
                 }
             }
 
-            if (extracted.WeaponModGroups is { Count: > 0 })
-            {
-                weaponModGroups ??= new List<IReadOnlyList<string>>(extracted.WeaponModGroups.Count);
-                weaponModGroupKeys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                AppendDistinctGroups(extracted.WeaponModGroups, weaponModGroups, weaponModGroupKeys);
-            }
-
-            if (extracted.EquipmentGroups is { Count: > 0 })
-            {
-                equipmentGroups ??= new List<IReadOnlyList<string>>(extracted.EquipmentGroups.Count);
-                equipmentGroupKeys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                AppendDistinctGroups(extracted.EquipmentGroups, equipmentGroups, equipmentGroupKeys);
-            }
+            MergeInclusiveGroups(ref weaponModGroups, extracted.WeaponModGroups);
+            MergeExclusiveGroups(ref weaponModExclusiveGroups, ref weaponModExclusiveGroupKeys, extracted.WeaponModExclusiveGroups);
+            MergeInclusiveGroups(ref equipmentGroups, extracted.EquipmentGroups);
+            MergeExclusiveGroups(ref equipmentExclusiveGroups, ref equipmentExclusiveGroupKeys, extracted.EquipmentExclusiveGroups);
 
             distance ??= extracted.Distance;
         }
@@ -82,7 +77,9 @@ public static partial class ConditionFlattener
             daytimeTo,
             weaponTpls,
             weaponModGroups,
+            weaponModExclusiveGroups,
             equipmentGroups,
+            equipmentExclusiveGroups,
             distance);
     }
 
@@ -96,7 +93,9 @@ public static partial class ConditionFlattener
         var (daytimeFrom, daytimeTo) = ReadDaytimeRange(node);
         var weaponTpls = ReadDistinctStringList(node, "weapon");
         var weaponModGroups = ReadNestedStringGroups(node, "weaponModsInclusive");
+        var weaponModExclusiveGroups = ReadNestedStringGroups(node, "weaponModsExclusive");
         var equipmentGroups = ReadNestedStringGroups(node, "equipmentInclusive");
+        var equipmentExclusiveGroups = ReadNestedStringGroups(node, "equipmentExclusive");
         var rawDistance = ReadComparison(node, "distance");
         var distance = rawDistance is { Value: > 0 } ? rawDistance : null;
 
@@ -105,7 +104,9 @@ public static partial class ConditionFlattener
             daytimeTo,
             weaponTpls,
             weaponModGroups,
+            weaponModExclusiveGroups,
             equipmentGroups,
+            equipmentExclusiveGroups,
             distance);
     }
 
@@ -114,14 +115,18 @@ public static partial class ConditionFlattener
         int? daytimeTo,
         IReadOnlyList<string>? weaponTpls,
         IReadOnlyList<IReadOnlyList<string>>? weaponModGroups,
+        IReadOnlyList<IReadOnlyList<string>>? weaponModExclusiveGroups,
         IReadOnlyList<IReadOnlyList<string>>? equipmentGroups,
+        IReadOnlyList<IReadOnlyList<string>>? equipmentExclusiveGroups,
         QuestNumericComparisonDto? distance)
     {
         if (daytimeFrom is null
             && daytimeTo is null
             && weaponTpls is not { Count: > 0 }
             && weaponModGroups is not { Count: > 0 }
+            && weaponModExclusiveGroups is not { Count: > 0 }
             && equipmentGroups is not { Count: > 0 }
+            && equipmentExclusiveGroups is not { Count: > 0 }
             && distance is null)
         {
             return null;
@@ -133,7 +138,9 @@ public static partial class ConditionFlattener
             WeaponTpls: weaponTpls is { Count: > 0 } ? weaponTpls : null,
             WeaponModGroups: weaponModGroups is { Count: > 0 } ? weaponModGroups : null,
             EquipmentGroups: equipmentGroups is { Count: > 0 } ? equipmentGroups : null,
-            Distance: distance);
+            Distance: distance,
+            WeaponModExclusiveGroups: weaponModExclusiveGroups is { Count: > 0 } ? weaponModExclusiveGroups : null,
+            EquipmentExclusiveGroups: equipmentExclusiveGroups is { Count: > 0 } ? equipmentExclusiveGroups : null);
     }
 
     private static (int? From, int? To) ReadDaytimeRange(JsonElement node)
@@ -255,6 +262,107 @@ public static partial class ConditionFlattener
         }
 
         return groups.Count == 0 ? null : groups;
+    }
+
+    private static void MergeInclusiveGroups(
+        ref List<IReadOnlyList<string>>? target,
+        IReadOnlyList<IReadOnlyList<string>>? incoming)
+    {
+        if (incoming is not { Count: > 0 })
+        {
+            return;
+        }
+
+        if (target is null)
+        {
+            target = new List<IReadOnlyList<string>>(incoming.Count);
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            AppendDistinctGroups(incoming, target, seenKeys);
+            return;
+        }
+
+        target = CombineDisjunctiveGroups(target, incoming);
+    }
+
+    private static void MergeExclusiveGroups(
+        ref List<IReadOnlyList<string>>? target,
+        ref HashSet<string>? seenKeys,
+        IReadOnlyList<IReadOnlyList<string>>? incoming)
+    {
+        if (incoming is not { Count: > 0 })
+        {
+            return;
+        }
+
+        target ??= new List<IReadOnlyList<string>>(incoming.Count);
+        seenKeys ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        AppendDistinctGroups(incoming, target, seenKeys);
+    }
+
+    private static List<IReadOnlyList<string>> CombineDisjunctiveGroups(
+        IReadOnlyList<IReadOnlyList<string>> existing,
+        IReadOnlyList<IReadOnlyList<string>> incoming)
+    {
+        var combined = new List<IReadOnlyList<string>>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var left in existing)
+        {
+            if (left is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            foreach (var right in incoming)
+            {
+                if (right is not { Count: > 0 })
+                {
+                    continue;
+                }
+
+                var merged = new List<string>(left.Count + right.Count);
+                var itemSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in left)
+                {
+                    if (!string.IsNullOrWhiteSpace(item) && itemSet.Add(item))
+                    {
+                        merged.Add(item);
+                    }
+                }
+
+                foreach (var item in right)
+                {
+                    if (!string.IsNullOrWhiteSpace(item) && itemSet.Add(item))
+                    {
+                        merged.Add(item);
+                    }
+                }
+
+                if (merged.Count == 0)
+                {
+                    continue;
+                }
+
+                var key = string.Join("\u001F", merged.OrderBy(static item => item, StringComparer.OrdinalIgnoreCase));
+                if (!seenKeys.Add(key))
+                {
+                    continue;
+                }
+
+                if (combined.Count >= MaxCombinedDisjunctiveGroups)
+                {
+                    var fallback = new List<IReadOnlyList<string>>(existing.Count + incoming.Count);
+                    var fallbackKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    AppendDistinctGroups(existing, fallback, fallbackKeys);
+                    AppendDistinctGroups(incoming, fallback, fallbackKeys);
+                    return fallback;
+                }
+
+                combined.Add(merged);
+            }
+        }
+
+        return combined;
     }
 
     private static void AppendDistinctGroups(

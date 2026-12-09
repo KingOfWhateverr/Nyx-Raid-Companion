@@ -2782,6 +2782,440 @@ select {
   border-color: var(--nqt-status-locked-border);
 }
 
+/* Wave 3 Step 3: Live Loadout, Alerts, Recap, Constraints, Hand-In Ready */
+.nqt-tag-constraint.is-forbidden,
+.nqt-tag-forbidden {
+  border-color: var(--nqt-status-failed-border);
+  background: var(--nqt-status-failed-bg);
+  color: var(--nqt-status-failed-fg);
+  font-weight: 600;
+}
+.nqt-tag-handin {
+  border-color: var(--nqt-status-complete-border);
+  background: var(--nqt-status-complete-bg);
+  color: var(--nqt-status-complete-fg);
+  font-weight: 600;
+}
+.nqt-tag-handin.is-compact {
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+/* Live In-Raid Quest Pouch Alert Bar */
+.nqt-live-alert-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16) 0%, rgba(217, 119, 6, 0.1) 100%);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+}
+.nqt-live-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nqt-live-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #fde68a;
+  font-size: 13px;
+}
+.nqt-live-alert-dismiss {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(11, 14, 19, 0.45);
+  color: #fde68a;
+}
+.nqt-live-alert-dismiss:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #fbbf24;
+}
+.nqt-live-alert-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nqt-live-alert-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px 9px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(13, 17, 23, 0.72);
+  font-size: 12px;
+}
+.nqt-live-alert-item-label {
+  font-weight: 600;
+  color: var(--nqt-text-heading);
+}
+.nqt-live-alert-action.is-turn_in_now {
+  border-color: var(--nqt-status-complete-border);
+  background: var(--nqt-status-complete-bg);
+  color: var(--nqt-status-complete-fg);
+  font-weight: 600;
+}
+.nqt-live-alert-action.is-plant_on_map {
+  border-color: var(--nqt-status-available-border);
+  background: var(--nqt-status-available-bg);
+  color: var(--nqt-status-available-fg);
+  font-weight: 600;
+}
+.nqt-live-alert-action.is-keep_safe {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  font-weight: 600;
+}
+.nqt-live-alert-quest-btn {
+  color: #bfdbfe;
+  border-color: rgba(147, 197, 253, 0.3);
+}
+
+/* Post-Raid Recap Trigger & Popover */
+.nqt-recap-wrap {
+  position: relative;
+}
+.nqt-recap-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--nqt-radius-pill);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-elevated);
+  color: var(--nqt-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nqt-recap-trigger:hover,
+.nqt-recap-trigger.is-open {
+  border-color: var(--nqt-gold-border);
+  color: var(--nqt-text-heading);
+  background: var(--nqt-bg-interactive);
+}
+.nqt-recap-trigger.has-unread {
+  border-color: var(--nqt-gold-border);
+  background: var(--nqt-gold-soft);
+  color: #f7da8f;
+}
+.nqt-recap-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--nqt-radius-pill);
+  background: var(--nqt-gold);
+  color: #0b0e13;
+  font-size: 10px;
+  font-weight: 800;
+}
+.nqt-recap-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(420px, 92vw);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid var(--nqt-border-strong);
+  background: var(--nqt-bg-surface);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+  overflow: hidden;
+}
+.nqt-recap-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--nqt-bg-elevated);
+  border-bottom: 1px solid var(--nqt-border-default);
+  color: var(--nqt-text-heading);
+}
+.nqt-recap-popover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nqt-recap-close-btn {
+  width: 24px;
+  height: 24px;
+}
+.nqt-recap-popover-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  max-height: calc(70vh - 46px);
+}
+.nqt-recap-empty {
+  padding: 18px 10px;
+  text-align: center;
+  display: grid;
+  gap: 4px;
+}
+.nqt-recap-list {
+  display: grid;
+  gap: 7px;
+}
+.nqt-recap-list.is-compact {
+  gap: 5px;
+}
+.nqt-recap-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-base);
+}
+.nqt-recap-delta-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--nqt-radius-xs);
+  border: 1px solid var(--nqt-border-default);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nqt-recap-delta-tag.is-gold {
+  border-color: var(--nqt-gold-border);
+  background: var(--nqt-gold-soft);
+  color: #f7da8f;
+}
+.nqt-recap-delta-tag.is-complete,
+.nqt-recap-delta-tag.is-handin {
+  border-color: var(--nqt-status-complete-border);
+  background: var(--nqt-status-complete-bg);
+  color: var(--nqt-status-complete-fg);
+}
+.nqt-recap-delta-tag.is-failed,
+.nqt-recap-delta-tag.is-warn {
+  border-color: var(--nqt-status-failed-border);
+  background: var(--nqt-status-failed-bg);
+  color: var(--nqt-status-failed-fg);
+}
+.nqt-recap-delta-tag.is-active {
+  border-color: var(--nqt-status-active-border);
+  background: var(--nqt-status-active-bg);
+  color: var(--nqt-status-active-fg);
+}
+.nqt-recap-delta-tag.is-available {
+  border-color: var(--nqt-status-available-border);
+  background: var(--nqt-status-available-bg);
+  color: var(--nqt-status-available-fg);
+}
+.nqt-recap-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.nqt-recap-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nqt-recap-row-title,
+.nqt-recap-quest-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nqt-text-heading);
+}
+.nqt-recap-quest-link {
+  color: #93c5fd;
+}
+.nqt-recap-time {
+  font-size: 10px;
+  white-space: nowrap;
+}
+.nqt-recap-row-detail {
+  font-size: 11px;
+}
+
+/* Pre-Raid Loadout Checker */
+.nqt-loadout-checker {
+  gap: 10px;
+}
+.nqt-loadout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nqt-loadout-overall-pill,
+.nqt-loadout-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--nqt-radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.nqt-loadout-overall-pill.is-ready,
+.nqt-loadout-status-badge.is-ready {
+  color: var(--nqt-status-complete-fg);
+  background: var(--nqt-status-complete-bg);
+  border-color: var(--nqt-status-complete-border);
+}
+.nqt-loadout-overall-pill.is-pack,
+.nqt-loadout-status-badge.is-pack {
+  color: var(--nqt-status-available-fg);
+  background: var(--nqt-status-available-bg);
+  border-color: var(--nqt-status-available-border);
+}
+.nqt-loadout-status-badge.is-partial {
+  color: var(--nqt-status-active-fg);
+  background: var(--nqt-status-active-bg);
+  border-color: var(--nqt-status-active-border);
+}
+.nqt-loadout-overall-pill.is-missing,
+.nqt-loadout-status-badge.is-missing {
+  color: #fed7aa;
+  background: rgba(249, 115, 22, 0.16);
+  border-color: rgba(249, 115, 22, 0.5);
+}
+.nqt-loadout-overall-pill.is-forbidden,
+.nqt-loadout-status-badge.is-forbidden {
+  color: var(--nqt-status-failed-fg);
+  background: var(--nqt-status-failed-bg);
+  border-color: var(--nqt-status-failed-border);
+}
+.nqt-loadout-overall-pill.is-unavailable {
+  color: var(--nqt-status-locked-fg);
+  background: var(--nqt-status-locked-bg);
+  border-color: var(--nqt-status-locked-border);
+}
+.nqt-loadout-equipped-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-surface);
+}
+.nqt-loadout-strip-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nqt-text-secondary);
+  white-space: nowrap;
+}
+.nqt-loadout-weapon-chip {
+  border-color: var(--nqt-gold-border);
+  color: var(--nqt-text-heading);
+}
+.nqt-loadout-mod-count {
+  color: var(--nqt-gold);
+  font-size: 10px;
+}
+.nqt-loadout-checks {
+  display: grid;
+  gap: 7px;
+}
+.nqt-loadout-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-surface);
+}
+.nqt-loadout-check-row.is-forbidden_equipped {
+  border-color: var(--nqt-status-failed-border);
+  background: rgba(239, 68, 68, 0.06);
+}
+.nqt-loadout-check-row.is-missing {
+  border-color: rgba(249, 115, 22, 0.35);
+}
+.nqt-loadout-check-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.nqt-loadout-check-top,
+.nqt-loadout-check-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-loadout-check-label {
+  color: var(--nqt-text-heading);
+  font-size: 12px;
+}
+
+/* Overview Tab: Hand-In Ready & Quest Item Storage */
+.nqt-handin-row,
+.nqt-storage-row {
+  display: grid;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-base);
+}
+.nqt-handin-row-top,
+.nqt-storage-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nqt-handin-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--nqt-text-secondary);
+}
+.nqt-storage-group {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+}
+.nqt-storage-group.is-risk {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.06);
+}
+.nqt-storage-group.is-safe {
+  border-color: var(--nqt-status-complete-border);
+  background: rgba(16, 185, 129, 0.05);
+}
+.nqt-storage-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--nqt-text-heading);
+}
+.nqt-storage-item-label {
+  font-weight: 600;
+  color: var(--nqt-text-heading);
+  font-size: 12px;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .nqt-bytrader-layout,

@@ -38,20 +38,29 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
 from two shapes:
 
 - **Standalone leaves**: only `Kills`, `Shots`, and `Equipment` leaf nodes are inspected directly.
-- **`CounterCreator` children**: all `counter.conditions[]` children are scanned and merged (`daytimeFrom`/`daytimeTo`
-  from the first child with a non-zero `daytime` range, distinct union of `weapon` TPLs and `weaponModsInclusive` /
-  `equipmentInclusive` groups, and the first `distance` comparison with `value > 0`).
+- **`CounterCreator` children**: all `counter.conditions[]` children are scanned and merged:
+  - `daytimeFrom`/`daytimeTo` from the first child with a non-zero `daytime` range, and `distance` from the first
+    comparison with `value > 0`
+  - `weapon` template IDs merged by distinct case-insensitive union
+  - `weaponModsInclusive` and `equipmentInclusive` (DNF outer-OR / inner-AND arrays) combined across multiple children
+    via Cartesian product (`CombineDisjunctiveGroups`) so each resulting group satisfies one alternative from every
+    child, deduplicating inner templates and order-insensitive outer combinations (capped at 256 groups with a
+    distinct-union fallback above 256)
+  - `weaponModsExclusive` and `equipmentExclusive` merged across children by distinct union (`MergeExclusiveGroups`)
+    so every forbidden group from any child stays forbidden
 
 From each inspected node, the extractor reads:
 
 - `daytime` (`from` / `to`, rounded to integer hours; omitted if both are `0` or missing)
 - `weapon` (distinct template IDs into `weaponTpls`)
 - `weaponModsInclusive` (nested any-of template groups into `weaponModGroups`)
+- `weaponModsExclusive` (nested forbidden template groups into `weaponModExclusiveGroups`)
 - `equipmentInclusive` (nested any-of template groups into `equipmentGroups`)
+- `equipmentExclusive` (nested forbidden template groups into `equipmentExclusiveGroups`)
 - `distance` (`compareMethod` + positive `value` into `distance`)
 
 `QuestIndexBuilder.LocalizeRaidConstraints` then resolves display names into `weaponLabels`, `weaponModGroupLabels`,
-and `equipmentGroupLabels`.
+`weaponModExclusiveGroupLabels`, `equipmentGroupLabels`, and `equipmentExclusiveGroupLabels`.
 
 ## Item placement and hand-in extraction
 

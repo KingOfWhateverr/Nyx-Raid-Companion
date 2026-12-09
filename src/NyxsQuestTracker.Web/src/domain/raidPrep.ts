@@ -380,6 +380,50 @@ function classifyKillTarget(text: string): { key: string; label: string } {
   return { key: "any", label: "Any-target eliminations" };
 }
 
+export function summarizeConstraintGroups(
+  groups: readonly (readonly string[])[],
+  maxOptions = 3
+): string {
+  if (groups.length === 0) {
+    return "";
+  }
+
+  const options: string[] = [];
+  const seenOuter = new Set<string>();
+
+  for (const group of groups) {
+    const innerItems: string[] = [];
+    const seenInner = new Set<string>();
+    for (const rawItem of group) {
+      const trimmed = rawItem.trim();
+      if (!trimmed) continue;
+      const innerKey = trimmed.toLowerCase();
+      if (seenInner.has(innerKey)) continue;
+      seenInner.add(innerKey);
+      innerItems.push(trimmed);
+    }
+
+    if (innerItems.length === 0) continue;
+    const combo = innerItems.join(" + ");
+    const outerKey = combo.toLowerCase();
+    if (seenOuter.has(outerKey)) continue;
+    seenOuter.add(outerKey);
+    options.push(combo);
+  }
+
+  if (options.length === 0) {
+    return "";
+  }
+
+  const limit = Number.isFinite(maxOptions) ? Math.max(1, Math.floor(maxOptions)) : 3;
+  if (options.length <= limit) {
+    return options.join(" / ");
+  }
+
+  const remaining = options.length - limit;
+  return `${options.slice(0, limit).join(" / ")} (+${remaining})`;
+}
+
 function getAllowedWeaponKeys(rc: QuestRaidConstraintsDto | null | undefined): {
   keys: Set<string>;
   label: string;
@@ -885,22 +929,42 @@ export function buildRaidPrepSummary(
           rc.weaponModGroupLabels && rc.weaponModGroupLabels.length > 0
             ? rc.weaponModGroupLabels
             : (rc.weaponModGroups ?? []);
-        for (const group of modGroups) {
-          const cleanMods = group.map((m) => m.trim()).filter(Boolean);
-          if (cleanMods.length > 0) {
-            addConstraintBoth("Weapon", "Weapon", `Mod: ${cleanMods.join(" / ")}`, questId, title);
-          }
+        const modSummary = summarizeConstraintGroups(modGroups);
+        if (modSummary) {
+          addConstraintBoth("Weapon", "Weapon", `Mod: ${modSummary}`, questId, title);
+        }
+
+        const exModGroups =
+          rc.weaponModExclusiveGroupLabels && rc.weaponModExclusiveGroupLabels.length > 0
+            ? rc.weaponModExclusiveGroupLabels
+            : (rc.weaponModExclusiveGroups ?? []);
+        const exModSummary = summarizeConstraintGroups(exModGroups);
+        if (exModSummary) {
+          addConstraintBoth("Weapon", "Weapon", `Forbidden mods: ${exModSummary}`, questId, title);
         }
 
         const eqGroups =
           rc.equipmentGroupLabels && rc.equipmentGroupLabels.length > 0
             ? rc.equipmentGroupLabels
             : (rc.equipmentGroups ?? []);
-        for (const group of eqGroups) {
-          const cleanEq = group.map((e) => e.trim()).filter(Boolean);
-          if (cleanEq.length > 0) {
-            addConstraintBoth("Equipment", "Special Item", cleanEq.join(" / "), questId, title);
-          }
+        const eqSummary = summarizeConstraintGroups(eqGroups);
+        if (eqSummary) {
+          addConstraintBoth("Equipment", "Special Item", eqSummary, questId, title);
+        }
+
+        const exEqGroups =
+          rc.equipmentExclusiveGroupLabels && rc.equipmentExclusiveGroupLabels.length > 0
+            ? rc.equipmentExclusiveGroupLabels
+            : (rc.equipmentExclusiveGroups ?? []);
+        const exEqSummary = summarizeConstraintGroups(exEqGroups);
+        if (exEqSummary) {
+          addConstraintBoth(
+            "Equipment",
+            "Special Item",
+            `Forbidden gear: ${exEqSummary}`,
+            questId,
+            title
+          );
         }
 
         if (rc.distance && rc.distance.value > 0) {

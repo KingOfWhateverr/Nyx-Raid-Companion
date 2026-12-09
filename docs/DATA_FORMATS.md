@@ -104,8 +104,12 @@ when `null`) describing raid-prep and loadout requirements:
 - `weaponTpls` / `weaponLabels`: optional distinct allowed weapon template IDs and localized display names
 - `weaponModGroups` / `weaponModGroupLabels`: optional nested any-of mod groups (`string[][]`) from
   `weaponModsInclusive`
+- `weaponModExclusiveGroups` / `weaponModExclusiveGroupLabels`: optional nested forbidden mod groups (`string[][]`)
+  from `weaponModsExclusive`
 - `equipmentGroups` / `equipmentGroupLabels`: optional nested any-of gear groups (`string[][]`) from
   `equipmentInclusive`
+- `equipmentExclusiveGroups` / `equipmentExclusiveGroupLabels`: optional nested forbidden gear groups (`string[][]`)
+  from `equipmentExclusive`
 - `distance`: optional `QuestNumericComparisonDto` (`{ compareMethod, value }`) when `value > 0`
 
 ### Reward attribution (`QuestRewardDto`)
@@ -212,13 +216,31 @@ Full quest status responses (`/questboard/api/status`) include `profile.experien
 optional `raidConstraints`).
 
 Full required-item inventory responses include `apiVersion`, `indexVersion`, `itemsVersion`, `generatedAtUtc`,
-`profile`, `trackedTemplateCount`, `items`, and optional `categoryCounts` (`Dictionary<string,
-RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`). The `items` array contains
-only tracked templates with a nonzero inventory count. Each entry is a qualifier-aware stack bucket:
+`profile`, `trackedTemplateCount`, `items`, optional `categoryCounts` (`Dictionary<string,
+RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`), and optional `loadout`
+(`PmcLoadoutSnapshotDto`, omitted when `null`). `itemsVersion` incorporates profile metadata, tracked template IDs,
+`items`, `categoryCounts`, and `loadout` so any loadout or quest-pouch change produces a new version token. The `items`
+array contains only tracked templates with a nonzero inventory count. Each entry is a qualifier-aware stack bucket:
 
 ```text
 { templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded? }
 ```
+
+When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and quest
+inventories via `PmcLoadoutSnapshotExtractor`:
+
+- `equippedWeapons` (`EquippedWeaponSnapshotDto[]`): `{ slotId, templateId, label, attachedMods }` ordered by slot
+  (`FirstPrimaryWeapon`, `SecondPrimaryWeapon`, `Holster`, `Scabbard`), where `attachedMods` is a deduplicated
+  `LoadoutItemRefDto[]` of attached weapon mods.
+- `equippedGear` (`LoadoutItemRefDto[]`): `{ templateId, label, slotId? }` (`slotId` omitted when `null`) covering
+  worn gear slots (`Headwear`, `FaceCover`, `Earpiece`, `Eyewear`, `ArmBand`, `ArmorVest`, `TacticalVest`, `Backpack`)
+  plus mounted `mod_*` accessories under `Headwear`, `FaceCover`, or `Eyewear` (excluding armor plates/soft inserts).
+- `carriedItems` (`CarriedLoadoutItemDto[]`): `{ templateId, label, count, firCount, inSecuredContainerCount }` summed
+  across `Pockets`, `Backpack`, `SecuredContainer`, and non-armor cargo inside `TacticalVest`.
+- `questRaidItems` (`QuestInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's in-raid quest
+  pouch (`Inventory.QuestRaidItems`).
+- `questStashItems` (`QuestInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's off-raid
+  quest stash (`Inventory.QuestStashItems`).
 
 An omitted tracked template has zero inventory. Tracked templates come from non-quest-item requirements in the
 current quest tree and player-facing Hideout upgrade stages. `count` comes from `upd.StackObjectsCount` (or one
