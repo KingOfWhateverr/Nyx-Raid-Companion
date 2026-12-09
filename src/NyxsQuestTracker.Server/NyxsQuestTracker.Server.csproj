@@ -44,6 +44,7 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="NyxSptVersion" Value="$(NyxSptVersion)" />
+    <AssemblyMetadata Include="NyxSptVersionRange" Value="$(NyxSptVersionRange)" />
   </ItemGroup>
 
   <ItemGroup>

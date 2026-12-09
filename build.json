@@ -10,7 +10,10 @@
   "files": {
     "src/NyxsQuestTracker.Server/bin/Release/net10.0/NyxsQuestTracker-Server.dll": "server",
     "src/NyxsQuestTracker.Server/bin/Release/net10.0/NyxsQuestTracker-Core.dll": "server",
-    "src/NyxsQuestTracker.Server/bin/Release/net10.0/Assets": "server"
+    "src/NyxsQuestTracker.Server/bin/Release/net10.0/Assets": "server",
+    "LICENSE": "server",
+    "THIRD-PARTY-NOTICES.txt": "server",
+    "README.md": "server"
   },
   "ignore": [
     "**/*.md"

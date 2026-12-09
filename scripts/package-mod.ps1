@@ -53,7 +53,10 @@ function Assert-ArchiveContentsValid {
     'NyxsQuestTracker-Server.dll',
     'NyxsQuestTracker-Core.dll',
     'Assets/event-quests.master.json',
-    'Assets/quest-map-overrides.json'
+    'Assets/quest-map-overrides.json',
+    'LICENSE',
+    'THIRD-PARTY-NOTICES.txt',
+    'README.md'
   )
 
   $fileEntries = [System.Collections.Generic.List[string]]::new()

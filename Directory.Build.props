@@ -3,6 +3,7 @@
     <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
     <NyxModVersion>0.1.0</NyxModVersion>
     <NyxSptVersion>4.1.6</NyxSptVersion>
+    <NyxSptVersionRange>~4.1.6</NyxSptVersionRange>
 
     <!-- Enable code-style enforcement during builds (respects .editorconfig). -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

@@ -19,7 +19,7 @@ public sealed record NyxsQuestTrackerMetadata : IModMetadata, IModBlazorMetadata
 
     public SemanticVersioning.Version Version { get; init; } = new(NyxsQuestTrackerBuildInfo.ModVersion);
 
-    public SemanticVersioning.Range SptVersion { get; init; } = new(NyxsQuestTrackerBuildInfo.SptVersion);
+    public SemanticVersioning.Range SptVersion { get; init; } = new(NyxsQuestTrackerBuildInfo.SptVersionRange);
 
     public bool HasPrepatcher { get; init; }
 
@@ -29,7 +29,7 @@ public sealed record NyxsQuestTrackerMetadata : IModMetadata, IModBlazorMetadata
 
     public string? Url { get; init; }
 
-    public string License { get; init; } = "SEE LICENSE";
+    public string License { get; init; } = "MIT";
 
     public string? WWWRootUrl { get; init; }
 
@@ -51,4 +51,10 @@ internal static class NyxsQuestTrackerBuildInfo
             .Single(attribute => attribute.Key == "NyxSptVersion")
             .Value
         ?? throw new InvalidOperationException("The mod assembly is missing its SPT target version.");
+
+    internal static string SptVersionRange { get; } =
+        Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == "NyxSptVersionRange")
+            ?.Value
+        ?? SptVersion;
 }
