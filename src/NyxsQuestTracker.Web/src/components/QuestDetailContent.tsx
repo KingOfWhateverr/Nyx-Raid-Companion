@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
+import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
   computeTargetPathCost,
   evaluateTraderDerankRisks,
@@ -436,6 +437,19 @@ export function QuestDetailContent({
     [quest.questId, questIndex, statusMaps, state.traderStatusById]
   );
 
+  const handInSummary = useMemo(
+    () =>
+      findHandInReadyObjectives(questIndex, statusMaps, state.inventoryStacks, state.loadout, {
+        repeatableQuests: state.repeatableQuests,
+      }),
+    [questIndex, statusMaps, state.inventoryStacks, state.loadout, state.repeatableQuests]
+  );
+  const questHandInAlerts = handInSummary.byQuestId.get(quest.questId) ?? [];
+  const handInObjectiveIds = useMemo(
+    () => new Set(questHandInAlerts.map((a) => a.objectiveId)),
+    [questHandInAlerts]
+  );
+
   // Prerequisites & follow-ups
   const prereqLinks = quest.unlockedBy ?? [];
   const followUpLinks = quest.leadsTo ?? [];
@@ -501,6 +515,9 @@ export function QuestDetailContent({
                 <span class="nqt-tag">{mapLabel}</span>
               ) : null}
               <RaidConstraintsPills constraints={obj.raidConstraints} />
+              {handInObjectiveIds.has(obj.objectiveId) && (
+                <span class="nqt-tag nqt-tag-handin is-compact">{t("handIn.readyInStash")}</span>
+              )}
             </div>
           </div>
           {required > 0 && (
@@ -573,6 +590,9 @@ export function QuestDetailContent({
 
         <div class="nqt-detail-badges">
           <QuestStatusBadge status={status} />
+          {questHandInAlerts.length > 0 && (
+            <span class="nqt-tag nqt-tag-handin">{t("handIn.readyInStash")}</span>
+          )}
           <TimeGateBadge unlockUnix={unlockUnix} />
           <DerankRiskBadge risks={derankRisks} />
           {quest.minLevel !== null && (

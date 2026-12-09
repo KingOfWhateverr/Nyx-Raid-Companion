@@ -1,7 +1,14 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
+import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar";
+import { RecapEventList } from "../../components/PostRaidRecapPopover";
 import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
 import { TraderAvatar } from "../../components/TraderBadge";
+import {
+  analyzeQuestInventory,
+  findHandInReadyObjectives,
+  type PostRaidRecapEvent,
+} from "../../domain/liveLoadout";
 import { buildXpMilestoneForecast } from "../../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
@@ -15,10 +22,12 @@ import { formatNumber, type Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
 import {
+  type PmcLoadoutSnapshotDto,
   QuestStatus,
   type QuestStatusProfileDto,
   type QuestStatusTraderInfoDto,
   type RepeatableQuestDto,
+  type RequiredItemInventoryStackDto,
 } from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
@@ -30,6 +39,9 @@ export interface OverviewTabProps {
   activeProfile?: QuestStatusProfileDto | null;
   repeatableQuests?: readonly RepeatableQuestDto[];
   pinnedQuestIds?: ReadonlySet<string>;
+  inventoryStacks?: readonly RequiredItemInventoryStackDto[];
+  loadout?: PmcLoadoutSnapshotDto | null;
+  recapEvents?: readonly PostRaidRecapEvent[];
   t: Translator;
 }
 
@@ -41,6 +53,9 @@ export function OverviewTab({
   activeProfile,
   repeatableQuests,
   pinnedQuestIds,
+  inventoryStacks,
+  loadout,
+  recapEvents,
   t,
 }: OverviewTabProps): JSX.Element {
   const { locale } = useTranslation();
@@ -161,6 +176,25 @@ export function OverviewTab({
     }
     return list;
   }, [questIndex, statusMaps, kappaFilter]);
+
+  const handInSummary = useMemo(
+    () =>
+      findHandInReadyObjectives(questIndex, statusMaps, inventoryStacks ?? [], loadout, {
+        repeatableQuests,
+      }),
+    [questIndex, statusMaps, inventoryStacks, loadout, repeatableQuests]
+  );
+
+  const questInventory = useMemo(
+    () => analyzeQuestInventory(loadout, questIndex, statusMaps, repeatableQuests),
+    [loadout, questIndex, statusMaps, repeatableQuests]
+  );
+
+  const hasQuestStorage =
+    questInventory.raidItems.length > 0 || questInventory.stashItems.length > 0;
+  const recentRecapEvents = (recapEvents ?? []).slice(0, 8);
+  const showIntelGrid =
+    handInSummary.alerts.length > 0 || hasQuestStorage || recentRecapEvents.length > 0;
 
   const levelPct = Math.round(xpForecast.currentLevelProgress01 * 100);
 
@@ -348,6 +382,188 @@ export function OverviewTab({
           )}
         </section>
       </div>
+
+      {/* Live Loadout & Stash Intelligence: Hand-In Ready, Quest Item Storage, Recent Recap */}
+      {showIntelGrid && (
+        <div class="nqt-command-center-grid">
+          {handInSummary.alerts.length > 0 && (
+            <section class="nqt-forecast-card">
+              <div class="nqt-forecast-head">
+                <h3 class="nqt-section-heading">
+                  {t("overview.handInReadyTitle", { count: handInSummary.alerts.length })}
+                </h3>
+                <span class="nqt-tag nqt-tag-handin">{t("handIn.badge")}</span>
+              </div>
+              <div class="nqt-mini-list">
+                {handInSummary.alerts.map((alert) => {
+                  const color = questIndex.traderColorById.get(alert.traderId) ?? "#64748b";
+                  const canOpen = !alert.isRepeatable && questIndex.questById.has(alert.questId);
+                  return (
+                    <div key={alert.id} class="nqt-handin-row">
+                      <div class="nqt-handin-row-top">
+                        <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
+                        {canOpen ? (
+                          <button
+                            type="button"
+                            class="nqt-link-btn nqt-mini-row-title"
+                            onClick={() => appStore.openQuestDrawer(alert.questId)}
+                          >
+                            {alert.questTitle}
+                          </button>
+                        ) : (
+                          <span class="nqt-mini-row-title">{alert.questTitle}</span>
+                        )}
+                        <span class="nqt-tag nqt-tag-handin is-compact">{t("handIn.badge")}</span>
+                      </div>
+                      <div class="nqt-handin-row-meta nqt-mono">
+                        <span style={{ color }}>{alert.traderName}</span>
+                        <span>
+                          {alert.itemLabel} · {formatNumber(alert.matchingOwned, locale)} /{" "}
+                          {formatNumber(alert.remainingNeeded, locale)}
+                        </span>
+                        {alert.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {hasQuestStorage && (
+            <section class="nqt-forecast-card">
+              <h3 class="nqt-section-heading">{t("overview.questStorageTitle")}</h3>
+
+              {questInventory.raidItems.length > 0 && (
+                <div class="nqt-storage-group is-risk">
+                  <div class="nqt-storage-group-head">
+                    <strong>{t("overview.inRaidPouchHeading")}</strong>
+                    <span class="nqt-mono nqt-text-xs">{questInventory.raidItems.length}</span>
+                  </div>
+                  <div class="nqt-mini-list">
+                    {questInventory.raidItems.map((item) => {
+                      const primaryQuest = item.linkedQuests[0] ?? null;
+                      const canOpen = Boolean(
+                        primaryQuest &&
+                          !primaryQuest.isRepeatable &&
+                          questIndex.questById.has(primaryQuest.questId)
+                      );
+                      return (
+                        <div key={item.itemId || item.templateId} class="nqt-storage-row">
+                          <div class="nqt-storage-row-top">
+                            <span class="nqt-storage-item-label">{item.label}</span>
+                            <span
+                              class={`nqt-tag nqt-live-alert-action is-${item.recommendedAction}`}
+                            >
+                              {formatQuestInventoryActionLabel(
+                                item.recommendedAction,
+                                primaryQuest,
+                                t,
+                                true
+                              )}
+                            </span>
+                          </div>
+                          {primaryQuest &&
+                            (canOpen ? (
+                              <button
+                                type="button"
+                                class="nqt-link-btn nqt-text-xs"
+                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
+                              >
+                                {primaryQuest.questTitle}
+                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                              </button>
+                            ) : (
+                              <span class="nqt-text-muted nqt-text-xs">
+                                {primaryQuest.questTitle}
+                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                              </span>
+                            ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {questInventory.stashItems.length > 0 && (
+                <div class="nqt-storage-group is-safe">
+                  <div class="nqt-storage-group-head">
+                    <strong>{t("overview.offRaidStashHeading")}</strong>
+                    <span class="nqt-mono nqt-text-xs">{questInventory.stashItems.length}</span>
+                  </div>
+                  <div class="nqt-mini-list">
+                    {questInventory.stashItems.map((item) => {
+                      const primaryQuest = item.linkedQuests[0] ?? null;
+                      const canOpen = Boolean(
+                        primaryQuest &&
+                          !primaryQuest.isRepeatable &&
+                          questIndex.questById.has(primaryQuest.questId)
+                      );
+                      return (
+                        <div key={item.itemId || item.templateId} class="nqt-storage-row">
+                          <div class="nqt-storage-row-top">
+                            <span class="nqt-storage-item-label">{item.label}</span>
+                            <span
+                              class={`nqt-tag nqt-live-alert-action is-${item.recommendedAction}`}
+                            >
+                              {formatQuestInventoryActionLabel(
+                                item.recommendedAction,
+                                primaryQuest,
+                                t,
+                                false
+                              )}
+                            </span>
+                          </div>
+                          {primaryQuest &&
+                            (canOpen ? (
+                              <button
+                                type="button"
+                                class="nqt-link-btn nqt-text-xs"
+                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
+                              >
+                                {primaryQuest.questTitle}
+                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                              </button>
+                            ) : (
+                              <span class="nqt-text-muted nqt-text-xs">
+                                {primaryQuest.questTitle}
+                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                              </span>
+                            ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {recentRecapEvents.length > 0 && (
+            <section class="nqt-forecast-card">
+              <div class="nqt-forecast-head">
+                <h3 class="nqt-section-heading">
+                  {t("overview.recentRecapTitle", { count: recapEvents?.length ?? 0 })}
+                </h3>
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => appStore.clearRecapEvents()}
+                >
+                  {t("recap.clear")}
+                </button>
+              </div>
+              <RecapEventList
+                events={recentRecapEvents}
+                questIndex={questIndex}
+                onOpenQuest={(questId) => appStore.openQuestDrawer(questId)}
+                compact
+              />
+            </section>
+          )}
+        </div>
+      )}
 
       {/* Per-Trader Progress Grid */}
       <section class="nqt-section-block">

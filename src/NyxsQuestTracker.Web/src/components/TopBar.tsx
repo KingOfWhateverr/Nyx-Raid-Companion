@@ -1,9 +1,11 @@
 import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { formatTime, type TranslationKey } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
 import { type AppStoreState, appStore } from "../state/store";
 import {
+  IconActivity,
   IconCatalog,
   IconMap,
   IconProgress,
@@ -12,6 +14,7 @@ import {
   IconTree,
   IconUsers,
 } from "./Icons";
+import { PostRaidRecapPopover } from "./PostRaidRecapPopover";
 
 interface TopBarProps {
   state: AppStoreState;
@@ -44,6 +47,29 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
   const { route, profiles, selectedProfileId, activeProfile, syncHealth, rebuildState } = state;
   const isRebuilding = rebuildState?.state === "Building";
   const languages = getAvailableLanguageOptions(state.localeSettings);
+  const [recapOpen, setRecapOpen] = useState(false);
+  const recapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!recapOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setRecapOpen(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (target && recapRef.current && !recapRef.current.contains(target)) {
+        setRecapOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [recapOpen]);
 
   const syncLabel = isRebuilding
     ? t("topbar.syncRebuilding")
@@ -145,6 +171,43 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
             </option>
           ))}
         </select>
+
+        <div class="nqt-recap-wrap" ref={recapRef}>
+          <button
+            type="button"
+            class={`nqt-recap-trigger ${recapOpen ? "is-open" : ""} ${state.unreadRecapCount > 0 ? "has-unread" : ""}`}
+            aria-expanded={recapOpen}
+            aria-haspopup="dialog"
+            title={t("recap.triggerTitle")}
+            onClick={() => {
+              setRecapOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  appStore.markRecapRead();
+                }
+                return next;
+              });
+            }}
+          >
+            <IconActivity size={14} />
+            <span class="nqt-recap-trigger-label">{t("recap.triggerLabel")}</span>
+            {state.unreadRecapCount > 0 && (
+              <span class="nqt-recap-badge nqt-mono">{state.unreadRecapCount}</span>
+            )}
+          </button>
+          {recapOpen && (
+            <PostRaidRecapPopover
+              events={state.recapEvents}
+              questIndex={state.questIndex}
+              onClose={() => setRecapOpen(false)}
+              onOpenQuest={(questId) => {
+                appStore.openQuestDrawer(questId);
+                setRecapOpen(false);
+              }}
+              onClear={() => appStore.clearRecapEvents()}
+            />
+          )}
+        </div>
 
         <button
           type="button"

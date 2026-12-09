@@ -4,6 +4,7 @@ import {
   type AllocationSourceTier,
   buildItemAllocations,
   type ItemAllocationGroup,
+  isHandInObjectiveType,
 } from "../../domain/itemAllocation";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../../domain/questIndex";
 import { formatNumber, type Translator } from "../../i18n";
@@ -115,6 +116,19 @@ export function RequiredItemsTab({
 
   const activeGroup: ItemAllocationGroup | null =
     filteredGroups.find((g) => g.key === selectedKey) ?? filteredGroups[0] ?? null;
+
+  const isHandInReadyGroup = (group: ItemAllocationGroup): boolean =>
+    group.hasActiveRequirement &&
+    group.activeShortage === 0 &&
+    group.activeNeeded > 0 &&
+    group.inStashTotal > 0 &&
+    group.commitments.some(
+      (c) =>
+        c.tier === "active" &&
+        isHandInObjectiveType(c.objectiveType) &&
+        c.remainingNeeded > 0 &&
+        c.shortage === 0
+    );
 
   const tierLabel = (tier: AllocationSourceTier) => {
     switch (tier) {
@@ -279,6 +293,11 @@ export function RequiredItemsTab({
                     <div class="nqt-quest-row-top">
                       <span class="nqt-quest-row-title">{group.title}</span>
                       <div class="nqt-tag-row">
+                        {isHandInReadyGroup(group) && (
+                          <span class="nqt-tag nqt-tag-handin is-compact">
+                            {t("handIn.readyLabel")}
+                          </span>
+                        )}
                         {group.isContended && (
                           <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
                         )}
@@ -361,6 +380,9 @@ export function RequiredItemsTab({
                   )}
                 </div>
                 <div class="nqt-tag-row">
+                  {isHandInReadyGroup(activeGroup) && (
+                    <span class="nqt-tag nqt-tag-handin">{t("handIn.readyLabel")}</span>
+                  )}
                   {activeGroup.isContended && (
                     <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
                   )}

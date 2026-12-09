@@ -144,8 +144,12 @@ export interface QuestRaidConstraintsDto {
   weaponLabels?: string[] | null;
   weaponModGroups?: string[][] | null;
   weaponModGroupLabels?: string[][] | null;
+  weaponModExclusiveGroups?: string[][] | null;
+  weaponModExclusiveGroupLabels?: string[][] | null;
   equipmentGroups?: string[][] | null;
   equipmentGroupLabels?: string[][] | null;
+  equipmentExclusiveGroups?: string[][] | null;
+  equipmentExclusiveGroupLabels?: string[][] | null;
   distance?: QuestNumericComparisonDto | null;
 }
 
@@ -469,6 +473,41 @@ export interface RequiredItemCategoryCountDto {
   fir: number;
 }
 
+export interface LoadoutItemRefDto {
+  templateId: string;
+  label: string;
+  slotId?: string | null;
+}
+
+export interface EquippedWeaponSnapshotDto {
+  slotId: string;
+  templateId: string;
+  label: string;
+  attachedMods: LoadoutItemRefDto[];
+}
+
+export interface CarriedLoadoutItemDto {
+  templateId: string;
+  label: string;
+  count: number;
+  firCount: number;
+  inSecuredContainerCount: number;
+}
+
+export interface QuestInventoryItemDto {
+  itemId: string;
+  templateId: string;
+  label: string;
+}
+
+export interface PmcLoadoutSnapshotDto {
+  equippedWeapons: EquippedWeaponSnapshotDto[];
+  equippedGear: LoadoutItemRefDto[];
+  carriedItems: CarriedLoadoutItemDto[];
+  questRaidItems: QuestInventoryItemDto[];
+  questStashItems: QuestInventoryItemDto[];
+}
+
 export interface RequiredItemInventoryResponseDto {
   apiVersion: string;
   indexVersion: string;
@@ -478,6 +517,7 @@ export interface RequiredItemInventoryResponseDto {
   trackedTemplateCount: number;
   items: RequiredItemInventoryStackDto[];
   categoryCounts?: Record<string, RequiredItemCategoryCountDto> | null;
+  loadout?: PmcLoadoutSnapshotDto | null;
 }
 
 export type RequiredItemInventoryApiResponse =

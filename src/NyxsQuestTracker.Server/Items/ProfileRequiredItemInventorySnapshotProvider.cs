@@ -29,6 +29,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly QuestBoardSnapshotCache _snapshotCache;
     private readonly SptItemTemplateCatalog? _itemTemplateCatalog;
     private readonly JsonUtil? _jsonUtil;
+    private readonly SptDisplayNameResolver? _displayNameResolver;
+    private readonly PmcLoadoutSnapshotExtractor _loadoutExtractor;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -37,7 +39,9 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         HideoutCatalogFileService hideoutCatalog,
         QuestBoardSnapshotCache snapshotCache,
         SptItemTemplateCatalog? itemTemplateCatalog = null,
-        JsonUtil? jsonUtil = null)
+        JsonUtil? jsonUtil = null,
+        SptDisplayNameResolver? displayNameResolver = null,
+        PmcLoadoutSnapshotExtractor? loadoutExtractor = null)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
@@ -46,6 +50,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         _snapshotCache = snapshotCache;
         _itemTemplateCatalog = itemTemplateCatalog;
         _jsonUtil = jsonUtil;
+        _displayNameResolver = displayNameResolver;
+        _loadoutExtractor = loadoutExtractor ?? new PmcLoadoutSnapshotExtractor();
     }
 
     public RequiredItemInventoryVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -79,16 +85,18 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             ? CountRequiredCategories(inventoryItems, requiredCategoryIds, _itemTemplateCatalog)
             : null;
 
+        var loadout = _loadoutExtractor.Extract(pmc, inventoryItems, _displayNameResolver);
+
         var profile = BuildProfile(profileId, pmc);
         var version = new RequiredItemInventoryVersionResponseDto(
             ApiVersion,
             tree.IndexVersion,
-            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts),
+            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts, loadout),
             DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             profile,
             relevantTemplateIds.Count);
 
-        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts);
+        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts, loadout);
     }
 
     internal static RequiredItemInventoryVersionResponseDto BuildVersion(
@@ -104,7 +112,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             prepared.Version.Profile,
             prepared.Version.TrackedTemplateCount,
             prepared.Stacks,
-            prepared.CategoryCounts);
+            prepared.CategoryCounts,
+            prepared.Loadout);
 
     internal static RequiredItemInventoryUnchangedResponseDto BuildUnchanged(
         RequiredItemInventoryVersionResponseDto version)
@@ -206,7 +215,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         string indexVersion,
         IEnumerable<string> relevantTemplateIds,
         IReadOnlyList<RequiredItemInventoryStackDto> stacks,
-        IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null)
+        IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null,
+        PmcLoadoutSnapshotDto? loadout = null)
     {
         var canonical = new StringBuilder(8 * 1024);
         canonical.Append(ApiVersion).Append('|')
@@ -250,8 +260,79 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             }
         }
 
+        AppendLoadoutToCanonicalVersion(canonical, loadout);
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
             .ToLowerInvariant();
+    }
+
+    private static void AppendLoadoutToCanonicalVersion(StringBuilder canonical, PmcLoadoutSnapshotDto? loadout)
+    {
+        if (loadout is null)
+        {
+            return;
+        }
+
+        foreach (var weapon in loadout.EquippedWeapons
+                     .OrderBy(static w => w.SlotId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static w => w.TemplateId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static w => w.Label, StringComparer.OrdinalIgnoreCase))
+        {
+            canonical.Append("weapon|").Append(weapon.SlotId).Append('|')
+                .Append(weapon.TemplateId).Append('|')
+                .Append(weapon.Label).Append('\n');
+            foreach (var mod in weapon.AttachedMods
+                         .OrderBy(static m => m.TemplateId, StringComparer.OrdinalIgnoreCase)
+                         .ThenBy(static m => m.Label, StringComparer.OrdinalIgnoreCase)
+                         .ThenBy(static m => m.SlotId ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            {
+                canonical.Append("wmod|").Append(weapon.SlotId).Append('|')
+                    .Append(mod.TemplateId).Append('|')
+                    .Append(mod.Label).Append('|')
+                    .Append(mod.SlotId ?? string.Empty).Append('\n');
+            }
+        }
+
+        foreach (var gear in loadout.EquippedGear
+                     .OrderBy(static g => g.SlotId ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static g => g.TemplateId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static g => g.Label, StringComparer.OrdinalIgnoreCase))
+        {
+            canonical.Append("gear|").Append(gear.SlotId ?? string.Empty).Append('|')
+                .Append(gear.TemplateId).Append('|')
+                .Append(gear.Label).Append('\n');
+        }
+
+        foreach (var carried in loadout.CarriedItems
+                     .OrderBy(static c => c.TemplateId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static c => c.Label, StringComparer.OrdinalIgnoreCase))
+        {
+            canonical.Append("carried|").Append(carried.TemplateId).Append('|')
+                .Append(carried.Label).Append('|')
+                .Append(carried.Count).Append('|')
+                .Append(carried.FirCount).Append('|')
+                .Append(carried.InSecuredContainerCount).Append('\n');
+        }
+
+        foreach (var item in loadout.QuestRaidItems
+                     .OrderBy(static q => q.ItemId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
+        {
+            canonical.Append("qraid|").Append(item.ItemId).Append('|')
+                .Append(item.TemplateId).Append('|')
+                .Append(item.Label).Append('\n');
+        }
+
+        foreach (var item in loadout.QuestStashItems
+                     .OrderBy(static q => q.ItemId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
+        {
+            canonical.Append("qstash|").Append(item.ItemId).Append('|')
+                .Append(item.TemplateId).Append('|')
+                .Append(item.Label).Append('\n');
+        }
     }
 
     internal static void AddRepeatableTemplateIds(
@@ -461,11 +542,13 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         internal PreparedRequiredItemInventorySnapshot(
             RequiredItemInventoryVersionResponseDto version,
             IReadOnlyList<RequiredItemInventoryStackDto> stacks,
-            IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null)
+            IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null,
+            PmcLoadoutSnapshotDto? loadout = null)
         {
             Version = version;
             Stacks = stacks;
             CategoryCounts = categoryCounts;
+            Loadout = loadout;
         }
 
         internal RequiredItemInventoryVersionResponseDto Version { get; }
@@ -473,5 +556,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         internal IReadOnlyList<RequiredItemInventoryStackDto> Stacks { get; }
 
         internal IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts { get; }
+
+        internal PmcLoadoutSnapshotDto? Loadout { get; }
     }
 }

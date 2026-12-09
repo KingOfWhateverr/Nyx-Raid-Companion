@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
+import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { QuestDetailDrawer } from "./components/QuestDetailDrawer";
 import { BootScreen } from "./components/StatusViews";
 import { TopBar } from "./components/TopBar";
@@ -58,6 +59,7 @@ export function App(): JSX.Element {
   return (
     <div class="nqt-app-shell">
       <TopBar state={state} onOpenSearch={() => setSearchOpen(true)} />
+      <LiveAlertsBar state={state} />
 
       <main class="nqt-app-main">
         {route.view === "tree" && (

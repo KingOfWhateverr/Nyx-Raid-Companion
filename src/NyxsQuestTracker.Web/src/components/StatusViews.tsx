@@ -6,6 +6,7 @@ import {
   type TraderDerankWarning,
 } from "../domain/progressionIntel";
 import { getQuestStatusCategory, getQuestStatusLabel } from "../domain/questIndex";
+import { summarizeConstraintGroups } from "../domain/raidPrep";
 import { formatTime, t } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
@@ -224,31 +225,55 @@ export function RaidConstraintsPills({
       constraints.weaponModGroupLabels && constraints.weaponModGroupLabels.length > 0
         ? constraints.weaponModGroupLabels
         : (constraints.weaponModGroups ?? []);
-    modGroups.forEach((group, idx) => {
-      const clean = group.map((m) => m.trim()).filter(Boolean);
-      if (clean.length > 0) {
-        pills.push({
-          key: `mod-${idx}`,
-          kind: "mod",
-          label: tr("constraint.mods", { value: clean.join(" / ") }),
-        });
-      }
-    });
+    const modSummary = summarizeConstraintGroups(modGroups, 3);
+    if (modSummary) {
+      pills.push({
+        key: "mods",
+        kind: "mod",
+        label: tr("constraint.mods", { value: modSummary }),
+      });
+    }
+
+    const modExclGroups =
+      constraints.weaponModExclusiveGroupLabels &&
+      constraints.weaponModExclusiveGroupLabels.length > 0
+        ? constraints.weaponModExclusiveGroupLabels
+        : (constraints.weaponModExclusiveGroups ?? []);
+    const modExclSummary = summarizeConstraintGroups(modExclGroups, 3);
+    if (modExclSummary) {
+      pills.push({
+        key: "no-mods",
+        kind: "forbidden",
+        label: tr("constraint.noMods", { value: modExclSummary }),
+      });
+    }
 
     const eqGroups =
       constraints.equipmentGroupLabels && constraints.equipmentGroupLabels.length > 0
         ? constraints.equipmentGroupLabels
         : (constraints.equipmentGroups ?? []);
-    eqGroups.forEach((group, idx) => {
-      const clean = group.map((g) => g.trim()).filter(Boolean);
-      if (clean.length > 0) {
-        pills.push({
-          key: `gear-${idx}`,
-          kind: "gear",
-          label: tr("constraint.gear", { value: clean.join(" / ") }),
-        });
-      }
-    });
+    const eqSummary = summarizeConstraintGroups(eqGroups, 3);
+    if (eqSummary) {
+      pills.push({
+        key: "gear",
+        kind: "gear",
+        label: tr("constraint.gear", { value: eqSummary }),
+      });
+    }
+
+    const eqExclGroups =
+      constraints.equipmentExclusiveGroupLabels &&
+      constraints.equipmentExclusiveGroupLabels.length > 0
+        ? constraints.equipmentExclusiveGroupLabels
+        : (constraints.equipmentExclusiveGroups ?? []);
+    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 3);
+    if (eqExclSummary) {
+      pills.push({
+        key: "no-gear",
+        kind: "forbidden",
+        label: tr("constraint.noGear", { value: eqExclSummary }),
+      });
+    }
 
     if (constraints.distance && constraints.distance.value > 0) {
       pills.push({

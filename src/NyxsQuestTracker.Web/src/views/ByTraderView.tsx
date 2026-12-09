@@ -9,6 +9,7 @@ import {
   RepeatableCategoryBadge,
 } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
+import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
@@ -81,6 +82,14 @@ export function ByTraderView({
   const traderRepeatables = useMemo(() => {
     return repeatableQuests.filter((rq) => rq.traderId === activeTraderId);
   }, [repeatableQuests, activeTraderId]);
+
+  const handInSummary = useMemo(
+    () =>
+      findHandInReadyObjectives(questIndex, statusMaps, state.inventoryStacks, state.loadout, {
+        repeatableQuests,
+      }),
+    [questIndex, statusMaps, state.inventoryStacks, state.loadout, repeatableQuests]
+  );
 
   const filteredQuests = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -163,6 +172,7 @@ export function ByTraderView({
             const pct = counts.total > 0 ? Math.round((counts.complete / counts.total) * 100) : 0;
             const info = traderStatusById.get(trader.traderId);
             const active = trader.traderId === activeTraderId;
+            const readyCount = handInSummary.byTraderId.get(trader.traderId) ?? 0;
 
             return (
               <button
@@ -204,6 +214,11 @@ export function ByTraderView({
                     {counts.active > 0 && (
                       <span class="nqt-count-active">
                         {t("traders.activeCount", { count: counts.active })}
+                      </span>
+                    )}
+                    {readyCount > 0 && (
+                      <span class="nqt-tag nqt-tag-handin is-compact">
+                        {t("handIn.traderReadyCount", { count: readyCount })}
                       </span>
                     )}
                   </div>
@@ -279,6 +294,9 @@ export function ByTraderView({
                     <div class="nqt-quest-row-top">
                       <span class="nqt-quest-row-title">{rq.title}</span>
                       <div class="nqt-tag-row">
+                        {handInSummary.byQuestId.has(rq.questId) && (
+                          <span class="nqt-tag nqt-tag-handin is-compact">{t("handIn.badge")}</span>
+                        )}
                         <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
                         <RepeatableCategoryBadge category={rq.category} compact />
                         <QuestStatusBadge status={rq.status} compact />
@@ -392,6 +410,9 @@ export function ByTraderView({
                   <div class="nqt-quest-row-top">
                     <span class="nqt-quest-row-title">{getQuestDisplayTitle(quest)}</span>
                     <div class="nqt-tag-row">
+                      {handInSummary.byQuestId.has(quest.questId) && (
+                        <span class="nqt-tag nqt-tag-handin is-compact">{t("handIn.badge")}</span>
+                      )}
                       <PinQuestButton questId={quest.questId} pinned={isPinned} compact />
                       <QuestStatusBadge status={status} compact />
                     </div>
