@@ -14,12 +14,7 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 
-export type QuestStatusCategory =
-  | "complete"
-  | "active"
-  | "available"
-  | "failed"
-  | "locked";
+export type QuestStatusCategory = "complete" | "active" | "available" | "failed" | "locked";
 
 export interface FlattenedObjective {
   node: QuestConditionNodeDto;
@@ -132,7 +127,9 @@ export function isNonRaidMapId(mapId: string | null | undefined): boolean {
   return NON_RAID_MAP_IDS.has(norm.toLowerCase());
 }
 
-export function getQuestDisplayTitle(quest: Pick<QuestBranchDto, "questId" | "title" | "questName">): string {
+export function getQuestDisplayTitle(
+  quest: Pick<QuestBranchDto, "questId" | "title" | "questName">
+): string {
   const title = quest.title?.trim();
   if (title) {
     return title;
@@ -175,9 +172,7 @@ export function getTrackableObjectives(
   if (leaves.length > 0) {
     return leaves.map((entry) => entry.node);
   }
-  return flattened
-    .filter((entry) => entry.node.objectiveId)
-    .map((entry) => entry.node);
+  return flattened.filter((entry) => entry.node.objectiveId).map((entry) => entry.node);
 }
 
 function hashString(value: string): number {
@@ -216,8 +211,8 @@ function collectAncestorSet(
   }
 
   while (stack.length > 0) {
-    const currentId = stack.pop()!;
-    if (visited.has(currentId)) {
+    const currentId = stack.pop();
+    if (!currentId || visited.has(currentId)) {
       continue;
     }
     visited.add(currentId);
@@ -252,10 +247,11 @@ function collectAncestorSet(
 function buildTraderFallbackList(tree: QuestTreeIndexResponseDto): QuestBoardMetaTraderDto[] {
   return tree.traders.map((trader, index) => {
     const name = trader.name?.trim() || trader.traderId;
-    const slug = name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "trader";
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "trader";
     return {
       traderId: trader.traderId,
       name,
@@ -399,7 +395,8 @@ export function buildQuestIndex(
   }
 
   const allQuests = [...allQuestsRaw].sort((a, b) => {
-    const orderDiff = (traderOrderMap.get(a.traderId) ?? 999) - (traderOrderMap.get(b.traderId) ?? 999);
+    const orderDiff =
+      (traderOrderMap.get(a.traderId) ?? 999) - (traderOrderMap.get(b.traderId) ?? 999);
     if (orderDiff !== 0) return orderDiff;
     const lvlA = a.minLevel ?? 999;
     const lvlB = b.minLevel ?? 999;
@@ -420,7 +417,11 @@ export function buildQuestIndex(
       }
     }
     for (const edge of q.unlockedBy ?? []) {
-      if (edge.sourceQuestId && questById.has(edge.sourceQuestId) && !seenPrereqs.has(edge.sourceQuestId)) {
+      if (
+        edge.sourceQuestId &&
+        questById.has(edge.sourceQuestId) &&
+        !seenPrereqs.has(edge.sourceQuestId)
+      ) {
         seenPrereqs.add(edge.sourceQuestId);
         dependentsByQuestId.get(edge.sourceQuestId)?.push(q.questId);
       }
@@ -542,10 +543,7 @@ export function isQuestAvailableStatus(status: QuestStatus): boolean {
   return status === QuestStatus.AvailableForStart || status === QuestStatus.AvailableAfter;
 }
 
-export function getQuestStatusLabel(
-  status: QuestStatus,
-  localeCode?: string | null
-): string {
+export function getQuestStatusLabel(status: QuestStatus, localeCode?: string | null): string {
   switch (status) {
     case QuestStatus.Success:
       return t(localeCode, "status.completed");
@@ -774,10 +772,10 @@ export function extractGunsmithQuests(index: BuiltQuestIndex): GunsmithQuestEntr
       continue;
     }
 
-    const match =
-      gunsmithPartRe.exec(invariantName) ?? gunsmithPartRe.exec(title);
+    const match = gunsmithPartRe.exec(invariantName) ?? gunsmithPartRe.exec(title);
     const partNumber = match ? Number.parseInt(match[1], 10) : null;
-    const flat = index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+    const flat =
+      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
     raw.push({
       quest,
       title,
@@ -800,7 +798,7 @@ export function extractGunsmithQuests(index: BuiltQuestIndex): GunsmithQuestEntr
     const stack = [...(e.quest.prerequisiteQuestIds ?? [])];
     const visited = new Set<string>();
     while (stack.length > 0) {
-      const pid = stack.pop()!;
+      const pid = stack.pop();
       if (!pid || visited.has(pid)) continue;
       visited.add(pid);
       if (pid !== e.quest.questId && entryMap.has(pid) && !seen.has(pid)) {
@@ -833,15 +831,18 @@ export function extractGunsmithQuests(index: BuiltQuestIndex): GunsmithQuestEntr
   while (remaining.size > 0) {
     const ready = Array.from(remaining)
       .filter((id) => (inDegree.get(id) ?? 0) === 0)
-      .map((id) => entryMap.get(id)!)
+      .map((id) => entryMap.get(id))
+      .filter((e): e is GunsmithQuestEntry => e !== undefined)
       .sort(compareEntries);
 
     const next =
       ready.length > 0
         ? ready[0]
         : Array.from(remaining)
-            .map((id) => entryMap.get(id)!)
+            .map((id) => entryMap.get(id))
+            .filter((e): e is GunsmithQuestEntry => e !== undefined)
             .sort(compareEntries)[0];
+    if (!next) break;
 
     remaining.delete(next.quest.questId);
     ordered.push(next);
@@ -868,18 +869,13 @@ export function dedupeLinks(links: readonly QuestLinkDtoV2[] | null | undefined)
   return Array.from(map.values());
 }
 
-export function formatRewardAmount(
-  reward: QuestRewardDto,
-  localeCode?: string | null
-): string {
+export function formatRewardAmount(reward: QuestRewardDto, localeCode?: string | null): string {
   if (reward.amount === null || reward.amount === undefined) {
     return "";
   }
   const tpl = reward.sourceItemTpl?.trim().toLowerCase();
   const label = reward.label?.toLowerCase() ?? "";
-  const formatted = new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(
-    reward.amount
-  );
+  const formatted = new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(reward.amount);
   if (tpl === "5449016a4bdc2d6f028b456f" || (!tpl && label.includes("roubles"))) {
     return `₽${formatted}`;
   }

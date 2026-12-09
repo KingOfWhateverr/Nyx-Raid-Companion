@@ -22,6 +22,8 @@ export default defineConfig({
     cssCodeSplit: false,
     manifest: false,
     sourcemap: false,
+    // All 17 SPT UI locales and Dagre are intentionally bundled into one embedded app.js (~530 kB raw / ~133 kB gzip).
+    chunkSizeWarningLimit: 750,
     rollupOptions: {
       input: resolve(__dirname, "src/main.tsx"),
       output: {

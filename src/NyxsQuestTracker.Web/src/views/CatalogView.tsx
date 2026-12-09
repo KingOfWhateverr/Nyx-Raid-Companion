@@ -2,13 +2,13 @@ import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import {
+  type BuiltQuestIndex,
   extractMapIdsFromRef,
   formatMapRefLabel,
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
   getQuestStatus,
   getQuestStatusCategory,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { getQuestEventCategories } from "../i18n/labels";
@@ -26,10 +26,7 @@ type SortColumn = "minLevel" | "title" | "trader" | "status";
 type SortDir = "asc" | "desc";
 type EventFilter = "all" | "any" | "christmas" | "halloween" | "mortarStrikes" | "other";
 
-export function CatalogView({
-  questIndex,
-  statusMaps,
-}: CatalogViewProps): JSX.Element {
+export function CatalogView({ questIndex, statusMaps }: CatalogViewProps): JSX.Element {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -74,9 +71,7 @@ export function CatalogView({
       if (mapFilter !== "all") {
         const flat = questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [];
         const matchesMap = flat.some(({ node }) =>
-          extractMapIdsFromRef(node.map).some(
-            (id) => id.toLowerCase() === mapFilter.toLowerCase()
-          )
+          extractMapIdsFromRef(node.map).some((id) => id.toLowerCase() === mapFilter.toLowerCase())
         );
         if (!matchesMap) continue;
       }
@@ -109,7 +104,9 @@ export function CatalogView({
         case "trader": {
           const tA = questIndex.traderById.get(a.traderId);
           const tB = questIndex.traderById.get(b.traderId);
-          cmp = (tA?.order ?? 999) - (tB?.order ?? 999) || (tA?.name ?? "").localeCompare(tB?.name ?? "");
+          cmp =
+            (tA?.order ?? 999) - (tB?.order ?? 999) ||
+            (tA?.name ?? "").localeCompare(tB?.name ?? "");
           break;
         }
         case "status":
@@ -135,8 +132,7 @@ export function CatalogView({
     sortDir,
   ]);
 
-  const sortArrow = (col: SortColumn) =>
-    sortBy === col ? (sortDir === "asc" ? " ▲" : " ▼") : "";
+  const sortArrow = (col: SortColumn) => (sortBy === col ? (sortDir === "asc" ? " ▲" : " ▼") : "");
 
   return (
     <div class="nqt-catalog-view">
@@ -308,15 +304,11 @@ export function CatalogView({
                         <span>{trader?.name ?? quest.traderId}</span>
                       </span>
                     </td>
-                    <td class="nqt-mono">
-                      {quest.minLevel !== null ? `${quest.minLevel}+` : "—"}
-                    </td>
+                    <td class="nqt-mono">{quest.minLevel !== null ? `${quest.minLevel}+` : "—"}</td>
                     <td>
                       <QuestStatusBadge status={status} compact />
                     </td>
-                    <td class="nqt-text-secondary">
-                      {maps.length > 0 ? maps.join(", ") : "—"}
-                    </td>
+                    <td class="nqt-text-secondary">{maps.length > 0 ? maps.join(", ") : "—"}</td>
                     <td class="nqt-mono">
                       {progress.total > 0 ? (
                         <span class={status === QuestStatus.Success ? "nqt-ok-text" : ""}>

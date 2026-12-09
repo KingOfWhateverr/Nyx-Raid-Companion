@@ -2,11 +2,7 @@ import type { QuestEventMetadataDto, QuestRewardDto } from "../types/api";
 import { t } from "./index";
 import type { TranslationKey } from "./types";
 
-export type CanonicalEventCategory =
-  | "christmas"
-  | "halloween"
-  | "mortarStrikes"
-  | "event";
+export type CanonicalEventCategory = "christmas" | "halloween" | "mortarStrikes" | "event";
 
 export interface EventBadgeDisplay {
   primaryCategory: CanonicalEventCategory;
@@ -15,28 +11,20 @@ export interface EventBadgeDisplay {
   categories: CanonicalEventCategory[];
 }
 
-export function normalizeEventCategory(
-  raw: string | null | undefined
-): CanonicalEventCategory {
+export function normalizeEventCategory(raw: string | null | undefined): CanonicalEventCategory {
   const token = (raw ?? "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
   if (token === "christmas" || token === "xmas") return "christmas";
   if (token === "halloween") return "halloween";
-  if (
-    token === "mortar" ||
-    token === "mortarstrike" ||
-    token === "mortarstrikes"
-  ) {
+  if (token === "mortar" || token === "mortarstrike" || token === "mortarstrikes") {
     return "mortarStrikes";
   }
   return "event";
 }
 
-export function getEventCategoryCssClass(
-  category: CanonicalEventCategory
-): string {
+export function getEventCategoryCssClass(category: CanonicalEventCategory): string {
   switch (category) {
     case "christmas":
       return "is-christmas";
@@ -93,9 +81,7 @@ export function getEventBadgeDisplay(
   if (!event) return null;
   const categories = getQuestEventCategories(event);
   const primaryCategory = categories[0] ?? "event";
-  const label = categories
-    .map((cat) => getEventCategoryLabel(cat, localeCode))
-    .join(" · ");
+  const label = categories.map((cat) => getEventCategoryLabel(cat, localeCode)).join(" · ");
 
   return {
     primaryCategory,
@@ -147,15 +133,11 @@ export function formatRewardDisplay(
     ? rawLabel.replace(LEGACY_ON_ACCEPT_SUFFIX_RE, "").trim()
     : rawLabel;
 
-  const isOnAccept =
-    reward.stage?.trim().toLowerCase() === "started" || hasLegacySuffix;
+  const isOnAccept = reward.stage?.trim().toLowerCase() === "started" || hasLegacySuffix;
 
   return {
     typeLabel: formatRewardTypeLabel(reward.type, localeCode),
-    label:
-      cleanLabel ||
-      reward.sourceItemTpl ||
-      t(localeCode, "reward.fallbackLabel"),
+    label: cleanLabel || reward.sourceItemTpl || t(localeCode, "reward.fallbackLabel"),
     isOnAccept,
   };
 }

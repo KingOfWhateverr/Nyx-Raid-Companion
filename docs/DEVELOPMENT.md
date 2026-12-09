@@ -22,14 +22,16 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 `scripts/tasks.ps1`:
 
 - `build`: checks version consistency, restores NuGet packages (locked mode when `packages.lock.json` is present),
-  verifies `dotnet format`, lints Markdown (`markdownlint-cli2`), runs `npm run typecheck` and `npm run build` in
-  `src/NyxsQuestTracker.Web`, and runs `dotnet build`.
-- `lint`: runs the same checks as `build` with deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C# formatting and
-  Markdown fixes.
-- `ci`: verify-only Release path that runs restore, formatting check, Markdown lint, Web SPA `npm run typecheck`,
-  `npm test`, and `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release`: runs the verification steps, `dotnet publish`, and `scripts/package-mod.ps1` to write a packaged mod zip
-  to `dist/`.
+  verifies `dotnet format`, lints Markdown (`markdownlint-cli2`), runs Web SPA Biome (`npm run lint`, or
+  `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build` in `src/NyxsQuestTracker.Web`, and runs
+  `dotnet build`.
+- `lint`: runs the same checks as `build` plus PowerShell syntax/lint checks across `scripts/` (with `PSScriptAnalyzer`
+  when installed) and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#, Biome, and Markdown formatting fixes.
+- `ci`: verify-only Release path that runs version consistency check, restore, formatting check, PowerShell syntax/lint
+  checks, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`, `npm test`, and `npm run build`, Release
+  `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release`: runs the verification steps, `dotnet publish`, and `scripts/package-mod.ps1` to write a validated mod zip
+  and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
 
 ## Version metadata
@@ -58,7 +60,7 @@ Copy the built server output into your active SPT install:
 For local dev, you can enable the repo's auto-deploy target by setting:
 
 ```powershell
-$env:NYX_SPT_ROOT = "C:\SPT-Dev41"           # SPT root (contains the "SPT_Runtime" server folder)
+$env:NYX_SPT_ROOT = "C:\SPT 4.1"              # SPT root (contains the "SPT_Runtime" server folder)
 $env:NYX_SPT_MODFOLDER = "NyxsQuestTracker"  # folder name under SPT_Runtime/user/mods
 ```
 
@@ -95,10 +97,19 @@ Run the dev-only database audit tool against an SPT database directory or SPT in
 types, unresolved objectives, and unclassified event candidates:
 
 ```powershell
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev41" -ReportOut .\tmp\spt-audit
+pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT 4.1" -ReportOut .\tmp\spt-audit
 ```
 
-`NyxsQuestTracker.DataAudit` is a dev-only project under `tools/` and is never packaged into `dist/`.
+`NyxsQuestTracker.DataAudit` is a dev-only project under `tools/NyxsQuestTracker.DataAudit/` and is never packaged
+into `dist/`. Release packaging validates the generated zip against required assemblies/assets and rejects any `.js`,
+`.ts`, `.tsx`, `.jsx`, `.css`, `.map`, or `.pdb` entries on disk before writing the companion `.sha256` checksum.
+
+## Branches and releases
+
+- `4.1`: SPT 4.1.x maintenance and release branch
+- `development-5.0`: SPT 5.0 development branch
+- `development`: legacy/shared integration branch
+- `main`: stable releases and tagged snapshots
 
 ## Runtime data files
 

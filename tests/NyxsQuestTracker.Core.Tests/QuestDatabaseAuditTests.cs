@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.DataAudit;
 using Xunit;
 
 namespace NyxsQuestTracker.Core.Tests;

@@ -44,10 +44,17 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## SPT paths used in this project
 
-- SPT root: `C:/SPT-Dev41`
-- Server root: `C:/SPT-Dev41/SPT_Runtime`
-- Server mods: `C:/SPT-Dev41/SPT_Runtime/user/mods`
-- Client mods: `C:/SPT-Dev41/BepInEx/plugins`
+- SPT root (`NYX_SPT_ROOT`): `C:/SPT 4.1`
+- Server root: `C:/SPT 4.1/SPT_Runtime`
+- Server mods: `C:/SPT 4.1/SPT_Runtime/user/mods`
+- Client mods: `C:/SPT 4.1/BepInEx/plugins`
+
+## Verification checks
+
+- C# formatting and analyzers: `dotnet format --verify-no-changes` and `dotnet build`
+- Web SPA lint, typecheck, and tests: Biome (`npm run lint` / `npm run format`), `npm run typecheck`, `npm test`
+- PowerShell and Markdown: `scripts/tasks.ps1 -Task lint` (`Parser::ParseFile`, optional `PSScriptAnalyzer`,
+  `markdownlint-cli2`)
 
 ## References worth checking during changes
 

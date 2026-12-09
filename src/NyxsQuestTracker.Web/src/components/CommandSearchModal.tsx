@@ -1,9 +1,9 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
+  type BuiltQuestIndex,
   getQuestDisplayTitle,
   getQuestStatus,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { useTranslation } from "../i18n/useTranslation";
@@ -115,9 +115,7 @@ export function CommandSearchModal({
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((prev) =>
-        matches.length ? (prev - 1 + matches.length) % matches.length : 0
-      );
+      setActiveIndex((prev) => (matches.length ? (prev - 1 + matches.length) % matches.length : 0));
       return;
     }
     if (e.key === "Enter" && selectedQuest) {
@@ -132,8 +130,19 @@ export function CommandSearchModal({
   };
 
   return (
-    <div class="nqt-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={t("search.dialogAria")}>
-      <div class="nqt-command-modal" onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
+    <div
+      class="nqt-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      onKeyDown={handleKeyDown}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("search.dialogAria")}
+    >
+      <div class="nqt-command-modal">
         <div class="nqt-command-input-row">
           <IconSearch size={16} />
           <input
@@ -161,6 +170,7 @@ export function CommandSearchModal({
                 <div
                   key={quest.questId}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={active}
                   class={`nqt-command-item ${active ? "is-active" : ""}`}
                   onMouseEnter={() => setActiveIndex(idx)}
@@ -168,12 +178,21 @@ export function CommandSearchModal({
                     appStore.openQuestDrawer(quest.questId);
                     onClose();
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      appStore.openQuestDrawer(quest.questId);
+                      onClose();
+                    }
+                  }}
                 >
                   <div class="nqt-command-item-main">
                     <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
                     <span class="nqt-command-title">{getQuestDisplayTitle(quest)}</span>
                     {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
-                    {quest.isModded && <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>}
+                    {quest.isModded && (
+                      <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                    )}
                     <EventCategoryBadge event={quest.event} compact />
                   </div>
                   <div class="nqt-command-item-meta">
@@ -204,9 +223,15 @@ export function CommandSearchModal({
         </div>
 
         <div class="nqt-command-footer">
-          <span><kbd class="nqt-kbd">Enter</kbd> {t("search.footerOpen")}</span>
-          <span><kbd class="nqt-kbd">Shift+Enter</kbd> {t("search.footerFocus")}</span>
-          <span><kbd class="nqt-kbd">↑ ↓</kbd> {t("search.footerNav")}</span>
+          <span>
+            <kbd class="nqt-kbd">Enter</kbd> {t("search.footerOpen")}
+          </span>
+          <span>
+            <kbd class="nqt-kbd">Shift+Enter</kbd> {t("search.footerFocus")}
+          </span>
+          <span>
+            <kbd class="nqt-kbd">↑ ↓</kbd> {t("search.footerNav")}
+          </span>
         </div>
       </div>
     </div>

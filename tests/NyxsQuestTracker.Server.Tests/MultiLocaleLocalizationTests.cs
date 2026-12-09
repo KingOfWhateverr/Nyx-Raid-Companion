@@ -12,6 +12,7 @@ using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Traders;
 using NyxsQuestTracker.Server.Web.Endpoints;
 using NyxsQuestTracker.Server.Web.Ui;
@@ -429,7 +430,7 @@ public sealed class MultiLocaleLocalizationTests
     public async Task HandleLocaleGetAndPostDiscoverLanguagesSwitchCaseInsensitivelyRejectUnsupportedAndInvalidateCaches()
     {
         var tempDirectory = CreateTempDirectory("nqt-locale-ep");
-        var logger = CreateNoopLogger();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
         var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
         var provider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
@@ -681,7 +682,7 @@ public sealed class MultiLocaleLocalizationTests
     public async Task HandleLocaleGetFallsBackToEnglishWhenNoLanguagesAreDiscovered()
     {
         var tempDirectory = CreateTempDirectory("nqt-locale-empty");
-        var logger = CreateNoopLogger();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         try
         {
             var stack = CreateLocaleStack(
@@ -725,8 +726,8 @@ public sealed class MultiLocaleLocalizationTests
         string settingsDirectory)
     {
         Directory.CreateDirectory(settingsDirectory);
-        var logger = CreateNoopLogger();
-        var localeServiceLogger = DispatchProxy.Create<ISptLogger<LocaleService>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
 
         var global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (code, entries) in localesByCode)
@@ -896,9 +897,6 @@ public sealed class MultiLocaleLocalizationTests
         }
     }
 
-    private static ISptLogger<NyxsQuestTrackerMod> CreateNoopLogger()
-        => DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
-
     private sealed record LocaleTestStack(
         ISptLogger<NyxsQuestTrackerMod> Logger,
         SptGlobalLocaleDiscovery Discovery,
@@ -907,14 +905,4 @@ public sealed class MultiLocaleLocalizationTests
         TemplateTable Templates,
         TradersTable Traders,
         SptDisplayNameResolver DisplayNameResolver);
-
-#pragma warning disable CA1852
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }

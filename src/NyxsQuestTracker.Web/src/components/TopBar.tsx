@@ -1,11 +1,8 @@
 import type { JSX } from "preact";
 import { formatTime, type TranslationKey } from "../i18n";
-import {
-  getAvailableLanguageOptions,
-  useTranslation,
-} from "../i18n/useTranslation";
-import { appStore, type AppStoreState } from "../state/store";
+import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
+import { type AppStoreState, appStore } from "../state/store";
 import {
   IconCatalog,
   IconMap,
@@ -30,8 +27,16 @@ const NAV_ITEMS: Array<{
   { view: "traders", labelKey: "topbar.navTraders", renderIcon: () => <IconUsers size={15} /> },
   { view: "maps", labelKey: "topbar.navMaps", renderIcon: () => <IconMap size={15} /> },
   { view: "catalog", labelKey: "topbar.navCatalog", renderIcon: () => <IconCatalog size={15} /> },
-  { view: "progress", labelKey: "topbar.navProgress", renderIcon: () => <IconProgress size={15} /> },
-  { view: "settings", labelKey: "topbar.navSettings", renderIcon: () => <IconSettings size={15} /> },
+  {
+    view: "progress",
+    labelKey: "topbar.navProgress",
+    renderIcon: () => <IconProgress size={15} />,
+  },
+  {
+    view: "settings",
+    labelKey: "topbar.navSettings",
+    renderIcon: () => <IconSettings size={15} />,
+  },
 ];
 
 export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {

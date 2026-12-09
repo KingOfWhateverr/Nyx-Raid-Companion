@@ -1,6 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   ApiError,
+  setProfile as apiSetProfile,
+  triggerRebuild as apiTriggerRebuild,
+  updateLocale as apiUpdateLocale,
+  updateQuestVisibility as apiUpdateQuestVisibility,
   fetchHideout,
   fetchHideoutVersion,
   fetchIndexTree,
@@ -15,15 +19,11 @@ import {
   fetchSkillsVersion,
   fetchStatus,
   fetchStatusVersion,
-  setProfile as apiSetProfile,
-  triggerRebuild as apiTriggerRebuild,
-  updateLocale as apiUpdateLocale,
-  updateQuestVisibility as apiUpdateQuestVisibility,
 } from "../api/client";
 import {
+  type BuiltQuestIndex,
   buildLiveStatusMaps,
   buildQuestIndex,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import type {
@@ -41,10 +41,10 @@ import type {
   UpdateQuestVisibilityRequestDto,
 } from "../types/api";
 import {
-  parseRouteFromLocation,
-  pushRoute,
   type AppView,
   type ProgressTab,
+  parseRouteFromLocation,
+  pushRoute,
   type RouteState,
 } from "./router";
 
@@ -117,7 +117,7 @@ function writeCachedIndex(indexVersion: string, tree: QuestTreeIndexResponseDto)
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i++) {
       const k = window.sessionStorage.key(i);
-      if (k && k.startsWith(INDEX_CACHE_PREFIX) && k !== `${INDEX_CACHE_PREFIX}${indexVersion}`) {
+      if (k?.startsWith(INDEX_CACHE_PREFIX) && k !== `${INDEX_CACHE_PREFIX}${indexVersion}`) {
         keysToRemove.push(k);
       }
     }
@@ -407,10 +407,7 @@ class AppStore {
     return fresh;
   }
 
-  private async fetchAllLiveData(
-    profileId: string,
-    includeSettings: boolean
-  ): Promise<void> {
+  private async fetchAllLiveData(profileId: string, includeSettings: boolean): Promise<void> {
     const pid = profileId || undefined;
     const [statusRes, itemsRes, hideoutRes, skillsRes, visibilityRes, localeRes] =
       await Promise.all([
@@ -759,15 +756,11 @@ class AppStore {
     }
   }
 
-  async saveQuestVisibility(
-    settings: Partial<UpdateQuestVisibilityRequestDto>
-  ): Promise<void> {
+  async saveQuestVisibility(settings: Partial<UpdateQuestVisibilityRequestDto>): Promise<void> {
     const prevVisibility = this.state.questVisibility;
     this.setState({
       isUpdatingSettings: true,
-      questVisibility: prevVisibility
-        ? { ...prevVisibility, ...settings }
-        : prevVisibility,
+      questVisibility: prevVisibility ? { ...prevVisibility, ...settings } : prevVisibility,
     });
 
     try {
@@ -860,9 +853,7 @@ class AppStore {
 
 export const appStore = new AppStore();
 
-export function getActiveLocale(
-  state: Pick<AppStoreState, "localeSettings" | "meta">
-): string {
+export function getActiveLocale(state: Pick<AppStoreState, "localeSettings" | "meta">): string {
   return state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
 }
 

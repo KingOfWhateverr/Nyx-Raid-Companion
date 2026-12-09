@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import {
+  type BuiltQuestIndex,
   extractMapIdsFromRef,
   flattenObjectives,
   getObjectiveProgressSummary,
@@ -10,15 +11,12 @@ import {
   isNonRaidMapId,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  normalizeMapBucketId,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
+  normalizeMapBucketId,
 } from "../domain/questIndex";
 import { buildRaidPrepSummary, objectiveMatchesMap } from "../domain/raidPrep";
 import { formatNumber } from "../i18n";
-import {
-  formatObjectiveTypeLabel,
-} from "../i18n/labels";
+import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import type {
@@ -55,7 +53,10 @@ export function ByMapView({
 
   // Count active and available objectives per map
   const mapObjectiveCounts = useMemo(() => {
-    const counts = new Map<string, { activeObj: number; availableObj: number; totalQuests: number }>();
+    const counts = new Map<
+      string,
+      { activeObj: number; availableObj: number; totalQuests: number }
+    >();
     for (const m of questIndex.maps) {
       counts.set(m.mapId, { activeObj: 0, availableObj: 0, totalQuests: 0 });
     }
@@ -64,7 +65,9 @@ export function ByMapView({
       const status = getQuestStatus(quest.questId, statusMaps);
       const isActive = isQuestActiveStatus(status);
       const isAvail = isQuestAvailableStatus(status);
-      const flat = questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+      const flat =
+        questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
+        flattenObjectives(quest.objectives);
 
       const touchedMapsForQuest = new Set<string>();
       for (const { node, isLeaf } of flat) {
@@ -74,8 +77,7 @@ export function ByMapView({
 
         const live = statusMaps.objectiveById.get(node.objectiveId);
         const objIncomplete =
-          status !== QuestStatus.Success &&
-          live?.state !== ObjectiveProgressState.Complete;
+          status !== QuestStatus.Success && live?.state !== ObjectiveProgressState.Complete;
 
         for (const mid of mapIds) {
           touchedMapsForQuest.add(mid);
@@ -114,14 +116,17 @@ export function ByMapView({
 
   const raidPrep = useMemo(() => {
     if (!isRaidMap) return null;
-    return buildRaidPrepSummary(
-      normalizedSelected,
-      questIndex,
-      statusMaps,
-      inventoryStacks,
-      { includeAvailable: includeAvailableInPrep }
-    );
-  }, [isRaidMap, normalizedSelected, questIndex, statusMaps, inventoryStacks, includeAvailableInPrep]);
+    return buildRaidPrepSummary(normalizedSelected, questIndex, statusMaps, inventoryStacks, {
+      includeAvailable: includeAvailableInPrep,
+    });
+  }, [
+    isRaidMap,
+    normalizedSelected,
+    questIndex,
+    statusMaps,
+    inventoryStacks,
+    includeAvailableInPrep,
+  ]);
 
   const mapQuests = useMemo(() => {
     const result: QuestBranchDto[] = [];
@@ -140,7 +145,13 @@ export function ByMapView({
       const sA = getQuestStatus(a.questId, statusMaps);
       const sB = getQuestStatus(b.questId, statusMaps);
       const prio = (s: QuestStatus) =>
-        isQuestActiveStatus(s) ? 0 : isQuestAvailableStatus(s) ? 1 : s === QuestStatus.Success ? 3 : 2;
+        isQuestActiveStatus(s)
+          ? 0
+          : isQuestAvailableStatus(s)
+            ? 1
+            : s === QuestStatus.Success
+              ? 3
+              : 2;
       const pDiff = prio(sA) - prio(sB);
       if (pDiff !== 0) return pDiff;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
@@ -177,19 +188,13 @@ export function ByMapView({
           <div class="nqt-map-card-name">{m.name}</div>
           <div class="nqt-map-card-counts nqt-mono">
             {c.activeObj > 0 && (
-              <span class="nqt-badge-active">
-                {t("maps.activeBadge", { count: c.activeObj })}
-              </span>
+              <span class="nqt-badge-active">{t("maps.activeBadge", { count: c.activeObj })}</span>
             )}
             {c.availableObj > 0 && (
-              <span class="nqt-badge-avail">
-                {t("maps.availBadge", { count: c.availableObj })}
-              </span>
+              <span class="nqt-badge-avail">{t("maps.availBadge", { count: c.availableObj })}</span>
             )}
             {c.activeObj === 0 && c.availableObj === 0 && (
-              <span class="nqt-text-muted">
-                {t("maps.totalBadge", { count: c.totalQuests })}
-              </span>
+              <span class="nqt-text-muted">{t("maps.totalBadge", { count: c.totalQuests })}</span>
             )}
           </div>
         </div>
@@ -464,8 +469,11 @@ export function ByMapView({
               statusMaps,
               questIndex.flattenedObjectivesByQuestId.get(quest.questId)
             );
-            const mapObjs = (questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [])
-              .filter(({ node, isLeaf }) => isLeaf && objectiveMatchesMap(node.map, normalizedSelected));
+            const mapObjs = (
+              questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? []
+            ).filter(
+              ({ node, isLeaf }) => isLeaf && objectiveMatchesMap(node.map, normalizedSelected)
+            );
 
             return (
               <button
@@ -495,8 +503,7 @@ export function ByMapView({
                   <ul class="nqt-map-quest-objs">
                     {mapObjs.slice(0, 3).map(({ node }) => (
                       <li key={node.objectiveId}>
-                        {node.conditionText ||
-                          formatObjectiveTypeLabel(node.questType, locale)}
+                        {node.conditionText || formatObjectiveTypeLabel(node.questType, locale)}
                       </li>
                     ))}
                     {mapObjs.length > 3 && (

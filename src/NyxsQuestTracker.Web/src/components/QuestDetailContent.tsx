@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import {
+  type BuiltQuestIndex,
   extractMapIdsFromRef,
   flattenObjectives,
   formatDurationSeconds,
@@ -9,14 +10,10 @@ import {
   getQuestDisplayTitle,
   getQuestStatus,
   getTrackableObjectives,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { formatNumber, type Translator } from "../i18n";
-import {
-  formatObjectiveTypeLabel,
-  formatRewardDisplay,
-} from "../i18n/labels";
+import { formatObjectiveTypeLabel, formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import type {
@@ -73,7 +70,7 @@ function WeaponAssemblyCard({
 }: {
   spec: QuestWeaponAssemblyRequirementDto;
   t: Translator;
-}): JSX.Element {
+}): JSX.Element | null {
   const rows: Array<[string, string]> = [];
   const weaponLabels =
     spec.targetItemLabels && spec.targetItemLabels.length > 0
@@ -98,10 +95,7 @@ function WeaponAssemblyCard({
     ]);
   }
   if (spec.weight && spec.weight.value > 0) {
-    rows.push([
-      t("detail.specWeight"),
-      formatComparison(spec.weight, t, ` ${t("detail.unitKg")}`),
-    ]);
+    rows.push([t("detail.specWeight"), formatComparison(spec.weight, t, ` ${t("detail.unitKg")}`)]);
   }
   if (spec.width && spec.height && spec.width.value > 0 && spec.height.value > 0) {
     rows.push([
@@ -126,10 +120,7 @@ function WeaponAssemblyCard({
     ]);
   }
   if (spec.emptyTacticalSlot && spec.emptyTacticalSlot.value > 0) {
-    rows.push([
-      t("detail.specEmptyTactical"),
-      formatComparison(spec.emptyTacticalSlot, t),
-    ]);
+    rows.push([t("detail.specEmptyTactical"), formatComparison(spec.emptyTacticalSlot, t)]);
   }
   const partLabels =
     spec.containsItemLabels && spec.containsItemLabels.length > 0
@@ -146,7 +137,7 @@ function WeaponAssemblyCard({
     rows.push([t("detail.specRequiredCategories"), catLabels.join(", ")]);
   }
 
-  if (rows.length === 0) return <></>;
+  if (rows.length === 0) return null;
 
   return (
     <div class="nqt-gunsmith-specs">
@@ -186,10 +177,9 @@ function formatFailRuleLine(
       return {
         badge: t("detail.failBadgeKill"),
         text: t("detail.failKillText", {
-          targets: (
-            rule.killBotRoles ??
-            rule.killTargets ?? [t("detail.failKillDefault")]
-          ).join(", "),
+          targets: (rule.killBotRoles ?? rule.killTargets ?? [t("detail.failKillDefault")]).join(
+            ", "
+          ),
         }),
       };
     case "Extract":
@@ -204,7 +194,7 @@ function formatFailRuleLine(
       };
     case "Standing": {
       const traderName = rule.traderId
-        ? questIndex.traderById.get(rule.traderId)?.name ?? rule.traderId
+        ? (questIndex.traderById.get(rule.traderId)?.name ?? rule.traderId)
         : t("objectiveType.merchant");
       return {
         badge: t("detail.failBadgeStanding"),
@@ -255,28 +245,27 @@ function RewardList({
       {rewards.map((reward, idx) => {
         const amt = formatRewardAmount(reward, locale);
         const display = formatRewardDisplay(reward, locale);
+        const sourceItemTpl = reward.sourceItemTpl;
         const isSpecial =
-          Boolean(reward.sourceItemTpl) &&
-          questIndex.specialItemTplSet.has(reward.sourceItemTpl!.toLowerCase());
+          Boolean(sourceItemTpl) &&
+          questIndex.specialItemTplSet.has((sourceItemTpl ?? "").toLowerCase());
         const isQuestUnlock =
           reward.type.toLowerCase() === "questunlock" &&
-          reward.sourceItemTpl &&
-          questIndex.questById.has(reward.sourceItemTpl);
+          Boolean(sourceItemTpl) &&
+          questIndex.questById.has(sourceItemTpl ?? "");
 
         return (
           <li key={`${reward.type}-${idx}`} class="nqt-reward-item">
             <span class={`nqt-reward-type ${isSpecial ? "is-special" : ""}`}>
               {display.typeLabel}
             </span>
-            {display.isOnAccept && (
-              <span class="nqt-reward-stage">{t("reward.onAccept")}</span>
-            )}
+            {display.isOnAccept && <span class="nqt-reward-stage">{t("reward.onAccept")}</span>}
             {amt && <span class="nqt-reward-amt nqt-mono">{amt}</span>}
-            {isQuestUnlock && reward.sourceItemTpl ? (
+            {isQuestUnlock && sourceItemTpl ? (
               <button
                 type="button"
                 class="nqt-link-btn"
-                onClick={() => onSelectQuest(reward.sourceItemTpl!)}
+                onClick={() => onSelectQuest(sourceItemTpl)}
               >
                 {display.label}
               </button>
@@ -302,8 +291,7 @@ export function QuestDetailContent({
   const traderColor = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
   const status = getQuestStatus(quest.questId, statusMaps);
   const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
-  const isCollector =
-    quest.questId.toLowerCase() === questIndex.collectorQuestId.toLowerCase();
+  const isCollector = quest.questId.toLowerCase() === questIndex.collectorQuestId.toLowerCase();
 
   const flattened =
     questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
@@ -332,12 +320,11 @@ export function QuestDetailContent({
     const isInProgress = !isComplete && live?.state === ObjectiveProgressState.InProgress;
 
     const current = live?.progress?.current ?? live?.quantity?.current ?? 0;
-    const required =
-      live?.progress?.required ?? live?.quantity?.required ?? obj.requiredCount ?? 0;
+    const required = live?.progress?.required ?? live?.quantity?.required ?? obj.requiredCount ?? 0;
     const percent = isComplete
       ? 100
-      : live?.progress?.percent ??
-        (required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0);
+      : (live?.progress?.percent ??
+        (required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0));
 
     const mapIds = extractMapIdsFromRef(obj.map);
     const mapLabel = formatMapRefLabel(obj.map, questIndex.mapById);
@@ -360,9 +347,7 @@ export function QuestDetailContent({
             </div>
             <div class="nqt-obj-tags">
               {obj.questType && (
-                <span class="nqt-tag">
-                  {formatObjectiveTypeLabel(obj.questType, locale)}
-                </span>
+                <span class="nqt-tag">{formatObjectiveTypeLabel(obj.questType, locale)}</span>
               )}
               {mapIds.length > 0 ? (
                 mapIds.map((mid) => (
@@ -403,21 +388,17 @@ export function QuestDetailContent({
           <div class="nqt-obj-items">
             {obj.requiredItems.map((req, rIdx) => {
               const label =
-                req.targetItemLabels?.filter(Boolean).join(" / ") ||
-                req.targetItemTpls.join(" / ");
+                req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               return (
                 <span key={rIdx} class="nqt-item-pill">
-                  <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong>{" "}
-                  {label}
+                  <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong> {label}
                   {req.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
                   {req.dogtagLevel ? (
                     <span class="nqt-mono">
                       {t("common.levelPlus", { level: req.dogtagLevel })}
                     </span>
                   ) : null}
-                  {req.isEncoded ? (
-                    <span class="nqt-mono">{t("common.encoded")}</span>
-                  ) : null}
+                  {req.isEncoded ? <span class="nqt-mono">{t("common.encoded")}</span> : null}
                 </span>
               );
             })}
@@ -507,9 +488,7 @@ export function QuestDetailContent({
                   : req.kind === "TraderLoyalty"
                     ? t("detail.traderLlReq", {
                         trader:
-                          questIndex.traderById.get(req.traderId ?? "")?.name ??
-                          req.traderId ??
-                          "",
+                          questIndex.traderById.get(req.traderId ?? "")?.name ?? req.traderId ?? "",
                         op: req.compareMethod ?? ">=",
                         value: req.value ?? "",
                       })
@@ -552,14 +531,15 @@ export function QuestDetailContent({
           <ul class="nqt-fail-list">
             {quest.failRules.map((rule, idx) => {
               const formatted = formatFailRuleLine(rule, questIndex, t);
+              const targetQuestId = formatted.targetQuestId;
               return (
                 <li key={`${rule.rootConditionId}-${idx}`} class="nqt-fail-item">
                   <span class="nqt-fail-badge">{formatted.badge}</span>
-                  {formatted.targetQuestId ? (
+                  {targetQuestId ? (
                     <button
                       type="button"
                       class="nqt-link-btn"
-                      onClick={() => onSelectQuest(formatted.targetQuestId!)}
+                      onClick={() => onSelectQuest(targetQuestId)}
                     >
                       {formatted.text}
                     </button>
@@ -593,7 +573,7 @@ export function QuestDetailContent({
                 const src = questIndex.questById.get(link.sourceQuestId);
                 const srcTrader = src ? questIndex.traderById.get(src.traderId) : null;
                 const srcColor = src
-                  ? questIndex.traderColorById.get(src.traderId) ?? "#64748b"
+                  ? (questIndex.traderColorById.get(src.traderId) ?? "#64748b")
                   : "#64748b";
                 const srcStatus = getQuestStatus(link.sourceQuestId, statusMaps);
                 const delay = formatDurationSeconds(link.availableAfterSeconds);
@@ -609,9 +589,7 @@ export function QuestDetailContent({
                       {src ? getQuestDisplayTitle(src) : link.sourceQuestId}
                     </span>
                     <span class="nqt-text-muted nqt-text-xs">{srcTrader?.name}</span>
-                    <span class="nqt-trigger-pill">
-                      {formatTriggerLabel(link.trigger, locale)}
-                    </span>
+                    <span class="nqt-trigger-pill">{formatTriggerLabel(link.trigger, locale)}</span>
                     {delay && <span class="nqt-timegate-pill">+{delay}</span>}
                     <QuestStatusBadge status={srcStatus} compact />
                   </button>
@@ -633,7 +611,7 @@ export function QuestDetailContent({
                 const dst = questIndex.questById.get(link.targetQuestId);
                 const dstTrader = dst ? questIndex.traderById.get(dst.traderId) : null;
                 const dstColor = dst
-                  ? questIndex.traderColorById.get(dst.traderId) ?? "#64748b"
+                  ? (questIndex.traderColorById.get(dst.traderId) ?? "#64748b")
                   : "#64748b";
                 const dstStatus = getQuestStatus(link.targetQuestId, statusMaps);
                 const delay = formatDurationSeconds(link.availableAfterSeconds);
@@ -649,9 +627,7 @@ export function QuestDetailContent({
                       {dst ? getQuestDisplayTitle(dst) : link.targetQuestId}
                     </span>
                     <span class="nqt-text-muted nqt-text-xs">{dstTrader?.name}</span>
-                    <span class="nqt-trigger-pill">
-                      {formatTriggerLabel(link.trigger, locale)}
-                    </span>
+                    <span class="nqt-trigger-pill">{formatTriggerLabel(link.trigger, locale)}</span>
                     {delay && <span class="nqt-timegate-pill">+{delay}</span>}
                     <QuestStatusBadge status={dstStatus} compact />
                   </button>

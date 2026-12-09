@@ -238,7 +238,8 @@ const fr: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Déblocages inter-marchands · Cibler",
   "tree.focusUpstreamTitle": "Cibler le chemin complet des dépendances",
   "tree.focusDownstreamTitle": "Cibler le chemin en aval",
-  "tree.focusCapNotice": "Affichage des {shown} quêtes les plus proches sur {total} prérequis (limite : {cap}). Passez à Restantes.",
+  "tree.focusCapNotice":
+    "Affichage des {shown} quêtes les plus proches sur {total} prérequis (limite : {cap}). Passez à Restantes.",
   "tree.focusNotFound": "La quête ciblée est introuvable dans l'index actif.",
 
   "traders.railAria": "Marchands",
@@ -349,7 +350,8 @@ const fr: TranslationDictionary = {
   "progress.inStashFirTotal": "En réserve (FIR / Total)",
   "progress.allocated": "Alloués",
   "progress.shortage": "Manque",
-  "progress.allocationBreakdown": "Répartition (Priorité : Actives → Disponibles → Verrouillées → Planque)",
+  "progress.allocationBreakdown":
+    "Répartition (Priorité : Actives → Disponibles → Verrouillées → Planque)",
   "progress.colPriority": "Priorité",
   "progress.colRequirement": "Besoin",
   "progress.colSource": "Source",
@@ -390,11 +392,13 @@ const fr: TranslationDictionary = {
   "progress.colXpProgress": "Progression EXP",
 
   "settings.profileTitle": "Profil PMC actif",
-  "settings.profileDesc": "Sélectionnez le profil SPT suivi pour le statut en direct, la réserve, la planque et les compétences.",
+  "settings.profileDesc":
+    "Sélectionnez le profil SPT suivi pour le statut en direct, la réserve, la planque et les compétences.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID : {id}",
   "settings.visibilityTitle": "Filtres de visibilité des quêtes",
-  "settings.visibilityDesc": "Modifier la visibilité reconstruit l'index en arrière-plan et actualise toutes les vues.",
+  "settings.visibilityDesc":
+    "Modifier la visibilité reconstruit l'index en arrière-plan et actualise toutes les vues.",
   "settings.visChristmas": "Quêtes de Noël",
   "settings.visHalloween": "Quêtes d'Halloween",
   "settings.visMortar": "Quêtes Frappes de mortier",

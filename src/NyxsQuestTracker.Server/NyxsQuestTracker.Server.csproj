@@ -8,6 +8,10 @@
 
     <!-- Prevent implicit static web asset discovery; Web UI bundles are embedded resources inside the assembly. -->
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <AddRazorSupportForMvc>false</AddRazorSupportForMvc>
+    <RazorCompileOnBuild>false</RazorCompileOnBuild>
+    <RazorCompileOnPublish>false</RazorCompileOnPublish>
 
     <RootNamespace>NyxsQuestTracker</RootNamespace>
     <AssemblyName>NyxsQuestTracker-Server</AssemblyName>

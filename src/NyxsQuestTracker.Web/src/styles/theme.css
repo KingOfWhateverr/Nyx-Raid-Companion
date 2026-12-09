@@ -143,15 +143,18 @@ select {
   color: var(--nqt-text-primary);
   font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-.nqt-btn:hover:not(:disabled) {
-  background: var(--nqt-bg-interactive);
-  border-color: var(--nqt-border-strong);
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 .nqt-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+.nqt-btn:hover:not(:disabled) {
+  background: var(--nqt-bg-interactive);
+  border-color: var(--nqt-border-strong);
 }
 .nqt-btn-primary {
   background: var(--nqt-gold-soft);
@@ -746,7 +749,9 @@ select {
   cursor: pointer;
   white-space: nowrap;
   flex: 0 0 auto;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 .nqt-trader-pill:hover {
   background: var(--nqt-bg-elevated);
@@ -855,7 +860,9 @@ select {
   fill: none;
   stroke: #4b5d78;
   stroke-width: 2;
-  transition: opacity 120ms ease, stroke 120ms ease;
+  transition:
+    opacity 120ms ease,
+    stroke 120ms ease;
 }
 .nqt-edge-group.is-accept .nqt-edge-path {
   stroke: #d4a64a;
@@ -906,7 +913,11 @@ select {
   background: var(--nqt-bg-surface);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease, transform 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    opacity 120ms ease,
+    transform 120ms ease;
 }
 .nqt-dag-node:hover {
   border-color: var(--nqt-border-strong);
@@ -920,18 +931,24 @@ select {
 .nqt-dag-node.is-active {
   background: #1a1a12;
   border-color: rgba(234, 179, 8, 0.52);
-  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.25), 0 8px 20px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(234, 179, 8, 0.25),
+    0 8px 20px rgba(0, 0, 0, 0.45);
 }
 .nqt-dag-node.is-available {
   background: #121c29;
   border-color: rgba(56, 189, 248, 0.42);
 }
 .nqt-dag-node.is-focus-target {
-  box-shadow: 0 0 0 2px var(--nqt-gold), 0 10px 28px rgba(212, 166, 74, 0.28);
+  box-shadow:
+    0 0 0 2px var(--nqt-gold),
+    0 10px 28px rgba(212, 166, 74, 0.28);
   z-index: 5;
 }
 .nqt-dag-node.is-selected {
-  box-shadow: 0 0 0 2px #60a5fa, 0 10px 28px rgba(59, 130, 246, 0.28);
+  box-shadow:
+    0 0 0 2px #60a5fa,
+    0 10px 28px rgba(59, 130, 246, 0.28);
   z-index: 6;
 }
 .nqt-dag-node.is-dimmed {
@@ -1030,13 +1047,13 @@ select {
   white-space: nowrap;
   overflow: hidden;
 }
-.nqt-portal-chip:hover,
-.nqt-portal-hub:hover {
-  background: var(--nqt-bg-interactive);
-}
 .nqt-portal-hub {
   border-color: var(--nqt-gold-border);
   color: #f7da8f;
+}
+.nqt-portal-chip:hover,
+.nqt-portal-hub:hover {
+  background: var(--nqt-bg-interactive);
 }
 .nqt-portal-title {
   min-width: 0;
@@ -1929,9 +1946,9 @@ select {
 .nqt-table-row-clickable:hover {
   background: var(--nqt-bg-elevated);
 }
-.nqt-empty-cell {
-  text-align: center !important;
-  padding: 24px !important;
+.nqt-table td.nqt-empty-cell {
+  text-align: center;
+  padding: 24px;
   color: var(--nqt-text-muted);
 }
 

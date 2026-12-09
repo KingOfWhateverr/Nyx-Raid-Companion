@@ -238,7 +238,8 @@ const ru: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} внешн. откр. · Путь",
   "tree.focusUpstreamTitle": "Показать полную цепочку зависимостей",
   "tree.focusDownstreamTitle": "Показать последующие квесты",
-  "tree.focusCapNotice": "Показаны {shown} ближайших квестов из {total} требований (лимит: {cap}). Переключитесь на «Оставшиеся».",
+  "tree.focusCapNotice":
+    "Показаны {shown} ближайших квестов из {total} требований (лимит: {cap}). Переключитесь на «Оставшиеся».",
   "tree.focusNotFound": "Выбранный квест не найден в активном индексе.",
 
   "traders.railAria": "Торговцы",
@@ -349,7 +350,8 @@ const ru: TranslationDictionary = {
   "progress.inStashFirTotal": "В схроне (ГМ / Всего)",
   "progress.allocated": "Выделено",
   "progress.shortage": "Нехватка",
-  "progress.allocationBreakdown": "Распределение (Приоритет: Активные → Доступные → Закрытые → Убежище)",
+  "progress.allocationBreakdown":
+    "Распределение (Приоритет: Активные → Доступные → Закрытые → Убежище)",
   "progress.colPriority": "Приоритет",
   "progress.colRequirement": "Требование",
   "progress.colSource": "Источник",
@@ -390,11 +392,13 @@ const ru: TranslationDictionary = {
   "progress.colXpProgress": "Прогресс опыта",
 
   "settings.profileTitle": "Активный профиль ЧВК",
-  "settings.profileDesc": "Выберите профиль SPT для отслеживания квестов, схрона, убежища и навыков.",
+  "settings.profileDesc":
+    "Выберите профиль SPT для отслеживания квестов, схрона, убежища и навыков.",
   "settings.profileLabel": "Профиль",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Фильтры видимости квестов",
-  "settings.visibilityDesc": "Изменение видимости запускает фоновую пересборку индекса и обновляет все экраны.",
+  "settings.visibilityDesc":
+    "Изменение видимости запускает фоновую пересборку индекса и обновляет все экраны.",
   "settings.visChristmas": "Рождественские квесты",
   "settings.visHalloween": "Хэллоуинские квесты",
   "settings.visMortar": "Квесты миномётных ударов",

@@ -1,29 +1,22 @@
 import type { JSX } from "preact";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "preact/hooks";
-import { TraderAvatar } from "../components/TraderBadge";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconClock, IconCrosshair, IconSearch } from "../components/Icons";
 import { QuestStatusBadge } from "../components/StatusViews";
+import { TraderAvatar } from "../components/TraderBadge";
 import {
-  layoutFocusSubgraph,
-  layoutTraderTree,
   type CrossTraderPortalChip,
   type DagNodeLayout,
   type FocusScope,
+  layoutFocusSubgraph,
+  layoutTraderTree,
 } from "../domain/dagLayout";
 import {
+  type BuiltQuestIndex,
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
   getQuestStatus,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { getEventBadgeDisplay } from "../i18n/labels";
@@ -62,7 +55,7 @@ export function QuestTreeView({
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
-      : questIndex.traders[0]?.traderId ?? "";
+      : (questIndex.traders[0]?.traderId ?? "");
 
   const [focusScope, setFocusScope] = useState<FocusScope>("remaining");
   const [includeDownstream, setIncludeDownstream] = useState(false);
@@ -332,7 +325,7 @@ export function QuestTreeView({
     });
   };
 
-  const focusQuest = focusQuestId ? questIndex.questById.get(focusQuestId) ?? null : null;
+  const focusQuest = focusQuestId ? (questIndex.questById.get(focusQuestId) ?? null) : null;
   const collectorAvailable = questIndex.questById.has(questIndex.collectorQuestId);
   const lkAvailable = Boolean(questIndex.lightkeeperUnlockQuestId);
   const hasActiveFilters =
@@ -454,84 +447,80 @@ export function QuestTreeView({
 
         {node.incomingCrossTraders.mode !== "none" && (
           <div class="nqt-portal-row">
-            {node.incomingCrossTraders.mode === "chips" ? (
-              node.incomingCrossTraders.chips.map((chip) => (
-                <button
-                  key={`in-${chip.questId}`}
-                  type="button"
-                  class="nqt-portal-chip"
-                  style={{ borderColor: chip.traderColor }}
-                  title={t("tree.prereqPortalTitle", {
-                    trader: chip.traderName,
-                    title: chip.title,
-                  })}
-                  onClick={(e) => handlePortalChipClick(e, chip)}
-                >
-                  <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
-                  <span class="nqt-portal-title">{chip.title}</span>
-                </button>
-              ))
-            ) : (
-              node.incomingCrossTraders.hub && (
-                <button
-                  type="button"
-                  class="nqt-portal-hub"
-                  title={t("tree.focusUpstreamTitle")}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    appStore.focusQuestPath(node.questId);
-                  }}
-                >
-                  ←{" "}
-                  {t("tree.hubPrereqs", {
-                    completed: node.incomingCrossTraders.hub.completedCount,
-                    total: node.incomingCrossTraders.hub.totalCount,
-                  })}
-                </button>
-              )
-            )}
+            {node.incomingCrossTraders.mode === "chips"
+              ? node.incomingCrossTraders.chips.map((chip) => (
+                  <button
+                    key={`in-${chip.questId}`}
+                    type="button"
+                    class="nqt-portal-chip"
+                    style={{ borderColor: chip.traderColor }}
+                    title={t("tree.prereqPortalTitle", {
+                      trader: chip.traderName,
+                      title: chip.title,
+                    })}
+                    onClick={(e) => handlePortalChipClick(e, chip)}
+                  >
+                    <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
+                    <span class="nqt-portal-title">{chip.title}</span>
+                  </button>
+                ))
+              : node.incomingCrossTraders.hub && (
+                  <button
+                    type="button"
+                    class="nqt-portal-hub"
+                    title={t("tree.focusUpstreamTitle")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      appStore.focusQuestPath(node.questId);
+                    }}
+                  >
+                    ←{" "}
+                    {t("tree.hubPrereqs", {
+                      completed: node.incomingCrossTraders.hub.completedCount,
+                      total: node.incomingCrossTraders.hub.totalCount,
+                    })}
+                  </button>
+                )}
           </div>
         )}
 
         {node.outgoingCrossTraders.mode !== "none" && (
           <div class="nqt-portal-row">
-            {node.outgoingCrossTraders.mode === "chips" ? (
-              node.outgoingCrossTraders.chips.map((chip) => (
-                <button
-                  key={`out-${chip.questId}`}
-                  type="button"
-                  class="nqt-portal-chip"
-                  style={{ borderColor: chip.traderColor }}
-                  title={t("tree.unlockPortalTitle", {
-                    trader: chip.traderName,
-                    title: chip.title,
-                  })}
-                  onClick={(e) => handlePortalChipClick(e, chip)}
-                >
-                  <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
-                  <span class="nqt-portal-title">{chip.title}</span>
-                </button>
-              ))
-            ) : (
-              node.outgoingCrossTraders.hub && (
-                <button
-                  type="button"
-                  class="nqt-portal-hub"
-                  title={t("tree.focusDownstreamTitle")}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIncludeDownstream(true);
-                    appStore.focusQuestPath(node.questId);
-                  }}
-                >
-                  →{" "}
-                  {t("tree.hubUnlocks", {
-                    completed: node.outgoingCrossTraders.hub.completedCount,
-                    total: node.outgoingCrossTraders.hub.totalCount,
-                  })}
-                </button>
-              )
-            )}
+            {node.outgoingCrossTraders.mode === "chips"
+              ? node.outgoingCrossTraders.chips.map((chip) => (
+                  <button
+                    key={`out-${chip.questId}`}
+                    type="button"
+                    class="nqt-portal-chip"
+                    style={{ borderColor: chip.traderColor }}
+                    title={t("tree.unlockPortalTitle", {
+                      trader: chip.traderName,
+                      title: chip.title,
+                    })}
+                    onClick={(e) => handlePortalChipClick(e, chip)}
+                  >
+                    <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
+                    <span class="nqt-portal-title">{chip.title}</span>
+                  </button>
+                ))
+              : node.outgoingCrossTraders.hub && (
+                  <button
+                    type="button"
+                    class="nqt-portal-hub"
+                    title={t("tree.focusDownstreamTitle")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIncludeDownstream(true);
+                      appStore.focusQuestPath(node.questId);
+                    }}
+                  >
+                    →{" "}
+                    {t("tree.hubUnlocks", {
+                      completed: node.outgoingCrossTraders.hub.completedCount,
+                      total: node.outgoingCrossTraders.hub.totalCount,
+                    })}
+                  </button>
+                )}
           </div>
         )}
       </div>
@@ -626,13 +615,15 @@ export function QuestTreeView({
             </button>
           </div>
 
-          {lkAvailable && (
+          {lkAvailable && questIndex.lightkeeperUnlockQuestId && (
             <button
               type="button"
               class={`nqt-btn nqt-btn-xs ${focusQuestId === questIndex.lightkeeperUnlockQuestId ? "is-highlight" : ""}`}
-              onClick={() =>
-                appStore.focusQuestPath(questIndex.lightkeeperUnlockQuestId!)
-              }
+              onClick={() => {
+                if (questIndex.lightkeeperUnlockQuestId) {
+                  appStore.focusQuestPath(questIndex.lightkeeperUnlockQuestId);
+                }
+              }}
               title={t("tree.focusLightkeeperTitle")}
             >
               {t("tree.focusLightkeeper")}
@@ -714,11 +705,7 @@ export function QuestTreeView({
             <span>{t("tree.dimCompleted")}</span>
           </label>
           {hasActiveFilters && (
-            <button
-              type="button"
-              class="nqt-btn nqt-btn-xs"
-              onClick={resetFilters}
-            >
+            <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
               {t("tree.resetFilters")}
             </button>
           )}
@@ -796,9 +783,7 @@ export function QuestTreeView({
         {layout.nodes.length === 0 ? (
           <div class="nqt-empty-state">
             <strong>{t("tree.emptyTitle")}</strong>
-            <p>
-              {mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}
-            </p>
+            <p>{mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}</p>
           </div>
         ) : (
           <div
@@ -811,6 +796,7 @@ export function QuestTreeView({
           >
             <svg
               class="nqt-tree-svg"
+              aria-hidden="true"
               width={layout.width}
               height={layout.height}
               viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -887,11 +873,7 @@ export function QuestTreeView({
                     key={edge.id}
                     class={`nqt-edge-group is-${edge.styleKind} ${isEdgeHighlighted ? "is-highlighted" : ""} ${isDimmedEdge ? "is-dimmed" : ""}`}
                   >
-                    <path
-                      d={edge.pathD}
-                      class="nqt-edge-path"
-                      marker-end={markerId}
-                    />
+                    <path d={edge.pathD} class="nqt-edge-path" marker-end={markerId} />
                   </g>
                 );
               })}
@@ -921,7 +903,7 @@ export function QuestTreeView({
         )}
 
         {/* Edge Legend Overlay */}
-        <div class="nqt-tree-legend" aria-label={t("tree.legendAria")}>
+        <section class="nqt-tree-legend" aria-label={t("tree.legendAria")}>
           <span class="nqt-legend-item">
             <span class="nqt-legend-line is-complete" /> {t("trigger.onComplete")}
           </span>
@@ -934,7 +916,7 @@ export function QuestTreeView({
           <span class="nqt-legend-item">
             <IconClock size={11} /> {t("tree.legendTimegate")}
           </span>
-        </div>
+        </section>
       </div>
     </div>
   );

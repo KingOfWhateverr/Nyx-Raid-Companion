@@ -5,10 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 
-namespace NyxsQuestTracker.Core.Indexing;
+namespace NyxsQuestTracker.DataAudit;
 
 /// <summary>
 /// Offline analyzer for an SPT server database folder.
@@ -57,6 +58,7 @@ public static class QuestDatabaseAuditAnalyzer
         "NotificationPopup",
         "Pockets",
         "ProductionScheme",
+        "QuestUnlock",
         "Skill",
         "TraderStanding",
         "TraderStandingRestore",

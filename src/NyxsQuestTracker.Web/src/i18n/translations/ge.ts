@@ -232,13 +232,15 @@ const ge: TranslationDictionary = {
   "tree.availableAfter": "Verfügbar nach {duration}",
   "tree.legendAria": "Kantenlegende",
   "tree.legendTimegate": "Zeitlimit",
-  "tree.prereqPortalTitle": "Voraussetzung von {trader}: {title} (Klick: Springen, Shift+Klick: Pfad)",
+  "tree.prereqPortalTitle":
+    "Voraussetzung von {trader}: {title} (Klick: Springen, Shift+Klick: Pfad)",
   "tree.unlockPortalTitle": "Schaltet frei bei {trader}: {title} (Klick: Springen)",
   "tree.hubPrereqs": "{completed}/{total} Externe Voraus. · Fokus",
   "tree.hubUnlocks": "{completed}/{total} Externe Freisch. · Fokus",
   "tree.focusUpstreamTitle": "Vollständigen händlerübergreifenden Pfad fokussieren",
   "tree.focusDownstreamTitle": "Nachfolgenden Pfad fokussieren",
-  "tree.focusCapNotice": "Zeige die {shown} nächsten Quests von insgesamt {total} Voraussetzungen (Limit: {cap}). Wechsle zu Verbleibend.",
+  "tree.focusCapNotice":
+    "Zeige die {shown} nächsten Quests von insgesamt {total} Voraussetzungen (Limit: {cap}). Wechsle zu Verbleibend.",
   "tree.focusNotFound": "Fokus-Quest wurde im aktiven Index nicht gefunden.",
 
   "traders.railAria": "Händler",
@@ -349,7 +351,8 @@ const ge: TranslationDictionary = {
   "progress.inStashFirTotal": "Im Lager (FIR / Gesamt)",
   "progress.allocated": "Zugewiesen",
   "progress.shortage": "Fehlbestand",
-  "progress.allocationBreakdown": "Zuweisung (Priorität: Aktiv → Verfügbar → Gesperrt → Unterschlupf)",
+  "progress.allocationBreakdown":
+    "Zuweisung (Priorität: Aktiv → Verfügbar → Gesperrt → Unterschlupf)",
   "progress.colPriority": "Priorität",
   "progress.colRequirement": "Anforderung",
   "progress.colSource": "Quelle",
@@ -390,11 +393,13 @@ const ge: TranslationDictionary = {
   "progress.colXpProgress": "EP-Fortschritt",
 
   "settings.profileTitle": "Aktives PMC-Profil",
-  "settings.profileDesc": "Wähle das SPT-Profil für Live-Status, Lagerzuweisung, Unterschlupf und Fähigkeiten.",
+  "settings.profileDesc":
+    "Wähle das SPT-Profil für Live-Status, Lagerzuweisung, Unterschlupf und Fähigkeiten.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Quest-Sichtbarkeitsfilter",
-  "settings.visibilityDesc": "Änderungen lösen einen Hintergrund-Neuaufbau des Index aus und aktualisieren alle Ansichten.",
+  "settings.visibilityDesc":
+    "Änderungen lösen einen Hintergrund-Neuaufbau des Index aus und aktualisieren alle Ansichten.",
   "settings.visChristmas": "Weihnachts-Event-Quests",
   "settings.visHalloween": "Halloween-Event-Quests",
   "settings.visMortar": "Mörserschläge-Event-Quests",

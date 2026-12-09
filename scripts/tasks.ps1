@@ -7,10 +7,10 @@
 
 .NOTES
   Tasks
-    build   : restore, format, Markdown lint, Web SPA typecheck and build, then build
-    lint    : restore, format, Markdown lint, Web SPA typecheck and build, then build with deploy disabled
-    ci      : restore, format, Markdown lint, Web SPA typecheck, test, and build, Release build, then test
-    release : restore, format, Markdown lint, Web SPA typecheck, test, and build, build, test, publish, then package
+    build   : restore, format, Markdown lint, Web SPA lint/format, typecheck and build, then build
+    lint    : restore, format, PowerShell lint, Markdown lint, Web SPA lint/format, typecheck and build, then build with deploy disabled
+    ci      : restore, format, PowerShell lint, Markdown lint, Web SPA lint, typecheck, test, and build, Release build, then test
+    release : restore, format, PowerShell lint, Markdown lint, Web SPA lint, typecheck, test, and build, build, test, publish, then package
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -47,6 +47,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$env:MSBUILDDISABLENODEREUSE = '1'
 
 $MarkdownLintPackage = 'markdownlint-cli2@0.18.1'
 
@@ -223,12 +224,45 @@ function Invoke-MarkdownLint {
   Assert-NativeCommandSucceeded -CommandName 'markdownlint-cli2' -ExitCode $LASTEXITCODE
 }
 
+function Invoke-PowerShellLint {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$RepoRoot
+  )
+
+  $scriptsRoot = Join-Path $RepoRoot 'scripts'
+  $psFiles = @(Get-ChildItem -Path $scriptsRoot -Recurse -Filter '*.ps1' -File | Sort-Object FullName)
+  Write-Step -TaskName $Task -CommandLine ("PowerShell syntax check ({0} files)" -f $psFiles.Count)
+
+  foreach ($file in $psFiles) {
+    $tokens = $null
+    $parseErrors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors -and $parseErrors.Count -gt 0) {
+      $details = ($parseErrors | ForEach-Object {
+          "$($file.FullName):$($_.Extent.StartLineNumber):$($_.Extent.StartColumnNumber): $($_.Message)"
+        }) -join [Environment]::NewLine
+      throw "PowerShell parse errors found:`n$details"
+    }
+  }
+
+  if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
+    Write-Step -TaskName $Task -CommandLine 'Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error,Warning'
+    $findings = @(Invoke-ScriptAnalyzer -Path $scriptsRoot -Recurse -Severity Error,Warning)
+    if ($findings.Count -gt 0) {
+      $findings | Format-Table -AutoSize | Out-Host
+      throw ("PSScriptAnalyzer reported {0} finding(s)." -f $findings.Count)
+    }
+  }
+}
+
 function Invoke-WebBuildAndTest {
   param(
     [Parameter(Mandatory = $true)]
     [string]$RepoRoot,
 
-    [switch]$RunTests
+    [switch]$RunTests,
+    [switch]$Fix
   )
 
   $npm = Get-Command npm -ErrorAction SilentlyContinue
@@ -247,6 +281,17 @@ function Invoke-WebBuildAndTest {
       Write-Step -TaskName $Task -CommandLine 'npm ci --no-audit --no-fund'
       npm ci --no-audit --no-fund | Out-Host
       Assert-NativeCommandSucceeded -CommandName 'npm ci' -ExitCode $LASTEXITCODE
+    }
+
+    if ($Fix) {
+      Write-Step -TaskName $Task -CommandLine 'npm run format'
+      npm run format | Out-Host
+      Assert-NativeCommandSucceeded -CommandName 'npm run format' -ExitCode $LASTEXITCODE
+    }
+    else {
+      Write-Step -TaskName $Task -CommandLine 'npm run lint'
+      npm run lint | Out-Host
+      Assert-NativeCommandSucceeded -CommandName 'npm run lint' -ExitCode $LASTEXITCODE
     }
 
     Write-Step -TaskName $Task -CommandLine 'npm run typecheck'
@@ -285,7 +330,8 @@ function Invoke-BuildAndTest {
 
     [switch]$NoDeploy,
     [switch]$WarningsAsErrors,
-    [switch]$RunTests
+    [switch]$RunTests,
+    [switch]$NoRestore
   )
 
   $configurationArgs = @(Get-DotNetConfigurationArgs -Configuration $Configuration)
@@ -293,12 +339,15 @@ function Invoke-BuildAndTest {
   $testProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
 
   $buildCommandArgs = @('build', $Solution) + $configurationArgs + $buildProps
+  if ($NoRestore) {
+    $buildCommandArgs += '--no-restore'
+  }
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $buildCommandArgs))
   dotnet @buildCommandArgs | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet build' -ExitCode $LASTEXITCODE
 
   if ($RunTests) {
-    $testCommandArgs = @('test', $Solution) + $configurationArgs + $testProps
+    $testCommandArgs = @('test', $Solution) + $configurationArgs + @('--no-build', '--no-restore') + $testProps
     Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $testCommandArgs))
     dotnet @testCommandArgs | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'dotnet test' -ExitCode $LASTEXITCODE
@@ -314,6 +363,7 @@ function Invoke-PublishServer {
     [string]$Configuration = 'Release',
 
     [switch]$NoDeploy,
+    [switch]$NoRestore,
     [string]$OutputPath = 'publish'
   )
 
@@ -326,6 +376,9 @@ function Invoke-PublishServer {
   $publishProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
 
   $publishCommandArgs = @('publish', $projectPath) + $configurationArgs + @('-o', $OutputPath) + $publishProps
+  if ($NoRestore) {
+    $publishCommandArgs += '--no-restore'
+  }
   Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $publishCommandArgs))
   dotnet @publishCommandArgs | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet publish' -ExitCode $LASTEXITCODE
@@ -386,33 +439,36 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
-      Invoke-WebBuildAndTest -RepoRoot $repoRoot
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore:(-not $SkipRestore)
     }
 
     'lint' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
+      Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-MarkdownLint -Fix:$Fix
-      Invoke-WebBuildAndTest -RepoRoot $repoRoot
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors
+      Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore:(-not $SkipRestore)
     }
 
     'ci' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution
       Invoke-Format -Solution $solution
+      Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-MarkdownLint
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests -NoRestore
     }
 
     'release' {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
+      Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-MarkdownLint
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests
-      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -OutputPath $PublishOutput
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests -NoRestore:(-not $SkipRestore)
+      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -NoRestore:(-not $SkipRestore) -OutputPath $PublishOutput
       Write-Step -TaskName $Task -CommandLine "pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration"
       pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration
       Assert-NativeCommandSucceeded -CommandName 'package-mod.ps1' -ExitCode $LASTEXITCODE

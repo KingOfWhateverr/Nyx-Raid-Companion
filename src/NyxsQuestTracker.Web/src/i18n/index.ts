@@ -4,11 +4,11 @@ import {
   formatTime,
   getBcp47LocaleTag,
   getFallbackLanguageName,
+  type LocaleCode,
+  type LocaleLanguageInfo,
   normalizeSptLocaleCode,
   SPT_LANGUAGES,
   SPT_LOCALE_CODES,
-  type LocaleCode,
-  type LocaleLanguageInfo,
 } from "./bcp47";
 import ch from "./translations/ch";
 import cz from "./translations/cz";
@@ -27,11 +27,7 @@ import ro from "./translations/ro";
 import ru from "./translations/ru";
 import sk from "./translations/sk";
 import tu from "./translations/tu";
-import type {
-  TranslationDictionary,
-  TranslationKey,
-  TranslationParams,
-} from "./types";
+import type { TranslationDictionary, TranslationKey, TranslationParams } from "./types";
 
 export const LOCALE_DICTIONARIES: Record<LocaleCode, TranslationDictionary> = {
   ch,
@@ -56,7 +52,7 @@ export const LOCALE_DICTIONARIES: Record<LocaleCode, TranslationDictionary> = {
 function interpolate(template: string, params?: TranslationParams): string {
   if (!params) return template;
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, key: string) => {
-    if (Object.prototype.hasOwnProperty.call(params, key)) {
+    if (Object.hasOwn(params, key)) {
       return String(params[key]);
     }
     return full;
@@ -81,6 +77,13 @@ export function createTranslator(localeCode: string | null | undefined): Transla
   return (key, params) => t(code, key, params);
 }
 
+export type {
+  LocaleCode,
+  LocaleLanguageInfo,
+  TranslationDictionary,
+  TranslationKey,
+  TranslationParams,
+};
 export {
   formatDateTime,
   formatNumber,
@@ -90,11 +93,4 @@ export {
   normalizeSptLocaleCode,
   SPT_LANGUAGES,
   SPT_LOCALE_CODES,
-};
-export type {
-  LocaleCode,
-  LocaleLanguageInfo,
-  TranslationDictionary,
-  TranslationKey,
-  TranslationParams,
 };

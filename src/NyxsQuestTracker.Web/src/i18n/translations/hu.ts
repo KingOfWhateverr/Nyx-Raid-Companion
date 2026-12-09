@@ -232,13 +232,15 @@ const hu: TranslationDictionary = {
   "tree.availableAfter": "Elérhető {duration} múlva",
   "tree.legendAria": "Élek jelmagyarázata",
   "tree.legendTimegate": "Időzár",
-  "tree.prereqPortalTitle": "Előfeltétel ({trader}): {title} (Kattintás: ugrás, Shift+Kattintás: útvonal)",
+  "tree.prereqPortalTitle":
+    "Előfeltétel ({trader}): {title} (Kattintás: ugrás, Shift+Kattintás: útvonal)",
   "tree.unlockPortalTitle": "Feloldja ({trader}): {title} (Kattintás: ugrás)",
   "tree.hubPrereqs": "{completed}/{total} Külső előfeltétel · Fókusz",
   "tree.hubUnlocks": "{completed}/{total} Külső feloldás · Fókusz",
   "tree.focusUpstreamTitle": "Teljes függőségi útvonal fókuszálása",
   "tree.focusDownstreamTitle": "Követő útvonal fókuszálása",
-  "tree.focusCapNotice": "A {total} előfeltételből a {shown} legközelebbi látható (korlát: {cap}). Válts a Hátralévőkre.",
+  "tree.focusCapNotice":
+    "A {total} előfeltételből a {shown} legközelebbi látható (korlát: {cap}). Válts a Hátralévőkre.",
   "tree.focusNotFound": "A fókuszált küldetés nem található az aktív indexben.",
 
   "traders.railAria": "Kereskedők",
@@ -390,11 +392,13 @@ const hu: TranslationDictionary = {
   "progress.colXpProgress": "TP haladás",
 
   "settings.profileTitle": "Aktív PMC profil",
-  "settings.profileDesc": "Válaszd ki a követett SPT profilt az állapothoz, raktárhoz, búvóhelyhez és képességekhez.",
+  "settings.profileDesc":
+    "Válaszd ki a követett SPT profilt az állapothoz, raktárhoz, búvóhelyhez és képességekhez.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Küldetés láthatósági szűrők",
-  "settings.visibilityDesc": "A láthatóság módosítása háttérindex-újraépítést indít és frissíti az összes nézetet.",
+  "settings.visibilityDesc":
+    "A láthatóság módosítása háttérindex-újraépítést indít és frissíti az összes nézetet.",
   "settings.visChristmas": "Karácsonyi esemény küldetések",
   "settings.visHalloween": "Halloween esemény küldetések",
   "settings.visMortar": "Aknavető támadás küldetések",

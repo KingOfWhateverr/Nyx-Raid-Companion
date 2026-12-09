@@ -1,10 +1,6 @@
 import dagre from "@dagrejs/dagre";
 import { describe, expect, it } from "vitest";
-import type {
-  QuestBoardMetaDto,
-  QuestLinkDtoV2,
-  QuestTreeIndexResponseDto,
-} from "../types/api";
+import type { QuestBoardMetaDto, QuestLinkDtoV2, QuestTreeIndexResponseDto } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 
 describe("NyxsQuestTracker.Web pipeline smoke test", () => {

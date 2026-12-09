@@ -6,11 +6,7 @@ import {
   formatDurationSeconds,
   formatTriggerLabel,
 } from "../domain/questIndex";
-import type {
-  QuestBoardMetaDto,
-  QuestBranchDto,
-  QuestTreeIndexResponseDto,
-} from "../types/api";
+import type { QuestBoardMetaDto, QuestBranchDto, QuestTreeIndexResponseDto } from "../types/api";
 import { QuestStatus } from "../types/api";
 
 function makeQuest(
@@ -197,7 +193,13 @@ function makeFixture(): {
       { traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null },
       { traderId: therapistId, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
       { traderId: mechanicId, name: "Mechanic", slug: "mechanic", order: 4, avatarUrl: null },
-      { traderId: lightkeeperId, name: "Lightkeeper", slug: "lightkeeper", order: 9, avatarUrl: null },
+      {
+        traderId: lightkeeperId,
+        name: "Lightkeeper",
+        slug: "lightkeeper",
+        order: 9,
+        avatarUrl: null,
+      },
       { traderId: fenceId, name: "Fence", slug: "fence", order: 10, avatarUrl: null },
     ],
     maps: [],

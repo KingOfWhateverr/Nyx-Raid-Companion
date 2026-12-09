@@ -20,55 +20,98 @@ param(
   [switch]$WhatIf
 )
 
-$paths = @(
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
+$explicitPaths = @(
+  'dist',
+  'publish',
+  'tmp',
   '.vs',
-  '**/bin',
-  '**/obj',
-  '**/.idea',
-  '**/*.user',
-  '**/*.suo',
-  '**/*.rsuser',
   'node_modules',
-  '**/node_modules',
-  'npm-debug.log*',
-  '*.zip',
-  '*.7z',
-  '*.rar',
   'src/NyxsQuestTracker.Server/Web/Ui/Dist',
   'src/NyxsQuestTracker.Web/dist',
-  'src/NyxsQuestTracker.Web/.vite'
+  'src/NyxsQuestTracker.Web/.vite',
+  'src/NyxsQuestTracker.Web/node_modules'
 )
 
-Write-Host "Cleaning working tree artifacts (WhatIf=$WhatIf)" -ForegroundColor Cyan
+$recursiveDirNames = @('bin', 'obj', '.idea', 'node_modules')
 
-foreach ($p in $paths) {
-  $normalizedRelativePath = $p -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar
-  $items = Get-ChildItem -LiteralPath . -Force -Recurse -ErrorAction SilentlyContinue |
-    Where-Object {
-      $full = $_.FullName
-      switch -Wildcard ($p) {
-        '**/bin' { $full -match '\\bin$' -or $full -match '/bin$' }
-        '**/obj' { $full -match '\\obj$' -or $full -match '/obj$' }
-        '**/.idea' { $full -match '\\\.idea$' -or $full -match '/\.idea$' }
-        '**/node_modules' { $full -match '\\node_modules$' -or $full -match '/node_modules$' }
-        default { $_.Name -like $p -or $full -like (Join-Path (Get-Location) $normalizedRelativePath) }
-      }
-    }
+function Remove-TargetPath {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$TargetPath
+  )
 
-  foreach ($i in $items) {
-    if ($WhatIf) {
-      Write-Host "[WhatIf] Remove: $($i.FullName)" -ForegroundColor Yellow
-      continue
-    }
+  if (-not (Test-Path -LiteralPath $TargetPath)) {
+    return
+  }
 
-    try {
-      Remove-Item -LiteralPath $i.FullName -Recurse -Force -ErrorAction Stop
-      Write-Host "Removed: $($i.FullName)" -ForegroundColor DarkGray
-    }
-    catch {
-      Write-Warning "Failed to remove: $($i.FullName) :: $($_.Exception.Message)"
+  if ($WhatIf) {
+    Write-Host "[WhatIf] Remove: $TargetPath" -ForegroundColor Yellow
+    return
+  }
+
+  try {
+    Remove-Item -LiteralPath $TargetPath -Recurse -Force -ErrorAction Stop
+    Write-Host "Removed: $TargetPath" -ForegroundColor DarkGray
+  }
+  catch [System.IO.DirectoryNotFoundException], [System.IO.FileNotFoundException] {
+    # Already deleted as part of a parent removal.
+  }
+  catch {
+    if (Test-Path -LiteralPath $TargetPath) {
+      Write-Warning "Failed to remove: $TargetPath :: $($_.Exception.Message)"
     }
   }
 }
 
-Write-Host "Done." -ForegroundColor Green
+Write-Host "Cleaning working tree artifacts (WhatIf=$WhatIf)" -ForegroundColor Cyan
+
+foreach ($relativePath in $explicitPaths) {
+  $normalizedRelativePath = $relativePath -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar
+  Remove-TargetPath -TargetPath (Join-Path $repoRoot $normalizedRelativePath)
+}
+
+$stack = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+$stack.Push([System.IO.DirectoryInfo]::new($repoRoot))
+
+while ($stack.Count -gt 0) {
+  $currentDir = $stack.Pop()
+  if (-not $currentDir.Exists) {
+    continue
+  }
+
+  try {
+    foreach ($subDir in $currentDir.EnumerateDirectories()) {
+      if ($subDir.Name -ieq '.git') {
+        continue
+      }
+
+      if ($recursiveDirNames -contains $subDir.Name) {
+        Remove-TargetPath -TargetPath $subDir.FullName
+        continue
+      }
+
+      $stack.Push($subDir)
+    }
+
+    foreach ($file in $currentDir.EnumerateFiles()) {
+      if (
+        $file.Name -like '*.user' -or
+        $file.Name -like '*.suo' -or
+        $file.Name -like '*.rsuser' -or
+        $file.Name -like 'npm-debug.log*'
+      ) {
+        Remove-TargetPath -TargetPath $file.FullName
+      }
+    }
+  }
+  catch [System.IO.DirectoryNotFoundException] {
+    continue
+  }
+}
+
+Write-Host 'Done.' -ForegroundColor Green

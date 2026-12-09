@@ -1,8 +1,7 @@
-using System.Reflection;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Web.Endpoints;
-using SPTarkov.Common.Models.Logging;
 using Xunit;
 
 namespace NyxsQuestTracker.Server.Tests;
@@ -47,7 +46,7 @@ public sealed class QuestBoardReliabilityTests
     [Fact]
     public void EndpointFailureLoggingDoesNotPropagateLoggerFailures()
     {
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, ThrowingLoggerProxy>();
+        var logger = TestLoggerFactory.CreateThrowing<NyxsQuestTrackerMod>();
 
         var exception = Record.Exception(() => QuestBoardEndpointUtilities.LogFailureRateLimited(
             logger,
@@ -64,7 +63,7 @@ public sealed class QuestBoardReliabilityTests
         {
             RequestServices = new ThrowingServiceProvider()
         };
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, ThrowingLoggerProxy>();
+        var logger = TestLoggerFactory.CreateThrowing<NyxsQuestTrackerMod>();
 
         var exception = Record.Exception(() =>
         {
@@ -74,14 +73,6 @@ public sealed class QuestBoardReliabilityTests
 
         Assert.Null(exception);
     }
-
-#pragma warning disable CA1852 // DispatchProxy requires an unsealed proxy base type.
-    private class ThrowingLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => throw new InvalidOperationException("logger unavailable");
-    }
-#pragma warning restore CA1852
 
     private sealed class ThrowingServiceProvider : IServiceProvider
     {

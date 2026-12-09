@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NyxsQuestTracker.Core.Indexing;
+using NyxsQuestTracker.Core.Localization;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Status;
@@ -176,9 +177,15 @@ public sealed class MapIdentityRegistryTests
     {
         Assert.Equal("bigmap", MapIdentityRegistry.TryResolveCanonicalId("Customs"));
         Assert.Equal("sandbox", MapIdentityRegistry.TryResolveCanonicalId("ground zero"));
-        Assert.Equal("laboratory", MapIdentityRegistry.TryResolveCanonicalId("5b0fc42d86f7744a585f9105"));
-        Assert.Equal("The Lab", MapDisplayNameResolver.TryGetDisplayName("5b0fc42d86f7744a585f9105"));
-        Assert.Equal("Ground Zero", MapDisplayNameResolver.TryGetDisplayName("sandbox_high"));
+        var labId = MapIdentityRegistry.TryResolveCanonicalId("5b0fc42d86f7744a585f9105");
+        Assert.Equal("laboratory", labId);
+        Assert.True(EnglishFallbacks.TryGetMapName(labId, out var labName));
+        Assert.Equal("The Lab", labName);
+
+        var sandboxId = MapIdentityRegistry.TryResolveCanonicalId("sandbox_high");
+        Assert.Equal("sandbox", sandboxId);
+        Assert.True(EnglishFallbacks.TryGetMapName(sandboxId, out var sandboxName));
+        Assert.Equal("Ground Zero", sandboxName);
         Assert.Equal("Sandbox", MapIdentityRegistry.TryGetLocaleKey("sandbox"));
         Assert.True(MapIdentityRegistry.GetUiOrderIndex("customs") < MapIdentityRegistry.GetUiOrderIndex("woods"));
         Assert.Equal(int.MaxValue, MapIdentityRegistry.GetUiOrderIndex("not-a-map"));

@@ -1,11 +1,10 @@
-using System.Reflection;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Traders;
-using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
@@ -189,7 +188,7 @@ public sealed class EventQuestPipelineIntegrationTests
             Settings = null!,
             Qte = []
         };
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var productionUnlocks = new HideoutQuestProductionUnlockIndex(
             logger,
             new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
@@ -202,14 +201,4 @@ public sealed class EventQuestPipelineIntegrationTests
             serviceUnlocks,
             productionUnlocks);
     }
-
-#pragma warning disable CA1852 // DispatchProxy requires an unsealed proxy base type.
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }
