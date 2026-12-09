@@ -19,7 +19,7 @@ internal sealed class TraderStandingRestoreRewardHandler : IQuestRewardHandler
         var traderName = context.Helpers.ResolveTraderDisplayName(targetTraderId);
         var restoreValue = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value") ?? 0d;
         var valueText = QuestRewardHandlerContext.FormatNumericValue(restoreValue);
-        var label = $"Restores {traderName} reputation to {valueText} if it is below {valueText} (not currently implemented by the SPT server)";
+        var label = context.Helpers.FormatPhrase("reward.trader_standing_restore", traderName, valueText);
         return new[] { new QuestRewardDto("TraderStandingRestore", label, null) };
     }
 }

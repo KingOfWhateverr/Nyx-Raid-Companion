@@ -6,9 +6,10 @@ import {
   type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { IconSearch } from "./Icons";
-import { QuestStatusBadge } from "./StatusViews";
+import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
 
 interface CommandSearchModalProps {
   open: boolean;
@@ -23,6 +24,7 @@ export function CommandSearchModal({
   statusMaps,
   onClose,
 }: CommandSearchModalProps): JSX.Element | null {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -130,7 +132,7 @@ export function CommandSearchModal({
   };
 
   return (
-    <div class="nqt-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search quests">
+    <div class="nqt-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={t("search.dialogAria")}>
       <div class="nqt-command-modal" onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
         <div class="nqt-command-input-row">
           <IconSearch size={16} />
@@ -138,7 +140,7 @@ export function CommandSearchModal({
             ref={inputRef}
             type="text"
             class="nqt-command-input"
-            placeholder="Search quest title, trader, map, item, or quest ID…"
+            placeholder={t("search.placeholder")}
             value={query}
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
@@ -147,7 +149,7 @@ export function CommandSearchModal({
 
         <div class="nqt-command-results" role="listbox">
           {matches.length === 0 ? (
-            <div class="nqt-empty-inline">No quests match &ldquo;{query}&rdquo;.</div>
+            <div class="nqt-empty-inline">{t("search.noMatches", { query })}</div>
           ) : (
             matches.map((quest, idx) => {
               const trader = questIndex.traderById.get(quest.traderId);
@@ -170,26 +172,29 @@ export function CommandSearchModal({
                   <div class="nqt-command-item-main">
                     <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
                     <span class="nqt-command-title">{getQuestDisplayTitle(quest)}</span>
-                    {isKappa && <span class="nqt-tag nqt-tag-kappa">Kappa</span>}
-                    {quest.isModded && <span class="nqt-tag nqt-tag-modded">Modded</span>}
+                    {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
+                    {quest.isModded && <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>}
+                    <EventCategoryBadge event={quest.event} compact />
                   </div>
                   <div class="nqt-command-item-meta">
                     <span class="nqt-text-secondary">{trader?.name ?? quest.traderId}</span>
                     {quest.minLevel !== null && (
-                      <span class="nqt-mono nqt-text-muted">Lv {quest.minLevel}+</span>
+                      <span class="nqt-mono nqt-text-muted">
+                        {t("common.levelPlus", { level: quest.minLevel })}
+                      </span>
                     )}
                     <QuestStatusBadge status={status} compact />
                     <button
                       type="button"
                       class="nqt-btn-ghost-xs"
-                      title="Focus dependency path in Tree"
+                      title={t("search.focusPathTitle")}
                       onClick={(e) => {
                         e.stopPropagation();
                         appStore.focusQuestPath(quest.questId);
                         onClose();
                       }}
                     >
-                      Path
+                      {t("common.path")}
                     </button>
                   </div>
                 </div>
@@ -199,9 +204,9 @@ export function CommandSearchModal({
         </div>
 
         <div class="nqt-command-footer">
-          <span><kbd class="nqt-kbd">Enter</kbd> Open Details</span>
-          <span><kbd class="nqt-kbd">Shift+Enter</kbd> Focus Path in Tree</span>
-          <span><kbd class="nqt-kbd">↑ ↓</kbd> Navigate</span>
+          <span><kbd class="nqt-kbd">Enter</kbd> {t("search.footerOpen")}</span>
+          <span><kbd class="nqt-kbd">Shift+Enter</kbd> {t("search.footerFocus")}</span>
+          <span><kbd class="nqt-kbd">↑ ↓</kbd> {t("search.footerNav")}</span>
         </div>
       </div>
     </div>

@@ -15,18 +15,32 @@ internal sealed class QuestRewardHandlerContext
     private readonly TraderLocaleResolver _traderLocale;
     private readonly HideoutLocaleResolver _hideoutLocale;
     private readonly SkillDisplayNameResolver _skillDisplayNames;
+    private readonly ServerPhraseCatalog? _phraseCatalog;
 
     public QuestRewardHandlerContext(
         SptDisplayNameResolver displayNameResolver,
         TraderLocaleResolver traderLocale,
         HideoutLocaleResolver hideoutLocale,
-        SkillDisplayNameResolver skillDisplayNames)
+        SkillDisplayNameResolver skillDisplayNames,
+        ServerPhraseCatalog? phraseCatalog = null)
     {
         _displayNameResolver = displayNameResolver;
         _traderLocale = traderLocale;
         _hideoutLocale = hideoutLocale;
         _skillDisplayNames = skillDisplayNames;
+        _phraseCatalog = phraseCatalog;
     }
+
+    public string ActiveLocaleCode
+        => _phraseCatalog?.ActiveLocaleCode
+            ?? _displayNameResolver?.ActiveLocaleCode
+            ?? ServerPhraseCatalog.FallbackLocaleCode;
+
+    public string GetPhrase(string key)
+        => ServerPhraseCatalog.Get(ActiveLocaleCode, key);
+
+    public string FormatPhrase(string key, params object?[] args)
+        => ServerPhraseCatalog.Format(ActiveLocaleCode, key, args);
 
     public string ItemNameOrTpl(string itemTpl)
         => _displayNameResolver.ItemNameOrTpl(itemTpl);
@@ -57,7 +71,7 @@ internal sealed class QuestRewardHandlerContext
     {
         if (string.IsNullOrWhiteSpace(traderId))
         {
-            return "the trader";
+            return GetPhrase("reward.the_trader_fallback");
         }
 
         var nickname = _traderLocale.GetNickname(traderId);
@@ -82,23 +96,9 @@ internal sealed class QuestRewardHandlerContext
             traderName = _displayNameResolver.TraderNameOrId(traderId);
         }
 
-        if (string.Equals(traderName, "caretaker", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Lightkeeper";
-        }
-
-        if (string.Equals(traderName, "arena", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Ref";
-        }
-
-        if (string.Equals(traderName, "БТР", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(traderName, "BTR", StringComparison.OrdinalIgnoreCase))
-        {
-            return "BTR Driver";
-        }
-
-        return traderName;
+        return string.IsNullOrWhiteSpace(traderName)
+            ? traderName
+            : TraderLocaleResolver.NormalizeSpecialNickname(traderName, ActiveLocaleCode);
     }
 
     public string? TryResolveFirstRootItemName(JsonElement reward)

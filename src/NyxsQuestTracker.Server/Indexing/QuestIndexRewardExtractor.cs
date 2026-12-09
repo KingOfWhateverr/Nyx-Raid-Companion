@@ -24,13 +24,15 @@ public sealed class QuestIndexRewardExtractor
         SptDisplayNameResolver displayNameResolver,
         TraderLocaleResolver traderLocale,
         HideoutLocaleResolver hideoutLocale,
-        SkillDisplayNameResolver skillDisplayNames)
+        SkillDisplayNameResolver skillDisplayNames,
+        ServerPhraseCatalog? phraseCatalog = null)
     {
         _handlerContext = new QuestRewardHandlerContext(
             displayNameResolver,
             traderLocale,
             hideoutLocale,
-            skillDisplayNames);
+            skillDisplayNames,
+            phraseCatalog);
 
         var experienceHandler = new ExperienceRewardHandler();
         var traderStandingHandler = new TraderStandingRewardHandler();
@@ -152,18 +154,13 @@ public sealed class QuestIndexRewardExtractor
             return extracted;
         }
 
-        var labeled = new QuestRewardDto[extracted.Count];
+        var staged = new QuestRewardDto[extracted.Count];
         for (var i = 0; i < extracted.Count; i++)
         {
-            var reward = extracted[i];
-            var baseLabel = string.IsNullOrWhiteSpace(reward.Label) ? reward.Type : reward.Label;
-            var label = baseLabel.EndsWith(" (On Accept)", StringComparison.OrdinalIgnoreCase)
-                ? baseLabel
-                : $"{baseLabel} (On Accept)";
-            labeled[i] = reward with { Label = label };
+            staged[i] = extracted[i] with { Stage = "Started" };
         }
 
-        return labeled;
+        return staged;
     }
 
     private static string? NormalizeUnlockLabelForDedupe(string? rewardType, string? label)

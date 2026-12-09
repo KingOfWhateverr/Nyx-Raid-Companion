@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { QuestStatusBadge } from "../components/StatusViews";
+import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import {
   extractMapIdsFromRef,
   formatMapRefLabel,
@@ -11,6 +11,8 @@ import {
   type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { getQuestEventCategories } from "../i18n/labels";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import type { QuestBranchDto } from "../types/api";
 import { QuestStatus } from "../types/api";
@@ -22,18 +24,20 @@ interface CatalogViewProps {
 
 type SortColumn = "minLevel" | "title" | "trader" | "status";
 type SortDir = "asc" | "desc";
+type EventFilter = "all" | "any" | "christmas" | "halloween" | "mortarStrikes" | "other";
 
 export function CatalogView({
   questIndex,
   statusMaps,
 }: CatalogViewProps): JSX.Element {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [traderFilter, setTraderFilter] = useState("all");
   const [mapFilter, setMapFilter] = useState("all");
+  const [eventFilter, setEventFilter] = useState<EventFilter>("all");
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
-  const [eventOnly, setEventOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortColumn>("minLevel");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
@@ -57,7 +61,15 @@ export function CatalogView({
       if (traderFilter !== "all" && quest.traderId !== traderFilter) continue;
       if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) continue;
       if (moddedOnly && !quest.isModded) continue;
-      if (eventOnly && !quest.event) continue;
+
+      if (eventFilter !== "all") {
+        if (!quest.event) continue;
+        const cats = getQuestEventCategories(quest.event);
+        if (eventFilter === "christmas" && !cats.includes("christmas")) continue;
+        if (eventFilter === "halloween" && !cats.includes("halloween")) continue;
+        if (eventFilter === "mortarStrikes" && !cats.includes("mortarStrikes")) continue;
+        if (eventFilter === "other" && !cats.includes("event")) continue;
+      }
 
       if (mapFilter !== "all") {
         const flat = questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [];
@@ -116,9 +128,9 @@ export function CatalogView({
     statusFilter,
     traderFilter,
     mapFilter,
+    eventFilter,
     kappaOnly,
     moddedOnly,
-    eventOnly,
     sortBy,
     sortDir,
   ]);
@@ -132,46 +144,46 @@ export function CatalogView({
         <input
           type="search"
           class="nqt-input nqt-catalog-search"
-          placeholder="Search quests by title, trader, or ID…"
+          placeholder={t("catalog.searchPlaceholder")}
           value={search}
           onInput={(e) => setSearch(e.currentTarget.value)}
         />
 
         <select
           class="nqt-select"
-          aria-label="Filter by Status"
+          aria-label={t("catalog.statusAria")}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.currentTarget.value)}
         >
-          <option value="all">All Statuses</option>
-          <option value="active">Active (In Progress / Ready)</option>
-          <option value="available">Available</option>
-          <option value="locked">Locked</option>
-          <option value="complete">Complete</option>
-          <option value="failed">Failed</option>
+          <option value="all">{t("traders.allStatuses")}</option>
+          <option value="active">{t("status.active")}</option>
+          <option value="available">{t("status.available")}</option>
+          <option value="locked">{t("status.locked")}</option>
+          <option value="complete">{t("status.completed")}</option>
+          <option value="failed">{t("status.failed")}</option>
         </select>
 
         <select
           class="nqt-select"
-          aria-label="Filter by Trader"
+          aria-label={t("catalog.traderAria")}
           value={traderFilter}
           onChange={(e) => setTraderFilter(e.currentTarget.value)}
         >
-          <option value="all">All Traders</option>
-          {questIndex.traders.map((t) => (
-            <option key={t.traderId} value={t.traderId}>
-              {t.name}
+          <option value="all">{t("catalog.allTraders")}</option>
+          {questIndex.traders.map((tItem) => (
+            <option key={tItem.traderId} value={tItem.traderId}>
+              {tItem.name}
             </option>
           ))}
         </select>
 
         <select
           class="nqt-select"
-          aria-label="Filter by Map"
+          aria-label={t("catalog.mapAria")}
           value={mapFilter}
           onChange={(e) => setMapFilter(e.currentTarget.value)}
         >
-          <option value="all">All Maps</option>
+          <option value="all">{t("catalog.allMaps")}</option>
           {questIndex.maps
             .filter((m) => !m.isSynthetic)
             .map((m) => (
@@ -181,13 +193,27 @@ export function CatalogView({
             ))}
         </select>
 
+        <select
+          class="nqt-select"
+          aria-label={t("catalog.eventAria")}
+          value={eventFilter}
+          onChange={(e) => setEventFilter(e.currentTarget.value as EventFilter)}
+        >
+          <option value="all">{t("catalog.eventAllQuests")}</option>
+          <option value="any">{t("catalog.eventAny")}</option>
+          <option value="christmas">{t("event.christmas")}</option>
+          <option value="halloween">{t("event.halloween")}</option>
+          <option value="mortarStrikes">{t("event.mortarStrikes")}</option>
+          <option value="other">{t("catalog.eventOther")}</option>
+        </select>
+
         <label class="nqt-toggle-chip">
           <input
             type="checkbox"
             checked={kappaOnly}
             onChange={(e) => setKappaOnly(e.currentTarget.checked)}
           />
-          <span>Kappa</span>
+          <span>{t("common.kappa")}</span>
         </label>
         <label class="nqt-toggle-chip">
           <input
@@ -195,19 +221,14 @@ export function CatalogView({
             checked={moddedOnly}
             onChange={(e) => setModdedOnly(e.currentTarget.checked)}
           />
-          <span>Modded</span>
-        </label>
-        <label class="nqt-toggle-chip">
-          <input
-            type="checkbox"
-            checked={eventOnly}
-            onChange={(e) => setEventOnly(e.currentTarget.checked)}
-          />
-          <span>Event</span>
+          <span>{t("common.modded")}</span>
         </label>
 
         <span class="nqt-catalog-count nqt-mono nqt-text-muted">
-          {rows.length} / {questIndex.allQuests.length} quests
+          {t("catalog.countReadout", {
+            shown: rows.length,
+            total: questIndex.allQuests.length,
+          })}
         </span>
       </div>
 
@@ -217,35 +238,39 @@ export function CatalogView({
             <tr>
               <th>
                 <button type="button" class="nqt-th-btn" onClick={() => toggleSort("title")}>
-                  Quest{sortArrow("title")}
+                  {t("catalog.colQuest")}
+                  {sortArrow("title")}
                 </button>
               </th>
               <th>
                 <button type="button" class="nqt-th-btn" onClick={() => toggleSort("trader")}>
-                  Trader{sortArrow("trader")}
+                  {t("catalog.colTrader")}
+                  {sortArrow("trader")}
                 </button>
               </th>
               <th>
                 <button type="button" class="nqt-th-btn" onClick={() => toggleSort("minLevel")}>
-                  Level{sortArrow("minLevel")}
+                  {t("catalog.colLevel")}
+                  {sortArrow("minLevel")}
                 </button>
               </th>
               <th>
                 <button type="button" class="nqt-th-btn" onClick={() => toggleSort("status")}>
-                  Status{sortArrow("status")}
+                  {t("catalog.colStatus")}
+                  {sortArrow("status")}
                 </button>
               </th>
-              <th>Maps</th>
-              <th>Objectives</th>
-              <th>Tags</th>
-              <th class="nqt-text-right">Tree</th>
+              <th>{t("catalog.colMaps")}</th>
+              <th>{t("catalog.colObjectives")}</th>
+              <th>{t("catalog.colTags")}</th>
+              <th class="nqt-text-right">{t("catalog.colTree")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={8} class="nqt-empty-cell">
-                  No quests match the current filters.
+                  {t("catalog.empty")}
                 </td>
               </tr>
             ) : (
@@ -304,10 +329,12 @@ export function CatalogView({
                     <td>
                       <div class="nqt-tag-row">
                         {questIndex.kappaRequiredIds.has(quest.questId) && (
-                          <span class="nqt-tag nqt-tag-kappa">Kappa</span>
+                          <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>
                         )}
-                        {quest.isModded && <span class="nqt-tag nqt-tag-modded">Modded</span>}
-                        {quest.event && <span class="nqt-tag nqt-tag-event">Event</span>}
+                        {quest.isModded && (
+                          <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                        )}
+                        <EventCategoryBadge event={quest.event} compact />
                       </div>
                     </td>
                     <td class="nqt-text-right">
@@ -318,9 +345,9 @@ export function CatalogView({
                           e.stopPropagation();
                           appStore.focusQuestPath(quest.questId);
                         }}
-                        title="Focus dependency path in Quest Tree"
+                        title={t("catalog.pathTitle")}
                       >
-                        Path
+                        {t("common.path")}
                       </button>
                     </td>
                   </tr>

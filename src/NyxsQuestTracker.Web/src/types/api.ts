@@ -150,6 +150,7 @@ export interface QuestRewardDto {
   label: string | null;
   amount: number | null;
   sourceItemTpl?: string | null;
+  stage?: string | null;
 }
 
 export interface QuestStartRequirementDto {
@@ -256,6 +257,7 @@ export interface QuestBoardMetaDto {
   indexVersion: string;
   indexState: IndexBuildStateSnapshotDto;
   collectorQuestId: string;
+  localeCode?: string;
   traders: QuestBoardMetaTraderDto[];
   maps: QuestBoardMetaMapDto[];
   specialItemTpls: string[];
@@ -537,17 +539,69 @@ export type SkillProgressApiResponse =
 // Settings & Admin (/questboard/api/settings/* & /questboard/api/admin/*)
 // ---------------------------------------------------------------------------
 
+export type EventVisibilityMode = "auto" | "show" | "hide";
+
+export interface QuestVisibilityEffectiveDto {
+  christmas: boolean;
+  halloween: boolean;
+  mortarStrikes: boolean;
+  otherEvents: boolean;
+  arena: boolean;
+}
+
+export interface QuestVisibilitySptStateDto {
+  automaticDetectionEnabled: boolean;
+  christmasActive: boolean;
+  halloweenActive: boolean;
+  showNonSeasonalEventQuests: boolean;
+}
+
 export interface QuestVisibilitySettingsDto {
-  showAllEventQuests: boolean;
-  showChristmasEventQuests: boolean;
-  showHalloweenEventQuests: boolean;
-  showMortarStrikesEventQuests: boolean;
+  christmasMode?: EventVisibilityMode;
+  halloweenMode?: EventVisibilityMode;
+  mortarStrikesMode?: EventVisibilityMode;
+  otherEventsMode?: EventVisibilityMode;
   showArenaQuests: boolean;
+  effective?: QuestVisibilityEffectiveDto;
+  sptState?: QuestVisibilitySptStateDto;
+  showAllEventQuests?: boolean;
+  showChristmasEventQuests?: boolean;
+  showHalloweenEventQuests?: boolean;
+  showMortarStrikesEventQuests?: boolean;
+}
+
+export interface UpdateQuestVisibilityRequestDto {
+  christmasMode?: EventVisibilityMode;
+  halloweenMode?: EventVisibilityMode;
+  mortarStrikesMode?: EventVisibilityMode;
+  otherEventsMode?: EventVisibilityMode;
+  showArenaQuests?: boolean;
+  showAllEventQuests?: boolean;
+  showChristmasEventQuests?: boolean;
+  showHalloweenEventQuests?: boolean;
+  showMortarStrikesEventQuests?: boolean;
 }
 
 export interface QuestVisibilityUpdateResponseDto {
   ok: boolean;
   kicked: boolean;
+  settings?: QuestVisibilitySettingsDto;
+  christmasMode?: EventVisibilityMode;
+  halloweenMode?: EventVisibilityMode;
+  mortarStrikesMode?: EventVisibilityMode;
+  otherEventsMode?: EventVisibilityMode;
+  showArenaQuests?: boolean;
+  effective?: QuestVisibilityEffectiveDto;
+  sptState?: QuestVisibilitySptStateDto;
+  showChristmasEventQuests?: boolean;
+  showHalloweenEventQuests?: boolean;
+  showMortarStrikesEventQuests?: boolean;
+  showAllEventQuests?: boolean;
+}
+
+export interface LocaleLanguageDto {
+  code: string;
+  name: string;
 }
 
 export interface LocaleSettingsResponseDto {
@@ -555,6 +609,7 @@ export interface LocaleSettingsResponseDto {
   currentLocaleCode: string;
   availableLocaleCodes: string[];
   enabledLocaleCodes: string[];
+  languages?: LocaleLanguageDto[];
 }
 
 export interface SetLocaleRequestDto {
@@ -564,6 +619,7 @@ export interface SetLocaleRequestDto {
 export interface SetLocaleResponseDto {
   ok: boolean;
   localeCode: string;
+  kicked?: boolean;
 }
 
 export interface IndexBuildStateSnapshotDto {

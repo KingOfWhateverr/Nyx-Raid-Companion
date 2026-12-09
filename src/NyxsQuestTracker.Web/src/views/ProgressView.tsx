@@ -4,6 +4,7 @@ import { QuestStatusBadge } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import {
   buildItemAllocations,
+  type AllocationSourceTier,
   type ItemAllocationGroup,
 } from "../domain/itemAllocation";
 import {
@@ -14,6 +15,8 @@ import {
   type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { formatNumber, type Translator } from "../i18n";
+import { useTranslation } from "../i18n/useTranslation";
 import type { ProgressTab } from "../state/router";
 import { appStore } from "../state/store";
 import type {
@@ -36,14 +39,6 @@ interface ProgressViewProps {
   skillGroups: readonly SkillProgressGroupDto[];
 }
 
-const PROGRESS_TABS: Array<{ id: ProgressTab; label: string }> = [
-  { id: "overview", label: "Overview & Kappa" },
-  { id: "items", label: "Items & Allocation" },
-  { id: "gunsmith", label: "Gunsmith" },
-  { id: "hideout", label: "Hideout" },
-  { id: "skills", label: "Skills" },
-];
-
 export function ProgressView({
   tab,
   questIndex,
@@ -53,10 +48,20 @@ export function ProgressView({
   hideoutProgress,
   skillGroups,
 }: ProgressViewProps): JSX.Element {
+  const { locale, t } = useTranslation();
+
+  const progressTabs: Array<{ id: ProgressTab; label: string }> = [
+    { id: "overview", label: t("progress.tabOverview") },
+    { id: "items", label: t("progress.tabItems") },
+    { id: "gunsmith", label: t("progress.tabGunsmith") },
+    { id: "hideout", label: t("progress.tabHideout") },
+    { id: "skills", label: t("progress.tabSkills") },
+  ];
+
   return (
     <div class="nqt-progress-view">
-      <div class="nqt-subtabs" role="tablist" aria-label="Progress sections">
-        {PROGRESS_TABS.map((item) => (
+      <div class="nqt-subtabs" role="tablist" aria-label={t("progress.tabsAria")}>
+        {progressTabs.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -76,6 +81,7 @@ export function ProgressView({
             questIndex={questIndex}
             statusMaps={statusMaps}
             traderStatusById={traderStatusById}
+            t={t}
           />
         )}
         {tab === "items" && (
@@ -84,14 +90,31 @@ export function ProgressView({
             statusMaps={statusMaps}
             inventoryStacks={inventoryStacks}
             hideoutProgress={hideoutProgress}
+            locale={locale}
+            t={t}
           />
         )}
         {tab === "gunsmith" && (
-          <GunsmithTab questIndex={questIndex} statusMaps={statusMaps} />
+          <GunsmithTab
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            t={t}
+          />
         )}
-        {tab === "hideout" && <HideoutTab hideoutProgress={hideoutProgress} />}
+        {tab === "hideout" && (
+          <HideoutTab
+            hideoutProgress={hideoutProgress}
+            locale={locale}
+            t={t}
+          />
+        )}
         {tab === "skills" && (
-          <SkillsTab skillGroups={skillGroups} statusMaps={statusMaps} />
+          <SkillsTab
+            skillGroups={skillGroups}
+            statusMaps={statusMaps}
+            locale={locale}
+            t={t}
+          />
         )}
       </div>
     </div>
@@ -106,10 +129,12 @@ function OverviewKappaTab({
   questIndex,
   statusMaps,
   traderStatusById,
+  t,
 }: {
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
   traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  t: Translator;
 }): JSX.Element {
   const [kappaFilter, setKappaFilter] = useState<"remaining" | "all">("remaining");
 
@@ -125,8 +150,8 @@ function OverviewKappaTab({
       string,
       { total: number; complete: number; active: number }
     >();
-    for (const t of questIndex.traders) {
-      byTrader.set(t.traderId, { total: 0, complete: 0, active: 0 });
+    for (const tr of questIndex.traders) {
+      byTrader.set(tr.traderId, { total: 0, complete: 0, active: 0 });
     }
 
     for (const q of questIndex.allQuests) {
@@ -185,7 +210,7 @@ function OverviewKappaTab({
       {/* Top KPI Cards */}
       <div class="nqt-kpi-grid">
         <div class="nqt-kpi-card">
-          <span class="nqt-kpi-label">Overall Quest Completion</span>
+          <span class="nqt-kpi-label">{t("progress.overallCompletion")}</span>
           <strong class="nqt-kpi-value nqt-mono">
             {summary.complete} / {summary.total}{" "}
             <span class="nqt-text-muted">({summary.overallPct}%)</span>
@@ -199,7 +224,7 @@ function OverviewKappaTab({
         </div>
 
         <div class="nqt-kpi-card">
-          <span class="nqt-kpi-label">Kappa (Collector) Prerequisite Chain</span>
+          <span class="nqt-kpi-label">{t("progress.kappaChain")}</span>
           <strong class="nqt-kpi-value nqt-mono">
             {summary.kappaComplete} / {summary.kappaTotal}{" "}
             <span class="nqt-text-muted">({summary.kappaPct}%)</span>
@@ -213,10 +238,15 @@ function OverviewKappaTab({
         </div>
 
         <div class="nqt-kpi-card">
-          <span class="nqt-kpi-label">Active &amp; Available</span>
+          <span class="nqt-kpi-label">{t("progress.activeAndAvailable")}</span>
           <strong class="nqt-kpi-value nqt-mono">
-            <span class="nqt-ok-text">{summary.active} Active</span> ·{" "}
-            <span class="nqt-gold-text">{summary.available} Available</span>
+            <span class="nqt-ok-text">
+              {t("progress.activeSummary", { count: summary.active })}
+            </span>{" "}
+            ·{" "}
+            <span class="nqt-gold-text">
+              {t("progress.availableSummary", { count: summary.available })}
+            </span>
           </strong>
           {questIndex.questById.has(questIndex.collectorQuestId) && (
             <button
@@ -224,7 +254,7 @@ function OverviewKappaTab({
               class="nqt-btn nqt-btn-xs"
               onClick={() => appStore.focusQuestPath(questIndex.collectorQuestId)}
             >
-              Focus Collector Path
+              {t("progress.focusKappaPath")}
             </button>
           )}
         </div>
@@ -232,7 +262,7 @@ function OverviewKappaTab({
 
       {/* Per-Trader Progress Grid */}
       <section class="nqt-section-block">
-        <h3 class="nqt-section-heading">Trader Progress</h3>
+        <h3 class="nqt-section-heading">{t("progress.traderProgress")}</h3>
         <div class="nqt-trader-progress-grid">
           {questIndex.traders.map((trader) => {
             const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
@@ -266,8 +296,8 @@ function OverviewKappaTab({
                     <strong>{trader.name}</strong>
                     <div class="nqt-mono nqt-text-xs nqt-text-muted">
                       {info
-                        ? `${info.loyaltyLevel >= 4 ? "LL4 (Max)" : `LL${info.loyaltyLevel}`} · Rep ${info.standing.toFixed(2)}`
-                        : "Trader status"}
+                        ? `${info.loyaltyLevel >= 4 ? t("progress.llMax") : `LL${info.loyaltyLevel}`} · ${t("progress.traderRep", { rep: info.standing.toFixed(2) })}`
+                        : t("progress.traderStatusFallback")}
                     </div>
                   </div>
                   <span class="nqt-mono nqt-trader-prog-pct">{pct}%</span>
@@ -280,12 +310,17 @@ function OverviewKappaTab({
                 </div>
                 <div class="nqt-trader-prog-foot nqt-mono">
                   <span>
-                    {stats.complete}/{stats.total} completed
+                    {t("progress.completedRatio", {
+                      complete: stats.complete,
+                      total: stats.total,
+                    })}
                   </span>
                   {info && !info.unlocked ? (
-                    <span class="nqt-text-muted">Locked</span>
+                    <span class="nqt-text-muted">{t("status.locked")}</span>
                   ) : stats.active > 0 ? (
-                    <span class="nqt-count-active">{stats.active} active</span>
+                    <span class="nqt-count-active">
+                      {t("traders.activeCount", { count: stats.active })}
+                    </span>
                   ) : null}
                 </div>
               </button>
@@ -298,8 +333,9 @@ function OverviewKappaTab({
       <section class="nqt-section-block">
         <div class="nqt-section-bar">
           <h3>
-            Kappa Required Quests ({collectorQuests.length}
-            {kappaFilter === "remaining" ? " remaining" : ""})
+            {kappaFilter === "remaining"
+              ? t("progress.kappaRequiredQuestsRemaining", { count: collectorQuests.length })
+              : t("progress.kappaRequiredQuests", { count: collectorQuests.length })}
           </h3>
           <div class="nqt-segmented">
             <button
@@ -307,21 +343,21 @@ function OverviewKappaTab({
               class={`nqt-seg-btn ${kappaFilter === "remaining" ? "is-active" : ""}`}
               onClick={() => setKappaFilter("remaining")}
             >
-              Remaining
+              {t("progress.remaining")}
             </button>
             <button
               type="button"
               class={`nqt-seg-btn ${kappaFilter === "all" ? "is-active" : ""}`}
               onClick={() => setKappaFilter("all")}
             >
-              All ({summary.kappaTotal})
+              {t("tree.allWithCount", { count: summary.kappaTotal })}
             </button>
           </div>
         </div>
 
         {collectorQuests.length === 0 ? (
           <div class="nqt-empty-state">
-            <strong>All Kappa prerequisites completed!</strong>
+            <strong>{t("progress.allKappaDone")}</strong>
           </div>
         ) : (
           <div class="nqt-kappa-grid">
@@ -344,7 +380,9 @@ function OverviewKappaTab({
                   <div class="nqt-quest-row-meta">
                     <span style={{ color }}>{trader?.name ?? quest.traderId}</span>
                     {quest.minLevel !== null && (
-                      <span class="nqt-mono nqt-text-muted">Lv {quest.minLevel}+</span>
+                      <span class="nqt-mono nqt-text-muted">
+                        {t("common.levelPlus", { level: quest.minLevel })}
+                      </span>
                     )}
                   </div>
                 </button>
@@ -366,11 +404,15 @@ function ItemsAllocationTab({
   statusMaps,
   inventoryStacks,
   hideoutProgress,
+  locale,
+  t,
 }: {
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
   inventoryStacks: readonly RequiredItemInventoryStackDto[];
   hideoutProgress: HideoutProgressResponseDto | null;
+  locale: string;
+  t: Translator;
 }): JSX.Element {
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | "items" | "currency">("all");
@@ -434,13 +476,26 @@ function ItemsAllocationTab({
   const activeGroup: ItemAllocationGroup | null =
     filteredGroups.find((g) => g.key === selectedKey) ?? filteredGroups[0] ?? null;
 
+  const tierLabel = (tier: AllocationSourceTier) => {
+    switch (tier) {
+      case "active":
+        return t("progress.tierActive");
+      case "available":
+        return t("progress.tierAvailable");
+      case "locked":
+        return t("progress.tierLocked");
+      case "hideout":
+        return t("progress.tierHideout");
+    }
+  };
+
   return (
     <div class="nqt-items-tab">
       <div class="nqt-filter-bar nqt-items-toolbar">
         <input
           type="search"
           class="nqt-input"
-          placeholder="Search items or quests…"
+          placeholder={t("progress.itemsSearchPlaceholder")}
           value={search}
           onInput={(e) => setSearch(e.currentTarget.value)}
         />
@@ -450,21 +505,21 @@ function ItemsAllocationTab({
             class={`nqt-seg-btn ${kindFilter === "all" ? "is-active" : ""}`}
             onClick={() => setKindFilter("all")}
           >
-            All ({allocation.groups.length})
+            {t("progress.itemsFilterAll", { count: allocation.groups.length })}
           </button>
           <button
             type="button"
             class={`nqt-seg-btn ${kindFilter === "items" ? "is-active" : ""}`}
             onClick={() => setKindFilter("items")}
           >
-            Items ({allocation.itemGroups.length})
+            {t("progress.itemsFilterItems", { count: allocation.itemGroups.length })}
           </button>
           <button
             type="button"
             class={`nqt-seg-btn ${kindFilter === "currency" ? "is-active" : ""}`}
             onClick={() => setKindFilter("currency")}
           >
-            Currency ({allocation.currencyGroups.length})
+            {t("progress.itemsFilterCurrency", { count: allocation.currencyGroups.length })}
           </button>
         </div>
         <div class="nqt-filter-toggles">
@@ -474,7 +529,7 @@ function ItemsAllocationTab({
               checked={activeOnly}
               onChange={(e) => setActiveOnly(e.currentTarget.checked)}
             />
-            <span>Active Only</span>
+            <span>{t("progress.activeOnly")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -482,7 +537,7 @@ function ItemsAllocationTab({
               checked={remainingOnly}
               onChange={(e) => setRemainingOnly(e.currentTarget.checked)}
             />
-            <span>Remaining Only</span>
+            <span>{t("progress.remainingOnly")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -490,7 +545,7 @@ function ItemsAllocationTab({
               checked={kappaOnly}
               onChange={(e) => setKappaOnly(e.currentTarget.checked)}
             />
-            <span>Kappa</span>
+            <span>{t("common.kappa")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -498,7 +553,7 @@ function ItemsAllocationTab({
               checked={firOnly}
               onChange={(e) => setFirOnly(e.currentTarget.checked)}
             />
-            <span>FIR Only</span>
+            <span>{t("progress.firOnly")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -506,7 +561,7 @@ function ItemsAllocationTab({
               checked={includeHideout}
               onChange={(e) => setIncludeHideout(e.currentTarget.checked)}
             />
-            <span>Hideout</span>
+            <span>{t("progress.hideout")}</span>
           </label>
           <label class="nqt-toggle-chip">
             <input
@@ -514,7 +569,7 @@ function ItemsAllocationTab({
               checked={shortageOnly}
               onChange={(e) => setShortageOnly(e.currentTarget.checked)}
             />
-            <span>Shortage Only</span>
+            <span>{t("progress.shortageOnly")}</span>
           </label>
         </div>
       </div>
@@ -524,8 +579,8 @@ function ItemsAllocationTab({
           <div class="nqt-quest-list-scroll">
             {filteredGroups.length === 0 ? (
               <div class="nqt-empty-state">
-                <strong>No items match filters</strong>
-                <p>Try clearing Shortage Only or FIR filters.</p>
+                <strong>{t("progress.noItemsMatch")}</strong>
+                <p>{t("progress.noItemsHint")}</p>
               </div>
             ) : (
               filteredGroups.map((group) => {
@@ -545,21 +600,33 @@ function ItemsAllocationTab({
                     <div class="nqt-quest-row-top">
                       <span class="nqt-quest-row-title">{group.title}</span>
                       <div class="nqt-tag-row">
-                        {group.hasFirRequirement && <span class="nqt-fir-badge">FIR</span>}
+                        {group.hasFirRequirement && (
+                          <span class="nqt-fir-badge">{t("common.fir")}</span>
+                        )}
                         {group.shortageTotal > 0 ? (
                           <span class="nqt-shortage-badge nqt-mono">
-                            -{group.shortageTotal.toLocaleString()}
+                            -{formatNumber(group.shortageTotal, locale)}
                           </span>
                         ) : (
-                          <span class="nqt-covered-badge">Ready</span>
+                          <span class="nqt-covered-badge">{t("progress.ready")}</span>
                         )}
                       </div>
                     </div>
                     <div class="nqt-item-row-metrics nqt-mono">
-                      <span>Need {group.totalNeeded.toLocaleString()}</span>
                       <span>
-                        Stash {group.inStashTotal.toLocaleString()}
-                        {group.inStashFir > 0 ? ` (${group.inStashFir} FIR)` : ""}
+                        {t("progress.needCount", {
+                          count: formatNumber(group.totalNeeded, locale),
+                        })}
+                      </span>
+                      <span>
+                        {t("progress.stashCount", {
+                          count: formatNumber(group.inStashTotal, locale),
+                        })}
+                        {group.inStashFir > 0
+                          ? t("progress.stashFirSuffix", {
+                              count: formatNumber(group.inStashFir, locale),
+                            })
+                          : ""}
                       </span>
                     </div>
                     <div class="nqt-progress-track is-thin">
@@ -578,7 +645,7 @@ function ItemsAllocationTab({
         <div class="nqt-detail-pane">
           {!activeGroup ? (
             <div class="nqt-empty-state">
-              <strong>Select an item</strong>
+              <strong>{t("progress.selectItem")}</strong>
             </div>
           ) : (
             <div class="nqt-detail-pane-scroll">
@@ -587,68 +654,78 @@ function ItemsAllocationTab({
                   <h3 class="nqt-detail-title">{activeGroup.title}</h3>
                   {activeGroup.targetItemLabels.length > 1 && (
                     <p class="nqt-text-muted nqt-text-sm">
-                      Accepted: {activeGroup.targetItemLabels.join(" / ")}
+                      {t("progress.acceptedLabels", {
+                        labels: activeGroup.targetItemLabels.join(" / "),
+                      })}
                     </p>
                   )}
                 </div>
                 <div class="nqt-tag-row">
-                  {activeGroup.hasFirRequirement && <span class="nqt-fir-badge">FIR</span>}
+                  {activeGroup.hasFirRequirement && (
+                    <span class="nqt-fir-badge">{t("common.fir")}</span>
+                  )}
                   {activeGroup.qualifiers.dogtagLevel ? (
-                    <span class="nqt-tag">Dogtag Lv {activeGroup.qualifiers.dogtagLevel}+</span>
+                    <span class="nqt-tag">
+                      {t("progress.dogtagLv", { level: activeGroup.qualifiers.dogtagLevel })}
+                    </span>
                   ) : null}
-                  {activeGroup.qualifiers.isEncoded && <span class="nqt-tag">Encoded</span>}
+                  {activeGroup.qualifiers.isEncoded && (
+                    <span class="nqt-tag">{t("common.encoded")}</span>
+                  )}
                 </div>
               </div>
 
               <div class="nqt-item-stats-grid">
                 <div class="nqt-kpi-mini">
-                  <span>Total Needed</span>
-                  <strong class="nqt-mono">{activeGroup.totalNeeded.toLocaleString()}</strong>
-                </div>
-                <div class="nqt-kpi-mini">
-                  <span>In Stash (FIR / Total)</span>
+                  <span>{t("progress.totalNeeded")}</span>
                   <strong class="nqt-mono">
-                    {activeGroup.inStashFir.toLocaleString()} /{" "}
-                    {activeGroup.inStashTotal.toLocaleString()}
+                    {formatNumber(activeGroup.totalNeeded, locale)}
                   </strong>
                 </div>
                 <div class="nqt-kpi-mini">
-                  <span>Allocated</span>
+                  <span>{t("progress.inStashFirTotal")}</span>
+                  <strong class="nqt-mono">
+                    {formatNumber(activeGroup.inStashFir, locale)} /{" "}
+                    {formatNumber(activeGroup.inStashTotal, locale)}
+                  </strong>
+                </div>
+                <div class="nqt-kpi-mini">
+                  <span>{t("progress.allocated")}</span>
                   <strong class="nqt-mono nqt-ok-text">
-                    {activeGroup.allocatedTotal.toLocaleString()}
+                    {formatNumber(activeGroup.allocatedTotal, locale)}
                   </strong>
                 </div>
                 <div class="nqt-kpi-mini">
-                  <span>Shortage</span>
+                  <span>{t("progress.shortage")}</span>
                   <strong
                     class={`nqt-mono ${activeGroup.shortageTotal > 0 ? "nqt-warn-text" : "nqt-ok-text"}`}
                   >
-                    {activeGroup.shortageTotal.toLocaleString()}
+                    {formatNumber(activeGroup.shortageTotal, locale)}
                   </strong>
                 </div>
               </div>
 
-              <h4 class="nqt-section-heading">
-                Allocation Breakdown (Priority: Active → Available → Locked → Hideout)
-              </h4>
+              <h4 class="nqt-section-heading">{t("progress.allocationBreakdown")}</h4>
               <div class="nqt-table-wrap">
                 <table class="nqt-table">
                   <thead>
                     <tr>
-                      <th>Priority</th>
-                      <th>Requirement</th>
-                      <th>Source</th>
-                      <th>FIR</th>
-                      <th>Needed</th>
-                      <th>Covered</th>
-                      <th>Shortage</th>
+                      <th>{t("progress.colPriority")}</th>
+                      <th>{t("progress.colRequirement")}</th>
+                      <th>{t("progress.colSource")}</th>
+                      <th>{t("progress.colFir")}</th>
+                      <th>{t("progress.colNeeded")}</th>
+                      <th>{t("progress.colCovered")}</th>
+                      <th>{t("progress.colShortage")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {activeGroup.commitments.map((c) => (
                       <tr key={c.id}>
                         <td>
-                          <span class={`nqt-tier-pill is-${c.tier}`}>{c.tier}</span>
+                          <span class={`nqt-tier-pill is-${c.tier}`}>
+                            {tierLabel(c.tier)}
+                          </span>
                         </td>
                         <td>
                           {c.questId ? (
@@ -663,16 +740,26 @@ function ItemsAllocationTab({
                             <span>{c.questTitle}</span>
                           )}
                         </td>
-                        <td>{c.traderName}</td>
-                        <td>{c.foundInRaid ? <span class="nqt-fir-badge">FIR</span> : "—"}</td>
-                        <td class="nqt-mono">{c.remainingNeeded.toLocaleString()}</td>
+                        <td>
+                          {c.source === "hideout" ? t("progress.hideout") : c.traderName}
+                        </td>
+                        <td>
+                          {c.foundInRaid ? (
+                            <span class="nqt-fir-badge">{t("common.fir")}</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td class="nqt-mono">
+                          {formatNumber(c.remainingNeeded, locale)}
+                        </td>
                         <td class="nqt-mono nqt-ok-text">
-                          {c.allocatedFromStash.toLocaleString()}
+                          {formatNumber(c.allocatedFromStash, locale)}
                         </td>
                         <td
                           class={`nqt-mono ${c.shortage > 0 ? "nqt-warn-text" : "nqt-text-muted"}`}
                         >
-                          {c.shortage.toLocaleString()}
+                          {formatNumber(c.shortage, locale)}
                         </td>
                       </tr>
                     ))}
@@ -696,46 +783,53 @@ function formatComp(c: QuestNumericComparisonDto | null, unit = ""): string {
   return `${c.compareMethod} ${c.value}${unit}`;
 }
 
-function renderWeaponRows(spec: QuestWeaponAssemblyRequirementDto): Array<[string, string]> {
+function renderWeaponRows(
+  spec: QuestWeaponAssemblyRequirementDto,
+  t: Translator
+): Array<[string, string]> {
   const rows: Array<[string, string]> = [];
   const weaponLabels =
     spec.targetItemLabels && spec.targetItemLabels.length > 0
       ? spec.targetItemLabels
       : spec.targetItemTpls;
   if (weaponLabels.length > 0) {
-    rows.push(["Weapon", weaponLabels.join(" or ")]);
+    rows.push([t("detail.specWeapon"), weaponLabels.join(` ${t("common.or")} `)]);
   }
   const add = (label: string, comp: QuestNumericComparisonDto | null, unit = "") => {
     const val = formatComp(comp, unit);
     if (val) rows.push([label, val]);
   };
-  add("Durability", spec.durability, "%");
-  add("Ergonomics", spec.ergonomics);
-  add("Recoil Sum", spec.recoil);
-  add("Magazine Capacity", spec.magazineCapacity, " rounds");
-  add("Weight", spec.weight, " kg");
+  add(t("detail.specDurability"), spec.durability, "%");
+  add(t("detail.specErgonomics"), spec.ergonomics);
+  add(t("progress.recoilSum"), spec.recoil);
+  add(t("progress.magCapacity"), spec.magazineCapacity, ` ${t("detail.unitRounds")}`);
+  add(t("detail.specWeight"), spec.weight, ` ${t("detail.unitKg")}`);
   if (spec.width && spec.height && spec.width.value > 0 && spec.height.value > 0) {
     rows.push([
-      "Max Size",
-      `${spec.width.compareMethod} ${spec.width.value} × ${spec.height.value} cells`,
+      t("progress.maxSize"),
+      t("detail.unitCells", {
+        op: spec.width.compareMethod,
+        w: spec.width.value,
+        h: spec.height.value,
+      }),
     ]);
   }
-  add("Sighting Range", spec.effectiveDistance, " m");
-  add("Muzzle Velocity", spec.muzzleVelocity, " m/s");
-  add("Empty Tactical Slots", spec.emptyTacticalSlot);
+  add(t("detail.specSightingRange"), spec.effectiveDistance, ` ${t("detail.unitMeters")}`);
+  add(t("detail.specMuzzleVelocity"), spec.muzzleVelocity, ` ${t("detail.unitMps")}`);
+  add(t("detail.specEmptyTactical"), spec.emptyTacticalSlot);
   const partLabels =
     spec.containsItemLabels && spec.containsItemLabels.length > 0
       ? spec.containsItemLabels
       : spec.containsItemTpls;
   if (partLabels.length > 0) {
-    rows.push(["Required Parts", partLabels.join(", ")]);
+    rows.push([t("detail.specRequiredParts"), partLabels.join(", ")]);
   }
   const catLabels =
     spec.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
       ? spec.requiredCategoryLabels
       : spec.requiredCategoryIds;
   if (catLabels.length > 0) {
-    rows.push(["Required Categories", catLabels.join(", ")]);
+    rows.push([t("detail.specRequiredCategories"), catLabels.join(", ")]);
   }
   return rows;
 }
@@ -743,9 +837,11 @@ function renderWeaponRows(spec: QuestWeaponAssemblyRequirementDto): Array<[strin
 function GunsmithTab({
   questIndex,
   statusMaps,
+  t,
 }: {
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
+  t: Translator;
 }): JSX.Element {
   const gunsmithQuests = useMemo(
     () => extractGunsmithQuests(questIndex),
@@ -770,7 +866,7 @@ function GunsmithTab({
   if (gunsmithQuests.length === 0) {
     return (
       <div class="nqt-empty-state">
-        <strong>No Gunsmith quests found</strong>
+        <strong>{t("progress.noGunsmith")}</strong>
       </div>
     );
   }
@@ -778,7 +874,9 @@ function GunsmithTab({
   return (
     <div class="nqt-split-shell nqt-gunsmith-split">
       <div class="nqt-list-pane">
-        <div class="nqt-panel-head">Gunsmith Builds ({gunsmithQuests.length})</div>
+        <div class="nqt-panel-head">
+          {t("progress.gunsmithBuilds", { count: gunsmithQuests.length })}
+        </div>
         <div class="nqt-quest-list-scroll">
           {gunsmithQuests.map((entry) => {
             const status = getQuestStatus(entry.quest.questId, statusMaps);
@@ -796,7 +894,9 @@ function GunsmithTab({
                 </div>
                 <div class="nqt-quest-row-meta nqt-mono">
                   <span>
-                    {entry.quest.minLevel !== null ? `Lv ${entry.quest.minLevel}+` : "Lv —"}
+                    {entry.quest.minLevel !== null
+                      ? t("common.levelPlus", { level: entry.quest.minLevel })
+                      : "Lv —"}
                   </span>
                 </div>
               </button>
@@ -821,14 +921,14 @@ function GunsmithTab({
                   class="nqt-btn nqt-btn-secondary"
                   onClick={() => appStore.openQuestDrawer(activeEntry.quest.questId)}
                 >
-                  Open Full Dossier
+                  {t("progress.openFullDossier")}
                 </button>
                 <button
                   type="button"
                   class="nqt-btn nqt-btn-primary"
                   onClick={() => appStore.focusQuestPath(activeEntry.quest.questId)}
                 >
-                  Focus Path
+                  {t("detail.focusPath")}
                 </button>
               </div>
             </div>
@@ -839,7 +939,7 @@ function GunsmithTab({
                 getQuestStatus(activeEntry.quest.questId, statusMaps) === QuestStatus.Success ||
                 live?.state === ObjectiveProgressState.Complete;
               const specRows = obj.weaponAssembly
-                ? renderWeaponRows(obj.weaponAssembly)
+                ? renderWeaponRows(obj.weaponAssembly, t)
                 : [];
 
               return (
@@ -849,7 +949,7 @@ function GunsmithTab({
                       {done ? "✓" : "·"}
                     </span>
                     <div class="nqt-obj-text">
-                      {obj.conditionText || "Build & hand over weapon"}
+                      {obj.conditionText || t("progress.buildWeaponFallback")}
                     </div>
                   </div>
                   {specRows.length > 0 && (
@@ -878,8 +978,12 @@ function GunsmithTab({
 
 function HideoutTab({
   hideoutProgress,
+  locale,
+  t,
 }: {
   hideoutProgress: HideoutProgressResponseDto | null;
+  locale: string;
+  t: Translator;
 }): JSX.Element {
   const areas = hideoutProgress?.areas ?? [];
   const [selectedType, setSelectedType] = useState<number | null>(null);
@@ -896,7 +1000,7 @@ function HideoutTab({
   if (areas.length === 0) {
     return (
       <div class="nqt-empty-state">
-        <strong>No hideout progress available</strong>
+        <strong>{t("progress.noHideout")}</strong>
       </div>
     );
   }
@@ -904,7 +1008,9 @@ function HideoutTab({
   return (
     <div class="nqt-split-shell nqt-hideout-split">
       <div class="nqt-list-pane">
-        <div class="nqt-panel-head">Hideout Stations ({areas.length})</div>
+        <div class="nqt-panel-head">
+          {t("progress.hideoutStations", { count: areas.length })}
+        </div>
         <div class="nqt-hideout-cards">
           {areas.map((area) => {
             const pct = Math.round(Math.max(0, Math.min(1, area.progress01)) * 100);
@@ -919,7 +1025,10 @@ function HideoutTab({
                 <div class="nqt-quest-row-top">
                   <strong>{area.name}</strong>
                   <span class="nqt-mono nqt-text-xs">
-                    Lv {area.currentLevel}/{area.maxLevel}
+                    {t("common.levelShortRange", {
+                      current: area.currentLevel,
+                      max: area.maxLevel,
+                    })}
                   </span>
                 </div>
                 <div class="nqt-progress-track is-thin">
@@ -929,7 +1038,9 @@ function HideoutTab({
                   />
                 </div>
                 <div class="nqt-text-xs nqt-text-muted">
-                  {area.isConstructing ? "Constructing…" : `${pct}% complete`}
+                  {area.isConstructing
+                    ? t("progress.constructing")
+                    : t("progress.pctComplete", { pct })}
                 </div>
               </button>
             );
@@ -944,7 +1055,10 @@ function HideoutTab({
               <div class="nqt-quest-row-top">
                 <h3 class="nqt-detail-title">{activeArea.name}</h3>
                 <span class="nqt-tag">
-                  Level {activeArea.currentLevel} / {activeArea.maxLevel}
+                  {t("common.levelRange", {
+                    current: activeArea.currentLevel,
+                    max: activeArea.maxLevel,
+                  })}
                 </span>
               </div>
               {activeArea.currentStageDescription && (
@@ -963,14 +1077,14 @@ function HideoutTab({
                     : [];
 
               if (stages.length === 0) {
-                return (
-                  <p class="nqt-ok-text">Maximum station level reached.</p>
-                );
+                return <p class="nqt-ok-text">{t("progress.maxStationLevel")}</p>;
               }
 
               return stages.map((stage) => (
                 <section key={stage.level} class="nqt-detail-section">
-                  <h4 class="nqt-section-heading">Level {stage.level} Upgrade</h4>
+                  <h4 class="nqt-section-heading">
+                    {t("progress.levelUpgrade", { level: stage.level })}
+                  </h4>
                   {stage.description && (
                     <p class="nqt-text-muted nqt-text-sm">{stage.description}</p>
                   )}
@@ -978,10 +1092,10 @@ function HideoutTab({
                     <table class="nqt-table">
                       <thead>
                         <tr>
-                          <th>Type</th>
-                          <th>Requirement</th>
-                          <th>Progress</th>
-                          <th>Status</th>
+                          <th>{t("progress.colType")}</th>
+                          <th>{t("progress.colRequirement")}</th>
+                          <th>{t("progress.colProgress")}</th>
+                          <th>{t("catalog.colStatus")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -991,19 +1105,19 @@ function HideoutTab({
                             <td>
                               {req.display}
                               {req.requiresFoundInRaid && (
-                                <span class="nqt-fir-badge"> FIR</span>
+                                <span class="nqt-fir-badge"> {t("common.fir")}</span>
                               )}
                             </td>
                             <td class="nqt-mono">
                               {req.current !== null && req.required !== null
-                                ? `${req.current.toLocaleString()} / ${req.required.toLocaleString()}`
+                                ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
                                 : "—"}
                             </td>
                             <td>
                               <span
                                 class={`nqt-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
                               >
-                                {req.isMet ? "Met" : "Unmet"}
+                                {req.isMet ? t("progress.met") : t("progress.unmet")}
                               </span>
                             </td>
                           </tr>
@@ -1028,9 +1142,13 @@ function HideoutTab({
 function SkillsTab({
   skillGroups,
   statusMaps,
+  locale,
+  t,
 }: {
   skillGroups: readonly SkillProgressGroupDto[];
   statusMaps: LiveStatusMaps;
+  locale: string;
+  t: Translator;
 }): JSX.Element {
   const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
 
@@ -1047,7 +1165,7 @@ function SkillsTab({
   if (skillGroups.length === 0) {
     return (
       <div class="nqt-empty-state">
-        <strong>No quest skill requirements found</strong>
+        <strong>{t("progress.noSkills")}</strong>
       </div>
     );
   }
@@ -1055,13 +1173,18 @@ function SkillsTab({
   const levelPercent = (g: SkillProgressGroupDto) => {
     if (g.isElite) return 100;
     const span = Math.max(1, g.nextLevelXp - g.currentLevelStartXp);
-    return Math.max(0, Math.min(100, Math.round(((g.currentXp - g.currentLevelStartXp) / span) * 100)));
+    return Math.max(
+      0,
+      Math.min(100, Math.round(((g.currentXp - g.currentLevelStartXp) / span) * 100))
+    );
   };
 
   return (
     <div class="nqt-split-shell nqt-skills-split">
       <div class="nqt-list-pane">
-        <div class="nqt-panel-head">Skills With Quest Gates ({skillGroups.length})</div>
+        <div class="nqt-panel-head">
+          {t("progress.skillsHeading", { count: skillGroups.length })}
+        </div>
         <div class="nqt-quest-list-scroll">
           {skillGroups.map((g) => {
             const pct = levelPercent(g);
@@ -1080,15 +1203,25 @@ function SkillsTab({
                 <div class="nqt-quest-row-top">
                   <span class="nqt-quest-row-title">{g.skillName}</span>
                   <span class="nqt-mono nqt-text-xs">
-                    {g.isElite ? "Elite" : `Lv ${g.currentLevel}`}
+                    {g.isElite
+                      ? t("progress.elite")
+                      : t("common.levelShort", { level: g.currentLevel })}
                   </span>
                 </div>
                 <div class="nqt-progress-track is-thin">
                   <div class="nqt-progress-fill" style={{ width: `${pct}%` }} />
                 </div>
                 <div class="nqt-quest-row-meta nqt-text-xs nqt-text-muted">
-                  <span>{g.requirements.length} quest requirements</span>
-                  {maxReq > 0 && <span class="nqt-mono">Max Req Lv {maxReq}</span>}
+                  <span>
+                    {t("progress.questRequirementsCount", {
+                      count: g.requirements.length,
+                    })}
+                  </span>
+                  {maxReq > 0 && (
+                    <span class="nqt-mono">
+                      {t("progress.maxReqLv", { level: maxReq })}
+                    </span>
+                  )}
                 </div>
               </button>
             );
@@ -1103,24 +1236,28 @@ function SkillsTab({
               <div class="nqt-quest-row-top">
                 <h3 class="nqt-detail-title">{activeSkill.skillName}</h3>
                 <span class="nqt-tag">
-                  {activeSkill.isElite ? "Elite" : `Level ${activeSkill.currentLevel}`}
+                  {activeSkill.isElite
+                    ? t("progress.elite")
+                    : t("common.levelFull", { level: activeSkill.currentLevel })}
                 </span>
               </div>
               <div class="nqt-item-stats-grid">
                 <div class="nqt-kpi-mini">
-                  <span>Current Level</span>
+                  <span>{t("progress.currentLevel")}</span>
                   <strong class="nqt-mono">{activeSkill.currentLevel}</strong>
                 </div>
                 <div class="nqt-kpi-mini">
-                  <span>Total XP</span>
-                  <strong class="nqt-mono">{activeSkill.currentXp.toLocaleString()}</strong>
+                  <span>{t("progress.totalXp")}</span>
+                  <strong class="nqt-mono">
+                    {formatNumber(activeSkill.currentXp, locale)}
+                  </strong>
                 </div>
                 <div class="nqt-kpi-mini">
-                  <span>Next Level XP</span>
+                  <span>{t("progress.nextLevelXp")}</span>
                   <strong class="nqt-mono">
                     {activeSkill.isElite
-                      ? "Elite"
-                      : activeSkill.nextLevelXp.toLocaleString()}
+                      ? t("progress.elite")
+                      : formatNumber(activeSkill.nextLevelXp, locale)}
                   </strong>
                 </div>
               </div>
@@ -1130,11 +1267,11 @@ function SkillsTab({
               <table class="nqt-table">
                 <thead>
                   <tr>
-                    <th>Quest</th>
-                    <th>Trader</th>
-                    <th>Required Level</th>
-                    <th>Status</th>
-                    <th>XP Progress</th>
+                    <th>{t("catalog.colQuest")}</th>
+                    <th>{t("catalog.colTrader")}</th>
+                    <th>{t("progress.colRequiredLevel")}</th>
+                    <th>{t("catalog.colStatus")}</th>
+                    <th>{t("progress.colXpProgress")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1160,7 +1297,9 @@ function SkillsTab({
                           </button>
                         </td>
                         <td>{req.traderName}</td>
-                        <td class="nqt-mono">Lv {req.requiredLevel}</td>
+                        <td class="nqt-mono">
+                          {t("common.levelShort", { level: req.requiredLevel })}
+                        </td>
                         <td>
                           <QuestStatusBadge status={status} compact />
                         </td>

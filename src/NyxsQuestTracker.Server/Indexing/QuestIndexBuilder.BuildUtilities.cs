@@ -11,12 +11,17 @@ namespace NyxsQuestTracker.Server.Indexing;
 
 public sealed partial class QuestIndexBuilder
 {
-    internal static string ComputeContentHash(string apiVersion, QuestIndexStatsDto stats, IReadOnlyList<QuestIndexQuestDto> quests)
+    internal static string ComputeContentHash(
+        string apiVersion,
+        QuestIndexStatsDto stats,
+        IReadOnlyList<QuestIndexQuestDto> quests,
+        string? localeCode = null)
     {
         // Serialize a stable projection (no timestamps, no build duration).
         var payload = new
         {
             apiVersion,
+            localeCode = string.IsNullOrWhiteSpace(localeCode) ? null : localeCode.Trim(),
             stats,
             quests
         };

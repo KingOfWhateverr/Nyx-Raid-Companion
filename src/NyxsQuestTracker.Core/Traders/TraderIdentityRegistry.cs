@@ -57,6 +57,33 @@ public static class TraderIdentityRegistry
             ["ref"] = Ref,
         };
 
+    private static readonly Dictionary<string, string> s_traderIdToSlug =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [Prapor] = "prapor",
+            [Therapist] = "therapist",
+            [Fence] = "fence",
+            [Skier] = "skier",
+            [Peacekeeper] = "peacekeeper",
+            [Mechanic] = "mechanic",
+            [Ragman] = "ragman",
+            [Jaeger] = "jaeger",
+            [Lightkeeper] = "lightkeeper",
+            [BtrDriver] = "btr-driver",
+            [Ref] = "ref",
+        };
+
+    public static string? TryGetCanonicalSlug(string? traderId)
+    {
+        var resolvedId = TryResolveTraderId(traderId);
+        if (resolvedId is null)
+        {
+            return null;
+        }
+
+        return s_traderIdToSlug.TryGetValue(resolvedId, out var slug) ? slug : null;
+    }
+
     public static string? TryResolveTraderId(string? traderIdOrAlias)
     {
         if (string.IsNullOrWhiteSpace(traderIdOrAlias))

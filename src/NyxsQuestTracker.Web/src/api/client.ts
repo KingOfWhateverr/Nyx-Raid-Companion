@@ -13,9 +13,11 @@ import type {
   RebuildStatusResponseDto,
   RequiredItemInventoryApiResponse,
   RequiredItemInventoryVersionResponseDto,
+  SetLocaleResponseDto,
   SetProfileResponseDto,
   SkillProgressApiResponse,
   SkillProgressVersionResponseDto,
+  UpdateQuestVisibilityRequestDto,
   IndexBuildStateSnapshotDto,
 } from "../types/api";
 
@@ -194,7 +196,7 @@ export function fetchQuestVisibility(): Promise<QuestVisibilitySettingsDto> {
 }
 
 export function updateQuestVisibility(
-  settings: QuestVisibilitySettingsDto
+  settings: Partial<UpdateQuestVisibilityRequestDto>
 ): Promise<QuestVisibilityUpdateResponseDto> {
   return requestJson<QuestVisibilityUpdateResponseDto>(
     "/api/settings/quest-visibility",
@@ -208,6 +210,14 @@ export function updateQuestVisibility(
 
 export function fetchLocaleSettings(): Promise<LocaleSettingsResponseDto> {
   return requestJson<LocaleSettingsResponseDto>("/api/settings/locale");
+}
+
+export function updateLocale(localeCode: string): Promise<SetLocaleResponseDto> {
+  return requestJson<SetLocaleResponseDto>("/api/settings/locale", {
+    method: "POST",
+    headers: JSON_POST_HEADERS,
+    body: JSON.stringify({ localeCode }),
+  });
 }
 
 export function setProfile(profileId: string): Promise<SetProfileResponseDto> {

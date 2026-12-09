@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SPTarkov.DI.Annotations;
 
@@ -13,9 +14,11 @@ public sealed class CustomizationDisplayNameResolver
         string.Empty,
     };
 
+    private readonly object _gate = new();
     private readonly SptLocaleCatalog _catalog;
     private readonly GlobalLocaleFallbackScanner _fallbackScanner;
-    private readonly Dictionary<string, string> _customizationNameCache = new(System.StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _customizationNameCache = new(StringComparer.OrdinalIgnoreCase);
+    private string _cachedLocaleCode = string.Empty;
 
     public CustomizationDisplayNameResolver(SptLocaleCatalog catalog, GlobalLocaleFallbackScanner fallbackScanner)
     {
@@ -31,16 +34,34 @@ public sealed class CustomizationDisplayNameResolver
         }
 
         var id = customizationId.Trim();
-        if (_customizationNameCache.TryGetValue(id, out var cached) && !string.IsNullOrWhiteSpace(cached))
+        var activeLocale = _catalog.ActiveLocaleCode;
+
+        lock (_gate)
         {
-            return cached;
+            if (!string.Equals(_cachedLocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
+            {
+                _customizationNameCache.Clear();
+                _cachedLocaleCode = activeLocale;
+            }
+
+            if (_customizationNameCache.TryGetValue(id, out var cached) && !string.IsNullOrWhiteSpace(cached))
+            {
+                return cached;
+            }
         }
 
         var resolved = ResolveCustomizationNameFromLoadedLocale(id)
             ?? _fallbackScanner.FindFirstStringValue(id, CustomizationLocaleSuffixes)
             ?? id;
 
-        _customizationNameCache[id] = resolved;
+        lock (_gate)
+        {
+            if (string.Equals(_cachedLocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
+            {
+                _customizationNameCache[id] = resolved;
+            }
+        }
+
         return resolved;
     }
 

@@ -100,6 +100,15 @@ pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev41" -Repor
 
 `NyxsQuestTracker.DataAudit` is a dev-only project under `tools/` and is never packaged into `dist/`.
 
+## Runtime data files
+
+At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:
+
+- `data/settings.json` - general mod settings (including `enableDebugEndpoints`)
+- `data/quest-visibility.json` - 3-state event and Arena quest visibility settings (schema v2 with v1 auto-migration)
+- `data/locale.json` - persisted display locale code
+- `data/event-quests.json` - event quest gate overrides and category overrides
+
 ## Future Roadmap (Tabled)
 
 - FIKA / multiplayer support and third-party quest framework integrations are tabled for future milestones.

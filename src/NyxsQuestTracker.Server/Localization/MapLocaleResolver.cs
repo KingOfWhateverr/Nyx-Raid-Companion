@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using NyxsQuestTracker.Core.Localization;
 using NyxsQuestTracker.Core.Maps;
 using SPTarkov.DI.Annotations;
@@ -8,6 +10,23 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable(InjectionType.Singleton)]
 public sealed class MapLocaleResolver
 {
+    private static readonly FrozenDictionary<string, string> s_syntheticPhraseKeys =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MapConstants.AnyLocationId] = "map.any_location",
+            [MapConstants.SkillId] = "map.skill_progress",
+            [MapConstants.QuestId] = "map.quest_progress",
+            [MapConstants.LoyaltyId] = "map.loyalty_progress",
+            [MapConstants.GunsmithId] = "map.gunsmith_progress",
+            [MapConstants.SellId] = "map.sell_progress",
+            [MapConstants.EquipmentId] = "map.equipment_progress",
+            [MapConstants.NoMapId] = "map.no_map",
+            [MapConstants.HideoutId] = "map.hideout",
+            [MapConstants.ArenaId] = "map.arena",
+            [MapConstants.HandInId] = "map.hand_in",
+            ["__unresolved__"] = "map.unresolved",
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
     private readonly IGlobalLocaleCatalog _locale;
 
     public MapLocaleResolver(IGlobalLocaleCatalog locale)
@@ -17,38 +36,18 @@ public sealed class MapLocaleResolver
 
     public string GetDisplayName(string? mapIdOrAlias)
     {
+        var activeLocale = _locale.ActiveLocaleCode;
         if (string.IsNullOrWhiteSpace(mapIdOrAlias))
         {
-            return "Unresolved";
+            return ServerPhraseCatalog.Get(activeLocale, "map.unresolved");
         }
 
         var token = mapIdOrAlias.Trim();
 
-        // Synthetic buckets.
-        if (string.Equals(token, MapConstants.AnyLocationId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.AnyLocationName;
-        if (string.Equals(token, MapConstants.SkillId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.SkillName;
-        if (string.Equals(token, MapConstants.QuestId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.QuestName;
-        if (string.Equals(token, MapConstants.LoyaltyId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.LoyaltyName;
-        if (string.Equals(token, MapConstants.GunsmithId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.GunsmithName;
-        if (string.Equals(token, MapConstants.SellId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.SellName;
-        if (string.Equals(token, MapConstants.EquipmentId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.EquipmentName;
-        if (string.Equals(token, MapConstants.NoMapId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.NoMapName;
-        if (string.Equals(token, MapConstants.HideoutId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.HideoutName;
-        if (string.Equals(token, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.ArenaName;
-        if (string.Equals(token, MapConstants.HandInId, StringComparison.OrdinalIgnoreCase))
-            return MapConstants.HandInName;
-        if (string.Equals(token, "__unresolved__", StringComparison.OrdinalIgnoreCase))
-            return "Unresolved";
+        if (s_syntheticPhraseKeys.TryGetValue(token, out var phraseKey))
+        {
+            return ServerPhraseCatalog.Get(activeLocale, phraseKey);
+        }
 
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(token) ?? token;
         var localeKey = MapIdentityRegistry.TryGetLocaleKey(canonical) ?? canonical;

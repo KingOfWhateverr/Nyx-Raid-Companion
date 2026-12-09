@@ -55,14 +55,15 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     internal PreparedHideoutProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
     {
         var (profileId, pmc, profile) = ResolveProfile(requestedProfileId);
+        var localeCode = _display.ActiveLocaleCode;
         return _snapshotCache.GetOrCreate(
-            "hideout",
+            $"hideout:{localeCode}",
             profileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(pmc, profile));
+            () => PrepareSnapshotCore(pmc, profile, localeCode));
     }
 
-    private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
+    private PreparedHideoutProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile, string localeCode)
     {
         var definitions = SelectPlayerFacingAreas(_db.LoadAreas(out var catalogVersion));
         var areaStateByType = ExtractAreaStates(pmc);
@@ -76,7 +77,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             firByTpl,
             traderLoyaltyById,
             traderStandingById,
-            skillXpById);
+            skillXpById,
+            localeCode);
 
         var versionResponse = new HideoutProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -193,7 +195,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> firByTpl,
         IReadOnlyDictionary<string, int> traderLoyaltyById,
         IReadOnlyDictionary<string, double> traderStandingById,
-        IReadOnlyDictionary<string, int> skillXpById)
+        IReadOnlyDictionary<string, int> skillXpById,
+        string? localeCode = null)
         => ComputeHideoutVersion(
             profile,
             ComputeCatalogVersion(definitions),
@@ -201,7 +204,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             firByTpl,
             traderLoyaltyById,
             traderStandingById,
-            skillXpById);
+            skillXpById,
+            localeCode);
 
     private static string ComputeHideoutVersion(
         QuestStatusProfileDto profile,
@@ -210,7 +214,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> firByTpl,
         IReadOnlyDictionary<string, int> traderLoyaltyById,
         IReadOnlyDictionary<string, double> traderStandingById,
-        IReadOnlyDictionary<string, int> skillXpById)
+        IReadOnlyDictionary<string, int> skillXpById,
+        string? localeCode = null)
     {
         var canonical = new StringBuilder(8 * 1024);
 
@@ -219,6 +224,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             canonical.Append(value);
         }
 
+        Add("L|");
+        Add(string.IsNullOrWhiteSpace(localeCode) ? ServerPhraseCatalog.FallbackLocaleCode : localeCode.Trim());
+        Add("|");
         Add("P|");
         Add(profile.ProfileId ?? string.Empty);
         Add("|");
@@ -320,6 +328,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> skillXpById,
         IReadOnlyDictionary<string, int> firByTpl)
     {
+        var activeLocale = _display.ActiveLocaleCode;
         var list = new List<HideoutRequirementDto>(raws.Count);
         foreach (var raw in raws)
         {
@@ -335,14 +344,14 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var requiredLevel = ProfileValueReader.GetInt(raw.Payload, "requiredLevel");
                 if (areaType is null || requiredLevel is null)
                 {
-                    list.Add(new HideoutRequirementDto("Area", "Area upgrade", null, null, false, false));
+                    list.Add(new HideoutRequirementDto("Area", ServerPhraseCatalog.Get(activeLocale, "hideout.area_upgrade_fallback"), null, null, false, false));
                     continue;
                 }
 
                 var current = areaStateByType.TryGetValue(areaType.Value, out var state) ? state.Level : 0;
                 list.Add(new HideoutRequirementDto(
                     Kind: "Area",
-                    Display: $"{_hideoutLocale.GetAreaName(areaType.Value)} Level {requiredLevel.Value}",
+                    Display: ServerPhraseCatalog.Format(activeLocale, "hideout.area_level", _hideoutLocale.GetAreaName(areaType.Value), requiredLevel.Value),
                     Required: requiredLevel.Value,
                     Current: current,
                     IsMet: current >= requiredLevel.Value,
@@ -357,7 +366,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var current = (!string.IsNullOrWhiteSpace(tpl) && firByTpl.TryGetValue(tpl, out var count)) ? count : 0;
                 list.Add(new HideoutRequirementDto(
                     Kind: "Item",
-                    Display: string.IsNullOrWhiteSpace(tpl) ? "Item" : _display.ItemNameOrTpl(tpl),
+                    Display: string.IsNullOrWhiteSpace(tpl) ? ServerPhraseCatalog.Get(activeLocale, "hideout.item_fallback") : _display.ItemNameOrTpl(tpl),
                     Required: required,
                     Current: current,
                     IsMet: current >= required,
@@ -393,7 +402,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 var current = SkillProgressMath.LevelFromTotalXp(currentXp);
                 list.Add(new HideoutRequirementDto(
                     Kind: "Skill",
-                    Display: $"{_skillDisplayNames.Resolve(skillId)} Level {required}",
+                    Display: ServerPhraseCatalog.Format(activeLocale, "hideout.skill_level", _skillDisplayNames.Resolve(skillId), required),
                     Required: required,
                     Current: current,
                     IsMet: current >= required,

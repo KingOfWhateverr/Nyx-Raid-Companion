@@ -128,25 +128,29 @@ public sealed class QuestRewardAndTreeEdgeTests
         var startedItems = extractor.ExtractQuestStartedItemRewards(doc.RootElement);
         Assert.Single(startedItems);
         Assert.Equal("Item", startedItems[0].Type);
+        Assert.Null(startedItems[0].Stage);
 
         var startedUnlocks = extractor.ExtractQuestStartedUnlockRewards(doc.RootElement, PraporId);
         Assert.Equal(2, startedUnlocks.Count);
-        Assert.Contains(startedUnlocks, r =>
-            r.Type == "AssortmentUnlock" &&
-            r.Label != null &&
-            r.Label.EndsWith(" (On Accept)", StringComparison.Ordinal));
-        Assert.Contains(startedUnlocks, r =>
-            r.Type == "ProductionScheme" &&
-            r.Label != null &&
-            r.Label.EndsWith(" (On Accept)", StringComparison.Ordinal));
+
+        var assortUnlock = Assert.Single(startedUnlocks, r => r.Type == "AssortmentUnlock");
+        Assert.Equal("Started", assortUnlock.Stage);
+        Assert.Equal($"Unlock purchase of {AmmoItemTpl} at Prapor LL2", assortUnlock.Label);
+        Assert.DoesNotContain(" (On Accept)", assortUnlock.Label, StringComparison.OrdinalIgnoreCase);
+
+        var productionUnlock = Assert.Single(startedUnlocks, r => r.Type == "ProductionScheme");
+        Assert.Equal("Started", productionUnlock.Stage);
+        Assert.Equal($"Unlock craft for {AmmoItemTpl} at Area 10 level 1", productionUnlock.Label);
+        Assert.DoesNotContain(" (On Accept)", productionUnlock.Label, StringComparison.OrdinalIgnoreCase);
 
         var duplicateDerived = new[]
         {
-            new QuestRewardDto("AssortmentUnlock", startedUnlocks[0].Label![..^" (On Accept)".Length], null)
+            new QuestRewardDto("AssortmentUnlock", assortUnlock.Label, null)
         };
         var merged = extractor.MergeRewards(Array.Empty<QuestRewardDto>(), startedUnlocks, duplicateDerived);
         Assert.Equal(2, merged.Count);
-        Assert.Equal(startedUnlocks[0].Label, merged[0].Label);
+        Assert.Equal(assortUnlock.Label, merged[0].Label);
+        Assert.Equal("Started", merged[0].Stage);
     }
 
     [Fact]

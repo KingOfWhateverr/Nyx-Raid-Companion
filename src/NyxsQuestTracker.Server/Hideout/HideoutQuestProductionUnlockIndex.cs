@@ -19,6 +19,7 @@ public sealed class HideoutQuestProductionUnlockIndex
     private readonly object _gate = new();
     private Dictionary<string, IReadOnlyList<QuestRewardDto>>? _cachedByQuestId;
     private string _cachedCatalogVersion = string.Empty;
+    private string _cachedLocaleCode = string.Empty;
 
     public HideoutQuestProductionUnlockIndex(
         ISptLogger<NyxsQuestTrackerMod> logger,
@@ -48,21 +49,34 @@ public sealed class HideoutQuestProductionUnlockIndex
         return Array.Empty<QuestRewardDto>();
     }
 
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _cachedByQuestId = null;
+            _cachedCatalogVersion = string.Empty;
+            _cachedLocaleCode = string.Empty;
+        }
+    }
+
     public void Refresh()
     {
         try
         {
             var recipes = _productionCatalog.LoadRecipes(out var catalogVersion);
+            var activeLocale = _displayNameResolver?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode;
             lock (_gate)
             {
                 if (_cachedByQuestId is not null
-                    && string.Equals(_cachedCatalogVersion, catalogVersion, StringComparison.Ordinal))
+                    && string.Equals(_cachedCatalogVersion, catalogVersion, StringComparison.Ordinal)
+                    && string.Equals(_cachedLocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
                 {
                     return;
                 }
 
-                _cachedByQuestId = BuildIndex(recipes);
+                _cachedByQuestId = BuildIndex(recipes, activeLocale);
                 _cachedCatalogVersion = catalogVersion;
+                _cachedLocaleCode = activeLocale;
             }
         }
         catch (Exception ex)
@@ -72,6 +86,7 @@ public sealed class HideoutQuestProductionUnlockIndex
             {
                 _cachedByQuestId = new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
                 _cachedCatalogVersion = string.Empty;
+                _cachedLocaleCode = string.Empty;
             }
         }
     }
@@ -87,7 +102,8 @@ public sealed class HideoutQuestProductionUnlockIndex
     }
 
     private Dictionary<string, IReadOnlyList<QuestRewardDto>> BuildIndex(
-        IReadOnlyList<HideoutProductionRecipeDefinition> recipes)
+        IReadOnlyList<HideoutProductionRecipeDefinition> recipes,
+        string activeLocale)
     {
         if (recipes.Count == 0)
         {
@@ -104,7 +120,7 @@ public sealed class HideoutQuestProductionUnlockIndex
                 continue;
             }
 
-            var label = BuildLabel(recipe);
+            var label = BuildLabel(recipe, activeLocale);
             var reward = new QuestRewardDto("ProductionScheme", label, null);
 
             foreach (var questId in recipe.QuestIds)
@@ -128,7 +144,7 @@ public sealed class HideoutQuestProductionUnlockIndex
             StringComparer.OrdinalIgnoreCase);
     }
 
-    private string BuildLabel(HideoutProductionRecipeDefinition recipe)
+    private string BuildLabel(HideoutProductionRecipeDefinition recipe, string activeLocale)
     {
         var productName = !string.IsNullOrWhiteSpace(recipe.EndProductTpl)
             ? _displayNameResolver.ItemNameOrTpl(recipe.EndProductTpl)
@@ -141,19 +157,19 @@ public sealed class HideoutQuestProductionUnlockIndex
             && !string.IsNullOrWhiteSpace(areaName)
             && recipe.RequiredAreaLevel.HasValue)
         {
-            return $"Unlock craft for {productName} at {areaName} level {recipe.RequiredAreaLevel.Value}";
+            return ServerPhraseCatalog.Format(activeLocale, "reward.production_unlock_full", productName, areaName, recipe.RequiredAreaLevel.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName))
         {
-            return $"Unlock craft for {productName} at {areaName}";
+            return ServerPhraseCatalog.Format(activeLocale, "reward.production_unlock_area", productName, areaName);
         }
 
         if (!string.IsNullOrWhiteSpace(productName))
         {
-            return $"Unlock craft for {productName}";
+            return ServerPhraseCatalog.Format(activeLocale, "reward.production_unlock_item", productName);
         }
 
-        return "Craft unlock";
+        return ServerPhraseCatalog.Get(activeLocale, "reward.production_unlock_fallback");
     }
 }

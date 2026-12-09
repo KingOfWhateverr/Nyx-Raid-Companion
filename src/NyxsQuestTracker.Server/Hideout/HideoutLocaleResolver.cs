@@ -1,4 +1,5 @@
 using NyxsQuestTracker.Core.Localization;
+using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Hideout;
@@ -16,7 +17,8 @@ public sealed class HideoutLocaleResolver
     public string GetAreaName(int type)
     {
         var key = $"hideout_area_{type}_name";
-        return TryGetOrFallback(key, fallback: $"Area {type}");
+        var fallback = ServerPhraseCatalog.Format(_locale.ActiveLocaleCode, "hideout.area_fallback", type);
+        return TryGetOrFallback(key, fallback: fallback);
     }
 
     public string GetStageDescription(int type, int level)

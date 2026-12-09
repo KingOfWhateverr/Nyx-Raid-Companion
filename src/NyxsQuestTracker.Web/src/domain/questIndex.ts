@@ -1,3 +1,4 @@
+import { getBcp47LocaleTag, t } from "../i18n";
 import type {
   MapRefDto,
   QuestBoardMetaDto,
@@ -541,26 +542,29 @@ export function isQuestAvailableStatus(status: QuestStatus): boolean {
   return status === QuestStatus.AvailableForStart || status === QuestStatus.AvailableAfter;
 }
 
-export function getQuestStatusLabel(status: QuestStatus): string {
+export function getQuestStatusLabel(
+  status: QuestStatus,
+  localeCode?: string | null
+): string {
   switch (status) {
     case QuestStatus.Success:
-      return "Complete";
+      return t(localeCode, "status.completed");
     case QuestStatus.AvailableForFinish:
-      return "Ready";
+      return t(localeCode, "status.readyToTurnIn");
     case QuestStatus.Started:
-      return "In Progress";
+      return t(localeCode, "status.inProgress");
     case QuestStatus.AvailableForStart:
-      return "Available";
+      return t(localeCode, "status.available");
     case QuestStatus.AvailableAfter:
-      return "Timed";
+      return t(localeCode, "status.timeGated");
     case QuestStatus.FailRestartable:
-      return "Failed (Retry)";
+      return t(localeCode, "status.failedRetry");
     case QuestStatus.Fail:
     case QuestStatus.MarkedAsFailed:
     case QuestStatus.Expired:
-      return "Failed";
+      return t(localeCode, "status.failed");
     default:
-      return "Locked";
+      return t(localeCode, "status.locked");
   }
 }
 
@@ -631,21 +635,24 @@ export function formatDurationSeconds(seconds: number | null | undefined): strin
   return `${rounded}s`;
 }
 
-export function formatTriggerLabel(trigger: string | null | undefined): string {
+export function formatTriggerLabel(
+  trigger: string | null | undefined,
+  localeCode?: string | null
+): string {
   switch ((trigger ?? "").trim()) {
     case "OnComplete":
     case "Complete":
-      return "On Complete";
+      return t(localeCode, "trigger.onComplete");
     case "OnAccept":
-      return "On Accept";
+      return t(localeCode, "trigger.onAccept");
     case "OnFail":
-      return "On Fail";
+      return t(localeCode, "trigger.onFail");
     case "OnAcceptOrComplete":
-      return "On Accept / Complete";
+      return t(localeCode, "trigger.onAcceptOrComplete");
     case "OnCompleteOrFail":
-      return "On Complete / Fail";
+      return t(localeCode, "trigger.onCompleteOrFail");
     default:
-      return "Prerequisite";
+      return t(localeCode, "trigger.prerequisite");
   }
 }
 
@@ -756,12 +763,19 @@ export interface GunsmithQuestEntry {
 
 export function extractGunsmithQuests(index: BuiltQuestIndex): GunsmithQuestEntry[] {
   const raw: GunsmithQuestEntry[] = [];
+  const gunsmithPartRe = /^gunsmith\s*-\s*part\s*(\d+)/i;
+
   for (const quest of index.allQuests) {
+    const invariantName = quest.questName?.trim() ?? "";
     const title = getQuestDisplayTitle(quest);
-    if (!title.toLowerCase().startsWith("gunsmith - ")) {
+    const matchesInvariant = invariantName.toLowerCase().startsWith("gunsmith - ");
+    const matchesTitle = title.toLowerCase().startsWith("gunsmith - ");
+    if (!matchesInvariant && !matchesTitle) {
       continue;
     }
-    const match = /^gunsmith\s*-\s*part\s*(\d+)/i.exec(title);
+
+    const match =
+      gunsmithPartRe.exec(invariantName) ?? gunsmithPartRe.exec(title);
     const partNumber = match ? Number.parseInt(match[1], 10) : null;
     const flat = index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
     raw.push({
@@ -854,20 +868,25 @@ export function dedupeLinks(links: readonly QuestLinkDtoV2[] | null | undefined)
   return Array.from(map.values());
 }
 
-export function formatRewardAmount(reward: QuestRewardDto): string {
+export function formatRewardAmount(
+  reward: QuestRewardDto,
+  localeCode?: string | null
+): string {
   if (reward.amount === null || reward.amount === undefined) {
     return "";
   }
-  const tpl = reward.sourceItemTpl?.toLowerCase();
+  const tpl = reward.sourceItemTpl?.trim().toLowerCase();
   const label = reward.label?.toLowerCase() ?? "";
-  const formatted = reward.amount.toLocaleString("en-US");
-  if (tpl === "5449016a4bdc2d6f028b456f" || label.includes("roubles")) {
+  const formatted = new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(
+    reward.amount
+  );
+  if (tpl === "5449016a4bdc2d6f028b456f" || (!tpl && label.includes("roubles"))) {
     return `₽${formatted}`;
   }
-  if (tpl === "5696686a4bdc2da3298b456a" || label.includes("dollars")) {
+  if (tpl === "5696686a4bdc2da3298b456a" || (!tpl && label.includes("dollars"))) {
     return `$${formatted}`;
   }
-  if (tpl === "569668774bdc2da2298b4568" || label.includes("euros")) {
+  if (tpl === "569668774bdc2da2298b4568" || (!tpl && label.includes("euros"))) {
     return `€${formatted}`;
   }
   return formatted;

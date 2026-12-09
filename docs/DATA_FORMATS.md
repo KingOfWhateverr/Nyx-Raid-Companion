@@ -13,8 +13,9 @@ These are the data shapes the indexer actually reads and produces.
 Quests come from the SPT quest database (`QuestDefinitionProjector.Project`):
 
 - `questId` comes directly from `quest.Id.ToString()` (it is not parsed from a `name` prefix).
-- `name` (`quest.Name` / `quest.QuestName`) is used as the locale key / name hint and resolved through
-  `SptDisplayNameResolver`.
+- `questName` (`quest.QuestName ?? questId`) preserves the invariant internal quest name alongside the localized `title`
+  resolved from `quest.Name ?? quest.QuestName ?? questId` via `SptDisplayNameResolver.QuestNameOrId`, so features like
+  frontend Gunsmith part extraction (`extractGunsmithQuests`) still match `"Gunsmith - Part N"` under any language.
 - `traderId` comes from `quest.TraderId.ToString()`.
 - `dbLocation` comes from `quest.Location`.
 - `conditions` supplies `AvailableForStart`, `AvailableForFinish`, and `Fail`.
@@ -37,6 +38,27 @@ vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded quests c
 `data/event-quests.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
 `chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
 their quest-id lists are read as category hints and combined with the live SPT gates in memory.
+
+## Event visibility and settings
+
+Event and Arena quest visibility is stored in `data/quest-visibility.json` (`QuestVisibilityStore`, schema version `2`)
+and resolved against live SPT state by `SptSeasonalEventVisibilityResolver`:
+
+- **Configured fields**: `schemaVersion` (`2`), `christmasMode`, `halloweenMode`, `mortarStrikesMode`,
+  `otherEventsMode`, and `showArenaQuests` (boolean, default `true`).
+- **3-state event modes** (`EventVisibilityModes`): `"auto"` (default), `"show"`, or `"hide"`.
+- **SPT-synced `auto` resolution**: `SptSeasonalEventVisibilityResolver` reads SPT's `SeasonalEventService` and
+  `QuestConfig` (`sptState`: `automaticDetectionEnabled`, `christmasActive`, `halloweenActive`,
+  `showNonSeasonalEventQuests`). When a category is set to `"auto"`, `christmasMode` follows `christmasActive`,
+  `halloweenMode` follows `halloweenActive`, and `mortarStrikesMode` / `otherEventsMode` follow
+  `showNonSeasonalEventQuests`.
+- **Effective filtering**: `effective` (`christmas`, `halloween`, `mortarStrikes`, `otherEvents`, `arena`) is evaluated
+  by `QuestIndexVisibilityFilter`, which requires every category on an indivisible event component to be enabled.
+- **v1 auto-migration**: `QuestVisibilityStore.ParseOrMigrate` automatically migrates legacy v1 boolean payloads
+  (`showAllEventQuests`, `showChristmasEventQuests`, `showHalloweenEventQuests`, `showMortarStrikesEventQuests`,
+  `showArenaQuests`) when `schemaVersion < 2` and no v2 `*Mode` fields are present. Legacy default flags
+  (`true, true, true, false, true`) map to the schema v2 `"auto"` defaults; custom legacy booleans map to `"show"` or
+  `"hide"`.
 
 ## Typed prerequisite and tree edges
 
@@ -119,9 +141,10 @@ guarded English locale hints in `ObjectiveMapAssigner` and `QuestObjectiveMapFin
    `ExitName`, same-objective siblings, `visibilityConditions` prerequisites, adjacent objectives, or a multi-map
    allow-list (`MultipleMaps` with 3+ candidate maps), and infers un-zoned `Kills` when a quest has a unique concrete
    map (unless text says `"any location"`).
-7. **Guarded `LocaleHint`**: `MapLocaleTextMatcher` matches unambiguous single-map English names with word boundaries
-   and `excluding` / `except` guards (skipped for non-quest-item `FindItem` / `CollectItem` without `zoneId`). When a
-   locale hint resolves, `ExitStatus` / sibling inference runs again.
+7. **Guarded `LocaleHint`**: `QuestObjectiveMapFinalizer` fetches invariant English objective text via
+   `SptDisplayNameResolver.TryGetEnglishGlobalLocaleValue`, and `MapLocaleTextMatcher` matches unambiguous single-map
+   English names with word boundaries and `excluding` / `except` guards (skipped for non-quest-item `FindItem` /
+   `CollectItem` without `zoneId`). When a locale hint resolves, `ExitStatus` / sibling inference runs again.
 8. **Open-objective fallback**: remaining unresolved non-spatial objectives fall back to `AnyLocation`, while unresolved
    spatial or quest-item objectives (`PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, `LeaveItemAtLocationCondition`,
    `VisitPlace`, `InZone`, `ConditionInZone`, `ExitName`, quest-item `FindItem`/`CollectItem`, `ExitName`-bearing or
@@ -190,3 +213,27 @@ turns off the only active source, the client switches to the other source so one
 
 FiR and standard requirements with the same templates and qualifiers share one item row. Allocation still treats
 them separately: FiR demand reserves FiR inventory first, while each usage row retains its own FiR indicator.
+
+## Localization
+
+Full 17-language SPT localization is supported across backend indexing and the Web SPA for SPT locale codes
+`ch`, `cz`, `en`, `es`, `es-mx`, `fr`, `ge`, `hu`, `it`, `jp`, `kr`, `pl`, `po`, `ro`, `ru`, `sk`, and `tu`:
+
+- **Active overlay and English fallback (`SptLocaleCatalog`)**: `LocaleSettingsStore` persists `data/locale.json`
+  (initializing from SPT's `LocaleService.GetDesiredGameLocale()` when supported, or `"en"` otherwise). `SptLocaleCatalog`
+  loads English (`en`) as the base dictionary and overlays non-empty entries from `LocaleService.GetLocaleDb(targetLocale)`
+  per key, preserving per-key English fallback for modded or partially translated keys.
+- **Invariant English lookups**: `SptLocaleCatalog.TryGetEnglishGlobalLocaleValue` exposes the un-overlaid English table
+  so `QuestObjectiveMapFinalizer` (`MapLocaleTextMatcher`) and `GlobalLocaleFallbackScanner` remain language-independent.
+- **Server phrases (`ServerPhraseCatalog`)**: synthetic map bucket names, reward descriptions, hideout/skill fallbacks,
+  and fail-condition text are localized across all 17 languages.
+- **Frontend `src/NyxsQuestTracker.Web/src/i18n/`**:
+  - Complete translation tables (`translations/*.ts`) and BCP-47 formatting (`bcp47.ts`) for all 17 SPT locale codes.
+  - Canonical quest status labels (`getQuestStatusLabel`: `Locked`, `Available`, `Time-Gated`, `In Progress`,
+    `Ready to Turn In`, `Completed`, `Failed`, `Failed (Retry)` in English).
+  - Canonical reward type labels (`formatRewardTypeLabel`) and `formatRewardDisplay`, which maps
+    `QuestRewardDto.stage === "Started"` (and strips any legacy `" (On Accept)"` suffix) to a localized `"On Accept"`
+    stage pill (`reward.onAccept`).
+  - Distinct event category pills (`getEventBadgeDisplay`: `Christmas`, `Halloween`, `Mortar Strikes`, `Event`).
+  - Gunsmith extraction (`extractGunsmithQuests`) matching invariant `quest.questName` (with `title` fallback) so
+    localized titles display normally without breaking Gunsmith part detection.

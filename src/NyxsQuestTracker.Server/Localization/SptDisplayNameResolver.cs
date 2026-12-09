@@ -33,8 +33,13 @@ public sealed class SptDisplayNameResolver
         _diagnostics = diagnostics;
     }
 
+    public string ActiveLocaleCode => _catalog.ActiveLocaleCode;
+
     public bool TryGetGlobalLocaleValue(string key, out string value)
         => _catalog.TryGetGlobalLocaleValue(key, out value);
+
+    public bool TryGetEnglishGlobalLocaleValue(string key, out string value)
+        => _catalog.TryGetEnglishGlobalLocaleValue(key, out value);
 
     public void RefreshLocaleSnapshot()
         => _catalog.Refresh();

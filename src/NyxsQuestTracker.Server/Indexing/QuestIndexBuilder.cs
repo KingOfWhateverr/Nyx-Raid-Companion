@@ -34,6 +34,7 @@ public sealed partial class QuestIndexBuilder
     internal readonly SptDisplayNameResolver _displayNameResolver;
     internal readonly ProfileSelectionService _profileSelection;
     internal readonly QuestVisibilityStore _questVisibility;
+    internal readonly SptSeasonalEventVisibilityResolver _seasonalVisibility;
     internal readonly SptQuestConfigProvider _questConfig;
     internal readonly MapLocaleResolver _mapLocale;
     internal readonly TraderLocaleResolver _traderLocale;
@@ -49,6 +50,7 @@ public sealed partial class QuestIndexBuilder
         JsonUtil jsonUtil,
         ProfileSelectionService profileSelection,
         QuestVisibilityStore questVisibility,
+        SptSeasonalEventVisibilityResolver seasonalVisibility,
         SptQuestConfigProvider questConfig,
         ObjectiveMapAssigner objectiveMapAssigner,
         EventQuestCatalogFileService eventQuestCatalogFile,
@@ -66,6 +68,7 @@ public sealed partial class QuestIndexBuilder
         _jsonUtil = jsonUtil;
         _profileSelection = profileSelection;
         _questVisibility = questVisibility;
+        _seasonalVisibility = seasonalVisibility;
         _questConfig = questConfig;
         _objectiveMapAssigner = objectiveMapAssigner;
         _eventQuestCatalogFile = eventQuestCatalogFile;
@@ -87,6 +90,7 @@ public sealed partial class QuestIndexBuilder
         {
             var sw = Stopwatch.StartNew();
             _displayNameResolver.RefreshLocaleSnapshot();
+            var activeLocaleCode = _displayNameResolver.ActiveLocaleCode;
             _questAssortUnlockIndex.Invalidate();
             _questServiceUnlockIndex.Invalidate();
             _questProductionUnlockIndex.Refresh();
@@ -114,7 +118,7 @@ public sealed partial class QuestIndexBuilder
 
             var builtQuests = new List<QuestIndexQuestDto>(questsFromDb.Count);
             var profileSide = GetSelectedProfileSideToken();
-            var visibility = _questVisibility.Get();
+            var visibility = _seasonalVisibility.Resolve(_questVisibility.Get()).Effective;
             var questConfig = _questConfig.GetOrLoad();
 
             var totalObjectiveRoots = 0;
@@ -166,7 +170,7 @@ public sealed partial class QuestIndexBuilder
                     mapResolutionCounters,
                     diagnostics);
 
-                if (!visibility.ShowArenaQuests && QuestContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
+                if (!visibility.Arena && QuestContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
                 {
                     continue;
                 }
@@ -201,7 +205,8 @@ public sealed partial class QuestIndexBuilder
                 totalObjectiveRoots,
                 totalObjectiveLeaves,
                 mapResolutionCounters,
-                sw.ElapsedMilliseconds);
+                sw.ElapsedMilliseconds,
+                activeLocaleCode);
 
             var success = questsFromDb.Count > 0 && diagnostics.BuildErrors.Count == 0;
             diagnostics.Log(_logger);
@@ -232,7 +237,7 @@ public sealed partial class QuestIndexBuilder
             _logger.Error($"[Nyx''s Quest Tracker] Fatal error building quest index (returning empty index): {ex}");
 
             var emptyStats = new QuestIndexStatsDto(QuestCount: 0, ObjectiveRootCount: 0, ObjectiveLeafCount: 0);
-            var emptyHash = ComputeContentHash(context.ApiVersion, emptyStats, Array.Empty<QuestIndexQuestDto>());
+            var emptyHash = ComputeContentHash(context.ApiVersion, emptyStats, Array.Empty<QuestIndexQuestDto>(), _displayNameResolver.ActiveLocaleCode);
 
             var dto = new QuestIndexResponseDto(
                 ApiVersion: context.ApiVersion,
@@ -410,10 +415,11 @@ public sealed partial class QuestIndexBuilder
     internal string GetCurrentFilterSignature()
     {
         var side = GetSelectedProfileSideToken();
-        var v = _questVisibility.Get();
+        var activeLocale = _displayNameResolver.ActiveLocaleCode;
+        var effective = _seasonalVisibility.Resolve(_questVisibility.Get()).Effective;
         var eventCatalogRevision = _eventQuestCatalogFile.GetClassificationSnapshot().Revision;
 
-        return $"side={side}|eventCatalog={eventCatalogRevision}|allEvents={(v.ShowAllEventQuests ? "1" : "0")}|xmas={(v.ShowChristmasEventQuests ? "1" : "0")}|hall={(v.ShowHalloweenEventQuests ? "1" : "0")}|mortar={(v.ShowMortarStrikesEventQuests ? "1" : "0")}|arena={(v.ShowArenaQuests ? "1" : "0")}";
+        return $"side={side}|locale={activeLocale}|eventCatalog={eventCatalogRevision}|other={(effective.OtherEvents ? "1" : "0")}|xmas={(effective.Christmas ? "1" : "0")}|hall={(effective.Halloween ? "1" : "0")}|mortar={(effective.MortarStrikes ? "1" : "0")}|arena={(effective.Arena ? "1" : "0")}";
     }
 
     internal string GetSelectedProfileSideToken()

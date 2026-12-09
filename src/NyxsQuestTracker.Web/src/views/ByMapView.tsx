@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { QuestStatusBadge } from "../components/StatusViews";
+import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import {
   extractMapIdsFromRef,
   flattenObjectives,
@@ -15,8 +15,17 @@ import {
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { buildRaidPrepSummary, objectiveMatchesMap } from "../domain/raidPrep";
+import { formatNumber } from "../i18n";
+import {
+  formatObjectiveTypeLabel,
+} from "../i18n/labels";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
-import type { QuestBranchDto, RequiredItemInventoryStackDto } from "../types/api";
+import type {
+  QuestBoardMetaMapDto,
+  QuestBranchDto,
+  RequiredItemInventoryStackDto,
+} from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 
 interface ByMapViewProps {
@@ -32,6 +41,7 @@ export function ByMapView({
   inventoryStacks,
   selectedMapId,
 }: ByMapViewProps): JSX.Element {
+  const { locale, t } = useTranslation();
   const [showSynthetic, setShowSynthetic] = useState(false);
   const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
   const [prepExpanded, setPrepExpanded] = useState(true);
@@ -86,10 +96,17 @@ export function ByMapView({
     return counts;
   }, [questIndex, statusMaps]);
 
-  const visibleMaps = useMemo(() => {
-    return questIndex.maps.filter(
-      (m) => showSynthetic || !m.isSynthetic || m.mapId === normalizedSelected
-    );
+  const { raidMaps, nonRaidMaps } = useMemo(() => {
+    const raid: QuestBoardMetaMapDto[] = [];
+    const nonRaid: QuestBoardMetaMapDto[] = [];
+    for (const m of questIndex.maps) {
+      if (!m.isSynthetic) {
+        raid.push(m);
+      } else if (showSynthetic || m.mapId === normalizedSelected) {
+        nonRaid.push(m);
+      }
+    }
+    return { raidMaps: raid, nonRaidMaps: nonRaid };
   }, [questIndex.maps, showSynthetic, normalizedSelected]);
 
   const activeMapMeta = questIndex.mapById.get(normalizedSelected);
@@ -131,66 +148,88 @@ export function ByMapView({
     return result;
   }, [questIndex, normalizedSelected, statusMaps, hideCompletedQuests]);
 
+  const renderMapCard = (m: QuestBoardMetaMapDto) => {
+    const c = mapObjectiveCounts.get(m.mapId) ?? {
+      activeObj: 0,
+      availableObj: 0,
+      totalQuests: 0,
+    };
+    const active = m.mapId === normalizedSelected;
+    return (
+      <button
+        key={m.mapId}
+        type="button"
+        class={`nqt-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""}`}
+        onClick={() => appStore.selectMap(m.mapId)}
+      >
+        {m.bannerUrl && (
+          <img
+            src={m.bannerUrl}
+            alt=""
+            class="nqt-map-card-banner"
+            loading="lazy"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+          />
+        )}
+        <div class="nqt-map-card-overlay">
+          <div class="nqt-map-card-name">{m.name}</div>
+          <div class="nqt-map-card-counts nqt-mono">
+            {c.activeObj > 0 && (
+              <span class="nqt-badge-active">
+                {t("maps.activeBadge", { count: c.activeObj })}
+              </span>
+            )}
+            {c.availableObj > 0 && (
+              <span class="nqt-badge-avail">
+                {t("maps.availBadge", { count: c.availableObj })}
+              </span>
+            )}
+            {c.activeObj === 0 && c.availableObj === 0 && (
+              <span class="nqt-text-muted">
+                {t("maps.totalBadge", { count: c.totalQuests })}
+              </span>
+            )}
+          </div>
+        </div>
+      </button>
+    );
+  };
+
+  const constraintKindLabel = (kind: "Weapon" | "Key" | "Special Item") => {
+    if (kind === "Weapon") return t("maps.constraintWeapon");
+    if (kind === "Key") return t("maps.constraintKey");
+    return t("maps.constraintSpecial");
+  };
+
+  const activeMapName = activeMapMeta?.name ?? normalizedSelected;
+
   return (
     <div class="nqt-maps-view">
       {/* Map Selector Grid */}
       <section class="nqt-maps-header">
         <div class="nqt-maps-controls">
-          <h2 class="nqt-view-title">By Map &amp; Raid Prep</h2>
+          <h2 class="nqt-view-title">{t("maps.title")}</h2>
           <label class="nqt-toggle-chip">
             <input
               type="checkbox"
               checked={showSynthetic}
               onChange={(e) => setShowSynthetic(e.currentTarget.checked)}
             />
-            <span>Show Non-Raid Categories</span>
+            <span>{t("maps.showNonRaid")}</span>
           </label>
         </div>
 
-        <div class="nqt-map-cards-grid">
-          {visibleMaps.map((m) => {
-            const c = mapObjectiveCounts.get(m.mapId) ?? {
-              activeObj: 0,
-              availableObj: 0,
-              totalQuests: 0,
-            };
-            const active = m.mapId === normalizedSelected;
-            return (
-              <button
-                key={m.mapId}
-                type="button"
-                class={`nqt-map-card ${active ? "is-active" : ""} ${m.isSynthetic ? "is-synthetic" : ""}`}
-                onClick={() => appStore.selectMap(m.mapId)}
-              >
-                {m.bannerUrl && (
-                  <img
-                    src={m.bannerUrl}
-                    alt=""
-                    class="nqt-map-card-banner"
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                  />
-                )}
-                <div class="nqt-map-card-overlay">
-                  <div class="nqt-map-card-name">{m.name}</div>
-                  <div class="nqt-map-card-counts nqt-mono">
-                    {c.activeObj > 0 && (
-                      <span class="nqt-badge-active">{c.activeObj} active</span>
-                    )}
-                    {c.availableObj > 0 && (
-                      <span class="nqt-badge-avail">{c.availableObj} avail</span>
-                    )}
-                    {c.activeObj === 0 && c.availableObj === 0 && (
-                      <span class="nqt-text-muted">{c.totalQuests} total</span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <h3 class="nqt-maps-group-title">{t("maps.raidLocations")}</h3>
+        <div class="nqt-map-cards-grid">{raidMaps.map(renderMapCard)}</div>
+
+        {nonRaidMaps.length > 0 && (
+          <>
+            <h3 class="nqt-maps-group-title">{t("maps.nonRaidCategories")}</h3>
+            <div class="nqt-map-cards-grid">{nonRaidMaps.map(renderMapCard)}</div>
+          </>
+        )}
       </section>
 
       {/* Collapsible Raid Prep Summary */}
@@ -204,12 +243,12 @@ export function ByMapView({
               aria-expanded={prepExpanded}
             >
               <span>{prepExpanded ? "▾" : "▸"}</span>
-              <strong>
-                Raid Prep: {activeMapMeta?.name ?? normalizedSelected}
-              </strong>
+              <strong>{t("maps.raidPrepTitle", { map: activeMapName })}</strong>
               {raidPrep && (
                 <span class="nqt-mono nqt-text-muted">
-                  ({raidPrep.questCount} {includeAvailableInPrep ? "active + available" : "active"} quests)
+                  {includeAvailableInPrep
+                    ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.questCount })
+                    : t("maps.raidPrepCountActive", { count: raidPrep.questCount })}
                 </span>
               )}
             </button>
@@ -219,7 +258,7 @@ export function ByMapView({
                 checked={includeAvailableInPrep}
                 onChange={(e) => setIncludeAvailableInPrep(e.currentTarget.checked)}
               />
-              <span>Include Available Quests</span>
+              <span>{t("maps.includeAvailable")}</span>
             </label>
           </div>
 
@@ -230,34 +269,41 @@ export function ByMapView({
                 raidPrep.questItemsToExtract.length === 0 &&
                 raidPrep.actionChecklist.length === 0) ? (
                 <p class="nqt-text-muted">
-                  No incomplete raid objectives on {activeMapMeta?.name ?? normalizedSelected}.
-                  {!includeAvailableInPrep && " Toggle 'Include Available Quests' to preview upcoming tasks."}
+                  {t("maps.noIncomplete", { map: activeMapName })}
+                  {!includeAvailableInPrep && t("maps.noIncompleteHint")}
                 </p>
               ) : (
                 <div class="nqt-raidprep-grid">
                   {/* Bring Into Raid */}
                   <div class="nqt-prep-card">
                     <h3 class="nqt-prep-card-title">
-                      Bring Into Raid ({raidPrep.bringIntoRaid.length})
+                      {t("maps.bringIntoRaid", { count: raidPrep.bringIntoRaid.length })}
                     </h3>
                     {raidPrep.bringIntoRaid.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">No markers, flares, or plant items needed.</p>
+                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noBringItems")}</p>
                     ) : (
                       <ul class="nqt-prep-list">
                         {raidPrep.bringIntoRaid.map((item) => (
                           <li key={item.key} class="nqt-prep-item">
                             <div class="nqt-prep-item-top">
                               <span class="nqt-prep-item-label">
-                                <strong class="nqt-mono">{item.totalNeeded}×</strong> {item.label}
+                                <strong class="nqt-mono">
+                                  {formatNumber(item.totalNeeded, locale)}×
+                                </strong>{" "}
+                                {item.label}
                                 {item.isSpecialItem && (
-                                  <span class="nqt-tag nqt-tag-event">Special</span>
+                                  <span class="nqt-tag nqt-tag-event is-event">
+                                    {t("event.special")}
+                                  </span>
                                 )}
                               </span>
                               {item.tpl && (
                                 <span
                                   class={`nqt-mono nqt-text-xs ${item.inStashCount >= item.totalNeeded ? "nqt-ok-text" : "nqt-warn-text"}`}
                                 >
-                                  Stash: {item.inStashCount}
+                                  {t("maps.stashCount", {
+                                    count: formatNumber(item.inStashCount, locale),
+                                  })}
                                 </span>
                               )}
                             </div>
@@ -269,7 +315,7 @@ export function ByMapView({
                                   class="nqt-link-chip"
                                   onClick={() => appStore.openQuestDrawer(q.questId)}
                                 >
-                                  {q.title} ({q.count}×)
+                                  {q.title} ({formatNumber(q.count, locale)}×)
                                 </button>
                               ))}
                             </div>
@@ -280,11 +326,11 @@ export function ByMapView({
 
                     {raidPrep.specialConstraints.length > 0 && (
                       <div class="nqt-prep-constraints">
-                        <h4>Keys &amp; Gear Notes</h4>
+                        <h4>{t("maps.keysAndGear")}</h4>
                         <ul>
                           {raidPrep.specialConstraints.map((c, idx) => (
                             <li key={idx}>
-                              <span class="nqt-tag">{c.kind}</span>{" "}
+                              <span class="nqt-tag">{constraintKindLabel(c.kind)}</span>{" "}
                               <span>{c.summary}</span>
                             </li>
                           ))}
@@ -296,17 +342,20 @@ export function ByMapView({
                   {/* Quest Items to Extract */}
                   <div class="nqt-prep-card">
                     <h3 class="nqt-prep-card-title">
-                      Quest Items to Extract ({raidPrep.questItemsToExtract.length})
+                      {t("maps.extractItems", { count: raidPrep.questItemsToExtract.length })}
                     </h3>
                     {raidPrep.questItemsToExtract.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">No quest-inventory items to pick up.</p>
+                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noExtractItems")}</p>
                     ) : (
                       <ul class="nqt-prep-list">
                         {raidPrep.questItemsToExtract.map((item) => (
                           <li key={item.key} class="nqt-prep-item">
                             <div class="nqt-prep-item-top">
                               <span class="nqt-prep-item-label">
-                                <strong class="nqt-mono">{item.totalNeeded}×</strong> {item.label}
+                                <strong class="nqt-mono">
+                                  {formatNumber(item.totalNeeded, locale)}×
+                                </strong>{" "}
+                                {item.label}
                               </span>
                             </div>
                             <div class="nqt-prep-item-quests">
@@ -330,10 +379,10 @@ export function ByMapView({
                   {/* Action Checklist */}
                   <div class="nqt-prep-card nqt-prep-card-wide">
                     <h3 class="nqt-prep-card-title">
-                      Action Checklist ({raidPrep.actionChecklist.length} quests)
+                      {t("maps.actionChecklist", { count: raidPrep.actionChecklist.length })}
                     </h3>
                     {raidPrep.actionChecklist.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">No raid action objectives remaining.</p>
+                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noActionObjs")}</p>
                     ) : (
                       <div class="nqt-checklist-groups">
                         {raidPrep.actionChecklist.map((group) => (
@@ -356,11 +405,14 @@ export function ByMapView({
                             <ul class="nqt-checklist-objs">
                               {group.objectives.map((obj) => (
                                 <li key={obj.objectiveId} class="nqt-checklist-obj">
-                                  <span class="nqt-tag">{obj.questType}</span>
+                                  <span class="nqt-tag">
+                                    {formatObjectiveTypeLabel(obj.questType, locale)}
+                                  </span>
                                   <span class="nqt-checklist-obj-text">{obj.text}</span>
                                   {obj.required > 1 && (
                                     <span class="nqt-mono nqt-text-muted">
-                                      {obj.current}/{obj.required}
+                                      {formatNumber(obj.current, locale)}/
+                                      {formatNumber(obj.required, locale)}
                                     </span>
                                   )}
                                 </li>
@@ -382,7 +434,15 @@ export function ByMapView({
       <section class="nqt-map-quests-section">
         <div class="nqt-section-bar">
           <h3>
-            Quests on {activeMapMeta?.name ?? normalizedSelected} ({mapQuests.length})
+            {hideCompletedQuests
+              ? t("maps.uncompletedQuestsOnMap", {
+                  map: activeMapName,
+                  count: mapQuests.length,
+                })
+              : t("maps.questsOnMap", {
+                  map: activeMapName,
+                  count: mapQuests.length,
+                })}
           </h3>
           <label class="nqt-toggle-chip">
             <input
@@ -390,7 +450,7 @@ export function ByMapView({
               checked={hideCompletedQuests}
               onChange={(e) => setHideCompletedQuests(e.currentTarget.checked)}
             />
-            <span>Hide Completed</span>
+            <span>{t("maps.hideCompleted")}</span>
           </label>
         </div>
 
@@ -422,21 +482,27 @@ export function ByMapView({
                 <div class="nqt-quest-row-meta">
                   <span style={{ color }}>{trader?.name ?? quest.traderId}</span>
                   {quest.minLevel !== null && (
-                    <span class="nqt-mono nqt-text-muted">Lv {quest.minLevel}+</span>
+                    <span class="nqt-mono nqt-text-muted">
+                      {t("common.levelPlus", { level: quest.minLevel })}
+                    </span>
                   )}
                   {questIndex.kappaRequiredIds.has(quest.questId) && (
-                    <span class="nqt-tag nqt-tag-kappa">Kappa</span>
+                    <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>
                   )}
+                  <EventCategoryBadge event={quest.event} compact />
                 </div>
                 {mapObjs.length > 0 && (
                   <ul class="nqt-map-quest-objs">
                     {mapObjs.slice(0, 3).map(({ node }) => (
                       <li key={node.objectiveId}>
-                        {node.conditionText || node.questType || "Objective"}
+                        {node.conditionText ||
+                          formatObjectiveTypeLabel(node.questType, locale)}
                       </li>
                     ))}
                     {mapObjs.length > 3 && (
-                      <li class="nqt-text-muted">+{mapObjs.length - 3} more…</li>
+                      <li class="nqt-text-muted">
+                        {t("common.moreCount", { count: mapObjs.length - 3 })}
+                      </li>
                     )}
                   </ul>
                 )}

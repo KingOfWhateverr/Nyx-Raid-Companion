@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
-using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition;
+using NyxsQuestTracker.Server.Localization;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
@@ -20,6 +18,7 @@ public sealed partial class QuestIndexBuilder
         if (objectives.Count == 0)
             return objectives;
 
+        var activeLocale = _displayNameResolver.ActiveLocaleCode;
         var updatedObjectives = new List<QuestIndexObjectiveDto>(objectives.Count);
 
         foreach (var obj in objectives)
@@ -55,14 +54,14 @@ public sealed partial class QuestIndexBuilder
 
                 if (isFailObjectiveSet)
                 {
-                    var synthesizedFailText = TryBuildFailObjectiveText(leaf, text);
+                    var synthesizedFailText = TryBuildFailObjectiveText(leaf, text, activeLocale);
                     if (!string.IsNullOrWhiteSpace(synthesizedFailText))
                     {
                         text = synthesizedFailText;
                     }
                 }
 
-                text = AugmentSkillObjectiveText(leaf, text);
+                text = AugmentSkillObjectiveText(leaf, text, activeLocale);
 
                 updatedLeaves.Add(leaf with
                 {
@@ -117,7 +116,10 @@ public sealed partial class QuestIndexBuilder
         return currentText;
     }
 
-    internal static string? AugmentSkillObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    internal static string? AugmentSkillObjectiveText(
+        QuestIndexObjectiveLeafDto leaf,
+        string? currentText,
+        string? localeCode = null)
     {
         if (!string.Equals(leaf.ConditionType, "Skill", StringComparison.OrdinalIgnoreCase))
         {
@@ -135,14 +137,17 @@ public sealed partial class QuestIndexBuilder
             return trimmed;
         }
 
-        return $"{trimmed} of {leaf.RequiredCount.Value}";
+        return ServerPhraseCatalog.Format(localeCode, "objective.skill_of", trimmed, leaf.RequiredCount.Value);
     }
 
-    internal static string? TryBuildFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    internal static string? TryBuildFailObjectiveText(
+        QuestIndexObjectiveLeafDto leaf,
+        string? currentText,
+        string? localeCode = null)
     {
         if (string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
         {
-            return BuildQuestFailObjectiveText(leaf, currentText);
+            return BuildQuestFailObjectiveText(leaf, currentText, localeCode);
         }
 
         if (!ShouldReplaceFailObjectiveText(currentText, leaf.ConditionType))
@@ -152,7 +157,7 @@ public sealed partial class QuestIndexBuilder
 
         if (string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase))
         {
-            return BuildKillFailObjectiveText(leaf);
+            return BuildKillFailObjectiveText(leaf, localeCode);
         }
 
         return null;
@@ -180,7 +185,10 @@ public sealed partial class QuestIndexBuilder
         return false;
     }
 
-    internal static string? BuildQuestFailObjectiveText(QuestIndexObjectiveLeafDto leaf, string? currentText)
+    internal static string? BuildQuestFailObjectiveText(
+        QuestIndexObjectiveLeafDto leaf,
+        string? currentText,
+        string? localeCode = null)
     {
         if (!string.IsNullOrWhiteSpace(currentText))
         {
@@ -196,20 +204,22 @@ public sealed partial class QuestIndexBuilder
                 && !trimmed.StartsWith("You must not ", StringComparison.OrdinalIgnoreCase)
                 && !trimmed.StartsWith("Do not ", StringComparison.OrdinalIgnoreCase))
             {
-                return $"Do not complete the quest {trimmed}";
+                return ServerPhraseCatalog.Format(localeCode, "fail.quest_named", trimmed);
             }
         }
 
         if (!string.IsNullOrWhiteSpace(leaf.Target))
         {
-            return $"Do not complete the quest {leaf.Target.Trim()}";
+            return ServerPhraseCatalog.Format(localeCode, "fail.quest_named", leaf.Target.Trim());
         }
 
-        return "Do not complete the linked quest";
+        return ServerPhraseCatalog.Get(localeCode, "fail.quest_fallback");
     }
 
 
-    internal static string? BuildKillFailObjectiveText(QuestIndexObjectiveLeafDto leaf)
+    internal static string? BuildKillFailObjectiveText(
+        QuestIndexObjectiveLeafDto leaf,
+        string? localeCode = null)
     {
         var botRoles = leaf.BotRoles
             ?.Where(static role => !string.IsNullOrWhiteSpace(role))
@@ -217,37 +227,37 @@ public sealed partial class QuestIndexBuilder
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var genericTargetLabel = TryFormatGenericKillTargetLabel(leaf.Target);
+        var genericTargetLabel = TryFormatGenericKillTargetLabel(leaf.Target, localeCode);
 
         if (botRoles is null || botRoles.Count == 0)
         {
             return genericTargetLabel is not null
-                ? $"Do not kill {genericTargetLabel}"
-                : "Do not kill the target";
+                ? ServerPhraseCatalog.Format(localeCode, "fail.kill_target", genericTargetLabel)
+                : ServerPhraseCatalog.Get(localeCode, "fail.kill_the_target");
         }
 
         if (botRoles.Count == 1)
         {
-            return $"Do not kill {FormatBotRoleLabel(botRoles[0])}";
+            return ServerPhraseCatalog.Format(localeCode, "fail.kill_target", FormatBotRoleLabel(botRoles[0]));
         }
 
         if (botRoles.All(IsBossLikeBotRole))
         {
-            return "Do not kill any boss";
+            return ServerPhraseCatalog.Get(localeCode, "fail.kill_any_boss");
         }
 
         if (botRoles.Count <= 3)
         {
-            return $"Do not kill {FormatHumanList(botRoles.Select(FormatBotRoleLabel))}";
+            return ServerPhraseCatalog.Format(localeCode, "fail.kill_target", FormatHumanList(botRoles.Select(FormatBotRoleLabel), localeCode));
         }
 
         return genericTargetLabel is not null
-            ? $"Do not kill {genericTargetLabel}"
-            : "Do not kill any tracked target";
+            ? ServerPhraseCatalog.Format(localeCode, "fail.kill_target", genericTargetLabel)
+            : ServerPhraseCatalog.Get(localeCode, "fail.kill_any_tracked");
     }
 
 
-    internal static string? TryFormatGenericKillTargetLabel(string? target)
+    internal static string? TryFormatGenericKillTargetLabel(string? target, string? localeCode = null)
     {
         if (string.IsNullOrWhiteSpace(target))
         {
@@ -256,11 +266,11 @@ public sealed partial class QuestIndexBuilder
 
         return target.Trim() switch
         {
-            "Savage" => "Scavs",
-            "Pmc" => "PMCs",
-            "AnyPmc" => "PMCs",
-            "Usec" => "USEC PMCs",
-            "Bear" => "BEAR PMCs",
+            "Savage" => ServerPhraseCatalog.Get(localeCode, "fail.target_scavs"),
+            "Pmc" => ServerPhraseCatalog.Get(localeCode, "fail.target_pmcs"),
+            "AnyPmc" => ServerPhraseCatalog.Get(localeCode, "fail.target_pmcs"),
+            "Usec" => ServerPhraseCatalog.Get(localeCode, "fail.target_usec"),
+            "Bear" => ServerPhraseCatalog.Get(localeCode, "fail.target_bear"),
             _ => null,
         };
     }
@@ -324,7 +334,7 @@ public sealed partial class QuestIndexBuilder
         return sb.ToString();
     }
 
-    internal static string FormatHumanList(IEnumerable<string> values)
+    internal static string FormatHumanList(IEnumerable<string> values, string? localeCode = null)
     {
         var items = values
             .Where(static value => !string.IsNullOrWhiteSpace(value))
@@ -334,8 +344,8 @@ public sealed partial class QuestIndexBuilder
         {
             0 => string.Empty,
             1 => items[0],
-            2 => $"{items[0]} or {items[1]}",
-            _ => string.Join(", ", items.Take(items.Count - 1)) + ", or " + items[^1],
+            2 => ServerPhraseCatalog.Format(localeCode, "list.two", items[0], items[1]),
+            _ => ServerPhraseCatalog.Format(localeCode, "list.many", string.Join(", ", items.Take(items.Count - 1)), items[^1]),
         };
     }
 

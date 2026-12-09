@@ -22,7 +22,8 @@ public sealed class SptQuestConfigProvider
         // Project a fresh snapshot so changes made by other server mods remain visible.
         return new QuestConfigSnapshot(
             ToQuestIdSet(_questConfig.UsecOnlyQuests),
-            ToQuestIdSet(_questConfig.BearOnlyQuests));
+            ToQuestIdSet(_questConfig.BearOnlyQuests),
+            _questConfig.ShowNonSeasonalEventQuests);
     }
 
     private static HashSet<string> ToQuestIdSet(IEnumerable<MongoId>? questIds)
@@ -34,11 +35,13 @@ public sealed class SptQuestConfigProvider
 
     public sealed record QuestConfigSnapshot(
         IReadOnlySet<string> UsecOnlyQuestIds,
-        IReadOnlySet<string> BearOnlyQuestIds)
+        IReadOnlySet<string> BearOnlyQuestIds,
+        bool ShowNonSeasonalEventQuests = false)
     {
         public static QuestConfigSnapshot Empty => new(
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            ShowNonSeasonalEventQuests: false);
 
         public string? TryGetRequiredSideOverride(string questId)
         {

@@ -47,19 +47,20 @@ public sealed class ProfileSkillProgressSnapshotProvider
     internal PreparedSkillProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
     {
         var (profileId, pmc, profile) = ResolveProfile(requestedProfileId);
+        var localeCode = _skillDisplayNames.ActiveLocaleCode;
         return _snapshotCache.GetOrCreate(
-            "skills",
+            $"skills:{localeCode}",
             profileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(pmc, profile));
+            () => PrepareSnapshotCore(pmc, profile, localeCode));
     }
 
-    private PreparedSkillProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile)
+    private PreparedSkillProgressSnapshot PrepareSnapshotCore(object? pmc, QuestStatusProfileDto profile, string localeCode)
     {
         var skillXpById = ExtractSkillXp(pmc);
         var tree = _questIndexProvider.GetOrBuildTree(false);
         var requirements = _skillRequirementCatalog.LoadAll(out var catalogVersion);
-        var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, catalogVersion);
+        var version = ComputeSkillsVersion(profile, tree.IndexVersion, skillXpById, catalogVersion, localeCode);
 
         var versionResponse = new SkillProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -191,7 +192,8 @@ public sealed class ProfileSkillProgressSnapshotProvider
         QuestStatusProfileDto profile,
         string indexVersion,
         IReadOnlyDictionary<string, int> skillXpById,
-        string catalogVersion)
+        string catalogVersion,
+        string? localeCode = null)
     {
         var canonical = new StringBuilder(4 * 1024);
 
@@ -200,6 +202,9 @@ public sealed class ProfileSkillProgressSnapshotProvider
             canonical.Append(value);
         }
 
+        Add("L|");
+        Add(localeCode ?? string.Empty);
+        Add("|");
         Add("IDX|");
         Add(indexVersion ?? string.Empty);
         Add("|");

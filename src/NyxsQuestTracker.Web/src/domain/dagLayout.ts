@@ -87,6 +87,7 @@ export interface DagLayoutResult {
 }
 
 export interface TraderLayoutOptions {
+  hideCompleted?: boolean;
   nodeWidth?: number;
   baseNodeHeight?: number;
   nodesep?: number;
@@ -569,12 +570,19 @@ export function layoutTraderTree(
   statusMaps: LiveStatusMaps | null | undefined,
   options: TraderLayoutOptions = {}
 ): DagLayoutResult {
+  const hideCompleted = options.hideCompleted ?? false;
   const nodeWidth = options.nodeWidth ?? DEFAULT_NODE_WIDTH;
   const baseHeight = options.baseNodeHeight ?? DEFAULT_BASE_HEIGHT;
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
 
-  const traderQuests = index.allQuests.filter((q) => q.traderId === traderId);
+  const traderQuests = index.allQuests.filter((q) => {
+    if (q.traderId !== traderId) return false;
+    if (hideCompleted && getQuestStatus(q.questId, statusMaps) === QuestStatus.Success) {
+      return false;
+    }
+    return true;
+  });
   const traderQuestIds = new Set(traderQuests.map((q) => q.questId));
 
   const rawEdgeMap = new Map<string, RawEdge>();

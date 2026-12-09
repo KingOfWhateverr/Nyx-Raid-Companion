@@ -100,12 +100,13 @@ public sealed partial class QuestIndexProvider : IOnLoad
     internal QuestLocaleDumpDto GetQuestLocalesDump(string questId, bool includeObjectives, bool forceRebuild = false)
     {
         var tree = GetOrBuildTree(forceRebuild);
+        var activeLocale = _displayNameResolver.ActiveLocaleCode;
 
         if (string.IsNullOrWhiteSpace(questId))
         {
             return new QuestLocaleDumpDto(
                 QuestId: "",
-                Language: "en",
+                Language: activeLocale,
                 GeneratedAtUtc: DateTime.UtcNow,
                 Entries: Array.Empty<QuestLocaleEntryDto>());
         }
@@ -131,7 +132,7 @@ public sealed partial class QuestIndexProvider : IOnLoad
 
         return new QuestLocaleDumpDto(
             QuestId: questId,
-            Language: "en",
+            Language: activeLocale,
             GeneratedAtUtc: DateTime.UtcNow,
             Entries: entries);
     }
@@ -139,12 +140,13 @@ public sealed partial class QuestIndexProvider : IOnLoad
     public QuestLocaleDumpDto GetObjectiveLocalesDump(string objectiveConditionId, bool forceRebuild = false)
     {
         var tree = GetOrBuildTree(forceRebuild);
+        var activeLocale = _displayNameResolver.ActiveLocaleCode;
 
         if (string.IsNullOrWhiteSpace(objectiveConditionId))
         {
             return new QuestLocaleDumpDto(
                 QuestId: "",
-                Language: "en",
+                Language: activeLocale,
                 GeneratedAtUtc: DateTime.UtcNow,
                 Entries: Array.Empty<QuestLocaleEntryDto>());
         }
@@ -159,7 +161,7 @@ public sealed partial class QuestIndexProvider : IOnLoad
         {
             return new QuestLocaleDumpDto(
                 QuestId: "",
-                Language: "en",
+                Language: activeLocale,
                 GeneratedAtUtc: DateTime.UtcNow,
                 Entries: Array.Empty<QuestLocaleEntryDto>());
         }
@@ -168,7 +170,7 @@ public sealed partial class QuestIndexProvider : IOnLoad
 
         return new QuestLocaleDumpDto(
             QuestId: owningQuestId,
-            Language: "en",
+            Language: activeLocale,
             GeneratedAtUtc: DateTime.UtcNow,
             Entries: entries);
     }

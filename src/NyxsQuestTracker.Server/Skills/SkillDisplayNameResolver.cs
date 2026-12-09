@@ -14,11 +14,13 @@ public sealed class SkillDisplayNameResolver
         _display = display;
     }
 
+    public string ActiveLocaleCode => _display.ActiveLocaleCode;
+
     public string Resolve(string? skillId)
     {
         if (string.IsNullOrWhiteSpace(skillId))
         {
-            return "Skill";
+            return ServerPhraseCatalog.Get(_display.ActiveLocaleCode, "skill.fallback");
         }
 
         var value = skillId.Trim();
