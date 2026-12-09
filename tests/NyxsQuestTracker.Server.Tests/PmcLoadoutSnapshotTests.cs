@@ -689,6 +689,15 @@ public sealed class PmcLoadoutSnapshotTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = [],
         });
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
         var questLocale = new QuestLocaleTextResolver(localeCatalog);
@@ -712,6 +721,8 @@ public sealed class PmcLoadoutSnapshotTests
             BearOnlyQuests = [],
             ProfileBlacklist = [],
             ProfileWhitelist = [],
+            WithheldQuests = [],
+            HiddenVariableGates = [],
             RepeatableQuestTemplates = null!,
             ShowNonSeasonalEventQuests = false,
             EventQuests = [],
