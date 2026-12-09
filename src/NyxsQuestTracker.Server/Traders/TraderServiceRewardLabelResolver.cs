@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Traders;
@@ -7,21 +8,38 @@ namespace NyxsQuestTracker.Server.Traders;
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderServiceRewardLabelResolver
 {
-    private static readonly Dictionary<string, string> ServiceLabelByType =
+    private static readonly Dictionary<string, string> ServicePhraseKeyByType =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["CultistsAid"] = "Sacred Amulet",
-            ["ExUsecLoyalty"] = "Rogue support",
-            ["ZryachiyAid"] = "Zryachiy support",
+            ["CultistsAid"] = "service.cultists_aid",
+            ["ExUsecLoyalty"] = "service.ex_usec_loyalty",
+            ["ZryachiyAid"] = "service.zryachiy_aid",
         };
 
+    private readonly ServerPhraseCatalog? _phraseCatalog;
+
+    public TraderServiceRewardLabelResolver(ServerPhraseCatalog? phraseCatalog = null)
+    {
+        _phraseCatalog = phraseCatalog;
+    }
+
     public string ResolveServiceLabel(string serviceType, IReadOnlyList<string>? itemsToReceive, Func<string, string> itemNameResolver)
+        => ResolveServiceLabel(
+            serviceType,
+            itemsToReceive,
+            itemNameResolver,
+            _phraseCatalog?.ActiveLocaleCode ?? ServerPhraseCatalog.FallbackLocaleCode);
+
+    public string ResolveServiceLabel(
+        string serviceType,
+        IReadOnlyList<string>? itemsToReceive,
+        Func<string, string> itemNameResolver,
+        string? localeCode)
     {
         if (!string.IsNullOrWhiteSpace(serviceType)
-            && ServiceLabelByType.TryGetValue(serviceType, out var mapped)
-            && !string.IsNullOrWhiteSpace(mapped))
+            && ServicePhraseKeyByType.TryGetValue(serviceType, out var phraseKey))
         {
-            return mapped;
+            return ServerPhraseCatalog.Get(localeCode, phraseKey);
         }
 
         if (itemsToReceive is not null)
@@ -41,7 +59,7 @@ public sealed class TraderServiceRewardLabelResolver
         }
 
         return string.IsNullOrWhiteSpace(serviceType)
-            ? "Service"
+            ? ServerPhraseCatalog.Get(localeCode, "service.fallback")
             : serviceType;
     }
 }

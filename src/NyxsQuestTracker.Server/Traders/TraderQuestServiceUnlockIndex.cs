@@ -15,6 +15,7 @@ public sealed class TraderQuestServiceUnlockIndex
     private readonly TraderServiceCatalog _serviceCatalog;
     private readonly Func<string, string> _traderNameResolver;
     private readonly Func<string, IReadOnlyList<string>, string> _serviceLabelResolver;
+    private readonly Func<string> _localeCodeProvider;
     private readonly Action<string> _logError;
 
     private readonly object _gate = new();
@@ -25,15 +26,18 @@ public sealed class TraderQuestServiceUnlockIndex
         TraderServiceCatalog serviceCatalog,
         TraderServiceRewardLabelResolver serviceLabelResolver,
         TraderLocaleResolver traderLocale,
-        SptDisplayNameResolver displayNameResolver)
+        SptDisplayNameResolver displayNameResolver,
+        ServerPhraseCatalog? phraseCatalog = null)
         : this(
             serviceCatalog,
             traderLocale.GetNickname,
             (serviceType, itemsToReceive) => serviceLabelResolver.ResolveServiceLabel(
                 serviceType,
                 itemsToReceive,
-                displayNameResolver.ItemNameOrTpl),
-            message => logger.Error(message))
+                displayNameResolver.ItemNameOrTpl,
+                phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode),
+            message => logger.Error(message),
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
     {
     }
 
@@ -41,12 +45,14 @@ public sealed class TraderQuestServiceUnlockIndex
         TraderServiceCatalog serviceCatalog,
         Func<string, string> traderNameResolver,
         Func<string, IReadOnlyList<string>, string> serviceLabelResolver,
-        Action<string>? logError = null)
+        Action<string>? logError = null,
+        Func<string>? localeCodeProvider = null)
     {
         _serviceCatalog = serviceCatalog;
         _traderNameResolver = traderNameResolver;
         _serviceLabelResolver = serviceLabelResolver;
         _logError = logError ?? (_ => { });
+        _localeCodeProvider = localeCodeProvider ?? (static () => ServerPhraseCatalog.FallbackLocaleCode);
     }
 
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
@@ -113,6 +119,7 @@ public sealed class TraderQuestServiceUnlockIndex
             return new Dictionary<string, IReadOnlyList<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
         }
 
+        var activeLocale = _localeCodeProvider();
         var byQuest = new Dictionary<string, List<QuestRewardDto>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var service in services)
@@ -125,7 +132,7 @@ public sealed class TraderQuestServiceUnlockIndex
             var traderName = _traderNameResolver(service.TraderId);
             var serviceLabel = _serviceLabelResolver(service.ServiceType, service.ItemsToReceive);
 
-            var label = $"Unlocks the {traderName} service \"{serviceLabel}\"";
+            var label = ServerPhraseCatalog.Format(activeLocale, "reward.trader_service_unlock", traderName, serviceLabel);
             var dto = new QuestRewardDto("TraderServiceUnlock", label, null);
 
             foreach (var questId in service.CompletedQuestIds)

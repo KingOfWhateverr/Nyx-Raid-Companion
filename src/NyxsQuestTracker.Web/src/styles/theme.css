@@ -371,6 +371,30 @@ select {
   background: rgba(56, 189, 248, 0.14);
   color: #bae6fd;
 }
+.nqt-tag-event.is-event {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+.nqt-tag-event.is-christmas {
+  border-color: rgba(52, 211, 153, 0.48);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+.nqt-tag-event.is-halloween {
+  border-color: rgba(249, 115, 22, 0.5);
+  background: rgba(249, 115, 22, 0.16);
+  color: #fed7aa;
+}
+.nqt-tag-event.is-mortar {
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+}
+.nqt-tag-event.is-compact {
+  padding: 0 5px;
+  font-size: 10px;
+}
 .nqt-tag-timegate {
   border-color: rgba(251, 191, 36, 0.4);
   background: rgba(251, 191, 36, 0.12);
@@ -635,6 +659,11 @@ select {
 .nqt-profile-select {
   height: 30px;
   max-width: 170px;
+}
+.nqt-lang-select {
+  height: 30px;
+  max-width: 155px;
+  font-size: 12px;
 }
 .nqt-profile-pill {
   display: inline-flex;
@@ -953,6 +982,12 @@ select {
   background: rgba(192, 132, 252, 0.16);
   color: #e9d5ff;
   border: 1px solid rgba(192, 132, 252, 0.4);
+}
+.nqt-mini-tag.nqt-tag-event {
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nqt-dag-obj-count {
   margin-left: auto;
@@ -1443,6 +1478,15 @@ select {
   border-color: var(--nqt-gold-border);
   color: var(--nqt-gold);
 }
+.nqt-reward-stage {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--nqt-gold-soft);
+  border: 1px solid var(--nqt-gold-border);
+  color: #f7da8f;
+  font-size: 10px;
+  font-weight: 600;
+}
 .nqt-reward-amt {
   color: var(--nqt-status-complete-fg);
   font-weight: 600;
@@ -1622,11 +1666,19 @@ select {
   font-size: 17px;
   color: var(--nqt-text-heading);
 }
+.nqt-maps-group-title {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--nqt-text-muted);
+}
 .nqt-map-cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .nqt-map-card {
   position: relative;
@@ -2114,6 +2166,50 @@ select {
 .nqt-checkbox-stack {
   display: grid;
   gap: 8px;
+}
+.nqt-visibility-stack {
+  display: grid;
+  gap: 10px;
+}
+.nqt-visibility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--nqt-border-subtle);
+  flex-wrap: wrap;
+}
+.nqt-visibility-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 180px;
+}
+.nqt-visibility-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nqt-radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.nqt-visibility-hint.is-active {
+  color: var(--nqt-status-complete-fg);
+  background: var(--nqt-status-complete-bg);
+  border-color: var(--nqt-status-complete-border);
+}
+.nqt-visibility-hint.is-hidden {
+  color: var(--nqt-status-locked-fg);
+  background: var(--nqt-status-locked-bg);
+  border-color: var(--nqt-status-locked-border);
+}
+.nqt-mode-select {
+  height: 30px;
+  min-width: 140px;
+  font-size: 12px;
 }
 .nqt-checkbox-row {
   display: flex;

@@ -19,8 +19,8 @@ internal sealed class AchievementRewardHandler : IQuestRewardHandler
             ? null
             : context.Helpers.AchievementNameOrId(achievementId);
         var label = string.IsNullOrWhiteSpace(achievementName)
-            ? "Unlocks achievement"
-            : $"Unlocks achievement {achievementName}";
+            ? context.Helpers.GetPhrase("reward.achievement_fallback")
+            : context.Helpers.FormatPhrase("reward.achievement_named", achievementName);
         return new[] { new QuestRewardDto("Achievement", label, null) };
     }
 }

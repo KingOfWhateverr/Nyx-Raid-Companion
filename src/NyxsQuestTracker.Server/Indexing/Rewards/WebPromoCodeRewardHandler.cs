@@ -23,8 +23,8 @@ internal sealed class WebPromoCodeRewardHandler : IQuestRewardHandler
         }
 
         var label = string.IsNullOrWhiteSpace(promoSummary)
-            ? "Web promo reward (not currently implemented by the SPT server)"
-            : $"{promoSummary} (not currently implemented by the SPT server)";
+            ? context.Helpers.GetPhrase("reward.web_promo_fallback")
+            : context.Helpers.FormatPhrase("reward.web_promo_named", promoSummary);
         return new[] { new QuestRewardDto("WebPromoCode", label, null) };
     }
 }

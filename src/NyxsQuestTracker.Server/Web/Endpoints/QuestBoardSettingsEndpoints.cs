@@ -4,9 +4,12 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Traders;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -19,17 +22,11 @@ internal static class QuestBoardSettingsEndpoints
         try
         {
             var store = context.RequestServices.GetRequiredService<QuestVisibilityStore>();
-            var settings = store.Get();
+            var seasonalResolver = context.RequestServices.GetRequiredService<SptSeasonalEventVisibilityResolver>();
+            var snapshot = seasonalResolver.Resolve(store.Get());
 
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new
-            {
-                showAllEventQuests = settings.ShowAllEventQuests,
-                showChristmasEventQuests = settings.ShowChristmasEventQuests,
-                showHalloweenEventQuests = settings.ShowHalloweenEventQuests,
-                showMortarStrikesEventQuests = settings.ShowMortarStrikesEventQuests,
-                showArenaQuests = settings.ShowArenaQuests
-            });
+            await context.Response.WriteAsJsonAsync(BuildVisibilityGetPayload(snapshot));
         }
         catch (Exception ex)
         {
@@ -45,6 +42,7 @@ internal static class QuestBoardSettingsEndpoints
         try
         {
             var store = context.RequestServices.GetRequiredService<QuestVisibilityStore>();
+            var seasonalResolver = context.RequestServices.GetRequiredService<SptSeasonalEventVisibilityResolver>();
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
             using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
@@ -55,20 +53,41 @@ internal static class QuestBoardSettingsEndpoints
 
             var doc = bodyRead.Document!;
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+                return;
+            }
 
             var current = store.Get();
+
+            if (!TryReadVisibilityMode(root, "christmasMode", "showChristmasEventQuests", current.ChristmasMode, out var christmasMode)
+                || !TryReadVisibilityMode(root, "halloweenMode", "showHalloweenEventQuests", current.HalloweenMode, out var halloweenMode)
+                || !TryReadVisibilityMode(root, "mortarStrikesMode", "showMortarStrikesEventQuests", current.MortarStrikesMode, out var mortarStrikesMode)
+                || !TryReadVisibilityMode(root, "otherEventsMode", "showAllEventQuests", current.OtherEventsMode, out var otherEventsMode))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_visibility_mode" });
+                return;
+            }
+
             var updated = new QuestVisibilityStore.QuestVisibilitySettingsDto(
-                ShowAllEventQuests: ReadBool(root, "showAllEventQuests", current.ShowAllEventQuests),
-                ShowChristmasEventQuests: ReadBool(root, "showChristmasEventQuests", current.ShowChristmasEventQuests),
-                ShowHalloweenEventQuests: ReadBool(root, "showHalloweenEventQuests", current.ShowHalloweenEventQuests),
-                ShowMortarStrikesEventQuests: ReadBool(root, "showMortarStrikesEventQuests", current.ShowMortarStrikesEventQuests),
-                ShowArenaQuests: ReadBool(root, "showArenaQuests", current.ShowArenaQuests));
+                schemaVersion: 2,
+                christmasMode: christmasMode,
+                halloweenMode: halloweenMode,
+                mortarStrikesMode: mortarStrikesMode,
+                otherEventsMode: otherEventsMode,
+                showArenaQuests: ReadBool(root, "showArenaQuests", current.ShowArenaQuests));
 
             store.Save(updated);
 
+            var snapshot = seasonalResolver.Resolve(updated);
             var kicked = provider.TryKickoffRebuildAsync("settings.quest_visibility");
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = true, kicked });
+            await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked));
         }
         catch (Exception ex)
         {
@@ -86,18 +105,19 @@ internal static class QuestBoardSettingsEndpoints
             var store = context.RequestServices.GetRequiredService<LocaleSettingsStore>();
             var discovery = context.RequestServices.GetRequiredService<SptGlobalLocaleDiscovery>();
 
-            var available = discovery.DiscoverGlobalLocaleCodes();
-            var enabled = available.Where(x => string.Equals(x, "en", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (enabled.Count == 0)
+            var languages = discovery.DiscoverLanguages();
+            if (languages.Count == 0)
             {
-                enabled.Add("en");
+                languages = [("en", "English")];
             }
 
-            var current = store.Get().LocaleCode;
-            if (!string.Equals(current, "en", StringComparison.OrdinalIgnoreCase))
-            {
-                current = "en";
-            }
+            var available = languages.Select(x => x.Code).ToList();
+            var enabled = available.ToList();
+
+            var storedCode = store.Get().LocaleCode;
+            var current = discovery.TryResolveSupportedLocaleCode(storedCode, out var canonical)
+                ? canonical
+                : (available.FirstOrDefault(code => string.Equals(code, "en", StringComparison.OrdinalIgnoreCase)) ?? available[0]);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -105,7 +125,8 @@ internal static class QuestBoardSettingsEndpoints
                 ok = true,
                 currentLocaleCode = current,
                 availableLocaleCodes = available,
-                enabledLocaleCodes = enabled
+                enabledLocaleCodes = enabled,
+                languages = languages.Select(x => new { code = x.Code, name = x.Name }).ToArray()
             });
         }
         catch (Exception ex)
@@ -122,6 +143,13 @@ internal static class QuestBoardSettingsEndpoints
         try
         {
             var store = context.RequestServices.GetRequiredService<LocaleSettingsStore>();
+            var discovery = context.RequestServices.GetRequiredService<SptGlobalLocaleDiscovery>();
+            var localeCatalog = context.RequestServices.GetRequiredService<SptLocaleCatalog>();
+            var assortUnlockIndex = context.RequestServices.GetRequiredService<TraderQuestAssortUnlockIndex>();
+            var serviceUnlockIndex = context.RequestServices.GetRequiredService<TraderQuestServiceUnlockIndex>();
+            var hideoutProductionUnlockIndex = context.RequestServices.GetRequiredService<HideoutQuestProductionUnlockIndex>();
+            var snapshotCache = context.RequestServices.GetRequiredService<QuestBoardSnapshotCache>();
+            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
 
             using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
@@ -131,15 +159,33 @@ internal static class QuestBoardSettingsEndpoints
 
             var doc = bodyRead.Document!;
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+                return;
+            }
 
-            var requested = ReadString(root, "localeCode", store.Get().LocaleCode);
-            var normalized = (requested ?? string.Empty).Trim();
-            var applied = string.Equals(normalized, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "en";
+            var requested = ReadString(root, "localeCode", string.Empty);
+            if (!discovery.TryResolveSupportedLocaleCode(requested, out var applied))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "unsupported_locale" });
+                return;
+            }
 
             store.Save(new LocaleSettingsStore.LocaleSettingsDto(LocaleCode: applied));
+            localeCatalog.Refresh();
+            assortUnlockIndex.Invalidate();
+            serviceUnlockIndex.Invalidate();
+            hideoutProductionUnlockIndex.Invalidate();
+            snapshotCache.Clear();
 
+            var kicked = provider.TryKickoffRebuildAsync("settings.locale");
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied });
+            await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied, kicked });
         }
         catch (Exception ex)
         {
@@ -197,25 +243,128 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
+    private static object BuildVisibilityGetPayload(EffectiveQuestVisibilitySnapshot snapshot) => new
+    {
+        christmasMode = snapshot.Configured.ChristmasMode,
+        halloweenMode = snapshot.Configured.HalloweenMode,
+        mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+        otherEventsMode = snapshot.Configured.OtherEventsMode,
+        showArenaQuests = snapshot.Configured.ShowArenaQuests,
+        effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+        sptState = BuildSptStateObject(snapshot.SptState),
+        showChristmasEventQuests = snapshot.Effective.Christmas,
+        showHalloweenEventQuests = snapshot.Effective.Halloween,
+        showMortarStrikesEventQuests = snapshot.Effective.MortarStrikes,
+        showAllEventQuests = snapshot.Effective.OtherEvents
+    };
+
+    private static object BuildVisibilityPostPayload(EffectiveQuestVisibilitySnapshot snapshot, bool kicked) => new
+    {
+        ok = true,
+        kicked,
+        christmasMode = snapshot.Configured.ChristmasMode,
+        halloweenMode = snapshot.Configured.HalloweenMode,
+        mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+        otherEventsMode = snapshot.Configured.OtherEventsMode,
+        showArenaQuests = snapshot.Configured.ShowArenaQuests,
+        effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+        sptState = BuildSptStateObject(snapshot.SptState),
+        showChristmasEventQuests = snapshot.Effective.Christmas,
+        showHalloweenEventQuests = snapshot.Effective.Halloween,
+        showMortarStrikesEventQuests = snapshot.Effective.MortarStrikes,
+        showAllEventQuests = snapshot.Effective.OtherEvents
+    };
+
+    private static object BuildEffectiveVisibilityObject(ResolvedQuestVisibility effective) => new
+    {
+        christmas = effective.Christmas,
+        halloween = effective.Halloween,
+        mortarStrikes = effective.MortarStrikes,
+        otherEvents = effective.OtherEvents,
+        arena = effective.Arena
+    };
+
+    private static object BuildSptStateObject(SptSeasonalState sptState) => new
+    {
+        automaticDetectionEnabled = sptState.AutomaticDetectionEnabled,
+        christmasActive = sptState.ChristmasActive,
+        halloweenActive = sptState.HalloweenActive,
+        showNonSeasonalEventQuests = sptState.ShowNonSeasonalEventQuests
+    };
+
+    private static bool TryReadVisibilityMode(
+        JsonElement root,
+        string modePropertyName,
+        string legacyBoolPropertyName,
+        string currentValue,
+        out string mode)
+    {
+        if (TryGetPropertyIgnoreCase(root, modePropertyName, out var modeProp))
+        {
+            if (modeProp.ValueKind != JsonValueKind.String
+                || !EventVisibilityModes.TryNormalize(modeProp.GetString(), out mode))
+            {
+                mode = string.Empty;
+                return false;
+            }
+
+            return true;
+        }
+
+        if (TryGetPropertyIgnoreCase(root, legacyBoolPropertyName, out var boolProp))
+        {
+            var currentBool = string.Equals(currentValue, EventVisibilityModes.Show, StringComparison.OrdinalIgnoreCase);
+            var parsedBool = ParseBoolProperty(boolProp, currentBool);
+            mode = EventVisibilityModes.FromLegacyBool(parsedBool);
+            return true;
+        }
+
+        mode = currentValue;
+        return true;
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement property)
+    {
+        if (element.TryGetProperty(name, out property))
+        {
+            return true;
+        }
+
+        foreach (var candidate in element.EnumerateObject())
+        {
+            if (candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                property = candidate.Value;
+                return true;
+            }
+        }
+
+        property = default;
+        return false;
+    }
+
     private static bool ReadBool(JsonElement element, string name, bool defaultValue)
     {
-        if (!element.TryGetProperty(name, out var property))
+        if (!TryGetPropertyIgnoreCase(element, name, out var property))
         {
             return defaultValue;
         }
 
-        return property.ValueKind switch
+        return ParseBoolProperty(property, defaultValue);
+    }
+
+    private static bool ParseBoolProperty(JsonElement property, bool defaultValue)
+        => property.ValueKind switch
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             JsonValueKind.String => QuestBoardEndpointUtilities.ParseBool(property.GetString(), defaultValue),
             _ => defaultValue
         };
-    }
 
     private static string ReadString(JsonElement element, string name, string defaultValue)
     {
-        if (!element.TryGetProperty(name, out var property))
+        if (!TryGetPropertyIgnoreCase(element, name, out var property))
         {
             return defaultValue;
         }
@@ -224,5 +373,4 @@ internal static class QuestBoardSettingsEndpoints
             ? property.GetString() ?? defaultValue
             : defaultValue;
     }
-
 }

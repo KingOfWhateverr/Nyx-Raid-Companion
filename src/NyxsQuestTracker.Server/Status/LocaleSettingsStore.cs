@@ -1,25 +1,50 @@
 using System;
 using System.IO;
 using NyxsQuestTracker.Server.IO;
+using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Services.Locales;
 
 namespace NyxsQuestTracker.Server.Status;
-
 
 [Injectable(InjectionType.Singleton)]
 public sealed class LocaleSettingsStore
 {
+    private const string DefaultLocaleCode = "en";
+    private const string FileName = "locale.json";
+
     private readonly object _gate = new();
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
-    private const string FileName = "locale.json";
+    private readonly SptGlobalLocaleDiscovery? _discovery;
+    private readonly Func<string?>? _desiredLocaleProvider;
+    private readonly string? _customFilePath;
 
     private bool _loaded;
     private LocaleSettingsDto _settings = LocaleSettingsDto.Default;
 
-    public LocaleSettingsStore(ISptLogger<NyxsQuestTrackerMod> logger)
+    public LocaleSettingsStore(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        LocaleService? localeService = null,
+        SptGlobalLocaleDiscovery? discovery = null)
+        : this(
+            logger,
+            discovery,
+            localeService is null ? null : () => localeService.GetDesiredGameLocale(),
+            filePath: null)
+    {
+    }
+
+    internal LocaleSettingsStore(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        SptGlobalLocaleDiscovery? discovery,
+        Func<string?>? desiredLocaleProvider,
+        string? filePath)
     {
         _logger = logger;
+        _discovery = discovery;
+        _desiredLocaleProvider = desiredLocaleProvider;
+        _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
     public LocaleSettingsDto Get()
@@ -33,11 +58,14 @@ public sealed class LocaleSettingsStore
 
     public void Save(LocaleSettingsDto settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
         lock (_gate)
         {
             EnsureLoaded();
-            var sanitized = Sanitize(settings) ?? LocaleSettingsDto.Default;
-            var path = GetPath();
+            var fallback = ResolveInitialLocaleSettings();
+            var sanitized = Sanitize(settings) ?? fallback;
+            var path = ResolvePath();
             JsonFileBackedStore.Save(path, sanitized, Sanitize);
             _settings = sanitized;
         }
@@ -50,15 +78,37 @@ public sealed class LocaleSettingsStore
             return;
         }
 
-        var path = GetPath();
-        _settings = JsonFileBackedStore.LoadOrDefault(path, LocaleSettingsDto.Default, Sanitize, LogLoadFailure);
+        var path = ResolvePath();
+        var fallback = ResolveInitialLocaleSettings();
+        _settings = JsonFileBackedStore.LoadOrDefault(path, fallback, Sanitize, LogLoadFailure);
         _loaded = true;
+    }
+
+    private LocaleSettingsDto ResolveInitialLocaleSettings()
+    {
+        if (_desiredLocaleProvider is not null)
+        {
+            try
+            {
+                var desired = _desiredLocaleProvider();
+                if (_discovery is not null && _discovery.TryResolveSupportedLocaleCode(desired, out var canonical))
+                {
+                    return new LocaleSettingsDto(canonical);
+                }
+            }
+            catch
+            {
+                // Desired game locale may be unavailable during isolated startup/tests.
+            }
+        }
+
+        return LocaleSettingsDto.Default;
     }
 
     private void LogLoadFailure(string message)
         => _logger.Warning($"[Nyx''s Quest Tracker] Locale settings: {message}");
 
-    private static LocaleSettingsDto? Sanitize(LocaleSettingsDto? dto)
+    private LocaleSettingsDto? Sanitize(LocaleSettingsDto? dto)
     {
         if (dto is null)
         {
@@ -71,17 +121,29 @@ public sealed class LocaleSettingsStore
             return null;
         }
 
+        if (_discovery is not null)
+        {
+            return _discovery.TryResolveSupportedLocaleCode(code, out var canonical)
+                ? dto with { LocaleCode = canonical }
+                : null;
+        }
+
         return dto with { LocaleCode = code };
     }
 
-    private static string GetPath()
+    private string ResolvePath()
     {
+        if (_customFilePath is not null)
+        {
+            return _customFilePath;
+        }
+
         var dir = ModPathResolver.EnsureDataDirectory();
         return Path.Combine(dir, FileName);
     }
 
     public sealed record LocaleSettingsDto(string LocaleCode)
     {
-        public static LocaleSettingsDto Default => new(LocaleCode: "en");
+        public static LocaleSettingsDto Default => new(LocaleCode: DefaultLocaleCode);
     }
 }

@@ -17,9 +17,10 @@ public sealed class TraderLocaleResolver
 
     public string GetNickname(string? traderIdOrAlias)
     {
+        var activeLocale = _locale.ActiveLocaleCode;
         if (string.IsNullOrWhiteSpace(traderIdOrAlias))
         {
-            return "(Unknown trader)";
+            return ServerPhraseCatalog.Get(activeLocale, "trader.unknown");
         }
 
         var token = traderIdOrAlias.Trim();
@@ -27,15 +28,7 @@ public sealed class TraderLocaleResolver
 
         if (_locale.TryGet($"{traderId} Nickname", out var nick) && !string.IsNullOrWhiteSpace(nick))
         {
-            // Normalize a few special cases to match in-game/common naming.
-            if (nick.Equals("caretaker", StringComparison.OrdinalIgnoreCase))
-                return "Lightkeeper";
-            if (nick.Equals("arena", StringComparison.OrdinalIgnoreCase))
-                return "Ref";
-            if (nick.Equals("БТР", StringComparison.OrdinalIgnoreCase) || nick.Equals("BTR", StringComparison.OrdinalIgnoreCase))
-                return "BTR Driver";
-
-            return nick;
+            return NormalizeSpecialNickname(nick, activeLocale);
         }
 
         // Final fallback: English hardcoded nicknames for vanilla trader ids.
@@ -45,5 +38,26 @@ public sealed class TraderLocaleResolver
         }
 
         return traderId;
+    }
+
+    internal static string NormalizeSpecialNickname(string nickname, string? activeLocaleCode)
+    {
+        if (nickname.Equals("caretaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Lightkeeper";
+        }
+
+        if (nickname.Equals("arena", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ref";
+        }
+
+        if (string.Equals(activeLocaleCode, ServerPhraseCatalog.FallbackLocaleCode, StringComparison.OrdinalIgnoreCase)
+            && nickname.Equals("BTR", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BTR Driver";
+        }
+
+        return nickname;
     }
 }

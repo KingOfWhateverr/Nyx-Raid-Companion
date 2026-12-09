@@ -13,7 +13,8 @@ When the source data is incomplete, prefer a visible limitation over a polished 
 
 Some quests point at zones, quest items, or place identifiers that do not resolve unambiguously from SPT
 `LocationTable` signals, `Assets/quest-map-overrides.json`, quest `location`, sibling inference, or guarded English
-locale hints. Those spatial or quest-item objectives intentionally stay `Unresolved` instead of guessing.
+locale hints (read via `TryGetEnglishGlobalLocaleValue` regardless of active UI locale). Those spatial or quest-item
+objectives intentionally stay `Unresolved` instead of guessing.
 
 ### Reward labeling
 

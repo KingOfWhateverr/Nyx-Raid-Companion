@@ -26,6 +26,8 @@ import {
   type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { getEventBadgeDisplay } from "../i18n/labels";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { QuestStatus } from "../types/api";
 
@@ -55,6 +57,7 @@ export function QuestTreeView({
   selectedDrawerQuestId,
   onOpenSearch,
 }: QuestTreeViewProps): JSX.Element {
+  const { locale, t } = useTranslation();
   const mode: "trader" | "focus" = focusQuestId ? "focus" : "trader";
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
@@ -63,6 +66,7 @@ export function QuestTreeView({
 
   const [focusScope, setFocusScope] = useState<FocusScope>("remaining");
   const [includeDownstream, setIncludeDownstream] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [dimCompleted, setDimCompleted] = useState(false);
   const [hoveredQuestId, setHoveredQuestId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 1 });
@@ -102,8 +106,19 @@ export function QuestTreeView({
         includeDownstream,
       });
     }
-    return layoutTraderTree(questIndex, activeTraderId, statusMaps);
-  }, [mode, focusQuestId, activeTraderId, questIndex, statusMaps, focusScope, includeDownstream]);
+    return layoutTraderTree(questIndex, activeTraderId, statusMaps, {
+      hideCompleted,
+    });
+  }, [
+    mode,
+    focusQuestId,
+    activeTraderId,
+    questIndex,
+    statusMaps,
+    focusScope,
+    includeDownstream,
+    hideCompleted,
+  ]);
 
   // Connected neighbor highlight set when hovering or selecting a node
   const highlightedIds = useMemo(() => {
@@ -202,8 +217,8 @@ export function QuestTreeView({
     });
   }, []);
 
-  // Auto-fit when trader / mode / focus / scope / downstream changes
-  const layoutFitKey = `${mode}|${activeTraderId}|${focusQuestId ?? ""}|${focusScope}|${includeDownstream ? 1 : 0}`;
+  // Auto-fit when trader / mode / focus / scope / downstream / hideCompleted changes
+  const layoutFitKey = `${mode}|${activeTraderId}|${focusQuestId ?? ""}|${focusScope}|${includeDownstream ? 1 : 0}|${hideCompleted ? 1 : 0}`;
   useLayoutEffect(() => {
     const raf = window.requestAnimationFrame(() => {
       fitToViewport();
@@ -320,6 +335,17 @@ export function QuestTreeView({
   const focusQuest = focusQuestId ? questIndex.questById.get(focusQuestId) ?? null : null;
   const collectorAvailable = questIndex.questById.has(questIndex.collectorQuestId);
   const lkAvailable = Boolean(questIndex.lightkeeperUnlockQuestId);
+  const hasActiveFilters =
+    hideCompleted ||
+    dimCompleted ||
+    (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
+
+  const resetFilters = () => {
+    setHideCompleted(false);
+    setDimCompleted(false);
+    setFocusScope("remaining");
+    setIncludeDownstream(false);
+  };
 
   const renderNodeCard = (node: DagNodeLayout) => {
     const status = node.status;
@@ -327,6 +353,7 @@ export function QuestTreeView({
     const isActive = isQuestActiveStatus(status);
     const isAvailable = isQuestAvailableStatus(status);
     const isKappa = questIndex.kappaRequiredIds.has(node.questId);
+    const eventBadge = getEventBadgeDisplay(node.quest.event, locale);
     const progress = getObjectiveProgressSummary(
       node.quest,
       statusMaps,
@@ -387,10 +414,28 @@ export function QuestTreeView({
             </span>
           )}
           {node.quest.minLevel !== null && (
-            <span class="nqt-mono nqt-text-muted">Lv {node.quest.minLevel}+</span>
+            <span class="nqt-mono nqt-text-muted">
+              {t("common.levelPlus", { level: node.quest.minLevel })}
+            </span>
           )}
-          {isKappa && <span class="nqt-mini-tag is-kappa">K</span>}
-          {node.quest.isModded && <span class="nqt-mini-tag is-mod">MOD</span>}
+          {isKappa && (
+            <span class="nqt-mini-tag is-kappa" title={t("common.kappa")}>
+              {t("common.kappaShort")}
+            </span>
+          )}
+          {node.quest.isModded && (
+            <span class="nqt-mini-tag is-mod" title={t("common.modded")}>
+              {t("common.moddedShort")}
+            </span>
+          )}
+          {eventBadge && (
+            <span
+              class={`nqt-mini-tag nqt-tag-event ${eventBadge.cssClass}`}
+              title={eventBadge.label}
+            >
+              {eventBadge.label}
+            </span>
+          )}
           {progress.total > 0 && (
             <span class="nqt-dag-obj-count nqt-mono">
               {progress.completed}/{progress.total}
@@ -416,7 +461,10 @@ export function QuestTreeView({
                   type="button"
                   class="nqt-portal-chip"
                   style={{ borderColor: chip.traderColor }}
-                  title={`Prerequisite from ${chip.traderName}: ${chip.title} (Click to jump, Shift+Click to Focus Path)`}
+                  title={t("tree.prereqPortalTitle", {
+                    trader: chip.traderName,
+                    title: chip.title,
+                  })}
                   onClick={(e) => handlePortalChipClick(e, chip)}
                 >
                   <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
@@ -428,13 +476,17 @@ export function QuestTreeView({
                 <button
                   type="button"
                   class="nqt-portal-hub"
-                  title="Focus full cross-trader dependency path"
+                  title={t("tree.focusUpstreamTitle")}
                   onClick={(e) => {
                     e.stopPropagation();
                     appStore.focusQuestPath(node.questId);
                   }}
                 >
-                  ← {node.incomingCrossTraders.hub.label} · Focus
+                  ←{" "}
+                  {t("tree.hubPrereqs", {
+                    completed: node.incomingCrossTraders.hub.completedCount,
+                    total: node.incomingCrossTraders.hub.totalCount,
+                  })}
                 </button>
               )
             )}
@@ -450,7 +502,10 @@ export function QuestTreeView({
                   type="button"
                   class="nqt-portal-chip"
                   style={{ borderColor: chip.traderColor }}
-                  title={`Unlocks ${chip.traderName}: ${chip.title} (Click to jump)`}
+                  title={t("tree.unlockPortalTitle", {
+                    trader: chip.traderName,
+                    title: chip.title,
+                  })}
                   onClick={(e) => handlePortalChipClick(e, chip)}
                 >
                   <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
@@ -462,14 +517,18 @@ export function QuestTreeView({
                 <button
                   type="button"
                   class="nqt-portal-hub"
-                  title="Focus downstream path"
+                  title={t("tree.focusDownstreamTitle")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setIncludeDownstream(true);
                     appStore.focusQuestPath(node.questId);
                   }}
                 >
-                  → {node.outgoingCrossTraders.hub.label} · Focus
+                  →{" "}
+                  {t("tree.hubUnlocks", {
+                    completed: node.outgoingCrossTraders.hub.completedCount,
+                    total: node.outgoingCrossTraders.hub.totalCount,
+                  })}
                 </button>
               )
             )}
@@ -479,10 +538,20 @@ export function QuestTreeView({
     );
   };
 
+  const localizedNotice = layout.truncatedByCap
+    ? t("tree.focusCapNotice", {
+        shown: layout.nodes.length,
+        total: layout.totalAncestorCount,
+        cap: 220,
+      })
+    : layout.notice
+      ? t("tree.focusNotFound")
+      : null;
+
   return (
     <div class="nqt-tree-view">
       {/* Trader Bar */}
-      <div class="nqt-trader-bar" role="tablist" aria-label="Trader Quest Trees">
+      <div class="nqt-trader-bar" role="tablist" aria-label={t("tree.tablistAria")}>
         {questIndex.traders.map((trader) => {
           const stats = traderStats.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
           const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
@@ -514,7 +583,7 @@ export function QuestTreeView({
               <span class="nqt-trader-pill-name">{trader.name}</span>
               <span class="nqt-trader-pill-counts nqt-mono">
                 {stats.active > 0 && (
-                  <span class="nqt-count-active" title="Active quests">
+                  <span class="nqt-count-active" title={t("tree.activeQuestsTitle")}>
                     {stats.active}
                   </span>
                 )}
@@ -530,13 +599,13 @@ export function QuestTreeView({
       {/* Mode & Controls Toolbar */}
       <div class="nqt-tree-toolbar">
         <div class="nqt-toolbar-group">
-          <div class="nqt-segmented" role="group" aria-label="Tree layout mode">
+          <div class="nqt-segmented" role="group" aria-label={t("tree.modeAria")}>
             <button
               type="button"
               class={`nqt-seg-btn ${mode === "trader" ? "is-active" : ""}`}
               onClick={() => appStore.navigate({ focus: null })}
             >
-              Trader Tree
+              {t("tree.traderTree")}
             </button>
             <button
               type="button"
@@ -553,7 +622,7 @@ export function QuestTreeView({
                 }
               }}
             >
-              Focus Path
+              {t("tree.focusPath")}
             </button>
           </div>
 
@@ -564,9 +633,9 @@ export function QuestTreeView({
               onClick={() =>
                 appStore.focusQuestPath(questIndex.lightkeeperUnlockQuestId!)
               }
-              title="Focus cross-trader path to unlock Lightkeeper"
+              title={t("tree.focusLightkeeperTitle")}
             >
-              Lightkeeper Unlock
+              {t("tree.focusLightkeeper")}
             </button>
           )}
 
@@ -575,9 +644,9 @@ export function QuestTreeView({
               type="button"
               class={`nqt-btn nqt-btn-xs ${focusQuestId === questIndex.collectorQuestId ? "is-highlight" : ""}`}
               onClick={() => appStore.focusQuestPath(questIndex.collectorQuestId)}
-              title="Focus dependency path to Kappa (Collector)"
+              title={t("tree.focusKappaTitle")}
             >
-              Kappa (Collector)
+              {t("tree.focusKappa")}
             </button>
           )}
 
@@ -585,10 +654,10 @@ export function QuestTreeView({
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={onOpenSearch}
-            title="Pick a quest to view or focus"
+            title={t("tree.pickQuestTitle")}
           >
             <IconSearch size={13} />
-            <span>Pick Quest</span>
+            <span>{t("tree.pickQuest")}</span>
           </button>
         </div>
 
@@ -598,20 +667,20 @@ export function QuestTreeView({
               <IconCrosshair size={13} />
               <strong>{getQuestDisplayTitle(focusQuest)}</strong>
             </span>
-            <div class="nqt-segmented" role="group" aria-label="Focus subgraph scope">
+            <div class="nqt-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
               <button
                 type="button"
                 class={`nqt-seg-btn ${focusScope === "remaining" ? "is-active" : ""}`}
                 onClick={() => setFocusScope("remaining")}
               >
-                Remaining
+                {t("tree.remaining")}
               </button>
               <button
                 type="button"
                 class={`nqt-seg-btn ${focusScope === "all" ? "is-active" : ""}`}
                 onClick={() => setFocusScope("all")}
               >
-                All ({layout.totalAncestorCount + 1})
+                {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
               </button>
             </div>
             <label class="nqt-toggle-chip">
@@ -620,33 +689,52 @@ export function QuestTreeView({
                 checked={includeDownstream}
                 onChange={(e) => setIncludeDownstream(e.currentTarget.checked)}
               />
-              <span>Downstream</span>
+              <span>{t("tree.downstream")}</span>
             </label>
           </div>
         )}
 
         <div class="nqt-toolbar-group nqt-toolbar-right">
+          {mode === "trader" && (
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={hideCompleted}
+                onChange={(e) => setHideCompleted(e.currentTarget.checked)}
+              />
+              <span>{t("tree.hideCompleted")}</span>
+            </label>
+          )}
           <label class="nqt-toggle-chip">
             <input
               type="checkbox"
               checked={dimCompleted}
               onChange={(e) => setDimCompleted(e.currentTarget.checked)}
             />
-            <span>Dim Completed</span>
+            <span>{t("tree.dimCompleted")}</span>
           </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              class="nqt-btn nqt-btn-xs"
+              onClick={resetFilters}
+            >
+              {t("tree.resetFilters")}
+            </button>
+          )}
           <button
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={fitToViewport}
-            title="Fit graph to screen (F)"
+            title={t("tree.fitTitle")}
           >
-            Fit
+            {t("tree.fit")}
           </button>
           <button
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={resetZoom100}
-            title="Reset zoom to 100%"
+            title={t("tree.zoom100Title")}
           >
             100%
           </button>
@@ -654,16 +742,16 @@ export function QuestTreeView({
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={centerOnActive}
-            title="Center on active quests (C)"
+            title={t("tree.centerActiveTitle")}
           >
-            Center Active
+            {t("tree.centerActive")}
           </button>
           <button
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={() => zoomAroundCenter(1 / 1.18)}
-            title="Zoom out (-)"
-            aria-label="Zoom out"
+            title={t("tree.zoomOutTitle")}
+            aria-label={t("tree.zoomOutAria")}
           >
             −
           </button>
@@ -672,24 +760,24 @@ export function QuestTreeView({
             type="button"
             class="nqt-btn nqt-btn-xs"
             onClick={() => zoomAroundCenter(1.18)}
-            title="Zoom in (+)"
-            aria-label="Zoom in"
+            title={t("tree.zoomInTitle")}
+            aria-label={t("tree.zoomInAria")}
           >
             +
           </button>
         </div>
       </div>
 
-      {layout.notice && (
+      {localizedNotice && (
         <div class="nqt-tree-notice">
-          <span>{layout.notice}</span>
+          <span>{localizedNotice}</span>
           {focusScope === "all" && (
             <button
               type="button"
               class="nqt-btn nqt-btn-xs"
               onClick={() => setFocusScope("remaining")}
             >
-              Switch to Remaining
+              {t("tree.switchToRemaining")}
             </button>
           )}
         </div>
@@ -707,11 +795,9 @@ export function QuestTreeView({
       >
         {layout.nodes.length === 0 ? (
           <div class="nqt-empty-state">
-            <strong>No quests in this view</strong>
+            <strong>{t("tree.emptyTitle")}</strong>
             <p>
-              {mode === "focus"
-                ? "Try switching scope to All or selecting another focus quest."
-                : "No quests matched the selected trader and visibility filters."}
+              {mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}
             </p>
           </div>
         ) : (
@@ -822,7 +908,7 @@ export function QuestTreeView({
                     left: `${edge.labelPoint.x}px`,
                     top: `${edge.labelPoint.y}px`,
                   }}
-                  title={`Available after ${edge.timegateLabel}`}
+                  title={t("tree.availableAfter", { duration: edge.timegateLabel })}
                 >
                   <IconClock size={10} />
                   <span>{edge.timegateLabel}</span>
@@ -835,18 +921,18 @@ export function QuestTreeView({
         )}
 
         {/* Edge Legend Overlay */}
-        <div class="nqt-tree-legend" aria-label="Edge legend">
+        <div class="nqt-tree-legend" aria-label={t("tree.legendAria")}>
           <span class="nqt-legend-item">
-            <span class="nqt-legend-line is-complete" /> On Complete
+            <span class="nqt-legend-line is-complete" /> {t("trigger.onComplete")}
           </span>
           <span class="nqt-legend-item">
-            <span class="nqt-legend-line is-accept" /> On Accept
+            <span class="nqt-legend-line is-accept" /> {t("trigger.onAccept")}
           </span>
           <span class="nqt-legend-item">
-            <span class="nqt-legend-line is-fail" /> On Fail
+            <span class="nqt-legend-line is-fail" /> {t("trigger.onFail")}
           </span>
           <span class="nqt-legend-item">
-            <IconClock size={11} /> Timegate
+            <IconClock size={11} /> {t("tree.legendTimegate")}
           </span>
         </div>
       </div>

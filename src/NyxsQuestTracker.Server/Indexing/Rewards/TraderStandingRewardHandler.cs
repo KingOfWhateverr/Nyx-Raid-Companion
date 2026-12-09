@@ -15,7 +15,9 @@ internal sealed class TraderStandingRewardHandler : IQuestRewardHandler
         var targetTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target") ?? context.DefaultTraderId;
         var traderNickname = context.Helpers.TryGetTraderNickname(targetTraderId);
         var value = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value");
-        var label = traderNickname is null ? "Trader Rep" : $"{traderNickname} Rep";
+        var label = traderNickname is null
+            ? context.Helpers.GetPhrase("reward.trader_rep_fallback")
+            : context.Helpers.FormatPhrase("reward.trader_rep_named", traderNickname);
         if (value.HasValue)
         {
             label = $"{label} {QuestRewardHandlerContext.FormatTraderStandingValue(value.Value)}";

@@ -17,6 +17,7 @@ import {
   fetchStatusVersion,
   setProfile as apiSetProfile,
   triggerRebuild as apiTriggerRebuild,
+  updateLocale as apiUpdateLocale,
   updateQuestVisibility as apiUpdateQuestVisibility,
 } from "../api/client";
 import {
@@ -37,6 +38,7 @@ import type {
   QuestVisibilitySettingsDto,
   RequiredItemInventoryStackDto,
   SkillProgressGroupDto,
+  UpdateQuestVisibilityRequestDto,
 } from "../types/api";
 import {
   parseRouteFromLocation,
@@ -505,10 +507,20 @@ class AppStore {
         fetchSkillsVersion(pid).catch(() => null),
       ]);
 
-      // 1. Check if indexVersion changed (e.g. rebuild or visibility toggle completed)
+      // 1. Check if indexVersion changed (e.g. rebuild or visibility/locale toggle completed)
       const currentIdxVer = this.state.meta?.indexVersion ?? "";
       if (statusVer.indexVersion && statusVer.indexVersion !== currentIdxVer) {
         await this.refreshIndexOnly();
+        const [visRes, locRes] = await Promise.all([
+          fetchQuestVisibility().catch(() => null),
+          fetchLocaleSettings().catch(() => null),
+        ]);
+        const settingsPatch: Partial<AppStoreState> = {};
+        if (visRes) settingsPatch.questVisibility = visRes;
+        if (locRes) settingsPatch.localeSettings = locRes;
+        if (Object.keys(settingsPatch).length > 0) {
+          this.setState(settingsPatch);
+        }
       }
 
       const patch: Partial<AppStoreState> = {};
@@ -673,16 +685,134 @@ class AppStore {
     }
   }
 
-  async saveQuestVisibility(settings: QuestVisibilitySettingsDto): Promise<void> {
-    this.setState({ isUpdatingSettings: true, questVisibility: settings });
+  private async refreshAllAfterIndexRebuild(): Promise<void> {
+    this.setState({
+      statusVersion: "",
+      itemsVersion: "",
+      hideoutVersion: "",
+      skillsVersion: "",
+    });
+    await this.refreshIndexOnly();
+    await this.fetchAllLiveData(this.state.selectedProfileId, true);
+    this.setState({
+      syncHealth: document.visibilityState === "hidden" ? "paused" : "live",
+      lastSyncedAt: new Date().toISOString(),
+    });
+  }
+
+  async selectLocale(localeCode: string): Promise<void> {
+    const normalized = localeCode.trim();
+    if (!normalized) return;
+    if (normalized.toLowerCase() === getActiveLocale(this.state).toLowerCase()) {
+      return;
+    }
+
+    const prevLocaleSettings = this.state.localeSettings;
+    this.setState({
+      isUpdatingSettings: true,
+      syncHealth: "syncing",
+      statusVersion: "",
+      itemsVersion: "",
+      hideoutVersion: "",
+      skillsVersion: "",
+      localeSettings: prevLocaleSettings
+        ? { ...prevLocaleSettings, currentLocaleCode: normalized }
+        : {
+            ok: true,
+            currentLocaleCode: normalized,
+            availableLocaleCodes: [normalized],
+            enabledLocaleCodes: [normalized],
+          },
+    });
+
     try {
-      const res = await apiUpdateQuestVisibility(settings);
+      const res = await apiUpdateLocale(normalized);
+      const appliedCode = res.localeCode || normalized;
+      const latestLocale = this.state.localeSettings;
+      if (latestLocale) {
+        this.setState({
+          localeSettings: { ...latestLocale, currentLocaleCode: appliedCode },
+        });
+      }
+
       if (res.kicked) {
+        this.setState({
+          rebuildState: {
+            state: "Building",
+            startedUtc: new Date().toISOString(),
+            completedUtc: null,
+            lastError: null,
+          },
+        });
         this.startRebuildPolling();
       } else {
-        await this.refreshIndexOnly();
-        await this.fetchAllLiveData(this.state.selectedProfileId, false);
+        await this.refreshAllAfterIndexRebuild();
       }
+    } catch (err) {
+      this.setState({
+        localeSettings: prevLocaleSettings,
+        syncHealth: "retrying",
+      });
+      throw err;
+    } finally {
+      this.setState({ isUpdatingSettings: false });
+    }
+  }
+
+  async saveQuestVisibility(
+    settings: Partial<UpdateQuestVisibilityRequestDto>
+  ): Promise<void> {
+    const prevVisibility = this.state.questVisibility;
+    this.setState({
+      isUpdatingSettings: true,
+      questVisibility: prevVisibility
+        ? { ...prevVisibility, ...settings }
+        : prevVisibility,
+    });
+
+    try {
+      const res = await apiUpdateQuestVisibility(settings);
+      if (res.settings) {
+        this.setState({ questVisibility: res.settings });
+      } else if (res.christmasMode) {
+        this.setState({
+          questVisibility: {
+            christmasMode: res.christmasMode,
+            halloweenMode: res.halloweenMode ?? "auto",
+            mortarStrikesMode: res.mortarStrikesMode ?? "auto",
+            otherEventsMode: res.otherEventsMode ?? "auto",
+            showArenaQuests: res.showArenaQuests ?? true,
+            effective: res.effective,
+            sptState: res.sptState,
+            showChristmasEventQuests: res.showChristmasEventQuests,
+            showHalloweenEventQuests: res.showHalloweenEventQuests,
+            showMortarStrikesEventQuests: res.showMortarStrikesEventQuests,
+            showAllEventQuests: res.showAllEventQuests,
+          },
+        });
+      } else {
+        const refreshed = await fetchQuestVisibility().catch(() => null);
+        if (refreshed) {
+          this.setState({ questVisibility: refreshed });
+        }
+      }
+
+      if (res.kicked) {
+        this.setState({
+          rebuildState: {
+            state: "Building",
+            startedUtc: new Date().toISOString(),
+            completedUtc: null,
+            lastError: null,
+          },
+        });
+        this.startRebuildPolling();
+      } else {
+        await this.refreshAllAfterIndexRebuild();
+      }
+    } catch (err) {
+      this.setState({ questVisibility: prevVisibility });
+      throw err;
     } finally {
       this.setState({ isUpdatingSettings: false });
     }
@@ -703,8 +833,7 @@ class AppStore {
     const res = await fetchRebuildStatus();
     this.setState({ rebuildState: res.state });
     if (res.state.state === "Ready") {
-      await this.refreshIndexOnly();
-      await this.fetchAllLiveData(this.state.selectedProfileId, false);
+      await this.refreshAllAfterIndexRebuild();
     }
   }
 
@@ -719,8 +848,7 @@ class AppStore {
           return;
         }
         if (res.state.state === "Ready") {
-          await this.refreshIndexOnly();
-          await this.fetchAllLiveData(this.state.selectedProfileId, false);
+          await this.refreshAllAfterIndexRebuild();
         }
       } catch {
         // Ignore transient poll errors
@@ -731,6 +859,12 @@ class AppStore {
 }
 
 export const appStore = new AppStore();
+
+export function getActiveLocale(
+  state: Pick<AppStoreState, "localeSettings" | "meta">
+): string {
+  return state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
+}
 
 export function useAppStore(): AppStoreState {
   const [snapshot, setSnapshot] = useState<AppStoreState>(() => appStore.getState());
@@ -743,4 +877,9 @@ export function useAppStore(): AppStoreState {
   }, []);
 
   return snapshot;
+}
+
+export function useActiveLocale(): string {
+  const state = useAppStore();
+  return getActiveLocale(state);
 }

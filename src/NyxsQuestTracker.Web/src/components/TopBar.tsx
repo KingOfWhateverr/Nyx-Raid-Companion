@@ -1,4 +1,9 @@
 import type { JSX } from "preact";
+import { formatTime, type TranslationKey } from "../i18n";
+import {
+  getAvailableLanguageOptions,
+  useTranslation,
+} from "../i18n/useTranslation";
 import { appStore, type AppStoreState } from "../state/store";
 import type { AppView } from "../state/router";
 import {
@@ -18,30 +23,32 @@ interface TopBarProps {
 
 const NAV_ITEMS: Array<{
   view: AppView;
-  label: string;
+  labelKey: TranslationKey;
   renderIcon: () => JSX.Element;
 }> = [
-  { view: "tree", label: "Quest Tree", renderIcon: () => <IconTree size={15} /> },
-  { view: "traders", label: "By Trader", renderIcon: () => <IconUsers size={15} /> },
-  { view: "maps", label: "By Map", renderIcon: () => <IconMap size={15} /> },
-  { view: "catalog", label: "Catalog", renderIcon: () => <IconCatalog size={15} /> },
-  { view: "progress", label: "Progress", renderIcon: () => <IconProgress size={15} /> },
-  { view: "settings", label: "Settings", renderIcon: () => <IconSettings size={15} /> },
+  { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
+  { view: "traders", labelKey: "topbar.navTraders", renderIcon: () => <IconUsers size={15} /> },
+  { view: "maps", labelKey: "topbar.navMaps", renderIcon: () => <IconMap size={15} /> },
+  { view: "catalog", labelKey: "topbar.navCatalog", renderIcon: () => <IconCatalog size={15} /> },
+  { view: "progress", labelKey: "topbar.navProgress", renderIcon: () => <IconProgress size={15} /> },
+  { view: "settings", labelKey: "topbar.navSettings", renderIcon: () => <IconSettings size={15} /> },
 ];
 
 export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
+  const { locale, t } = useTranslation();
   const { route, profiles, selectedProfileId, activeProfile, syncHealth, rebuildState } = state;
   const isRebuilding = rebuildState?.state === "Building";
+  const languages = getAvailableLanguageOptions(state.localeSettings);
 
   const syncLabel = isRebuilding
-    ? "Rebuilding"
+    ? t("topbar.syncRebuilding")
     : syncHealth === "live"
-      ? "Live"
+      ? t("topbar.syncLive")
       : syncHealth === "syncing"
-        ? "Syncing"
+        ? t("topbar.syncSyncing")
         : syncHealth === "paused"
-          ? "Paused"
-          : "Retrying";
+          ? t("topbar.syncPaused")
+          : t("topbar.syncRetrying");
 
   return (
     <header class="nqt-topbar">
@@ -50,13 +57,13 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
           type="button"
           class="nqt-brand-btn"
           onClick={() => appStore.setView("tree")}
-          title="Nyx's Quest Tracker"
+          title={t("topbar.brandTitle")}
         >
           <span class="nqt-brand-mark">NQT</span>
-          <span class="nqt-brand-text">Quest Tracker</span>
+          <span class="nqt-brand-text">{t("topbar.brandName")}</span>
         </button>
 
-        <nav class="nqt-nav" aria-label="Primary views">
+        <nav class="nqt-nav" aria-label={t("topbar.navLabel")}>
           {NAV_ITEMS.map((item) => {
             const active = route.view === item.view;
             return (
@@ -68,7 +75,7 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
                 onClick={() => appStore.setView(item.view)}
               >
                 {item.renderIcon()}
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
               </button>
             );
           })}
@@ -80,17 +87,17 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
           type="button"
           class="nqt-search-trigger"
           onClick={onOpenSearch}
-          title="Search quests (Ctrl+K or /)"
+          title={t("topbar.searchTooltip")}
         >
           <IconSearch size={14} />
-          <span class="nqt-search-trigger-label">Search quests…</span>
+          <span class="nqt-search-trigger-label">{t("topbar.searchPlaceholder")}</span>
           <kbd class="nqt-kbd">Ctrl K</kbd>
         </button>
 
         <div class="nqt-profile-box">
           <select
             class="nqt-select nqt-profile-select"
-            aria-label="Active PMC Profile"
+            aria-label={t("topbar.profileAria")}
             value={selectedProfileId}
             onChange={(e) => {
               const target = e.currentTarget;
@@ -98,7 +105,7 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
             }}
           >
             {profiles.length === 0 ? (
-              <option value="">No profile</option>
+              <option value="">{t("topbar.noProfile")}</option>
             ) : (
               profiles.map((p) => (
                 <option key={p.profileId} value={p.profileId}>
@@ -110,10 +117,29 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
           {activeProfile && (
             <div class="nqt-profile-pill">
               <span class="nqt-profile-side">{(activeProfile.side || "PMC").toUpperCase()}</span>
-              <span class="nqt-profile-lvl">Lv {activeProfile.level}</span>
+              <span class="nqt-profile-lvl">
+                {t("common.levelShort", { level: activeProfile.level })}
+              </span>
             </div>
           )}
         </div>
+
+        <select
+          class="nqt-select nqt-lang-select"
+          aria-label={t("topbar.languageAria")}
+          title={t("topbar.languageAria")}
+          value={locale}
+          disabled={state.isUpdatingSettings || isRebuilding}
+          onChange={(e) => {
+            void appStore.selectLocale(e.currentTarget.value);
+          }}
+        >
+          {languages.map((lang) => (
+            <option key={lang.code} value={lang.code}>
+              {lang.code.toUpperCase()} · {lang.name}
+            </option>
+          ))}
+        </select>
 
         <button
           type="button"
@@ -121,8 +147,10 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
           onClick={() => void appStore.pollTick(true)}
           title={
             state.lastSyncedAt
-              ? `Last synced ${new Date(state.lastSyncedAt).toLocaleTimeString()} · Click to refresh`
-              : "Click to refresh live status"
+              ? t("topbar.syncTooltipWithTime", {
+                  time: formatTime(state.lastSyncedAt, locale),
+                })
+              : t("topbar.syncTooltipDefault")
           }
         >
           <span class="nqt-sync-dot" />

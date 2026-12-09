@@ -24,15 +24,15 @@ internal sealed class AssortmentUnlockRewardHandler : IQuestRewardHandler
         string label;
         if (!string.IsNullOrWhiteSpace(itemName) && !string.IsNullOrWhiteSpace(traderNickname) && loyaltyLevel.HasValue)
         {
-            label = $"Unlock purchase of {itemName} at {traderNickname} LL{loyaltyLevel.Value}";
+            label = context.Helpers.FormatPhrase("reward.assortment_unlock_full", itemName, traderNickname, loyaltyLevel.Value);
         }
         else if (!string.IsNullOrWhiteSpace(itemName))
         {
-            label = $"Unlock purchase of {itemName}";
+            label = context.Helpers.FormatPhrase("reward.assortment_unlock_item", itemName);
         }
         else
         {
-            label = "Assortment unlock";
+            label = context.Helpers.GetPhrase("reward.assortment_unlock_fallback");
         }
 
         return new[] { new QuestRewardDto("AssortmentUnlock", label, null) };

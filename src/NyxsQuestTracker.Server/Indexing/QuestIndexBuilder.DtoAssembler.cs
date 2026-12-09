@@ -59,7 +59,8 @@ internal sealed class QuestIndexDtoAssembler
         int totalObjectiveRoots,
         int totalObjectiveLeaves,
         MapResolutionCounters mapResolutionCounters,
-        long buildDurationMs)
+        long buildDurationMs,
+        string? localeCode = null)
     {
         var stats = new QuestIndexStatsDto(
             QuestCount: quests.Count,
@@ -72,7 +73,7 @@ internal sealed class QuestIndexDtoAssembler
             MapResolvedByAliasCount: mapResolutionCounters.ResolvedByAlias,
             MapResolvedByTargetCount: mapResolutionCounters.ResolvedByTarget);
 
-        var indexVersion = QuestIndexBuilder.ComputeContentHash(apiVersion, stats, quests);
+        var indexVersion = QuestIndexBuilder.ComputeContentHash(apiVersion, stats, quests, localeCode);
         return new QuestIndexResponseDto(
             ApiVersion: apiVersion,
             IndexVersion: indexVersion,

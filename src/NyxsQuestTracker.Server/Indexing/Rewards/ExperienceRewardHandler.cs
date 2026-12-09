@@ -14,6 +14,6 @@ internal sealed class ExperienceRewardHandler : IQuestRewardHandler
     {
         var amount = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")
             ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
-        return new[] { new QuestRewardDto("Experience", "EXP", amount) };
+        return new[] { new QuestRewardDto("Experience", context.Helpers.GetPhrase("reward.experience"), amount) };
     }
 }

@@ -42,8 +42,8 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/hideout` | Read hideout progress for the selected profile. |
 | GET | `/questboard/api/skills/version` | Read the current skill progress version. |
 | GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
-| GET/POST | `/questboard/api/settings/quest-visibility` | Read or update quest visibility settings. |
-| GET/POST | `/questboard/api/settings/locale` | Read or update locale settings. Only English (`en`) is currently applied. |
+| GET/POST | `/questboard/api/settings/quest-visibility` | Read or update 3-state event (`auto`/`show`/`hide`) and Arena quest visibility settings. |
+| GET/POST | `/questboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
 | POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
 
 Debug routes are registered and return `200` only when `enableDebugEndpoints` is `true` in the runtime settings file
@@ -52,3 +52,25 @@ routes are:
 
 - `GET/POST /questboard/debug/raw-quest-db`
 - `GET/POST /questboard/debug/location-hints`
+
+## Settings endpoints
+
+### Quest visibility (`/questboard/api/settings/quest-visibility`)
+
+- **GET** returns the configured modes (`christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode` as
+  `"auto"`, `"show"`, or `"hide"`, plus `showArenaQuests`), resolved `effective` flags (`christmas`, `halloween`,
+  `mortarStrikes`, `otherEvents`, `arena`), live `sptState` (`automaticDetectionEnabled`, `christmasActive`,
+  `halloweenActive`, `showNonSeasonalEventQuests`), and legacy compatibility booleans derived from `effective`.
+- **POST** accepts `christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode` (or legacy boolean keys)
+  and `showArenaQuests`, saves `data/quest-visibility.json`, starts an async index rebuild (`settings.quest_visibility`),
+  and returns `{ ok, kicked, ...snapshot }`. Invalid mode values return `400` (`invalid_visibility_mode`).
+
+### Locale (`/questboard/api/settings/locale`)
+
+- **GET** returns `ok`, `currentLocaleCode`, `availableLocaleCodes`, `enabledLocaleCodes` (all discovered SPT codes are
+  enabled), and `languages` (`{ code, name }` entries discovered by `SptGlobalLocaleDiscovery` across SPT's 17 locales).
+- **POST** accepts `{ "localeCode": "<code>" }`, validates via `SptGlobalLocaleDiscovery`, persists `data/locale.json`,
+  refreshes `SptLocaleCatalog`, invalidates `TraderQuestAssortUnlockIndex`, `TraderQuestServiceUnlockIndex`, and
+  `HideoutQuestProductionUnlockIndex`, clears `QuestBoardSnapshotCache`, and triggers an async index rebuild
+  (`settings.locale`), returning `{ ok: true, localeCode, kicked }`. Unsupported codes return `400`
+  (`unsupported_locale`).

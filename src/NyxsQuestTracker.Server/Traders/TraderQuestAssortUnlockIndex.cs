@@ -22,6 +22,7 @@ public sealed class TraderQuestAssortUnlockIndex
     private readonly Func<string, string> _traderNameResolver;
     private readonly Func<string, string> _itemNameResolver;
     private readonly Func<string, string> _customizationNameResolver;
+    private readonly Func<string> _localeCodeProvider;
     private readonly Action<string> _logError;
 
     private readonly object _gate = new();
@@ -32,14 +33,16 @@ public sealed class TraderQuestAssortUnlockIndex
         TraderLocaleResolver traderLocale,
         SptDisplayNameResolver displayNameResolver,
         TradersTable traders,
-        TemplateTable templates)
+        TemplateTable templates,
+        ServerPhraseCatalog? phraseCatalog = null)
         : this(
             traders,
             templates,
             traderLocale.GetNickname,
             displayNameResolver.ItemNameOrTpl,
             displayNameResolver.CustomizationNameOrId,
-            message => logger.Error(message))
+            message => logger.Error(message),
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
     {
     }
 
@@ -49,7 +52,8 @@ public sealed class TraderQuestAssortUnlockIndex
         Func<string, string> traderNameResolver,
         Func<string, string> itemNameResolver,
         Func<string, string> customizationNameResolver,
-        Action<string>? logError = null)
+        Action<string>? logError = null,
+        Func<string>? localeCodeProvider = null)
     {
         _traders = traders;
         _templates = templates;
@@ -57,6 +61,7 @@ public sealed class TraderQuestAssortUnlockIndex
         _itemNameResolver = itemNameResolver;
         _customizationNameResolver = customizationNameResolver;
         _logError = logError ?? (_ => { });
+        _localeCodeProvider = localeCodeProvider ?? (static () => ServerPhraseCatalog.FallbackLocaleCode);
     }
 
     public IReadOnlyList<QuestRewardDto> GetRewardsForQuest(string questId)
@@ -230,8 +235,10 @@ public sealed class TraderQuestAssortUnlockIndex
                 assort.LoyalLevelItems?.TryGetValue(assortId, out loyaltyLevel);
 
                 var itemName = _itemNameResolver(itemTpl.ToString());
-                var loyaltySuffix = loyaltyLevel > 0 ? $" LL{loyaltyLevel}" : string.Empty;
-                var label = $"Unlock purchase of {itemName} at {traderName}{loyaltySuffix}";
+                var activeLocale = _localeCodeProvider();
+                var label = loyaltyLevel > 0
+                    ? ServerPhraseCatalog.Format(activeLocale, "reward.assortment_unlock_full", itemName, traderName, loyaltyLevel)
+                    : ServerPhraseCatalog.Format(activeLocale, "reward.assortment_unlock_at_trader", itemName, traderName);
 
                 assortUnlockLabelByAssortId[assortId.ToString()] = label;
                 AddReward(
@@ -250,6 +257,7 @@ public sealed class TraderQuestAssortUnlockIndex
         Trader trader)
     {
         var traderName = _traderNameResolver(traderId);
+        var activeLocale = _localeCodeProvider();
 
         foreach (var suit in trader.Suits ?? [])
         {
@@ -261,7 +269,7 @@ public sealed class TraderQuestAssortUnlockIndex
             var suiteId = suit.SuiteId.ToString();
             var suitName = ResolveCustomizationName(suit.SuiteId);
             var suitSide = ResolveCustomizationSide(suit.SuiteId);
-            var loyaltySuffix = FormatLoyaltySuffix(suit.Requirements.LoyaltyLevel);
+            var loyaltyLevel = TryParseLoyaltyLevel(suit.Requirements.LoyaltyLevel);
 
             foreach (var questId in questRequirements)
             {
@@ -270,7 +278,9 @@ public sealed class TraderQuestAssortUnlockIndex
                     continue;
                 }
 
-                var label = $"Unlock purchase of {suitName} clothing at {traderName}{loyaltySuffix}";
+                var label = loyaltyLevel.HasValue
+                    ? ServerPhraseCatalog.Format(activeLocale, "reward.clothing_unlock_full", suitName, traderName, loyaltyLevel.Value)
+                    : ServerPhraseCatalog.Format(activeLocale, "reward.clothing_unlock_at_trader", suitName, traderName);
                 if (!string.IsNullOrWhiteSpace(suitSide))
                 {
                     label = $"[{suitSide}] {label}";
@@ -345,17 +355,17 @@ public sealed class TraderQuestAssortUnlockIndex
             : string.Empty;
     }
 
-    private static string FormatLoyaltySuffix(double? loyaltyLevel)
+    private static int? TryParseLoyaltyLevel(double? loyaltyLevel)
     {
         if (!loyaltyLevel.HasValue
             || loyaltyLevel.Value <= 0
             || loyaltyLevel.Value != Math.Truncate(loyaltyLevel.Value)
             || loyaltyLevel.Value > int.MaxValue)
         {
-            return string.Empty;
+            return null;
         }
 
-        return $" LL{(int)loyaltyLevel.Value}";
+        return (int)loyaltyLevel.Value;
     }
 
     private static string NormalizeSideToken(string? token)

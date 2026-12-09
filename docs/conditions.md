@@ -49,3 +49,7 @@ The tracker can often label a condition clearly without claiming it fully reprod
 
 Use a readable summary when the source data supports it. Otherwise, keep the structure visible and do not infer
 more meaning than the source data provides.
+
+Objective text and fail-condition summaries follow the active SPT locale (`QuestLocaleTextResolver` and
+`ServerPhraseCatalog` across all 17 languages), while guarded map-hint resolution in `QuestObjectiveMapFinalizer`
+always reads invariant English text via `TryGetEnglishGlobalLocaleValue`.

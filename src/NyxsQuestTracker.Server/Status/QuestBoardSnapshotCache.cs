@@ -10,6 +10,8 @@ public sealed class QuestBoardSnapshotCache
 {
     private readonly ConcurrentDictionary<string, CacheSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
 
+    public void Clear() => _slots.Clear();
+
     internal T GetOrCreate<T>(
         string category,
         string? profileId,

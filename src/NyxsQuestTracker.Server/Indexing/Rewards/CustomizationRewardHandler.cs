@@ -22,14 +22,14 @@ internal sealed class CustomizationRewardHandler : IQuestRewardHandler
         string label;
         if (string.IsNullOrWhiteSpace(customizationId))
         {
-            label = "Hideout Customization";
+            label = context.Helpers.GetPhrase("reward.customization_fallback");
         }
         else
         {
             var resolvedCustomizationName = context.Helpers.CustomizationNameOrId(customizationId);
             label = string.IsNullOrWhiteSpace(resolvedCustomizationName)
-                ? "Hideout Customization"
-                : $"Hideout Customization: {resolvedCustomizationName}";
+                ? context.Helpers.GetPhrase("reward.customization_fallback")
+                : context.Helpers.FormatPhrase("reward.customization_named", resolvedCustomizationName);
         }
 
         return new[] { new QuestRewardDto("CustomizationDirect", label, null) };

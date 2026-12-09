@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { QuestDetailContent } from "../components/QuestDetailContent";
-import { QuestStatusBadge } from "../components/StatusViews";
+import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import {
   formatMapRefLabel,
@@ -15,6 +15,7 @@ import {
   type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import type { QuestBranchDto, QuestStatusTraderInfoDto } from "../types/api";
 import { QuestStatus } from "../types/api";
@@ -34,6 +35,7 @@ export function ByTraderView({
   traderStatusById,
   selectedTraderId,
 }: ByTraderViewProps): JSX.Element {
+  const { t } = useTranslation();
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
@@ -133,8 +135,8 @@ export function ByTraderView({
   return (
     <div class="nqt-split-shell nqt-bytrader-layout">
       {/* Left Trader Rail */}
-      <aside class="nqt-trader-rail" aria-label="Traders">
-        <div class="nqt-panel-head">Traders</div>
+      <aside class="nqt-trader-rail" aria-label={t("traders.railAria")}>
+        <div class="nqt-panel-head">{t("traders.railTitle")}</div>
         <div class="nqt-trader-rail-list">
           {questIndex.traders.map((trader) => {
             const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
@@ -175,10 +177,15 @@ export function ByTraderView({
                   </div>
                   <div class="nqt-trader-rail-meta nqt-mono">
                     <span>
-                      {counts.complete}/{counts.total} done
+                      {t("traders.doneCount", {
+                        complete: counts.complete,
+                        total: counts.total,
+                      })}
                     </span>
                     {counts.active > 0 && (
-                      <span class="nqt-count-active">{counts.active} active</span>
+                      <span class="nqt-count-active">
+                        {t("traders.activeCount", { count: counts.active })}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -189,27 +196,27 @@ export function ByTraderView({
       </aside>
 
       {/* Center Quest List */}
-      <section class="nqt-list-pane" aria-label="Trader quests">
+      <section class="nqt-list-pane" aria-label={t("traders.listAria")}>
         <div class="nqt-filter-bar">
           <input
             type="search"
             class="nqt-input"
-            placeholder="Filter quests by title or ID…"
+            placeholder={t("traders.filterPlaceholder")}
             value={search}
             onInput={(e) => setSearch(e.currentTarget.value)}
           />
           <select
             class="nqt-select"
-            aria-label="Filter by status"
+            aria-label={t("traders.statusAria")}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.currentTarget.value as StatusFilter)}
           >
-            <option value="all">All Statuses</option>
-            <option value="active">In Progress / Ready</option>
-            <option value="available">Available</option>
-            <option value="locked">Locked</option>
-            <option value="complete">Complete</option>
-            <option value="failed">Failed</option>
+            <option value="all">{t("traders.allStatuses")}</option>
+            <option value="active">{t("status.active")}</option>
+            <option value="available">{t("status.available")}</option>
+            <option value="locked">{t("status.locked")}</option>
+            <option value="complete">{t("status.completed")}</option>
+            <option value="failed">{t("status.failed")}</option>
           </select>
           <div class="nqt-filter-toggles">
             <label class="nqt-toggle-chip">
@@ -218,7 +225,7 @@ export function ByTraderView({
                 checked={hideCompleted}
                 onChange={(e) => setHideCompleted(e.currentTarget.checked)}
               />
-              <span>Hide Done</span>
+              <span>{t("traders.hideCompleted")}</span>
             </label>
             <label class="nqt-toggle-chip">
               <input
@@ -226,7 +233,7 @@ export function ByTraderView({
                 checked={kappaOnly}
                 onChange={(e) => setKappaOnly(e.currentTarget.checked)}
               />
-              <span>Kappa</span>
+              <span>{t("common.kappa")}</span>
             </label>
             <label class="nqt-toggle-chip">
               <input
@@ -234,7 +241,7 @@ export function ByTraderView({
                 checked={moddedOnly}
                 onChange={(e) => setModdedOnly(e.currentTarget.checked)}
               />
-              <span>Modded</span>
+              <span>{t("common.modded")}</span>
             </label>
           </div>
         </div>
@@ -242,8 +249,8 @@ export function ByTraderView({
         <div class="nqt-quest-list-scroll">
           {filteredQuests.length === 0 ? (
             <div class="nqt-empty-state">
-              <strong>No quests match filters</strong>
-              <p>Try clearing status filters or search text.</p>
+              <strong>{t("traders.emptyTitle")}</strong>
+              <p>{t("traders.emptyHint")}</p>
             </div>
           ) : (
             filteredQuests.map((quest) => {
@@ -276,13 +283,18 @@ export function ByTraderView({
                   </div>
                   <div class="nqt-quest-row-meta">
                     {quest.minLevel !== null && (
-                      <span class="nqt-mono nqt-text-muted">Lv {quest.minLevel}+</span>
+                      <span class="nqt-mono nqt-text-muted">
+                        {t("common.levelPlus", { level: quest.minLevel })}
+                      </span>
                     )}
                     {mapLabels.length > 0 && (
                       <span class="nqt-text-secondary">{mapLabels.join(", ")}</span>
                     )}
-                    {isKappa && <span class="nqt-tag nqt-tag-kappa">Kappa</span>}
-                    {quest.isModded && <span class="nqt-tag nqt-tag-modded">Modded</span>}
+                    {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
+                    {quest.isModded && (
+                      <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                    )}
+                    <EventCategoryBadge event={quest.event} compact />
                   </div>
                   {progress.total > 0 && (
                     <div class="nqt-quest-row-progress">
@@ -305,7 +317,7 @@ export function ByTraderView({
       </section>
 
       {/* Right Split Detail Pane */}
-      <section class="nqt-detail-pane" aria-label="Selected quest details">
+      <section class="nqt-detail-pane" aria-label={t("traders.detailAria")}>
         {selectedQuest ? (
           <div class="nqt-detail-pane-scroll">
             <QuestDetailContent
@@ -324,8 +336,8 @@ export function ByTraderView({
           </div>
         ) : (
           <div class="nqt-empty-state">
-            <strong>Select a quest</strong>
-            <p>Choose a quest from the list to inspect objectives and requirements.</p>
+            <strong>{t("traders.selectTitle")}</strong>
+            <p>{t("traders.selectHint")}</p>
           </div>
         )}
       </section>

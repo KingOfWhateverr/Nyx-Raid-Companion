@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
 import { IconClose } from "./Icons";
 import { QuestDetailContent } from "./QuestDetailContent";
@@ -16,6 +17,7 @@ export function QuestDetailDrawer({
   questIndex,
   statusMaps,
 }: QuestDetailDrawerProps): JSX.Element | null {
+  const { t } = useTranslation();
   const quest = questId ? questIndex.questById.get(questId) ?? null : null;
 
   useEffect(() => {
@@ -37,17 +39,17 @@ export function QuestDetailDrawer({
       onClick={() => appStore.closeQuestDrawer()}
       role="dialog"
       aria-modal="true"
-      aria-label="Quest details"
+      aria-label={t("detail.dialogAria")}
     >
       <aside class="nqt-drawer" onClick={(e) => e.stopPropagation()}>
         <div class="nqt-drawer-topbar">
-          <span class="nqt-drawer-kicker">Quest Dossier</span>
+          <span class="nqt-drawer-kicker">{t("detail.kicker")}</span>
           <button
             type="button"
             class="nqt-icon-btn"
             onClick={() => appStore.closeQuestDrawer()}
-            aria-label="Close quest drawer"
-            title="Close (Esc)"
+            aria-label={t("detail.closeAria")}
+            title={t("detail.closeTitle")}
           >
             <IconClose size={16} />
           </button>

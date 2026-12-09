@@ -24,19 +24,19 @@ internal sealed class ProductionSchemeRewardHandler : IQuestRewardHandler
         string label;
         if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName) && areaLevel.HasValue)
         {
-            label = $"Unlock craft for {productName} at {areaName} level {areaLevel.Value}";
+            label = context.Helpers.FormatPhrase("reward.production_unlock_full", productName, areaName, areaLevel.Value);
         }
         else if (!string.IsNullOrWhiteSpace(productName) && !string.IsNullOrWhiteSpace(areaName))
         {
-            label = $"Unlock craft for {productName} at {areaName}";
+            label = context.Helpers.FormatPhrase("reward.production_unlock_area", productName, areaName);
         }
         else if (!string.IsNullOrWhiteSpace(productName))
         {
-            label = $"Unlock craft for {productName}";
+            label = context.Helpers.FormatPhrase("reward.production_unlock_item", productName);
         }
         else
         {
-            label = "Craft unlock";
+            label = context.Helpers.GetPhrase("reward.production_unlock_fallback");
         }
 
         return new[] { new QuestRewardDto("ProductionScheme", label, null) };

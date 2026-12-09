@@ -99,6 +99,7 @@ internal static class QuestBoardUiMetadataHelper
         {
             modVersion,
             indexVersion = tree.IndexVersion,
+            localeCode = displayNameResolver.ActiveLocaleCode,
             indexState = new
             {
                 state = indexState.State,
@@ -125,7 +126,7 @@ internal static class QuestBoardUiMetadataHelper
 
         foreach (var ch in value)
         {
-            if (char.IsLetterOrDigit(ch))
+            if (char.IsAsciiLetterOrDigit(ch))
             {
                 buf[n++] = char.ToLowerInvariant(ch);
                 continue;
@@ -261,12 +262,20 @@ internal static class QuestBoardUiMetadataHelper
                 var avatarUrl = traderAvatars.TryGetAvatarFilePath(t.TraderId, out _)
                     ? $"/questboard/assets/trader-avatar/{Uri.EscapeDataString(t.TraderId)}"
                     : null;
+                var slug = TraderIdentityRegistry.TryGetCanonicalSlug(t.TraderId);
+                if (string.IsNullOrWhiteSpace(slug))
+                {
+                    var css = CssSlug(name);
+                    slug = string.Equals(css, "none", StringComparison.Ordinal)
+                        ? $"trader-{t.TraderId.Trim().ToLowerInvariant()}"
+                        : css;
+                }
 
                 return new
                 {
                     traderId = t.TraderId,
                     name,
-                    slug = CssSlug(name),
+                    slug,
                     order,
                     avatarUrl,
                 };
@@ -317,9 +326,7 @@ internal static class QuestBoardUiMetadataHelper
         return mapIds
             .Select(mapId =>
             {
-                var name = string.Equals(mapId, FactoryDayMapId, StringComparison.OrdinalIgnoreCase)
-                    ? "Factory"
-                    : mapLocale.GetDisplayName(mapId);
+                var name = mapLocale.GetDisplayName(mapId);
                 var order = GetMapUiOrderIndex(mapId);
                 var isSynthetic = s_syntheticMapIds.Contains(mapId);
                 TryGetMapBannerAssetUrl(mapId, out var bannerUrl);

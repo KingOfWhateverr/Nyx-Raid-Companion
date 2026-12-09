@@ -10,7 +10,7 @@ public static class QuestIndexVisibilityFilter
         string requiredSide,
         string profileSide,
         QuestEventMetadataDto? eventMetadata,
-        QuestVisibilityStore.QuestVisibilitySettingsDto visibility)
+        ResolvedQuestVisibility visibility)
     {
         ArgumentNullException.ThrowIfNull(visibility);
 
@@ -42,6 +42,20 @@ public static class QuestIndexVisibilityFilter
         return true;
     }
 
+    public static bool ShouldInclude(
+        string requiredSide,
+        string profileSide,
+        QuestEventMetadataDto? eventMetadata,
+        QuestVisibilityStore.QuestVisibilitySettingsDto visibility)
+    {
+        ArgumentNullException.ThrowIfNull(visibility);
+        return ShouldInclude(
+            requiredSide,
+            profileSide,
+            eventMetadata,
+            SptSeasonalEventVisibilityResolver.ResolveWithoutSpt(visibility));
+    }
+
     internal static bool IsVisibleForProfile(string? requiredSide, string? profileSide)
     {
         if (string.IsNullOrWhiteSpace(requiredSide)
@@ -61,14 +75,14 @@ public static class QuestIndexVisibilityFilter
 
     private static bool IsCategoryVisible(
         string? category,
-        QuestVisibilityStore.QuestVisibilitySettingsDto visibility)
+        ResolvedQuestVisibility visibility)
     {
         return EventQuestChainClassifier.NormalizeCategory(category) switch
         {
-            EventQuestCategoryTokens.Christmas => visibility.ShowChristmasEventQuests,
-            EventQuestCategoryTokens.Halloween => visibility.ShowHalloweenEventQuests,
-            EventQuestCategoryTokens.MortarStrikes => visibility.ShowMortarStrikesEventQuests,
-            _ => visibility.ShowAllEventQuests
+            EventQuestCategoryTokens.Christmas => visibility.Christmas,
+            EventQuestCategoryTokens.Halloween => visibility.Halloween,
+            EventQuestCategoryTokens.MortarStrikes => visibility.MortarStrikes,
+            _ => visibility.OtherEvents
         };
     }
 }

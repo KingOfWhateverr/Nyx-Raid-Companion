@@ -8,5 +8,7 @@ namespace NyxsQuestTracker.Core.Localization;
 /// </remarks>
 public interface IGlobalLocaleCatalog
 {
+    string ActiveLocaleCode => "en";
+
     bool TryGet(string key, out string value);
 }

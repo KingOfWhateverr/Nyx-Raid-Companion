@@ -43,7 +43,7 @@ internal sealed class QuestObjectiveMapFinalizer
         }
 
         // Step 8: Fallback open objectives to AnyLocation while keeping unresolved spatial/quest-item tokens visible.
-        RunAnyLocationFallbackAndObserve(provisionalObjectives, counters);
+        RunAnyLocationFallbackAndObserve(provisionalObjectives, counters, _owner.NormalizeMapRef);
 
         var finalized = new List<QuestIndexObjectiveDto>(provisionalObjectives.Count);
         foreach (var (objective, leaves) in provisionalObjectives)
@@ -328,9 +328,9 @@ internal sealed class QuestObjectiveMapFinalizer
                          string.IsNullOrWhiteSpace(leaf.LocationId) &&
                          !string.IsNullOrWhiteSpace(uniqueQuestConcreteMapId))
                 {
-                    var text = leaf.ObjectiveText;
-                    if (string.IsNullOrWhiteSpace(text) ||
-                        !text.Contains("any location", StringComparison.OrdinalIgnoreCase))
+                    var englishText = ResolveEnglishObjectiveText(leaf);
+                    if (string.IsNullOrWhiteSpace(englishText) ||
+                        !englishText.Contains("any location", StringComparison.OrdinalIgnoreCase))
                     {
                         inferred = _owner.NormalizeMapRef(
                             new MapRefDto(uniqueQuestConcreteMapId, null, MapSource.SiblingInference));
@@ -490,7 +490,8 @@ internal sealed class QuestObjectiveMapFinalizer
                     continue;
                 }
 
-                var localeHint = _owner._objectiveMapAssigner.TryResolveLocaleHint(leaf.ObjectiveText);
+                var englishObjectiveText = ResolveEnglishObjectiveText(leaf);
+                var localeHint = _owner._objectiveMapAssigner.TryResolveLocaleHint(englishObjectiveText);
                 if (localeHint is null || IsUnresolved(localeHint))
                 {
                     updated.Add(leaf);
@@ -516,9 +517,35 @@ internal sealed class QuestObjectiveMapFinalizer
         return anyResolved;
     }
 
+    private string? ResolveEnglishObjectiveText(QuestIndexObjectiveLeafDto leaf)
+    {
+        if (!string.IsNullOrWhiteSpace(leaf.ObjectiveLocaleKey)
+            && _owner._displayNameResolver.TryGetEnglishGlobalLocaleValue(leaf.ObjectiveLocaleKey, out var byLocaleKey)
+            && !string.IsNullOrWhiteSpace(byLocaleKey))
+        {
+            return byLocaleKey;
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaf.ConditionId))
+        {
+            var cid = leaf.ConditionId.Trim();
+            foreach (var key in new[] { cid, $"{cid} description", $"{cid} name", $"{cid} title" })
+            {
+                if (_owner._displayNameResolver.TryGetEnglishGlobalLocaleValue(key, out var byCid)
+                    && !string.IsNullOrWhiteSpace(byCid))
+                {
+                    return byCid;
+                }
+            }
+        }
+
+        return leaf.ObjectiveText;
+    }
+
     private static void RunAnyLocationFallbackAndObserve(
         List<(QuestIndexObjectiveDto Objective, List<QuestIndexObjectiveLeafDto> Leaves)> provisionalObjectives,
-        MapResolutionCounters counters)
+        MapResolutionCounters counters,
+        Func<MapRefDto, MapRefDto> normalizeMapRef)
     {
         var questHasAnyConcreteMapScope = provisionalObjectives
             .SelectMany(pair => pair.Leaves)
@@ -536,7 +563,7 @@ internal sealed class QuestObjectiveMapFinalizer
 
                 if (IsUnresolved(leaf.Map) && !ShouldRemainUnresolved(leaf, questHasAnyConcreteMapScope))
                 {
-                    var fallback = ObjectiveMapTables.AnyLocation();
+                    var fallback = normalizeMapRef(ObjectiveMapTables.AnyLocation());
                     finalLeaf = leaf with
                     {
                         Map = fallback,

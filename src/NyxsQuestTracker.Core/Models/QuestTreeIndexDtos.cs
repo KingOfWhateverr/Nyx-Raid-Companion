@@ -139,12 +139,22 @@ public sealed record QuestRewardDto
     [JsonPropertyName("sourceItemTpl")]
     public string? SourceItemTpl { get; init; }
 
+    [JsonPropertyName("stage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Stage { get; init; }
+
     [JsonConstructor]
-    public QuestRewardDto(string type, string? label, int? amount, string? sourceItemTpl = null)
+    public QuestRewardDto(
+        string type,
+        string? label,
+        int? amount,
+        string? sourceItemTpl = null,
+        string? stage = null)
     {
         Type = type;
         Label = label;
         Amount = amount;
         SourceItemTpl = sourceItemTpl;
+        Stage = stage;
     }
 }

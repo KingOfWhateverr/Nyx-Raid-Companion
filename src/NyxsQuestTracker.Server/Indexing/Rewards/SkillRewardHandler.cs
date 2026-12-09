@@ -17,7 +17,9 @@ internal sealed class SkillRewardHandler : IQuestRewardHandler
         var skillName = context.Helpers.ResolveSkillName(skillId);
         var amount = QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")
             ?? QuestIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
-        var label = string.IsNullOrWhiteSpace(skillName) ? "Skill Exp" : $"{skillName} Exp";
+        var label = string.IsNullOrWhiteSpace(skillName)
+            ? context.Helpers.GetPhrase("reward.skill_exp_fallback")
+            : context.Helpers.FormatPhrase("reward.skill_exp_named", skillName);
         return new[] { new QuestRewardDto("Skill", label, amount) };
     }
 }
