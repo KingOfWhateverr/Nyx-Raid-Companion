@@ -102,31 +102,41 @@ internal sealed class QuestRewardHandlerContext
     }
 
     public string? TryResolveFirstRootItemName(JsonElement reward)
+        => TryResolveFirstRootItem(reward).ItemName;
+
+    public (string? ItemTpl, string? ItemName) TryResolveFirstRootItem(JsonElement reward)
     {
         if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var itemsArr) || itemsArr.ValueKind != JsonValueKind.Array)
         {
-            return null;
+            return (null, null);
         }
 
-        return TryResolveFirstRootItemNameFromItems(itemsArr);
+        return TryResolveFirstRootItemFromItems(itemsArr);
     }
 
     public string? TryResolveFirstRootItemNameFromItems(JsonElement itemsArr)
+        => TryResolveFirstRootItemFromItems(itemsArr).ItemName;
+
+    public (string? ItemTpl, string? ItemName) TryResolveFirstRootItemFromItems(JsonElement itemsArr)
     {
         var firstRoot = QuestIndexJsonElementReader.EnumerateRootRewardItems(itemsArr).FirstOrDefault();
         if (firstRoot.ValueKind != JsonValueKind.Object)
         {
-            return null;
+            return (null, null);
         }
 
         var tpl = QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "_tpl")
             ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(firstRoot, "tpl");
         if (string.IsNullOrWhiteSpace(tpl))
         {
-            return null;
+            return (null, null);
         }
 
-        return ItemNameOrTpl(tpl);
+        var trimmedTpl = tpl.Trim();
+        var validTpl = SPTarkov.Server.Core.Models.Common.MongoId.IsValidMongoId(trimmedTpl)
+            ? trimmedTpl
+            : null;
+        return (validTpl, ItemNameOrTpl(trimmedTpl));
     }
 
     public IReadOnlyList<QuestRewardDto> AggregateItemRewards(JsonElement itemsArr)

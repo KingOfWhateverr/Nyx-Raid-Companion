@@ -4,6 +4,7 @@ import type {
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
   ManualRebuildResponseDto,
+  PinnedQuestsResponseDto,
   QuestBoardMetaDto,
   QuestBoardProfilesResponseDto,
   QuestStatusApiResponse,
@@ -212,6 +213,24 @@ export function setProfile(profileId: string): Promise<SetProfileResponseDto> {
     method: "POST",
     headers: JSON_POST_HEADERS,
     body: JSON.stringify({ profileId }),
+  });
+}
+
+export function fetchPinnedQuests(profileId?: string): Promise<PinnedQuestsResponseDto> {
+  return requestJson<PinnedQuestsResponseDto>(
+    withProfileQuery("/api/settings/pins", { profileId })
+  );
+}
+
+export function updatePinnedQuests(
+  pinnedQuestIds: string[],
+  profileId?: string
+): Promise<PinnedQuestsResponseDto> {
+  const payload = profileId ? { profileId, pinnedQuestIds } : { pinnedQuestIds };
+  return requestJson<PinnedQuestsResponseDto>("/api/settings/pins", {
+    method: "POST",
+    headers: JSON_POST_HEADERS,
+    body: JSON.stringify(payload),
   });
 }
 

@@ -12,7 +12,7 @@ internal sealed class AssortmentUnlockRewardHandler : IQuestRewardHandler
 
     public IReadOnlyList<QuestRewardDto> Handle(JsonElement reward, QuestRewardExtractionContext context)
     {
-        var itemName = context.Helpers.TryResolveFirstRootItemName(reward);
+        var (itemTpl, itemName) = context.Helpers.TryResolveFirstRootItem(reward);
         var unlockTraderId = QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId")
             ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(reward, "targetTraderId")
             ?? context.DefaultTraderId;
@@ -35,6 +35,6 @@ internal sealed class AssortmentUnlockRewardHandler : IQuestRewardHandler
             label = context.Helpers.GetPhrase("reward.assortment_unlock_fallback");
         }
 
-        return new[] { new QuestRewardDto("AssortmentUnlock", label, null) };
+        return new[] { new QuestRewardDto("AssortmentUnlock", label, null, sourceItemTpl: itemTpl) };
     }
 }

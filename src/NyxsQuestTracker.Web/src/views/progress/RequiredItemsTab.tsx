@@ -7,7 +7,7 @@ import {
 } from "../../domain/itemAllocation";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../../domain/questIndex";
 import { formatNumber, type Translator } from "../../i18n";
-import { appStore } from "../../state/store";
+import { appStore, useAppStore } from "../../state/store";
 import type { HideoutProgressResponseDto, RequiredItemInventoryStackDto } from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
@@ -28,6 +28,12 @@ export function RequiredItemsTab({
   locale,
   t,
 }: RequiredItemsTabProps): JSX.Element {
+  const state = useAppStore();
+  const allocationPriority = state.allocationPriority;
+  const includeRepeatables = state.includeRepeatablesInItems;
+  const repeatableQuests = state.repeatableQuests;
+  const pinnedQuestIds = state.pinnedQuestIds;
+
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | "items" | "currency">("all");
   const [activeOnly, setActiveOnly] = useState(false);
@@ -36,6 +42,8 @@ export function RequiredItemsTab({
   const [firOnly, setFirOnly] = useState(false);
   const [includeHideout, setIncludeHideout] = useState(true);
   const [shortageOnly, setShortageOnly] = useState(false);
+  const [contendedOnly, setContendedOnly] = useState(false);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const allocation = useMemo(
@@ -44,9 +52,27 @@ export function RequiredItemsTab({
         questIndex,
         statusMaps,
         inventoryStacks,
-        includeHideout ? hideoutProgress : null
+        includeHideout ? hideoutProgress : null,
+        {
+          priorityMode: allocationPriority,
+          includeRepeatables,
+          repeatableQuests,
+          pinnedOnly,
+          pinnedQuestIds,
+        }
       ),
-    [questIndex, statusMaps, inventoryStacks, hideoutProgress, includeHideout]
+    [
+      questIndex,
+      statusMaps,
+      inventoryStacks,
+      hideoutProgress,
+      includeHideout,
+      allocationPriority,
+      includeRepeatables,
+      repeatableQuests,
+      pinnedOnly,
+      pinnedQuestIds,
+    ]
   );
 
   const filteredGroups = useMemo(() => {
@@ -59,6 +85,7 @@ export function RequiredItemsTab({
       if (kappaOnly && !g.hasKappaRequirement) return false;
       if (firOnly && !g.hasFirRequirement) return false;
       if (shortageOnly && g.shortageTotal <= 0) return false;
+      if (contendedOnly && !g.isContended) return false;
       if (q) {
         const matchTitle = g.title.toLowerCase().includes(q);
         const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
@@ -76,6 +103,7 @@ export function RequiredItemsTab({
     kappaOnly,
     firOnly,
     shortageOnly,
+    contendedOnly,
   ]);
 
   useEffect(() => {
@@ -134,7 +162,49 @@ export function RequiredItemsTab({
             {t("progress.itemsFilterCurrency", { count: allocation.currencyGroups.length })}
           </button>
         </div>
+
+        <div class="nqt-segmented">
+          <button
+            type="button"
+            class={`nqt-seg-btn ${allocationPriority === "quests_first" ? "is-active" : ""}`}
+            onClick={() => appStore.setAllocationPriority("quests_first")}
+          >
+            {t("progress.priorityQuestsFirst")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
+            onClick={() => appStore.setAllocationPriority("hideout_first")}
+          >
+            {t("progress.priorityHideoutFirst")}
+          </button>
+        </div>
+
         <div class="nqt-filter-toggles">
+          <label class="nqt-toggle-chip">
+            <input
+              type="checkbox"
+              checked={includeRepeatables}
+              onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
+            />
+            <span>{t("progress.includeRepeatables")}</span>
+          </label>
+          <label class="nqt-toggle-chip">
+            <input
+              type="checkbox"
+              checked={contendedOnly}
+              onChange={(e) => setContendedOnly(e.currentTarget.checked)}
+            />
+            <span>{t("progress.contendedOnly")}</span>
+          </label>
+          <label class="nqt-toggle-chip">
+            <input
+              type="checkbox"
+              checked={pinnedOnly}
+              onChange={(e) => setPinnedOnly(e.currentTarget.checked)}
+            />
+            <span>{t("pin.pinnedOnly")}</span>
+          </label>
           <label class="nqt-toggle-chip">
             <input
               type="checkbox"
@@ -209,6 +279,9 @@ export function RequiredItemsTab({
                     <div class="nqt-quest-row-top">
                       <span class="nqt-quest-row-title">{group.title}</span>
                       <div class="nqt-tag-row">
+                        {group.isContended && (
+                          <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
+                        )}
                         {group.hasFirRequirement && (
                           <span class="nqt-fir-badge">{t("common.fir")}</span>
                         )}
@@ -238,6 +311,15 @@ export function RequiredItemsTab({
                           : ""}
                       </span>
                     </div>
+                    {group.isContended && (
+                      <div class="nqt-contended-split nqt-mono">
+                        {t("progress.contendedSplit", {
+                          quest: formatNumber(group.questNeeded, locale),
+                          hideout: formatNumber(group.hideoutNeeded, locale),
+                          stash: formatNumber(group.inStashFir, locale),
+                        })}
+                      </div>
+                    )}
                     <div class="nqt-progress-track is-thin">
                       <div
                         class={`nqt-progress-fill ${group.shortageTotal === 0 ? "is-complete" : ""}`}
@@ -268,8 +350,20 @@ export function RequiredItemsTab({
                       })}
                     </p>
                   )}
+                  {activeGroup.isContended && (
+                    <p class="nqt-warn-text nqt-text-sm nqt-mono">
+                      {t("progress.contendedSplit", {
+                        quest: formatNumber(activeGroup.questNeeded, locale),
+                        hideout: formatNumber(activeGroup.hideoutNeeded, locale),
+                        stash: formatNumber(activeGroup.inStashFir, locale),
+                      })}
+                    </p>
+                  )}
                 </div>
                 <div class="nqt-tag-row">
+                  {activeGroup.isContended && (
+                    <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
+                  )}
                   {activeGroup.hasFirRequirement && (
                     <span class="nqt-fir-badge">{t("common.fir")}</span>
                   )}
@@ -312,7 +406,11 @@ export function RequiredItemsTab({
                 </div>
               </div>
 
-              <h4 class="nqt-section-heading">{t("progress.allocationBreakdown")}</h4>
+              <h4 class="nqt-section-heading">
+                {allocationPriority === "hideout_first"
+                  ? t("progress.allocationBreakdownHideout")
+                  : t("progress.allocationBreakdown")}
+              </h4>
               <div class="nqt-table-wrap">
                 <table class="nqt-table">
                   <thead>
@@ -335,7 +433,7 @@ export function RequiredItemsTab({
                             <span class={`nqt-tier-pill is-${c.tier}`}>{tierLabel(c.tier)}</span>
                           </td>
                           <td>
-                            {commitmentQuestId ? (
+                            {commitmentQuestId && !c.isRepeatable ? (
                               <button
                                 type="button"
                                 class="nqt-link-btn"

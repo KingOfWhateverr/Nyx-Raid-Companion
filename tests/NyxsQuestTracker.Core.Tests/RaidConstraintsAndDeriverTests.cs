@@ -1,0 +1,331 @@
+using System.Text.Json;
+using NyxsQuestTracker.Core.Indexing;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Core.Status;
+using Xunit;
+
+namespace NyxsQuestTracker.Core.Tests;
+
+public sealed class RaidConstraintsAndDeriverTests
+{
+    [Fact]
+    public void StandaloneKillsExtractsAllRaidConstraintsAndDeduplicatesEntries()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "kill-constraints",
+              "conditionType": "Kills",
+              "target": "Savage",
+              "value": 10,
+              "daytime": { "from": 22, "to": 5 },
+              "weapon": ["tpl-ak", "TPL-AK", "  tpl-m4  ", " "],
+              "weaponModsInclusive": [["mod-a", "MOD-A"], ["mod-b", "mod-c"], ["mod-a"]],
+              "equipmentInclusive": [["helmet-a"], ["vest-a", "vest-b"], ["vest-a", "vest-b"]],
+              "distance": { "compareMethod": ">=", "value": 100 }
+            }]
+            """);
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            doc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var leaf = Assert.Single(Assert.Single(objectives).Leaves);
+        var constraints = leaf.RaidConstraints;
+        Assert.NotNull(constraints);
+        Assert.Equal(22, constraints!.DaytimeFrom);
+        Assert.Equal(5, constraints.DaytimeTo);
+        Assert.Equal(["tpl-ak", "tpl-m4"], constraints.WeaponTpls);
+        Assert.NotNull(constraints.WeaponModGroups);
+        Assert.Equal(2, constraints.WeaponModGroups!.Count);
+        Assert.Equal(["mod-a"], constraints.WeaponModGroups[0]);
+        Assert.Equal(["mod-b", "mod-c"], constraints.WeaponModGroups[1]);
+        Assert.NotNull(constraints.EquipmentGroups);
+        Assert.Equal(2, constraints.EquipmentGroups!.Count);
+        Assert.Equal(["helmet-a"], constraints.EquipmentGroups[0]);
+        Assert.Equal(["vest-a", "vest-b"], constraints.EquipmentGroups[1]);
+        Assert.Equal(new QuestNumericComparisonDto(">=", 100), constraints.Distance);
+    }
+
+    [Fact]
+    public void StandaloneKillsIgnoresZeroDaytimeAndZeroDistanceWithoutSpuriousEmission()
+    {
+        using var zeroOnlyDoc = JsonDocument.Parse("""
+            [{
+              "id": "kill-zero-only",
+              "conditionType": "Kills",
+              "target": "Savage",
+              "value": 3,
+              "daytime": { "from": 0, "to": 0 },
+              "distance": { "compareMethod": ">=", "value": 0 }
+            }]
+            """);
+
+        var zeroOnlyObjectives = ConditionFlattener.BuildObjectives(
+            zeroOnlyDoc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var zeroOnlyLeaf = Assert.Single(Assert.Single(zeroOnlyObjectives).Leaves);
+        Assert.Null(zeroOnlyLeaf.RaidConstraints);
+
+        using var mixedDoc = JsonDocument.Parse("""
+            [{
+              "id": "kill-zero-plus-weapon",
+              "conditionType": "Kills",
+              "target": "Savage",
+              "value": 3,
+              "daytime": { "from": 0, "to": 0 },
+              "distance": { "compareMethod": "<=", "value": 0 },
+              "weapon": ["tpl-mosin"]
+            }]
+            """);
+
+        var mixedObjectives = ConditionFlattener.BuildObjectives(
+            mixedDoc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var mixedLeaf = Assert.Single(Assert.Single(mixedObjectives).Leaves);
+        Assert.NotNull(mixedLeaf.RaidConstraints);
+        Assert.Null(mixedLeaf.RaidConstraints!.DaytimeFrom);
+        Assert.Null(mixedLeaf.RaidConstraints.DaytimeTo);
+        Assert.Null(mixedLeaf.RaidConstraints.Distance);
+        Assert.Equal(["tpl-mosin"], mixedLeaf.RaidConstraints.WeaponTpls);
+
+        using var halfZeroDaytimeDoc = JsonDocument.Parse("""
+            [{
+              "id": "kill-midnight-window",
+              "conditionType": "Kills",
+              "target": "Savage",
+              "value": 3,
+              "daytime": { "from": 0, "to": 6 }
+            }]
+            """);
+
+        var halfZeroObjectives = ConditionFlattener.BuildObjectives(
+            halfZeroDaytimeDoc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var halfZeroLeaf = Assert.Single(Assert.Single(halfZeroObjectives).Leaves);
+        Assert.NotNull(halfZeroLeaf.RaidConstraints);
+        Assert.Equal(0, halfZeroLeaf.RaidConstraints!.DaytimeFrom);
+        Assert.Equal(6, halfZeroLeaf.RaidConstraints.DaytimeTo);
+    }
+
+    [Fact]
+    public void StandaloneNonCombatLeafDoesNotEmitRaidConstraints()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "visit-place",
+              "conditionType": "VisitPlace",
+              "target": "zone_1",
+              "daytime": { "from": 22, "to": 5 },
+              "weapon": ["tpl-ak"],
+              "distance": { "compareMethod": ">=", "value": 50 }
+            }]
+            """);
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            doc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var leaf = Assert.Single(Assert.Single(objectives).Leaves);
+        Assert.Null(leaf.RaidConstraints);
+    }
+
+    [Fact]
+    public void CounterCreatorMergesRaidConstraintsAcrossChildrenAndSuppressesZeros()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "counter-root",
+              "conditionType": "CounterCreator",
+              "value": 5,
+              "counter": {
+                "id": "counter-root",
+                "conditions": [
+                  {
+                    "id": "child-equip",
+                    "conditionType": "Equipment",
+                    "daytime": { "from": 0, "to": 0 },
+                    "distance": { "compareMethod": "<=", "value": 0 },
+                    "equipmentInclusive": [["ushanka"], ["scav-vest"]]
+                  },
+                  {
+                    "id": "child-kills",
+                    "conditionType": "Kills",
+                    "target": "Savage",
+                    "savageRole": ["Savage"],
+                    "daytime": { "from": 23, "to": 5 },
+                    "weapon": ["shotgun-tpl", "SHOTGUN-TPL"],
+                    "weaponModsInclusive": [["suppressor-tpl"], ["sight-tpl"]],
+                    "equipmentInclusive": [["ushanka"]],
+                    "distance": { "compareMethod": ">=", "value": 45 }
+                  },
+                  {
+                    "id": "child-loc",
+                    "conditionType": "Location",
+                    "target": ["bigmap"]
+                  }
+                ]
+              }
+            }]
+            """);
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            doc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var leaf = Assert.Single(Assert.Single(objectives).Leaves);
+        Assert.Equal("Kills", leaf.ConditionType);
+        Assert.Equal(5, leaf.RequiredCount);
+        Assert.Equal("bigmap", leaf.LocationId);
+
+        var constraints = leaf.RaidConstraints;
+        Assert.NotNull(constraints);
+        Assert.Equal(23, constraints!.DaytimeFrom);
+        Assert.Equal(5, constraints.DaytimeTo);
+        Assert.Equal(["shotgun-tpl"], constraints.WeaponTpls);
+        Assert.NotNull(constraints.WeaponModGroups);
+        Assert.Equal(2, constraints.WeaponModGroups!.Count);
+        Assert.Equal(["suppressor-tpl"], constraints.WeaponModGroups[0]);
+        Assert.Equal(["sight-tpl"], constraints.WeaponModGroups[1]);
+        Assert.NotNull(constraints.EquipmentGroups);
+        Assert.Equal(2, constraints.EquipmentGroups!.Count);
+        Assert.Equal(["ushanka"], constraints.EquipmentGroups[0]);
+        Assert.Equal(["scav-vest"], constraints.EquipmentGroups[1]);
+        Assert.Equal(new QuestNumericComparisonDto(">=", 45), constraints.Distance);
+    }
+
+    [Fact]
+    public void CounterCreatorWithOnlyZeroDaytimeAndDistanceEmitsNullRaidConstraints()
+    {
+        using var doc = JsonDocument.Parse("""
+            [{
+              "id": "counter-zeros",
+              "conditionType": "CounterCreator",
+              "value": 4,
+              "counter": {
+                "id": "counter-zeros",
+                "conditions": [
+                  {
+                    "id": "child-kills",
+                    "conditionType": "Kills",
+                    "target": "Savage",
+                    "daytime": { "from": 0, "to": 0 },
+                    "distance": { "compareMethod": ">=", "value": 0 }
+                  },
+                  {
+                    "id": "child-loc",
+                    "conditionType": "Location",
+                    "target": ["woods"]
+                  }
+                ]
+              }
+            }]
+            """);
+
+        var objectives = ConditionFlattener.BuildObjectives(
+            doc.RootElement.EnumerateArray().ToList(),
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        var leaf = Assert.Single(Assert.Single(objectives).Leaves);
+        Assert.Equal("Kills", leaf.ConditionType);
+        Assert.Null(leaf.RaidConstraints);
+    }
+
+    [Fact]
+    public void DeriveForwardsProfileExperienceAvailableAfterUnlockUnixAndRepeatableQuests()
+    {
+        var projection = new QuestStatusProjection(
+            IndexVersion: "index-v1",
+            Quests:
+            [
+                new QuestStatusProjectionQuest(
+                    "q-delayed",
+                    [new QuestStatusProjectionObjective("q-delayed.obj", "c-delayed", "VisitPlace", 0)]),
+                new QuestStatusProjectionQuest(
+                    "q-started",
+                    [new QuestStatusProjectionObjective("q-started.obj", "c-started", "Kills", 2)]),
+                new QuestStatusProjectionQuest(
+                    "q-zero-delay",
+                    [new QuestStatusProjectionObjective("q-zero.obj", "c-zero", "VisitPlace", 0)])
+            ],
+            QuestCount: 3,
+            ObjectiveCount: 3);
+
+        var repeatable = new RepeatableQuestDto(
+            QuestId: "rep-daily-1",
+            Category: "daily",
+            TraderId: "54cb50c76803fa8b248b4571",
+            TraderName: "Prapor",
+            Title: "Eliminate Scavs",
+            Status: QuestStatus.Started,
+            EndTimeUnix: 1_700_100_000L,
+            XpReward: 4500,
+            Rewards: [new QuestRewardDto("Experience", "+4,500 XP", 4500)],
+            Objectives:
+            [
+                new RepeatableQuestObjectiveDto(
+                    ObjectiveId: "rep-daily-1:c1",
+                    ConditionId: "c1",
+                    ConditionType: "Kills",
+                    Text: "Eliminate 5 Scavs",
+                    Map: new MapRefDto("bigmap", "Customs", MapSource.LocationId),
+                    RequiredCount: 5,
+                    CurrentCount: 2,
+                    State: ObjectiveProgressState.InProgress)
+            ]);
+
+        var result = QuestStatusDeriver.Derive(
+            projection: projection,
+            apiVersion: "1",
+            statusVersion: "status-v1",
+            generatedAtUtc: DateTimeOffset.UnixEpoch,
+            profileId: "profile-a",
+            profileNickname: "Nyx",
+            profileSide: "Usec",
+            profileLevel: 25,
+            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
+            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["q-delayed"] = QuestStatus.AvailableAfter,
+                ["q-started"] = QuestStatus.Started,
+                ["q-zero-delay"] = QuestStatus.AvailableAfter
+            },
+            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+            profileExperience: 987_654L,
+            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["q-delayed"] = 1_700_005_000L,
+                ["q-started"] = 1_700_009_000L,
+                ["q-zero-delay"] = 0L
+            },
+            repeatableQuests: [repeatable]);
+
+        Assert.Equal(987_654L, result.Profile.Experience);
+        Assert.Equal(1_700_005_000L, result.Quests.Single(q => q.QuestId == "q-delayed").AvailableAfterUnlockUnix);
+        Assert.Null(result.Quests.Single(q => q.QuestId == "q-started").AvailableAfterUnlockUnix);
+        Assert.Null(result.Quests.Single(q => q.QuestId == "q-zero-delay").AvailableAfterUnlockUnix);
+        var forwardedRepeatable = Assert.Single(result.RepeatableQuests!);
+        Assert.Equal(repeatable, forwardedRepeatable);
+
+        var defaultResult = QuestStatusDeriver.Derive(
+            projection: projection,
+            apiVersion: "1",
+            statusVersion: "status-default",
+            generatedAtUtc: DateTimeOffset.UnixEpoch,
+            profileId: "profile-a",
+            profileNickname: "Nyx",
+            profileSide: "Usec",
+            profileLevel: 25,
+            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
+            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase),
+            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        Assert.Equal(0L, defaultResult.Profile.Experience);
+        Assert.Null(defaultResult.RepeatableQuests);
+        Assert.All(defaultResult.Quests, q => Assert.Null(q.AvailableAfterUnlockUnix));
+    }
+}

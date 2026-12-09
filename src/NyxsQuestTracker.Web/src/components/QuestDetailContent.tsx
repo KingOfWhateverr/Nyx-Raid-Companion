@@ -1,4 +1,11 @@
 import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
+import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
+import {
+  computeTargetPathCost,
+  evaluateTraderDerankRisks,
+  getChoiceComparisonForQuest,
+} from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   extractMapIdsFromRef,
@@ -15,7 +22,7 @@ import {
 import { formatNumber, type Translator } from "../i18n";
 import { formatObjectiveTypeLabel, formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import type {
   QuestBranchDto,
   QuestConditionNodeDto,
@@ -25,8 +32,15 @@ import type {
   QuestWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
-import { IconClock, IconCrosshair, IconTree } from "./Icons";
-import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
+import { IconAlert, IconClock, IconCrosshair, IconTree } from "./Icons";
+import {
+  DerankRiskBadge,
+  EventCategoryBadge,
+  PinQuestButton,
+  QuestStatusBadge,
+  RaidConstraintsPills,
+  TimeGateBadge,
+} from "./StatusViews";
 import { TraderAvatar } from "./TraderBadge";
 
 interface QuestDetailContentProps {
@@ -64,87 +78,176 @@ function formatComparison(
   return `${op} ${comp.value}${suffix}`;
 }
 
-function WeaponAssemblyCard({
+export function WeaponAssemblyCard({
   spec,
+  readiness,
   t,
 }: {
   spec: QuestWeaponAssemblyRequirementDto;
+  readiness?: GunsmithReadinessResult | null;
   t: Translator;
 }): JSX.Element | null {
-  const rows: Array<[string, string]> = [];
+  const rows: Array<{ key: string; label: string; value: JSX.Element | string }> = [];
+
   const weaponLabels =
     spec.targetItemLabels && spec.targetItemLabels.length > 0
       ? spec.targetItemLabels
       : spec.targetItemTpls;
   if (weaponLabels.length > 0) {
-    rows.push([t("detail.specWeapon"), weaponLabels.join(` ${t("common.or")} `)]);
+    rows.push({
+      key: "weapon",
+      label: t("detail.specWeapon"),
+      value: (
+        <span class="nqt-spec-chip-wrap">
+          <span>{weaponLabels.join(` ${t("common.or")} `)}</span>
+          {readiness && (
+            <span class={`nqt-stash-tag ${readiness.weaponOwned ? "is-owned" : "is-missing"}`}>
+              {readiness.weaponOwned
+                ? `✓ ${t("progress.inStashTag")}`
+                : `· ${t("progress.missingTag")}`}
+            </span>
+          )}
+        </span>
+      ),
+    });
   }
   if (spec.durability && spec.durability.value > 0) {
-    rows.push([t("detail.specDurability"), formatComparison(spec.durability, t, "%")]);
+    rows.push({
+      key: "durability",
+      label: t("detail.specDurability"),
+      value: formatComparison(spec.durability, t, "%"),
+    });
   }
   if (spec.ergonomics && spec.ergonomics.value > 0) {
-    rows.push([t("detail.specErgonomics"), formatComparison(spec.ergonomics, t)]);
+    rows.push({
+      key: "ergonomics",
+      label: t("detail.specErgonomics"),
+      value: formatComparison(spec.ergonomics, t),
+    });
   }
   if (spec.recoil && spec.recoil.value > 0) {
-    rows.push([t("detail.specRecoil"), formatComparison(spec.recoil, t)]);
+    rows.push({
+      key: "recoil",
+      label: t("detail.specRecoil"),
+      value: formatComparison(spec.recoil, t),
+    });
   }
   if (spec.magazineCapacity && spec.magazineCapacity.value > 0) {
-    rows.push([
-      t("detail.specMagazine"),
-      formatComparison(spec.magazineCapacity, t, ` ${t("detail.unitRds")}`),
-    ]);
+    rows.push({
+      key: "mag",
+      label: t("detail.specMagazine"),
+      value: formatComparison(spec.magazineCapacity, t, ` ${t("detail.unitRds")}`),
+    });
   }
   if (spec.weight && spec.weight.value > 0) {
-    rows.push([t("detail.specWeight"), formatComparison(spec.weight, t, ` ${t("detail.unitKg")}`)]);
+    rows.push({
+      key: "weight",
+      label: t("detail.specWeight"),
+      value: formatComparison(spec.weight, t, ` ${t("detail.unitKg")}`),
+    });
   }
   if (spec.width && spec.height && spec.width.value > 0 && spec.height.value > 0) {
-    rows.push([
-      t("detail.specDimensions"),
-      t("detail.unitCells", {
+    rows.push({
+      key: "size",
+      label: t("detail.specDimensions"),
+      value: t("detail.unitCells", {
         op: spec.width.compareMethod,
         w: spec.width.value,
         h: spec.height.value,
       }),
-    ]);
+    });
   }
   if (spec.effectiveDistance && spec.effectiveDistance.value > 0) {
-    rows.push([
-      t("detail.specSightingRange"),
-      formatComparison(spec.effectiveDistance, t, ` ${t("detail.unitMeters")}`),
-    ]);
+    rows.push({
+      key: "range",
+      label: t("detail.specSightingRange"),
+      value: formatComparison(spec.effectiveDistance, t, ` ${t("detail.unitMeters")}`),
+    });
   }
   if (spec.muzzleVelocity && spec.muzzleVelocity.value > 0) {
-    rows.push([
-      t("detail.specMuzzleVelocity"),
-      formatComparison(spec.muzzleVelocity, t, ` ${t("detail.unitMps")}`),
-    ]);
+    rows.push({
+      key: "velocity",
+      label: t("detail.specMuzzleVelocity"),
+      value: formatComparison(spec.muzzleVelocity, t, ` ${t("detail.unitMps")}`),
+    });
   }
   if (spec.emptyTacticalSlot && spec.emptyTacticalSlot.value > 0) {
-    rows.push([t("detail.specEmptyTactical"), formatComparison(spec.emptyTacticalSlot, t)]);
+    rows.push({
+      key: "tactical",
+      label: t("detail.specEmptyTactical"),
+      value: formatComparison(spec.emptyTacticalSlot, t),
+    });
   }
+
+  const partTpls = spec.containsItemTpls ?? [];
   const partLabels =
     spec.containsItemLabels && spec.containsItemLabels.length > 0
       ? spec.containsItemLabels
-      : spec.containsItemTpls;
+      : partTpls;
   if (partLabels.length > 0) {
-    rows.push([t("detail.specRequiredParts"), partLabels.join(", ")]);
+    rows.push({
+      key: "parts",
+      label: t("detail.specRequiredParts"),
+      value: (
+        <span class="nqt-spec-chip-wrap">
+          {partLabels.map((lbl, idx) => {
+            const tpl = partTpls[idx];
+            const ownedCount = tpl && readiness ? (readiness.partOwnedByTpl[tpl] ?? 0) : null;
+            const owned = ownedCount !== null && ownedCount > 0;
+            return (
+              <span
+                key={`${tpl ?? lbl}-${idx}`}
+                class={`nqt-stash-tag ${ownedCount === null ? "" : owned ? "is-owned" : "is-missing"}`}
+              >
+                {ownedCount !== null && (owned ? "✓ " : "· ")}
+                {lbl}
+              </span>
+            );
+          })}
+        </span>
+      ),
+    });
   }
+
+  const catIds = spec.requiredCategoryIds ?? [];
   const catLabels =
     spec.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
       ? spec.requiredCategoryLabels
-      : spec.requiredCategoryIds;
+      : catIds;
   if (catLabels.length > 0) {
-    rows.push([t("detail.specRequiredCategories"), catLabels.join(", ")]);
+    rows.push({
+      key: "cats",
+      label: t("detail.specRequiredCategories"),
+      value: (
+        <span class="nqt-spec-chip-wrap">
+          {catLabels.map((lbl, idx) => {
+            const catId = catIds[idx];
+            const ownedCount =
+              catId && readiness ? (readiness.categoryOwnedById[catId] ?? 0) : null;
+            const owned = ownedCount !== null && ownedCount > 0;
+            return (
+              <span
+                key={`${catId ?? lbl}-${idx}`}
+                class={`nqt-stash-tag ${ownedCount === null ? "" : owned ? "is-owned" : "is-missing"}`}
+              >
+                {ownedCount !== null && (owned ? "✓ " : "· ")}
+                {lbl}
+              </span>
+            );
+          })}
+        </span>
+      ),
+    });
   }
 
   if (rows.length === 0) return null;
 
   return (
     <div class="nqt-gunsmith-specs">
-      {rows.map(([label, val]) => (
-        <div key={label} class="nqt-spec-row">
-          <span class="nqt-spec-label">{label}</span>
-          <span class="nqt-spec-val nqt-mono">{val}</span>
+      {rows.map((row) => (
+        <div key={row.key} class="nqt-spec-row">
+          <span class="nqt-spec-label">{row.label}</span>
+          <span class="nqt-spec-val nqt-mono">{row.value}</span>
         </div>
       ))}
     </div>
@@ -286,12 +389,20 @@ export function QuestDetailContent({
   onSelectQuest,
 }: QuestDetailContentProps): JSX.Element {
   const { locale, t } = useTranslation();
+  const state = useAppStore();
+  const isPinned = state.pinnedQuestIds.has(quest.questId);
+  const playerLevel = state.activeProfile?.level ?? 1;
+
   const title = getQuestDisplayTitle(quest);
   const trader = questIndex.traderById.get(quest.traderId);
   const traderColor = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
   const status = getQuestStatus(quest.questId, statusMaps);
   const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
   const isCollector = quest.questId.toLowerCase() === questIndex.collectorQuestId.toLowerCase();
+  const unlockUnix =
+    status === QuestStatus.AvailableAfter
+      ? statusMaps.availableAfterUnlockUnixByQuestId.get(quest.questId)
+      : null;
 
   const flattened =
     questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
@@ -301,6 +412,28 @@ export function QuestDetailContent({
 
   const acceptDelay = formatDurationSeconds(
     quest.acceptDelaySecondsMin ?? quest.acceptDelaySecondsMax
+  );
+
+  const derankRisks = useMemo(
+    () => evaluateTraderDerankRisks(quest, questIndex, state.traderStatusById, "both"),
+    [quest, questIndex, state.traderStatusById]
+  );
+
+  const pathCost = useMemo(() => {
+    if (status !== QuestStatus.Locked) return null;
+    return computeTargetPathCost(
+      [quest.questId],
+      questIndex,
+      statusMaps,
+      state.traderStatusById,
+      playerLevel
+    );
+  }, [status, quest.questId, questIndex, statusMaps, state.traderStatusById, playerLevel]);
+
+  const choiceFork = useMemo(
+    () =>
+      getChoiceComparisonForQuest(quest.questId, questIndex, statusMaps, state.traderStatusById),
+    [quest.questId, questIndex, statusMaps, state.traderStatusById]
   );
 
   // Prerequisites & follow-ups
@@ -328,6 +461,9 @@ export function QuestDetailContent({
 
     const mapIds = extractMapIdsFromRef(obj.map);
     const mapLabel = formatMapRefLabel(obj.map, questIndex.mapById);
+    const assemblyReadiness = obj.weaponAssembly
+      ? computeGunsmithReadiness({ objectives: [obj] }, state.inventoryStacks, state.categoryCounts)
+      : null;
 
     return (
       <div
@@ -364,6 +500,7 @@ export function QuestDetailContent({
               ) : mapLabel ? (
                 <span class="nqt-tag">{mapLabel}</span>
               ) : null}
+              <RaidConstraintsPills constraints={obj.raidConstraints} />
             </div>
           </div>
           {required > 0 && (
@@ -405,7 +542,9 @@ export function QuestDetailContent({
           </div>
         )}
 
-        {obj.weaponAssembly && <WeaponAssemblyCard spec={obj.weaponAssembly} t={t} />}
+        {obj.weaponAssembly && (
+          <WeaponAssemblyCard spec={obj.weaponAssembly} readiness={assemblyReadiness} t={t} />
+        )}
       </div>
     );
   };
@@ -434,6 +573,8 @@ export function QuestDetailContent({
 
         <div class="nqt-detail-badges">
           <QuestStatusBadge status={status} />
+          <TimeGateBadge unlockUnix={unlockUnix} />
+          <DerankRiskBadge risks={derankRisks} />
           {quest.minLevel !== null && (
             <span class="nqt-tag">{t("common.levelPlus", { level: quest.minLevel })}</span>
           )}
@@ -455,6 +596,7 @@ export function QuestDetailContent({
         </div>
 
         <div class="nqt-detail-actions">
+          <PinQuestButton questId={quest.questId} pinned={isPinned} showLabel />
           <button
             type="button"
             class="nqt-btn nqt-btn-secondary"
@@ -473,6 +615,150 @@ export function QuestDetailContent({
           </button>
         </div>
       </div>
+
+      {/* Shortest-Path Cost strip when Locked */}
+      {pathCost && (
+        <section class="nqt-detail-section nqt-path-cost-strip">
+          <h3 class="nqt-section-heading">{t("pathCost.heading")}</h3>
+          <div class="nqt-chip-wrap nqt-mono">
+            <span class="nqt-tag">
+              {t("pathCost.summary", {
+                count: pathCost.remainingQuestCount,
+                level: pathCost.maxMinLevel || playerLevel,
+                hours: Math.round((pathCost.criticalPathTimeGateSeconds / 3600) * 10) / 10,
+              })}
+            </span>
+            {pathCost.levelDelta > 0 && (
+              <span class="nqt-tag nqt-tag-timegate">
+                {t("pathCost.levelDelta", { delta: pathCost.levelDelta })}
+              </span>
+            )}
+            {pathCost.criticalPathTimeGateSeconds > 0 && (
+              <span class="nqt-tag nqt-tag-timegate">
+                {t("pathCost.timeGate", {
+                  duration: formatDurationSeconds(pathCost.criticalPathTimeGateSeconds),
+                })}
+              </span>
+            )}
+            {pathCost.unmetTraderRequirements.map((req) => (
+              <span key={`${req.traderId}-${req.kind}`} class="nqt-tag nqt-tag-derank">
+                {req.kind === "loyalty"
+                  ? t("pathCost.unmetTraderLl", {
+                      trader: req.traderName,
+                      current: req.currentValue,
+                      required: req.requiredValue,
+                    })
+                  : t("pathCost.unmetTraderRep", {
+                      trader: req.traderName,
+                      current: req.currentValue.toFixed(2),
+                      required: req.requiredValue.toFixed(2),
+                    })}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* LL Drop Risk Warning Panel */}
+      {derankRisks.length > 0 && (
+        <section class="nqt-detail-section nqt-derank-panel">
+          <h3 class="nqt-section-heading nqt-derank-title">
+            <IconAlert size={13} /> {t("derank.panelTitle")}
+          </h3>
+          <div class="nqt-derank-list">
+            {derankRisks.map((risk) => (
+              <div key={`${risk.source}-${risk.traderId}`} class="nqt-derank-item">
+                <div class="nqt-derank-item-head">
+                  <span class="nqt-fail-badge">
+                    {risk.source === "reward" ? t("derank.sourceReward") : t("derank.sourceFail")}
+                  </span>
+                  <span class="nqt-mono">
+                    {t("derank.shiftDetail", {
+                      trader: risk.traderName,
+                      fromRep: risk.currentStanding.toFixed(2),
+                      toRep: risk.projectedStanding.toFixed(2),
+                      delta: risk.standingDelta.toFixed(2),
+                      fromLl: risk.currentLoyaltyLevel,
+                      toLl: risk.projectedLoyaltyLevel,
+                      minRep: risk.requiredMinStanding.toFixed(2),
+                    })}
+                  </span>
+                </div>
+                {risk.recoveryQuestIds.length > 0 && (
+                  <div class="nqt-derank-recovery">
+                    <span class="nqt-text-muted nqt-text-xs">{t("derank.recoveryLabel")}</span>
+                    {risk.recoveryQuestIds.map((rid) => {
+                      const rq = questIndex.questById.get(rid);
+                      return (
+                        <button
+                          key={rid}
+                          type="button"
+                          class="nqt-link-chip"
+                          onClick={() => onSelectQuest(rid)}
+                        >
+                          {rq ? getQuestDisplayTitle(rq) : rid}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Choice Fork Comparison */}
+      {choiceFork && choiceFork.options.length > 1 && (
+        <section class="nqt-detail-section">
+          <h3 class="nqt-section-heading">{t("fork.heading")}</h3>
+          <div class="nqt-fork-grid">
+            {choiceFork.options.map((opt) => {
+              const isCurrent = opt.questId === quest.questId;
+              return (
+                <button
+                  key={opt.questId}
+                  type="button"
+                  class={`nqt-fork-card ${isCurrent ? "is-current" : ""}`}
+                  style={{ borderTopColor: opt.traderColor }}
+                  onClick={() => onSelectQuest(opt.questId)}
+                >
+                  <div class="nqt-fork-card-head">
+                    <strong class="nqt-fork-title">{opt.title}</strong>
+                    {isCurrent && <span class="nqt-tag nqt-tag-kappa">{t("fork.current")}</span>}
+                  </div>
+                  <div class="nqt-fork-card-meta">
+                    <span style={{ color: opt.traderColor }}>{opt.traderName}</span>
+                    <QuestStatusBadge status={opt.status} compact />
+                    <DerankRiskBadge risks={opt.derankRisks} compact />
+                  </div>
+                  {opt.standingDeltas.length > 0 && (
+                    <div class="nqt-fork-deltas nqt-mono">
+                      {opt.standingDeltas.map((sd) => (
+                        <span
+                          key={sd.traderId}
+                          class={sd.delta < 0 ? "nqt-warn-text" : "nqt-ok-text"}
+                        >
+                          {sd.traderName}{" "}
+                          {sd.delta > 0 ? `+${sd.delta.toFixed(2)}` : sd.delta.toFixed(2)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div class="nqt-fork-foot nqt-mono nqt-text-muted">
+                    <span>{t("fork.rewardsCount", { count: opt.rewards.length })}</span>
+                    <span>
+                      {opt.unlocksQuestIds.length > 0
+                        ? t("fork.downstreamUnlocks", { count: opt.unlocksQuestIds.length })
+                        : t("fork.noDownstream")}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {nonQuestStartReqs.length > 0 && (
         <section class="nqt-detail-section">

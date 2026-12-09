@@ -1,11 +1,17 @@
 import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+import {
+  formatUnlockCountdown,
+  getQuestUnlockRemainingSeconds,
+  type TraderDerankWarning,
+} from "../domain/progressionIntel";
 import { getQuestStatusCategory, getQuestStatusLabel } from "../domain/questIndex";
 import { formatTime, t } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
-import type { QuestEventMetadataDto, QuestStatus } from "../types/api";
-import { IconRefresh } from "./Icons";
+import type { QuestEventMetadataDto, QuestRaidConstraintsDto, QuestStatus } from "../types/api";
+import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
 
 export function QuestStatusBadge({
   status,
@@ -37,6 +43,235 @@ export function EventCategoryBadge({
     >
       {badge.label}
     </span>
+  );
+}
+
+export function PinQuestButton({
+  questId,
+  pinned,
+  compact = false,
+  showLabel = false,
+}: {
+  questId: string;
+  pinned: boolean;
+  compact?: boolean;
+  showLabel?: boolean;
+}): JSX.Element {
+  const { t: tr } = useTranslation();
+  const label = pinned ? tr("pin.pinned") : tr("pin.pinQuest");
+  const title = pinned ? tr("pin.unpinTitle") : tr("pin.pinTitle");
+  return (
+    <button
+      type="button"
+      class={`nqt-pin-btn ${pinned ? "is-pinned" : ""} ${compact ? "is-compact" : ""} ${showLabel ? "has-label" : ""}`}
+      aria-pressed={pinned}
+      aria-label={title}
+      title={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        appStore.togglePinnedQuest(questId);
+      }}
+    >
+      <IconPin size={compact ? 11 : 13} filled={pinned} />
+      {showLabel && <span>{label}</span>}
+    </button>
+  );
+}
+
+export function RepeatableCategoryBadge({
+  category,
+  compact = false,
+}: {
+  category: string | null | undefined;
+  compact?: boolean;
+}): JSX.Element {
+  const { t: tr } = useTranslation();
+  const norm = (category ?? "").trim().toLowerCase();
+  let cssClass = "is-other";
+  let label = tr("repeatable.other");
+  if (norm === "daily") {
+    cssClass = "is-daily";
+    label = tr("repeatable.daily");
+  } else if (norm === "weekly") {
+    cssClass = "is-weekly";
+    label = tr("repeatable.weekly");
+  } else if (norm === "scav") {
+    cssClass = "is-scav";
+    label = tr("repeatable.scav");
+  }
+
+  return (
+    <span class={`nqt-tag nqt-tag-repeatable ${cssClass} ${compact ? "is-compact" : ""}`}>
+      {label}
+    </span>
+  );
+}
+
+export function TimeGateBadge({
+  unlockUnix,
+  compact = false,
+}: {
+  unlockUnix: number | null | undefined;
+  compact?: boolean;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!unlockUnix || unlockUnix <= 0) return;
+    if (getQuestUnlockRemainingSeconds(unlockUnix, Date.now()) <= 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [unlockUnix]);
+
+  if (
+    unlockUnix === null ||
+    unlockUnix === undefined ||
+    !Number.isFinite(unlockUnix) ||
+    unlockUnix <= 0
+  ) {
+    return null;
+  }
+
+  const countdown = formatUnlockCountdown(unlockUnix, nowMs);
+  const ready = !countdown;
+
+  return (
+    <span
+      class={`nqt-tag nqt-tag-timegate ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
+      title={
+        ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })
+      }
+    >
+      <IconClock size={compact ? 10 : 11} />
+      <span>
+        {ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })}
+      </span>
+    </span>
+  );
+}
+
+export function DerankRiskBadge({
+  risks,
+  compact = false,
+}: {
+  risks: readonly TraderDerankWarning[];
+  compact?: boolean;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  if (!risks || risks.length === 0) return null;
+
+  const title = risks
+    .map(
+      (r) =>
+        `${r.traderName}: ${r.currentStanding.toFixed(2)} → ${r.projectedStanding.toFixed(2)} (LL${r.currentLoyaltyLevel} → LL${r.projectedLoyaltyLevel})`
+    )
+    .join(" | ");
+
+  return (
+    <span class={`nqt-tag nqt-tag-derank ${compact ? "is-compact" : ""}`} title={title}>
+      <IconAlert size={compact ? 10 : 11} />
+      <span>{tr("derank.badge")}</span>
+    </span>
+  );
+}
+
+export function formatHourPad(hour: number): string {
+  const mod = ((Math.floor(hour) % 24) + 24) % 24;
+  return `${String(mod).padStart(2, "0")}:00`;
+}
+
+export function RaidConstraintsPills({
+  constraints,
+  daytimeFrom,
+  daytimeTo,
+}: {
+  constraints?: QuestRaidConstraintsDto | null;
+  daytimeFrom?: number | null;
+  daytimeTo?: number | null;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  const pills: Array<{ key: string; label: string; kind: string }> = [];
+
+  const fromH = daytimeFrom ?? constraints?.daytimeFrom;
+  const toH = daytimeTo ?? constraints?.daytimeTo;
+  if (typeof fromH === "number" && typeof toH === "number" && !(fromH === 0 && toH === 0)) {
+    pills.push({
+      key: "time",
+      kind: "time",
+      label: tr("constraint.timeWindow", {
+        from: formatHourPad(fromH),
+        to: formatHourPad(toH),
+      }),
+    });
+  }
+
+  if (constraints) {
+    const weapons =
+      constraints.weaponLabels && constraints.weaponLabels.length > 0
+        ? constraints.weaponLabels
+        : (constraints.weaponTpls ?? []);
+    const cleanWeapons = weapons.map((w) => w.trim()).filter(Boolean);
+    if (cleanWeapons.length > 0) {
+      pills.push({
+        key: "weapon",
+        kind: "weapon",
+        label: tr("constraint.weapon", { value: cleanWeapons.join(" / ") }),
+      });
+    }
+
+    const modGroups =
+      constraints.weaponModGroupLabels && constraints.weaponModGroupLabels.length > 0
+        ? constraints.weaponModGroupLabels
+        : (constraints.weaponModGroups ?? []);
+    modGroups.forEach((group, idx) => {
+      const clean = group.map((m) => m.trim()).filter(Boolean);
+      if (clean.length > 0) {
+        pills.push({
+          key: `mod-${idx}`,
+          kind: "mod",
+          label: tr("constraint.mods", { value: clean.join(" / ") }),
+        });
+      }
+    });
+
+    const eqGroups =
+      constraints.equipmentGroupLabels && constraints.equipmentGroupLabels.length > 0
+        ? constraints.equipmentGroupLabels
+        : (constraints.equipmentGroups ?? []);
+    eqGroups.forEach((group, idx) => {
+      const clean = group.map((g) => g.trim()).filter(Boolean);
+      if (clean.length > 0) {
+        pills.push({
+          key: `gear-${idx}`,
+          kind: "gear",
+          label: tr("constraint.gear", { value: clean.join(" / ") }),
+        });
+      }
+    });
+
+    if (constraints.distance && constraints.distance.value > 0) {
+      pills.push({
+        key: "distance",
+        kind: "distance",
+        label: tr("constraint.distance", {
+          op: constraints.distance.compareMethod,
+          value: constraints.distance.value,
+        }),
+      });
+    }
+  }
+
+  if (pills.length === 0) return null;
+
+  return (
+    <>
+      {pills.map((pill) => (
+        <span key={pill.key} class={`nqt-tag nqt-tag-constraint is-${pill.kind}`}>
+          {pill.label}
+        </span>
+      ))}
+    </>
   );
 }
 

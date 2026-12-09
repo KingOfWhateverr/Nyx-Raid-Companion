@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
@@ -8,7 +11,9 @@ namespace NyxsQuestTracker.Server.Localization;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptItemTemplateCatalog
 {
+    private const int MaxAncestorDepth = 64;
     private readonly TemplateTable _templates;
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _ancestorChainCache = new(StringComparer.OrdinalIgnoreCase);
 
     public SptItemTemplateCatalog(TemplateTable templates)
     {
@@ -38,6 +43,84 @@ public sealed class SptItemTemplateCatalog
             properties?.Grids?.Any() == true);
 
         return true;
+    }
+
+    public IReadOnlyList<string> GetAncestorChain(string itemTpl)
+    {
+        var normalized = itemTpl?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized) || !MongoId.IsValidMongoId(normalized))
+        {
+            return Array.Empty<string>();
+        }
+
+        var key = normalized.ToLowerInvariant();
+        if (_ancestorChainCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var chain = BuildAncestorChain(key);
+        if (chain.Count > 0)
+        {
+            _ancestorChainCache.TryAdd(key, chain);
+        }
+
+        return chain;
+    }
+
+    public bool IsInCategory(string itemTpl, string categoryId)
+    {
+        if (string.IsNullOrWhiteSpace(categoryId))
+        {
+            return false;
+        }
+
+        var normalizedCategory = categoryId.Trim();
+        var chain = GetAncestorChain(itemTpl);
+        for (var i = 0; i < chain.Count; i++)
+        {
+            if (string.Equals(chain[i], normalizedCategory, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private IReadOnlyList<string> BuildAncestorChain(string normalizedLowerTpl)
+    {
+        if (!_templates.Items.ContainsKey(new MongoId(normalizedLowerTpl)))
+        {
+            return Array.Empty<string>();
+        }
+
+        var chain = new List<string>(8);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var current = normalizedLowerTpl;
+
+        for (var depth = 0; depth < MaxAncestorDepth; depth++)
+        {
+            if (string.IsNullOrWhiteSpace(current)
+                || !MongoId.IsValidMongoId(current)
+                || !visited.Add(current))
+            {
+                break;
+            }
+
+            chain.Add(current);
+
+            if (!_templates.Items.TryGetValue(new MongoId(current), out var template)
+                || template is null
+                || template.Parent.IsEmpty)
+            {
+                break;
+            }
+
+            current = template.Parent.ToString().ToLowerInvariant();
+        }
+
+        return chain;
     }
 }
 

@@ -25,7 +25,7 @@ public sealed class FirInventoryCounter
                 continue;
             }
 
-            var tpl = ProfileValueReader.GetString(item, "_tpl", "Tpl", "tpl");
+            var tpl = ProfileValueReader.GetString(item, "Template", "_tpl", "Tpl", "tpl");
             if (string.IsNullOrWhiteSpace(tpl))
             {
                 continue;

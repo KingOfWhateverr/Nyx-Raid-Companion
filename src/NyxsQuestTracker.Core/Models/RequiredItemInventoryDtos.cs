@@ -28,6 +28,10 @@ public sealed record RequiredItemInventoryUnchangedResponseDto(
     [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("trackedTemplateCount")] int TrackedTemplateCount);
 
+public sealed record RequiredItemCategoryCountDto(
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("fir")] int Fir);
+
 public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
@@ -35,4 +39,5 @@ public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
     [property: JsonPropertyName("trackedTemplateCount")] int TrackedTemplateCount,
-    [property: JsonPropertyName("items")] IReadOnlyList<RequiredItemInventoryStackDto> Items);
+    [property: JsonPropertyName("items")] IReadOnlyList<RequiredItemInventoryStackDto> Items,
+    [property: JsonPropertyName("categoryCounts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts = null);

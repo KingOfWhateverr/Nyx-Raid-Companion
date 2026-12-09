@@ -1,7 +1,8 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { QuestStatusBadge } from "../../components/StatusViews";
+import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
 import { TraderAvatar } from "../../components/TraderBadge";
+import { buildXpMilestoneForecast } from "../../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   getQuestDisplayTitle,
@@ -9,15 +10,26 @@ import {
   isQuestActiveStatus,
   type LiveStatusMaps,
 } from "../../domain/questIndex";
-import type { Translator } from "../../i18n";
+import { rankRecommendedRaidMaps } from "../../domain/raidPrep";
+import { formatNumber, type Translator } from "../../i18n";
+import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
-import { QuestStatus, type QuestStatusTraderInfoDto } from "../../types/api";
+import {
+  QuestStatus,
+  type QuestStatusProfileDto,
+  type QuestStatusTraderInfoDto,
+  type RepeatableQuestDto,
+} from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
 export interface OverviewTabProps {
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
   traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  pmcLevelCumulativeXp?: readonly number[] | null;
+  activeProfile?: QuestStatusProfileDto | null;
+  repeatableQuests?: readonly RepeatableQuestDto[];
+  pinnedQuestIds?: ReadonlySet<string>;
   t: Translator;
 }
 
@@ -25,8 +37,13 @@ export function OverviewTab({
   questIndex,
   statusMaps,
   traderStatusById,
+  pmcLevelCumulativeXp,
+  activeProfile,
+  repeatableQuests,
+  pinnedQuestIds,
   t,
 }: OverviewTabProps): JSX.Element {
+  const { locale } = useTranslation();
   const [kappaFilter, setKappaFilter] = useState<"remaining" | "all">("remaining");
 
   const summary = useMemo(() => {
@@ -78,6 +95,65 @@ export function OverviewTab({
     };
   }, [questIndex, statusMaps]);
 
+  const xpForecast = useMemo(
+    () =>
+      buildXpMilestoneForecast({
+        level: activeProfile?.level ?? 1,
+        experience: activeProfile?.experience ?? 0,
+        pmcLevelCumulativeXp,
+        questIndex,
+        statusMaps,
+        repeatableQuests,
+      }),
+    [activeProfile, pmcLevelCumulativeXp, questIndex, statusMaps, repeatableQuests]
+  );
+
+  const recommendedMaps = useMemo(
+    () =>
+      rankRecommendedRaidMaps(questIndex, statusMaps, {
+        pinnedQuestIds,
+        repeatableQuests,
+      })
+        .filter((m) => m.score > 0 || m.activeQuestCount > 0 || m.availableQuestCount > 0)
+        .slice(0, 3),
+    [questIndex, statusMaps, pinnedQuestIds, repeatableQuests]
+  );
+
+  const pinnedQuests = useMemo(() => {
+    if (!pinnedQuestIds || pinnedQuestIds.size === 0) return [];
+    const list: Array<{
+      questId: string;
+      title: string;
+      traderName: string;
+      traderColor: string;
+      status: QuestStatus;
+    }> = [];
+    for (const qid of pinnedQuestIds) {
+      const q = questIndex.questById.get(qid);
+      if (q) {
+        list.push({
+          questId: q.questId,
+          title: getQuestDisplayTitle(q),
+          traderName: questIndex.traderById.get(q.traderId)?.name ?? q.traderId,
+          traderColor: questIndex.traderColorById.get(q.traderId) ?? "#64748b",
+          status: getQuestStatus(q.questId, statusMaps),
+        });
+      } else {
+        const rq = repeatableQuests?.find((r) => r.questId === qid);
+        if (rq) {
+          list.push({
+            questId: rq.questId,
+            title: rq.title,
+            traderName: rq.traderName,
+            traderColor: questIndex.traderColorById.get(rq.traderId) ?? "#64748b",
+            status: rq.status,
+          });
+        }
+      }
+    }
+    return list;
+  }, [pinnedQuestIds, questIndex, statusMaps, repeatableQuests]);
+
   const collectorQuests = useMemo(() => {
     const list = questIndex.allQuests.filter((q) => questIndex.kappaRequiredIds.has(q.questId));
     if (kappaFilter === "remaining") {
@@ -85,6 +161,8 @@ export function OverviewTab({
     }
     return list;
   }, [questIndex, statusMaps, kappaFilter]);
+
+  const levelPct = Math.round(xpForecast.currentLevelProgress01 * 100);
 
   return (
     <div class="nqt-overview-tab">
@@ -136,6 +214,139 @@ export function OverviewTab({
             </button>
           )}
         </div>
+      </div>
+
+      {/* XP & Milestone Forecast + Pinned & Recommended Raid Command Center */}
+      <div class="nqt-command-center-grid">
+        <section class="nqt-forecast-card">
+          <div class="nqt-forecast-head">
+            <h3 class="nqt-section-heading">{t("progress.xpForecastTitle")}</h3>
+            <span class="nqt-mono nqt-text-muted">
+              {t("common.levelFull", { level: xpForecast.currentLevel })} ·{" "}
+              {xpForecast.xpToNextLevel > 0
+                ? t("progress.xpToNext", {
+                    xp: formatNumber(xpForecast.xpToNextLevel, locale),
+                    level: xpForecast.currentLevel + 1,
+                  })
+                : t("progress.xpMaxLevel")}
+            </span>
+          </div>
+
+          <div class="nqt-progress-track">
+            <div class="nqt-progress-fill is-gold" style={{ width: `${levelPct}%` }} />
+          </div>
+
+          <div class="nqt-forecast-rows nqt-mono">
+            <div class="nqt-forecast-row">
+              <span class="nqt-ok-text">{t("progress.readyTurnInXp")}</span>
+              <span>
+                {t("progress.xpQuestsSummary", {
+                  count: xpForecast.readyQuestCount,
+                  xp: formatNumber(xpForecast.readyXp, locale),
+                  level: xpForecast.projectedReadyLevel,
+                })}
+              </span>
+            </div>
+            <div class="nqt-forecast-row">
+              <span class="nqt-gold-text">{t("progress.activeInProgressXp")}</span>
+              <span>
+                {t("progress.xpQuestsSummary", {
+                  count: xpForecast.inProgressQuestCount,
+                  xp: formatNumber(xpForecast.inProgressXp, locale),
+                  level: xpForecast.projectedActiveLevel,
+                })}
+              </span>
+            </div>
+          </div>
+
+          {xpForecast.milestones.length > 0 && (
+            <div class="nqt-forecast-milestones">
+              <span class="nqt-text-muted nqt-text-xs">{t("progress.milestonesCrossed")}</span>
+              <div class="nqt-tag-row">
+                {xpForecast.milestones.map((m) => (
+                  <span
+                    key={m.id}
+                    class={`nqt-tag ${m.scope === "ready" ? "nqt-tag-synergy" : "nqt-tag-kappa"}`}
+                  >
+                    {m.kind === "flea_market"
+                      ? t("progress.milestoneFlea")
+                      : `${m.label} (Lv ${m.level})`}{" "}
+                    ·{" "}
+                    {m.scope === "ready"
+                      ? t("progress.milestoneReady")
+                      : t("progress.milestoneActive")}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section class="nqt-forecast-card">
+          <h3 class="nqt-section-heading">
+            {t("progress.pinnedQuestsTitle", { count: pinnedQuests.length })}
+          </h3>
+          {pinnedQuests.length === 0 ? (
+            <p class="nqt-text-muted nqt-text-sm">{t("progress.noPinnedQuests")}</p>
+          ) : (
+            <div class="nqt-mini-list">
+              {pinnedQuests.slice(0, 6).map((pq) => {
+                const isMainQuest = questIndex.questById.has(pq.questId);
+                return (
+                  <div
+                    key={pq.questId}
+                    role="button"
+                    tabIndex={0}
+                    class="nqt-mini-row"
+                    onClick={() => {
+                      if (isMainQuest) appStore.openQuestDrawer(pq.questId);
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === "Enter" || e.key === " ") && isMainQuest) {
+                        e.preventDefault();
+                        appStore.openQuestDrawer(pq.questId);
+                      }
+                    }}
+                  >
+                    <span class="nqt-trader-dot" style={{ backgroundColor: pq.traderColor }} />
+                    <span class="nqt-mini-row-title">{pq.title}</span>
+                    <QuestStatusBadge status={pq.status} compact />
+                    <PinQuestButton questId={pq.questId} pinned compact />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section class="nqt-forecast-card">
+          <h3 class="nqt-section-heading">{t("progress.recommendedMapsTitle")}</h3>
+          {recommendedMaps.length === 0 ? (
+            <p class="nqt-text-muted nqt-text-sm">{t("common.none")}</p>
+          ) : (
+            <div class="nqt-mini-list">
+              {recommendedMaps.map((rec, idx) => (
+                <button
+                  key={rec.mapId}
+                  type="button"
+                  class="nqt-mini-row"
+                  onClick={() => appStore.navigate({ view: "maps", map: rec.mapId })}
+                >
+                  <span class="nqt-rec-rank nqt-mono">#{idx + 1}</span>
+                  <span class="nqt-mini-row-title">{rec.mapName}</span>
+                  <span class="nqt-mono nqt-text-xs nqt-badge-active">
+                    {t("maps.recObjectives", { count: rec.activeObjectiveCount })}
+                  </span>
+                  {rec.pinnedQuestCount > 0 && (
+                    <span class="nqt-mono nqt-text-xs nqt-gold-text">
+                      {t("pin.countBadge", { count: rec.pinnedQuestCount })}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Per-Trader Progress Grid */}
@@ -240,17 +451,28 @@ export function OverviewTab({
               const trader = questIndex.traderById.get(quest.traderId);
               const color = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
               const status = getQuestStatus(quest.questId, statusMaps);
+              const isPinned = Boolean(pinnedQuestIds?.has(quest.questId));
               return (
-                <button
+                <div
                   key={quest.questId}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   class="nqt-kappa-card"
                   style={{ borderLeftColor: color }}
                   onClick={() => appStore.openQuestDrawer(quest.questId)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      appStore.openQuestDrawer(quest.questId);
+                    }
+                  }}
                 >
                   <div class="nqt-quest-row-top">
                     <span class="nqt-quest-row-title">{getQuestDisplayTitle(quest)}</span>
-                    <QuestStatusBadge status={status} compact />
+                    <div class="nqt-tag-row">
+                      <PinQuestButton questId={quest.questId} pinned={isPinned} compact />
+                      <QuestStatusBadge status={status} compact />
+                    </div>
                   </div>
                   <div class="nqt-quest-row-meta">
                     <span style={{ color }}>{trader?.name ?? quest.traderId}</span>
@@ -260,7 +482,7 @@ export function OverviewTab({
                       </span>
                     )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

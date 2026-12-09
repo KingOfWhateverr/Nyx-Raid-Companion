@@ -7,6 +7,7 @@ using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Traders;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Status;
 
 namespace NyxsQuestTracker.Server.Web.Ui;
 
@@ -89,11 +90,13 @@ internal static class QuestBoardUiMetadataHelper
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         TraderAvatarResolver traderAvatars,
-        SptDisplayNameResolver displayNameResolver)
+        SptDisplayNameResolver displayNameResolver,
+        SptProgressionMetadataProvider? progressionMetadata = null)
     {
-        var traders = BuildTraderMetadataList(tree, traderLocale, traderAvatars);
+        var traders = BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata);
         var maps = BuildMapMetadataList(tree, mapLocale);
         var specialItemTpls = CollectSpecialItemTpls(tree, displayNameResolver);
+        var pmcLevelCumulativeXp = progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>();
 
         return new
         {
@@ -108,6 +111,7 @@ internal static class QuestBoardUiMetadataHelper
                 lastError = indexState.LastError,
             },
             collectorQuestId = CollectorQuestId,
+            pmcLevelCumulativeXp,
             traders,
             maps,
             specialItemTpls,
@@ -249,7 +253,8 @@ internal static class QuestBoardUiMetadataHelper
     private static IReadOnlyList<object> BuildTraderMetadataList(
         QuestTreeIndexResponseDto tree,
         TraderLocaleResolver traderLocale,
-        TraderAvatarResolver traderAvatars)
+        TraderAvatarResolver traderAvatars,
+        SptProgressionMetadataProvider? progressionMetadata)
     {
         return tree.Traders
             .Where(t => !string.IsNullOrWhiteSpace(t.TraderId))
@@ -271,6 +276,9 @@ internal static class QuestBoardUiMetadataHelper
                         : css;
                 }
 
+                var loyaltyThresholds = progressionMetadata?.GetTraderLoyaltyThresholds(t.TraderId)
+                    ?? Array.Empty<TraderLoyaltyThresholdDto>();
+
                 return new
                 {
                     traderId = t.TraderId,
@@ -278,6 +286,7 @@ internal static class QuestBoardUiMetadataHelper
                     slug,
                     order,
                     avatarUrl,
+                    loyaltyThresholds,
                 };
             })
             .OrderBy(t => t.order)

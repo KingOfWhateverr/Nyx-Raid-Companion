@@ -107,13 +107,40 @@ public sealed class QuestIndexRewardExtractor
 
         var merged = new List<QuestRewardDto>(totalCount);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unlockIndexByBaseKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         void Add(QuestRewardDto r)
         {
             var labelForKey = NormalizeUnlockLabelForDedupe(r.Type, r.Label);
-            var key = $"{r.Type}|{labelForKey}|{(r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null")}|{r.SourceItemTpl}";
+            var amountKey = r.Amount.HasValue ? r.Amount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null";
+            var baseKey = $"{r.Type}|{labelForKey}|{amountKey}";
+            var key = $"{baseKey}|{r.SourceItemTpl}";
+
+            if (string.Equals(r.Type, "AssortmentUnlock", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.Type, "ProductionScheme", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(r.SourceItemTpl))
+                {
+                    if (unlockIndexByBaseKey.ContainsKey(baseKey))
+                    {
+                        return;
+                    }
+                }
+                else if (unlockIndexByBaseKey.TryGetValue(baseKey, out var existingIdx))
+                {
+                    var existing = merged[existingIdx];
+                    if (string.IsNullOrWhiteSpace(existing.SourceItemTpl))
+                    {
+                        merged[existingIdx] = existing with { SourceItemTpl = r.SourceItemTpl };
+                        seen.Add(key);
+                        return;
+                    }
+                }
+            }
+
             if (seen.Add(key))
             {
+                unlockIndexByBaseKey.TryAdd(baseKey, merged.Count);
                 merged.Add(r);
             }
         }

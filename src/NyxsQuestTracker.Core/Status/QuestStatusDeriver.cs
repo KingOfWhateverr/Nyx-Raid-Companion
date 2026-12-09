@@ -19,7 +19,10 @@ public sealed class QuestStatusDeriver
         IReadOnlyList<QuestStatusTraderInfoDto> traderInfos,
         IReadOnlyDictionary<string, QuestStatus> questStatusById,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditionIdsByQuestId,
-        IReadOnlyDictionary<string, int> taskConditionCounterByConditionId)
+        IReadOnlyDictionary<string, int> taskConditionCounterByConditionId,
+        long profileExperience = 0,
+        IReadOnlyDictionary<string, long>? availableAfterUnlockUnixByQuestId = null,
+        IReadOnlyList<RepeatableQuestDto>? repeatableQuests = null)
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(apiVersion);
@@ -137,11 +140,21 @@ public sealed class QuestStatusDeriver
                     Quantity: t.Quantity));
             }
 
+            long? availableAfterUnlockUnix = null;
+            if (status == QuestStatus.AvailableAfter
+                && availableAfterUnlockUnixByQuestId is not null
+                && availableAfterUnlockUnixByQuestId.TryGetValue(questId, out var unlockUnix)
+                && unlockUnix > 0)
+            {
+                availableAfterUnlockUnix = unlockUnix;
+            }
+
             quests.Add(new QuestStatusQuestDto(
                 QuestId: questId,
                 Status: status,
                 CompletedConditionIds: completed,
-                Objectives: objectiveDtos));
+                Objectives: objectiveDtos,
+                AvailableAfterUnlockUnix: availableAfterUnlockUnix));
         }
 
         var stats = new QuestStatusStatsDto(
@@ -161,9 +174,11 @@ public sealed class QuestStatusDeriver
                 ProfileId: profileId,
                 Nickname: profileNickname,
                 Side: profileSide,
-                Level: profileLevel),
+                Level: profileLevel,
+                Experience: profileExperience),
             Traders: traderInfos,
-            Quests: quests);
+            Quests: quests,
+            RepeatableQuests: repeatableQuests);
     }
 
     private static ObjectiveProgressState DeriveObjectiveState(

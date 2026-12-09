@@ -30,7 +30,7 @@ public sealed class ProfileInventoryCounter
                 continue;
             }
 
-            var templateId = ProfileValueReader.GetString(item, "_tpl", "Tpl", "tpl")?.Trim();
+            var templateId = ProfileValueReader.GetString(item, "Template", "_tpl", "Tpl", "tpl")?.Trim();
             if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId))
             {
                 continue;

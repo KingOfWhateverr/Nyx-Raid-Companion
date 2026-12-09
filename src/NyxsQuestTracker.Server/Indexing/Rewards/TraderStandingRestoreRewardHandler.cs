@@ -17,9 +17,18 @@ internal sealed class TraderStandingRestoreRewardHandler : IQuestRewardHandler
             ?? context.DefaultTraderId
             ?? string.Empty;
         var traderName = context.Helpers.ResolveTraderDisplayName(targetTraderId);
-        var restoreValue = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value") ?? 0d;
+        var rawValue = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value");
+        var restoreValue = rawValue ?? 0d;
         var valueText = QuestRewardHandlerContext.FormatNumericValue(restoreValue);
         var label = context.Helpers.FormatPhrase("reward.trader_standing_restore", traderName, valueText);
-        return new[] { new QuestRewardDto("TraderStandingRestore", label, null) };
+        return new[]
+        {
+            new QuestRewardDto(
+                "TraderStandingRestore",
+                label,
+                null,
+                targetTraderId: string.IsNullOrWhiteSpace(targetTraderId) ? null : targetTraderId.Trim(),
+                standingDelta: rawValue)
+        };
     }
 }

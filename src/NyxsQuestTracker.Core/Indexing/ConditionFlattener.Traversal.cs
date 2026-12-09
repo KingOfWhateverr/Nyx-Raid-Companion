@@ -80,7 +80,8 @@ public static partial class ConditionFlattener
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
-                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType)
+                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
+                RaidConstraints: ExtractStandaloneRaidConstraints(node, nodeType)
             ));
             return;
         }
@@ -216,7 +217,8 @@ public static partial class ConditionFlattener
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
-                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType)
+                WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
+                RaidConstraints: ExtractCounterCreatorRaidConstraints(children)
             ));
 
             return;

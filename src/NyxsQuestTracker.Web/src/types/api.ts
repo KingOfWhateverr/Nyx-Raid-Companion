@@ -134,6 +134,19 @@ export interface QuestConditionNodeDto {
   visibilityConditionTargets: string[];
   children: QuestConditionNodeDto[];
   weaponAssembly?: QuestWeaponAssemblyRequirementDto | null;
+  raidConstraints?: QuestRaidConstraintsDto | null;
+}
+
+export interface QuestRaidConstraintsDto {
+  daytimeFrom?: number | null;
+  daytimeTo?: number | null;
+  weaponTpls?: string[] | null;
+  weaponLabels?: string[] | null;
+  weaponModGroups?: string[][] | null;
+  weaponModGroupLabels?: string[][] | null;
+  equipmentGroups?: string[][] | null;
+  equipmentGroupLabels?: string[][] | null;
+  distance?: QuestNumericComparisonDto | null;
 }
 
 export interface QuestLinkDtoV2 {
@@ -151,6 +164,8 @@ export interface QuestRewardDto {
   amount: number | null;
   sourceItemTpl?: string | null;
   stage?: string | null;
+  targetTraderId?: string | null;
+  standingDelta?: number | null;
 }
 
 export interface QuestStartRequirementDto {
@@ -236,12 +251,20 @@ export interface QuestItemRequirementDto {
 // Metadata (/questboard/api/meta)
 // ---------------------------------------------------------------------------
 
+export interface TraderLoyaltyThresholdDto {
+  loyaltyLevel: number;
+  minLevel: number;
+  minSalesSum: number;
+  minStanding: number;
+}
+
 export interface QuestBoardMetaTraderDto {
   traderId: string;
   name: string;
   slug: string;
   order: number;
   avatarUrl?: string | null;
+  loyaltyThresholds?: TraderLoyaltyThresholdDto[] | null;
 }
 
 export interface QuestBoardMetaMapDto {
@@ -258,6 +281,7 @@ export interface QuestBoardMetaDto {
   indexState: IndexBuildStateSnapshotDto;
   collectorQuestId: string;
   localeCode?: string;
+  pmcLevelCumulativeXp?: number[] | null;
   traders: QuestBoardMetaTraderDto[];
   maps: QuestBoardMetaMapDto[];
   specialItemTpls: string[];
@@ -288,6 +312,12 @@ export interface SetProfileResponseDto {
   profile: QuestStatusProfileDto;
 }
 
+export interface PinnedQuestsResponseDto {
+  ok: boolean;
+  profileId: string;
+  pinnedQuestIds: string[];
+}
+
 // ---------------------------------------------------------------------------
 // Quest Status (/questboard/api/status & /questboard/api/status/version)
 // ---------------------------------------------------------------------------
@@ -297,6 +327,7 @@ export interface QuestStatusProfileDto {
   nickname: string;
   side: string;
   level: number;
+  experience?: number;
 }
 
 export interface QuestStatusStatsDto {
@@ -341,6 +372,33 @@ export interface QuestStatusQuestDto {
   status: QuestStatus;
   completedConditionIds: string[];
   objectives: QuestStatusObjectiveDto[];
+  availableAfterUnlockUnix?: number | null;
+}
+
+export interface RepeatableQuestObjectiveDto {
+  objectiveId: string;
+  conditionId: string;
+  conditionType: string | null;
+  text: string;
+  map: MapRefDto | null;
+  requiredCount: number;
+  currentCount: number;
+  state: ObjectiveProgressState;
+  requiredItems?: QuestItemRequirementDto[] | null;
+  raidConstraints?: QuestRaidConstraintsDto | null;
+}
+
+export interface RepeatableQuestDto {
+  questId: string;
+  category: string;
+  traderId: string;
+  traderName: string;
+  title: string;
+  status: QuestStatus;
+  endTimeUnix: number | null;
+  xpReward: number;
+  rewards: QuestRewardDto[];
+  objectives: RepeatableQuestObjectiveDto[];
 }
 
 export interface QuestStatusVersionResponseDto {
@@ -369,6 +427,7 @@ export interface QuestStatusResponseDto {
   profile: QuestStatusProfileDto;
   traders: QuestStatusTraderInfoDto[];
   quests: QuestStatusQuestDto[];
+  repeatableQuests?: RepeatableQuestDto[] | null;
 }
 
 export type QuestStatusApiResponse = QuestStatusResponseDto | QuestStatusUnchangedResponseDto;
@@ -405,6 +464,11 @@ export interface RequiredItemInventoryUnchangedResponseDto {
   trackedTemplateCount: number;
 }
 
+export interface RequiredItemCategoryCountDto {
+  total: number;
+  fir: number;
+}
+
 export interface RequiredItemInventoryResponseDto {
   apiVersion: string;
   indexVersion: string;
@@ -413,6 +477,7 @@ export interface RequiredItemInventoryResponseDto {
   profile: QuestStatusProfileDto;
   trackedTemplateCount: number;
   items: RequiredItemInventoryStackDto[];
+  categoryCounts?: Record<string, RequiredItemCategoryCountDto> | null;
 }
 
 export type RequiredItemInventoryApiResponse =

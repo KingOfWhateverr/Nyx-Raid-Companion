@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import type { ProgressTab } from "../state/router";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import type {
   HideoutProgressResponseDto,
   QuestStatusTraderInfoDto,
@@ -35,6 +35,7 @@ export function ProgressView({
   skillGroups,
 }: ProgressViewProps): JSX.Element {
   const { locale, t } = useTranslation();
+  const state = useAppStore();
 
   const progressTabs: Array<{ id: ProgressTab; label: string }> = [
     { id: "overview", label: t("progress.tabOverview") },
@@ -67,6 +68,10 @@ export function ProgressView({
             questIndex={questIndex}
             statusMaps={statusMaps}
             traderStatusById={traderStatusById}
+            pmcLevelCumulativeXp={state.meta?.pmcLevelCumulativeXp ?? null}
+            activeProfile={state.activeProfile}
+            repeatableQuests={state.repeatableQuests}
+            pinnedQuestIds={state.pinnedQuestIds}
             t={t}
           />
         )}
@@ -81,7 +86,13 @@ export function ProgressView({
           />
         )}
         {tab === "gunsmith" && (
-          <GunsmithTab questIndex={questIndex} statusMaps={statusMaps} t={t} />
+          <GunsmithTab
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            inventoryStacks={inventoryStacks}
+            categoryCounts={state.categoryCounts}
+            t={t}
+          />
         )}
         {tab === "hideout" && (
           <HideoutTab hideoutProgress={hideoutProgress} locale={locale} t={t} />

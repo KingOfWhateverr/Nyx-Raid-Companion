@@ -23,6 +23,20 @@ rewards visible.
 - **`failRewards` (`Fail`)**:
   - `rewards.Fail` supports experience, trader standing, items, and unknown fallback rewards.
 
+## Structured metadata (`targetTraderId`, `standingDelta`, `sourceItemTpl`)
+
+To support progression analysis without fragile label parsing, `QuestRewardDto` carries structured optional fields:
+
+- **`targetTraderId` & `standingDelta`**: populated by `TraderStandingRewardHandler` and
+  `TraderStandingRestoreRewardHandler` (on both `rewards` and `failRewards`). `evaluateTraderDerankRisks` and
+  `buildChoiceForkMap` use these alongside `traders[].loyaltyThresholds` to detect loyalty-level drops (`standing +
+  standingDelta < minStanding`) and link `TraderStandingRestore` / reputation-recovery quests.
+- **`sourceItemTpl`**: populated on `Item`, `AssortmentUnlock`, and `ProductionScheme` rewards (from `rewards.Success`,
+  `rewards.Started`, and derived trader assortment / Hideout production unlock indexes; `QuestIndexRewardExtractor`
+  preserves `sourceItemTpl` when deduplicating derived unlocks against raw quest rewards). The frontend unlock
+  reverse-lookup (`buildUnlockSearchEntries` / `searchUnlockEntries`) uses `sourceItemTpl` alongside labels so players
+  can search unlocks by item name or template ID.
+
 ## Common reward categories
 
 - experience
