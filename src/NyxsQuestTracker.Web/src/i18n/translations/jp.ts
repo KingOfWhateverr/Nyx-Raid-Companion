@@ -238,7 +238,8 @@ const jp: TranslationDictionary = {
   "tree.hubUnlocks": "他トレーダー解放 {completed}/{total} · フォーカス",
   "tree.focusUpstreamTitle": "すべての依存パスをフォーカス",
   "tree.focusDownstreamTitle": "後続パスをフォーカス",
-  "tree.focusCapNotice": "全 {total} 件の前提のうち近い {shown} 件を表示中（上限: {cap}）。未完了に絞るには「未完了のみ」へ切り替えてください。",
+  "tree.focusCapNotice":
+    "全 {total} 件の前提のうち近い {shown} 件を表示中（上限: {cap}）。未完了に絞るには「未完了のみ」へ切り替えてください。",
   "tree.focusNotFound": "選択したタスクが現在のインデックスに見つかりませんでした。",
 
   "traders.railAria": "トレーダー一覧",
@@ -349,7 +350,8 @@ const jp: TranslationDictionary = {
   "progress.inStashFirTotal": "スタッシュ (FIR / 合計)",
   "progress.allocated": "確保済み",
   "progress.shortage": "不足数",
-  "progress.allocationBreakdown": "割り当て内訳（優先度: 進行中 → 受注可能 → 未解放 → ハイドアウト）",
+  "progress.allocationBreakdown":
+    "割り当て内訳（優先度: 進行中 → 受注可能 → 未解放 → ハイドアウト）",
   "progress.colPriority": "優先度",
   "progress.colRequirement": "用途",
   "progress.colSource": "提供元",
@@ -390,11 +392,13 @@ const jp: TranslationDictionary = {
   "progress.colXpProgress": "XP 進捗",
 
   "settings.profileTitle": "アクティブ PMC プロフィール",
-  "settings.profileDesc": "ライブ進捗、スタッシュ割り当て、ハイドアウト、スキルを追跡する SPT プロフィールを選択します。",
+  "settings.profileDesc":
+    "ライブ進捗、スタッシュ割り当て、ハイドアウト、スキルを追跡する SPT プロフィールを選択します。",
   "settings.profileLabel": "プロフィール",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "タスク表示フィルター",
-  "settings.visibilityDesc": "表示設定を変更するとバックグラウンドでインデックスが再構築され、すべてのビューが自動更新されます。",
+  "settings.visibilityDesc":
+    "表示設定を変更するとバックグラウンドでインデックスが再構築され、すべてのビューが自動更新されます。",
   "settings.visChristmas": "クリスマスイベントタスク",
   "settings.visHalloween": "ハロウィンイベントタスク",
   "settings.visMortar": "迫撃砲攻撃イベントタスク",

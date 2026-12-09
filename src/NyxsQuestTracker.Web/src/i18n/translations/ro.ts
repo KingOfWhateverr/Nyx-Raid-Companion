@@ -238,7 +238,8 @@ const ro: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Deblocări externe · Cale",
   "tree.focusUpstreamTitle": "Focalizează calea completă de dependențe",
   "tree.focusDownstreamTitle": "Focalizează calea ulterioară",
-  "tree.focusCapNotice": "Se afișează cele mai apropiate {shown} misiuni din {total} precondiții (limită: {cap}). Comută la Rămase.",
+  "tree.focusCapNotice":
+    "Se afișează cele mai apropiate {shown} misiuni din {total} precondiții (limită: {cap}). Comută la Rămase.",
   "tree.focusNotFound": "Misiunea focalizată nu a fost găsită în indexul activ.",
 
   "traders.railAria": "Comercianți",
@@ -349,7 +350,8 @@ const ro: TranslationDictionary = {
   "progress.inStashFirTotal": "În depozit (FIR / Total)",
   "progress.allocated": "Alocat",
   "progress.shortage": "Lipsă",
-  "progress.allocationBreakdown": "Alocare (Prioritate: Active → Disponibile → Blocate → Ascunzătoare)",
+  "progress.allocationBreakdown":
+    "Alocare (Prioritate: Active → Disponibile → Blocate → Ascunzătoare)",
   "progress.colPriority": "Prioritate",
   "progress.colRequirement": "Cerință",
   "progress.colSource": "Sursă",
@@ -390,11 +392,13 @@ const ro: TranslationDictionary = {
   "progress.colXpProgress": "Progres XP",
 
   "settings.profileTitle": "Profil PMC activ",
-  "settings.profileDesc": "Selectează profilul SPT urmărit pentru stare live, depozit, ascunzătoare și abilități.",
+  "settings.profileDesc":
+    "Selectează profilul SPT urmărit pentru stare live, depozit, ascunzătoare și abilități.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtre vizibilitate misiuni",
-  "settings.visibilityDesc": "Schimbarea vizibilității reconstruiește indexul în fundal și actualizează toate vederile.",
+  "settings.visibilityDesc":
+    "Schimbarea vizibilității reconstruiește indexul în fundal și actualizează toate vederile.",
   "settings.visChristmas": "Misiuni de Crăciun",
   "settings.visHalloween": "Misiuni de Halloween",
   "settings.visMortar": "Misiuni Lovituri de mortar",

@@ -238,7 +238,8 @@ const kr: TranslationDictionary = {
   "tree.hubUnlocks": "타 상인 해금 {completed}/{total} · 포커스",
   "tree.focusUpstreamTitle": "전체 상인 간 의존 경로 포커스",
   "tree.focusDownstreamTitle": "후속 경로 포커스",
-  "tree.focusCapNotice": "총 {total}개 선행 중 가장 가까운 {shown}개 표시 중 (상한: {cap}). 미완료 단계만 보려면 '남은 퀘스트'로 전환하세요.",
+  "tree.focusCapNotice":
+    "총 {total}개 선행 중 가장 가까운 {shown}개 표시 중 (상한: {cap}). 미완료 단계만 보려면 '남은 퀘스트'로 전환하세요.",
   "tree.focusNotFound": "활성 인덱스에서 포커스 퀘스트를 찾을 수 없습니다.",
 
   "traders.railAria": "상인 목록",
@@ -390,11 +391,13 @@ const kr: TranslationDictionary = {
   "progress.colXpProgress": "XP 진행도",
 
   "settings.profileTitle": "활성 PMC 프로필",
-  "settings.profileDesc": "실시간 퀘스트 상태, 보관함 할당, 은신처 및 스킬을 추적할 SPT 프로필을 선택합니다.",
+  "settings.profileDesc":
+    "실시간 퀘스트 상태, 보관함 할당, 은신처 및 스킬을 추적할 SPT 프로필을 선택합니다.",
   "settings.profileLabel": "프로필",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "퀘스트 표시 필터",
-  "settings.visibilityDesc": "표시 설정을 변경하면 백그라운드에서 인덱스를 재구축하고 모든 화면을 자동으로 새로고침합니다.",
+  "settings.visibilityDesc":
+    "표시 설정을 변경하면 백그라운드에서 인덱스를 재구축하고 모든 화면을 자동으로 새로고침합니다.",
   "settings.visChristmas": "크리스마스 이벤트 퀘스트",
   "settings.visHalloween": "할로윈 이벤트 퀘스트",
   "settings.visMortar": "박격포 포격 이벤트 퀘스트",

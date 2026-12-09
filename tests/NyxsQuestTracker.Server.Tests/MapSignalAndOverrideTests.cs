@@ -1,8 +1,7 @@
-using System.Reflection;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
-using SPTarkov.Common.Models.Logging;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -119,7 +118,7 @@ public sealed class MapSignalAndOverrideTests
     [Fact]
     public void ShippedQuestMapOverridesAssetLoadsAndResolvesKnownEntries()
     {
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var catalog = new QuestMapOverrideCatalog(logger);
 
         Assert.True(catalog.TryResolveToken("tadeush_bmp2_area_mark_12", out var reserveMaps));
@@ -296,8 +295,8 @@ public sealed class MapSignalAndOverrideTests
 
     private static SptLocaleCatalog CreateLocaleCatalog()
     {
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
-        var localeServiceLogger = DispatchProxy.Create<ISptLogger<LocaleService>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
         var localeTable = new LocaleTable
         {
             Global = [],
@@ -316,14 +315,4 @@ public sealed class MapSignalAndOverrideTests
             });
         return new SptLocaleCatalog(logger, localeService);
     }
-
-#pragma warning disable CA1852
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }

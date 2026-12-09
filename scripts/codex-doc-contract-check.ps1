@@ -16,7 +16,7 @@
 
 [CmdletBinding()]
 param(
-  [string]$BaseRef = 'origin/development'
+  [string]$BaseRef = ''
 )
 
 Set-StrictMode -Version Latest
@@ -60,20 +60,57 @@ function Test-PathPrefixMatch {
   return $false
 }
 
-Push-Location $repoRoot
-try {
-  $null = git rev-parse --verify $BaseRef 2>$null
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "Base ref '$BaseRef' not found; falling back to HEAD~1." -ForegroundColor Yellow
-    $BaseRef = 'HEAD~1'
-    $null = git rev-parse --verify $BaseRef 2>$null
-    if ($LASTEXITCODE -ne 0) {
-      Write-Host 'SUMMARY: FAIL (unable to resolve base ref for diff).' -ForegroundColor Red
-      exit 1
+function Resolve-BaseRef {
+  param(
+    [string]$RequestedBaseRef
+  )
+
+  if (-not [string]::IsNullOrWhiteSpace($RequestedBaseRef)) {
+    $null = git rev-parse --verify --quiet $RequestedBaseRef 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      return $RequestedBaseRef
+    }
+
+    Write-Host "Base ref '$RequestedBaseRef' not found; falling back to HEAD~1." -ForegroundColor Yellow
+    $null = git rev-parse --verify --quiet 'HEAD~1' 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      return 'HEAD~1'
+    }
+
+    return $null
+  }
+
+  $candidates = [System.Collections.Generic.List[string]]::new()
+  $upstream = git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>$null
+  if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($upstream)) {
+    $candidates.Add($upstream.Trim())
+  }
+
+  foreach ($candidate in @('origin/4.1', 'origin/development-5.0', 'origin/development', 'origin/main', 'HEAD~1')) {
+    if (-not $candidates.Contains($candidate)) {
+      $candidates.Add($candidate)
     }
   }
 
-  $committedFiles = git diff --name-only "${BaseRef}...HEAD"
+  foreach ($candidate in $candidates) {
+    $null = git rev-parse --verify --quiet $candidate 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      return $candidate
+    }
+  }
+
+  return $null
+}
+
+Push-Location $repoRoot
+try {
+  $resolvedBaseRef = Resolve-BaseRef -RequestedBaseRef $BaseRef
+  if ([string]::IsNullOrWhiteSpace($resolvedBaseRef)) {
+    Write-Host 'SUMMARY: FAIL (unable to resolve base ref for diff).' -ForegroundColor Red
+    exit 1
+  }
+
+  $committedFiles = git diff --name-only "${resolvedBaseRef}...HEAD"
   if ($LASTEXITCODE -ne 0) {
     Write-Host 'SUMMARY: FAIL (committed git diff failed).' -ForegroundColor Red
     exit 1

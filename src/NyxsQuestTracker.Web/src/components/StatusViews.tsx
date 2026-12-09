@@ -1,14 +1,10 @@
 import type { JSX } from "preact";
-import {
-  getQuestStatusCategory,
-  getQuestStatusLabel,
-} from "../domain/questIndex";
+import { getQuestStatusCategory, getQuestStatusLabel } from "../domain/questIndex";
 import { formatTime, t } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore, getActiveLocale, type AppStoreState } from "../state/store";
-import type { QuestEventMetadataDto } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
+import type { QuestEventMetadataDto, QuestStatus } from "../types/api";
 import { IconRefresh } from "./Icons";
 
 export function QuestStatusBadge({
@@ -21,13 +17,7 @@ export function QuestStatusBadge({
   const { locale } = useTranslation();
   const cat = getQuestStatusCategory(status);
   const label = getQuestStatusLabel(status, locale);
-  return (
-    <span
-      class={`nqt-status-badge is-${cat} ${compact ? "is-compact" : ""}`}
-    >
-      {label}
-    </span>
-  );
+  return <span class={`nqt-status-badge is-${cat} ${compact ? "is-compact" : ""}`}>{label}</span>;
 }
 
 export function EventCategoryBadge({
@@ -100,7 +90,7 @@ export function BootScreen({ state }: { state: AppStoreState }): JSX.Element {
         </div>
 
         {!isError && (
-          <div class="nqt-boot-steps" aria-label={t(locale, "boot.progressAria")}>
+          <div class="nqt-boot-steps" role="status" aria-label={t(locale, "boot.progressAria")}>
             {stepOrder.map((step, idx) => {
               const done = idx < activeStep;
               const current = idx === activeStep;
@@ -135,9 +125,7 @@ export function BootScreen({ state }: { state: AppStoreState }): JSX.Element {
                 : ""}
             </p>
           )}
-          {state.bootError && (
-            <p class="nqt-mono nqt-boot-error-detail">{state.bootError}</p>
-          )}
+          {state.bootError && <p class="nqt-mono nqt-boot-error-detail">{state.bootError}</p>}
         </div>
 
         {(isWarming || isError) && (

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -6,8 +5,8 @@ using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Skills;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Traders;
-using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
@@ -196,8 +195,8 @@ public sealed class QuestRewardAndTreeEdgeTests
 
     private static (SptLocaleCatalog LocaleCatalog, SptDisplayNameResolver DisplayNameResolver) CreateDisplayResolvers()
     {
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
-        var localeServiceLogger = DispatchProxy.Create<ISptLogger<LocaleService>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
         var localeTable = new LocaleTable
         {
             Global = [],
@@ -260,7 +259,7 @@ public sealed class QuestRewardAndTreeEdgeTests
             Settings = null!,
             Qte = []
         };
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var (localeCatalog, displayNameResolver) = CreateDisplayResolvers();
         var prodUnlocks = new HideoutQuestProductionUnlockIndex(
             logger,
@@ -323,14 +322,4 @@ public sealed class QuestRewardAndTreeEdgeTests
             Objectives: [],
             FailObjectives: [],
             FailRules: []);
-
-#pragma warning disable CA1852
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }

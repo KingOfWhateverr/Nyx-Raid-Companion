@@ -1,11 +1,8 @@
 import type { JSX } from "preact";
 import { IconRefresh } from "../components/Icons";
 import { formatDateTime, formatNumber, type TranslationKey } from "../i18n";
-import {
-  getAvailableLanguageOptions,
-  useTranslation,
-} from "../i18n/useTranslation";
-import { appStore, type AppStoreState } from "../state/store";
+import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
+import { type AppStoreState, appStore } from "../state/store";
 import type {
   EventVisibilityMode,
   QuestVisibilitySettingsDto,
@@ -24,11 +21,7 @@ const DEFAULT_VISIBILITY: QuestVisibilitySettingsDto = {
   showArenaQuests: true,
 };
 
-type ModeKey =
-  | "christmasMode"
-  | "halloweenMode"
-  | "mortarStrikesMode"
-  | "otherEventsMode";
+type ModeKey = "christmasMode" | "halloweenMode" | "mortarStrikesMode" | "otherEventsMode";
 
 function resolveMode(
   vis: QuestVisibilitySettingsDto,
@@ -76,15 +69,13 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
       modeKey: "mortarStrikesMode",
       labelKey: "settings.visMortar",
       mode: resolveMode(vis, "mortarStrikesMode", vis.showMortarStrikesEventQuests),
-      sptActive:
-        vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.mortarStrikes,
+      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.mortarStrikes,
     },
     {
       modeKey: "otherEventsMode",
       labelKey: "settings.visOtherEvents",
       mode: resolveMode(vis, "otherEventsMode", vis.showAllEventQuests),
-      sptActive:
-        vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.otherEvents,
+      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.otherEvents,
     },
   ];
 
@@ -147,9 +138,7 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
                     <span
                       class={`nqt-visibility-hint ${ctrl.sptActive ? "is-active" : "is-hidden"}`}
                     >
-                      {ctrl.sptActive
-                        ? t("settings.sptActiveHint")
-                        : t("settings.sptHiddenHint")}
+                      {ctrl.sptActive ? t("settings.sptActiveHint") : t("settings.sptHiddenHint")}
                     </span>
                   )}
                 </div>
@@ -176,9 +165,7 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
                 type="checkbox"
                 checked={vis.showArenaQuests}
                 disabled={controlsDisabled}
-                onChange={(e) =>
-                  updateVisibility({ showArenaQuests: e.currentTarget.checked })
-                }
+                onChange={(e) => updateVisibility({ showArenaQuests: e.currentTarget.checked })}
               />
               <span>{t("settings.visArena")}</span>
             </label>
@@ -255,9 +242,7 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
             <div>
               <span class="nqt-text-muted">{t("settings.completedUtc")}</span>
               <span class="nqt-mono">
-                {rebuild?.completedUtc
-                  ? formatDateTime(rebuild.completedUtc, locale)
-                  : "—"}
+                {rebuild?.completedUtc ? formatDateTime(rebuild.completedUtc, locale) : "—"}
               </span>
             </div>
             {rebuild?.lastError && (
@@ -276,9 +261,7 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
               onClick={() => void appStore.triggerIndexRebuild()}
             >
               <IconRefresh size={14} />
-              <span>
-                {isBuilding ? t("settings.rebuilding") : t("settings.rebuildIndex")}
-              </span>
+              <span>{isBuilding ? t("settings.rebuilding") : t("settings.rebuildIndex")}</span>
             </button>
             <button
               type="button"

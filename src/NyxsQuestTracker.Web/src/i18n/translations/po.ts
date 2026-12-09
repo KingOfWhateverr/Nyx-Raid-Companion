@@ -128,7 +128,7 @@ const po: TranslationDictionary = {
 
   "search.dialogAria": "Buscar missões",
   "search.placeholder": "Buscar por título, mercador, mapa, item ou ID…",
-  "search.noMatches": "Nenhuma missão corresponde a \"{query}\".",
+  "search.noMatches": 'Nenhuma missão corresponde a "{query}".',
   "search.focusPathTitle": "Focar caminho de dependências na árvore",
   "search.footerOpen": "Abrir detalhes",
   "search.footerFocus": "Focar caminho na árvore",
@@ -232,13 +232,15 @@ const po: TranslationDictionary = {
   "tree.availableAfter": "Disponível após {duration}",
   "tree.legendAria": "Legenda de ligações",
   "tree.legendTimegate": "Temporizador",
-  "tree.prereqPortalTitle": "Pré-requisito de {trader}: {title} (Clique: ir, Shift+Clique: focar caminho)",
+  "tree.prereqPortalTitle":
+    "Pré-requisito de {trader}: {title} (Clique: ir, Shift+Clique: focar caminho)",
   "tree.unlockPortalTitle": "Desbloqueia {trader}: {title} (Clique: ir)",
   "tree.hubPrereqs": "{completed}/{total} Pré-req. externos · Focar",
   "tree.hubUnlocks": "{completed}/{total} Desbloq. externos · Focar",
   "tree.focusUpstreamTitle": "Focar caminho completo de dependências",
   "tree.focusDownstreamTitle": "Focar caminho subsequente",
-  "tree.focusCapNotice": "Mostrando {shown} missões mais próximas de {total} requisitos (limite: {cap}). Mude para Restantes.",
+  "tree.focusCapNotice":
+    "Mostrando {shown} missões mais próximas de {total} requisitos (limite: {cap}). Mude para Restantes.",
   "tree.focusNotFound": "Missão focada não encontrada no índice ativo.",
 
   "traders.railAria": "Mercadores",
@@ -349,7 +351,8 @@ const po: TranslationDictionary = {
   "progress.inStashFirTotal": "No inventário (FIR / Total)",
   "progress.allocated": "Alocado",
   "progress.shortage": "Em falta",
-  "progress.allocationBreakdown": "Alocação (Prioridade: Ativas → Disponíveis → Bloqueadas → Esconderijo)",
+  "progress.allocationBreakdown":
+    "Alocação (Prioridade: Ativas → Disponíveis → Bloqueadas → Esconderijo)",
   "progress.colPriority": "Prioridade",
   "progress.colRequirement": "Requisito",
   "progress.colSource": "Origem",
@@ -390,11 +393,13 @@ const po: TranslationDictionary = {
   "progress.colXpProgress": "Progresso EXP",
 
   "settings.profileTitle": "Perfil PMC ativo",
-  "settings.profileDesc": "Selecione o perfil SPT acompanhado para estado, inventário, esconderijo e habilidades.",
+  "settings.profileDesc":
+    "Selecione o perfil SPT acompanhado para estado, inventário, esconderijo e habilidades.",
   "settings.profileLabel": "Perfil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtros de visibilidade de missões",
-  "settings.visibilityDesc": "Alterar a visibilidade reconstrói o índice em segundo plano e atualiza todas as vistas.",
+  "settings.visibilityDesc":
+    "Alterar a visibilidade reconstrói o índice em segundo plano e atualiza todas as vistas.",
   "settings.visChristmas": "Missões de Natal",
   "settings.visHalloween": "Missões de Halloween",
   "settings.visMortar": "Missões de Ataques de morteiro",

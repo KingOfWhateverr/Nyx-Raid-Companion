@@ -108,10 +108,7 @@ export function formatNumber(value: number, localeCode?: string | null): string 
   return new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(value);
 }
 
-export function formatTime(
-  value: string | number | Date,
-  localeCode?: string | null
-): string {
+export function formatTime(value: string | number | Date, localeCode?: string | null): string {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat(getBcp47LocaleTag(localeCode), {
@@ -121,10 +118,7 @@ export function formatTime(
   }).format(date);
 }
 
-export function formatDateTime(
-  value: string | number | Date,
-  localeCode?: string | null
-): string {
+export function formatDateTime(value: string | number | Date, localeCode?: string | null): string {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat(getBcp47LocaleTag(localeCode), {

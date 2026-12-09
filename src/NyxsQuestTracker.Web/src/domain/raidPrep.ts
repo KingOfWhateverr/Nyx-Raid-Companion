@@ -7,15 +7,15 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 import {
+  type BuiltQuestIndex,
   extractMapIdsFromRef,
   flattenObjectives,
   getQuestDisplayTitle,
   getQuestStatus,
   isNonRaidMapId,
+  type LiveStatusMaps,
   normalizeMapBucketId,
   resolveBtrActiveFamilyMember,
-  type BuiltQuestIndex,
-  type LiveStatusMaps,
 } from "./questIndex";
 
 export interface RaidPrepBringItem {
@@ -116,15 +116,11 @@ export function objectiveMatchesMap(
 }
 
 function resolveItemLabel(req: QuestItemRequirementDto): string {
-  const labels = (req.targetItemLabels ?? [])
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
   if (labels.length > 0) {
     return Array.from(new Set(labels)).join(" / ");
   }
-  const tpls = (req.targetItemTpls ?? [])
-    .map((t) => t.trim())
-    .filter(Boolean);
+  const tpls = (req.targetItemTpls ?? []).map((t) => t.trim()).filter(Boolean);
   if (tpls.length > 0) {
     return Array.from(new Set(tpls)).join(" / ");
   }
@@ -236,7 +232,10 @@ export function buildRaidPrepSummary(
       key: string;
       label: string;
       totalNeeded: number;
-      quests: Map<string, { questId: string; title: string; traderName: string; objectiveText: string }>;
+      quests: Map<
+        string,
+        { questId: string; title: string; traderName: string; objectiveText: string }
+      >;
     }
   >();
 
@@ -278,7 +277,8 @@ export function buildRaidPrepSummary(
     const traderName = traderMeta?.name ?? quest.traderId;
     const traderColor = index.traderColorById.get(quest.traderId) ?? "#64748b";
 
-    const flat = index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+    const flat =
+      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
     const questActions: RaidPrepObjectiveAction[] = [];
 
     for (const { node: obj, isLeaf } of flat) {
@@ -310,7 +310,9 @@ export function buildRaidPrepSummary(
           const label = resolveItemLabel(req);
           if (!label) continue;
 
-          const tpls = (req.targetItemTpls ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
+          const tpls = (req.targetItemTpls ?? [])
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean);
           const isSpecial = tpls.some((t) => index.specialItemTplSet.has(t));
           const needed = remainingObjCount ?? Math.max(1, req.quantity || 1);
 
@@ -411,8 +413,8 @@ export function buildRaidPrepSummary(
           quest.questId,
           title
         );
-      } else if (mentionsKeyOrKeycard(obj.conditionText)) {
-        addConstraint("Key", obj.conditionText!.trim(), quest.questId, title);
+      } else if (mentionsKeyOrKeycard(obj.conditionText) && obj.conditionText) {
+        addConstraint("Key", obj.conditionText.trim(), quest.questId, title);
       }
 
       // Action checklist captures non-pure-handover raid actions (kills, visits, beacons, extracts, quest items)
@@ -420,7 +422,8 @@ export function buildRaidPrepSummary(
         qType === "handoveritem" || qType === "itemhandover" || qType === "itemdelivery";
       if (!isPureHandover) {
         const current = live?.progress?.current ?? live?.quantity?.current ?? 0;
-        const required = live?.progress?.required ?? live?.quantity?.required ?? obj.requiredCount ?? 1;
+        const required =
+          live?.progress?.required ?? live?.quantity?.required ?? obj.requiredCount ?? 1;
         const percent =
           live?.progress?.percent ??
           (required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0);

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
-namespace NyxsQuestTracker.Core.Models;
+namespace NyxsQuestTracker.DataAudit;
 
 public sealed record QuestDatabaseAuditReportDto(
     [property: JsonPropertyName("databasePath")] string DatabasePath,

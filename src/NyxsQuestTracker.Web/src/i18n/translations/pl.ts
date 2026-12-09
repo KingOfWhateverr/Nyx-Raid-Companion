@@ -238,7 +238,8 @@ const pl: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Odblokowań innych kupców · Ścieżka",
   "tree.focusUpstreamTitle": "Pokaż pełną ścieżkę zależności",
   "tree.focusDownstreamTitle": "Pokaż dalszą ścieżkę",
-  "tree.focusCapNotice": "Wyświetlono {shown} najbliższych zadań z {total} wymagań (limit: {cap}). Przełącz na Pozostałe.",
+  "tree.focusCapNotice":
+    "Wyświetlono {shown} najbliższych zadań z {total} wymagań (limit: {cap}). Przełącz na Pozostałe.",
   "tree.focusNotFound": "Nie znaleziono wskazanego zadania w aktywnym indeksie.",
 
   "traders.railAria": "Kupcy",
@@ -349,7 +350,8 @@ const pl: TranslationDictionary = {
   "progress.inStashFirTotal": "W schowku (FIR / Razem)",
   "progress.allocated": "Przydzielono",
   "progress.shortage": "Brakuje",
-  "progress.allocationBreakdown": "Przydział (Priorytet: Aktywne → Dostępne → Zablokowane → Kryjówka)",
+  "progress.allocationBreakdown":
+    "Przydział (Priorytet: Aktywne → Dostępne → Zablokowane → Kryjówka)",
   "progress.colPriority": "Priorytet",
   "progress.colRequirement": "Wymaganie",
   "progress.colSource": "Źródło",
@@ -390,11 +392,13 @@ const pl: TranslationDictionary = {
   "progress.colXpProgress": "Postęp PD",
 
   "settings.profileTitle": "Aktywny profil PMC",
-  "settings.profileDesc": "Wybierz profil SPT do śledzenia postępu, schowka, kryjówki i umiejętności.",
+  "settings.profileDesc":
+    "Wybierz profil SPT do śledzenia postępu, schowka, kryjówki i umiejętności.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtry widoczności zadań",
-  "settings.visibilityDesc": "Zmiana widoczności uruchamia odbudowę indeksu w tle i automatycznie odświeża widoki.",
+  "settings.visibilityDesc":
+    "Zmiana widoczności uruchamia odbudowę indeksu w tle i automatycznie odświeża widoki.",
   "settings.visChristmas": "Zadania świąteczne",
   "settings.visHalloween": "Zadania halloweenowe",
   "settings.visMortar": "Zadania ostrzału moździerzowego",

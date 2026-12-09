@@ -126,7 +126,7 @@ const en = {
 
   "search.dialogAria": "Search quests",
   "search.placeholder": "Search quest title, trader, map, item, or quest ID…",
-  "search.noMatches": "No quests match \"{query}\".",
+  "search.noMatches": 'No quests match "{query}".',
   "search.focusPathTitle": "Focus dependency path in Tree",
   "search.footerOpen": "Open Details",
   "search.footerFocus": "Focus Path in Tree",
@@ -230,13 +230,15 @@ const en = {
   "tree.availableAfter": "Available after {duration}",
   "tree.legendAria": "Edge legend",
   "tree.legendTimegate": "Timegate",
-  "tree.prereqPortalTitle": "Prerequisite from {trader}: {title} (Click to jump, Shift+Click to Focus Path)",
+  "tree.prereqPortalTitle":
+    "Prerequisite from {trader}: {title} (Click to jump, Shift+Click to Focus Path)",
   "tree.unlockPortalTitle": "Unlocks {trader}: {title} (Click to jump)",
   "tree.hubPrereqs": "{completed}/{total} Cross-Trader Prereqs · Focus",
   "tree.hubUnlocks": "{completed}/{total} Cross-Trader Unlocks · Focus",
   "tree.focusUpstreamTitle": "Focus full cross-trader dependency path",
   "tree.focusDownstreamTitle": "Focus downstream path",
-  "tree.focusCapNotice": "Showing {shown} nearest quests out of {total} total prerequisites (cap: {cap}). Switch to Remaining to focus on uncompleted steps.",
+  "tree.focusCapNotice":
+    "Showing {shown} nearest quests out of {total} total prerequisites (cap: {cap}). Switch to Remaining to focus on uncompleted steps.",
   "tree.focusNotFound": "Focus quest was not found in the active index.",
 
   "traders.railAria": "Traders",
@@ -347,7 +349,8 @@ const en = {
   "progress.inStashFirTotal": "In Stash (FIR / Total)",
   "progress.allocated": "Allocated",
   "progress.shortage": "Shortage",
-  "progress.allocationBreakdown": "Allocation Breakdown (Priority: Active → Available → Locked → Hideout)",
+  "progress.allocationBreakdown":
+    "Allocation Breakdown (Priority: Active → Available → Locked → Hideout)",
   "progress.colPriority": "Priority",
   "progress.colRequirement": "Requirement",
   "progress.colSource": "Source",
@@ -388,11 +391,13 @@ const en = {
   "progress.colXpProgress": "XP Progress",
 
   "settings.profileTitle": "Active PMC Profile",
-  "settings.profileDesc": "Select which SPT profile is tracked across live status, stash allocation, hideout, and skills.",
+  "settings.profileDesc":
+    "Select which SPT profile is tracked across live status, stash allocation, hideout, and skills.",
   "settings.profileLabel": "Profile",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Quest Visibility Filters",
-  "settings.visibilityDesc": "Changing visibility triggers a background index rebuild and automatically refreshes all views.",
+  "settings.visibilityDesc":
+    "Changing visibility triggers a background index rebuild and automatically refreshes all views.",
   "settings.visChristmas": "Christmas Event Quests",
   "settings.visHalloween": "Halloween Event Quests",
   "settings.visMortar": "Mortar Strikes Event Quests",

@@ -232,13 +232,15 @@ const es: TranslationDictionary = {
   "tree.availableAfter": "Disponible tras {duration}",
   "tree.legendAria": "Leyenda de enlaces",
   "tree.legendTimegate": "Temporizador",
-  "tree.prereqPortalTitle": "Prerrequisito de {trader}: {title} (Clic: ir, Mayús+Clic: enfocar ruta)",
+  "tree.prereqPortalTitle":
+    "Prerrequisito de {trader}: {title} (Clic: ir, Mayús+Clic: enfocar ruta)",
   "tree.unlockPortalTitle": "Desbloquea {trader}: {title} (Clic: ir)",
   "tree.hubPrereqs": "{completed}/{total} Prerreq. externos · Enfocar",
   "tree.hubUnlocks": "{completed}/{total} Desbloq. externos · Enfocar",
   "tree.focusUpstreamTitle": "Enfocar ruta completa de dependencias",
   "tree.focusDownstreamTitle": "Enfocar ruta posterior",
-  "tree.focusCapNotice": "Mostrando {shown} misiones más cercanas de {total} requisitos (límite: {cap}). Cambia a Pendientes.",
+  "tree.focusCapNotice":
+    "Mostrando {shown} misiones más cercanas de {total} requisitos (límite: {cap}). Cambia a Pendientes.",
   "tree.focusNotFound": "No se encontró la misión enfocada en el índice activo.",
 
   "traders.railAria": "Comerciantes",
@@ -349,7 +351,8 @@ const es: TranslationDictionary = {
   "progress.inStashFirTotal": "En alijo (FIR / Total)",
   "progress.allocated": "Asignado",
   "progress.shortage": "Falta",
-  "progress.allocationBreakdown": "Desglose (Prioridad: Activas → Disponibles → Bloqueadas → Refugio)",
+  "progress.allocationBreakdown":
+    "Desglose (Prioridad: Activas → Disponibles → Bloqueadas → Refugio)",
   "progress.colPriority": "Prioridad",
   "progress.colRequirement": "Requisito",
   "progress.colSource": "Origen",
@@ -390,11 +393,13 @@ const es: TranslationDictionary = {
   "progress.colXpProgress": "Progreso EXP",
 
   "settings.profileTitle": "Perfil PMC activo",
-  "settings.profileDesc": "Selecciona el perfil SPT para rastrear estado, alijo, refugio y habilidades.",
+  "settings.profileDesc":
+    "Selecciona el perfil SPT para rastrear estado, alijo, refugio y habilidades.",
   "settings.profileLabel": "Perfil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtros de visibilidad de misiones",
-  "settings.visibilityDesc": "Cambiar la visibilidad reconstruye el índice en segundo plano y actualiza todas las vistas.",
+  "settings.visibilityDesc":
+    "Cambiar la visibilidad reconstruye el índice en segundo plano y actualiza todas las vistas.",
   "settings.visChristmas": "Misiones de Navidad",
   "settings.visHalloween": "Misiones de Halloween",
   "settings.visMortar": "Misiones de Ataques de mortero",

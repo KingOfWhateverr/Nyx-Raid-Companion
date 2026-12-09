@@ -371,9 +371,7 @@ export interface QuestStatusResponseDto {
   quests: QuestStatusQuestDto[];
 }
 
-export type QuestStatusApiResponse =
-  | QuestStatusResponseDto
-  | QuestStatusUnchangedResponseDto;
+export type QuestStatusApiResponse = QuestStatusResponseDto | QuestStatusUnchangedResponseDto;
 
 // ---------------------------------------------------------------------------
 // Required Items Inventory (/questboard/api/items & /questboard/api/items/version)
@@ -531,9 +529,7 @@ export interface SkillProgressResponseDto {
   groups: SkillProgressGroupDto[];
 }
 
-export type SkillProgressApiResponse =
-  | SkillProgressResponseDto
-  | SkillProgressUnchangedResponseDto;
+export type SkillProgressApiResponse = SkillProgressResponseDto | SkillProgressUnchangedResponseDto;
 
 // ---------------------------------------------------------------------------
 // Settings & Admin (/questboard/api/settings/* & /questboard/api/admin/*)

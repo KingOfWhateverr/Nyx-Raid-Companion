@@ -1,6 +1,7 @@
 import type {
   HideoutProgressApiResponse,
   HideoutProgressVersionResponseDto,
+  IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
   ManualRebuildResponseDto,
   QuestBoardMetaDto,
@@ -18,7 +19,6 @@ import type {
   SkillProgressApiResponse,
   SkillProgressVersionResponseDto,
   UpdateQuestVisibilityRequestDto,
-  IndexBuildStateSnapshotDto,
 } from "../types/api";
 
 const BASE = "/questboard";
@@ -59,10 +59,7 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(
-  path: string,
-  init?: RequestInit
-): Promise<T> {
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     cache: "no-store",
     ...init,
@@ -97,10 +94,7 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
-function withProfileQuery(
-  path: string,
-  params: Record<string, string | undefined | null>
-): string {
+function withProfileQuery(path: string, params: Record<string, string | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") {
@@ -132,9 +126,7 @@ export function fetchStatus(
   );
 }
 
-export function fetchStatusVersion(
-  profileId?: string
-): Promise<QuestStatusVersionResponseDto> {
+export function fetchStatusVersion(profileId?: string): Promise<QuestStatusVersionResponseDto> {
   return requestJson<QuestStatusVersionResponseDto>(
     withProfileQuery("/api/status/version", { profileId })
   );
@@ -183,9 +175,7 @@ export function fetchSkills(
   );
 }
 
-export function fetchSkillsVersion(
-  profileId?: string
-): Promise<SkillProgressVersionResponseDto> {
+export function fetchSkillsVersion(profileId?: string): Promise<SkillProgressVersionResponseDto> {
   return requestJson<SkillProgressVersionResponseDto>(
     withProfileQuery("/api/skills/version", { profileId })
   );
@@ -198,14 +188,11 @@ export function fetchQuestVisibility(): Promise<QuestVisibilitySettingsDto> {
 export function updateQuestVisibility(
   settings: Partial<UpdateQuestVisibilityRequestDto>
 ): Promise<QuestVisibilityUpdateResponseDto> {
-  return requestJson<QuestVisibilityUpdateResponseDto>(
-    "/api/settings/quest-visibility",
-    {
-      method: "POST",
-      headers: JSON_POST_HEADERS,
-      body: JSON.stringify(settings),
-    }
-  );
+  return requestJson<QuestVisibilityUpdateResponseDto>("/api/settings/quest-visibility", {
+    method: "POST",
+    headers: JSON_POST_HEADERS,
+    body: JSON.stringify(settings),
+  });
 }
 
 export function fetchLocaleSettings(): Promise<LocaleSettingsResponseDto> {

@@ -7,12 +7,12 @@ import type {
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 import {
+  type BuiltQuestIndex,
   flattenObjectives,
   getQuestDisplayTitle,
   getQuestStatus,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
 } from "./questIndex";
 
@@ -88,11 +88,7 @@ const CURRENCY_TEMPLATE_IDS = new Set([
 
 export function isHandInObjectiveType(value: string | null | undefined): boolean {
   const lower = (value ?? "").trim().toLowerCase();
-  return (
-    lower === "handoveritem" ||
-    lower === "itemhandover" ||
-    lower === "itemdelivery"
-  );
+  return lower === "handoveritem" || lower === "itemhandover" || lower === "itemdelivery";
 }
 
 function qualifierKey(req: ItemQualifierInfo): string {
@@ -144,11 +140,7 @@ function simplifyConditionTitle(text: string): string {
   return value || text.trim();
 }
 
-function resolveGroupTitle(
-  tpls: string[],
-  labels: string[],
-  fallbackText: string
-): string {
+function resolveGroupTitle(tpls: string[], labels: string[], fallbackText: string): string {
   const options = labels.length === tpls.length && labels.length > 0 ? labels : tpls;
   if (options.length === 0) return "(Unknown item)";
   if (options.length === 1) return options[0];
@@ -221,7 +213,8 @@ function collectDedupedQuestRequirements(
 
   for (const quest of index.allQuests) {
     const questStatus = getQuestStatus(quest.questId, statusMaps);
-    const flat = index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+    const flat =
+      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
 
     // Group objective item requirements by (questId, requirementSignature)
     const bySig = new Map<string, RawQuestObjectiveItem[]>();
@@ -291,9 +284,15 @@ function collectDedupedQuestRequirements(
           ) {
             alreadyHandedOver += h.requirement.quantity;
           } else if (live?.progress) {
-            alreadyHandedOver += Math.min(h.requirement.quantity, Math.max(0, live.progress.current));
+            alreadyHandedOver += Math.min(
+              h.requirement.quantity,
+              Math.max(0, live.progress.current)
+            );
           } else if (live?.quantity) {
-            alreadyHandedOver += Math.min(h.requirement.quantity, Math.max(0, live.quantity.current));
+            alreadyHandedOver += Math.min(
+              h.requirement.quantity,
+              Math.max(0, live.quantity.current)
+            );
           }
         }
       } else {
@@ -529,10 +528,7 @@ export function buildItemAllocations(
   // Precompute tpl sets for each group
   const tplSetByKey = new Map<string, Set<string>>();
   for (const [key, meta] of groupMetaByKey.entries()) {
-    tplSetByKey.set(
-      key,
-      new Set(meta.targetItemTpls.map((t) => t.trim().toLowerCase()))
-    );
+    tplSetByKey.set(key, new Set(meta.targetItemTpls.map((t) => t.trim().toLowerCase())));
   }
 
   // Sort ALL outstanding commitments globally by priority:
@@ -559,8 +555,7 @@ export function buildItemAllocations(
     }
 
     const specDiff =
-      qualifierSpecificity(b.meta.qualifiers) -
-      qualifierSpecificity(a.meta.qualifiers);
+      qualifierSpecificity(b.meta.qualifiers) - qualifierSpecificity(a.meta.qualifiers);
     if (specDiff !== 0) return specDiff;
 
     const tplDiff = a.meta.targetItemTpls.length - b.meta.targetItemTpls.length;
@@ -574,7 +569,8 @@ export function buildItemAllocations(
   });
 
   for (const { commitment, meta } of allCommitments) {
-    const tplSet = tplSetByKey.get(meta.key)!;
+    const tplSet = tplSetByKey.get(meta.key);
+    if (!tplSet) continue;
     const candidates = pool.filter(
       (entry) =>
         entry.remaining > 0 &&
@@ -614,7 +610,8 @@ export function buildItemAllocations(
   // 4. Build final grouped projections
   const groups: ItemAllocationGroup[] = [];
   for (const meta of groupMetaByKey.values()) {
-    const tplSet = tplSetByKey.get(meta.key)!;
+    const tplSet = tplSetByKey.get(meta.key);
+    if (!tplSet) continue;
     let inStashTotal = 0;
     let inStashFir = 0;
     for (const entry of pool) {
@@ -627,9 +624,7 @@ export function buildItemAllocations(
     }
 
     const sortedCommitments = [...meta.commitments].sort(
-      (a, b) =>
-        tierRank(a.tier) - tierRank(b.tier) ||
-        a.questTitle.localeCompare(b.questTitle)
+      (a, b) => tierRank(a.tier) - tierRank(b.tier) || a.questTitle.localeCompare(b.questTitle)
     );
 
     let totalNeeded = 0;
@@ -654,24 +649,20 @@ export function buildItemAllocations(
       }
     }
 
-    const isCurrency = meta.targetItemTpls.some((t) =>
-      CURRENCY_TEMPLATE_IDS.has(t.toLowerCase())
-    );
+    const isCurrency = meta.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase()));
 
     groups.push({
       key: meta.key,
-      title: resolveGroupTitle(
-        meta.targetItemTpls,
-        meta.targetItemLabels,
-        meta.fallbackText
-      ),
+      title: resolveGroupTitle(meta.targetItemTpls, meta.targetItemLabels, meta.fallbackText),
       isCurrency,
       targetItemTpls: meta.targetItemTpls,
       targetItemLabels: meta.targetItemLabels,
       qualifiers: meta.qualifiers,
       hasFirRequirement: sortedCommitments.some((c) => c.foundInRaid && c.remainingNeeded > 0),
       hasKappaRequirement: sortedCommitments.some((c) => c.isKappaRequired),
-      hasActiveRequirement: sortedCommitments.some((c) => c.tier === "active" && c.remainingNeeded > 0),
+      hasActiveRequirement: sortedCommitments.some(
+        (c) => c.tier === "active" && c.remainingNeeded > 0
+      ),
       hasQuestSource: sortedCommitments.some((c) => c.source === "quest"),
       hasHideoutSource: sortedCommitments.some((c) => c.source === "hideout"),
       totalNeeded,

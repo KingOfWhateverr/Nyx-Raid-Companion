@@ -54,6 +54,21 @@ try {
     npx --yes markdownlint-cli2@0.18.1 "**/*.md"
   }
 
+  Invoke-Step -Name 'web-lint' -Action {
+    $webRoot = Join-Path $repoRoot 'src/NyxsQuestTracker.Web'
+    if (-not (Test-Path -LiteralPath $webRoot)) {
+      Write-Error "Web SPA directory not found at: $webRoot"
+    }
+
+    Push-Location $webRoot
+    try {
+      npm run lint
+    }
+    finally {
+      Pop-Location
+    }
+  }
+
   Invoke-Step -Name 'web-typecheck' -Action {
     $webRoot = Join-Path $repoRoot 'src/NyxsQuestTracker.Web'
     if (-not (Test-Path -LiteralPath $webRoot)) {

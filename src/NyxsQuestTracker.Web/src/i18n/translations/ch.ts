@@ -238,7 +238,8 @@ const ch: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} 跨商人解锁 · 聚焦",
   "tree.focusUpstreamTitle": "聚焦完整跨商人依赖路径",
   "tree.focusDownstreamTitle": "聚焦后续路径",
-  "tree.focusCapNotice": "显示共 {total} 个前置任务中最近的 {shown} 个（上限：{cap}）。切换到“剩余任务”以聚焦未完成步骤。",
+  "tree.focusCapNotice":
+    "显示共 {total} 个前置任务中最近的 {shown} 个（上限：{cap}）。切换到“剩余任务”以聚焦未完成步骤。",
   "tree.focusNotFound": "在当前索引中未找到聚焦任务。",
 
   "traders.railAria": "商人列表",

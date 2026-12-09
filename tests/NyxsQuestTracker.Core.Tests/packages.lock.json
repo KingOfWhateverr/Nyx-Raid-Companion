@@ -89,6 +89,12 @@
       },
       "NyxsQuestTracker-Core": {
         "type": "Project"
+      },
+      "NyxsQuestTracker-DataAudit": {
+        "type": "Project",
+        "dependencies": {
+          "NyxsQuestTracker-Core": "[1.0.0, )"
+        }
       }
     }
   }

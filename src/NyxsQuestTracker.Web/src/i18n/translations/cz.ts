@@ -238,7 +238,8 @@ const cz: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Cizí odemčení · Cesta",
   "tree.focusUpstreamTitle": "Zaměřit celou cestu závislostí",
   "tree.focusDownstreamTitle": "Zaměřit navazující cestu",
-  "tree.focusCapNotice": "Zobrazeno {shown} nejbližších úkolů z {total} předpokladů (limit: {cap}). Přepněte na Zbývající.",
+  "tree.focusCapNotice":
+    "Zobrazeno {shown} nejbližších úkolů z {total} předpokladů (limit: {cap}). Přepněte na Zbývající.",
   "tree.focusNotFound": "Zaměřený úkol nebyl v aktivním indexu nalezen.",
 
   "traders.railAria": "Obchodníci",
@@ -394,7 +395,8 @@ const cz: TranslationDictionary = {
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtry viditelnosti úkolů",
-  "settings.visibilityDesc": "Změna viditelnosti spustí obnovu indexu na pozadí a automaticky aktualizuje všechny pohledy.",
+  "settings.visibilityDesc":
+    "Změna viditelnosti spustí obnovu indexu na pozadí a automaticky aktualizuje všechny pohledy.",
   "settings.visChristmas": "Vánoční úkoly",
   "settings.visHalloween": "Halloweenské úkoly",
   "settings.visMortar": "Úkoly minometné palby",

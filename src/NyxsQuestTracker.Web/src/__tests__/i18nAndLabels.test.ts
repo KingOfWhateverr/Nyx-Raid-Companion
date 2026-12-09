@@ -6,12 +6,7 @@ import {
   formatTriggerLabel,
   getQuestStatusLabel,
 } from "../domain/questIndex";
-import {
-  getBcp47LocaleTag,
-  LOCALE_DICTIONARIES,
-  SPT_LOCALE_CODES,
-  t,
-} from "../i18n";
+import { getBcp47LocaleTag, LOCALE_DICTIONARIES, SPT_LOCALE_CODES, t } from "../i18n";
 import {
   formatObjectiveTypeLabel,
   formatRewardDisplay,
@@ -63,10 +58,7 @@ describe("i18n & canonical labeling", () => {
 
         const enPlaceholders = en[key].match(/\{[a-zA-Z0-9_]+\}/g) ?? [];
         for (const ph of enPlaceholders) {
-          expect(
-            value.includes(ph),
-            `Placeholder ${ph} missing in ${code}.${key}`
-          ).toBe(true);
+          expect(value.includes(ph), `Placeholder ${ph} missing in ${code}.${key}`).toBe(true);
         }
       }
     }
@@ -82,14 +74,10 @@ describe("i18n & canonical labeling", () => {
     expect(getQuestStatusLabel(QuestStatus.AvailableForStart, "en")).toBe("Available");
     expect(getQuestStatusLabel(QuestStatus.AvailableAfter, "en")).toBe("Time-Gated");
     expect(getQuestStatusLabel(QuestStatus.Started, "en")).toBe("In Progress");
-    expect(getQuestStatusLabel(QuestStatus.AvailableForFinish, "en")).toBe(
-      "Ready to Turn In"
-    );
+    expect(getQuestStatusLabel(QuestStatus.AvailableForFinish, "en")).toBe("Ready to Turn In");
     expect(getQuestStatusLabel(QuestStatus.Success, "en")).toBe("Completed");
     expect(getQuestStatusLabel(QuestStatus.Fail, "en")).toBe("Failed");
-    expect(getQuestStatusLabel(QuestStatus.FailRestartable, "en")).toBe(
-      "Failed (Retry)"
-    );
+    expect(getQuestStatusLabel(QuestStatus.FailRestartable, "en")).toBe("Failed (Retry)");
 
     expect(getQuestStatusLabel(QuestStatus.Success, "ru")).toBe("Завершён");
     expect(formatTriggerLabel("OnComplete", "en")).toBe("On Complete");
@@ -127,9 +115,7 @@ describe("i18n & canonical labeling", () => {
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
       stats: { traderCount: 1, questCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
-      traders: [
-        { traderId: mechanicId, name: "Mechanic", quests: [q14, qOther, q1] },
-      ],
+      traders: [{ traderId: mechanicId, name: "Mechanic", quests: [q14, qOther, q1] }],
     };
 
     const index = buildQuestIndex(tree, null);

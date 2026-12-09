@@ -18,7 +18,7 @@ export function QuestDetailDrawer({
   statusMaps,
 }: QuestDetailDrawerProps): JSX.Element | null {
   const { t } = useTranslation();
-  const quest = questId ? questIndex.questById.get(questId) ?? null : null;
+  const quest = questId ? (questIndex.questById.get(questId) ?? null) : null;
 
   useEffect(() => {
     if (!quest) return;
@@ -36,12 +36,21 @@ export function QuestDetailDrawer({
   return (
     <div
       class="nqt-drawer-backdrop"
-      onClick={() => appStore.closeQuestDrawer()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          appStore.closeQuestDrawer();
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          appStore.closeQuestDrawer();
+        }
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={t("detail.dialogAria")}
     >
-      <aside class="nqt-drawer" onClick={(e) => e.stopPropagation()}>
+      <aside class="nqt-drawer">
         <div class="nqt-drawer-topbar">
           <span class="nqt-drawer-kicker">{t("detail.kicker")}</span>
           <button

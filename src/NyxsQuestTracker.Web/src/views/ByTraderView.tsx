@@ -4,6 +4,7 @@ import { QuestDetailContent } from "../components/QuestDetailContent";
 import { EventCategoryBadge, QuestStatusBadge } from "../components/StatusViews";
 import { TraderAvatar } from "../components/TraderBadge";
 import {
+  type BuiltQuestIndex,
   formatMapRefLabel,
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
@@ -11,9 +12,8 @@ import {
   getQuestStatusCategory,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  resolveBtrActiveFamilyMember,
-  type BuiltQuestIndex,
   type LiveStatusMaps,
+  resolveBtrActiveFamilyMember,
 } from "../domain/questIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
@@ -39,7 +39,7 @@ export function ByTraderView({
   const activeTraderId =
     selectedTraderId && questIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
-      : questIndex.traders[0]?.traderId ?? "";
+      : (questIndex.traders[0]?.traderId ?? "");
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
@@ -114,10 +114,7 @@ export function ByTraderView({
 
   // Keep selectedQuestId valid inside active trader list
   useEffect(() => {
-    if (
-      selectedQuestId &&
-      filteredQuests.some((q) => q.questId === selectedQuestId)
-    ) {
+    if (selectedQuestId && filteredQuests.some((q) => q.questId === selectedQuestId)) {
       return;
     }
     const firstActive =
@@ -129,7 +126,7 @@ export function ByTraderView({
   }, [filteredQuests, selectedQuestId, statusMaps]);
 
   const selectedQuest = selectedQuestId
-    ? questIndex.questById.get(selectedQuestId) ?? null
+    ? (questIndex.questById.get(selectedQuestId) ?? null)
     : null;
 
   return (
@@ -140,7 +137,11 @@ export function ByTraderView({
         <div class="nqt-trader-rail-list">
           {questIndex.traders.map((trader) => {
             const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
-            const counts = traderCounts.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
+            const counts = traderCounts.get(trader.traderId) ?? {
+              total: 0,
+              complete: 0,
+              active: 0,
+            };
             const pct = counts.total > 0 ? Math.round((counts.complete / counts.total) * 100) : 0;
             const info = traderStatusById.get(trader.traderId);
             const active = trader.traderId === activeTraderId;

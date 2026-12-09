@@ -270,10 +270,30 @@ describe("itemAllocation engine", () => {
 
     const index = buildQuestIndex(tree, null);
     const statusMaps = buildLiveStatusMaps([
-      { questId: "q-active-nonfir", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
-      { questId: "q-active-fir", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
-      { questId: "q-avail-fir", status: QuestStatus.AvailableForStart, completedConditionIds: [], objectives: [] },
-      { questId: "q-locked-nonfir", status: QuestStatus.Locked, completedConditionIds: [], objectives: [] },
+      {
+        questId: "q-active-nonfir",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-active-fir",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-avail-fir",
+        status: QuestStatus.AvailableForStart,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-locked-nonfir",
+        status: QuestStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
     ]);
 
     // Stash: 1 non-FIR + 2 FIR Gas Analyzers = 3 total
@@ -399,7 +419,9 @@ describe("itemAllocation engine", () => {
       indexVersion: "tag-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
       collectorQuestId: "collector",
-      traders: [{ traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null }],
+      traders: [
+        { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
+      ],
       maps: [],
       specialItemTpls: [],
     };

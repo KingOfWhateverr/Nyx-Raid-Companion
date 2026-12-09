@@ -24,10 +24,7 @@ export function getAvailableLanguageOptions(
   if (localeSettings?.languages && localeSettings.languages.length > 0) {
     return localeSettings.languages;
   }
-  if (
-    localeSettings?.availableLocaleCodes &&
-    localeSettings.availableLocaleCodes.length > 0
-  ) {
+  if (localeSettings?.availableLocaleCodes && localeSettings.availableLocaleCodes.length > 0) {
     const seen = new Set<string>();
     const list: LocaleLanguageDto[] = [];
     for (const rawCode of localeSettings.availableLocaleCodes) {

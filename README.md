@@ -39,7 +39,7 @@ pwsh -File .\scripts\tasks.ps1 -Task build -Configuration Release
 # Fast local verification (deploy disabled)
 pwsh -File .\scripts\tasks.ps1 -Task lint
 
-# Apply C# formatting and Markdown fixes
+# Apply C#, Biome (Web SPA), and Markdown formatting fixes
 pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 
 # CI-style validation (includes Web SPA tests and dotnet test)
@@ -52,16 +52,19 @@ pwsh -File .\scripts\tasks.ps1 -Task release -Configuration Release -NoDeploy -W
 pwsh -File .\scripts\tasks.ps1 -Task clean
 
 # Dev-only quest data audit against an SPT install or database directory
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT-Dev41" -ReportOut .\tmp\spt-audit
+pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT 4.1" -ReportOut .\tmp\spt-audit
 ```
 
 A few details that matter:
 
 - `build` and `lint` run version consistency validation, NuGet restore, C# formatting checks, Markdown linting, Web SPA
-  `npm run typecheck` and `npm run build`, and the .NET build (`lint` forces `-NoDeploy`).
-- `ci` runs the verify-only Release path: restore, C# formatting check, Markdown lint, Web SPA typecheck + Vitest tests +
-  build, Release .NET build (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release` runs the verification checks before publishing the server project and writing a packaged mod zip to `dist/`.
+  Biome (`npm run lint` / `npm run format`), `npm run typecheck`, and `npm run build`, and the .NET build (`lint` also
+  runs PowerShell syntax/lint checks and forces `-NoDeploy`).
+- `ci` runs the verify-only Release path: restore, C# formatting check, PowerShell syntax/lint checks, Markdown lint,
+  Web SPA Biome (`npm run lint`) + `npm run typecheck` + Vitest tests + build, Release .NET build
+  (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release` runs the verification checks before publishing the server project, writing a packaged mod zip and `.sha256`
+  checksum to `dist/`, and validating the archive contents.
 - Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
   `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
 - You can test the mod headlessly by launching `SPT.Server.exe` directly (no EFT client or SPT Launcher required) and
@@ -95,13 +98,15 @@ before changing docs.
 
 ## Branches and releases
 
-- `development` is the integration branch.
+- `4.1` is the active SPT 4.1.x maintenance and release branch.
+- `development-5.0` is the active SPT 5.0 development branch.
+- `development` is the legacy/shared integration branch.
 - `main` is the stable branch used for release snapshots and tags.
 
-GitHub Actions runs CI for pull requests into `development` and `main`, and for pushes to `main`.
+GitHub Actions runs CI for pull requests and pushes targeting `main`, `development`, `4.1`, and `development-5.0`.
 
 Pushing a tag that matches `v*` triggers the release workflow. Release tags are expected to
-point at a commit already contained in `main`.
+point at a commit already contained in `main`, `4.1`, or `development-5.0`.
 
 ## Future Roadmap (Tabled)
 

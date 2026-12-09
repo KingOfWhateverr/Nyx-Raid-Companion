@@ -238,7 +238,8 @@ const tu: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Diğer Tüccar Açılışları · Odaklan",
   "tree.focusUpstreamTitle": "Tam bağımlılık yoluna odaklan",
   "tree.focusDownstreamTitle": "Sonraki yola odaklan",
-  "tree.focusCapNotice": "Toplam {total} önkoşuldan en yakın {shown} görev gösteriliyor (sınır: {cap}). Kalanlara geçin.",
+  "tree.focusCapNotice":
+    "Toplam {total} önkoşuldan en yakın {shown} görev gösteriliyor (sınır: {cap}). Kalanlara geçin.",
   "tree.focusNotFound": "Odaklanılan görev aktif indekste bulunamadı.",
 
   "traders.railAria": "Tüccarlar",
@@ -390,11 +391,13 @@ const tu: TranslationDictionary = {
   "progress.colXpProgress": "TP İlerlemesi",
 
   "settings.profileTitle": "Aktif PMC Profili",
-  "settings.profileDesc": "Canlı durum, zula dağılımı, sığınak ve beceriler için izlenecek SPT profilini seçin.",
+  "settings.profileDesc":
+    "Canlı durum, zula dağılımı, sığınak ve beceriler için izlenecek SPT profilini seçin.",
   "settings.profileLabel": "Profil",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Görev Görünürlük Filtreleri",
-  "settings.visibilityDesc": "Görünürlüğü değiştirmek arka planda indeks oluşturmayı tetikler ve tüm görünümleri yeniler.",
+  "settings.visibilityDesc":
+    "Görünürlüğü değiştirmek arka planda indeks oluşturmayı tetikler ve tüm görünümleri yeniler.",
   "settings.visChristmas": "Yılbaşı Etkinlik Görevleri",
   "settings.visHalloween": "Cadılar Bayramı Etkinlik Görevleri",
   "settings.visMortar": "Havan Saldırıları Etkinlik Görevleri",

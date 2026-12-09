@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,9 +5,9 @@ using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Web.Endpoints;
 using NyxsQuestTracker.Server.Web.Ui;
-using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Config;
@@ -256,8 +255,8 @@ public sealed class QuestBoardUiMetadataAndAvatarTests
     private static (SptLocaleCatalog Catalog, SptDisplayNameResolver DisplayNames) CreateLocaleAndDisplayResolvers(
         TradersTable tradersTable)
     {
-        var logger = DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
-        var localeServiceLogger = DispatchProxy.Create<ISptLogger<LocaleService>, NoopLoggerProxy>();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
         var localeTable = new LocaleTable
         {
             Global = [],
@@ -307,14 +306,4 @@ public sealed class QuestBoardUiMetadataAndAvatarTests
 
         return (localeCatalog, displayNameResolver);
     }
-
-#pragma warning disable CA1852
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }

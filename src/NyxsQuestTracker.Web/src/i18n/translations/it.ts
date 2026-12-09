@@ -238,7 +238,8 @@ const it: TranslationDictionary = {
   "tree.hubUnlocks": "{completed}/{total} Sblocchi esterni · Percorso",
   "tree.focusUpstreamTitle": "Mostra percorso completo delle dipendenze",
   "tree.focusDownstreamTitle": "Mostra percorso successivo",
-  "tree.focusCapNotice": "Mostrate le {shown} missioni più vicine su {total} prerequisiti (limite: {cap}). Passa a Rimanenti.",
+  "tree.focusCapNotice":
+    "Mostrate le {shown} missioni più vicine su {total} prerequisiti (limite: {cap}). Passa a Rimanenti.",
   "tree.focusNotFound": "Missione selezionata non trovata nell'indice attivo.",
 
   "traders.railAria": "Mercanti",
@@ -268,7 +269,8 @@ const it: TranslationDictionary = {
   "maps.raidPrepCountActiveAvail": "({count} attive + disponibili)",
   "maps.includeAvailable": "Includi missioni disponibili",
   "maps.noIncomplete": "Nessun obiettivo incompleto su {map}.",
-  "maps.noIncompleteHint": " Attiva 'Includi missioni disponibili' per vedere i prossimi incarichi.",
+  "maps.noIncompleteHint":
+    " Attiva 'Includi missioni disponibili' per vedere i prossimi incarichi.",
   "maps.bringIntoRaid": "Porta nel raid ({count})",
   "maps.noBringItems": "Nessun marcatore, razzo o oggetto da piazzare necessario.",
   "maps.stashCount": "Deposito: {count}",
@@ -349,7 +351,8 @@ const it: TranslationDictionary = {
   "progress.inStashFirTotal": "Nel deposito (FIR / Totale)",
   "progress.allocated": "Allocato",
   "progress.shortage": "Mancante",
-  "progress.allocationBreakdown": "Allocazione (Priorità: Attive → Disponibili → Bloccate → Rifugio)",
+  "progress.allocationBreakdown":
+    "Allocazione (Priorità: Attive → Disponibili → Bloccate → Rifugio)",
   "progress.colPriority": "Priorità",
   "progress.colRequirement": "Requisito",
   "progress.colSource": "Fonte",
@@ -390,11 +393,13 @@ const it: TranslationDictionary = {
   "progress.colXpProgress": "Progresso ESP",
 
   "settings.profileTitle": "Profilo PMC attivo",
-  "settings.profileDesc": "Seleziona il profilo SPT tracciato per stato, deposito, rifugio e abilità.",
+  "settings.profileDesc":
+    "Seleziona il profilo SPT tracciato per stato, deposito, rifugio e abilità.",
   "settings.profileLabel": "Profilo",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtri visibilità missioni",
-  "settings.visibilityDesc": "La modifica della visibilità ricostruisce l'indice in background e aggiorna le viste.",
+  "settings.visibilityDesc":
+    "La modifica della visibilità ricostruisce l'indice in background e aggiorna le viste.",
   "settings.visChristmas": "Missioni di Natale",
   "settings.visHalloween": "Missioni di Halloween",
   "settings.visMortar": "Missioni Attacchi di mortaio",

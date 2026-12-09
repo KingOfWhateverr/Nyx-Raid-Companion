@@ -108,11 +108,7 @@ export function App(): JSX.Element {
         {route.view === "settings" && <SettingsView state={state} />}
       </main>
 
-      <QuestDetailDrawer
-        questId={route.quest}
-        questIndex={questIndex}
-        statusMaps={statusMaps}
-      />
+      <QuestDetailDrawer questId={route.quest} questIndex={questIndex} statusMaps={statusMaps} />
 
       <CommandSearchModal
         open={searchOpen}

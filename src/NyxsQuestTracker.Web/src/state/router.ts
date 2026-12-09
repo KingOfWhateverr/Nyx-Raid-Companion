@@ -1,17 +1,6 @@
-export type AppView =
-  | "tree"
-  | "traders"
-  | "maps"
-  | "catalog"
-  | "progress"
-  | "settings";
+export type AppView = "tree" | "traders" | "maps" | "catalog" | "progress" | "settings";
 
-export type ProgressTab =
-  | "overview"
-  | "items"
-  | "gunsmith"
-  | "hideout"
-  | "skills";
+export type ProgressTab = "overview" | "items" | "gunsmith" | "hideout" | "skills";
 
 export interface RouteState {
   view: AppView;
@@ -31,13 +20,7 @@ const VALID_VIEWS = new Set<AppView>([
   "settings",
 ]);
 
-const VALID_TABS = new Set<ProgressTab>([
-  "overview",
-  "items",
-  "gunsmith",
-  "hideout",
-  "skills",
-]);
+const VALID_TABS = new Set<ProgressTab>(["overview", "items", "gunsmith", "hideout", "skills"]);
 
 function normalizeView(raw: string | null): AppView {
   const value = (raw ?? "").trim().toLowerCase();
@@ -112,10 +95,7 @@ export function buildSearchFromRoute(route: RouteState): string {
   return qs ? `?${qs}` : "";
 }
 
-export function pushRoute(
-  next: RouteState,
-  options: { replace?: boolean } = {}
-): void {
+export function pushRoute(next: RouteState, options: { replace?: boolean } = {}): void {
   const targetSearch = buildSearchFromRoute(next);
   if (window.location.search === targetSearch) {
     return;

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -6,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Web.Endpoints;
-using SPTarkov.Common.Models.Logging;
 using Xunit;
 
 namespace NyxsQuestTracker.Server.Tests;
@@ -250,7 +249,7 @@ public sealed class SeasonalEventVisibilityTests
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"nqt-visibility-ep-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
         var filePath = Path.Combine(tempDirectory, "quest-visibility.json");
-        var logger = CreateNoopLogger();
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
         var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
         var provider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
@@ -426,17 +425,4 @@ public sealed class SeasonalEventVisibilityTests
         context.Response.Body.Position = 0;
         return JsonDocument.Parse(context.Response.Body);
     }
-
-    private static ISptLogger<NyxsQuestTrackerMod> CreateNoopLogger()
-        => DispatchProxy.Create<ISptLogger<NyxsQuestTrackerMod>, NoopLoggerProxy>();
-
-#pragma warning disable CA1852
-    private class NoopLoggerProxy : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.ReturnType != typeof(void) && targetMethod?.ReturnType.IsValueType == true
-                ? Activator.CreateInstance(targetMethod.ReturnType)
-                : null;
-    }
-#pragma warning restore CA1852
 }
