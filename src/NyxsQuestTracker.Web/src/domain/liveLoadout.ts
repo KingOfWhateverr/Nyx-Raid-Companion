@@ -1,5 +1,6 @@
 import type {
   EquippedWeaponSnapshotDto,
+  HideoutActiveCraftDto,
   HideoutProgressResponseDto,
   LoadoutItemRefDto,
   PmcLoadoutSnapshotDto,
@@ -11,6 +12,7 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 import {
   type ItemQualifierInfo,
   isHandInObjectiveType,
@@ -269,6 +271,26 @@ export function buildItemLabelsByTpl(
           map.set(tpl, label);
         }
       }
+    }
+  }
+
+  for (const recipe of options?.hideoutProgress?.craftRecipes ?? []) {
+    const prodTpl = normalizeTpl(recipe.endProductTpl);
+    if (prodTpl && recipe.endProductLabel?.trim() && !map.has(prodTpl)) {
+      map.set(prodTpl, recipe.endProductLabel.trim());
+    }
+    for (const ing of recipe.ingredients ?? []) {
+      const ingTpl = normalizeTpl(ing.templateId);
+      if (ingTpl && ing.label?.trim() && !map.has(ingTpl)) {
+        map.set(ingTpl, ing.label.trim());
+      }
+    }
+  }
+
+  for (const craft of options?.hideoutProgress?.activeCrafts ?? []) {
+    const tpl = normalizeTpl(craft.endProductTpl);
+    if (tpl && craft.productLabel?.trim() && !map.has(tpl)) {
+      map.set(tpl, craft.productLabel.trim());
     }
   }
 
@@ -1847,6 +1869,9 @@ export interface ProfileRecapBaseline {
   objectiveProgress: Record<string, RecapObjectiveProgressEntry>;
   itemCounts: Record<string, RecapItemCountEntry>;
   questRaidTpls: string[];
+  hideoutLevels?: Record<string, number>;
+  hideoutReadyKeys?: string[];
+  readyCraftIds?: string[];
 }
 
 export type PostRaidRecapEventKind =
@@ -1860,7 +1885,10 @@ export type PostRaidRecapEventKind =
   | "objective_completed"
   | "objective_progress"
   | "item_acquired"
-  | "quest_raid_item";
+  | "quest_raid_item"
+  | "hideout_upgraded"
+  | "hideout_ready"
+  | "craft_ready";
 
 export interface PostRaidRecapEvent {
   id: string;
@@ -1884,6 +1912,7 @@ export interface BuildRecapBaselineInput {
   repeatableQuests?: readonly RepeatableQuestDto[] | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null;
   loadout?: PmcLoadoutSnapshotDto | null;
+  hideoutProgress?: HideoutProgressResponseDto | null;
   capturedAtUtc?: string;
 }
 
@@ -1952,6 +1981,36 @@ export function buildRecapBaseline(input: BuildRecapBaselineInput): ProfileRecap
     .filter(Boolean)
     .sort();
 
+  let hideoutLevels: Record<string, number> | undefined;
+  let hideoutReadyKeys: string[] | undefined;
+  let readyCraftIds: string[] | undefined;
+
+  if (input.hideoutProgress) {
+    hideoutLevels = {};
+    const readyKeys: string[] = [];
+    for (const area of input.hideoutProgress.areas ?? []) {
+      hideoutLevels[String(area.type)] = area.currentLevel;
+      const nextStage = area.nextStage ?? area.upcomingStages?.[0] ?? null;
+      if (area.canUpgradeNow && nextStage) {
+        readyKeys.push(makeHideoutPinKey(area.type, nextStage.level));
+      }
+    }
+    hideoutReadyKeys = Array.from(new Set(readyKeys)).sort();
+
+    const crafts: string[] = [];
+    const seenCrafts = new Set<string>();
+    for (const craft of input.hideoutProgress.activeCrafts ?? []) {
+      if (!craft.isReadyToCollect) continue;
+      const recipeId = craft.recipeId?.trim();
+      if (!recipeId) continue;
+      const norm = recipeId.toLowerCase();
+      if (seenCrafts.has(norm)) continue;
+      seenCrafts.add(norm);
+      crafts.push(recipeId);
+    }
+    readyCraftIds = crafts.sort();
+  }
+
   return {
     version: 1,
     profileId: input.profileId,
@@ -1963,16 +2022,25 @@ export function buildRecapBaseline(input: BuildRecapBaselineInput): ProfileRecap
     objectiveProgress,
     itemCounts,
     questRaidTpls,
+    ...(hideoutLevels !== undefined ? { hideoutLevels } : {}),
+    ...(hideoutReadyKeys !== undefined ? { hideoutReadyKeys } : {}),
+    ...(readyCraftIds !== undefined ? { readyCraftIds } : {}),
   };
 }
 
 function recapEventPriority(kind: PostRaidRecapEventKind): number {
   switch (kind) {
     case "level_up":
-      return 11;
+      return 14;
     case "quest_completed":
-      return 10;
+      return 13;
+    case "hideout_upgraded":
+      return 12;
     case "quest_ready":
+      return 11;
+    case "hideout_ready":
+      return 10;
+    case "craft_ready":
       return 9;
     case "quest_failed":
       return 8;
@@ -2011,7 +2079,8 @@ export function diffRecapBaselines(
   questIndex: BuiltQuestIndex,
   _statusMaps?: LiveStatusMaps | null,
   repeatableQuests?: readonly RepeatableQuestDto[] | null,
-  itemLabelsByTpl?: ReadonlyMap<string, string> | null
+  itemLabelsByTpl?: ReadonlyMap<string, string> | null,
+  hideoutProgress?: HideoutProgressResponseDto | null
 ): PostRaidRecapEvent[] {
   if (!prev.profileId || prev.profileId !== next.profileId) {
     return [];
@@ -2019,7 +2088,7 @@ export function diffRecapBaselines(
 
   const timestampUtc = next.capturedAtUtc || new Date().toISOString();
   const sameIndexVersion = prev.indexVersion === next.indexVersion;
-  const fallbackLabels = buildItemLabelsByTpl(questIndex, { repeatableQuests });
+  const fallbackLabels = buildItemLabelsByTpl(questIndex, { repeatableQuests, hideoutProgress });
 
   const questMetaById = new Map<
     string,
@@ -2271,6 +2340,87 @@ export function diffRecapBaselines(
       detail: "Picked up in in-raid quest inventory",
       delta,
     });
+  }
+
+  if (prev.hideoutLevels !== undefined && next.hideoutLevels !== undefined) {
+    const areaNameByType = new Map<number, string>();
+    for (const area of hideoutProgress?.areas ?? []) {
+      areaNameByType.set(area.type, area.name);
+    }
+
+    for (const [areaTypeKey, nextLevel] of Object.entries(next.hideoutLevels)) {
+      if (!Object.hasOwn(prev.hideoutLevels, areaTypeKey)) {
+        continue;
+      }
+      const prevLevel = prev.hideoutLevels[areaTypeKey];
+      if (nextLevel > prevLevel) {
+        const areaType = Number.parseInt(areaTypeKey, 10);
+        const areaName =
+          (Number.isFinite(areaType) ? areaNameByType.get(areaType) : undefined) ||
+          `Station ${areaTypeKey}`;
+        events.push({
+          id: `${timestampUtc}|hideout_upgraded|${areaTypeKey}|${nextLevel}`,
+          timestampUtc,
+          kind: "hideout_upgraded",
+          title: areaName,
+          detail: `Lv.${prevLevel} → Lv.${nextLevel}`,
+          delta: nextLevel - prevLevel,
+        });
+      }
+    }
+
+    if (prev.hideoutReadyKeys !== undefined && next.hideoutReadyKeys !== undefined) {
+      const prevReadySet = new Set(prev.hideoutReadyKeys);
+      for (const readyKey of next.hideoutReadyKeys) {
+        if (prevReadySet.has(readyKey)) {
+          continue;
+        }
+        const parsed = parseHideoutPinKey(readyKey);
+        const areaName =
+          (parsed ? areaNameByType.get(parsed.areaType) : undefined) ||
+          (parsed ? `Station ${parsed.areaType}` : readyKey);
+        const title = parsed ? `${areaName} Lv.${parsed.level}` : readyKey;
+        events.push({
+          id: `${timestampUtc}|hideout_ready|${readyKey}`,
+          timestampUtc,
+          kind: "hideout_ready",
+          title,
+          detail: "Ready to upgrade",
+        });
+      }
+    }
+
+    if (prev.readyCraftIds !== undefined && next.readyCraftIds !== undefined) {
+      const prevCraftSet = new Set(prev.readyCraftIds.map((id) => id.trim().toLowerCase()));
+      const activeCraftById = new Map<string, HideoutActiveCraftDto>();
+      for (const craft of hideoutProgress?.activeCrafts ?? []) {
+        const key = craft.recipeId?.trim().toLowerCase();
+        if (key && !activeCraftById.has(key)) {
+          activeCraftById.set(key, craft);
+        }
+      }
+
+      for (const recipeId of next.readyCraftIds) {
+        const normId = recipeId.trim().toLowerCase();
+        if (!normId || prevCraftSet.has(normId)) {
+          continue;
+        }
+        const craft = activeCraftById.get(normId);
+        const title = craft?.productLabel?.trim() || craft?.areaName?.trim() || recipeId;
+        const detail = craft?.areaName
+          ? `${craft.areaName} · Ready to collect`
+          : "Ready to collect";
+        events.push({
+          id: `${timestampUtc}|craft_ready|${recipeId}`,
+          timestampUtc,
+          kind: "craft_ready",
+          tpl: craft?.endProductTpl ?? undefined,
+          title,
+          detail,
+          delta: craft && craft.count > 1 ? craft.count : undefined,
+        });
+      }
+    }
   }
 
   events.sort(

@@ -72,6 +72,8 @@ export function ProgressView({
             activeProfile={state.activeProfile}
             repeatableQuests={state.repeatableQuests}
             pinnedQuestIds={state.pinnedQuestIds}
+            pinnedHideoutTargets={state.pinnedHideoutTargets}
+            hideoutProgress={hideoutProgress}
             inventoryStacks={inventoryStacks}
             loadout={state.loadout}
             recapEvents={state.recapEvents}

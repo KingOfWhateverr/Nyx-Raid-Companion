@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -254,12 +255,14 @@ internal static class QuestBoardSettingsEndpoints
                 : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
 
             var pinnedQuestIds = store.GetPinnedQuestIds(profileId);
+            var pinnedHideoutTargets = store.GetPinnedHideoutTargets(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId = profileId ?? string.Empty,
                 pinnedQuestIds,
+                pinnedHideoutTargets,
             });
         }
         catch (Exception ex)
@@ -292,8 +295,7 @@ internal static class QuestBoardSettingsEndpoints
                 return;
             }
 
-            if (!TryGetPropertyIgnoreCase(root, "pinnedQuestIds", out var pinsProp)
-                || pinsProp.ValueKind != JsonValueKind.Array)
+            if (!TryParseStringArray(root, "pinnedQuestIds", out var hasQuestIds, out var parsedQuestIds))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -301,22 +303,20 @@ internal static class QuestBoardSettingsEndpoints
                 return;
             }
 
-            var parsedIds = new System.Collections.Generic.List<string>(pinsProp.GetArrayLength());
-            foreach (var entry in pinsProp.EnumerateArray())
+            if (!TryParseStringArray(root, "pinnedHideoutTargets", out var hasHideoutTargets, out var parsedHideoutTargets))
             {
-                if (entry.ValueKind != JsonValueKind.String)
-                {
-                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                    context.Response.Headers["Cache-Control"] = "no-store";
-                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
-                    return;
-                }
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_hideout_targets" });
+                return;
+            }
 
-                var value = entry.GetString();
-                if (!string.IsNullOrWhiteSpace(value))
-                {
-                    parsedIds.Add(value);
-                }
+            if (!hasQuestIds && !hasHideoutTargets)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
+                return;
             }
 
             var requestedProfileId = ReadString(root, "profileId", string.Empty);
@@ -332,13 +332,30 @@ internal static class QuestBoardSettingsEndpoints
                 return;
             }
 
-            var saved = store.SetPinnedQuestIds(profileId, parsedIds);
+            IReadOnlyList<string> savedQuestIds;
+            IReadOnlyList<string> savedHideoutTargets;
+            if (hasQuestIds && hasHideoutTargets)
+            {
+                (savedQuestIds, savedHideoutTargets) = store.SetAllPins(profileId, parsedQuestIds, parsedHideoutTargets);
+            }
+            else if (hasQuestIds)
+            {
+                savedQuestIds = store.SetPinnedQuestIds(profileId, parsedQuestIds);
+                savedHideoutTargets = store.GetPinnedHideoutTargets(profileId);
+            }
+            else
+            {
+                savedHideoutTargets = store.SetPinnedHideoutTargets(profileId, parsedHideoutTargets);
+                savedQuestIds = store.GetPinnedQuestIds(profileId);
+            }
+
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId,
-                pinnedQuestIds = saved,
+                pinnedQuestIds = savedQuestIds,
+                pinnedHideoutTargets = savedHideoutTargets,
             });
         }
         catch (Exception ex)
@@ -427,6 +444,46 @@ internal static class QuestBoardSettingsEndpoints
         }
 
         mode = currentValue;
+        return true;
+    }
+
+    private static bool TryParseStringArray(
+        JsonElement root,
+        string propertyName,
+        out bool isPresent,
+        out List<string>? values)
+    {
+        if (!TryGetPropertyIgnoreCase(root, propertyName, out var prop))
+        {
+            isPresent = false;
+            values = null;
+            return true;
+        }
+
+        isPresent = true;
+        if (prop.ValueKind != JsonValueKind.Array)
+        {
+            values = null;
+            return false;
+        }
+
+        var list = new List<string>(prop.GetArrayLength());
+        foreach (var entry in prop.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.String)
+            {
+                values = null;
+                return false;
+            }
+
+            var value = entry.GetString();
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                list.Add(value);
+            }
+        }
+
+        values = list;
         return true;
     }
 

@@ -89,11 +89,13 @@ public sealed class SptHideoutCatalogTests
             Type = "QuestComplete"
         };
 
-        hideout.Production!.Recipes!.Add(new HideoutProduction
-        {
-            Id = new MongoId("111111111111111111111111"),
-            AreaType = HideoutAreas.Workbench,
-            Requirements =
+        hideout.Production!.Recipes!.Add(CreateRecipe(
+            id: "111111111111111111111111",
+            areaType: HideoutAreas.Workbench,
+            endProductTpl: "222222222222222222222222",
+            count: 2,
+            locked: true,
+            requirements:
             [
                 new Requirement
                 {
@@ -102,17 +104,7 @@ public sealed class SptHideoutCatalogTests
                     Type = "Area"
                 },
                 questRequirement
-            ],
-            EndProduct = new MongoId("222222222222222222222222"),
-            Count = 2,
-            Locked = true,
-            Continuous = false,
-            IsCodeProduction = false,
-            IsEncoded = false,
-            NeedFuelForAllProductionTime = false,
-            ProductionLimitCount = 0,
-            ProductionTime = 0
-        });
+            ]));
         hideout.Production!.ScavRecipes!.Add(new ScavRecipe
         {
             Id = new MongoId("333333333333333333333333"),
@@ -156,6 +148,57 @@ public sealed class SptHideoutCatalogTests
         Assert.Equal(secondVersion, unchangedVersion);
     }
 
+    [Fact]
+    public void StageConstructionTimeAndProductionTimeAndContinuousAreParsed()
+    {
+        var hideout = CreateHideoutTable();
+        var area = CreateArea(HideoutAreas.Heating);
+        area.Stages!["0"].ConstructionTime = 0;
+        area.Stages["1"].ConstructionTime = 7201;
+        area.Stages["2"] = CreateStage(constructionTime: -10);
+        hideout.Areas!.Add(area);
+
+        hideout.Production!.Recipes!.Add(CreateRecipe(
+            id: "111111111111111111111111",
+            areaType: HideoutAreas.Workbench,
+            endProductTpl: "222222222222222222222222",
+            productionTime: 3600,
+            continuous: false));
+        hideout.Production.Recipes.Add(CreateRecipe(
+            id: "111111111111111111111112",
+            areaType: HideoutAreas.BitcoinFarm,
+            endProductTpl: "59faff1d86f7746c51718c9c",
+            productionTime: 0,
+            continuous: true));
+        hideout.Production.Recipes.Add(CreateRecipe(
+            id: "111111111111111111111113",
+            areaType: HideoutAreas.WaterCloset,
+            endProductTpl: "222222222222222222222223",
+            productionTime: -5));
+
+        var areaCatalog = new HideoutCatalogFileService(hideout, CreateJsonUtil());
+        var parsedArea = Assert.Single(areaCatalog.LoadAreas(out _));
+        Assert.Null(parsedArea.Stages[0].ConstructionTimeSeconds);
+        Assert.Equal(7201, parsedArea.Stages[1].ConstructionTimeSeconds);
+        Assert.Null(parsedArea.Stages[2].ConstructionTimeSeconds);
+
+        var prodCatalog = new HideoutProductionCatalogFileService(hideout, CreateJsonUtil());
+        var recipes = prodCatalog.LoadRecipes(out _);
+        Assert.Equal(3, recipes.Count);
+
+        var workbench = Assert.Single(recipes, r => r.RecipeId == "111111111111111111111111");
+        Assert.Equal(3600, workbench.ProductionTimeSeconds);
+        Assert.False(workbench.Continuous);
+
+        var btc = Assert.Single(recipes, r => r.RecipeId == "111111111111111111111112");
+        Assert.Equal(0, btc.ProductionTimeSeconds);
+        Assert.True(btc.Continuous);
+
+        var neg = Assert.Single(recipes, r => r.RecipeId == "111111111111111111111113");
+        Assert.Null(neg.ProductionTimeSeconds);
+        Assert.False(neg.Continuous);
+    }
+
     private static HideoutArea CreateArea(HideoutAreas type, params StageRequirement[] requirements)
         => new()
         {
@@ -171,22 +214,47 @@ public sealed class SptHideoutCatalogTests
             Stages = new Dictionary<string, Stage>
             {
                 ["0"] = CreateStage(),
-                ["1"] = CreateStage(requirements)
+                ["1"] = CreateStage(requirements: requirements)
             }
         };
 
-    private static Stage CreateStage(params StageRequirement[] requirements)
+    private static Stage CreateStage(int constructionTime = 0, params StageRequirement[] requirements)
         => new()
         {
             Description = string.Empty,
             Requirements = [.. requirements],
             AutoUpgrade = false,
             Bonuses = [],
-            ConstructionTime = 0,
+            ConstructionTime = constructionTime,
             Container = default,
             DisplayInterface = true,
             Improvements = [],
             Slots = 0
+        };
+
+    private static HideoutProduction CreateRecipe(
+        string id,
+        HideoutAreas areaType,
+        string endProductTpl,
+        int count = 1,
+        int productionTime = 0,
+        bool continuous = false,
+        bool locked = false,
+        List<Requirement>? requirements = null)
+        => new()
+        {
+            Id = new MongoId(id),
+            AreaType = areaType,
+            Requirements = requirements ?? [],
+            EndProduct = new MongoId(endProductTpl),
+            Count = count,
+            ProductionTime = productionTime,
+            Continuous = continuous,
+            Locked = locked,
+            IsCodeProduction = false,
+            IsEncoded = false,
+            NeedFuelForAllProductionTime = false,
+            ProductionLimitCount = 0
         };
 
     private static int ReadInt(JsonElement element, string propertyName)

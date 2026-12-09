@@ -246,6 +246,205 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
+    public void PinnedQuestsStoreNormalizesHideoutTargetsAndPreservesBothPinTypes()
+    {
+        var tempDirectory = CreateTempDirectory("nqt-pins-hideout-store");
+        var filePath = IOPath.Combine(tempDirectory, "pins.json");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+
+        try
+        {
+            // Legacy pins.json without hideoutByProfileId must load cleanly.
+            File.WriteAllText(
+                filePath,
+                """{"schemaVersion":1,"byProfileId":{"profile-a":["q1","q2"]}}""");
+
+            var store = new PinnedQuestsStore(logger, filePath);
+            Assert.Equal(["q1", "q2"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Empty(store.GetPinnedHideoutTargets("profile-a"));
+
+            var savedHideout = store.SetPinnedHideoutTargets(
+                "  profile-a  ",
+                ["  10 : 2 ", "00:01", "10:2", "-1:1", "10:0", "10:-1", "10", ":2", "10:", "abc:2", "10:2:3", "", "   ", " 3 : 4 "]);
+            Assert.Equal(["10:2", "0:1", "3:4"], savedHideout);
+            Assert.Equal(["q1", "q2"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["10:2", "0:1", "3:4"], store.GetPinnedHideoutTargets("PROFILE-A"));
+            Assert.Empty(store.GetPinnedHideoutTargets("unknown-profile"));
+            Assert.Empty(store.GetPinnedHideoutTargets("   "));
+
+            // Updating only quest pins must preserve hideout pins.
+            var savedQuests = store.SetPinnedQuestIds("profile-a", ["q9"]);
+            Assert.Equal(["q9"], savedQuests);
+            Assert.Equal(["10:2", "0:1", "3:4"], store.GetPinnedHideoutTargets("profile-a"));
+
+            // SetAllPins updates both atomically and reloads cleanly from disk.
+            var (allQuests, allHideout) = store.SetAllPins("profile-b", ["q10"], ["5:1", "5:1"]);
+            Assert.Equal(["q10"], allQuests);
+            Assert.Equal(["5:1"], allHideout);
+
+            // Clearing hideout pins on profile-a must preserve profile-a quest pins and profile-b hideout pins.
+            Assert.Empty(store.SetPinnedHideoutTargets("profile-a", []));
+
+            var reloaded = new PinnedQuestsStore(logger, filePath);
+            Assert.Equal(["q9"], reloaded.GetPinnedQuestIds("profile-a"));
+            Assert.Empty(reloaded.GetPinnedHideoutTargets("profile-a"));
+            Assert.Equal(["q10"], reloaded.GetPinnedQuestIds("profile-b"));
+            Assert.Equal(["5:1"], reloaded.GetPinnedHideoutTargets("profile-b"));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDirectory);
+        }
+    }
+
+    [Fact]
+    public void PinnedQuestsStoreEnforcesMax500CapPerPinTypeAfterNormalizationAndDedup()
+    {
+        var tempDirectory = CreateTempDirectory("nqt-pins-cap");
+        var filePath = IOPath.Combine(tempDirectory, "pins.json");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+
+        try
+        {
+            var store = new PinnedQuestsStore(logger, filePath);
+
+            var questInputs = new List<string> { "  ", "quest-0", "QUEST-0" };
+            questInputs.AddRange(Enumerable.Range(1, 504).Select(static i => $"  quest-{i}  "));
+            var savedQuests = store.SetPinnedQuestIds(ProfileAId, questInputs);
+
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, savedQuests.Count);
+            Assert.Equal("quest-0", savedQuests[0]);
+            Assert.Equal("quest-499", savedQuests[^1]);
+            Assert.DoesNotContain("quest-500", savedQuests);
+
+            var hideoutInputs = new List<string> { "bad", "-1:1", "0:1", "00:01" };
+            hideoutInputs.AddRange(Enumerable.Range(1, 504).Select(static i => $" {i} : 1 "));
+            var savedHideout = store.SetPinnedHideoutTargets(ProfileAId, hideoutInputs);
+
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, savedHideout.Count);
+            Assert.Equal("0:1", savedHideout[0]);
+            Assert.Equal("499:1", savedHideout[^1]);
+            Assert.DoesNotContain("500:1", savedHideout);
+
+            var reloaded = new PinnedQuestsStore(logger, filePath);
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedQuestIds(ProfileAId).Count);
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedHideoutTargets(ProfileAId).Count);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDirectory);
+        }
+    }
+
+    [Fact]
+    public async Task HandlePinsEndpointsSupportPartialHideoutUpdatesAndValidation()
+    {
+        var tempDirectory = CreateTempDirectory("nqt-pins-hideout-ep");
+        var filePath = IOPath.Combine(tempDirectory, "pins.json");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+
+        try
+        {
+            var store = new PinnedQuestsStore(logger, filePath);
+            var (profileResolver, _) = CreateProfileResolver(
+                logger,
+                CreateProfile(ProfileAId, "Alpha", "Usec", 20));
+
+            var services = new ServiceCollection();
+            services.AddSingleton(store);
+            services.AddSingleton(profileResolver);
+            using var provider = services.BuildServiceProvider();
+
+            // 1) POST only pinnedQuestIds
+            var postQuests = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q1"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postQuests, logger);
+            Assert.Equal(StatusCodes.Status200OK, postQuests.Response.StatusCode);
+            using (var doc = ReadResponseJson(postQuests))
+            {
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Empty(doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().ToArray());
+            }
+
+            // 2) POST only pinnedHideoutTargets preserves pinnedQuestIds
+            var postHideout = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedHideoutTargets":[" 10:2 ","0:1","10:2","invalid","4:0"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postHideout, logger);
+            Assert.Equal(StatusCodes.Status200OK, postHideout.Response.StatusCode);
+            using (var doc = ReadResponseJson(postHideout))
+            {
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2", "0:1"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // 3) GET returns both
+            var getContext = CreateGetContext(provider, $"?profileId={ProfileAId}");
+            await QuestBoardSettingsEndpoints.HandlePinsGetAsync(getContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, getContext.Response.StatusCode);
+            using (var doc = ReadResponseJson(getContext))
+            {
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2", "0:1"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // 4) POST both updates both
+            var postBoth = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q2"],"pinnedHideoutTargets":["6:3"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postBoth, logger);
+            Assert.Equal(StatusCodes.Status200OK, postBoth.Response.StatusCode);
+            using (var doc = ReadResponseJson(postBoth))
+            {
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // 5) POST only pinnedQuestIds preserves non-empty pinnedHideoutTargets
+            var postQuestsOnlyAfterHideout = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q3"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postQuestsOnlyAfterHideout, logger);
+            Assert.Equal(StatusCodes.Status200OK, postQuestsOnlyAfterHideout.Response.StatusCode);
+            using (var doc = ReadResponseJson(postQuestsOnlyAfterHideout))
+            {
+                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            var getAfterPartialQuests = CreateGetContext(provider, $"?profileId={ProfileAId}");
+            await QuestBoardSettingsEndpoints.HandlePinsGetAsync(getAfterPartialQuests, logger);
+            Assert.Equal(StatusCodes.Status200OK, getAfterPartialQuests.Response.StatusCode);
+            using (var doc = ReadResponseJson(getAfterPartialQuests))
+            {
+                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // 6) Invalid pinnedHideoutTargets payloads return 400 invalid_pinned_hideout_targets
+            foreach (var invalidPayload in new[]
+                     {
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedHideoutTargets":"10:2"}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedHideoutTargets":123}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedHideoutTargets":["10:2",42]}""",
+                     })
+            {
+                var badContext = CreateJsonPostContext(provider, invalidPayload);
+                await QuestBoardSettingsEndpoints.HandlePinsPostAsync(badContext, logger);
+                Assert.Equal(StatusCodes.Status400BadRequest, badContext.Response.StatusCode);
+                using var badDoc = ReadResponseJson(badContext);
+                Assert.False(badDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("invalid_pinned_hideout_targets", badDoc.RootElement.GetProperty("error").GetString());
+            }
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDirectory);
+        }
+    }
+
+    [Fact]
     public void ProgressionMetadataComputesCumulativeXpTraderLoyaltyAndMetaPayload()
     {
         var globals = CreateGlobalTable([0, 1000, 3017, 4415]);

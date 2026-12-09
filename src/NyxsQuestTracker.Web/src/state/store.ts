@@ -21,7 +21,9 @@ import {
   fetchStatus,
   fetchStatusVersion,
   updatePinnedQuests,
+  updatePins,
 } from "../api/client";
+import { makeHideoutPinKey, parseHideoutPinKey } from "../domain/hideoutIntel";
 import {
   buildItemLabelsByTpl,
   buildRecapBaseline,
@@ -107,6 +109,7 @@ export interface AppStoreState {
   skillGroups: SkillProgressGroupDto[];
 
   pinnedQuestIds: Set<string>;
+  pinnedHideoutTargets: Set<string>;
   allocationPriority: AllocationPriorityMode;
   includeRepeatablesInItems: boolean;
 
@@ -118,6 +121,7 @@ export interface AppStoreState {
 
 const INDEX_CACHE_PREFIX = "nqt:index:v2:";
 const PINS_STORAGE_PREFIX = "nqt:pins:v1:";
+const HIDEOUT_PINS_STORAGE_PREFIX = "nqt:hideoutPins:v1:";
 const RECAP_BASELINE_PREFIX = "nqt:recapBaseline:v1:";
 const RECAP_FEED_PREFIX = "nqt:recapFeed:v1:";
 const MAX_RECAP_FEED_EVENTS = 40;
@@ -233,6 +237,47 @@ function writeLocalPins(profileId: string, pins: readonly string[]): void {
     window.localStorage.setItem(
       `${PINS_STORAGE_PREFIX}${profileId}`,
       JSON.stringify(normalizePinList(pins))
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function normalizeHideoutPinList(targets: readonly string[] | null | undefined): string[] {
+  if (!targets || targets.length === 0) return [];
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of targets) {
+    if (typeof raw !== "string") continue;
+    const parsed = parseHideoutPinKey(raw);
+    if (!parsed) continue;
+    const canonical = makeHideoutPinKey(parsed.areaType, parsed.level);
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    normalized.push(canonical);
+    if (normalized.length >= MAX_PINS_PER_PROFILE) break;
+  }
+  return normalized;
+}
+
+function readLocalHideoutPins(profileId: string): string[] {
+  if (!profileId || typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${HIDEOUT_PINS_STORAGE_PREFIX}${profileId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? normalizeHideoutPinList(parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalHideoutPins(profileId: string, targets: readonly string[]): void {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${HIDEOUT_PINS_STORAGE_PREFIX}${profileId}`,
+      JSON.stringify(normalizeHideoutPinList(targets))
     );
   } catch {
     // Ignore storage write errors
@@ -364,6 +409,7 @@ class AppStore {
       hideoutProgress: null,
       skillGroups: [],
       pinnedQuestIds: new Set(),
+      pinnedHideoutTargets: new Set(),
       allocationPriority: readStoredAllocPriority(),
       includeRepeatablesInItems: readStoredIncludeRepeatables(),
       questVisibility: null,
@@ -532,6 +578,7 @@ class AppStore {
         profiles: profilesRes.profiles ?? [],
         selectedProfileId,
         pinnedQuestIds: new Set(readLocalPins(selectedProfileId)),
+        pinnedHideoutTargets: new Set(readLocalHideoutPins(selectedProfileId)),
         recapEvents: readStoredRecapFeed(selectedProfileId),
         unreadRecapCount: 0,
         dismissedQuestRaidSignature: null,
@@ -673,20 +720,45 @@ class AppStore {
 
     if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
       const localPins = readLocalPins(effectiveProfileId);
+      const localHideoutPins = readLocalHideoutPins(effectiveProfileId);
       if (pinsRes?.ok) {
         const serverPins = normalizePinList(pinsRes.pinnedQuestIds);
+        const serverHideoutPins = normalizeHideoutPinList(pinsRes.pinnedHideoutTargets);
+        let seedQuestPins: string[] | undefined;
+        let seedHideoutPins: string[] | undefined;
+
         if (serverPins.length > 0) {
           writeLocalPins(effectiveProfileId, serverPins);
           patch.pinnedQuestIds = new Set(serverPins);
         } else if (localPins.length > 0) {
           patch.pinnedQuestIds = new Set(localPins);
-          void updatePinnedQuests(localPins, effectiveProfileId).catch(() => null);
+          seedQuestPins = localPins;
         } else {
           writeLocalPins(effectiveProfileId, []);
           patch.pinnedQuestIds = new Set();
         }
+
+        if (serverHideoutPins.length > 0) {
+          writeLocalHideoutPins(effectiveProfileId, serverHideoutPins);
+          patch.pinnedHideoutTargets = new Set(serverHideoutPins);
+        } else if (localHideoutPins.length > 0) {
+          patch.pinnedHideoutTargets = new Set(localHideoutPins);
+          seedHideoutPins = localHideoutPins;
+        } else {
+          writeLocalHideoutPins(effectiveProfileId, []);
+          patch.pinnedHideoutTargets = new Set();
+        }
+
+        if (seedQuestPins !== undefined || seedHideoutPins !== undefined) {
+          void updatePins({
+            profileId: effectiveProfileId,
+            pinnedQuestIds: seedQuestPins,
+            pinnedHideoutTargets: seedHideoutPins,
+          }).catch(() => null);
+        }
       } else {
         patch.pinnedQuestIds = new Set(localPins);
+        patch.pinnedHideoutTargets = new Set(localHideoutPins);
       }
     }
 
@@ -754,6 +826,7 @@ class AppStore {
       repeatableQuests: params.repeatableQuests,
       inventoryStacks: params.inventoryStacks,
       loadout: params.loadout,
+      hideoutProgress: params.hideoutProgress,
     });
 
     const prevBaseline = readStoredRecapBaseline(profileId);
@@ -774,7 +847,8 @@ class AppStore {
       params.questIndex,
       params.statusMaps,
       params.repeatableQuests,
-      itemLabelsByTpl
+      itemLabelsByTpl,
+      params.hideoutProgress
     );
 
     writeStoredRecapBaseline(profileId, nextBaseline);
@@ -859,6 +933,7 @@ class AppStore {
         patch.inventoryStacks = [];
         patch.categoryCounts = {};
         patch.itemsVersion = "";
+        patch.hideoutVersion = "";
       }
 
       if (statusVer.statusVersion !== this.state.statusVersion || profileChanged) {
@@ -878,6 +953,7 @@ class AppStore {
             if (profileChanged && full.profile?.profileId) {
               patch.selectedProfileId = full.profile.profileId;
               patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
+              patch.pinnedHideoutTargets = new Set(readLocalHideoutPins(full.profile.profileId));
               patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
               patch.unreadRecapCount = 0;
               patch.dismissedQuestRaidSignature = null;
@@ -900,10 +976,13 @@ class AppStore {
         );
       }
 
-      // 4. Fetch hideout ONLY if version hash changed
-      if (hideoutVer && hideoutVer.hideoutVersion !== this.state.hideoutVersion) {
+      // 4. Fetch hideout ONLY if version hash or profile changed
+      if (
+        hideoutVer &&
+        (hideoutVer.hideoutVersion !== this.state.hideoutVersion || profileChanged)
+      ) {
         fetches.push(
-          fetchHideout(pid, this.state.hideoutVersion).then((res) => {
+          fetchHideout(pid, profileChanged ? undefined : this.state.hideoutVersion).then((res) => {
             if ("unchanged" in res && res.unchanged) return;
             const full = res as Exclude<typeof res, { unchanged: boolean }>;
             patch.hideoutVersion = full.hideoutVersion;
@@ -931,13 +1010,14 @@ class AppStore {
       const questIndex = this.state.questIndex;
       const statusUpdated = Boolean(patch.statusVersion);
       const itemsUpdated = Boolean(patch.itemsVersion);
+      const hideoutUpdated = Boolean(patch.hideoutVersion);
       const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
       const mergedStatusVersion = patch.statusVersion ?? this.state.statusVersion;
       const mergedItemsVersion = patch.itemsVersion ?? this.state.itemsVersion;
 
       if (
         !profileChanged &&
-        (statusUpdated || itemsUpdated) &&
+        (statusUpdated || itemsUpdated || hideoutUpdated) &&
         questIndex &&
         mergedProfile?.profileId &&
         mergedStatusVersion &&
@@ -1088,6 +1168,71 @@ class AppStore {
     void updatePinnedQuests([], profileId || undefined).catch(() => null);
   }
 
+  togglePinHideout(areaType: number, level: number): void {
+    if (!Number.isInteger(areaType) || areaType < 0 || !Number.isInteger(level) || level < 1) {
+      return;
+    }
+
+    const key = makeHideoutPinKey(areaType, level);
+    this.pinMutationSeq++;
+    const next = new Set(this.state.pinnedHideoutTargets);
+    if (next.has(key)) {
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
+
+    const nextList = normalizeHideoutPinList(Array.from(next));
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalHideoutPins(profileId, nextList);
+    this.setState({ pinnedHideoutTargets: new Set(nextList) });
+
+    void updatePins({
+      pinnedHideoutTargets: nextList,
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
+  pinHideoutTargets(keys: readonly string[]): void {
+    const validToAdd = normalizeHideoutPinList(keys);
+    if (validToAdd.length === 0) return;
+
+    const next = new Set(this.state.pinnedHideoutTargets);
+    let changed = false;
+    for (const key of validToAdd) {
+      if (!next.has(key)) {
+        next.add(key);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    this.pinMutationSeq++;
+    const nextList = normalizeHideoutPinList(Array.from(next));
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalHideoutPins(profileId, nextList);
+    this.setState({ pinnedHideoutTargets: new Set(nextList) });
+
+    void updatePins({
+      pinnedHideoutTargets: nextList,
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
+  clearPinnedHideoutTargets(): void {
+    if (this.state.pinnedHideoutTargets.size === 0) return;
+
+    this.pinMutationSeq++;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalHideoutPins(profileId, []);
+    this.setState({ pinnedHideoutTargets: new Set() });
+
+    void updatePins({
+      pinnedHideoutTargets: [],
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
   setAllocationPriority(mode: AllocationPriorityMode): void {
     const next: AllocationPriorityMode =
       mode === "hideout_first" ? "hideout_first" : "quests_first";
@@ -1123,6 +1268,7 @@ class AppStore {
     this.setState({
       selectedProfileId: profileId,
       pinnedQuestIds: new Set(readLocalPins(profileId)),
+      pinnedHideoutTargets: new Set(readLocalHideoutPins(profileId)),
       repeatableQuests: [],
       categoryCounts: {},
       loadout: null,
@@ -1143,6 +1289,7 @@ class AppStore {
         activeProfile: res.profile,
         selectedProfileId: resolvedId,
         pinnedQuestIds: new Set(readLocalPins(resolvedId)),
+        pinnedHideoutTargets: new Set(readLocalHideoutPins(resolvedId)),
         recapEvents: readStoredRecapFeed(resolvedId),
         unreadRecapCount: 0,
         dismissedQuestRaidSignature: null,

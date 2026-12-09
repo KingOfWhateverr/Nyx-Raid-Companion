@@ -8,6 +8,7 @@ import {
 } from "../domain/liveLoadout";
 import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
 import type {
+  HideoutProgressResponseDto,
   PmcLoadoutSnapshotDto,
   QuestBoardMetaDto,
   QuestBranchDto,
@@ -1715,5 +1716,261 @@ describe("liveLoadout domain engine", () => {
     expect(events.some((e) => e.kind === "quest_failed" && e.questId === "q-fail")).toBe(true);
     // indexVersion mismatch guard also prevents newly indexed objectives from firing spurious completions
     expect(events.some((e) => e.id.includes("o-new-in-v2"))).toBe(false);
+  });
+
+  it("diffs hideout upgrades, newly ready upgrades, and newly ready crafts while safely skipping legacy baselines", () => {
+    const index = makeIndex([], "h-recap-1");
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const prevHideout: HideoutProgressResponseDto = {
+      apiVersion: "1",
+      hideoutVersion: "hv-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 10 },
+      areas: [
+        {
+          type: 5,
+          name: "Heating",
+          currentLevel: 0,
+          maxLevel: 3,
+          progress01: 0,
+          isConstructing: true,
+          currentStageDescription: "",
+          nextStage: { level: 1, description: "Lv1", requirements: [] },
+          upcomingStages: [],
+          canUpgradeNow: false,
+        },
+        {
+          type: 10,
+          name: "Workbench",
+          currentLevel: 1,
+          maxLevel: 3,
+          progress01: 0.33,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: { level: 2, description: "Lv2", requirements: [] },
+          upcomingStages: [],
+          canUpgradeNow: false,
+        },
+      ],
+      activeCrafts: [
+        {
+          recipeId: "recipe-wires",
+          areaType: 10,
+          areaName: "Workbench",
+          endProductTpl: "tpl-wires",
+          productLabel: "Wires",
+          count: 8,
+          startTimestampUnix: 1000,
+          productionTimeSeconds: 600,
+          completeTimeUnix: 1600,
+          isReadyToCollect: false,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+      ],
+    };
+
+    const nextHideout: HideoutProgressResponseDto = {
+      ...prevHideout,
+      hideoutVersion: "hv-2",
+      areas: [
+        {
+          type: 5,
+          name: "Heating",
+          currentLevel: 1,
+          maxLevel: 3,
+          progress01: 0.33,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: { level: 2, description: "Lv2", requirements: [] },
+          upcomingStages: [],
+          canUpgradeNow: false,
+        },
+        {
+          type: 10,
+          name: "Workbench",
+          currentLevel: 1,
+          maxLevel: 3,
+          progress01: 0.33,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: { level: 2, description: "Lv2", requirements: [] },
+          upcomingStages: [],
+          canUpgradeNow: true,
+        },
+      ],
+      activeCrafts: [
+        {
+          recipeId: "recipe-wires",
+          areaType: 10,
+          areaName: "Workbench",
+          endProductTpl: "tpl-wires",
+          productLabel: "Wires",
+          count: 8,
+          startTimestampUnix: 1000,
+          productionTimeSeconds: 600,
+          completeTimeUnix: 1600,
+          isReadyToCollect: true,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+      ],
+    };
+
+    // Legacy baseline (without hideoutLevels) must upgrade seamlessly with ZERO false hideout events
+    const legacyPrev = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "h-recap-1",
+      level: 10,
+      experience: 50000,
+      questIndex: index,
+      statusMaps,
+      capturedAtUtc: "2026-01-01T00:00:00Z",
+    });
+    expect(legacyPrev.hideoutLevels).toBeUndefined();
+
+    const next = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "h-recap-1",
+      level: 10,
+      experience: 50000,
+      questIndex: index,
+      statusMaps,
+      hideoutProgress: nextHideout,
+      capturedAtUtc: "2026-01-01T00:20:00Z",
+    });
+
+    const fromLegacyEvents = diffRecapBaselines(
+      legacyPrev,
+      next,
+      index,
+      statusMaps,
+      [],
+      null,
+      nextHideout
+    );
+    expect(fromLegacyEvents).toEqual([]);
+
+    // Full Hideout baseline diff emits hideout_upgraded, hideout_ready, and craft_ready
+    const prev = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "h-recap-1",
+      level: 10,
+      experience: 50000,
+      questIndex: index,
+      statusMaps,
+      hideoutProgress: prevHideout,
+      capturedAtUtc: "2026-01-01T00:00:00Z",
+    });
+    const events = diffRecapBaselines(prev, next, index, statusMaps, [], null, nextHideout);
+
+    expect(
+      events.some(
+        (e) =>
+          e.kind === "hideout_upgraded" &&
+          e.title === "Heating" &&
+          e.detail === "Lv.0 → Lv.1" &&
+          e.delta === 1
+      )
+    ).toBe(true);
+    expect(events.some((e) => e.kind === "hideout_ready" && e.title === "Workbench Lv.2")).toBe(
+      true
+    );
+    expect(
+      events.some(
+        (e) =>
+          e.kind === "craft_ready" && e.title === "Wires" && e.tpl === "tpl-wires" && e.delta === 8
+      )
+    ).toBe(true);
+
+    // Re-diffing against the same next state must NOT re-emit hideout_upgraded, hideout_ready, or craft_ready
+    expect(diffRecapBaselines(next, next, index, statusMaps, [], null, nextHideout)).toEqual([]);
+
+    // Multi-level upgrade (delta > 1), newly added areaType ignored, count: 1 omits delta, and null hideoutProgress fallback
+    const laterHideout: HideoutProgressResponseDto = {
+      ...nextHideout,
+      hideoutVersion: "hv-3",
+      areas: [
+        {
+          ...nextHideout.areas[0],
+          currentLevel: 3, // Lv.1 -> Lv.3 (delta: 2)
+        },
+        nextHideout.areas[1],
+        {
+          type: 99, // New area not present in next.hideoutLevels -> no spurious hideout_upgraded
+          name: "New Station",
+          currentLevel: 2,
+          maxLevel: 2,
+          progress01: 1,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+          canUpgradeNow: true,
+        },
+      ],
+      activeCrafts: [
+        ...nextHideout.activeCrafts!,
+        {
+          recipeId: "recipe-single",
+          areaType: 7,
+          areaName: "Medstation",
+          endProductTpl: "tpl-salewa",
+          productLabel: "Salewa",
+          count: 1,
+          startTimestampUnix: 1200,
+          productionTimeSeconds: 300,
+          completeTimeUnix: 1500,
+          isReadyToCollect: true,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+      ],
+    };
+    const later = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "h-recap-1",
+      level: 10,
+      experience: 50000,
+      questIndex: index,
+      statusMaps,
+      hideoutProgress: laterHideout,
+      capturedAtUtc: "2026-01-01T00:30:00Z",
+    });
+
+    const laterEvents = diffRecapBaselines(next, later, index, statusMaps, [], null, laterHideout);
+    expect(
+      laterEvents.some(
+        (e) =>
+          e.kind === "hideout_upgraded" &&
+          e.title === "Heating" &&
+          e.detail === "Lv.1 → Lv.3" &&
+          e.delta === 2
+      )
+    ).toBe(true);
+    expect(
+      laterEvents.some((e) => e.kind === "hideout_upgraded" && e.title === "New Station")
+    ).toBe(false);
+    const singleCraftEvent = laterEvents.find(
+      (e) => e.kind === "craft_ready" && e.title === "Salewa"
+    );
+    expect(singleCraftEvent).toBeDefined();
+    expect(singleCraftEvent?.delta).toBeUndefined();
+    expect(
+      laterEvents.some((e) => e.kind === "hideout_ready" && e.title === "Workbench Lv.2")
+    ).toBe(false);
+
+    // Null hideoutProgress fallback still emits events using raw station type / recipeId
+    const fallbackEvents = diffRecapBaselines(next, later, index, statusMaps, [], null, null);
+    expect(
+      fallbackEvents.some((e) => e.kind === "hideout_upgraded" && e.title === "Station 5")
+    ).toBe(true);
+    expect(
+      fallbackEvents.some((e) => e.kind === "craft_ready" && e.title === "recipe-single")
+    ).toBe(true);
   });
 });

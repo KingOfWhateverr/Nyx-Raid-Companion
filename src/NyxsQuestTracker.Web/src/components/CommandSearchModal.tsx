@@ -1,5 +1,8 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { evaluateItemKeepVerdict, type ItemKeepVerdict } from "../domain/hideoutIntel";
+import { buildItemAllocations } from "../domain/itemAllocation";
+import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
@@ -7,9 +10,10 @@ import {
   getQuestStatus,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { formatNumber } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import { IconSearch } from "./Icons";
 import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
 
@@ -27,6 +31,7 @@ export function CommandSearchModal({
   onClose,
 }: CommandSearchModalProps): JSX.Element | null {
   const { locale, t } = useTranslation();
+  const state = useAppStore();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -101,12 +106,95 @@ export function CommandSearchModal({
     return scored.slice(0, 30).map((s) => s.quest);
   }, [query, questIndex, statusMaps]);
 
+  const fullAllocation = useMemo(() => {
+    if (!open) return null;
+    return buildItemAllocations(
+      questIndex,
+      statusMaps,
+      state.inventoryStacks,
+      state.hideoutProgress,
+      {
+        includeRepeatables: state.includeRepeatablesInItems,
+        repeatableQuests: state.repeatableQuests,
+      }
+    );
+  }, [
+    open,
+    questIndex,
+    statusMaps,
+    state.inventoryStacks,
+    state.hideoutProgress,
+    state.includeRepeatablesInItems,
+    state.repeatableQuests,
+  ]);
+
+  const itemCatalog = useMemo(() => {
+    if (!open) return [];
+    const labelMap = buildItemLabelsByTpl(questIndex, {
+      repeatableQuests: state.repeatableQuests,
+      loadout: state.loadout,
+      hideoutProgress: state.hideoutProgress,
+    });
+    if (fullAllocation) {
+      for (const group of fullAllocation.groups) {
+        for (let i = 0; i < group.targetItemTpls.length; i++) {
+          const tpl = group.targetItemTpls[i]?.trim().toLowerCase();
+          const label = group.targetItemLabels[i]?.trim() || group.title.trim();
+          if (tpl && label && !labelMap.has(tpl)) {
+            labelMap.set(tpl, label);
+          }
+        }
+      }
+    }
+    return Array.from(labelMap.entries()).map(([tpl, label]) => ({ tpl, label }));
+  }, [
+    open,
+    questIndex,
+    state.repeatableQuests,
+    state.loadout,
+    state.hideoutProgress,
+    fullAllocation,
+  ]);
+
+  const itemMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !fullAllocation || itemCatalog.length === 0) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored: Array<{
+      type: "item";
+      tpl: string;
+      label: string;
+      verdict: ItemKeepVerdict;
+      score: number;
+    }> = [];
+
+    for (const entry of itemCatalog) {
+      const labelLower = entry.label.toLowerCase();
+      const tplLower = entry.tpl.toLowerCase();
+      const haystack = `${labelLower} ${tplLower}`;
+      if (!tokens.every((tok) => haystack.includes(tok))) {
+        continue;
+      }
+      const verdict = evaluateItemKeepVerdict(entry.tpl, fullAllocation, state.inventoryStacks);
+      let score = 0;
+      if (labelLower === q || tplLower === q) score += 1000;
+      else if (labelLower.startsWith(q)) score += 500;
+      else if (tokens.every((tok) => labelLower.includes(tok))) score += 250;
+      if (verdict.totalNeeded > 0) score += 80;
+      if (verdict.inStashTotal > 0) score += 40;
+      scored.push({ type: "item", tpl: entry.tpl, label: entry.label, verdict, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
+    return scored.slice(0, 8);
+  }, [query, fullAllocation, itemCatalog, state.inventoryStacks]);
+
   const unlockMatches = useMemo(() => {
     if (!query.trim()) return [];
     return searchUnlockEntries(allUnlockEntries, query, 5);
   }, [allUnlockEntries, query]);
 
-  const totalItems = matches.length + unlockMatches.length;
+  const totalItems = matches.length + itemMatches.length + unlockMatches.length;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -114,10 +202,16 @@ export function CommandSearchModal({
 
   if (!open) return null;
 
-  const selectedQuestId =
+  const activeEntry =
     activeIndex < matches.length
-      ? (matches[activeIndex]?.questId ?? null)
-      : (unlockMatches[activeIndex - matches.length]?.questId ?? null);
+      ? { kind: "quest" as const, questId: matches[activeIndex]?.questId ?? "" }
+      : activeIndex < matches.length + itemMatches.length
+        ? { kind: "item" as const }
+        : {
+            kind: "unlock" as const,
+            questId:
+              unlockMatches[activeIndex - matches.length - itemMatches.length]?.questId ?? "",
+          };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -135,15 +229,33 @@ export function CommandSearchModal({
       setActiveIndex((prev) => (totalItems ? (prev - 1 + totalItems) % totalItems : 0));
       return;
     }
-    if (e.key === "Enter" && selectedQuestId) {
+    if (e.key === "Enter" && totalItems > 0) {
       e.preventDefault();
-      if (e.shiftKey) {
-        appStore.focusQuestPath(selectedQuestId);
-      } else {
-        appStore.openQuestDrawer(selectedQuestId);
+      if (activeEntry.kind === "item") {
+        appStore.setProgressTab("items");
+        onClose();
+        return;
       }
-      onClose();
+      if (activeEntry.questId) {
+        if (e.shiftKey) {
+          appStore.focusQuestPath(activeEntry.questId);
+        } else {
+          appStore.openQuestDrawer(activeEntry.questId);
+        }
+        onClose();
+      }
     }
+  };
+
+  const renderVerdictPill = (verdict: ItemKeepVerdict) => {
+    const label =
+      verdict.verdict === "keep"
+        ? t("verdict.chipKeep")
+        : verdict.verdict === "surplus"
+          ? t("verdict.chipSurplus", { count: formatNumber(verdict.surplusTotal, locale) })
+          : t("verdict.chipSell");
+    const cls = verdict.verdict === "safe_to_sell" ? "is-sell" : `is-${verdict.verdict}`;
+    return <span class={`nqt-verdict-pill ${cls}`}>{label}</span>;
   };
 
   return (
@@ -174,7 +286,7 @@ export function CommandSearchModal({
         </div>
 
         <div class="nqt-command-results" role="listbox">
-          {matches.length === 0 && unlockMatches.length === 0 ? (
+          {matches.length === 0 && itemMatches.length === 0 && unlockMatches.length === 0 ? (
             <div class="nqt-empty-inline">{t("search.noMatches", { query })}</div>
           ) : (
             <>
@@ -238,11 +350,63 @@ export function CommandSearchModal({
                 );
               })}
 
+              {itemMatches.length > 0 && (
+                <>
+                  <div class="nqt-command-section-head">{t("search.itemsHeading")}</div>
+                  {itemMatches.map((item, iIdx) => {
+                    const combinedIdx = matches.length + iIdx;
+                    const active = combinedIdx === activeIndex;
+                    return (
+                      <div
+                        key={`item-${item.tpl}`}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={active}
+                        class={`nqt-command-item ${active ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(combinedIdx)}
+                        onClick={() => {
+                          appStore.setProgressTab("items");
+                          onClose();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            appStore.setProgressTab("items");
+                            onClose();
+                          }
+                        }}
+                      >
+                        <div class="nqt-command-item-main">
+                          {renderVerdictPill(item.verdict)}
+                          <span class="nqt-command-title">{item.label}</span>
+                        </div>
+                        <div class="nqt-command-item-meta">
+                          {item.verdict.totalNeeded > 0 && (
+                            <span class="nqt-mono nqt-text-muted">
+                              {t("progress.needCount", {
+                                count: formatNumber(item.verdict.totalNeeded, locale),
+                              })}
+                            </span>
+                          )}
+                          {item.verdict.inStashTotal > 0 && (
+                            <span class="nqt-mono nqt-text-secondary">
+                              {t("progress.stashCount", {
+                                count: formatNumber(item.verdict.inStashTotal, locale),
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
               {unlockMatches.length > 0 && (
                 <>
                   <div class="nqt-command-section-head">{t("search.unlocksHeading")}</div>
                   {unlockMatches.map((unlock, uIdx) => {
-                    const combinedIdx = matches.length + uIdx;
+                    const combinedIdx = matches.length + itemMatches.length + uIdx;
                     const active = combinedIdx === activeIndex;
                     const color = questIndex.traderColorById.get(unlock.traderId) ?? "#64748b";
                     const isOnAccept = unlock.stage?.trim().toLowerCase() === "started";

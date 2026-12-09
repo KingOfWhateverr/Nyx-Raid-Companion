@@ -56,6 +56,9 @@ internal static class ProfileValueReader
     internal static long GetLong(object? target, params string[] propertyNames)
         => TryConvertLong(GetObject(target, propertyNames)) ?? 0L;
 
+    internal static long? TryGetLong(object? target, params string[] propertyNames)
+        => TryConvertLong(GetObject(target, propertyNames));
+
     internal static double GetDouble(object? target, params string[] propertyNames)
         => TryConvertDouble(GetObject(target, propertyNames)) ?? 0d;
 
@@ -151,6 +154,23 @@ internal static class ProfileValueReader
             }
         }
 
+        foreach (var propertyName in propertyNames)
+        {
+            if (string.IsNullOrWhiteSpace(propertyName))
+            {
+                continue;
+            }
+
+            foreach (var candidate in element.EnumerateObject())
+            {
+                if (candidate.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = candidate.Value;
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 
@@ -170,6 +190,7 @@ internal static class ProfileValueReader
             double d => (int)d,
             float f => (int)f,
             decimal m => (int)m,
+            Enum e => Convert.ToInt32(e, CultureInfo.InvariantCulture),
             _ => int.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : null,
@@ -192,6 +213,7 @@ internal static class ProfileValueReader
             double d => (long)d,
             float f => (long)f,
             decimal m => (long)m,
+            Enum e => Convert.ToInt64(e, CultureInfo.InvariantCulture),
             _ => long.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : null,

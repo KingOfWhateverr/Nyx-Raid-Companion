@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -94,6 +95,8 @@ public sealed class HideoutProductionCatalogFileService
                 var endProductTpl = TryGetString(el, "endProduct");
                 var count = TryGetInt(el, "count");
                 var isLocked = TryGetBool(el, "locked") ?? false;
+                var productionTimeSeconds = TryGetNonNegativeRoundedSeconds(el, "productionTime");
+                var continuous = TryGetBool(el, "continuous") ?? false;
 
                 var requirements = new List<HideoutProductionRequirementDefinition>();
                 var questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -151,7 +154,9 @@ public sealed class HideoutProductionCatalogFileService
                     count,
                     isLocked,
                     questIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
-                    requirements));
+                    requirements,
+                    productionTimeSeconds,
+                    continuous));
             }
         }
 
@@ -218,6 +223,39 @@ public sealed class HideoutProductionCatalogFileService
         };
     }
 
+    private static int? TryGetNonNegativeRoundedSeconds(JsonElement obj, string name)
+    {
+        var seconds = TryGetDouble(obj, name);
+        if (seconds is null || !double.IsFinite(seconds.Value) || seconds.Value < 0d)
+        {
+            return null;
+        }
+
+        var rounded = (int)Math.Round(Math.Min(seconds.Value, int.MaxValue), MidpointRounding.AwayFromZero);
+        return rounded >= 0 ? rounded : null;
+    }
+
+    private static double? TryGetDouble(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number))
+        {
+            return number;
+        }
+
+        if (value.ValueKind == JsonValueKind.String
+            && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+        {
+            return number;
+        }
+
+        return null;
+    }
+
     private static bool? TryGetBool(JsonElement obj, string name)
     {
         if (!TryGetProperty(obj, name, out var value))
@@ -247,7 +285,9 @@ public sealed record HideoutProductionRecipeDefinition(
     int? Count,
     bool IsLocked,
     IReadOnlyList<string> QuestIds,
-    IReadOnlyList<HideoutProductionRequirementDefinition> Requirements);
+    IReadOnlyList<HideoutProductionRequirementDefinition> Requirements,
+    int? ProductionTimeSeconds = null,
+    bool Continuous = false);
 
 // Keep the raw requirement payload because the SPT schema drifts and downstream checks still
 // need fields we do not normalize yet.

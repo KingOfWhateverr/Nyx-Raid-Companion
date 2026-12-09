@@ -44,7 +44,7 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
 | GET/POST | `/questboard/api/settings/quest-visibility` | Read or update 3-state event (`auto`/`show`/`hide`) and Arena quest visibility settings. |
 | GET/POST | `/questboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
-| GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs persisted in `data/pins.json`. |
+| GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs and Hideout targets persisted in `data/pins.json`. |
 | POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
 
 Debug routes are registered and return `200` only when `enableDebugEndpoints` is `true` in the runtime settings file
@@ -76,15 +76,19 @@ routes are:
   (`settings.locale`), returning `{ ok: true, localeCode, kicked }`. Unsupported codes return `400`
   (`unsupported_locale`).
 
-### Pinned quests (`/questboard/api/settings/pins`)
+### Pinned quests and Hideout stages (`/questboard/api/settings/pins`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, pinnedQuestIds }` (`Cache-Control: no-store`).
-- **POST** accepts `{ "pinnedQuestIds": string[], "profileId"?: string }` (defaulting `profileId` to the resolved
-  selected profile when omitted), trims and deduplicates quest IDs case-insensitively (capped at 500 per profile),
-  persists `data/pins.json`, and returns `{ ok: true, profileId, pinnedQuestIds }`. Invalid JSON (`invalid_json`),
-  missing/non-array/non-string `pinnedQuestIds` (`invalid_pinned_quest_ids`), or an unresolved profile
-  (`no_profile_selected`) return `400`.
+  returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets }` (`Cache-Control: no-store`).
+- **POST** accepts `{ "pinnedQuestIds"?: string[], "pinnedHideoutTargets"?: string[], "profileId"?: string }`
+  (defaulting `profileId` to the resolved selected profile when omitted; at least one of `pinnedQuestIds` or
+  `pinnedHideoutTargets` must be supplied, and omitting one preserves the existing list for that profile).
+  `pinnedQuestIds` are trimmed and deduplicated case-insensitively (capped at 500 per profile);
+  `pinnedHideoutTargets` accept `"<areaType>:<level>"` strings (`areaType >= 0`, `level >= 1`), trimmed, normalized,
+  deduplicated, and capped at 500 per profile. Persists `data/pins.json` and returns
+  `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets }`. Invalid JSON (`invalid_json`), invalid
+  `pinnedQuestIds` or missing both arrays (`invalid_pinned_quest_ids`), invalid `pinnedHideoutTargets`
+  (`invalid_pinned_hideout_targets`), or an unresolved profile (`no_profile_selected`) return `400`.
 
 ## Additive response fields
 
@@ -112,3 +116,20 @@ compatible:
     the canonicalized `loadout` snapshot (including equipped weapons/mods, gear, carried containers, `questRaidItems`,
     and `questStashItems`) so loadout or quest-pouch edits trigger fresh snapshots on conditional `?knownItemsVersion=`
     polls.
+- **`GET /questboard/api/hideout`** (and `hideoutVersion` via `/questboard/api/hideout/version`):
+  - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
+    non-currency Hideout upgrade item requirements require Found-in-Raid status.
+  - `areas[].canUpgradeNow`: boolean indicating whether the station is idle and all `nextStage` requirements are met.
+  - `areas[].completeTimeUnix`: optional Unix timestamp in seconds (omitted when `null`) populated while
+    `isConstructing` is `true` and a positive completion time is present.
+  - `areas[].nextStage.constructionTimeSeconds` / `areas[].upcomingStages[].constructionTimeSeconds`: optional
+    integer construction duration in seconds (omitted when `null`).
+  - `areas[].nextStage.requirements[].areaType` / `areas[].upcomingStages[].requirements[].areaType`: optional
+    integer prerequisite station type ID (omitted when `null`) populated on `kind: "Area"` requirements.
+  - `craftRecipes`: optional array of `HideoutCraftRecipeDto` objects (omitted when `null`) exposing unlocked,
+    non-continuous Hideout recipes (`recipeId`, `areaType`, `areaName`, `requiredAreaLevel`, `endProductTpl`,
+    `endProductLabel`, `count`, `productionTimeSeconds`, `requiredQuestIds`, `ingredients`).
+  - `activeCrafts`: optional array of `HideoutActiveCraftDto` objects (omitted when `null`) exposing in-progress and
+    ready-to-collect Hideout crafts (`recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
+    `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`,
+    `isScavCase`, `isCultistCircle`).

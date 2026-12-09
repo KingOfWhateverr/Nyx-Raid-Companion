@@ -4,6 +4,7 @@ import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar"
 import { RecapEventList } from "../../components/PostRaidRecapPopover";
 import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
 import { TraderAvatar } from "../../components/TraderBadge";
+import { parseHideoutPinKey } from "../../domain/hideoutIntel";
 import {
   analyzeQuestInventory,
   findHandInReadyObjectives,
@@ -21,14 +22,16 @@ import { rankRecommendedRaidMaps } from "../../domain/raidPrep";
 import { formatNumber, type Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore } from "../../state/store";
-import {
-  type PmcLoadoutSnapshotDto,
-  QuestStatus,
-  type QuestStatusProfileDto,
-  type QuestStatusTraderInfoDto,
-  type RepeatableQuestDto,
-  type RequiredItemInventoryStackDto,
+import type {
+  HideoutAreaProgressDto,
+  HideoutProgressResponseDto,
+  PmcLoadoutSnapshotDto,
+  QuestStatusProfileDto,
+  QuestStatusTraderInfoDto,
+  RepeatableQuestDto,
+  RequiredItemInventoryStackDto,
 } from "../../types/api";
+import { QuestStatus } from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
 export interface OverviewTabProps {
@@ -39,6 +42,8 @@ export interface OverviewTabProps {
   activeProfile?: QuestStatusProfileDto | null;
   repeatableQuests?: readonly RepeatableQuestDto[];
   pinnedQuestIds?: ReadonlySet<string>;
+  pinnedHideoutTargets?: ReadonlySet<string>;
+  hideoutProgress?: HideoutProgressResponseDto | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[];
   loadout?: PmcLoadoutSnapshotDto | null;
   recapEvents?: readonly PostRaidRecapEvent[];
@@ -53,6 +58,8 @@ export function OverviewTab({
   activeProfile,
   repeatableQuests,
   pinnedQuestIds,
+  pinnedHideoutTargets,
+  hideoutProgress,
   inventoryStacks,
   loadout,
   recapEvents,
@@ -169,6 +176,53 @@ export function OverviewTab({
     return list;
   }, [pinnedQuestIds, questIndex, statusMaps, repeatableQuests]);
 
+  const pinnedHideoutEntries = useMemo(() => {
+    if (!pinnedHideoutTargets || pinnedHideoutTargets.size === 0) return [];
+    const areaByType = new Map<number, HideoutAreaProgressDto>();
+    for (const area of hideoutProgress?.areas ?? []) {
+      areaByType.set(area.type, area);
+    }
+    const list: Array<{
+      key: string;
+      areaType: number;
+      level: number;
+      label: string;
+      canUpgradeNow: boolean;
+      isBuilt: boolean;
+    }> = [];
+    for (const rawKey of pinnedHideoutTargets) {
+      const parsed = parseHideoutPinKey(rawKey);
+      if (!parsed) continue;
+      const area = areaByType.get(parsed.areaType);
+      const areaName = area?.name ?? `Station ${parsed.areaType}`;
+      const isBuilt = Boolean(area && area.currentLevel >= parsed.level);
+      const canUpgradeNow = Boolean(
+        area && !isBuilt && parsed.level === area.currentLevel + 1 && area.canUpgradeNow
+      );
+      list.push({
+        key: rawKey,
+        areaType: parsed.areaType,
+        level: parsed.level,
+        label: `${areaName} Lv.${parsed.level}`,
+        canUpgradeNow,
+        isBuilt,
+      });
+    }
+    return list.sort((a, b) => a.label.localeCompare(b.label));
+  }, [pinnedHideoutTargets, hideoutProgress]);
+
+  const readyHideoutAreas = useMemo(
+    () => (hideoutProgress?.areas ?? []).filter((a) => a.canUpgradeNow),
+    [hideoutProgress]
+  );
+
+  const readyCrafts = useMemo(
+    () => (hideoutProgress?.activeCrafts ?? []).filter((c) => c.isReadyToCollect),
+    [hideoutProgress]
+  );
+
+  const hideoutReadyCount = readyHideoutAreas.length + readyCrafts.length;
+
   const collectorQuests = useMemo(() => {
     const list = questIndex.allQuests.filter((q) => questIndex.kappaRequiredIds.has(q.questId));
     if (kappaFilter === "remaining") {
@@ -194,7 +248,10 @@ export function OverviewTab({
     questInventory.raidItems.length > 0 || questInventory.stashItems.length > 0;
   const recentRecapEvents = (recapEvents ?? []).slice(0, 8);
   const showIntelGrid =
-    handInSummary.alerts.length > 0 || hasQuestStorage || recentRecapEvents.length > 0;
+    hideoutReadyCount > 0 ||
+    handInSummary.alerts.length > 0 ||
+    hasQuestStorage ||
+    recentRecapEvents.length > 0;
 
   const levelPct = Math.round(xpForecast.currentLevelProgress01 * 100);
 
@@ -320,7 +377,7 @@ export function OverviewTab({
           <h3 class="nqt-section-heading">
             {t("progress.pinnedQuestsTitle", { count: pinnedQuests.length })}
           </h3>
-          {pinnedQuests.length === 0 ? (
+          {pinnedQuests.length === 0 && pinnedHideoutEntries.length === 0 ? (
             <p class="nqt-text-muted nqt-text-sm">{t("progress.noPinnedQuests")}</p>
           ) : (
             <div class="nqt-mini-list">
@@ -349,6 +406,53 @@ export function OverviewTab({
                   </div>
                 );
               })}
+
+              {pinnedHideoutEntries.length > 0 && (
+                <>
+                  <div class="nqt-overview-pinned-subhead">
+                    {t("overview.pinnedHideoutHeader", { count: pinnedHideoutEntries.length })}
+                  </div>
+                  {pinnedHideoutEntries.slice(0, 6).map((entry) => (
+                    <div
+                      key={entry.key}
+                      role="button"
+                      tabIndex={0}
+                      class="nqt-mini-row"
+                      onClick={() => appStore.setProgressTab("hideout")}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          appStore.setProgressTab("hideout");
+                        }
+                      }}
+                    >
+                      <span class="nqt-mini-row-title">{entry.label}</span>
+                      {entry.canUpgradeNow && (
+                        <span class="nqt-status-badge is-complete is-compact">
+                          {t("hideout.readyToBuild")}
+                        </span>
+                      )}
+                      {entry.isBuilt && (
+                        <span class="nqt-status-badge is-complete is-compact">
+                          {t("hideout.built")}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        class="nqt-global-unpin-btn"
+                        aria-label={t("globalLoot.unpinAria", { target: entry.label })}
+                        title={t("globalLoot.unpinAria", { target: entry.label })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          appStore.togglePinHideout(entry.areaType, entry.level);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           )}
         </section>
@@ -386,6 +490,60 @@ export function OverviewTab({
       {/* Live Loadout & Stash Intelligence: Hand-In Ready, Quest Item Storage, Recent Recap */}
       {showIntelGrid && (
         <div class="nqt-command-center-grid">
+          {hideoutReadyCount > 0 && (
+            <section class="nqt-forecast-card">
+              <div class="nqt-forecast-head">
+                <h3 class="nqt-section-heading">
+                  {t("overview.hideoutReadyTitle", { count: hideoutReadyCount })}
+                </h3>
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => appStore.setProgressTab("hideout")}
+                >
+                  {t("overview.openHideout")}
+                </button>
+              </div>
+              <div class="nqt-mini-list">
+                {readyHideoutAreas.map((area) => {
+                  const nextLevel = area.nextStage?.level ?? area.currentLevel + 1;
+                  return (
+                    <button
+                      key={`area-${area.type}`}
+                      type="button"
+                      class="nqt-mini-row"
+                      onClick={() => appStore.setProgressTab("hideout")}
+                    >
+                      <span class="nqt-mini-row-title">
+                        {area.name} Lv.{nextLevel}
+                      </span>
+                      <span class="nqt-status-badge is-complete is-compact">
+                        {t("hideout.readyToBuild")}
+                      </span>
+                    </button>
+                  );
+                })}
+                {readyCrafts.map((craft, idx) => (
+                  <button
+                    key={`craft-${craft.recipeId}-${idx}`}
+                    type="button"
+                    class="nqt-mini-row"
+                    onClick={() => appStore.setProgressTab("hideout")}
+                  >
+                    <span class="nqt-mini-row-title">
+                      {craft.productLabel}
+                      {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
+                    </span>
+                    <span class="nqt-text-muted nqt-text-xs">{craft.areaName}</span>
+                    <span class="nqt-status-badge is-complete is-compact">
+                      {t("hideout.readyToCollect")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {handInSummary.alerts.length > 0 && (
             <section class="nqt-forecast-card">
               <div class="nqt-forecast-head">

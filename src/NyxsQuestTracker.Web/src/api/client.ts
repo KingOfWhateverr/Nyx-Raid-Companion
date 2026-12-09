@@ -222,15 +222,39 @@ export function fetchPinnedQuests(profileId?: string): Promise<PinnedQuestsRespo
   );
 }
 
-export function updatePinnedQuests(
-  pinnedQuestIds: string[],
-  profileId?: string
-): Promise<PinnedQuestsResponseDto> {
-  const payload = profileId ? { profileId, pinnedQuestIds } : { pinnedQuestIds };
+export interface UpdatePinsPayload {
+  pinnedQuestIds?: readonly string[];
+  pinnedHideoutTargets?: readonly string[];
+  profileId?: string;
+}
+
+export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResponseDto> {
+  const body: Record<string, unknown> = {};
+  if (payload.profileId) {
+    body.profileId = payload.profileId;
+  }
+  if (payload.pinnedQuestIds !== undefined) {
+    body.pinnedQuestIds = Array.from(payload.pinnedQuestIds);
+  }
+  if (payload.pinnedHideoutTargets !== undefined) {
+    body.pinnedHideoutTargets = Array.from(payload.pinnedHideoutTargets);
+  }
   return requestJson<PinnedQuestsResponseDto>("/api/settings/pins", {
     method: "POST",
     headers: JSON_POST_HEADERS,
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
+  });
+}
+
+export function updatePinnedQuests(
+  pinnedQuestIds: readonly string[],
+  profileId?: string,
+  pinnedHideoutTargets?: readonly string[]
+): Promise<PinnedQuestsResponseDto> {
+  return updatePins({
+    profileId,
+    pinnedQuestIds,
+    pinnedHideoutTargets,
   });
 }
 

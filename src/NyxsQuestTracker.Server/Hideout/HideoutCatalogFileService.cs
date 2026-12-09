@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -121,7 +122,8 @@ public sealed class HideoutCatalogFileService
                         }
                     }
 
-                    stages[level] = new HideoutStageDefinition(level, requirements);
+                    var constructionTimeSeconds = TryGetPositiveRoundedSeconds(stageObj, "constructionTime");
+                    stages[level] = new HideoutStageDefinition(level, requirements, constructionTimeSeconds);
                 }
             }
 
@@ -190,6 +192,39 @@ public sealed class HideoutCatalogFileService
             : null;
     }
 
+    private static int? TryGetPositiveRoundedSeconds(JsonElement obj, string name)
+    {
+        var seconds = TryGetDouble(obj, name);
+        if (seconds is null || !double.IsFinite(seconds.Value) || seconds.Value <= 0d)
+        {
+            return null;
+        }
+
+        var rounded = (int)Math.Round(Math.Min(seconds.Value, int.MaxValue), MidpointRounding.AwayFromZero);
+        return rounded > 0 ? rounded : null;
+    }
+
+    private static double? TryGetDouble(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number))
+        {
+            return number;
+        }
+
+        if (value.ValueKind == JsonValueKind.String
+            && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+        {
+            return number;
+        }
+
+        return null;
+    }
+
     private static string ComputeVersion(string json)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
 }
@@ -202,7 +237,8 @@ public sealed record HideoutAreaDefinition(
 
 public sealed record HideoutStageDefinition(
     int Level,
-    IReadOnlyList<HideoutRequirementRaw> Requirements);
+    IReadOnlyList<HideoutRequirementRaw> Requirements,
+    int? ConstructionTimeSeconds = null);
 
 // Keep the raw JSON payload so requirement evaluation can stay tolerant of DB drift.
 public sealed record HideoutRequirementRaw(
