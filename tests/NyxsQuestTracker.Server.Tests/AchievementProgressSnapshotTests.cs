@@ -204,6 +204,10 @@ public sealed class AchievementProgressSnapshotTests
             Id = new MongoId(officialId),
             Index = 200,
             ImageUrl = "/files/achievement/Rare_29.png",
+            AssetPath = string.Empty,
+            InstantComplete = false,
+            ShowNotificationsInGame = false,
+            prefab = string.Empty,
             Rarity = "Rare",
             Side = "Pmc",
             Hidden = false,
@@ -216,7 +220,7 @@ public sealed class AchievementProgressSnapshotTests
                 {
                     Id = new MongoId("eeee11111111111111111111"),
                     Type = RewardType.AssortmentUnlock,
-                    TraderId = new StringOrInt(PraporId, null),
+                    TraderId = new StringOrInt(PraporId),
                     LoyaltyLevel = 2,
                     Items = [new Item { Id = new MongoId("ffff11111111111111111111"), Template = new MongoId(ItemTplA) }],
                 },
@@ -293,6 +297,10 @@ public sealed class AchievementProgressSnapshotTests
             Id = new MongoId(customId),
             Index = 100,
             ImageUrl = "/files/achievement/CustomIcon.png",
+            AssetPath = string.Empty,
+            InstantComplete = false,
+            ShowNotificationsInGame = false,
+            prefab = string.Empty,
             Rarity = "Legendary",
             Side = "All",
             Hidden = true,
@@ -355,6 +363,11 @@ public sealed class AchievementProgressSnapshotTests
             Id = new MongoId(blockId),
             Index = 300,
             ImageUrl = string.Empty,
+            AssetPath = string.Empty,
+            InstantComplete = false,
+            ShowNotificationsInGame = false,
+            ShowProgress = false,
+            prefab = string.Empty,
             Rarity = "Common",
             Side = "All",
             Hidden = false,
@@ -583,6 +596,10 @@ public sealed class AchievementProgressSnapshotTests
                 Id = new MongoId(partialRareId),
                 Index = 20,
                 ImageUrl = "/files/achievement/Rare_29.png",
+                AssetPath = string.Empty,
+                InstantComplete = false,
+                ShowNotificationsInGame = false,
+                prefab = string.Empty,
                 Rarity = "Rare",
                 Side = "Pmc",
                 Hidden = false,
@@ -602,6 +619,7 @@ public sealed class AchievementProgressSnapshotTests
                             Value = 10d,
                             Counter = new QuestConditionCounter
                             {
+                                Id = "c-partial-1",
                                 Conditions =
                                 [
                                     new QuestConditionCounterCondition
@@ -620,6 +638,7 @@ public sealed class AchievementProgressSnapshotTests
                             Value = 2d,
                             Counter = new QuestConditionCounter
                             {
+                                Id = "c-partial-2",
                                 Conditions =
                                 [
                                     new QuestConditionCounterCondition
@@ -639,6 +658,10 @@ public sealed class AchievementProgressSnapshotTests
                 Id = new MongoId(unlockedCommonId),
                 Index = 10,
                 ImageUrl = "/files/achievement/Missing.png",
+                AssetPath = string.Empty,
+                InstantComplete = false,
+                ShowNotificationsInGame = false,
+                prefab = string.Empty,
                 Rarity = "Common",
                 Side = "Pmc",
                 Hidden = false,
@@ -666,6 +689,11 @@ public sealed class AchievementProgressSnapshotTests
                 Id = new MongoId(customLegendaryId),
                 Index = 20, // Same Index as partialRareId -> tie-break by Name OrdinalIgnoreCase
                 ImageUrl = string.Empty,
+                AssetPath = string.Empty,
+                InstantComplete = false,
+                ShowNotificationsInGame = false,
+                ShowProgress = false,
+                prefab = string.Empty,
                 Rarity = "Legendary",
                 Side = "All",
                 Hidden = true,
@@ -716,10 +744,10 @@ public sealed class AchievementProgressSnapshotTests
                         TaskConditionCounters = new Dictionary<MongoId, TaskConditionCounter>
                         {
                             // condPartial1: 5/10 (0.5), condPartial2: 2/2 (1.0) -> avg 0.75 -> 75%
-                            [new MongoId(condPartial1Id)] = new TaskConditionCounter { Id = new MongoId(condPartial1Id), Value = 5d },
-                            [new MongoId(condPartial2Id)] = new TaskConditionCounter { Id = new MongoId(condPartial2Id), Value = 3d }, // clamped to target 2
+                            [new MongoId(condPartial1Id)] = new TaskConditionCounter { Id = new MongoId(condPartial1Id), Value = 5 },
+                            [new MongoId(condPartial2Id)] = new TaskConditionCounter { Id = new MongoId(condPartial2Id), Value = 3 }, // clamped to target 2
                             // Unrelated quest counter should not be needed
-                            [new MongoId("999999999999999999999999")] = new TaskConditionCounter { Value = 99d },
+                            [new MongoId("999999999999999999999999")] = new TaskConditionCounter { Value = 99 },
                         },
                     },
                 },
@@ -886,6 +914,11 @@ public sealed class AchievementProgressSnapshotTests
             Id = new MongoId(id),
             Index = index,
             ImageUrl = imageUrl,
+            AssetPath = string.Empty,
+            InstantComplete = false,
+            ShowNotificationsInGame = false,
+            ShowProgress = false,
+            prefab = string.Empty,
             Rarity = "Common",
             Side = "Pmc",
             Hidden = false,
@@ -1056,6 +1089,15 @@ public sealed class AchievementProgressSnapshotTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = [],
         };
 
     private static string CreateTempDirectory(string prefix)

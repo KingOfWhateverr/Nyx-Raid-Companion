@@ -149,7 +149,7 @@ public sealed class SptAchievementCatalog
             Index: achievement.Index,
             RawImageUrl: rawImageUrl,
             ShowConditions: achievement.ShowConditions,
-            ShowProgress: achievement.ShowProgress ?? false,
+            ShowProgress: achievement.ShowProgress,
             ProgressBarEnabled: achievement.ProgressBarEnabled,
             Conditions: conditions,
             Rewards: rewards);
