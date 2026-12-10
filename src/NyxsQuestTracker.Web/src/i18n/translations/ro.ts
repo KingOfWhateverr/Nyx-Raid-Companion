@@ -696,6 +696,64 @@ const ro: TranslationDictionary = {
   "verdict.chipSell": "Vinde",
 
   "search.itemsHeading": "Obiecte",
+
+  "topbar.navDashboard": "Panou",
+  "topbar.navTasks": "Misiuni",
+
+  "dashboard.tabsAria": "Secțiuni panou",
+  "dashboard.tabOverview": "Rezumat & Pregătire Raid",
+  "dashboard.tabAchievements": "Realizări",
+  "dashboard.tabTradersKappa": "Comercianți & Kappa",
+  "dashboard.pinnedFocusTitle": "Misiuni și Ascunzătoare fixate ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Fixează misiuni din Misiuni sau Arborele de misiuni, ori etape din Ascunzătoare, pentru a urmări aici următoarele raiduri.",
+  "dashboard.browseTasksBtn": "Răsfoiește misiunile",
+  "dashboard.pinnedRaidsTitle": "Raiduri sugerate pentru fixate",
+  "dashboard.allActiveRaidsTitle": "Următorul raid recomandat",
+  "dashboard.prepPinnedBtn": "Pregătește doar fixatele",
+  "dashboard.raidPrepMapStripAria": "Selectează harta pentru pregătirea de raid",
+  "dashboard.achievementsSummaryLabel": "Realizări",
+  "dashboard.openAchievements": "Deschide realizările",
+  "dashboard.openTradersKappa": "Comercianți & Kappa",
+
+  "tasks.tabsAria": "Vizualizări misiuni",
+  "tasks.modeByTrader": "După comerciant",
+  "tasks.modeByMap": "După hartă",
+  "tasks.modeUnlocks": "Deblocări",
+
+  "maps.hideLocked": "Ascunde blocatele",
+  "maps.prepRaidBtn": "Pregătește raid pe {map}",
+  "maps.lockedHiddenHint": "{count} blocate ascunse",
+  "maps.emptyFiltered": "Nicio misiune pe {map} nu corespunde filtrelor curente.",
+
+  "traders.hideLocked": "Ascunde blocatele",
+  "traders.lockedBannerTitle": "{trader} este blocat momentan",
+  "traders.unlockedByQuest": "Deblocat de: {quest}",
+  "unlocks.sourceAchievement": "Realizare",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Toate raritățile",
+  "achievements.rarityCommon": "Comun",
+  "achievements.rarityRare": "Rar",
+  "achievements.rarityLegendary": "Legendar",
+  "achievements.statusAll": "Toate stările",
+  "achievements.statusInProgress": "În curs",
+  "achievements.statusUnlocked": "Deblocat",
+  "achievements.statusLocked": "Blocat",
+  "achievements.searchPlaceholder": "Caută realizări, criterii sau recompense…",
+  "achievements.hideUnlocked": "Ascunde deblocatele",
+  "achievements.revealHidden": "Arată ascunsele",
+  "achievements.rewardsOnly": "Cu recompense",
+  "achievements.customOnly": "Doar personalizate",
+  "achievements.countReadout": "{shown} / {total} realizări",
+  "achievements.customBadge": "Personalizat",
+  "achievements.hiddenLabel": "Realizare ascunsă",
+  "achievements.hiddenHint":
+    "Detaliile sunt ascunse până la deblocare. Activează „Arată ascunsele” pentru a inspecta.",
+  "achievements.unlockedAt": "Deblocat la {date}",
+  "achievements.emptyFiltered": "Nicio realizare nu corespunde filtrelor curente.",
+  "achievements.rewardsHeading": "Recompense",
+  "recap.kindAchievementUnlocked": "Realizare",
 };
 
 export default ro;

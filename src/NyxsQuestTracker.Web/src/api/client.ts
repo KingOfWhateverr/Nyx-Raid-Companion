@@ -1,4 +1,6 @@
 import type {
+  AchievementProgressApiResponse,
+  AchievementProgressVersionResponseDto,
   HideoutProgressApiResponse,
   HideoutProgressVersionResponseDto,
   IndexBuildStateSnapshotDto,
@@ -179,6 +181,23 @@ export function fetchSkills(
 export function fetchSkillsVersion(profileId?: string): Promise<SkillProgressVersionResponseDto> {
   return requestJson<SkillProgressVersionResponseDto>(
     withProfileQuery("/api/skills/version", { profileId })
+  );
+}
+
+export function fetchAchievements(
+  profileId?: string,
+  knownAchievementsVersion?: string
+): Promise<AchievementProgressApiResponse> {
+  return requestJson<AchievementProgressApiResponse>(
+    withProfileQuery("/api/achievements", { profileId, knownAchievementsVersion })
+  );
+}
+
+export function fetchAchievementsVersion(
+  profileId?: string
+): Promise<AchievementProgressVersionResponseDto> {
+  return requestJson<AchievementProgressVersionResponseDto>(
+    withProfileQuery("/api/achievements/version", { profileId })
   );
 }
 

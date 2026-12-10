@@ -885,6 +885,30 @@ describe("raidPrep engine", () => {
     expect(shoreline.repeatableQuestCount).toBe(1);
     expect(shoreline.synergyCount).toBeGreaterThanOrEqual(2); // kills:scav + zone:health-resort
     expect(shoreline.score).toBeGreaterThan(ranked[1].score);
+
+    // pinnedOnly: true returns ONLY maps with pinned quests (unpinned active quests on other maps are excluded)
+    const woodsOnly = rankRecommendedRaidMaps(index, statusMaps, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(["q-woods-1"]),
+      repeatableQuests: repeatables,
+    });
+    expect(woodsOnly.map((r) => r.mapId)).toEqual(["woods"]);
+    expect(woodsOnly[0].pinnedQuestCount).toBe(1);
+
+    const shorelineOnly = rankRecommendedRaidMaps(index, statusMaps, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(["q-shore-1"]),
+      repeatableQuests: repeatables,
+    });
+    expect(shorelineOnly.map((r) => r.mapId)).toEqual(["shoreline"]);
+    expect(shorelineOnly[0].pinnedQuestCount).toBe(1);
+
+    const emptyPinned = rankRecommendedRaidMaps(index, statusMaps, {
+      pinnedOnly: true,
+      pinnedQuestIds: new Set(),
+      repeatableQuests: repeatables,
+    });
+    expect(emptyPinned).toEqual([]);
   });
 
   it("summarizes DNF constraint groups and exclusive constraints cleanly without emitting row explosions", () => {

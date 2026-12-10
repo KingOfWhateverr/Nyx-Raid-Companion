@@ -696,6 +696,64 @@ const po: TranslationDictionary = {
   "verdict.chipSell": "Vender",
 
   "search.itemsHeading": "Itens",
+
+  "topbar.navDashboard": "Painel",
+  "topbar.navTasks": "Missões",
+
+  "dashboard.tabsAria": "Secções do painel",
+  "dashboard.tabOverview": "Visão geral e preparação",
+  "dashboard.tabAchievements": "Conquistas",
+  "dashboard.tabTradersKappa": "Mercadores e Kappa",
+  "dashboard.pinnedFocusTitle": "Missões e Esconderijo fixados ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Fixe missões em Missões ou Árvore de missões, ou melhorias no Esconderijo, para focar aqui as suas próximas incursões.",
+  "dashboard.browseTasksBtn": "Explorar missões",
+  "dashboard.pinnedRaidsTitle": "Incursões sugeridas para fixadas",
+  "dashboard.allActiveRaidsTitle": "Próxima incursão recomendada",
+  "dashboard.prepPinnedBtn": "Preparar só fixadas",
+  "dashboard.raidPrepMapStripAria": "Selecionar mapa para preparação",
+  "dashboard.achievementsSummaryLabel": "Conquistas",
+  "dashboard.openAchievements": "Abrir conquistas",
+  "dashboard.openTradersKappa": "Mercadores e Kappa",
+
+  "tasks.tabsAria": "Vistas de missões",
+  "tasks.modeByTrader": "Por mercador",
+  "tasks.modeByMap": "Por mapa",
+  "tasks.modeUnlocks": "Desbloqueios",
+
+  "maps.hideLocked": "Ocultar bloqueadas",
+  "maps.prepRaidBtn": "Preparar incursão em {map}",
+  "maps.lockedHiddenHint": "{count} bloqueadas ocultas",
+  "maps.emptyFiltered": "Nenhuma missão em {map} corresponde aos filtros atuais.",
+
+  "traders.hideLocked": "Ocultar bloqueadas",
+  "traders.lockedBannerTitle": "{trader} está atualmente bloqueado",
+  "traders.unlockedByQuest": "Desbloqueado por: {quest}",
+  "unlocks.sourceAchievement": "Conquista",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Todas as raridades",
+  "achievements.rarityCommon": "Comum",
+  "achievements.rarityRare": "Rara",
+  "achievements.rarityLegendary": "Lendária",
+  "achievements.statusAll": "Todos os estados",
+  "achievements.statusInProgress": "Em progresso",
+  "achievements.statusUnlocked": "Desbloqueada",
+  "achievements.statusLocked": "Bloqueada",
+  "achievements.searchPlaceholder": "Pesquisar conquistas, critérios ou recompensas…",
+  "achievements.hideUnlocked": "Ocultar desbloqueadas",
+  "achievements.revealHidden": "Revelar ocultas",
+  "achievements.rewardsOnly": "Com recompensas",
+  "achievements.customOnly": "Só personalizadas",
+  "achievements.countReadout": "{shown} / {total} conquistas",
+  "achievements.customBadge": "Personalizada",
+  "achievements.hiddenLabel": "Conquista oculta",
+  "achievements.hiddenHint":
+    "Os detalhes ficam ocultos até serem desbloqueados. Ative 'Revelar ocultas' para inspecionar.",
+  "achievements.unlockedAt": "Desbloqueada em {date}",
+  "achievements.emptyFiltered": "Nenhuma conquista corresponde aos filtros atuais.",
+  "achievements.rewardsHeading": "Recompensas",
+  "recap.kindAchievementUnlocked": "Conquista",
 };
 
 export default po;

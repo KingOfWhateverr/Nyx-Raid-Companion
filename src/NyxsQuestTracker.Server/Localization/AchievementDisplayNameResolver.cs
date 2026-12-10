@@ -17,6 +17,12 @@ public sealed class AchievementDisplayNameResolver
         string.Empty,
     };
 
+    private static readonly string[] AchievementDescriptionLocaleSuffixes =
+    {
+        "description",
+        "Description",
+    };
+
     private readonly SptLocaleCatalog _catalog;
     private readonly GlobalLocaleFallbackScanner _fallbackScanner;
 
@@ -34,14 +40,27 @@ public sealed class AchievementDisplayNameResolver
         }
 
         var id = achievementId.Trim();
-        return ResolveAchievementNameFromLoadedLocale(id)
+        return ResolveFromLoadedLocale(id, AchievementLocaleSuffixes)
             ?? _fallbackScanner.FindFirstStringValue(id, AchievementLocaleSuffixes)
             ?? id;
     }
 
-    private string? ResolveAchievementNameFromLoadedLocale(string id)
+    public string AchievementDescriptionOrEmpty(string achievementId)
     {
-        foreach (var suffix in AchievementLocaleSuffixes)
+        if (string.IsNullOrWhiteSpace(achievementId))
+        {
+            return string.Empty;
+        }
+
+        var id = achievementId.Trim();
+        return ResolveFromLoadedLocale(id, AchievementDescriptionLocaleSuffixes)
+            ?? _fallbackScanner.FindFirstStringValue(id, AchievementDescriptionLocaleSuffixes)
+            ?? string.Empty;
+    }
+
+    private string? ResolveFromLoadedLocale(string id, IReadOnlyList<string> suffixes)
+    {
+        foreach (var suffix in suffixes)
         {
             var key = string.IsNullOrWhiteSpace(suffix) ? id : $"{id} {suffix}";
             if (_catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value))

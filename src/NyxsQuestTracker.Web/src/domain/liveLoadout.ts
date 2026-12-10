@@ -1,4 +1,6 @@
 import type {
+  AchievementEntryDto,
+  AchievementProgressResponseDto,
   EquippedWeaponSnapshotDto,
   HideoutActiveCraftDto,
   HideoutProgressResponseDto,
@@ -1872,11 +1874,13 @@ export interface ProfileRecapBaseline {
   hideoutLevels?: Record<string, number>;
   hideoutReadyKeys?: string[];
   readyCraftIds?: string[];
+  unlockedAchievementIds?: string[];
 }
 
 export type PostRaidRecapEventKind =
   | "level_up"
   | "xp_gained"
+  | "achievement_unlocked"
   | "quest_completed"
   | "quest_ready"
   | "quest_started"
@@ -1895,6 +1899,7 @@ export interface PostRaidRecapEvent {
   timestampUtc: string;
   kind: PostRaidRecapEventKind;
   questId?: string;
+  achievementId?: string;
   traderId?: string;
   tpl?: string;
   title: string;
@@ -1914,13 +1919,17 @@ export interface BuildRecapBaselineInput {
   loadout?: PmcLoadoutSnapshotDto | null;
   hideoutProgress?: HideoutProgressResponseDto | null;
   capturedAtUtc?: string;
+  achievementsProgress?: AchievementProgressResponseDto | null;
 }
 
 /**
  * Captures a serializable snapshot of quest statuses, objective progress, FIR/total tracked
  * item counts, and in-raid quest items for post-raid change diffing.
  */
-export function buildRecapBaseline(input: BuildRecapBaselineInput): ProfileRecapBaseline {
+export function buildRecapBaseline(
+  input: BuildRecapBaselineInput,
+  achievementsProgress?: AchievementProgressResponseDto | null
+): ProfileRecapBaseline {
   const questStatuses: Record<string, QuestStatus> = {};
   const objectiveProgress: Record<string, RecapObjectiveProgressEntry> = {};
 
@@ -2011,6 +2020,20 @@ export function buildRecapBaseline(input: BuildRecapBaselineInput): ProfileRecap
     readyCraftIds = crafts.sort();
   }
 
+  const resolvedAchievementsProgress =
+    achievementsProgress !== undefined ? achievementsProgress : input.achievementsProgress;
+  let unlockedAchievementIds: string[] | undefined;
+  if (resolvedAchievementsProgress) {
+    const unlockedSet = new Set<string>();
+    for (const ach of resolvedAchievementsProgress.achievements ?? []) {
+      const id = ach.achievementId?.trim();
+      if (ach.isUnlocked && id) {
+        unlockedSet.add(id);
+      }
+    }
+    unlockedAchievementIds = Array.from(unlockedSet).sort();
+  }
+
   return {
     version: 1,
     profileId: input.profileId,
@@ -2025,12 +2048,15 @@ export function buildRecapBaseline(input: BuildRecapBaselineInput): ProfileRecap
     ...(hideoutLevels !== undefined ? { hideoutLevels } : {}),
     ...(hideoutReadyKeys !== undefined ? { hideoutReadyKeys } : {}),
     ...(readyCraftIds !== undefined ? { readyCraftIds } : {}),
+    ...(unlockedAchievementIds !== undefined ? { unlockedAchievementIds } : {}),
   };
 }
 
 function recapEventPriority(kind: PostRaidRecapEventKind): number {
   switch (kind) {
     case "level_up":
+      return 15;
+    case "achievement_unlocked":
       return 14;
     case "quest_completed":
       return 13;
@@ -2080,7 +2106,8 @@ export function diffRecapBaselines(
   _statusMaps?: LiveStatusMaps | null,
   repeatableQuests?: readonly RepeatableQuestDto[] | null,
   itemLabelsByTpl?: ReadonlyMap<string, string> | null,
-  hideoutProgress?: HideoutProgressResponseDto | null
+  hideoutProgress?: HideoutProgressResponseDto | null,
+  achievementsProgress?: AchievementProgressResponseDto | null
 ): PostRaidRecapEvent[] {
   if (!prev.profileId || prev.profileId !== next.profileId) {
     return [];
@@ -2420,6 +2447,39 @@ export function diffRecapBaselines(
           delta: craft && craft.count > 1 ? craft.count : undefined,
         });
       }
+    }
+  }
+
+  if (prev.unlockedAchievementIds !== undefined && next.unlockedAchievementIds !== undefined) {
+    const prevUnlockedSet = new Set(
+      prev.unlockedAchievementIds.map((id) => id.trim()).filter(Boolean)
+    );
+    const achievementById = new Map<string, AchievementEntryDto>();
+    for (const ach of achievementsProgress?.achievements ?? []) {
+      const id = ach.achievementId?.trim();
+      if (id) {
+        achievementById.set(id, ach);
+      }
+    }
+
+    for (const rawId of next.unlockedAchievementIds) {
+      const achievementId = rawId.trim();
+      if (!achievementId || prevUnlockedSet.has(achievementId)) {
+        continue;
+      }
+      const entry = achievementById.get(achievementId);
+      const title = entry?.name?.trim() || achievementId;
+      const detail = entry?.rarity?.trim()
+        ? `Achievement Unlocked · ${entry.rarity.trim()}`
+        : "Achievement Unlocked";
+      events.push({
+        id: `${timestampUtc}|achievement_unlocked|${achievementId}`,
+        timestampUtc,
+        kind: "achievement_unlocked",
+        achievementId,
+        title,
+        detail,
+      });
     }
   }
 

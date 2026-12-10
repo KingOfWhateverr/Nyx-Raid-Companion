@@ -696,6 +696,64 @@ const esMx: TranslationDictionary = {
   "verdict.chipSell": "Vender",
 
   "search.itemsHeading": "Objetos",
+
+  "topbar.navDashboard": "Panel",
+  "topbar.navTasks": "Misiones",
+
+  "dashboard.tabsAria": "Secciones del panel",
+  "dashboard.tabOverview": "Resumen y preparación",
+  "dashboard.tabAchievements": "Logros",
+  "dashboard.tabTradersKappa": "Comerciantes y Kappa",
+  "dashboard.pinnedFocusTitle": "Misiones y Refugio fijados ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Fija misiones desde Misiones o Árbol de misiones, o mejoras desde Refugio, para enfocar aquí tus próximas incursiones.",
+  "dashboard.browseTasksBtn": "Explorar misiones",
+  "dashboard.pinnedRaidsTitle": "Incursiones sugeridas para fijadas",
+  "dashboard.allActiveRaidsTitle": "Próxima incursión recomendada",
+  "dashboard.prepPinnedBtn": "Preparar solo fijadas",
+  "dashboard.raidPrepMapStripAria": "Seleccionar mapa para preparación",
+  "dashboard.achievementsSummaryLabel": "Logros",
+  "dashboard.openAchievements": "Abrir logros",
+  "dashboard.openTradersKappa": "Comerciantes y Kappa",
+
+  "tasks.tabsAria": "Vistas de misiones",
+  "tasks.modeByTrader": "Por comerciante",
+  "tasks.modeByMap": "Por mapa",
+  "tasks.modeUnlocks": "Desbloqueos",
+
+  "maps.hideLocked": "Ocultar bloqueadas",
+  "maps.prepRaidBtn": "Preparar incursión en {map}",
+  "maps.lockedHiddenHint": "{count} bloqueadas ocultas",
+  "maps.emptyFiltered": "Ninguna misión en {map} coincide con los filtros actuales.",
+
+  "traders.hideLocked": "Ocultar bloqueadas",
+  "traders.lockedBannerTitle": "{trader} está bloqueado actualmente",
+  "traders.unlockedByQuest": "Desbloqueado por: {quest}",
+  "unlocks.sourceAchievement": "Logro",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Todas las rarezas",
+  "achievements.rarityCommon": "Común",
+  "achievements.rarityRare": "Raro",
+  "achievements.rarityLegendary": "Legendario",
+  "achievements.statusAll": "Todos los estados",
+  "achievements.statusInProgress": "En progreso",
+  "achievements.statusUnlocked": "Desbloqueado",
+  "achievements.statusLocked": "Bloqueado",
+  "achievements.searchPlaceholder": "Buscar logros, requisitos o recompensas…",
+  "achievements.hideUnlocked": "Ocultar desbloqueados",
+  "achievements.revealHidden": "Mostrar ocultos",
+  "achievements.rewardsOnly": "Con recompensas",
+  "achievements.customOnly": "Solo personalizados",
+  "achievements.countReadout": "{shown} / {total} logros",
+  "achievements.customBadge": "Personalizado",
+  "achievements.hiddenLabel": "Logro oculto",
+  "achievements.hiddenHint":
+    "Los detalles están ocultos hasta desbloquearlo. Activa 'Mostrar ocultos' para inspeccionar.",
+  "achievements.unlockedAt": "Desbloqueado el {date}",
+  "achievements.emptyFiltered": "Ningún logro coincide con los filtros actuales.",
+  "achievements.rewardsHeading": "Recompensas",
+  "recap.kindAchievementUnlocked": "Logro",
 };
 
 export default esMx;

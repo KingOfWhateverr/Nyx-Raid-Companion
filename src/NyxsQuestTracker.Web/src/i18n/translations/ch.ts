@@ -688,6 +688,63 @@ const ch: TranslationDictionary = {
   "verdict.chipSell": "出售",
 
   "search.itemsHeading": "物品",
+
+  "topbar.navDashboard": "总览面板",
+  "topbar.navTasks": "任务",
+
+  "dashboard.tabsAria": "总览面板分区",
+  "dashboard.tabOverview": "总览与战局准备",
+  "dashboard.tabAchievements": "成就",
+  "dashboard.tabTradersKappa": "商人与 Kappa",
+  "dashboard.pinnedFocusTitle": "已固定的任务与藏身处 ({count})",
+  "dashboard.pinnedEmptyHint":
+    "在“任务”或“任务树”中固定任务，或在“藏身处”中固定升级阶段，即可在此聚焦下一次战局目标。",
+  "dashboard.browseTasksBtn": "浏览任务",
+  "dashboard.pinnedRaidsTitle": "已固定任务的战局推荐",
+  "dashboard.allActiveRaidsTitle": "推荐下一战局地图",
+  "dashboard.prepPinnedBtn": "仅准备已固定任务",
+  "dashboard.raidPrepMapStripAria": "选择战局准备地图",
+  "dashboard.achievementsSummaryLabel": "成就",
+  "dashboard.openAchievements": "查看成就",
+  "dashboard.openTradersKappa": "商人与 Kappa",
+
+  "tasks.tabsAria": "任务视图",
+  "tasks.modeByTrader": "按商人",
+  "tasks.modeByMap": "按地图",
+  "tasks.modeUnlocks": "解锁内容",
+
+  "maps.hideLocked": "隐藏未解锁",
+  "maps.prepRaidBtn": "准备 {map} 战局",
+  "maps.lockedHiddenHint": "已隐藏 {count} 个未解锁",
+  "maps.emptyFiltered": "{map} 上没有符合当前筛选条件的任务。",
+
+  "traders.hideLocked": "隐藏未解锁",
+  "traders.lockedBannerTitle": "{trader} 当前未解锁",
+  "traders.unlockedByQuest": "解锁任务: {quest}",
+  "unlocks.sourceAchievement": "成就",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "全部稀有度",
+  "achievements.rarityCommon": "普通",
+  "achievements.rarityRare": "稀有",
+  "achievements.rarityLegendary": "传奇",
+  "achievements.statusAll": "全部状态",
+  "achievements.statusInProgress": "进行中",
+  "achievements.statusUnlocked": "已解锁",
+  "achievements.statusLocked": "未解锁",
+  "achievements.searchPlaceholder": "搜索成就、条件或奖励…",
+  "achievements.hideUnlocked": "隐藏已解锁",
+  "achievements.revealHidden": "显示隐藏成就",
+  "achievements.rewardsOnly": "仅含奖励",
+  "achievements.customOnly": "仅自定义",
+  "achievements.countReadout": "{shown} / {total} 个成就",
+  "achievements.customBadge": "自定义",
+  "achievements.hiddenLabel": "隐藏成就",
+  "achievements.hiddenHint": "解锁前详情将保持隐藏。开启“显示隐藏成就”即可查看。",
+  "achievements.unlockedAt": "解锁于 {date}",
+  "achievements.emptyFiltered": "没有符合当前筛选条件的成就。",
+  "achievements.rewardsHeading": "奖励",
+  "recap.kindAchievementUnlocked": "成就",
 };
 
 export default ch;

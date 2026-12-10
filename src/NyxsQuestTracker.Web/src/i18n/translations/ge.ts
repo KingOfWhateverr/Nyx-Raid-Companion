@@ -697,6 +697,64 @@ const ge: TranslationDictionary = {
   "verdict.chipSell": "Verkaufen",
 
   "search.itemsHeading": "Gegenstände",
+
+  "topbar.navDashboard": "Dashboard",
+  "topbar.navTasks": "Aufgaben",
+
+  "dashboard.tabsAria": "Dashboard-Bereiche",
+  "dashboard.tabOverview": "Übersicht & Raid-Vorbereitung",
+  "dashboard.tabAchievements": "Erfolge",
+  "dashboard.tabTradersKappa": "Händler & Kappa",
+  "dashboard.pinnedFocusTitle": "Angeheftete Aufgaben & Unterschlupf ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Hefte Quests unter Aufgaben oder Quest-Baum bzw. Ausbaustufen im Unterschlupf an, um deine nächsten Raids hier zu bündeln.",
+  "dashboard.browseTasksBtn": "Aufgaben durchsuchen",
+  "dashboard.pinnedRaidsTitle": "Raid-Vorschläge für Angeheftete",
+  "dashboard.allActiveRaidsTitle": "Empfohlener nächster Raid",
+  "dashboard.prepPinnedBtn": "Nur Angeheftete vorbereiten",
+  "dashboard.raidPrepMapStripAria": "Karte für Raid-Vorbereitung wählen",
+  "dashboard.achievementsSummaryLabel": "Erfolge",
+  "dashboard.openAchievements": "Erfolge öffnen",
+  "dashboard.openTradersKappa": "Händler & Kappa",
+
+  "tasks.tabsAria": "Aufgaben-Ansichten",
+  "tasks.modeByTrader": "Nach Händler",
+  "tasks.modeByMap": "Nach Karte",
+  "tasks.modeUnlocks": "Freischaltungen",
+
+  "maps.hideLocked": "Gesperrte ausblenden",
+  "maps.prepRaidBtn": "Raid auf {map} vorbereiten",
+  "maps.lockedHiddenHint": "{count} gesperrte ausgeblendet",
+  "maps.emptyFiltered": "Keine Quests auf {map} entsprechen den aktuellen Filtern.",
+
+  "traders.hideLocked": "Gesperrte ausblenden",
+  "traders.lockedBannerTitle": "{trader} ist derzeit gesperrt",
+  "traders.unlockedByQuest": "Freigeschaltet durch: {quest}",
+  "unlocks.sourceAchievement": "Erfolg",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Alle Seltenheiten",
+  "achievements.rarityCommon": "Gewöhnlich",
+  "achievements.rarityRare": "Selten",
+  "achievements.rarityLegendary": "Legendär",
+  "achievements.statusAll": "Alle Status",
+  "achievements.statusInProgress": "In Arbeit",
+  "achievements.statusUnlocked": "Freigeschaltet",
+  "achievements.statusLocked": "Gesperrt",
+  "achievements.searchPlaceholder": "Erfolge, Kriterien oder Belohnungen suchen…",
+  "achievements.hideUnlocked": "Freigeschaltete ausblenden",
+  "achievements.revealHidden": "Versteckte anzeigen",
+  "achievements.rewardsOnly": "Mit Belohnungen",
+  "achievements.customOnly": "Nur Eigene",
+  "achievements.countReadout": "{shown} / {total} Erfolge",
+  "achievements.customBadge": "Eigen",
+  "achievements.hiddenLabel": "Versteckter Erfolg",
+  "achievements.hiddenHint":
+    "Details bleiben bis zur Freischaltung verborgen. Aktiviere „Versteckte anzeigen“ zur Einsicht.",
+  "achievements.unlockedAt": "Freigeschaltet am {date}",
+  "achievements.emptyFiltered": "Keine Erfolge entsprechen den aktuellen Filtern.",
+  "achievements.rewardsHeading": "Belohnungen",
+  "recap.kindAchievementUnlocked": "Erfolg",
 };
 
 export default ge;

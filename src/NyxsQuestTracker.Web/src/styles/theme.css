@@ -3733,6 +3733,324 @@ select {
   color: var(--nqt-text-muted);
 }
 
+/* Dashboard, Tasks, Locked Traders, Raid Prep Strip, Achievements */
+.nqt-dashboard-view,
+.nqt-tasks-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nqt-dashboard-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.nqt-tasks-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.nqt-kpi-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+.nqt-kpi-submeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-forecast-compact {
+  gap: 8px;
+  padding: 12px 14px;
+}
+.nqt-forecast-rows-inline {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 18px;
+}
+.nqt-pinned-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.nqt-pinned-empty-hint {
+  margin: 0;
+}
+
+.nqt-raidprep-map-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  background: var(--nqt-bg-base);
+  border-bottom: 1px solid var(--nqt-border-default);
+  overflow-x: auto;
+  flex-wrap: wrap;
+}
+.nqt-raidprep-map-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--nqt-radius-pill);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+  color: var(--nqt-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    opacity 120ms ease;
+}
+.nqt-raidprep-map-pill:hover {
+  background: var(--nqt-bg-elevated);
+  border-color: var(--nqt-border-strong);
+}
+.nqt-raidprep-map-pill.is-active {
+  background: var(--nqt-gold-soft);
+  border-color: var(--nqt-gold);
+  color: #f7da8f;
+}
+.nqt-raidprep-map-pill.is-dimmed:not(.is-active) {
+  opacity: 0.54;
+}
+.nqt-raidprep-map-name {
+  font-weight: 600;
+}
+.nqt-raidprep-map-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+}
+
+.nqt-map-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+}
+.nqt-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--nqt-radius-pill);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+  color: var(--nqt-text-muted);
+  font-size: 11px;
+}
+
+/* Locked Trader Indicators */
+.nqt-trader-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.nqt-trader-avatar-wrap.is-locked .nqt-trader-avatar,
+.nqt-trader-avatar-wrap.is-locked .nqt-trader-avatar-fallback {
+  opacity: 0.58;
+  filter: grayscale(0.55);
+}
+.nqt-trader-lock-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--nqt-bg-canvas);
+  border: 1px solid var(--nqt-border-strong);
+  color: var(--nqt-status-failed-fg);
+}
+.nqt-ll-badge.is-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--nqt-status-locked-fg);
+}
+.nqt-trader-rail-item.is-locked,
+.nqt-trader-prog-card.is-locked,
+.nqt-trader-pill.is-locked {
+  opacity: 0.78;
+}
+.nqt-trader-locked-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  background: rgba(239, 68, 68, 0.08);
+  border-bottom: 1px solid var(--nqt-status-failed-border);
+  font-size: 12px;
+}
+.nqt-trader-locked-banner-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nqt-status-failed-fg);
+}
+.nqt-trader-locked-banner-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Achievements Tab */
+.nqt-achievements-tab {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.nqt-achievements-tab > * {
+  flex-shrink: 0;
+}
+.nqt-ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 12px;
+}
+.nqt-ach-card {
+  padding: 14px;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nqt-ach-card.is-unlocked {
+  border-color: var(--nqt-gold-border);
+  background: linear-gradient(180deg, rgba(212, 166, 74, 0.06) 0%, var(--nqt-bg-surface) 100%);
+}
+.nqt-ach-card.is-in-progress {
+  border-color: var(--nqt-status-available-border);
+}
+.nqt-ach-card.is-locked {
+  opacity: 0.88;
+}
+.nqt-ach-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.nqt-ach-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-canvas);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.nqt-ach-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nqt-ach-icon-fallback {
+  color: var(--nqt-gold);
+}
+.nqt-ach-title-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.nqt-ach-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nqt-ach-title {
+  font-size: 13px;
+  color: var(--nqt-text-heading);
+}
+.nqt-ach-desc {
+  margin: 0;
+  font-size: 12px;
+}
+.nqt-rarity-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nqt-radius-pill);
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.nqt-rarity-badge.is-common {
+  color: var(--nqt-status-locked-fg);
+  background: var(--nqt-status-locked-bg);
+  border-color: var(--nqt-status-locked-border);
+}
+.nqt-rarity-badge.is-rare {
+  color: var(--nqt-status-available-fg);
+  background: var(--nqt-status-available-bg);
+  border-color: var(--nqt-status-available-border);
+}
+.nqt-rarity-badge.is-legendary {
+  color: #f7da8f;
+  background: var(--nqt-gold-soft);
+  border-color: var(--nqt-gold-border);
+}
+.nqt-ach-conds {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--nqt-border-subtle);
+  font-size: 12px;
+}
+.nqt-ach-cond-row {
+  display: grid;
+  gap: 4px;
+}
+.nqt-ach-cond-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nqt-ach-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--nqt-border-subtle);
+}
+.nqt-ach-rewards-heading {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nqt-text-muted);
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .nqt-bytrader-layout,
@@ -3749,8 +4067,19 @@ select {
     border-right: none;
     border-bottom: 1px solid var(--nqt-border-default);
   }
-  .nqt-app-main {
+  .nqt-app-main,
+  .nqt-tasks-body,
+  .nqt-dashboard-body {
     overflow-y: auto;
+  }
+  .nqt-overview-tab,
+  .nqt-achievements-tab,
+  .nqt-maps-view,
+  .nqt-catalog-view {
+    padding: 12px;
+  }
+  .nqt-ach-grid {
+    grid-template-columns: 1fr;
   }
   .nqt-tree-viewport {
     min-height: 60vh;

@@ -1234,9 +1234,11 @@ export function rankRecommendedRaidMaps(
     pinnedQuestIds?: ReadonlySet<string>;
     repeatableQuests?: readonly RepeatableQuestDto[];
     includeAvailable?: boolean;
+    pinnedOnly?: boolean;
   }
 ): RecommendedMapScore[] {
   const includeAvailable = options?.includeAvailable ?? false;
+  const pinnedOnly = options?.pinnedOnly ?? false;
   const pinnedQuestIds = options?.pinnedQuestIds;
   const repeatableQuests = options?.repeatableQuests ?? [];
   const results: RecommendedMapScore[] = [];
@@ -1248,6 +1250,7 @@ export function rankRecommendedRaidMaps(
 
     const prep = buildRaidPrepSummary(map.mapId, index, statusMaps, null, {
       includeAvailable,
+      pinnedOnly,
       pinnedQuestIds,
       repeatableQuests,
     });
@@ -1288,6 +1291,7 @@ export function rankRecommendedRaidMaps(
     // Count available quests targeting this map even if includeAvailable is false
     const availableQuestSet = new Set<string>();
     for (const quest of index.allQuests) {
+      if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) continue;
       const status = getQuestStatus(quest.questId, statusMaps);
       if (!isQuestAvailableStatus(status)) continue;
       const flat =
@@ -1302,6 +1306,7 @@ export function rankRecommendedRaidMaps(
       }
     }
     for (const rq of repeatableQuests) {
+      if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) continue;
       if (!isQuestAvailableStatus(rq.status)) continue;
       if (rq.objectives.some((o) => objectiveMatchesMap(o.map, map.mapId))) {
         availableQuestSet.add(rq.questId);
@@ -1311,6 +1316,9 @@ export function rankRecommendedRaidMaps(
     const availableQuestCount = availableQuestSet.size;
     const kappaQuestCount = kappaQuestIds.size;
     const pinnedQuestCount = pinnedMatchedIds.size;
+    if (pinnedOnly && pinnedQuestCount === 0) {
+      continue;
+    }
     const repeatableCount = prep.repeatableQuestCount;
     const synergyCount = prep.synergyClusters.length;
     const hasConflict = prep.hasTimeWindowConflict || prep.loadoutConflicts.length > 0;

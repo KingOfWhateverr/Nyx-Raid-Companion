@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
 import { useTranslation } from "../i18n/useTranslation";
-import type { ProgressTab } from "../state/router";
+import type { DashboardTab } from "../state/router";
 import { appStore, useAppStore } from "../state/store";
 import type {
   HideoutProgressResponseDto,
@@ -9,14 +9,16 @@ import type {
   RequiredItemInventoryStackDto,
   SkillProgressGroupDto,
 } from "../types/api";
+import { AchievementsTab } from "./dashboard/AchievementsTab";
+import { DashboardOverviewTab } from "./dashboard/DashboardOverviewTab";
+import { TradersKappaTab } from "./dashboard/TradersKappaTab";
 import { GunsmithTab } from "./progress/GunsmithTab";
 import { HideoutTab } from "./progress/HideoutTab";
-import { OverviewTab } from "./progress/OverviewTab";
 import { RequiredItemsTab } from "./progress/RequiredItemsTab";
 import { SkillsTab } from "./progress/SkillsTab";
 
-interface ProgressViewProps {
-  tab: ProgressTab;
+interface DashboardViewProps {
+  tab: DashboardTab;
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
   traderStatusById: Map<string, QuestStatusTraderInfoDto>;
@@ -25,7 +27,7 @@ interface ProgressViewProps {
   skillGroups: readonly SkillProgressGroupDto[];
 }
 
-export function ProgressView({
+export function DashboardView({
   tab,
   questIndex,
   statusMaps,
@@ -33,41 +35,42 @@ export function ProgressView({
   inventoryStacks,
   hideoutProgress,
   skillGroups,
-}: ProgressViewProps): JSX.Element {
+}: DashboardViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
 
-  const progressTabs: Array<{ id: ProgressTab; label: string }> = [
-    { id: "overview", label: t("progress.tabOverview") },
+  const dashboardTabs: Array<{ id: DashboardTab; label: string }> = [
+    { id: "overview", label: t("dashboard.tabOverview") },
     { id: "items", label: t("progress.tabItems") },
-    { id: "gunsmith", label: t("progress.tabGunsmith") },
     { id: "hideout", label: t("progress.tabHideout") },
+    { id: "gunsmith", label: t("progress.tabGunsmith") },
     { id: "skills", label: t("progress.tabSkills") },
+    { id: "achievements", label: t("dashboard.tabAchievements") },
+    { id: "kappa", label: t("dashboard.tabTradersKappa") },
   ];
 
   return (
-    <div class="nqt-progress-view">
-      <div class="nqt-subtabs" role="tablist" aria-label={t("progress.tabsAria")}>
-        {progressTabs.map((item) => (
+    <div class="nqt-dashboard-view">
+      <div class="nqt-subtabs" role="tablist" aria-label={t("dashboard.tabsAria")}>
+        {dashboardTabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
             class={`nqt-subtab ${tab === item.id ? "is-active" : ""}`}
-            onClick={() => appStore.setProgressTab(item.id)}
+            onClick={() => appStore.setDashboardTab(item.id)}
           >
             {item.label}
           </button>
         ))}
       </div>
 
-      <div class="nqt-progress-body">
+      <div class="nqt-dashboard-body">
         {tab === "overview" && (
-          <OverviewTab
+          <DashboardOverviewTab
             questIndex={questIndex}
             statusMaps={statusMaps}
-            traderStatusById={traderStatusById}
             pmcLevelCumulativeXp={state.meta?.pmcLevelCumulativeXp ?? null}
             activeProfile={state.activeProfile}
             repeatableQuests={state.repeatableQuests}
@@ -77,6 +80,8 @@ export function ProgressView({
             inventoryStacks={inventoryStacks}
             loadout={state.loadout}
             recapEvents={state.recapEvents}
+            achievementsProgress={state.achievementsProgress}
+            selectedMapId={state.route.map}
             t={t}
           />
         )}
@@ -90,6 +95,9 @@ export function ProgressView({
             t={t}
           />
         )}
+        {tab === "hideout" && (
+          <HideoutTab hideoutProgress={hideoutProgress} locale={locale} t={t} />
+        )}
         {tab === "gunsmith" && (
           <GunsmithTab
             questIndex={questIndex}
@@ -99,11 +107,25 @@ export function ProgressView({
             t={t}
           />
         )}
-        {tab === "hideout" && (
-          <HideoutTab hideoutProgress={hideoutProgress} locale={locale} t={t} />
-        )}
         {tab === "skills" && (
           <SkillsTab skillGroups={skillGroups} statusMaps={statusMaps} locale={locale} t={t} />
+        )}
+        {tab === "achievements" && (
+          <AchievementsTab
+            achievementsProgress={state.achievementsProgress}
+            questIndex={questIndex}
+            locale={locale}
+            t={t}
+          />
+        )}
+        {tab === "kappa" && (
+          <TradersKappaTab
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            traderStatusById={traderStatusById}
+            pinnedQuestIds={state.pinnedQuestIds}
+            t={t}
+          />
         )}
       </div>
     </div>

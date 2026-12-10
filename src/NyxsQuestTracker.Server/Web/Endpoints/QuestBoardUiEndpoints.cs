@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
@@ -108,6 +109,22 @@ internal static class QuestBoardUiEndpoints
         var traderId = context.Request.RouteValues["traderId"]?.ToString();
         var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
         if (!traderAvatars.TryGetAvatarFilePath(traderId, out var filePath) ||
+            !QuestBoardUiMetadataHelper.TryDescribeAssetFile(filePath, out var asset) ||
+            asset is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            return;
+        }
+
+        await WriteCachedImageAssetAsync(context, asset);
+    }
+
+    internal static async Task WriteAchievementIconAsync(HttpContext context)
+    {
+        var achievementId = context.Request.RouteValues["achievementId"]?.ToString();
+        var achievementIcons = context.RequestServices.GetRequiredService<AchievementIconResolver>();
+        if (!achievementIcons.TryGetIconFilePath(achievementId, out var filePath) ||
             !QuestBoardUiMetadataHelper.TryDescribeAssetFile(filePath, out var asset) ||
             asset is null)
         {

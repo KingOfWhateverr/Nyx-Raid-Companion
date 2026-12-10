@@ -692,6 +692,64 @@ const en = {
   "verdict.chipSell": "Sell",
 
   "search.itemsHeading": "Items",
+
+  "topbar.navDashboard": "Dashboard",
+  "topbar.navTasks": "Tasks",
+
+  "dashboard.tabsAria": "Dashboard sections",
+  "dashboard.tabOverview": "Overview & Raid Prep",
+  "dashboard.tabAchievements": "Achievements",
+  "dashboard.tabTradersKappa": "Traders & Kappa",
+  "dashboard.pinnedFocusTitle": "Pinned Tasks & Hideout ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Pin quests from Tasks or Quest Tree, or Hideout stages from Hideout, to focus your next raids here.",
+  "dashboard.browseTasksBtn": "Browse Tasks",
+  "dashboard.pinnedRaidsTitle": "Pinned Task Raid Suggestions",
+  "dashboard.allActiveRaidsTitle": "Recommended Next Raids",
+  "dashboard.prepPinnedBtn": "Prep Pinned Only",
+  "dashboard.raidPrepMapStripAria": "Select raid map for Raid Prep",
+  "dashboard.achievementsSummaryLabel": "Achievements",
+  "dashboard.openAchievements": "Open Achievements",
+  "dashboard.openTradersKappa": "Traders & Kappa",
+
+  "tasks.tabsAria": "Task views",
+  "tasks.modeByTrader": "By Trader",
+  "tasks.modeByMap": "By Map",
+  "tasks.modeUnlocks": "Unlocks",
+
+  "maps.hideLocked": "Hide Locked",
+  "maps.prepRaidBtn": "Prep Raid on {map}",
+  "maps.lockedHiddenHint": "{count} locked hidden",
+  "maps.emptyFiltered": "No quests on {map} match the current filters.",
+
+  "traders.hideLocked": "Hide Locked",
+  "traders.lockedBannerTitle": "{trader} is currently locked",
+  "traders.unlockedByQuest": "Unlocked by: {quest}",
+  "unlocks.sourceAchievement": "Achievement",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "All Rarities",
+  "achievements.rarityCommon": "Common",
+  "achievements.rarityRare": "Rare",
+  "achievements.rarityLegendary": "Legendary",
+  "achievements.statusAll": "All Statuses",
+  "achievements.statusInProgress": "In Progress",
+  "achievements.statusUnlocked": "Unlocked",
+  "achievements.statusLocked": "Locked",
+  "achievements.searchPlaceholder": "Search achievements, criteria, or rewards…",
+  "achievements.hideUnlocked": "Hide Unlocked",
+  "achievements.revealHidden": "Reveal Hidden",
+  "achievements.rewardsOnly": "With Rewards",
+  "achievements.customOnly": "Custom Only",
+  "achievements.countReadout": "{shown} / {total} achievements",
+  "achievements.customBadge": "Custom",
+  "achievements.hiddenLabel": "Hidden Achievement",
+  "achievements.hiddenHint":
+    "Details are hidden until unlocked. Enable 'Reveal Hidden' to inspect.",
+  "achievements.unlockedAt": "Unlocked {date}",
+  "achievements.emptyFiltered": "No achievements match the current filters.",
+  "achievements.rewardsHeading": "Rewards",
+  "recap.kindAchievementUnlocked": "Achievement",
 } as const;
 
 export default en;

@@ -693,6 +693,64 @@ const kr: TranslationDictionary = {
   "verdict.chipSell": "판매",
 
   "search.itemsHeading": "아이템",
+
+  "topbar.navDashboard": "대시보드",
+  "topbar.navTasks": "퀘스트",
+
+  "dashboard.tabsAria": "대시보드 섹션",
+  "dashboard.tabOverview": "개요 및 레이드 준비",
+  "dashboard.tabAchievements": "업적",
+  "dashboard.tabTradersKappa": "상인 및 카파",
+  "dashboard.pinnedFocusTitle": "고정된 퀘스트 & 은신처 ({count})",
+  "dashboard.pinnedEmptyHint":
+    "퀘스트 또는 퀘스트 트리에서 퀘스트를 고정하거나 은신처에서 업그레이드를 고정해 다음 레이드 목표를 여기에 모으세요.",
+  "dashboard.browseTasksBtn": "퀘스트 둘러보기",
+  "dashboard.pinnedRaidsTitle": "고정 퀘스트 추천 레이드",
+  "dashboard.allActiveRaidsTitle": "추천 다음 레이드",
+  "dashboard.prepPinnedBtn": "고정 항목만 준비",
+  "dashboard.raidPrepMapStripAria": "레이드 준비 맵 선택",
+  "dashboard.achievementsSummaryLabel": "업적",
+  "dashboard.openAchievements": "업적 열기",
+  "dashboard.openTradersKappa": "상인 및 카파",
+
+  "tasks.tabsAria": "퀘스트 보기",
+  "tasks.modeByTrader": "상인별",
+  "tasks.modeByMap": "맵별",
+  "tasks.modeUnlocks": "해금 항목",
+
+  "maps.hideLocked": "잠김 숨기기",
+  "maps.prepRaidBtn": "{map} 레이드 준비",
+  "maps.lockedHiddenHint": "잠긴 항목 {count}개 숨김",
+  "maps.emptyFiltered": "{map}에 현재 필터와 일치하는 퀘스트가 없습니다.",
+
+  "traders.hideLocked": "잠김 숨기기",
+  "traders.lockedBannerTitle": "{trader} 상인이 현재 잠겨 있습니다",
+  "traders.unlockedByQuest": "해금 퀘스트: {quest}",
+  "unlocks.sourceAchievement": "업적",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "모든 희귀도",
+  "achievements.rarityCommon": "일반",
+  "achievements.rarityRare": "희귀",
+  "achievements.rarityLegendary": "전설",
+  "achievements.statusAll": "모든 상태",
+  "achievements.statusInProgress": "진행 중",
+  "achievements.statusUnlocked": "달성됨",
+  "achievements.statusLocked": "잠김",
+  "achievements.searchPlaceholder": "업적, 조건 또는 보상 검색…",
+  "achievements.hideUnlocked": "달성됨 숨기기",
+  "achievements.revealHidden": "숨겨진 업적 표시",
+  "achievements.rewardsOnly": "보상 포함만",
+  "achievements.customOnly": "커스텀만",
+  "achievements.countReadout": "{shown} / {total} 업적",
+  "achievements.customBadge": "커스텀",
+  "achievements.hiddenLabel": "숨겨진 업적",
+  "achievements.hiddenHint":
+    "달성 전까지 세부 정보가 숨겨집니다. 확인하려면 '숨겨진 업적 표시'를 켜세요.",
+  "achievements.unlockedAt": "{date} 달성",
+  "achievements.emptyFiltered": "현재 필터와 일치하는 업적이 없습니다.",
+  "achievements.rewardsHeading": "보상",
+  "recap.kindAchievementUnlocked": "업적",
 };
 
 export default kr;

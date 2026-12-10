@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Items;
@@ -306,6 +307,69 @@ internal static class QuestBoardProgressEndpoints
         }
     }
 
+    internal static async Task HandleAchievementsVersionAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/achievements/version");
+        try
+        {
+            var profileId = ReadProfileId(context);
+            perf.Set("requestedProfile", profileId ?? "<selected>");
+
+            var provider = context.RequestServices.GetRequiredService<ProfileAchievementProgressSnapshotProvider>();
+            var dto = provider.BuildVersion(profileId);
+            perf.Set("profileId", dto.Profile.ProfileId).Set("achievementsVersion", dto.AchievementsVersion);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            perf.Set("error", true);
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Achievements version endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "achievements_version_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
+    internal static async Task HandleAchievementsAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/achievements");
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownAchievementsVersion = ReadKnownAchievementsVersion(context);
+            perf.Set("requestedProfile", profileId ?? "<selected>").Set("hasKnownVersion", !string.IsNullOrWhiteSpace(knownAchievementsVersion));
+
+            var provider = context.RequestServices.GetRequiredService<ProfileAchievementProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileAchievementProgressSnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownAchievementsVersion)
+                && string.Equals(version.AchievementsVersion, knownAchievementsVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                perf.Set("mode", "unchanged").Set("profileId", version.Profile.ProfileId).Set("achievementsVersion", version.AchievementsVersion);
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = provider.Build(prepared);
+            perf.Set("mode", "full").Set("profileId", dto.Profile.ProfileId).Set("achievementsVersion", dto.AchievementsVersion).Set("achievementCount", dto.Achievements.Count);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            perf.Set("error", true);
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "Achievements endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "achievements_endpoint_failed" }, QuestBoardEndpointUtilities.DumpJsonOptions);
+        }
+    }
+
     private static string? ReadProfileId(HttpContext context)
         => context.Request.Query["profileId"].FirstOrDefault();
 
@@ -320,4 +384,7 @@ internal static class QuestBoardProgressEndpoints
 
     private static string? ReadKnownItemsVersion(HttpContext context)
         => context.Request.Query["knownItemsVersion"].FirstOrDefault();
+
+    private static string? ReadKnownAchievementsVersion(HttpContext context)
+        => context.Request.Query["knownAchievementsVersion"].FirstOrDefault();
 }

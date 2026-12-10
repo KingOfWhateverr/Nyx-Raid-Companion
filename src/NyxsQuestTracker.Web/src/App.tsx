@@ -6,12 +6,10 @@ import { QuestDetailDrawer } from "./components/QuestDetailDrawer";
 import { BootScreen } from "./components/StatusViews";
 import { TopBar } from "./components/TopBar";
 import { appStore, useAppStore } from "./state/store";
-import { ByMapView } from "./views/ByMapView";
-import { ByTraderView } from "./views/ByTraderView";
-import { CatalogView } from "./views/CatalogView";
-import { ProgressView } from "./views/ProgressView";
+import { DashboardView } from "./views/DashboardView";
 import { QuestTreeView } from "./views/QuestTreeView";
 import { SettingsView } from "./views/SettingsView";
+import { TasksView } from "./views/TasksView";
 
 export function App(): JSX.Element {
   const state = useAppStore();
@@ -62,6 +60,29 @@ export function App(): JSX.Element {
       <LiveAlertsBar state={state} />
 
       <main class="nqt-app-main">
+        {route.view === "dashboard" && (
+          <DashboardView
+            tab={route.tab}
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            traderStatusById={state.traderStatusById}
+            inventoryStacks={state.inventoryStacks}
+            hideoutProgress={state.hideoutProgress}
+            skillGroups={state.skillGroups}
+          />
+        )}
+
+        {route.view === "tasks" && (
+          <TasksView
+            mode={route.mode}
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            traderStatusById={state.traderStatusById}
+            selectedTraderId={route.trader}
+            selectedMapId={route.map}
+          />
+        )}
+
         {route.view === "tree" && (
           <QuestTreeView
             questIndex={questIndex}
@@ -70,40 +91,6 @@ export function App(): JSX.Element {
             focusQuestId={route.focus}
             selectedDrawerQuestId={route.quest}
             onOpenSearch={() => setSearchOpen(true)}
-          />
-        )}
-
-        {route.view === "traders" && (
-          <ByTraderView
-            questIndex={questIndex}
-            statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
-            selectedTraderId={route.trader}
-          />
-        )}
-
-        {route.view === "maps" && (
-          <ByMapView
-            questIndex={questIndex}
-            statusMaps={statusMaps}
-            inventoryStacks={state.inventoryStacks}
-            selectedMapId={route.map}
-          />
-        )}
-
-        {route.view === "catalog" && (
-          <CatalogView questIndex={questIndex} statusMaps={statusMaps} />
-        )}
-
-        {route.view === "progress" && (
-          <ProgressView
-            tab={route.tab}
-            questIndex={questIndex}
-            statusMaps={statusMaps}
-            traderStatusById={state.traderStatusById}
-            inventoryStacks={state.inventoryStacks}
-            hideoutProgress={state.hideoutProgress}
-            skillGroups={state.skillGroups}
           />
         )}
 

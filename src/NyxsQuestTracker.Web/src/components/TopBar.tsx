@@ -6,13 +6,11 @@ import type { AppView } from "../state/router";
 import { type AppStoreState, appStore } from "../state/store";
 import {
   IconActivity,
-  IconCatalog,
-  IconMap,
-  IconProgress,
+  IconDashboard,
   IconSearch,
   IconSettings,
+  IconTasks,
   IconTree,
-  IconUsers,
 } from "./Icons";
 import { PostRaidRecapPopover } from "./PostRaidRecapPopover";
 
@@ -26,15 +24,13 @@ const NAV_ITEMS: Array<{
   labelKey: TranslationKey;
   renderIcon: () => JSX.Element;
 }> = [
-  { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
-  { view: "traders", labelKey: "topbar.navTraders", renderIcon: () => <IconUsers size={15} /> },
-  { view: "maps", labelKey: "topbar.navMaps", renderIcon: () => <IconMap size={15} /> },
-  { view: "catalog", labelKey: "topbar.navCatalog", renderIcon: () => <IconCatalog size={15} /> },
   {
-    view: "progress",
-    labelKey: "topbar.navProgress",
-    renderIcon: () => <IconProgress size={15} />,
+    view: "dashboard",
+    labelKey: "topbar.navDashboard",
+    renderIcon: () => <IconDashboard size={15} />,
   },
+  { view: "tasks", labelKey: "topbar.navTasks", renderIcon: () => <IconTasks size={15} /> },
+  { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
   {
     view: "settings",
     labelKey: "topbar.navSettings",
@@ -87,7 +83,7 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
         <button
           type="button"
           class="nqt-brand-btn"
-          onClick={() => appStore.setView("tree")}
+          onClick={() => appStore.setView("dashboard")}
           title={t("topbar.brandTitle")}
         >
           <span class="nqt-brand-mark">NQT</span>

@@ -694,6 +694,64 @@ const cz: TranslationDictionary = {
   "verdict.chipSell": "Prodat",
 
   "search.itemsHeading": "Předměty",
+
+  "topbar.navDashboard": "Přehled",
+  "topbar.navTasks": "Úkoly",
+
+  "dashboard.tabsAria": "Sekce přehledu",
+  "dashboard.tabOverview": "Přehled a příprava na raid",
+  "dashboard.tabAchievements": "Úspěchy",
+  "dashboard.tabTradersKappa": "Obchodníci a Kappa",
+  "dashboard.pinnedFocusTitle": "Připnuté úkoly a úkryt ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Připněte úkoly v sekci Úkoly nebo Strom úkolů, případně fáze úkrytu v Úkrytu, abyste si sem zaměřili další raidy.",
+  "dashboard.browseTasksBtn": "Procházet úkoly",
+  "dashboard.pinnedRaidsTitle": "Návrhy raidů pro připnuté úkoly",
+  "dashboard.allActiveRaidsTitle": "Doporučený další raid",
+  "dashboard.prepPinnedBtn": "Připravit jen připnuté",
+  "dashboard.raidPrepMapStripAria": "Vybrat mapu pro přípravu na raid",
+  "dashboard.achievementsSummaryLabel": "Úspěchy",
+  "dashboard.openAchievements": "Otevřít úspěchy",
+  "dashboard.openTradersKappa": "Obchodníci a Kappa",
+
+  "tasks.tabsAria": "Zobrazení úkolů",
+  "tasks.modeByTrader": "Dle obchodníka",
+  "tasks.modeByMap": "Dle mapy",
+  "tasks.modeUnlocks": "Odemčení",
+
+  "maps.hideLocked": "Skrýt uzamčené",
+  "maps.prepRaidBtn": "Příprava na {map}",
+  "maps.lockedHiddenHint": "{count} uzamčených skryto",
+  "maps.emptyFiltered": "Žádné úkoly na mapě {map} neodpovídají filtrům.",
+
+  "traders.hideLocked": "Skrýt uzamčené",
+  "traders.lockedBannerTitle": "{trader} je momentálně uzamčen",
+  "traders.unlockedByQuest": "Odemčeno úkolem: {quest}",
+  "unlocks.sourceAchievement": "Úspěch",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Všechny vzácnosti",
+  "achievements.rarityCommon": "Běžný",
+  "achievements.rarityRare": "Vzácný",
+  "achievements.rarityLegendary": "Legendární",
+  "achievements.statusAll": "Všechny stavy",
+  "achievements.statusInProgress": "Probíhá",
+  "achievements.statusUnlocked": "Odemčeno",
+  "achievements.statusLocked": "Uzamčeno",
+  "achievements.searchPlaceholder": "Hledat úspěchy, podmínky nebo odměny…",
+  "achievements.hideUnlocked": "Skrýt odemčené",
+  "achievements.revealHidden": "Zobrazit skryté",
+  "achievements.rewardsOnly": "S odměnami",
+  "achievements.customOnly": "Jen vlastní",
+  "achievements.countReadout": "{shown} / {total} úspěchů",
+  "achievements.customBadge": "Vlastní",
+  "achievements.hiddenLabel": "Skrytý úspěch",
+  "achievements.hiddenHint":
+    "Podrobnosti jsou do odemčení skryty. Zapněte „Zobrazit skryté“ pro náhled.",
+  "achievements.unlockedAt": "Odemčeno {date}",
+  "achievements.emptyFiltered": "Žádné úspěchy neodpovídají filtrům.",
+  "achievements.rewardsHeading": "Odměny",
+  "recap.kindAchievementUnlocked": "Úspěch",
 };
 
 export default cz;

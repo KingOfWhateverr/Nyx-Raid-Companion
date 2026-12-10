@@ -68,6 +68,9 @@ public sealed class SptDisplayNameResolver
     public string AchievementNameOrId(string achievementId)
         => _achievementDisplayNames.AchievementNameOrId(achievementId);
 
+    public string AchievementDescriptionOrEmpty(string achievementId)
+        => _achievementDisplayNames.AchievementDescriptionOrEmpty(achievementId);
+
     public string QuestNameOrId(string questId, string? nameOrLocaleKey)
         => _questLocale.QuestNameOrId(questId, nameOrLocaleKey);
 

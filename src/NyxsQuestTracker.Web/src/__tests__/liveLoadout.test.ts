@@ -8,6 +8,7 @@ import {
 } from "../domain/liveLoadout";
 import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
 import type {
+  AchievementProgressResponseDto,
   HideoutProgressResponseDto,
   PmcLoadoutSnapshotDto,
   QuestBoardMetaDto,
@@ -1972,5 +1973,152 @@ describe("liveLoadout domain engine", () => {
     expect(
       fallbackEvents.some((e) => e.kind === "craft_ready" && e.title === "recipe-single")
     ).toBe(true);
+  });
+
+  it("diffs unlocked achievements and suppresses false events when prev.unlockedAchievementIds is undefined", () => {
+    const index = makeIndex([], "ach-recap-1");
+    const statusMaps = buildLiveStatusMaps([]);
+
+    const prevAchievements: AchievementProgressResponseDto = {
+      apiVersion: "1",
+      achievementsVersion: "av-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 15 },
+      summary: {
+        total: 2,
+        unlocked: 1,
+        commonTotal: 1,
+        commonUnlocked: 1,
+        rareTotal: 1,
+        rareUnlocked: 0,
+        legendaryTotal: 0,
+        legendaryUnlocked: 0,
+      },
+      achievements: [
+        {
+          achievementId: "ach-already",
+          name: "Welcome to Tarkov",
+          description: "Die in Tarkov for the first time",
+          rarity: "Common",
+          side: "All",
+          hidden: false,
+          isCustom: false,
+          index: 0,
+          imageUrl: null,
+          isUnlocked: true,
+          unlockedAtUnix: 1700000000,
+          progressPercent: 100,
+          showConditions: true,
+          showProgress: true,
+          progressBarEnabled: false,
+          conditions: [],
+          rewards: [],
+        },
+        {
+          achievementId: "ach-boss",
+          name: "King of Dorms",
+          description: "Eliminate Reshala",
+          rarity: "Rare",
+          side: "Pmc",
+          hidden: false,
+          isCustom: false,
+          index: 1,
+          imageUrl: null,
+          isUnlocked: false,
+          unlockedAtUnix: null,
+          progressPercent: 0,
+          showConditions: true,
+          showProgress: true,
+          progressBarEnabled: false,
+          conditions: [],
+          rewards: [],
+        },
+      ],
+    };
+
+    const nextAchievements: AchievementProgressResponseDto = {
+      ...prevAchievements,
+      achievementsVersion: "av-2",
+      summary: {
+        ...prevAchievements.summary,
+        unlocked: 2,
+        rareUnlocked: 1,
+      },
+      achievements: [
+        prevAchievements.achievements[0],
+        {
+          ...prevAchievements.achievements[1],
+          isUnlocked: true,
+          unlockedAtUnix: 1700003600,
+          progressPercent: 100,
+        },
+      ],
+    };
+
+    // Legacy baseline without achievementsProgress has undefined unlockedAchievementIds -> zero false events
+    const legacyPrev = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "ach-recap-1",
+      level: 15,
+      experience: 100000,
+      questIndex: index,
+      statusMaps,
+      capturedAtUtc: "2026-01-01T00:00:00Z",
+    });
+    expect(legacyPrev.unlockedAchievementIds).toBeUndefined();
+
+    const next = buildRecapBaseline(
+      {
+        profileId: "pmc-1",
+        indexVersion: "ach-recap-1",
+        level: 15,
+        experience: 100000,
+        questIndex: index,
+        statusMaps,
+        capturedAtUtc: "2026-01-01T00:10:00Z",
+      },
+      nextAchievements
+    );
+    expect(next.unlockedAchievementIds).toEqual(["ach-already", "ach-boss"]);
+
+    expect(
+      diffRecapBaselines(legacyPrev, next, index, statusMaps, [], null, null, nextAchievements)
+    ).toEqual([]);
+
+    // Baseline with prevAchievements emits achievement_unlocked ONLY for newly unlocked ach-boss
+    const prev = buildRecapBaseline({
+      profileId: "pmc-1",
+      indexVersion: "ach-recap-1",
+      level: 15,
+      experience: 100000,
+      questIndex: index,
+      statusMaps,
+      achievementsProgress: prevAchievements,
+      capturedAtUtc: "2026-01-01T00:00:00Z",
+    });
+    expect(prev.unlockedAchievementIds).toEqual(["ach-already"]);
+
+    const events = diffRecapBaselines(
+      prev,
+      next,
+      index,
+      statusMaps,
+      [],
+      null,
+      null,
+      nextAchievements
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      kind: "achievement_unlocked",
+      achievementId: "ach-boss",
+      title: "King of Dorms",
+      detail: "Achievement Unlocked · Rare",
+    });
+
+    // Re-diffing against the same snapshot emits nothing
+    expect(
+      diffRecapBaselines(next, next, index, statusMaps, [], null, null, nextAchievements)
+    ).toEqual([]);
   });
 });

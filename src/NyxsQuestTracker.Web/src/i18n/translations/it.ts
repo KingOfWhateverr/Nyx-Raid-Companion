@@ -697,6 +697,64 @@ const it: TranslationDictionary = {
   "verdict.chipSell": "Vendi",
 
   "search.itemsHeading": "Oggetti",
+
+  "topbar.navDashboard": "Dashboard",
+  "topbar.navTasks": "Missioni",
+
+  "dashboard.tabsAria": "Sezioni dashboard",
+  "dashboard.tabOverview": "Panoramica e Preparazione Raid",
+  "dashboard.tabAchievements": "Obiettivi",
+  "dashboard.tabTradersKappa": "Mercanti e Kappa",
+  "dashboard.pinnedFocusTitle": "Missioni e Rifugio fissati ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Fissa missioni da Missioni o Albero missioni, o moduli dal Rifugio, per concentrare qui i tuoi prossimi raid.",
+  "dashboard.browseTasksBtn": "Sfoglia missioni",
+  "dashboard.pinnedRaidsTitle": "Raid consigliati per le fissate",
+  "dashboard.allActiveRaidsTitle": "Prossimo raid consigliato",
+  "dashboard.prepPinnedBtn": "Prepara solo fissate",
+  "dashboard.raidPrepMapStripAria": "Seleziona mappa per preparazione raid",
+  "dashboard.achievementsSummaryLabel": "Obiettivi",
+  "dashboard.openAchievements": "Apri obiettivi",
+  "dashboard.openTradersKappa": "Mercanti e Kappa",
+
+  "tasks.tabsAria": "Viste missioni",
+  "tasks.modeByTrader": "Per mercante",
+  "tasks.modeByMap": "Per mappa",
+  "tasks.modeUnlocks": "Sblocchi",
+
+  "maps.hideLocked": "Nascondi bloccate",
+  "maps.prepRaidBtn": "Prepara raid su {map}",
+  "maps.lockedHiddenHint": "{count} bloccate nascoste",
+  "maps.emptyFiltered": "Nessuna missione su {map} corrisponde ai filtri attuali.",
+
+  "traders.hideLocked": "Nascondi bloccate",
+  "traders.lockedBannerTitle": "{trader} è attualmente bloccato",
+  "traders.unlockedByQuest": "Sbloccato da: {quest}",
+  "unlocks.sourceAchievement": "Obiettivo",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Tutte le rarità",
+  "achievements.rarityCommon": "Comune",
+  "achievements.rarityRare": "Raro",
+  "achievements.rarityLegendary": "Leggendario",
+  "achievements.statusAll": "Tutti gli stati",
+  "achievements.statusInProgress": "In corso",
+  "achievements.statusUnlocked": "Sbloccato",
+  "achievements.statusLocked": "Bloccato",
+  "achievements.searchPlaceholder": "Cerca obiettivi, criteri o ricompense…",
+  "achievements.hideUnlocked": "Nascondi sbloccati",
+  "achievements.revealHidden": "Mostra nascosti",
+  "achievements.rewardsOnly": "Con ricompense",
+  "achievements.customOnly": "Solo personalizzati",
+  "achievements.countReadout": "{shown} / {total} obiettivi",
+  "achievements.customBadge": "Custom",
+  "achievements.hiddenLabel": "Obiettivo nascosto",
+  "achievements.hiddenHint":
+    "I dettagli restano nascosti finché non viene sbloccato. Attiva 'Mostra nascosti' per visualizzarli.",
+  "achievements.unlockedAt": "Sbloccato il {date}",
+  "achievements.emptyFiltered": "Nessun obiettivo corrisponde ai filtri attuali.",
+  "achievements.rewardsHeading": "Ricompense",
+  "recap.kindAchievementUnlocked": "Obiettivo",
 };
 
 export default it;

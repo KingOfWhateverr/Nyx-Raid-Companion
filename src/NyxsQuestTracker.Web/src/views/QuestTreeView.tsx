@@ -29,6 +29,7 @@ import {
   getQuestStatus,
   isQuestActiveStatus,
   isQuestAvailableStatus,
+  isTraderLocked,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { getEventBadgeDisplay } from "../i18n/labels";
@@ -700,6 +701,7 @@ export function QuestTreeView({
           const stats = traderStats.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
           const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
           const isSelected = mode === "trader" && trader.traderId === activeTraderId;
+          const locked = isTraderLocked(trader.traderId, traderStatusById);
 
           return (
             <button
@@ -707,8 +709,9 @@ export function QuestTreeView({
               type="button"
               role="tab"
               aria-selected={isSelected}
-              class={`nqt-trader-pill ${isSelected ? "is-active" : ""}`}
+              class={`nqt-trader-pill ${isSelected ? "is-active" : ""} ${locked ? "is-locked" : ""}`}
               style={{ "--trader-color": color } as JSX.CSSProperties}
+              title={locked ? t("traders.lockedBannerTitle", { trader: trader.name }) : undefined}
               onClick={() =>
                 appStore.navigate({
                   view: "tree",
@@ -723,6 +726,7 @@ export function QuestTreeView({
                 avatarUrl={trader.avatarUrl}
                 color={color}
                 size={22}
+                locked={locked}
               />
               <span class="nqt-trader-pill-name">{trader.name}</span>
               <span class="nqt-trader-pill-counts nqt-mono">
