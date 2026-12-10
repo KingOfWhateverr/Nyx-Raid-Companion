@@ -135,6 +135,7 @@ export interface QuestConditionNodeDto {
   children: QuestConditionNodeDto[];
   weaponAssembly?: QuestWeaponAssemblyRequirementDto | null;
   raidConstraints?: QuestRaidConstraintsDto | null;
+  exitName?: string | null;
 }
 
 export interface QuestRaidConstraintsDto {
@@ -271,12 +272,25 @@ export interface QuestBoardMetaTraderDto {
   loyaltyThresholds?: TraderLoyaltyThresholdDto[] | null;
 }
 
+export interface MapExfilDto {
+  exitName: string;
+  displayName: string;
+  passageRequirement?: string | null;
+  requiredItemTpl?: string | null;
+  requiredItemLabel?: string | null;
+  requiredItemCount?: number | null;
+  requiredSlot?: string | null;
+  requirementTip?: string | null;
+  eligibleForPmc?: boolean | null;
+}
+
 export interface QuestBoardMetaMapDto {
   mapId: string;
   name: string;
   order: number;
   bannerUrl?: string | null;
   isSynthetic: boolean;
+  exfils?: MapExfilDto[] | null;
 }
 
 export interface QuestBoardMetaDto {
@@ -321,6 +335,7 @@ export interface PinnedQuestsResponseDto {
   profileId: string;
   pinnedQuestIds: string[];
   pinnedHideoutTargets?: string[];
+  pinnedCraftIds?: string[];
 }
 
 // ---------------------------------------------------------------------------

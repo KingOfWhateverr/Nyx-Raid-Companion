@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Utils;
@@ -146,6 +147,7 @@ internal static class QuestBoardUiEndpoints
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
             var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
             var progressionMetadata = context.RequestServices.GetService<SptProgressionMetadataProvider>();
+            var mapExfilCatalog = context.RequestServices.GetService<SptMapExfilCatalog>();
 
             var tree = provider.GetOrBuildTree();
             var indexState = provider.GetIndexBuildStateSnapshot();
@@ -157,7 +159,8 @@ internal static class QuestBoardUiEndpoints
                 traderLocale,
                 traderAvatars,
                 displayNameResolver,
-                progressionMetadata);
+                progressionMetadata,
+                mapExfilCatalog);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(payload, QuestBoardEndpointUtilities.DumpJsonOptions);

@@ -1,63 +1,56 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
 import {
   computeHideoutUpgradeChain,
   makeHideoutPinKey,
   parseHideoutPinKey,
 } from "../../domain/hideoutIntel";
-import { formatDurationSeconds } from "../../domain/questIndex";
+import {
+  type BuiltQuestIndex,
+  formatDurationSeconds,
+  getQuestDisplayTitle,
+  getQuestStatus,
+  type LiveStatusMaps,
+} from "../../domain/questIndex";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
-import type { HideoutAreaProgressDto, HideoutProgressResponseDto } from "../../types/api";
-import { clampPercent } from "./progressUtils";
+import {
+  type HideoutAreaProgressDto,
+  type HideoutProgressResponseDto,
+  QuestStatus,
+} from "../../types/api";
+import { clampPercent, formatCountdown } from "./progressUtils";
 
 export interface HideoutTabProps {
   hideoutProgress: HideoutProgressResponseDto | null;
+  questIndex?: BuiltQuestIndex | null;
+  statusMaps?: LiveStatusMaps | null;
   locale: string;
   t: Translator;
 }
 
 type HideoutStatusFilter = "all" | "ready" | "constructing" | "in_progress" | "maxed" | "pinned";
 
-function formatCountdown(completeTimeUnix: number | null | undefined, nowUnix: number): string {
-  if (
-    completeTimeUnix === null ||
-    completeTimeUnix === undefined ||
-    !Number.isFinite(completeTimeUnix) ||
-    completeTimeUnix <= 0
-  ) {
-    return "";
-  }
-  const remaining = Math.max(0, Math.floor(completeTimeUnix) - nowUnix);
-  if (remaining <= 0) {
-    return "";
-  }
-  if (remaining >= 86400) {
-    const days = Math.floor(remaining / 86400);
-    const hours = Math.floor((remaining % 86400) / 3600);
-    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-  }
-  if (remaining >= 3600) {
-    const hours = Math.floor(remaining / 3600);
-    const mins = Math.floor((remaining % 3600) / 60);
-    const secs = remaining % 60;
-    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
-  }
-  if (remaining >= 60) {
-    const mins = Math.floor(remaining / 60);
-    const secs = remaining % 60;
-    return `${mins}m ${String(secs).padStart(2, "0")}s`;
-  }
-  return `${remaining}s`;
-}
-
-export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX.Element {
+export function HideoutTab({
+  hideoutProgress,
+  questIndex,
+  statusMaps,
+  locale,
+  t,
+}: HideoutTabProps): JSX.Element {
   const state = useAppStore();
+  const effectiveQuestIndex = questIndex ?? state.questIndex;
+  const effectiveStatusMaps = statusMaps ?? state.statusMaps;
   const areas = hideoutProgress?.areas ?? [];
   const activeCrafts = hideoutProgress?.activeCrafts ?? [];
   const [selectedType, setSelectedType] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<HideoutStatusFilter>("all");
+  const [hideCompleted, setHideCompleted] = useState(true);
+  const [craftSearch, setCraftSearch] = useState("");
+  const [craftableNowOnly, setCraftableNowOnly] = useState(false);
+  const [unlockedLevelOnly, setUnlockedLevelOnly] = useState(false);
   const [expandedChains, setExpandedChains] = useState<Record<string, boolean>>({});
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -134,20 +127,102 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
     };
   }, [areas, pinnedAreaTypes]);
 
-  const filteredAreas = useMemo(
-    () => areas.filter((a) => matchesFilter(a, statusFilter)),
-    [areas, statusFilter, pinnedAreaTypes]
-  );
+  const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
+    area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
+
+  const { filteredAreas, hiddenMaxedCount } = useMemo(() => {
+    const preHide = areas.filter((a) => matchesFilter(a, statusFilter));
+    if (!hideCompleted || statusFilter === "maxed") {
+      return { filteredAreas: preHide, hiddenMaxedCount: 0 };
+    }
+    const visible: HideoutAreaProgressDto[] = [];
+    let hiddenCount = 0;
+    for (const a of preHide) {
+      if (isAreaMaxed(a)) {
+        hiddenCount++;
+      } else {
+        visible.push(a);
+      }
+    }
+    return { filteredAreas: visible, hiddenMaxedCount: hiddenCount };
+  }, [areas, statusFilter, pinnedAreaTypes, hideCompleted]);
 
   useEffect(() => {
-    if (selectedType !== null && areas.some((a) => a.type === selectedType)) {
+    if (selectedType !== null && filteredAreas.some((a) => a.type === selectedType)) {
       return;
     }
-    setSelectedType(filteredAreas[0]?.type ?? areas[0]?.type ?? null);
-  }, [areas, filteredAreas, selectedType]);
+    setSelectedType(filteredAreas[0]?.type ?? null);
+  }, [filteredAreas, selectedType]);
 
-  const activeArea =
-    areas.find((a) => a.type === selectedType) ?? filteredAreas[0] ?? areas[0] ?? null;
+  const activeArea = filteredAreas.find((a) => a.type === selectedType) ?? filteredAreas[0] ?? null;
+
+  const stationCrafts = useMemo(() => {
+    if (!activeArea || !hideoutProgress?.craftRecipes?.length) {
+      return { allCount: 0, recipes: [] };
+    }
+    const forStation = hideoutProgress.craftRecipes.filter((r) => r.areaType === activeArea.type);
+    const q = craftSearch.trim().toLowerCase();
+
+    const evaluated = forStation
+      .map((recipe) => {
+        const stationLocked = recipe.requiredAreaLevel > activeArea.currentLevel;
+        const missingQuests: Array<{ questId: string; title: string }> = [];
+        const seenQids = new Set<string>();
+        for (const rawQid of recipe.requiredQuestIds ?? []) {
+          const qid = rawQid.trim();
+          if (!qid || seenQids.has(qid)) continue;
+          if (getQuestStatus(qid, effectiveStatusMaps) !== QuestStatus.Success) {
+            seenQids.add(qid);
+            const quest = effectiveQuestIndex?.questById.get(qid);
+            missingQuests.push({
+              questId: qid,
+              title: quest ? getQuestDisplayTitle(quest) : qid,
+            });
+          }
+        }
+        const questUnlocked = missingQuests.length === 0;
+        const ingredients = recipe.ingredients ?? [];
+        const ingredientsReady = ingredients.every((ing) => ing.inStashCount >= ing.count);
+        const canCraftNow = !stationLocked && questUnlocked && ingredientsReady;
+
+        return {
+          recipe,
+          stationLocked,
+          missingQuests,
+          questUnlocked,
+          canCraftNow,
+        };
+      })
+      .filter((entry) => {
+        if (unlockedLevelOnly && entry.stationLocked) return false;
+        if (craftableNowOnly && !entry.canCraftNow) return false;
+        if (q) {
+          const matchOut = entry.recipe.endProductLabel.toLowerCase().includes(q);
+          const matchIng = (entry.recipe.ingredients ?? []).some((i) =>
+            i.label.toLowerCase().includes(q)
+          );
+          if (!matchOut && !matchIng) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.canCraftNow !== b.canCraftNow) return a.canCraftNow ? -1 : 1;
+        if (a.recipe.requiredAreaLevel !== b.recipe.requiredAreaLevel) {
+          return a.recipe.requiredAreaLevel - b.recipe.requiredAreaLevel;
+        }
+        return a.recipe.endProductLabel.localeCompare(b.recipe.endProductLabel);
+      });
+
+    return { allCount: forStation.length, recipes: evaluated };
+  }, [
+    activeArea,
+    hideoutProgress?.craftRecipes,
+    craftSearch,
+    craftableNowOnly,
+    unlockedLevelOnly,
+    effectiveQuestIndex,
+    effectiveStatusMaps,
+  ]);
 
   if (areas.length === 0) {
     return (
@@ -249,14 +324,36 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
 
       <div class="nqt-split-shell nqt-hideout-split">
         <div class="nqt-list-pane">
-          <div class="nqt-panel-head">{t("progress.hideoutStations", { count: areas.length })}</div>
+          <div class="nqt-panel-head nqt-panel-head-row">
+            <span>{t("progress.hideoutStations", { count: filteredAreas.length })}</span>
+            <div class="nqt-tag-row">
+              {hideCompleted && hiddenMaxedCount > 0 && (
+                <span class="nqt-count-pill nqt-mono">
+                  {t("hideout.maxedHiddenHint", { count: hiddenMaxedCount })}
+                </span>
+              )}
+              <label class="nqt-toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={hideCompleted}
+                  onChange={(e) => setHideCompleted(e.currentTarget.checked)}
+                />
+                <span>{t("hideout.hideCompleted")}</span>
+              </label>
+            </div>
+          </div>
           <div class="nqt-hideout-filters" role="group" aria-label={t("progress.hideout")}>
             {filterOptions.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 class={`nqt-hideout-filter-btn ${statusFilter === opt.id ? "is-active" : ""}`}
-                onClick={() => setStatusFilter(opt.id)}
+                onClick={() => {
+                  if (opt.id === "maxed") {
+                    setHideCompleted(false);
+                  }
+                  setStatusFilter(opt.id);
+                }}
               >
                 {opt.label}
               </button>
@@ -265,7 +362,22 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
 
           <div class="nqt-hideout-cards">
             {filteredAreas.length === 0 ? (
-              <div class="nqt-empty-inline">{t("hideout.noMatchFilter")}</div>
+              <div class="nqt-empty-state">
+                <p>
+                  {hideCompleted && hiddenMaxedCount > 0
+                    ? t("hideout.allMaxedEmpty")
+                    : t("hideout.noMatchFilter")}
+                </p>
+                {hideCompleted && hiddenMaxedCount > 0 && (
+                  <button
+                    type="button"
+                    class="nqt-btn nqt-btn-xs"
+                    onClick={() => setHideCompleted(false)}
+                  >
+                    {t("hideout.showCompleted")}
+                  </button>
+                )}
+              </div>
             ) : (
               filteredAreas.map((area) => {
                 const pct = clampPercent(area.progress01, 1);
@@ -324,7 +436,24 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
         </div>
 
         <div class="nqt-detail-pane">
-          {activeArea && (
+          {!activeArea ? (
+            <div class="nqt-empty-state">
+              <strong>
+                {hideCompleted && hiddenMaxedCount > 0
+                  ? t("hideout.allMaxedEmpty")
+                  : t("hideout.noMatchFilter")}
+              </strong>
+              {hideCompleted && hiddenMaxedCount > 0 && (
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => setHideCompleted(false)}
+                >
+                  {t("hideout.showCompleted")}
+                </button>
+              )}
+            </div>
+          ) : (
             <div class="nqt-detail-pane-scroll">
               <div class="nqt-detail-hero">
                 <div class="nqt-quest-row-top">
@@ -651,6 +780,157 @@ export function HideoutTab({ hideoutProgress, locale, t }: HideoutTabProps): JSX
                   );
                 });
               })()}
+
+              {stationCrafts.allCount > 0 && (
+                <section class="nqt-detail-section nqt-station-crafts-section">
+                  <div class="nqt-hideout-stage-head">
+                    <h4 class="nqt-section-heading nqt-hideout-stage-title">
+                      {t("hideout.stationCraftsTitle", { count: stationCrafts.allCount })}
+                    </h4>
+                  </div>
+
+                  <div class="nqt-station-crafts-toolbar">
+                    <input
+                      type="search"
+                      class="nqt-input"
+                      placeholder={t("hideout.craftSearchPlaceholder")}
+                      value={craftSearch}
+                      onInput={(e) => setCraftSearch(e.currentTarget.value)}
+                    />
+                    <label class="nqt-toggle-chip">
+                      <input
+                        type="checkbox"
+                        checked={craftableNowOnly}
+                        onChange={(e) => setCraftableNowOnly(e.currentTarget.checked)}
+                      />
+                      <span>{t("hideout.craftableNowOnly")}</span>
+                    </label>
+                    <label class="nqt-toggle-chip">
+                      <input
+                        type="checkbox"
+                        checked={unlockedLevelOnly}
+                        onChange={(e) => setUnlockedLevelOnly(e.currentTarget.checked)}
+                      />
+                      <span>{t("hideout.unlockedLevelOnly")}</span>
+                    </label>
+                  </div>
+
+                  {stationCrafts.recipes.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("hideout.noMatchingCrafts")}</p>
+                  ) : (
+                    <div class="nqt-station-crafts-list">
+                      {stationCrafts.recipes.map(
+                        ({ recipe, stationLocked, missingQuests, canCraftNow }) => {
+                          const duration = formatDurationSeconds(recipe.productionTimeSeconds);
+                          const isPinned = isCraftRecipePinned(
+                            state.pinnedCraftIds,
+                            recipe.recipeId
+                          );
+                          return (
+                            <div
+                              key={recipe.recipeId}
+                              class={`nqt-station-craft-card ${canCraftNow ? "is-ready" : ""}`}
+                            >
+                              <div class="nqt-station-craft-head">
+                                <div class="nqt-station-craft-title">
+                                  <strong>{recipe.endProductLabel}</strong>
+                                  {recipe.count > 1 && (
+                                    <span class="nqt-mono nqt-text-secondary">
+                                      ×{formatNumber(recipe.count, locale)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div class="nqt-tag-row">
+                                  {canCraftNow && (
+                                    <span class="nqt-status-badge is-complete is-compact">
+                                      {t("overview.craftableNow")}
+                                    </span>
+                                  )}
+                                  <span
+                                    class={`nqt-craft-status ${stationLocked ? "is-blocked" : "is-ready"}`}
+                                  >
+                                    {stationLocked
+                                      ? t("hideout.craftRequiresLevel", {
+                                          level: recipe.requiredAreaLevel,
+                                        })
+                                      : t("hideout.craftLevelTag", {
+                                          level: recipe.requiredAreaLevel,
+                                        })}
+                                  </span>
+                                  {duration && <span class="nqt-tag nqt-mono">{duration}</span>}
+                                  <button
+                                    type="button"
+                                    class={`nqt-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                                    aria-pressed={isPinned}
+                                    onClick={() => appStore.togglePinCraft(recipe.recipeId)}
+                                  >
+                                    <IconPin size={10} filled={isPinned} />
+                                    <span>
+                                      {isPinned ? t("craft.pinned") : t("craft.pinCraft")}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {missingQuests.length > 0 && (
+                                <div class="nqt-craft-status-row">
+                                  <span class="nqt-craft-status is-quest-locked">
+                                    <span>{t("craft.unlockedBy")}:</span>
+                                    {missingQuests.map((mq) =>
+                                      effectiveQuestIndex?.questById.has(mq.questId) ? (
+                                        <button
+                                          key={mq.questId}
+                                          type="button"
+                                          class="nqt-link-btn nqt-craft-quest-link"
+                                          onClick={() => appStore.openQuestDrawer(mq.questId)}
+                                        >
+                                          {mq.title}
+                                        </button>
+                                      ) : (
+                                        <span key={mq.questId}>{mq.title}</span>
+                                      )
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+
+                              {(recipe.ingredients ?? []).length > 0 && (
+                                <div class="nqt-station-craft-ings">
+                                  {(recipe.ingredients ?? []).map((ing, idx) => {
+                                    const met = ing.inStashCount >= ing.count;
+                                    return (
+                                      <span
+                                        key={`${recipe.recipeId}-${ing.templateId}-${idx}`}
+                                        class={`nqt-station-ing-pill ${met ? "is-met" : "is-missing"}`}
+                                      >
+                                        <span>{ing.label}</span>
+                                        <span
+                                          class={`nqt-mono ${met ? "nqt-ok-text" : "nqt-warn-text"}`}
+                                        >
+                                          {formatNumber(ing.inStashCount, locale)}/
+                                          {formatNumber(ing.count, locale)}
+                                        </span>
+                                        {ing.requiresFoundInRaid && (
+                                          <span class="nqt-fir-badge">{t("common.fir")}</span>
+                                        )}
+                                        {ing.isTool && (
+                                          <span class="nqt-craft-tool-tag">
+                                            {t("craft.toolTag")}
+                                          </span>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           )}
         </div>

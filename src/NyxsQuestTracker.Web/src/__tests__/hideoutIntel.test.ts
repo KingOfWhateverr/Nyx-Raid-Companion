@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updatePinnedQuests, updatePins } from "../api/client";
 import {
+  buildDashboardCraftingAvailability,
   buildGlobalPinnedLootList,
   computeHideoutUpgradeChain,
+  evaluateGroupKeepVerdict,
   evaluateItemKeepVerdict,
   findCraftSuggestionsForItem,
   makeHideoutPinKey,
@@ -1497,5 +1499,382 @@ describe("hideoutIntel domain engine", () => {
 
     appStore.clearPinnedHideoutTargets();
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
+  });
+
+  it("aggregates multi-TPL stash stacks in evaluateGroupKeepVerdict even when first TPL is missing", () => {
+    const medTplMissing = "tpl-med-ifak";
+    const medTplOwned = "tpl-med-afak";
+    const medTplEmpty = "tpl-med-ai2";
+
+    const qMeds = makeQuest("q-meds-group", "Field Medicine", THERAPIST_ID, [
+      {
+        objectiveId: "o-meds",
+        conditionId: "c-meds",
+        rootConditionId: "c-meds",
+        questId: "q-meds-group",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 3 FIR medkits",
+        requiredCount: 3,
+        requiredItems: [
+          {
+            targetItemTpls: [medTplMissing, medTplOwned, medTplEmpty],
+            targetItemLabels: ["IFAK", "AFAK", "AI-2"],
+            quantity: 3,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+
+    const index = makeTestIndex([qMeds]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-meds-group",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    // First TPL (IFAK) has 0 in stash, second TPL (AFAK) has 2 non-FIR in stash
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: medTplOwned, count: 2, foundInRaid: false },
+    ];
+
+    const allocation = buildItemAllocations(index, statusMaps, stash, null);
+    expect(allocation.groups).toHaveLength(1);
+    const group = allocation.groups[0];
+    expect(group.inStashTotal).toBe(2);
+    expect(group.inStashFir).toBe(0);
+
+    const verdict = evaluateGroupKeepVerdict(group, allocation, stash);
+    expect(verdict.inStashTotal).toBe(2);
+    expect(verdict.inStashFir).toBe(0);
+    expect(verdict.inStashNonFir).toBe(2);
+    expect(verdict.firNeeded).toBe(3);
+    expect(verdict.nonFirNeeded).toBe(0);
+    expect(verdict.surplusNonFir).toBe(2);
+    expect(verdict.verdict).toBe("keep");
+  });
+
+  it("includes pinnedCraftIds in buildGlobalPinnedLootList without double-counting reusable tools", () => {
+    const index = makeTestIndex([]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const hideout: HideoutProgressResponseDto = {
+      apiVersion: "1",
+      hideoutVersion: "hv-pinned-craft",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
+      areas: [
+        {
+          type: 7,
+          name: "Medstation",
+          currentLevel: 2,
+          maxLevel: 3,
+          progress01: 0.66,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+        },
+        {
+          type: 10,
+          name: "Workbench",
+          currentLevel: 2,
+          maxLevel: 3,
+          progress01: 0.66,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+        },
+      ],
+      craftRecipes: [
+        {
+          recipeId: "craft-salewa",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 1,
+          endProductTpl: SALEWA_TPL,
+          endProductLabel: "Salewa",
+          count: 1,
+          productionTimeSeconds: 600,
+          requiredQuestIds: [],
+          ingredients: [
+            {
+              templateId: WIRES_TPL,
+              label: "Wires",
+              count: 2,
+              isTool: false,
+              requiresFoundInRaid: false,
+              inStashCount: 1,
+            },
+            {
+              templateId: TOOL_TPL,
+              label: "Multitool",
+              count: 1,
+              isTool: true,
+              requiresFoundInRaid: false,
+              inStashCount: 0,
+            },
+          ],
+        },
+        {
+          recipeId: "craft-gasan",
+          areaType: 10,
+          areaName: "Workbench",
+          requiredAreaLevel: 1,
+          endProductTpl: GASAN_TPL,
+          endProductLabel: "Gas analyzer",
+          count: 1,
+          productionTimeSeconds: 900,
+          requiredQuestIds: [],
+          ingredients: [
+            {
+              templateId: WIRES_TPL,
+              label: "Wires",
+              count: 3,
+              isTool: false,
+              requiresFoundInRaid: false,
+              inStashCount: 1,
+            },
+            {
+              templateId: TOOL_TPL,
+              label: "Multitool",
+              count: 1,
+              isTool: true,
+              requiresFoundInRaid: false,
+              inStashCount: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: WIRES_TPL, count: 1, foundInRaid: false },
+    ];
+
+    const list = buildGlobalPinnedLootList(
+      index,
+      statusMaps,
+      stash,
+      hideout,
+      new Set(),
+      new Set(),
+      [],
+      new Set(["craft-salewa", "craft-gasan"])
+    );
+
+    // Consumable Wires sums across both crafts (2 + 3 = 5, 1 in stash -> shortage 4)
+    const wires = list.find((i) => i.templateId === WIRES_TPL)!;
+    expect(wires).toBeDefined();
+    expect(wires.needed).toBe(5);
+    expect(wires.inStash).toBe(1);
+    expect(wires.shortage).toBe(4);
+    expect(wires.sources.map((s) => `${s.kind}:${s.id}`)).toEqual([
+      "craft:craft-gasan",
+      "craft:craft-salewa",
+    ]);
+
+    // Reusable Multitool takes max(1, 1) = 1 instead of double-counting to 2!
+    const tool = list.find((i) => i.templateId === TOOL_TPL)!;
+    expect(tool).toBeDefined();
+    expect(tool.needed).toBe(1);
+    expect(tool.inStash).toBe(0);
+    expect(tool.shortage).toBe(1);
+    expect(tool.sources.every((s) => s.kind === "craft" && s.isTool === true)).toBe(true);
+  });
+
+  it("summarizes active, ready-to-collect, pinned, and shortage-solving crafts in buildDashboardCraftingAvailability", () => {
+    const qNeed = makeQuest("q-need-salewa", "Shortage", THERAPIST_ID, [
+      {
+        objectiveId: "o-sal",
+        conditionId: "c-sal",
+        rootConditionId: "c-sal",
+        questId: "q-need-salewa",
+        map: null,
+        questType: "HandoverItem",
+        targetQuestId: null,
+        conditionText: "Hand over 2 FIR Salewas",
+        requiredCount: 2,
+        requiredItems: [
+          {
+            targetItemTpls: [SALEWA_TPL],
+            targetItemLabels: ["Salewa"],
+            quantity: 2,
+            foundInRaid: true,
+            targetMatch: "AnyOf",
+          },
+        ],
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+
+    const index = makeTestIndex([qNeed]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-need-salewa",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const hideout: HideoutProgressResponseDto = {
+      apiVersion: "1",
+      hideoutVersion: "hv-dash-craft",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
+      areas: [
+        {
+          type: 7,
+          name: "Medstation",
+          currentLevel: 2,
+          maxLevel: 3,
+          progress01: 0.66,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+        },
+        {
+          type: 10,
+          name: "Workbench",
+          currentLevel: 1,
+          maxLevel: 3,
+          progress01: 0.33,
+          isConstructing: false,
+          currentStageDescription: "",
+          nextStage: null,
+          upcomingStages: [],
+        },
+      ],
+      activeCrafts: [
+        {
+          recipeId: "active-ready",
+          areaType: 7,
+          areaName: "Medstation",
+          endProductTpl: SALEWA_TPL,
+          productLabel: "Salewa",
+          count: 1,
+          startTimestampUnix: 1000,
+          productionTimeSeconds: 600,
+          completeTimeUnix: 1600,
+          isReadyToCollect: false,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+        {
+          recipeId: "active-running",
+          areaType: 10,
+          areaName: "Workbench",
+          endProductTpl: WIRES_TPL,
+          productLabel: "Wires",
+          count: 8,
+          startTimestampUnix: 1500,
+          productionTimeSeconds: 1800,
+          completeTimeUnix: 3300,
+          isReadyToCollect: false,
+          isContinuous: false,
+          isScavCase: false,
+          isCultistCircle: false,
+        },
+      ],
+      craftRecipes: [
+        {
+          recipeId: "craft-salewa-need",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 1,
+          endProductTpl: SALEWA_TPL,
+          endProductLabel: "Salewa",
+          count: 1,
+          productionTimeSeconds: 600,
+          requiredQuestIds: [],
+          ingredients: [
+            {
+              templateId: BOLTS_TPL,
+              label: "Bolts",
+              count: 1,
+              isTool: false,
+              requiresFoundInRaid: false,
+              inStashCount: 2,
+            },
+          ],
+        },
+        {
+          recipeId: "craft-pinned-gasan",
+          areaType: 10,
+          areaName: "Workbench",
+          requiredAreaLevel: 2,
+          endProductTpl: GASAN_TPL,
+          endProductLabel: "Gas analyzer",
+          count: 1,
+          productionTimeSeconds: 1200,
+          requiredQuestIds: [],
+          ingredients: [
+            {
+              templateId: WIRES_TPL,
+              label: "Wires",
+              count: 2,
+              isTool: false,
+              requiresFoundInRaid: false,
+              inStashCount: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    const availability = buildDashboardCraftingAvailability({
+      hideoutProgress: hideout,
+      questIndex: index,
+      statusMaps,
+      inventoryStacks: [{ templateId: BOLTS_TPL, count: 2, foundInRaid: false }],
+      pinnedCraftIds: new Set(["craft-pinned-gasan", "active-running"]),
+      nowUnix: 2000,
+    });
+
+    expect(availability.readyToCollectCount).toBe(1);
+    expect(availability.inProgressCount).toBe(1);
+    expect(availability.activeCrafts[0]).toMatchObject({
+      recipeId: "active-ready",
+      isReadyToCollect: true,
+    });
+    expect(availability.activeCrafts[1]).toMatchObject({
+      recipeId: "active-running",
+      isReadyToCollect: false,
+      isPinned: true,
+    });
+
+    expect(availability.pinnedCount).toBe(1);
+    expect(availability.pinnedCrafts[0]).toMatchObject({
+      recipeId: "craft-pinned-gasan",
+      stationUnlocked: false,
+      stationLocked: true,
+      missingIngredientCount: 1,
+    });
+
+    expect(availability.craftableForNeedsCount).toBe(1);
+    expect(availability.readyForNeeds).toHaveLength(1);
+    expect(availability.readyForNeeds[0]).toMatchObject({
+      recipeId: "craft-salewa-need",
+      canCraftNow: true,
+      shortageCount: 2,
+      neededForQuestIds: ["q-need-salewa"],
+    });
   });
 });

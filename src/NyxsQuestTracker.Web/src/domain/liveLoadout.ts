@@ -35,7 +35,14 @@ import {
   normalizeMapBucketId,
   resolveBtrActiveFamilyMember,
 } from "./questIndex";
-import { objectiveMatchesMap, type RaidPrepOptions, summarizeConstraintGroups } from "./raidPrep";
+import {
+  collectMapExfilRequirements,
+  objectiveMatchesMap,
+  type RaidPrepExfilRequirement,
+  type RaidPrepOptions,
+  type RaidPrepSummary,
+  summarizeConstraintGroups,
+} from "./raidPrep";
 
 // ---------------------------------------------------------------------------
 // Shared Constants & Normalization Helpers
@@ -364,6 +371,7 @@ export type LoadoutCheckStatus =
 export type LoadoutCheckKind =
   | "bring_item"
   | "quest_item"
+  | "exfil_fee"
   | "weapon"
   | "weapon_mod"
   | "equipment"
@@ -389,6 +397,14 @@ export interface RaidLoadoutCheckItem {
   matchedItems?: string[];
   missingItems?: string[];
   offendingItems?: string[];
+  exfilName?: string;
+  exfilDisplayName?: string;
+  requiredItemTpl?: string;
+}
+
+export interface EvaluateRaidLoadoutOptions extends RaidPrepOptions {
+  plan?: RaidPrepSummary | null;
+  exfilRequirements?: readonly RaidPrepExfilRequirement[] | null;
 }
 
 export interface RaidLoadoutEvaluation {
@@ -712,6 +728,92 @@ function evaluateModGroupsAgainstStashAndWeapons(
   };
 }
 
+function measureCarriedItem(
+  loadout: PmcLoadoutSnapshotDto,
+  tplSet: ReadonlySet<string>
+): { packedOnPmc: number; inSecuredContainer: number } {
+  let packedOnPmc = 0;
+  let inSecuredContainer = 0;
+  for (const carried of loadout.carriedItems ?? []) {
+    if (!tplSet.has(normalizeTpl(carried.templateId))) continue;
+    packedOnPmc += Math.max(0, carried.count);
+    inSecuredContainer += Math.max(0, carried.inSecuredContainerCount);
+  }
+  return { packedOnPmc, inSecuredContainer };
+}
+
+function evaluateExfilFeeCheck(
+  exfil: RaidPrepExfilRequirement,
+  index: BuiltQuestIndex,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
+  loadout: PmcLoadoutSnapshotDto
+): RaidLoadoutCheckItem | null {
+  const normTpl = normalizeTpl(exfil.requiredItemTpl);
+  const needed = Math.max(0, exfil.requiredItemCount ?? 0);
+  if (!normTpl || needed <= 0) {
+    return null;
+  }
+
+  const tplSet = new Set([normTpl]);
+  const { packedOnPmc, inSecuredContainer } = measureCarriedItem(loadout, tplSet);
+
+  let totalFromStacks = 0;
+  for (const stack of inventoryStacks ?? []) {
+    if (stack.count <= 0) continue;
+    if (normalizeTpl(stack.templateId) === normTpl) {
+      totalFromStacks += stack.count;
+    }
+  }
+
+  const totalOwned = Math.max(totalFromStacks, packedOnPmc);
+  const inStashCount = Math.max(0, totalOwned - packedOnPmc);
+  const itemLabel = exfil.requiredItemLabel?.trim() || exfil.requiredItemTpl || normTpl;
+
+  let status: LoadoutCheckStatus;
+  let detail: string;
+  if (packedOnPmc >= needed) {
+    status = "ready";
+    detail =
+      inSecuredContainer > 0
+        ? `${packedOnPmc}/${needed} carried on PMC (${inSecuredContainer} in secure container) for ${exfil.displayName}`
+        : `${packedOnPmc}/${needed} carried on PMC for ${exfil.displayName}`;
+  } else if (totalOwned >= needed) {
+    status = "pack_from_stash";
+    detail = `${packedOnPmc}/${needed} carried · ${inStashCount} in stash — pack for ${exfil.displayName}`;
+  } else {
+    status = "missing";
+    detail = `${totalOwned}/${needed} owned — bring ${itemLabel} for ${exfil.displayName}`;
+  }
+
+  const primaryQuestId = exfil.questIds[0] ?? "";
+  const primaryQuest = primaryQuestId ? index.questById.get(primaryQuestId) : undefined;
+  const traderName = primaryQuest
+    ? (index.traderById.get(primaryQuest.traderId)?.name ?? primaryQuest.traderId)
+    : "Exfil";
+
+  return {
+    id: `exfil_fee|${exfil.key}`,
+    kind: "exfil_fee",
+    status,
+    questId: primaryQuestId,
+    questTitle: exfil.questTitles.length > 0 ? exfil.questTitles.join(" · ") : exfil.displayName,
+    traderName,
+    objectiveId: exfil.key,
+    objectiveText: exfil.objectiveSummaries[0] || exfil.displayName,
+    label: `${exfil.displayName} · ${itemLabel}`,
+    detail,
+    neededCount: needed,
+    packedCount: packedOnPmc,
+    inStashCount,
+    inSecuredContainerCount: inSecuredContainer,
+    matchedItems: packedOnPmc > 0 ? [itemLabel] : undefined,
+    missingItems: packedOnPmc >= needed ? [] : [itemLabel],
+    exfilName: exfil.exitName,
+    exfilDisplayName: exfil.displayName,
+    requiredItemTpl: exfil.requiredItemTpl ?? undefined,
+  };
+}
+
 function evaluateBringItemCheck(
   obj: NormalizedLoadoutObjective,
   req: QuestItemRequirementDto,
@@ -780,13 +882,7 @@ function evaluateBringItemCheck(
     };
   }
 
-  let packedOnPmc = 0;
-  let inSecuredContainer = 0;
-  for (const carried of loadout.carriedItems ?? []) {
-    if (!tplSet.has(normalizeTpl(carried.templateId))) continue;
-    packedOnPmc += Math.max(0, carried.count);
-    inSecuredContainer += Math.max(0, carried.inSecuredContainerCount);
-  }
+  const { packedOnPmc, inSecuredContainer } = measureCarriedItem(loadout, tplSet);
 
   const qualifiers = buildQualifiers(req);
   let totalFromStacks = 0;
@@ -1272,7 +1368,7 @@ export function evaluateRaidLoadout(
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   loadout: PmcLoadoutSnapshotDto | null | undefined,
-  options: RaidPrepOptions = {}
+  options: EvaluateRaidLoadoutOptions = {}
 ): RaidLoadoutEvaluation {
   if (!loadout) {
     return {
@@ -1323,6 +1419,34 @@ export function evaluateRaidLoadout(
           labelResolver
         )
       );
+    }
+  }
+
+  const exfilReqs: RaidPrepExfilRequirement[] = options.exfilRequirements
+    ? [...options.exfilRequirements]
+    : options.plan?.exfilRequirements
+      ? [...options.plan.exfilRequirements]
+      : mapId.trim().toLowerCase() === "all"
+        ? (() => {
+            const seen = new Set<string>();
+            const allExfils: RaidPrepExfilRequirement[] = [];
+            for (const m of index.maps) {
+              if (m.isSynthetic || isNonRaidMapId(m.mapId)) continue;
+              for (const ex of collectMapExfilRequirements(m.mapId, index, statusMaps, options)) {
+                if (!seen.has(ex.key)) {
+                  seen.add(ex.key);
+                  allExfils.push(ex);
+                }
+              }
+            }
+            return allExfils;
+          })()
+        : collectMapExfilRequirements(mapId, index, statusMaps, options);
+
+  for (const exfil of exfilReqs) {
+    const exfilCheck = evaluateExfilFeeCheck(exfil, index, inventoryStacks, loadout);
+    if (exfilCheck) {
+      checks.push(exfilCheck);
     }
   }
 

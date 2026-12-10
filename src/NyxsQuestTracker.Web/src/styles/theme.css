@@ -4051,8 +4051,481 @@ select {
   color: var(--nqt-text-muted);
 }
 
+/* Raid Prep Always-Expanded Header & Exfils */
+.nqt-raidprep-title,
+.nqt-global-loot-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--nqt-text-heading);
+}
+.nqt-exfil-item-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nqt-exfil-tip {
+  margin: 0;
+  line-height: 1.35;
+}
+.nqt-tag-vex {
+  border-color: var(--nqt-gold-border);
+  background: var(--nqt-gold-soft);
+  color: #f7da8f;
+  font-weight: 600;
+}
+.nqt-tag-transit {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  font-weight: 600;
+}
+.nqt-tag-passage.is-slot {
+  border-color: rgba(249, 115, 22, 0.45);
+  background: rgba(249, 115, 22, 0.14);
+  color: #fed7aa;
+  font-weight: 600;
+}
+.nqt-tag-passage.is-coop {
+  border-color: rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+.nqt-tag-passage.is-train,
+.nqt-tag-passage.is-timer {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(129, 140, 248, 0.14);
+  color: #c7d2fe;
+}
+.nqt-tag-passage.is-event {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+/* Global Pinned Loot Crafts & Craft Sources */
+.nqt-global-craft-chip {
+  border-color: rgba(34, 211, 238, 0.38);
+  background: rgba(34, 211, 238, 0.08);
+}
+.nqt-global-craft-chip.is-ready {
+  border-color: var(--nqt-status-complete-border);
+  background: var(--nqt-status-complete-bg);
+}
+.nqt-global-craft-chip.is-missing {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.1);
+}
+.nqt-global-craft-chip.is-locked {
+  border-color: var(--nqt-status-locked-border);
+  background: var(--nqt-status-locked-bg);
+}
+.nqt-craft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--nqt-text-muted);
+}
+.nqt-craft-dot.is-ready {
+  background: #10b981;
+}
+.nqt-craft-dot.is-missing {
+  background: #f59e0b;
+}
+.nqt-craft-dot.is-locked {
+  background: #64748b;
+}
+.nqt-global-craft-status {
+  font-size: 10px;
+  font-weight: 700;
+}
+.nqt-global-craft-status.is-ready {
+  color: var(--nqt-status-complete-fg);
+}
+.nqt-global-craft-status.is-missing {
+  color: #fde68a;
+}
+.nqt-global-craft-status.is-locked {
+  color: var(--nqt-text-muted);
+}
+.nqt-link-chip.is-craft {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: rgba(34, 211, 238, 0.42);
+  color: #a5f3fc;
+}
+.nqt-link-chip.is-craft.is-ready {
+  border-color: var(--nqt-status-complete-border);
+  background: var(--nqt-status-complete-bg);
+  color: var(--nqt-status-complete-fg);
+}
+
+/* Dashboard Crafting Availability Card */
+.nqt-crafting-card {
+  gap: 12px;
+}
+.nqt-craft-kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.nqt-craft-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--nqt-radius-pill);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-base);
+  font-size: 11px;
+}
+.nqt-craft-kpi-pill.is-ready strong {
+  color: var(--nqt-status-complete-fg);
+}
+.nqt-craft-kpi-pill.is-active strong {
+  color: var(--nqt-status-active-fg);
+}
+.nqt-craft-kpi-pill.is-needs strong {
+  color: var(--nqt-accent-cyan);
+}
+.nqt-craft-kpi-pill.is-pinned strong {
+  color: var(--nqt-gold);
+}
+.nqt-crafting-sections {
+  display: grid;
+  gap: 10px;
+}
+.nqt-crafting-subsection {
+  display: grid;
+  gap: 6px;
+}
+.nqt-craft-need-row {
+  flex-wrap: wrap;
+}
+.nqt-craft-need-main {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Required Items Overhaul & Accepted Items */
+.nqt-items-toolbar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nqt-items-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-toggle-chip.is-disabled,
+.nqt-toggle-chip:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.nqt-accepted-items-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+}
+.nqt-accepted-items-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-accepted-items-title {
+  margin: 0;
+}
+.nqt-accepted-search {
+  max-width: 280px;
+  height: 28px;
+  font-size: 12px;
+}
+.nqt-accepted-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nqt-accepted-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-base);
+  color: var(--nqt-text-secondary);
+  font-size: 11px;
+}
+.nqt-accepted-chip.is-owned {
+  border-color: var(--nqt-status-complete-border);
+  background: rgba(16, 185, 129, 0.08);
+  color: var(--nqt-text-heading);
+}
+.nqt-accepted-owned-badge {
+  padding: 0 5px;
+  border-radius: var(--nqt-radius-pill);
+  background: var(--nqt-status-complete-bg);
+  color: var(--nqt-status-complete-fg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Hideout Station Header & Station Crafts */
+.nqt-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-transform: none;
+}
+.nqt-panel-head-row > span:first-child {
+  text-transform: uppercase;
+}
+.nqt-station-crafts-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--nqt-border-default);
+}
+.nqt-station-crafts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-station-crafts-toolbar .nqt-input {
+  flex: 1 1 200px;
+  height: 30px;
+  font-size: 12px;
+}
+.nqt-station-crafts-list {
+  display: grid;
+  gap: 8px;
+}
+.nqt-station-craft-card {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+}
+.nqt-station-craft-card.is-ready {
+  border-color: var(--nqt-status-complete-border);
+}
+.nqt-station-craft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-station-craft-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--nqt-text-heading);
+}
+.nqt-station-craft-ings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nqt-station-ing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-base);
+  font-size: 11px;
+}
+.nqt-station-ing-pill.is-met {
+  border-color: rgba(16, 185, 129, 0.32);
+}
+.nqt-station-ing-pill.is-missing {
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+/* Gunsmith 2-Section Build Sheet */
+.nqt-gunsmith-list-footer {
+  padding: 7px 10px;
+  border-top: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+  text-align: center;
+}
+.nqt-gunsmith-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nqt-gunsmith-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nqt-gunsmith-sheet {
+  display: grid;
+  gap: 14px;
+}
+.nqt-gunsmith-section {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid var(--nqt-border-default);
+  background: var(--nqt-bg-surface);
+}
+.nqt-gunsmith-checklist {
+  display: grid;
+  gap: 10px;
+}
+.nqt-gunsmith-group {
+  display: grid;
+  gap: 6px;
+}
+.nqt-gunsmith-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nqt-text-muted);
+}
+.nqt-gunsmith-check-items {
+  display: grid;
+  gap: 5px;
+}
+.nqt-gunsmith-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-base);
+}
+.nqt-gunsmith-check-row.is-owned {
+  border-color: rgba(16, 185, 129, 0.32);
+}
+.nqt-gunsmith-check-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--nqt-text-heading);
+}
+.nqt-gunsmith-stats-note {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--nqt-text-secondary);
+}
+.nqt-gunsmith-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nqt-gunsmith-spec-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--nqt-radius-sm);
+  border: 1px solid var(--nqt-border-subtle);
+  background: var(--nqt-bg-base);
+}
+
+/* Trader Quests-Locked State */
+.nqt-tasks-locked-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nqt-radius-pill);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nqt-tasks-locked-pill.is-quests-locked {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+.nqt-trader-rail-item.is-quests-locked,
+.nqt-trader-prog-card.is-quests-locked,
+.nqt-trader-pill.is-quests-locked {
+  border-color: rgba(245, 158, 11, 0.34);
+}
+.nqt-trader-prog-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nqt-quests-locked-foot {
+  color: #fde68a;
+}
+.nqt-trader-tasks-locked-card {
+  margin: 12px;
+  padding: 16px;
+  border-radius: var(--nqt-radius-md);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.07);
+  display: grid;
+  gap: 10px;
+}
+.nqt-trader-tasks-locked-card .nqt-trader-locked-banner-title {
+  color: #fde68a;
+}
+.nqt-trader-tasks-locked-desc {
+  margin: 0;
+}
+.nqt-trader-locked-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nqt-trader-locked-banner.is-quests-locked {
+  background: rgba(245, 158, 11, 0.08);
+  border-bottom-color: rgba(245, 158, 11, 0.38);
+}
+.nqt-trader-locked-banner.is-quests-locked .nqt-trader-locked-banner-title {
+  color: #fde68a;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
+  .nqt-gunsmith-specs-grid {
+    grid-template-columns: 1fr;
+  }
   .nqt-bytrader-layout,
   .nqt-items-split,
   .nqt-gunsmith-split,

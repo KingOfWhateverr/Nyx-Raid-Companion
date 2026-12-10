@@ -1,13 +1,13 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { IconClock, IconCrosshair, IconSearch } from "../components/Icons";
+import { IconClock, IconCrosshair, IconLock, IconSearch } from "../components/Icons";
 import {
   DerankRiskBadge,
   PinQuestButton,
   QuestStatusBadge,
   TimeGateBadge,
 } from "../components/StatusViews";
-import { TraderAvatar } from "../components/TraderBadge";
+import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import {
   type CrossTraderPortalChip,
   type DagNodeLayout,
@@ -27,15 +27,15 @@ import {
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
   getQuestStatus,
+  getTraderAccessState,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  isTraderLocked,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
-import { QuestStatus } from "../types/api";
+import { type QuestBranchDto, QuestStatus } from "../types/api";
 
 interface QuestTreeViewProps {
   questIndex: BuiltQuestIndex;
@@ -118,21 +118,25 @@ export function QuestTreeView({
     origY: number;
   }>({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
-  // Trader counts for the top trader strip
-  const traderStats = useMemo(() => {
+  // Trader counts and quests for the top trader strip
+  const { traderStats, questsByTraderId } = useMemo(() => {
     const map = new Map<string, { total: number; complete: number; active: number }>();
+    const qMap = new Map<string, QuestBranchDto[]>();
     for (const trader of questIndex.traders) {
       map.set(trader.traderId, { total: 0, complete: 0, active: 0 });
+      qMap.set(trader.traderId, []);
     }
     for (const quest of questIndex.allQuests) {
       const bucket = map.get(quest.traderId);
-      if (!bucket) continue;
-      bucket.total++;
-      const status = getQuestStatus(quest.questId, statusMaps);
-      if (status === QuestStatus.Success) bucket.complete++;
-      else if (isQuestActiveStatus(status)) bucket.active++;
+      if (bucket) {
+        bucket.total++;
+        const status = getQuestStatus(quest.questId, statusMaps);
+        if (status === QuestStatus.Success) bucket.complete++;
+        else if (isQuestActiveStatus(status)) bucket.active++;
+      }
+      qMap.get(quest.traderId)?.push(quest);
     }
-    return map;
+    return { traderStats: map, questsByTraderId: qMap };
   }, [questIndex, statusMaps]);
 
   const layout = useMemo(() => {
@@ -701,7 +705,15 @@ export function QuestTreeView({
           const stats = traderStats.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
           const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
           const isSelected = mode === "trader" && trader.traderId === activeTraderId;
-          const locked = isTraderLocked(trader.traderId, traderStatusById);
+          const access = getTraderAccessState(
+            trader.traderId,
+            questsByTraderId.get(trader.traderId) ?? [],
+            questIndex,
+            statusMaps,
+            traderStatusById,
+            playerLevel
+          );
+          const accessDisplay = describeTraderAccess(trader.traderId, access, questIndex, t);
 
           return (
             <button
@@ -709,9 +721,13 @@ export function QuestTreeView({
               type="button"
               role="tab"
               aria-selected={isSelected}
-              class={`nqt-trader-pill ${isSelected ? "is-active" : ""} ${locked ? "is-locked" : ""}`}
+              class={`nqt-trader-pill ${isSelected ? "is-active" : ""} ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isQuestsLocked ? "is-quests-locked" : ""}`}
               style={{ "--trader-color": color } as JSX.CSSProperties}
-              title={locked ? t("traders.lockedBannerTitle", { trader: trader.name }) : undefined}
+              title={
+                accessDisplay.isHardLocked || accessDisplay.isQuestsLocked
+                  ? accessDisplay.detailText
+                  : undefined
+              }
               onClick={() =>
                 appStore.navigate({
                   view: "tree",
@@ -726,10 +742,20 @@ export function QuestTreeView({
                 avatarUrl={trader.avatarUrl}
                 color={color}
                 size={22}
-                locked={locked}
+                locked={accessDisplay.isHardLocked}
               />
               <span class="nqt-trader-pill-name">{trader.name}</span>
               <span class="nqt-trader-pill-counts nqt-mono">
+                {accessDisplay.isHardLocked && (
+                  <span class="nqt-ll-badge is-locked">
+                    <IconLock size={9} /> {accessDisplay.badgeText}
+                  </span>
+                )}
+                {accessDisplay.isQuestsLocked && (
+                  <span class="nqt-tasks-locked-pill is-quests-locked">
+                    {accessDisplay.badgeText}
+                  </span>
+                )}
                 {stats.active > 0 && (
                   <span class="nqt-count-active" title={t("tree.activeQuestsTitle")}>
                     {stats.active}

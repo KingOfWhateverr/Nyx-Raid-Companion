@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useMemo } from "preact/hooks";
 import {
   evaluateRaidLoadout,
   type LoadoutCheckStatus,
@@ -22,6 +22,7 @@ import {
   buildRaidPrepSummary,
   objectiveMatchesMap,
   type RaidPrepConstraintKind,
+  type RaidPrepExfilRequirement,
 } from "../domain/raidPrep";
 import { formatNumber } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
@@ -78,7 +79,6 @@ export function RaidPrepPanel({
   const state = useAppStore();
   const pinnedQuestIds = state.pinnedQuestIds;
   const repeatableQuests = state.repeatableQuests;
-  const [prepExpanded, setPrepExpanded] = useState(true);
 
   const raidMaps = useMemo(
     () => questIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
@@ -401,6 +401,7 @@ export function RaidPrepPanel({
     raidPrep &&
       (raidPrep.bringIntoRaid.length > 0 ||
         raidPrep.loadoutRequirements.length > 0 ||
+        raidPrep.exfilRequirements.length > 0 ||
         totalLootCount > 0 ||
         raidPrep.actionChecklist.length > 0)
   );
@@ -468,15 +469,9 @@ export function RaidPrepPanel({
         })}
       </div>
 
-      {/* Collapsible Raid Prep Header */}
+      {/* Raid Prep Header (always expanded) */}
       <div class="nqt-raidprep-head">
-        <button
-          type="button"
-          class="nqt-raidprep-toggle"
-          onClick={() => setPrepExpanded((v) => !v)}
-          aria-expanded={prepExpanded}
-        >
-          <span>{prepExpanded ? "▾" : "▸"}</span>
+        <div class="nqt-raidprep-title">
           <strong>{t("maps.raidPrepTitle", { map: activeMapName })}</strong>
           {raidPrep && (
             <span class="nqt-mono nqt-text-muted">
@@ -485,7 +480,7 @@ export function RaidPrepPanel({
                 : t("maps.raidPrepCountActive", { count: raidPrep.questCount })}
             </span>
           )}
-        </button>
+        </div>
 
         <div class="nqt-filter-toggles">
           <label class="nqt-toggle-chip">
@@ -516,538 +511,666 @@ export function RaidPrepPanel({
         </div>
       </div>
 
-      {prepExpanded && (
-        <div class="nqt-raidprep-body">
-          {!loadoutEval?.hasLoadoutData && !hasPrepObjectives ? (
-            <p class="nqt-text-muted">
-              {t("maps.noIncomplete", { map: activeMapName })}
-              {!includeAvailable && t("maps.noIncompleteHint")}
-            </p>
-          ) : (
-            <div class="nqt-raidprep-grid">
-              {/* Pre-Raid Loadout Checker */}
-              {loadoutEval && (
-                <div class="nqt-prep-card nqt-prep-card-wide nqt-loadout-checker">
-                  <div class="nqt-loadout-head">
-                    <h3 class="nqt-prep-card-title">{t("loadout.title")}</h3>
-                    {(() => {
-                      const badge = overallLoadoutBadge(loadoutEval.overallStatus);
-                      return (
-                        <span class={`nqt-loadout-overall-pill ${badge.cssClass}`}>
-                          {badge.label}
-                        </span>
-                      );
-                    })()}
-                  </div>
+      <div class="nqt-raidprep-body">
+        {!loadoutEval?.hasLoadoutData && !hasPrepObjectives ? (
+          <p class="nqt-text-muted">
+            {t("maps.noIncomplete", { map: activeMapName })}
+            {!includeAvailable && t("maps.noIncompleteHint")}
+          </p>
+        ) : (
+          <div class="nqt-raidprep-grid">
+            {/* Pre-Raid Loadout Checker */}
+            {loadoutEval && (
+              <div class="nqt-prep-card nqt-prep-card-wide nqt-loadout-checker">
+                <div class="nqt-loadout-head">
+                  <h3 class="nqt-prep-card-title">{t("loadout.title")}</h3>
+                  {(() => {
+                    const badge = overallLoadoutBadge(loadoutEval.overallStatus);
+                    return (
+                      <span class={`nqt-loadout-overall-pill ${badge.cssClass}`}>
+                        {badge.label}
+                      </span>
+                    );
+                  })()}
+                </div>
 
-                  {!loadoutEval.hasLoadoutData ? (
-                    <p class="nqt-text-muted nqt-text-sm">{t("loadout.unavailableHint")}</p>
-                  ) : (
-                    <>
-                      <div class="nqt-loadout-equipped-strip">
-                        <span class="nqt-loadout-strip-label">{t("loadout.equippedTitle")}</span>
-                        {loadoutEval.equippedWeapons.length === 0 &&
-                        loadoutEval.equippedGear.length === 0 ? (
-                          <span class="nqt-text-muted nqt-text-xs">
-                            {t("loadout.noneEquipped")}
-                          </span>
-                        ) : (
-                          <div class="nqt-tag-row">
-                            {loadoutEval.equippedWeapons.map((w) => {
-                              const modTitle =
-                                w.attachedMods.length > 0
-                                  ? w.attachedMods.map((m) => m.label).join(", ")
-                                  : undefined;
-                              return (
-                                <span
-                                  key={w.slotId || w.templateId}
-                                  class="nqt-tag nqt-loadout-weapon-chip"
-                                  title={modTitle}
-                                >
-                                  <span>{w.label}</span>
-                                  {w.attachedMods.length > 0 && (
-                                    <span class="nqt-loadout-mod-count nqt-mono">
-                                      {t("loadout.modCount", {
-                                        count: formatNumber(w.attachedMods.length, locale),
-                                      })}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            })}
-                            {loadoutEval.equippedGear.map((g, idx) => (
-                              <span
-                                key={`${g.slotId ?? "gear"}-${g.templateId}-${idx}`}
-                                class="nqt-tag"
-                                title={g.slotId ?? undefined}
-                              >
-                                {g.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {sortedLoadoutChecks.length === 0 ? (
-                        <p class="nqt-text-muted nqt-text-sm">{t("loadout.noChecks")}</p>
+                {!loadoutEval.hasLoadoutData ? (
+                  <p class="nqt-text-muted nqt-text-sm">{t("loadout.unavailableHint")}</p>
+                ) : (
+                  <>
+                    <div class="nqt-loadout-equipped-strip">
+                      <span class="nqt-loadout-strip-label">{t("loadout.equippedTitle")}</span>
+                      {loadoutEval.equippedWeapons.length === 0 &&
+                      loadoutEval.equippedGear.length === 0 ? (
+                        <span class="nqt-text-muted nqt-text-xs">{t("loadout.noneEquipped")}</span>
                       ) : (
-                        <div class="nqt-loadout-checks">
-                          {sortedLoadoutChecks.map((check) => {
-                            const badge = checkStatusBadge(check.status);
-                            const canOpenQuest = questIndex.questById.has(check.questId);
-                            const isCountCheck =
-                              check.kind === "bring_item" || check.kind === "quest_item";
-
+                        <div class="nqt-tag-row">
+                          {loadoutEval.equippedWeapons.map((w) => {
+                            const modTitle =
+                              w.attachedMods.length > 0
+                                ? w.attachedMods.map((m) => m.label).join(", ")
+                                : undefined;
                             return (
-                              <div
-                                key={check.id}
-                                class={`nqt-loadout-check-row is-${check.status}`}
+                              <span
+                                key={w.slotId || w.templateId}
+                                class="nqt-tag nqt-loadout-weapon-chip"
+                                title={modTitle}
                               >
-                                <span class={`nqt-loadout-status-badge ${badge.cssClass}`}>
-                                  {badge.label}
-                                </span>
-
-                                <div class="nqt-loadout-check-body">
-                                  <div class="nqt-loadout-check-top">
-                                    {canOpenQuest ? (
-                                      <button
-                                        type="button"
-                                        class="nqt-link-btn"
-                                        onClick={() => appStore.openQuestDrawer(check.questId)}
-                                      >
-                                        <strong>{check.questTitle}</strong>
-                                      </button>
-                                    ) : (
-                                      <strong>{check.questTitle}</strong>
-                                    )}
-                                    <span class="nqt-text-muted nqt-text-xs">
-                                      {check.traderName}
-                                    </span>
-                                    <span class="nqt-loadout-check-label">{check.label}</span>
-                                  </div>
-
-                                  <div class="nqt-loadout-check-meta">
-                                    <span class="nqt-text-secondary nqt-text-xs">
-                                      {check.detail}
-                                    </span>
-
-                                    {isCountCheck && typeof check.neededCount === "number" && (
-                                      <div class="nqt-tag-row nqt-mono">
-                                        <span class="nqt-tag">
-                                          {t("loadout.packedCount", {
-                                            packed: formatNumber(check.packedCount ?? 0, locale),
-                                            needed: formatNumber(check.neededCount, locale),
-                                          })}
-                                        </span>
-                                        {(check.inSecuredContainerCount ?? 0) > 0 && (
-                                          <span class="nqt-tag nqt-tag-synergy">
-                                            {t("loadout.securedCount", {
-                                              count: formatNumber(
-                                                check.inSecuredContainerCount ?? 0,
-                                                locale
-                                              ),
-                                            })}
-                                          </span>
-                                        )}
-                                        {(check.inStashCount ?? 0) > 0 && (
-                                          <span class="nqt-tag">
-                                            {t("loadout.inStashCount", {
-                                              count: formatNumber(check.inStashCount ?? 0, locale),
-                                            })}
-                                          </span>
-                                        )}
-                                        {(check.inQuestStashCount ?? 0) > 0 && (
-                                          <span class="nqt-tag">
-                                            {t("loadout.inQuestStashCount", {
-                                              count: formatNumber(
-                                                check.inQuestStashCount ?? 0,
-                                                locale
-                                              ),
-                                            })}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {(check.kind === "weapon_mod" ||
-                                      check.kind === "equipment" ||
-                                      check.kind === "weapon") && (
-                                      <div class="nqt-tag-row">
-                                        {check.matchedItems && check.matchedItems.length > 0 && (
-                                          <span class="nqt-tag nqt-tag-synergy">
-                                            {t("loadout.matchedLabel", {
-                                              items: check.matchedItems.join(" + "),
-                                            })}
-                                          </span>
-                                        )}
-                                        {check.missingItems && check.missingItems.length > 0 && (
-                                          <span class="nqt-tag nqt-tag-timegate">
-                                            {t("loadout.missingLabel", {
-                                              items: check.missingItems.join(", "),
-                                            })}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {(check.kind === "forbidden_mod" ||
-                                      check.kind === "forbidden_gear") &&
-                                      check.offendingItems &&
-                                      check.offendingItems.length > 0 && (
-                                        <div class="nqt-tag-row">
-                                          <span class="nqt-tag nqt-tag-forbidden">
-                                            {t("loadout.unequipLabel", {
-                                              items: check.offendingItems.join(", "),
-                                            })}
-                                          </span>
-                                        </div>
-                                      )}
-                                  </div>
-                                </div>
-                              </div>
+                                <span>{w.label}</span>
+                                {w.attachedMods.length > 0 && (
+                                  <span class="nqt-loadout-mod-count nqt-mono">
+                                    {t("loadout.modCount", {
+                                      count: formatNumber(w.attachedMods.length, locale),
+                                    })}
+                                  </span>
+                                )}
+                              </span>
                             );
                           })}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* Double-Dip Synergies & Loadout Conflicts */}
-              {raidPrep && hasPrepObjectives ? (
-                <>
-                  {hasSynergyOrConflict && (
-                    <div class="nqt-prep-card nqt-prep-card-wide nqt-synergy-card">
-                      <h3 class="nqt-prep-card-title">{t("maps.synergiesTitle")}</h3>
-
-                      {raidPrep.daytimeWindows.length > 0 && (
-                        <div
-                          class={`nqt-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
-                        >
-                          <span>
-                            {t("maps.timeWindowBanner", {
-                              windows: raidPrep.daytimeWindows
-                                .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
-                                .join(" · "),
-                            })}
-                          </span>
-                          {raidPrep.hasTimeWindowConflict && (
-                            <span class="nqt-warn-text nqt-mono">
-                              {t("maps.timeWindowConflictBanner")}
+                          {loadoutEval.equippedGear.map((g, idx) => (
+                            <span
+                              key={`${g.slotId ?? "gear"}-${g.templateId}-${idx}`}
+                              class="nqt-tag"
+                              title={g.slotId ?? undefined}
+                            >
+                              {g.label}
                             </span>
-                          )}
-                        </div>
-                      )}
-
-                      {raidPrep.loadoutConflicts.length > 0 && (
-                        <div class="nqt-synergy-list">
-                          {raidPrep.loadoutConflicts.map((conflict, idx) => (
-                            <div key={`${conflict.kind}-${idx}`} class="nqt-conflict-row">
-                              <span class="nqt-tag nqt-tag-derank">{t("maps.conflictBadge")}</span>
-                              <span>{conflict.summary}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {raidPrep.synergyClusters.length > 0 && (
-                        <div class="nqt-synergy-list">
-                          {raidPrep.synergyClusters.map((cluster) => (
-                            <div key={cluster.id} class="nqt-synergy-row">
-                              <span class="nqt-tag nqt-tag-synergy">{t("maps.synergyBadge")}</span>
-                              <strong>{cluster.summary}</strong>
-                              <span class="nqt-text-muted nqt-text-xs">
-                                {cluster.questTitles.join(" · ")}
-                              </span>
-                            </div>
                           ))}
                         </div>
                       )}
                     </div>
-                  )}
 
-                  {/* Bring Into Raid */}
-                  <div class="nqt-prep-card">
-                    <h3 class="nqt-prep-card-title">
-                      {t("maps.bringIntoRaid", { count: raidPrep.bringIntoRaid.length })}
-                    </h3>
-                    {raidPrep.bringIntoRaid.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noBringItems")}</p>
+                    {sortedLoadoutChecks.length === 0 ? (
+                      <p class="nqt-text-muted nqt-text-sm">{t("loadout.noChecks")}</p>
                     ) : (
-                      <ul class="nqt-prep-list">
-                        {raidPrep.bringIntoRaid.map((item) => (
-                          <li key={item.key} class="nqt-prep-item">
-                            <div class="nqt-prep-item-top">
-                              <span class="nqt-prep-item-label">
-                                <strong class="nqt-mono">
-                                  {formatNumber(item.totalNeeded, locale)}×
-                                </strong>{" "}
-                                {item.label}
-                                {item.isSpecialItem && (
-                                  <span class="nqt-tag nqt-tag-event is-event">
-                                    {t("event.special")}
-                                  </span>
-                                )}
-                              </span>
-                              {item.tpl && (
-                                <span
-                                  class={`nqt-mono nqt-text-xs ${item.inStashCount >= item.totalNeeded ? "nqt-ok-text" : "nqt-warn-text"}`}
-                                >
-                                  {t("maps.stashCount", {
-                                    count: formatNumber(item.inStashCount, locale),
-                                  })}
-                                </span>
-                              )}
-                            </div>
-                            <div class="nqt-prep-item-quests">
-                              {item.quests.map((q) => {
-                                const canOpen = questIndex.questById.has(q.questId);
-                                return canOpen ? (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nqt-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title} ({formatNumber(q.count, locale)}×)
-                                  </button>
-                                ) : (
-                                  <span key={q.questId} class="nqt-tag">
-                                    {q.title} ({formatNumber(q.count, locale)}×)
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                      <div class="nqt-loadout-checks">
+                        {sortedLoadoutChecks.map((check) => {
+                          const badge = checkStatusBadge(check.status);
+                          const canOpenQuest = questIndex.questById.has(check.questId);
+                          const isCountCheck =
+                            check.kind === "bring_item" ||
+                            check.kind === "quest_item" ||
+                            check.kind === "exfil_fee";
 
-                  {/* Required Gear & Weapons */}
-                  <div class="nqt-prep-card">
-                    <h3 class="nqt-prep-card-title">
-                      {t("maps.requiredGear", { count: raidPrep.loadoutRequirements.length })}
-                    </h3>
-                    {raidPrep.loadoutRequirements.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noRequiredGear")}</p>
-                    ) : (
-                      <ul class="nqt-prep-list">
-                        {raidPrep.loadoutRequirements.map((req, idx) => (
-                          <li key={`${req.kind}-${idx}`} class="nqt-prep-item">
-                            <div class="nqt-prep-item-top">
-                              <span class="nqt-prep-item-label">
-                                <span class="nqt-tag">{constraintKindLabel(req.kind)}</span>{" "}
-                                <span>{req.summary}</span>
-                              </span>
-                            </div>
-                            <div class="nqt-prep-item-quests">
-                              {req.quests.map((q) => {
-                                const canOpen = questIndex.questById.has(q.questId);
-                                return canOpen ? (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nqt-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title}
-                                  </button>
-                                ) : (
-                                  <span key={q.questId} class="nqt-tag">
-                                    {q.title}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Loot / Acquire In Raid */}
-                  <div class="nqt-prep-card">
-                    <h3 class="nqt-prep-card-title">
-                      {t("maps.lootInRaid", { count: totalLootCount })}
-                    </h3>
-                    {totalLootCount === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noLootItems")}</p>
-                    ) : (
-                      <ul class="nqt-prep-list">
-                        {raidPrep.questItemsToExtract.map((item) => (
-                          <li key={`qi-${item.key}`} class="nqt-prep-item">
-                            <div class="nqt-prep-item-top">
-                              <span class="nqt-prep-item-label">
-                                <strong class="nqt-mono">
-                                  {formatNumber(item.totalNeeded, locale)}×
-                                </strong>{" "}
-                                {item.label}{" "}
-                                <span class="nqt-tag nqt-tag-kappa">{t("maps.questItemTag")}</span>
-                              </span>
-                            </div>
-                            <div class="nqt-prep-item-quests">
-                              {item.quests.map((q) => {
-                                const canOpen = questIndex.questById.has(q.questId);
-                                return canOpen ? (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nqt-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title}
-                                  </button>
-                                ) : (
-                                  <span key={q.questId} class="nqt-tag">
-                                    {q.title}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </li>
-                        ))}
-                        {firLootItems.map((item) => (
-                          <li key={`fir-${item.key}`} class="nqt-prep-item">
-                            <div class="nqt-prep-item-top">
-                              <span class="nqt-prep-item-label">
-                                <strong class="nqt-mono">
-                                  {formatNumber(item.totalNeeded, locale)}×
-                                </strong>{" "}
-                                {item.label}{" "}
-                                <span class="nqt-fir-badge">{t("maps.firLootTag")}</span>
-                              </span>
-                            </div>
-                            <div class="nqt-prep-item-quests">
-                              {item.quests.map((q) =>
-                                q.isRepeatable || !questIndex.questById.has(q.questId) ? (
-                                  <span key={q.questId} class="nqt-tag">
-                                    {q.title}
-                                  </span>
-                                ) : (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nqt-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title}
-                                  </button>
-                                )
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
-                  <div class="nqt-prep-card nqt-prep-card-wide">
-                    <h3 class="nqt-prep-card-title">
-                      {t("maps.actionChecklist", { count: raidPrep.actionChecklist.length })}
-                    </h3>
-                    {raidPrep.actionChecklist.length === 0 ? (
-                      <p class="nqt-text-muted nqt-text-sm">{t("maps.noActionObjs")}</p>
-                    ) : (
-                      <div class="nqt-checklist-groups">
-                        {raidPrep.actionChecklist.map((group) => {
-                          const expiry = group.isRepeatable
-                            ? formatUnlockCountdown(group.endTimeUnix)
-                            : "";
                           return (
-                            <div
-                              key={group.questId}
-                              class={`nqt-checklist-quest ${group.isRepeatable ? "is-repeatable" : ""}`}
-                            >
-                              <div class="nqt-checklist-quest-head">
-                                {group.isRepeatable ? (
-                                  <span class="nqt-trader-inline">
-                                    <span
-                                      class="nqt-trader-dot"
-                                      style={{ backgroundColor: group.traderColor }}
-                                    />
-                                    <strong>{group.title}</strong>
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    class="nqt-link-btn"
-                                    onClick={() => appStore.openQuestDrawer(group.questId)}
-                                  >
-                                    <span
-                                      class="nqt-trader-dot"
-                                      style={{ backgroundColor: group.traderColor }}
-                                    />
-                                    <strong>{group.title}</strong>
-                                  </button>
-                                )}
-                                <span class="nqt-text-muted nqt-text-xs">{group.traderName}</span>
-                                {group.isRepeatable && (
-                                  <RepeatableCategoryBadge
-                                    category={group.repeatableCategory}
-                                    compact
-                                  />
-                                )}
-                                {expiry && (
-                                  <span class="nqt-timegate-pill">
-                                    {t("repeatable.expiresIn", { duration: expiry })}
-                                  </span>
-                                )}
-                                <QuestStatusBadge status={group.status} compact />
-                                <span class="nqt-checklist-pin">
-                                  <PinQuestButton
-                                    questId={group.questId}
-                                    pinned={pinnedQuestIds.has(group.questId)}
-                                    compact
-                                  />
-                                </span>
-                              </div>
-                              <ul class="nqt-checklist-objs">
-                                {group.objectives.map((obj) => (
-                                  <li key={obj.objectiveId} class="nqt-checklist-obj">
-                                    <span class="nqt-tag">
-                                      {formatObjectiveTypeLabel(obj.questType, locale)}
+                            <div key={check.id} class={`nqt-loadout-check-row is-${check.status}`}>
+                              <span class={`nqt-loadout-status-badge ${badge.cssClass}`}>
+                                {badge.label}
+                              </span>
+
+                              <div class="nqt-loadout-check-body">
+                                <div class="nqt-loadout-check-top">
+                                  {canOpenQuest ? (
+                                    <button
+                                      type="button"
+                                      class="nqt-link-btn"
+                                      onClick={() => appStore.openQuestDrawer(check.questId)}
+                                    >
+                                      <strong>{check.questTitle}</strong>
+                                    </button>
+                                  ) : (
+                                    <strong>{check.questTitle}</strong>
+                                  )}
+                                  <span class="nqt-text-muted nqt-text-xs">{check.traderName}</span>
+                                  {check.kind === "exfil_fee" && (
+                                    <span class="nqt-tag nqt-tag-vex">
+                                      {t("raidPrep.vexFeeTag")}
                                     </span>
-                                    <div class="nqt-checklist-obj-body">
-                                      <span class="nqt-checklist-obj-text">{obj.text}</span>
-                                      <div class="nqt-obj-tags">
-                                        <RaidConstraintsPills
-                                          constraints={obj.raidConstraints}
-                                          daytimeFrom={obj.daytimeFrom}
-                                          daytimeTo={obj.daytimeTo}
-                                        />
-                                      </div>
-                                    </div>
-                                    {obj.required > 1 && (
-                                      <span class="nqt-mono nqt-text-muted">
-                                        {formatNumber(obj.current, locale)}/
-                                        {formatNumber(obj.required, locale)}
+                                  )}
+                                  <span class="nqt-loadout-check-label">{check.label}</span>
+                                </div>
+
+                                <div class="nqt-loadout-check-meta">
+                                  <span class="nqt-text-secondary nqt-text-xs">{check.detail}</span>
+
+                                  {isCountCheck && typeof check.neededCount === "number" && (
+                                    <div class="nqt-tag-row nqt-mono">
+                                      <span class="nqt-tag">
+                                        {t("loadout.packedCount", {
+                                          packed: formatNumber(check.packedCount ?? 0, locale),
+                                          needed: formatNumber(check.neededCount, locale),
+                                        })}
                                       </span>
+                                      {(check.inSecuredContainerCount ?? 0) > 0 && (
+                                        <span class="nqt-tag nqt-tag-synergy">
+                                          {t("loadout.securedCount", {
+                                            count: formatNumber(
+                                              check.inSecuredContainerCount ?? 0,
+                                              locale
+                                            ),
+                                          })}
+                                        </span>
+                                      )}
+                                      {(check.inStashCount ?? 0) > 0 && (
+                                        <span class="nqt-tag">
+                                          {t("loadout.inStashCount", {
+                                            count: formatNumber(check.inStashCount ?? 0, locale),
+                                          })}
+                                        </span>
+                                      )}
+                                      {(check.inQuestStashCount ?? 0) > 0 && (
+                                        <span class="nqt-tag">
+                                          {t("loadout.inQuestStashCount", {
+                                            count: formatNumber(
+                                              check.inQuestStashCount ?? 0,
+                                              locale
+                                            ),
+                                          })}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {(check.kind === "weapon_mod" ||
+                                    check.kind === "equipment" ||
+                                    check.kind === "weapon") && (
+                                    <div class="nqt-tag-row">
+                                      {check.matchedItems && check.matchedItems.length > 0 && (
+                                        <span class="nqt-tag nqt-tag-synergy">
+                                          {t("loadout.matchedLabel", {
+                                            items: check.matchedItems.join(" + "),
+                                          })}
+                                        </span>
+                                      )}
+                                      {check.missingItems && check.missingItems.length > 0 && (
+                                        <span class="nqt-tag nqt-tag-timegate">
+                                          {t("loadout.missingLabel", {
+                                            items: check.missingItems.join(", "),
+                                          })}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {(check.kind === "forbidden_mod" ||
+                                    check.kind === "forbidden_gear") &&
+                                    check.offendingItems &&
+                                    check.offendingItems.length > 0 && (
+                                      <div class="nqt-tag-row">
+                                        <span class="nqt-tag nqt-tag-forbidden">
+                                          {t("loadout.unequipLabel", {
+                                            items: check.offendingItems.join(", "),
+                                          })}
+                                        </span>
+                                      </div>
                                     )}
-                                  </li>
-                                ))}
-                              </ul>
+                                </div>
+                              </div>
                             </div>
                           );
                         })}
                       </div>
                     )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Double-Dip Synergies & Loadout Conflicts */}
+            {raidPrep && hasPrepObjectives ? (
+              <>
+                {hasSynergyOrConflict && (
+                  <div class="nqt-prep-card nqt-prep-card-wide nqt-synergy-card">
+                    <h3 class="nqt-prep-card-title">{t("maps.synergiesTitle")}</h3>
+
+                    {raidPrep.daytimeWindows.length > 0 && (
+                      <div
+                        class={`nqt-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
+                      >
+                        <span>
+                          {t("maps.timeWindowBanner", {
+                            windows: raidPrep.daytimeWindows
+                              .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
+                              .join(" · "),
+                          })}
+                        </span>
+                        {raidPrep.hasTimeWindowConflict && (
+                          <span class="nqt-warn-text nqt-mono">
+                            {t("maps.timeWindowConflictBanner")}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {raidPrep.loadoutConflicts.length > 0 && (
+                      <div class="nqt-synergy-list">
+                        {raidPrep.loadoutConflicts.map((conflict, idx) => (
+                          <div key={`${conflict.kind}-${idx}`} class="nqt-conflict-row">
+                            <span class="nqt-tag nqt-tag-derank">{t("maps.conflictBadge")}</span>
+                            <span>{conflict.summary}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {raidPrep.synergyClusters.length > 0 && (
+                      <div class="nqt-synergy-list">
+                        {raidPrep.synergyClusters.map((cluster) => (
+                          <div key={cluster.id} class="nqt-synergy-row">
+                            <span class="nqt-tag nqt-tag-synergy">{t("maps.synergyBadge")}</span>
+                            <strong>{cluster.summary}</strong>
+                            <span class="nqt-text-muted nqt-text-xs">
+                              {cluster.questTitles.join(" · ")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </>
-              ) : (
-                <div class="nqt-prep-card nqt-prep-card-wide">
-                  <p class="nqt-text-muted">
-                    {t("maps.noIncomplete", { map: activeMapName })}
-                    {!includeAvailable && t("maps.noIncompleteHint")}
-                  </p>
+                )}
+
+                {/* Bring Into Raid */}
+                <div class="nqt-prep-card">
+                  <h3 class="nqt-prep-card-title">
+                    {t("maps.bringIntoRaid", { count: raidPrep.bringIntoRaid.length })}
+                  </h3>
+                  {raidPrep.bringIntoRaid.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("maps.noBringItems")}</p>
+                  ) : (
+                    <ul class="nqt-prep-list">
+                      {raidPrep.bringIntoRaid.map((item) => (
+                        <li key={item.key} class="nqt-prep-item">
+                          <div class="nqt-prep-item-top">
+                            <span class="nqt-prep-item-label">
+                              <strong class="nqt-mono">
+                                {formatNumber(item.totalNeeded, locale)}×
+                              </strong>{" "}
+                              {item.label}
+                              {item.isExfilFee && (
+                                <span class="nqt-tag nqt-tag-vex">
+                                  {item.exfilNames && item.exfilNames.length > 0
+                                    ? t("raidPrep.vexFeeWithNames", {
+                                        exfils: item.exfilNames.join(", "),
+                                      })
+                                    : item.note || t("raidPrep.vexFeeTag")}
+                                </span>
+                              )}
+                              {item.isSpecialItem && (
+                                <span class="nqt-tag nqt-tag-event is-event">
+                                  {t("event.special")}
+                                </span>
+                              )}
+                            </span>
+                            {item.tpl && (
+                              <span
+                                class={`nqt-mono nqt-text-xs ${item.inStashCount >= item.totalNeeded ? "nqt-ok-text" : "nqt-warn-text"}`}
+                              >
+                                {t("maps.stashCount", {
+                                  count: formatNumber(item.inStashCount, locale),
+                                })}
+                              </span>
+                            )}
+                          </div>
+                          <div class="nqt-prep-item-quests">
+                            {item.quests.map((q) => {
+                              const canOpen = questIndex.questById.has(q.questId);
+                              return canOpen ? (
+                                <button
+                                  key={q.questId}
+                                  type="button"
+                                  class="nqt-link-chip"
+                                  onClick={() => appStore.openQuestDrawer(q.questId)}
+                                >
+                                  {q.title} ({formatNumber(q.count, locale)}×)
+                                </button>
+                              ) : (
+                                <span key={q.questId} class="nqt-tag">
+                                  {q.title} ({formatNumber(q.count, locale)}×)
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+
+                {/* Required Gear & Weapons */}
+                <div class="nqt-prep-card">
+                  <h3 class="nqt-prep-card-title">
+                    {t("maps.requiredGear", { count: raidPrep.loadoutRequirements.length })}
+                  </h3>
+                  {raidPrep.loadoutRequirements.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("maps.noRequiredGear")}</p>
+                  ) : (
+                    <ul class="nqt-prep-list">
+                      {raidPrep.loadoutRequirements.map((req, idx) => (
+                        <li key={`${req.kind}-${idx}`} class="nqt-prep-item">
+                          <div class="nqt-prep-item-top">
+                            <span class="nqt-prep-item-label">
+                              <span class="nqt-tag">{constraintKindLabel(req.kind)}</span>{" "}
+                              <span>{req.summary}</span>
+                            </span>
+                          </div>
+                          <div class="nqt-prep-item-quests">
+                            {req.quests.map((q) => {
+                              const canOpen = questIndex.questById.has(q.questId);
+                              return canOpen ? (
+                                <button
+                                  key={q.questId}
+                                  type="button"
+                                  class="nqt-link-chip"
+                                  onClick={() => appStore.openQuestDrawer(q.questId)}
+                                >
+                                  {q.title}
+                                </button>
+                              ) : (
+                                <span key={q.questId} class="nqt-tag">
+                                  {q.title}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Loot / Acquire In Raid */}
+                <div class="nqt-prep-card">
+                  <h3 class="nqt-prep-card-title">
+                    {t("maps.lootInRaid", { count: totalLootCount })}
+                  </h3>
+                  {totalLootCount === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("maps.noLootItems")}</p>
+                  ) : (
+                    <ul class="nqt-prep-list">
+                      {raidPrep.questItemsToExtract.map((item) => (
+                        <li key={`qi-${item.key}`} class="nqt-prep-item">
+                          <div class="nqt-prep-item-top">
+                            <span class="nqt-prep-item-label">
+                              <strong class="nqt-mono">
+                                {formatNumber(item.totalNeeded, locale)}×
+                              </strong>{" "}
+                              {item.label}{" "}
+                              <span class="nqt-tag nqt-tag-kappa">{t("maps.questItemTag")}</span>
+                            </span>
+                          </div>
+                          <div class="nqt-prep-item-quests">
+                            {item.quests.map((q) => {
+                              const canOpen = questIndex.questById.has(q.questId);
+                              return canOpen ? (
+                                <button
+                                  key={q.questId}
+                                  type="button"
+                                  class="nqt-link-chip"
+                                  onClick={() => appStore.openQuestDrawer(q.questId)}
+                                >
+                                  {q.title}
+                                </button>
+                              ) : (
+                                <span key={q.questId} class="nqt-tag">
+                                  {q.title}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </li>
+                      ))}
+                      {firLootItems.map((item) => (
+                        <li key={`fir-${item.key}`} class="nqt-prep-item">
+                          <div class="nqt-prep-item-top">
+                            <span class="nqt-prep-item-label">
+                              <strong class="nqt-mono">
+                                {formatNumber(item.totalNeeded, locale)}×
+                              </strong>{" "}
+                              {item.label} <span class="nqt-fir-badge">{t("maps.firLootTag")}</span>
+                            </span>
+                          </div>
+                          <div class="nqt-prep-item-quests">
+                            {item.quests.map((q) =>
+                              q.isRepeatable || !questIndex.questById.has(q.questId) ? (
+                                <span key={q.questId} class="nqt-tag">
+                                  {q.title}
+                                </span>
+                              ) : (
+                                <button
+                                  key={q.questId}
+                                  type="button"
+                                  class="nqt-link-chip"
+                                  onClick={() => appStore.openQuestDrawer(q.questId)}
+                                >
+                                  {q.title}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Required Exfils & Transits */}
+                <div class="nqt-prep-card">
+                  <h3 class="nqt-prep-card-title">
+                    {t("raidPrep.requiredExfilsTitle", {
+                      count: raidPrep.exfilRequirements.length,
+                    })}
+                  </h3>
+                  {raidPrep.exfilRequirements.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("raidPrep.noExfilRequirements")}</p>
+                  ) : (
+                    <ul class="nqt-prep-list">
+                      {raidPrep.exfilRequirements.map((exfil: RaidPrepExfilRequirement) => {
+                        const hasDistinctRawName =
+                          Boolean(exfil.exitName) &&
+                          exfil.exitName.trim().toLowerCase() !==
+                            exfil.displayName.trim().toLowerCase();
+                        const feeLabel =
+                          exfil.requiredItemCount > 0 && exfil.requiredItemLabel
+                            ? `${formatNumber(exfil.requiredItemCount, locale)} ${exfil.requiredItemLabel}`
+                            : "";
+                        const reqLower = (exfil.passageRequirement ?? "").trim().toLowerCase();
+                        const slot = exfil.requiredSlot?.trim() || "";
+                        let passageTag: string | null = null;
+                        let passageClass = "";
+
+                        if (reqLower === "empty" || (slot && reqLower === "requiredslot")) {
+                          if (reqLower === "empty" && slot.toLowerCase() === "backpack") {
+                            passageTag = t("raidPrep.noBackpack");
+                          } else if (reqLower === "empty" && slot) {
+                            passageTag = t("raidPrep.emptySlot", { slot });
+                          } else if (reqLower === "empty") {
+                            passageTag = t("raidPrep.badgeEmptySlot");
+                          } else {
+                            passageTag = t("raidPrep.requiredSlot", { slot });
+                          }
+                          passageClass = "is-slot";
+                        } else if (slot) {
+                          passageTag = t("raidPrep.requiredSlot", { slot });
+                          passageClass = "is-slot";
+                        } else if (reqLower === "scavcooperation") {
+                          passageTag = t("raidPrep.badgeScavCoop");
+                          passageClass = "is-coop";
+                        } else if (reqLower === "train") {
+                          passageTag = t("raidPrep.badgeTrain");
+                          passageClass = "is-train";
+                        } else if (reqLower === "timer") {
+                          passageTag = t("raidPrep.badgeTimer");
+                          passageClass = "is-timer";
+                        } else if (reqLower === "worldevent") {
+                          passageTag = t("raidPrep.badgeWorldEvent");
+                          passageClass = "is-event";
+                        } else if (
+                          reqLower &&
+                          reqLower !== "none" &&
+                          reqLower !== "transferitem" &&
+                          reqLower !== "transit"
+                        ) {
+                          passageTag = exfil.passageRequirement;
+                        }
+
+                        return (
+                          <li key={exfil.key} class="nqt-prep-item">
+                            <div class="nqt-prep-item-top">
+                              <span class="nqt-prep-item-label nqt-exfil-item-label">
+                                <strong>{exfil.displayName}</strong>
+                                {hasDistinctRawName && (
+                                  <span class="nqt-mono nqt-text-xs nqt-text-muted">
+                                    ({exfil.exitName})
+                                  </span>
+                                )}
+                              </span>
+                              <span class="nqt-tag-row">
+                                {exfil.isPaidVex && (
+                                  <span class="nqt-tag nqt-tag-vex">
+                                    {feeLabel
+                                      ? t("raidPrep.badgePaidVexWithFee", { fee: feeLabel })
+                                      : t("raidPrep.badgePaidVex")}
+                                  </span>
+                                )}
+                                {exfil.isTransit && (
+                                  <span class="nqt-tag nqt-tag-transit">
+                                    {t("raidPrep.badgeTransit")}
+                                  </span>
+                                )}
+                                {passageTag && (
+                                  <span class={`nqt-tag nqt-tag-passage ${passageClass}`}>
+                                    {passageTag}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            {exfil.requirementTip && (
+                              <p class="nqt-text-muted nqt-text-xs nqt-exfil-tip">
+                                {exfil.requirementTip}
+                              </p>
+                            )}
+                            {exfil.questIds.length > 0 && (
+                              <div class="nqt-prep-item-quests">
+                                {exfil.questIds.map((qid, qIdx) => {
+                                  const title = exfil.questTitles[qIdx] ?? qid;
+                                  return questIndex.questById.has(qid) ? (
+                                    <button
+                                      key={qid}
+                                      type="button"
+                                      class="nqt-link-chip"
+                                      onClick={() => appStore.openQuestDrawer(qid)}
+                                    >
+                                      {title}
+                                    </button>
+                                  ) : (
+                                    <span key={qid} class="nqt-tag">
+                                      {title}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
+                <div class="nqt-prep-card nqt-prep-card-wide">
+                  <h3 class="nqt-prep-card-title">
+                    {t("maps.actionChecklist", { count: raidPrep.actionChecklist.length })}
+                  </h3>
+                  {raidPrep.actionChecklist.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("maps.noActionObjs")}</p>
+                  ) : (
+                    <div class="nqt-checklist-groups">
+                      {raidPrep.actionChecklist.map((group) => {
+                        const expiry = group.isRepeatable
+                          ? formatUnlockCountdown(group.endTimeUnix)
+                          : "";
+                        return (
+                          <div
+                            key={group.questId}
+                            class={`nqt-checklist-quest ${group.isRepeatable ? "is-repeatable" : ""}`}
+                          >
+                            <div class="nqt-checklist-quest-head">
+                              {group.isRepeatable ? (
+                                <span class="nqt-trader-inline">
+                                  <span
+                                    class="nqt-trader-dot"
+                                    style={{ backgroundColor: group.traderColor }}
+                                  />
+                                  <strong>{group.title}</strong>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  class="nqt-link-btn"
+                                  onClick={() => appStore.openQuestDrawer(group.questId)}
+                                >
+                                  <span
+                                    class="nqt-trader-dot"
+                                    style={{ backgroundColor: group.traderColor }}
+                                  />
+                                  <strong>{group.title}</strong>
+                                </button>
+                              )}
+                              <span class="nqt-text-muted nqt-text-xs">{group.traderName}</span>
+                              {group.isRepeatable && (
+                                <RepeatableCategoryBadge
+                                  category={group.repeatableCategory}
+                                  compact
+                                />
+                              )}
+                              {expiry && (
+                                <span class="nqt-timegate-pill">
+                                  {t("repeatable.expiresIn", { duration: expiry })}
+                                </span>
+                              )}
+                              <QuestStatusBadge status={group.status} compact />
+                              <span class="nqt-checklist-pin">
+                                <PinQuestButton
+                                  questId={group.questId}
+                                  pinned={pinnedQuestIds.has(group.questId)}
+                                  compact
+                                />
+                              </span>
+                            </div>
+                            <ul class="nqt-checklist-objs">
+                              {group.objectives.map((obj) => (
+                                <li key={obj.objectiveId} class="nqt-checklist-obj">
+                                  <span class="nqt-tag">
+                                    {formatObjectiveTypeLabel(obj.questType, locale)}
+                                  </span>
+                                  <div class="nqt-checklist-obj-body">
+                                    <span class="nqt-checklist-obj-text">{obj.text}</span>
+                                    <div class="nqt-obj-tags">
+                                      <RaidConstraintsPills
+                                        constraints={obj.raidConstraints}
+                                        daytimeFrom={obj.daytimeFrom}
+                                        daytimeTo={obj.daytimeTo}
+                                      />
+                                    </div>
+                                  </div>
+                                  {obj.required > 1 && (
+                                    <span class="nqt-mono nqt-text-muted">
+                                      {formatNumber(obj.current, locale)}/
+                                      {formatNumber(obj.required, locale)}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div class="nqt-prep-card nqt-prep-card-wide">
+                <p class="nqt-text-muted">
+                  {t("maps.noIncomplete", { map: activeMapName })}
+                  {!includeAvailable && t("maps.noIncompleteHint")}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

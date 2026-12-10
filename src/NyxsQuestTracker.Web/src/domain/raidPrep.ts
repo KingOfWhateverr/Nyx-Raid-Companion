@@ -1,4 +1,5 @@
 import type {
+  MapExfilDto,
   MapRefDto,
   QuestBranchDto,
   QuestConditionNodeDto,
@@ -31,12 +32,34 @@ export interface RaidPrepBringItem {
   inStashCount: number;
   firInStashCount: number;
   isSpecialItem: boolean;
+  isExfilFee?: boolean;
+  note?: string | null;
+  exfilNames?: string[];
+  sourceQuestIds?: string[];
+  sourceQuestTitles?: string[];
   quests: Array<{
     questId: string;
     title: string;
     traderName: string;
     count: number;
   }>;
+}
+
+export interface RaidPrepExfilRequirement {
+  key: string;
+  exitName: string;
+  displayName: string;
+  passageRequirement: string;
+  requiredItemTpl: string | null;
+  requiredItemLabel: string | null;
+  requiredItemCount: number;
+  requiredSlot: string | null;
+  requirementTip: string | null;
+  isPaidVex: boolean;
+  isTransit: boolean;
+  questIds: string[];
+  questTitles: string[];
+  objectiveSummaries: string[];
 }
 
 export interface RaidPrepExtractItem {
@@ -133,6 +156,7 @@ export interface RaidPrepSummary {
   hasTimeWindowConflict: boolean;
   synergyClusters: MapSynergyCluster[];
   loadoutConflicts: MapLoadoutConflict[];
+  exfilRequirements: RaidPrepExfilRequirement[];
 }
 
 export interface RaidPrepOptions {
@@ -140,6 +164,7 @@ export interface RaidPrepOptions {
   pinnedOnly?: boolean;
   pinnedQuestIds?: ReadonlySet<string>;
   repeatableQuests?: readonly RepeatableQuestDto[];
+  mapExfils?: readonly MapExfilDto[] | null;
 }
 
 export interface RecommendedMapScore {
@@ -640,6 +665,7 @@ interface NormalizedPrepObjective {
   conditionId: string;
   questType: string;
   conditionText: string;
+  exitName?: string | null;
   requiredCount: number | null;
   requiredItems: QuestItemRequirementDto[] | null;
   weaponAssembly: QuestWeaponAssemblyRequirementDto | null;
@@ -649,6 +675,336 @@ interface NormalizedPrepObjective {
   percent: number;
   state: ObjectiveProgressState;
   remainingQuantity: number | null;
+}
+
+const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
+const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
+const EUROS_TPL = "569668774bdc2da2298b4568";
+
+function resolveExfilItemLabel(
+  tpl: string | null | undefined,
+  explicitLabel: string | null | undefined
+): string | null {
+  const trimmed = explicitLabel?.trim();
+  if (trimmed) return trimmed;
+  const norm = tpl?.trim().toLowerCase();
+  if (!norm) return null;
+  if (norm === ROUBLES_TPL) return "Roubles";
+  if (norm === DOLLARS_TPL) return "Dollars";
+  if (norm === EUROS_TPL) return "Euros";
+  return tpl?.trim() || null;
+}
+
+function isVexExitName(exitName: string, displayName: string): boolean {
+  return /v-?ex|pp\s*exfil|e7_car|vehicle/i.test(`${exitName} ${displayName}`);
+}
+
+interface ExfilAccumulator {
+  key: string;
+  exitName: string;
+  displayName: string;
+  passageRequirement: string;
+  requiredItemTpl: string | null;
+  requiredItemLabel: string | null;
+  requiredItemCount: number;
+  requiredSlot: string | null;
+  requirementTip: string | null;
+  isPaidVex: boolean;
+  isTransit: boolean;
+  questIds: string[];
+  questIdSet: Set<string>;
+  questTitles: string[];
+  objectiveSummaries: string[];
+  objectiveSummarySet: Set<string>;
+}
+
+function mergeExfilEntry(
+  accMap: Map<string, ExfilAccumulator>,
+  entry: Omit<
+    ExfilAccumulator,
+    "questIds" | "questIdSet" | "questTitles" | "objectiveSummaries" | "objectiveSummarySet"
+  >,
+  questId: string,
+  questTitle: string,
+  objectiveSummary: string
+): void {
+  let acc = accMap.get(entry.key);
+  if (!acc) {
+    acc = {
+      ...entry,
+      questIds: [],
+      questIdSet: new Set(),
+      questTitles: [],
+      objectiveSummaries: [],
+      objectiveSummarySet: new Set(),
+    };
+    accMap.set(entry.key, acc);
+  }
+  if (questId && !acc.questIdSet.has(questId)) {
+    acc.questIdSet.add(questId);
+    acc.questIds.push(questId);
+    acc.questTitles.push(questTitle);
+  }
+  const cleanSummary = objectiveSummary.trim();
+  if (cleanSummary) {
+    const summaryKey = cleanSummary.toLowerCase();
+    if (!acc.objectiveSummarySet.has(summaryKey)) {
+      acc.objectiveSummarySet.add(summaryKey);
+      acc.objectiveSummaries.push(cleanSummary);
+    }
+  }
+}
+
+function buildEntryFromMapExfil(
+  exfil: MapExfilDto,
+  isTransitHint: boolean
+): Omit<
+  ExfilAccumulator,
+  "questIds" | "questIdSet" | "questTitles" | "objectiveSummaries" | "objectiveSummarySet"
+> {
+  const exitName = exfil.exitName.trim();
+  const displayName = exfil.displayName?.trim() || exitName;
+  const passageRequirement =
+    exfil.passageRequirement?.trim() || (isTransitHint ? "Transit" : "None");
+  const requiredItemTpl = exfil.requiredItemTpl?.trim() || null;
+  const requiredItemCount = Math.max(0, exfil.requiredItemCount ?? 0);
+  const requiredItemLabel = resolveExfilItemLabel(requiredItemTpl, exfil.requiredItemLabel);
+  const passageLower = passageRequirement.toLowerCase();
+  const isPaidVex =
+    (passageLower === "transferitem" && Boolean(requiredItemTpl) && requiredItemCount > 0) ||
+    isVexExitName(exitName, displayName);
+  const isTransit = passageLower === "transit" || isTransitHint;
+
+  return {
+    key: `exfil:${exitName.toLowerCase()}`,
+    exitName,
+    displayName,
+    passageRequirement,
+    requiredItemTpl,
+    requiredItemLabel,
+    requiredItemCount,
+    requiredSlot: exfil.requiredSlot?.trim() || null,
+    requirementTip: exfil.requirementTip?.trim() || null,
+    isPaidVex,
+    isTransit,
+  };
+}
+
+function accumulateObjectiveExfilRequirements(
+  obj: {
+    questType: string;
+    conditionText: string;
+    exitName?: string | null;
+  },
+  questId: string,
+  questTitle: string,
+  mapExfils: readonly MapExfilDto[],
+  accMap: Map<string, ExfilAccumulator>
+): void {
+  const rawExitName = obj.exitName?.trim() ?? "";
+  const qType = obj.questType.trim().toLowerCase();
+  const text = obj.conditionText.trim();
+  const isTransit = qType === "transit" || /\btransit to\b|\buse the transit\b/i.test(text);
+
+  // 1. Direct exitName match against mapExfils (or fallback synthesis)
+  if (rawExitName) {
+    const exitLower = rawExitName.toLowerCase();
+    const matched =
+      mapExfils.find((e) => e.exitName.trim().toLowerCase() === exitLower) ??
+      mapExfils.find((e) => e.displayName?.trim().toLowerCase() === exitLower);
+
+    if (matched) {
+      mergeExfilEntry(
+        accMap,
+        buildEntryFromMapExfil(matched, isTransit),
+        questId,
+        questTitle,
+        text
+      );
+    } else {
+      mergeExfilEntry(
+        accMap,
+        {
+          key: `${isTransit ? "transit" : "exit"}:${exitLower}`,
+          exitName: rawExitName,
+          displayName: rawExitName,
+          passageRequirement: isTransit ? "Transit" : "None",
+          requiredItemTpl: null,
+          requiredItemLabel: null,
+          requiredItemCount: 0,
+          requiredSlot: null,
+          requirementTip: null,
+          isPaidVex: isVexExitName(rawExitName, ""),
+          isTransit,
+        },
+        questId,
+        questTitle,
+        text
+      );
+    }
+    return;
+  }
+
+  // 2. Heuristic for vehicle extraction objectives when exitName is absent or null
+  const isExtractLike =
+    qType === "extract" ||
+    qType === "exitstatus" ||
+    qType === "exitname" ||
+    qType === "pmcextraction" ||
+    /extract|vehicle|v-?ex|taxi/i.test(text);
+  const mentionsVehicle = /vehicle|v-?ex|paid vehicle|taxi/i.test(text);
+
+  if (isExtractLike && mentionsVehicle) {
+    const matchedVex = mapExfils.filter(
+      (e) =>
+        e.eligibleForPmc !== false &&
+        (e.passageRequirement?.trim().toLowerCase() === "transferitem" ||
+          /v-?ex|pp\s*exfil|e7_car/i.test(e.exitName) ||
+          /v-?ex/i.test(e.displayName ?? ""))
+    );
+    for (const exfil of matchedVex) {
+      mergeExfilEntry(accMap, buildEntryFromMapExfil(exfil, false), questId, questTitle, text);
+    }
+    if (matchedVex.length > 0) {
+      return;
+    }
+  }
+
+  // 3. Transit objectives without exitName
+  if (isTransit) {
+    const targetMatch =
+      /\btransit(?:\s+from\s+.+?)?\s+to\s+([A-Za-z0-9][A-Za-z0-9\s'-]{1,40}?)(?:[.,;]|$)/i.exec(
+        text
+      );
+    const targetLabel = targetMatch?.[1]?.trim();
+    const exitName = targetLabel || text || "Transit";
+    const displayName = targetLabel ? `Transit to ${targetLabel}` : exitName;
+    const key = `transit:${exitName.toLowerCase()}`;
+
+    mergeExfilEntry(
+      accMap,
+      {
+        key,
+        exitName,
+        displayName,
+        passageRequirement: "Transit",
+        requiredItemTpl: null,
+        requiredItemLabel: null,
+        requiredItemCount: 0,
+        requiredSlot: null,
+        requirementTip: null,
+        isPaidVex: false,
+        isTransit: true,
+      },
+      questId,
+      questTitle,
+      text
+    );
+  }
+}
+
+function finalizeExfilRequirements(
+  accMap: Map<string, ExfilAccumulator>
+): RaidPrepExfilRequirement[] {
+  return Array.from(accMap.values())
+    .map((acc) => ({
+      key: acc.key,
+      exitName: acc.exitName,
+      displayName: acc.displayName,
+      passageRequirement: acc.passageRequirement,
+      requiredItemTpl: acc.requiredItemTpl,
+      requiredItemLabel: acc.requiredItemLabel,
+      requiredItemCount: acc.requiredItemCount,
+      requiredSlot: acc.requiredSlot,
+      requirementTip: acc.requirementTip,
+      isPaidVex: acc.isPaidVex,
+      isTransit: acc.isTransit,
+      questIds: acc.questIds,
+      questTitles: acc.questTitles,
+      objectiveSummaries: acc.objectiveSummaries,
+    }))
+    .sort((a, b) => {
+      if (a.isPaidVex !== b.isPaidVex) return a.isPaidVex ? -1 : 1;
+      if (a.isTransit !== b.isTransit) return a.isTransit ? -1 : 1;
+      return a.displayName.localeCompare(b.displayName);
+    });
+}
+
+export function collectMapExfilRequirements(
+  mapId: string,
+  index: BuiltQuestIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  options: RaidPrepOptions = {}
+): RaidPrepExfilRequirement[] {
+  const normalizedMap = normalizeMapBucketId(mapId);
+  if (!normalizedMap || isNonRaidMapId(normalizedMap)) {
+    return [];
+  }
+
+  const includeAvailable = options.includeAvailable ?? false;
+  const pinnedOnly = options.pinnedOnly ?? false;
+  const pinnedQuestIds = options.pinnedQuestIds;
+  const mapMeta = index.mapById.get(normalizedMap);
+  const mapExfils = options.mapExfils ?? mapMeta?.exfils ?? [];
+  const accMap = new Map<string, ExfilAccumulator>();
+
+  for (const quest of index.allQuests) {
+    const status = getQuestStatus(quest.questId, statusMaps);
+    if (!isQuestIncludedForRaidPrep(quest, status, includeAvailable, index, statusMaps)) {
+      continue;
+    }
+    if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) {
+      continue;
+    }
+
+    const title = getQuestDisplayTitle(quest);
+    const flat =
+      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+
+    for (const { node: obj, isLeaf } of flat) {
+      if (!objectiveMatchesMap(obj.map, normalizedMap)) continue;
+      if (isObjectiveComplete(quest.questId, obj, statusMaps)) continue;
+      if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly && !obj.exitName) {
+        continue;
+      }
+      accumulateObjectiveExfilRequirements(
+        {
+          questType: obj.questType ?? "",
+          conditionText: obj.conditionText ?? "",
+          exitName: obj.exitName ?? null,
+        },
+        quest.questId,
+        title,
+        mapExfils,
+        accMap
+      );
+    }
+  }
+
+  for (const rq of options.repeatableQuests ?? []) {
+    const isIncludedStatus =
+      isQuestActiveStatus(rq.status) || (includeAvailable && isQuestAvailableStatus(rq.status));
+    if (!isIncludedStatus) continue;
+    if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) continue;
+
+    for (const obj of rq.objectives) {
+      if (!objectiveMatchesMap(obj.map, normalizedMap)) continue;
+      if (obj.state === ObjectiveProgressState.Complete) continue;
+      accumulateObjectiveExfilRequirements(
+        {
+          questType: obj.conditionType ?? "",
+          conditionText: obj.text ?? "",
+          exitName: null,
+        },
+        rq.questId,
+        rq.title,
+        mapExfils,
+        accMap
+      );
+    }
+  }
+
+  return finalizeExfilRequirements(accMap);
 }
 
 export function buildRaidPrepSummary(
@@ -669,6 +1025,9 @@ export function buildRaidPrepSummary(
   const stashByTpl = buildStashLookup(inventoryStacks);
   const mapMeta = index.mapById.get(normalizedMap);
   const mapName = mapMeta?.name ?? normalizedMap;
+  const mapExfils = options.mapExfils ?? mapMeta?.exfils ?? [];
+  const exfilAccMap = new Map<string, ExfilAccumulator>();
+  const repeatableTraderById = new Map<string, string>();
 
   const bringMap = new Map<
     string,
@@ -680,6 +1039,8 @@ export function buildRaidPrepSummary(
       inStashCount: number;
       firInStashCount: number;
       isSpecialItem: boolean;
+      isExfilFee: boolean;
+      exfilNames: string[];
       quests: Map<string, { questId: string; title: string; traderName: string; count: number }>;
     }
   >();
@@ -788,6 +1149,7 @@ export function buildRaidPrepSummary(
 
     for (const obj of objectives) {
       matchedQuestIds.add(questId);
+      accumulateObjectiveExfilRequirements(obj, questId, title, mapExfils, exfilAccMap);
       const qType = obj.questType.trim().toLowerCase();
       const isBringOrPlant = BRING_OR_PLANT_TYPES.has(qType);
       const isFindOrExtract = FIND_OR_EXTRACT_TYPES.has(qType);
@@ -826,6 +1188,8 @@ export function buildRaidPrepSummary(
                 inStashCount: inStash,
                 firInStashCount: firInStash,
                 isSpecialItem: isSpecial,
+                isExfilFee: false,
+                exfilNames: [],
                 quests: new Map(),
               };
               bringMap.set(key, acc);
@@ -879,6 +1243,8 @@ export function buildRaidPrepSummary(
             inStashCount: 0,
             firInStashCount: 0,
             isSpecialItem: false,
+            isExfilFee: false,
+            exfilNames: [],
             quests: new Map(),
           };
           bringMap.set(key, acc);
@@ -1039,7 +1405,7 @@ export function buildRaidPrepSummary(
         continue;
       }
       // If a parent container has children and no requiredItems of its own, only inspect leaves
-      if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly) {
+      if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly && !obj.exitName) {
         continue;
       }
 
@@ -1061,6 +1427,7 @@ export function buildRaidPrepSummary(
         conditionId: obj.conditionId,
         questType: obj.questType ?? "",
         conditionText: obj.conditionText ?? "",
+        exitName: obj.exitName ?? null,
         requiredCount: obj.requiredCount,
         requiredItems: obj.requiredItems,
         weaponAssembly: obj.weaponAssembly ?? null,
@@ -1132,11 +1499,14 @@ export function buildRaidPrepSummary(
 
     if (normalizedObjectives.length > 0) {
       repeatableQuestCount++;
+      const repTraderName =
+        rq.traderName || (index.traderById.get(rq.traderId)?.name ?? rq.traderId);
+      repeatableTraderById.set(rq.questId, repTraderName);
       processQuestObjectives(
         rq.questId,
         rq.title,
         rq.traderId,
-        rq.traderName || (index.traderById.get(rq.traderId)?.name ?? rq.traderId),
+        repTraderName,
         traderColor,
         rq.status,
         normalizedObjectives,
@@ -1149,11 +1519,84 @@ export function buildRaidPrepSummary(
     }
   }
 
+  const exfilRequirements = finalizeExfilRequirements(exfilAccMap);
+
+  for (const exfil of exfilRequirements) {
+    if (!exfil.requiredItemTpl || exfil.requiredItemCount <= 0) {
+      continue;
+    }
+    if (!exfil.isPaidVex && exfil.passageRequirement.toLowerCase() !== "transferitem") {
+      continue;
+    }
+
+    const tplLower = exfil.requiredItemTpl.trim().toLowerCase();
+    if (!tplLower) continue;
+
+    const label = resolveExfilItemLabel(tplLower, exfil.requiredItemLabel) ?? tplLower;
+    const stash = stashByTpl.get(tplLower);
+    let acc = bringMap.get(tplLower);
+    if (!acc) {
+      acc = {
+        key: tplLower,
+        tpl: tplLower,
+        label,
+        totalNeeded: 0,
+        inStashCount: stash?.total ?? 0,
+        firInStashCount: stash?.fir ?? 0,
+        isSpecialItem: index.specialItemTplSet.has(tplLower),
+        isExfilFee: false,
+        exfilNames: [],
+        quests: new Map(),
+      };
+      bringMap.set(tplLower, acc);
+    }
+
+    acc.totalNeeded += exfil.requiredItemCount;
+    acc.isExfilFee = true;
+    if (!acc.exfilNames.includes(exfil.displayName)) {
+      acc.exfilNames.push(exfil.displayName);
+    }
+
+    for (let i = 0; i < exfil.questIds.length; i++) {
+      const qid = exfil.questIds[i];
+      const qTitle = exfil.questTitles[i] ?? qid;
+      const qMeta = index.questById.get(qid);
+      const traderName = qMeta
+        ? (index.traderById.get(qMeta.traderId)?.name ?? qMeta.traderId)
+        : (repeatableTraderById.get(qid) ?? "Exfil");
+      const prevQ = acc.quests.get(qid);
+      acc.quests.set(qid, {
+        questId: qid,
+        title: qTitle,
+        traderName,
+        count: (prevQ?.count ?? 0) + exfil.requiredItemCount,
+      });
+    }
+  }
+
   const bringIntoRaid: RaidPrepBringItem[] = Array.from(bringMap.values())
-    .map((item) => ({
-      ...item,
-      quests: Array.from(item.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
-    }))
+    .map((item) => {
+      const questsList = Array.from(item.quests.values()).sort((a, b) =>
+        a.title.localeCompare(b.title)
+      );
+      const note =
+        item.isExfilFee && item.exfilNames.length > 0
+          ? `V-Ex fee: ${item.exfilNames.join(", ")}`
+          : null;
+      return {
+        key: item.key,
+        tpl: item.tpl,
+        label: item.label,
+        totalNeeded: item.totalNeeded,
+        inStashCount: item.inStashCount,
+        firInStashCount: item.firInStashCount,
+        isSpecialItem: item.isSpecialItem,
+        ...(item.isExfilFee ? { isExfilFee: true, exfilNames: item.exfilNames, note } : {}),
+        sourceQuestIds: questsList.map((q) => q.questId),
+        sourceQuestTitles: questsList.map((q) => q.title),
+        quests: questsList,
+      };
+    })
     .sort((a, b) => a.label.localeCompare(b.label));
 
   const questItemsToExtract: RaidPrepExtractItem[] = Array.from(extractMap.values())
@@ -1224,6 +1667,7 @@ export function buildRaidPrepSummary(
     hasTimeWindowConflict: hasAnyTimeConflict,
     synergyClusters: synergies.clusters,
     loadoutConflicts: synergies.conflicts,
+    exfilRequirements,
   };
 }
 

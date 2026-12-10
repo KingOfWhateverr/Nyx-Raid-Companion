@@ -962,3 +962,207 @@ export function findTraderUnlockQuest(
 
   return fallbackFailed;
 }
+
+export type TraderAccessKind = "unlocked" | "trader_locked" | "quests_locked";
+
+export interface TraderAccessInfo {
+  kind: TraderAccessKind;
+  unlockLevel: number | null;
+  unlockQuestId: string | null;
+  unlockQuestTitle: string | null;
+  activeOrAvailableCount: number;
+  completedCount: number;
+  lockedQuestCount: number;
+}
+
+const KNOWN_TRADER_UNLOCK_QUEST_FALLBACKS: Record<string, readonly string[]> = {
+  // Jaeger <- Introduction
+  "5c0647fdd443bc2504c2d371": ["5d2495a886f77425cd51e403"],
+};
+
+function isPrerequisiteQuestMet(
+  quest: QuestBranchDto,
+  prereqId: string,
+  statusMaps: LiveStatusMaps | null | undefined
+): boolean {
+  const status = getQuestStatus(prereqId, statusMaps);
+  const edge = (quest.unlockedBy ?? []).find((e) => e.sourceQuestId === prereqId);
+  const targetStatuses =
+    edge?.targetStatuses && edge.targetStatuses.length > 0
+      ? edge.targetStatuses
+      : (quest.startRequirements ?? []).find(
+          (r) => r.questId === prereqId && r.statuses && r.statuses.length > 0
+        )?.statuses;
+  if (targetStatuses && targetStatuses.length > 0) {
+    return targetStatuses.includes(status);
+  }
+  return status === QuestStatus.Success;
+}
+
+function getUnmetPrerequisites(
+  quest: QuestBranchDto,
+  traderId: string,
+  questIndex: BuiltQuestIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Array<{ questId: string; quest: QuestBranchDto | null; isCrossTrader: boolean }> {
+  const seen = new Set<string>();
+  const unmet: Array<{ questId: string; quest: QuestBranchDto | null; isCrossTrader: boolean }> =
+    [];
+  const normTraderId = traderId.trim().toLowerCase();
+
+  for (const rawPid of quest.prerequisiteQuestIds ?? []) {
+    const pid = rawPid.trim();
+    if (!pid || seen.has(pid)) continue;
+    seen.add(pid);
+    if (isPrerequisiteQuestMet(quest, pid, statusMaps)) continue;
+    const prereqQuest = questIndex.questById.get(pid) ?? null;
+    const isCrossTrader = prereqQuest
+      ? prereqQuest.traderId.trim().toLowerCase() !== normTraderId
+      : false;
+    unmet.push({ questId: pid, quest: prereqQuest, isCrossTrader });
+  }
+
+  unmet.sort((a, b) => {
+    if (a.isCrossTrader !== b.isCrossTrader) return a.isCrossTrader ? -1 : 1;
+    const lvlA = a.quest?.minLevel ?? Number.MAX_SAFE_INTEGER;
+    const lvlB = b.quest?.minLevel ?? Number.MAX_SAFE_INTEGER;
+    if (lvlA !== lvlB) return lvlA - lvlB;
+    const titleA = a.quest ? getQuestDisplayTitle(a.quest) : a.questId;
+    const titleB = b.quest ? getQuestDisplayTitle(b.quest) : b.questId;
+    return titleA.localeCompare(titleB);
+  });
+
+  return unmet;
+}
+
+export function getTraderAccessState(
+  traderId: string,
+  traderQuests: readonly QuestBranchDto[],
+  questIndex: BuiltQuestIndex,
+  statusMaps: LiveStatusMaps,
+  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>,
+  playerLevel: number
+): TraderAccessInfo {
+  let activeOrAvailableCount = 0;
+  let completedCount = 0;
+  let lockedQuestCount = 0;
+
+  for (const quest of traderQuests) {
+    const cat = getQuestStatusCategory(getQuestStatus(quest.questId, statusMaps));
+    if (cat === "active" || cat === "available") {
+      activeOrAvailableCount++;
+    } else if (cat === "complete") {
+      completedCount++;
+    } else if (cat === "locked") {
+      lockedQuestCount++;
+    }
+  }
+
+  const normTraderId = traderId.trim().toLowerCase();
+  const traderStatus =
+    traderStatusById.get(traderId) ??
+    Array.from(traderStatusById.values()).find(
+      (info) => info.traderId.trim().toLowerCase() === normTraderId
+    );
+  const traderLocked = traderStatus ? !traderStatus.unlocked || traderStatus.disabled : false;
+
+  if (traderLocked) {
+    let unlockQuest = findTraderUnlockQuest(traderId, questIndex, traderStatusById, statusMaps);
+    if (!unlockQuest) {
+      for (const fallbackId of KNOWN_TRADER_UNLOCK_QUEST_FALLBACKS[normTraderId] ?? []) {
+        const candidate = questIndex.questById.get(fallbackId);
+        if (candidate) {
+          unlockQuest = candidate;
+          break;
+        }
+      }
+    }
+    if (
+      !unlockQuest &&
+      questIndex.lightkeeperTraderId?.trim().toLowerCase() === normTraderId &&
+      questIndex.lightkeeperUnlockQuestId
+    ) {
+      const lkRoot = questIndex.questById.get(questIndex.lightkeeperUnlockQuestId);
+      if (lkRoot) {
+        const unmet = getUnmetPrerequisites(lkRoot, traderId, questIndex, statusMaps);
+        unlockQuest = unmet[0]?.quest ?? lkRoot;
+      }
+    }
+
+    const unlockLevel =
+      unlockQuest?.minLevel != null && unlockQuest.minLevel > playerLevel
+        ? unlockQuest.minLevel
+        : null;
+
+    return {
+      kind: "trader_locked",
+      unlockLevel,
+      unlockQuestId: unlockQuest?.questId ?? null,
+      unlockQuestTitle: unlockQuest ? getQuestDisplayTitle(unlockQuest) : null,
+      activeOrAvailableCount,
+      completedCount,
+      lockedQuestCount,
+    };
+  }
+
+  if (activeOrAvailableCount === 0 && completedCount === 0 && lockedQuestCount > 0) {
+    const traderQuestIdSet = new Set(traderQuests.map((q) => q.questId));
+    const rootsRaw = traderQuests.filter(
+      (q) => !(q.prerequisiteQuestIds ?? []).some((pid) => traderQuestIdSet.has(pid))
+    );
+    const candidates = (rootsRaw.length > 0 ? rootsRaw : [...traderQuests]).map((quest) => ({
+      quest,
+      unmet: getUnmetPrerequisites(quest, traderId, questIndex, statusMaps),
+    }));
+
+    candidates.sort((a, b) => {
+      const lvlDiff = (a.quest.minLevel ?? 0) - (b.quest.minLevel ?? 0);
+      if (lvlDiff !== 0) return lvlDiff;
+      const unmetDiff = a.unmet.length - b.unmet.length;
+      if (unmetDiff !== 0) return unmetDiff;
+      return getQuestDisplayTitle(a.quest).localeCompare(getQuestDisplayTitle(b.quest));
+    });
+
+    const earliest = candidates[0];
+    if (earliest) {
+      const { quest: root, unmet } = earliest;
+      const unlockLevel =
+        root.minLevel != null && root.minLevel > playerLevel ? root.minLevel : null;
+
+      if (unmet.length > 0) {
+        const primaryUnmet = unmet[0];
+        return {
+          kind: "quests_locked",
+          unlockLevel,
+          unlockQuestId: primaryUnmet.quest?.questId ?? primaryUnmet.questId,
+          unlockQuestTitle: primaryUnmet.quest
+            ? getQuestDisplayTitle(primaryUnmet.quest)
+            : primaryUnmet.questId,
+          activeOrAvailableCount,
+          completedCount,
+          lockedQuestCount,
+        };
+      }
+
+      return {
+        kind: "quests_locked",
+        unlockLevel,
+        unlockQuestId: root.questId,
+        unlockQuestTitle: getQuestDisplayTitle(root),
+        activeOrAvailableCount,
+        completedCount,
+        lockedQuestCount,
+      };
+    }
+  }
+
+  return {
+    kind: "unlocked",
+    unlockLevel: null,
+    unlockQuestId: null,
+    unlockQuestTitle: null,
+    activeOrAvailableCount,
+    completedCount,
+    lockedQuestCount,
+  };
+}

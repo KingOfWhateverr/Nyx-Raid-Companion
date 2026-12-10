@@ -84,7 +84,8 @@ public sealed record QuestConditionNodeDto(
     [property: JsonPropertyName("visibilityConditionTargets")] IReadOnlyList<string> VisibilityConditionTargets,
     [property: JsonPropertyName("children")] List<QuestConditionNodeDto> Children,
     [property: JsonPropertyName("weaponAssembly")] QuestWeaponAssemblyRequirementDto? WeaponAssembly = null,
-    [property: JsonPropertyName("raidConstraints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRaidConstraintsDto? RaidConstraints = null
+    [property: JsonPropertyName("raidConstraints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRaidConstraintsDto? RaidConstraints = null,
+    [property: JsonPropertyName("exitName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExitName = null
 );
 
 public sealed record QuestLinkDtoV2

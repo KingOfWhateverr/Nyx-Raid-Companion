@@ -244,8 +244,11 @@ export function fetchPinnedQuests(profileId?: string): Promise<PinnedQuestsRespo
 export interface UpdatePinsPayload {
   pinnedQuestIds?: readonly string[];
   pinnedHideoutTargets?: readonly string[];
+  pinnedCraftIds?: readonly string[];
   profileId?: string;
 }
+
+export type UpdatePinsRequestDto = UpdatePinsPayload;
 
 export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResponseDto> {
   const body: Record<string, unknown> = {};
@@ -258,6 +261,9 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResp
   if (payload.pinnedHideoutTargets !== undefined) {
     body.pinnedHideoutTargets = Array.from(payload.pinnedHideoutTargets);
   }
+  if (payload.pinnedCraftIds !== undefined) {
+    body.pinnedCraftIds = Array.from(payload.pinnedCraftIds);
+  }
   return requestJson<PinnedQuestsResponseDto>("/api/settings/pins", {
     method: "POST",
     headers: JSON_POST_HEADERS,
@@ -268,12 +274,14 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResp
 export function updatePinnedQuests(
   pinnedQuestIds: readonly string[],
   profileId?: string,
-  pinnedHideoutTargets?: readonly string[]
+  pinnedHideoutTargets?: readonly string[],
+  pinnedCraftIds?: readonly string[]
 ): Promise<PinnedQuestsResponseDto> {
   return updatePins({
     profileId,
     pinnedQuestIds,
     pinnedHideoutTargets,
+    pinnedCraftIds,
   });
 }
 

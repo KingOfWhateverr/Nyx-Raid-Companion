@@ -7,6 +7,7 @@ using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Traders;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
 
 namespace NyxsQuestTracker.Server.Web.Ui;
@@ -91,10 +92,11 @@ internal static class QuestBoardUiMetadataHelper
         TraderLocaleResolver traderLocale,
         TraderAvatarResolver traderAvatars,
         SptDisplayNameResolver displayNameResolver,
-        SptProgressionMetadataProvider? progressionMetadata = null)
+        SptProgressionMetadataProvider? progressionMetadata = null,
+        SptMapExfilCatalog? mapExfilCatalog = null)
     {
         var traders = BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata);
-        var maps = BuildMapMetadataList(tree, mapLocale);
+        var maps = BuildMapMetadataList(tree, mapLocale, mapExfilCatalog);
         var specialItemTpls = CollectSpecialItemTpls(tree, displayNameResolver);
         var pmcLevelCumulativeXp = progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>();
 
@@ -298,7 +300,8 @@ internal static class QuestBoardUiMetadataHelper
 
     private static IReadOnlyList<object> BuildMapMetadataList(
         QuestTreeIndexResponseDto tree,
-        MapLocaleResolver mapLocale)
+        MapLocaleResolver mapLocale,
+        SptMapExfilCatalog? mapExfilCatalog = null)
     {
         var mapIds = new HashSet<string>(s_mapBucketUiOrder.Keys, StringComparer.OrdinalIgnoreCase);
         mapIds.Remove(FactoryNightMapId);
@@ -339,6 +342,9 @@ internal static class QuestBoardUiMetadataHelper
                 var order = GetMapUiOrderIndex(mapId);
                 var isSynthetic = s_syntheticMapIds.Contains(mapId);
                 TryGetMapBannerAssetUrl(mapId, out var bannerUrl);
+                var exfils = isSynthetic
+                    ? Array.Empty<MapExfilDto>()
+                    : (mapExfilCatalog?.GetExfilsForMap(mapId) ?? Array.Empty<MapExfilDto>());
 
                 return new
                 {
@@ -347,6 +353,7 @@ internal static class QuestBoardUiMetadataHelper
                     order,
                     bannerUrl,
                     isSynthetic,
+                    exfils,
                 };
             })
             .OrderBy(m => m.order)

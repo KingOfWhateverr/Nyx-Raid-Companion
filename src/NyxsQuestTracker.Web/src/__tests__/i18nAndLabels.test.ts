@@ -8,6 +8,7 @@ import {
   formatRewardAmount,
   formatTriggerLabel,
   getQuestStatusLabel,
+  getTraderAccessState,
   isTraderLocked,
 } from "../domain/questIndex";
 import { getBcp47LocaleTag, LOCALE_DICTIONARIES, SPT_LOCALE_CODES, t } from "../i18n";
@@ -479,5 +480,226 @@ describe("i18n & canonical labeling", () => {
     });
 
     expect(buildAchievementUnlockSearchEntries(null, "en", index)).toEqual([]);
+  });
+
+  it("classifies trader access across trader_locked, quests_locked (level/prereq), and unlocked states", () => {
+    const skierId = "58330581ace78e27b8b10cee";
+    const peacekeeperId = "5935c25fb3acc3127c3d8cd9";
+    const ragmanId = "5ac3b934156ae10c4430e83c";
+    const jaegerId = "5c0647fdd443bc2504c2d371";
+    const mechanicId = "5a7c2eca46aef81a7ca2145d";
+
+    const qIntro = makeQuest({
+      questId: "5d2495a886f77425cd51e403",
+      questName: "Introduction",
+      title: "Introduction",
+      traderId: mechanicId,
+      minLevel: 2,
+    });
+    const qJaegerFirst = makeQuest({
+      questId: "q-jaeger-1",
+      questName: "Acquaintance",
+      title: "Acquaintance",
+      traderId: jaegerId,
+      minLevel: 2,
+    });
+    const qRagmanFirst = makeQuest({
+      questId: "q-ragman-only-business",
+      questName: "Only Business",
+      title: "Only Business",
+      traderId: ragmanId,
+      minLevel: 15,
+    });
+    const qSkierFftw1 = makeQuest({
+      questId: "q-fftw-1",
+      questName: "Friend from the West - Part 1",
+      title: "Friend from the West - Part 1",
+      traderId: skierId,
+      minLevel: 9,
+    });
+    const qSkierFftw2 = makeQuest({
+      questId: "q-fftw-2",
+      questName: "Friend from the West - Part 2",
+      title: "Friend from the West - Part 2",
+      traderId: skierId,
+      minLevel: 9,
+      prerequisiteQuestIds: ["q-fftw-1"],
+    });
+    const qPkFishingGear = makeQuest({
+      questId: "q-pk-fishing",
+      questName: "Fishing Gear",
+      title: "Fishing Gear",
+      traderId: peacekeeperId,
+      minLevel: 10,
+      prerequisiteQuestIds: ["q-fftw-2"],
+    });
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "trader-access-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 5, questCount: 6, leafCount: 0, unresolvedLeafCount: 0 },
+      traders: [
+        { traderId: mechanicId, name: "Mechanic", quests: [qIntro] },
+        { traderId: jaegerId, name: "Jaeger", quests: [qJaegerFirst] },
+        { traderId: ragmanId, name: "Ragman", quests: [qRagmanFirst] },
+        { traderId: skierId, name: "Skier", quests: [qSkierFftw1, qSkierFftw2] },
+        { traderId: peacekeeperId, name: "Peacekeeper", quests: [qPkFishingGear] },
+      ],
+    };
+    const index = buildQuestIndex(tree, null);
+
+    const statusMapsLocked = buildLiveStatusMaps([
+      {
+        questId: "5d2495a886f77425cd51e403",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-jaeger-1",
+        status: QuestStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-ragman-only-business",
+        status: QuestStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-fftw-1",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-fftw-2",
+        status: QuestStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-pk-fishing",
+        status: QuestStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const traderStatuses = new Map<string, QuestStatusTraderInfoDto>([
+      [
+        jaegerId,
+        {
+          traderId: jaegerId,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0,
+          nextResupply: 0,
+          unlocked: false,
+          disabled: false,
+        },
+      ],
+      [
+        ragmanId,
+        {
+          traderId: ragmanId,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+      [
+        peacekeeperId,
+        {
+          traderId: peacekeeperId,
+          loyaltyLevel: 1,
+          salesSum: 0,
+          standing: 0,
+          nextResupply: 0,
+          unlocked: true,
+          disabled: false,
+        },
+      ],
+    ]);
+
+    // 1. trader_locked: Jaeger (unlocked: false) resolves Introduction
+    const jaegerAccess = getTraderAccessState(
+      jaegerId,
+      [qJaegerFirst],
+      index,
+      statusMapsLocked,
+      traderStatuses,
+      1
+    );
+    expect(jaegerAccess).toMatchObject({
+      kind: "trader_locked",
+      unlockQuestId: "5d2495a886f77425cd51e403",
+      unlockQuestTitle: "Introduction",
+      unlockLevel: 2,
+    });
+
+    // 2. quests_locked (level gate): Ragman Only Business at player level 1 -> Lv 15
+    const ragmanLocked = getTraderAccessState(
+      ragmanId,
+      [qRagmanFirst],
+      index,
+      statusMapsLocked,
+      traderStatuses,
+      1
+    );
+    expect(ragmanLocked).toMatchObject({
+      kind: "quests_locked",
+      unlockLevel: 15,
+      unlockQuestId: "q-ragman-only-business",
+      unlockQuestTitle: "Only Business",
+      lockedQuestCount: 1,
+    });
+
+    // 3. quests_locked (quest prereq): Peacekeeper Fishing Gear gated by Skier Friend from the West - Part 2
+    const pkLocked = getTraderAccessState(
+      peacekeeperId,
+      [qPkFishingGear],
+      index,
+      statusMapsLocked,
+      traderStatuses,
+      12
+    );
+    expect(pkLocked).toMatchObject({
+      kind: "quests_locked",
+      unlockQuestId: "q-fftw-2",
+      unlockQuestTitle: "Friend from the West - Part 2",
+      unlockLevel: null,
+      lockedQuestCount: 1,
+    });
+
+    // 4. unlocked: once Ragman's first quest becomes AvailableForStart at level 15
+    const statusMapsUnlocked = buildLiveStatusMaps([
+      {
+        questId: "q-ragman-only-business",
+        status: QuestStatus.AvailableForStart,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const ragmanUnlocked = getTraderAccessState(
+      ragmanId,
+      [qRagmanFirst],
+      index,
+      statusMapsUnlocked,
+      traderStatuses,
+      15
+    );
+    expect(ragmanUnlocked).toMatchObject({
+      kind: "unlocked",
+      unlockLevel: null,
+      unlockQuestId: null,
+      activeOrAvailableCount: 1,
+    });
   });
 });

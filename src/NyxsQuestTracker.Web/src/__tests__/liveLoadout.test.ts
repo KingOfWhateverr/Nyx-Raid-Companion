@@ -2121,4 +2121,130 @@ describe("liveLoadout domain engine", () => {
       diffRecapBaselines(next, next, index, statusMaps, [], null, null, nextAchievements)
     ).toEqual([]);
   });
+
+  it("evaluates paid V-Ex exfil_fee checks across ready, pack_from_stash, and missing states", () => {
+    const roublesTpl = "5449016a4bdc2d6f028b456f";
+    const meta: QuestBoardMetaDto = {
+      modVersion: "4.1.0",
+      indexVersion: "vex-loadout-1",
+      indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+      collectorQuestId: "collector",
+      traders: [{ traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
+      maps: [
+        {
+          mapId: "sandbox",
+          name: "Ground Zero",
+          order: 100,
+          bannerUrl: null,
+          isSynthetic: false,
+          exfils: [
+            {
+              exitName: "Sandbox_VExit",
+              displayName: "Police Cordon V-Ex",
+              passageRequirement: "TransferItem",
+              requiredItemTpl: roublesTpl,
+              requiredItemLabel: "Roubles",
+              requiredItemCount: 5000,
+              eligibleForPmc: true,
+            },
+          ],
+        },
+      ],
+      specialItemTpls: [],
+    };
+    const quest = makeQuest("q-vex", "Burning Rubber", PRAPOR_ID, [
+      {
+        objectiveId: "obj-vex",
+        conditionId: "c-vex",
+        rootConditionId: "c-vex",
+        questId: "q-vex",
+        map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
+        questType: "ExitName",
+        targetQuestId: null,
+        exitName: "Sandbox_VExit",
+        conditionText: "Extract at Police Cordon V-Ex",
+        requiredCount: 1,
+        requiredItems: null,
+        completionState: "Unknown",
+        conditionIndex: 0,
+        parentId: null,
+        visibilityConditionTargets: [],
+        children: [],
+      },
+    ]);
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "vex-loadout-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      traders: [{ traderId: PRAPOR_ID, name: "Prapor", quests: [quest] }],
+    };
+
+    const index = buildQuestIndex(tree, meta);
+    const statusMaps = buildLiveStatusMaps([
+      { questId: "q-vex", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
+    ]);
+
+    const emptyLoadout: PmcLoadoutSnapshotDto = {
+      equippedWeapons: [],
+      equippedGear: [],
+      carriedItems: [],
+      questRaidItems: [],
+      questStashItems: [],
+    };
+
+    // 1. Ready when carried in secure container / pockets / rig / backpack >= 5,000
+    const readyEval = evaluateRaidLoadout(
+      "sandbox",
+      index,
+      statusMaps,
+      [{ templateId: roublesTpl, count: 5000, foundInRaid: false }],
+      {
+        ...emptyLoadout,
+        carriedItems: [
+          {
+            templateId: roublesTpl,
+            label: "Roubles",
+            count: 5000,
+            firCount: 0,
+            inSecuredContainerCount: 5000,
+          },
+        ],
+      }
+    );
+    const readyFee = readyEval.checks.find((c) => c.kind === "exfil_fee")!;
+    expect(readyFee).toBeDefined();
+    expect(readyFee.status).toBe("ready");
+    expect(readyFee.neededCount).toBe(5000);
+    expect(readyFee.packedCount).toBe(5000);
+    expect(readyFee.inSecuredContainerCount).toBe(5000);
+    expect(readyFee.exfilDisplayName).toBe("Police Cordon V-Ex");
+
+    // 2. Pack from stash when carried < 5,000 and stash has >= 5,000
+    const stashEval = evaluateRaidLoadout(
+      "sandbox",
+      index,
+      statusMaps,
+      [{ templateId: roublesTpl, count: 12000, foundInRaid: false }],
+      emptyLoadout
+    );
+    const stashFee = stashEval.checks.find((c) => c.kind === "exfil_fee")!;
+    expect(stashFee.status).toBe("pack_from_stash");
+    expect(stashFee.packedCount).toBe(0);
+    expect(stashFee.inStashCount).toBe(12000);
+
+    // 3. Missing when total owned < 5,000
+    const missingEval = evaluateRaidLoadout(
+      "sandbox",
+      index,
+      statusMaps,
+      [{ templateId: roublesTpl, count: 2000, foundInRaid: false }],
+      emptyLoadout
+    );
+    const missingFee = missingEval.checks.find((c) => c.kind === "exfil_fee")!;
+    expect(missingFee.status).toBe("missing");
+    expect(missingFee.inStashCount).toBe(2000);
+    expect(missingEval.overallStatus).toBe("missing");
+  });
 });

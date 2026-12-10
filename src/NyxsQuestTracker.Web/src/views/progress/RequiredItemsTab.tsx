@@ -1,17 +1,30 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
-import { evaluateItemKeepVerdict, findCraftSuggestionsForItem } from "../../domain/hideoutIntel";
+import {
+  buildPinnedCraftSummaries,
+  evaluateGroupKeepVerdict,
+  findCraftSuggestionsForTpls,
+  makeHideoutPinKey,
+} from "../../domain/hideoutIntel";
 import {
   type AllocationSourceTier,
   buildItemAllocations,
+  type ItemAllocationCommitment,
   type ItemAllocationGroup,
+  isCurrencyTemplateId,
   isHandInObjectiveType,
+  stackMatchesQualifiers,
 } from "../../domain/itemAllocation";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../../domain/questIndex";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
-import type { HideoutProgressResponseDto, RequiredItemInventoryStackDto } from "../../types/api";
+import {
+  type HideoutAreaProgressDto,
+  type HideoutProgressResponseDto,
+  QuestStatus,
+  type RequiredItemInventoryStackDto,
+} from "../../types/api";
 import { clampPercent } from "./progressUtils";
 
 export interface RequiredItemsTabProps {
@@ -21,6 +34,94 @@ export interface RequiredItemsTabProps {
   hideoutProgress: HideoutProgressResponseDto | null;
   locale: string;
   t: Translator;
+}
+
+type ItemsScope = "now" | "all" | "pinned";
+type ItemsSource = "all" | "quests" | "hideout";
+type ItemsTypeFilter = "all" | "items" | "currency";
+
+function isStageConstructibleOrUnlocked(area: HideoutAreaProgressDto, stageIdx: number): boolean {
+  if (stageIdx !== 0 || area.isConstructing) {
+    return false;
+  }
+  const stages =
+    area.upcomingStages && area.upcomingStages.length > 0
+      ? area.upcomingStages
+      : area.nextStage
+        ? [area.nextStage]
+        : [];
+  const stage = stages[0];
+  if (!stage) return false;
+  return stage.requirements.every((req) => req.kind.trim().toLowerCase() !== "area" || req.isMet);
+}
+
+function recomputeGroupFromCommitments(
+  base: Pick<
+    ItemAllocationGroup,
+    | "key"
+    | "title"
+    | "isCurrency"
+    | "targetItemTpls"
+    | "targetItemLabels"
+    | "qualifiers"
+    | "inStashTotal"
+    | "inStashFir"
+  >,
+  commitments: readonly ItemAllocationCommitment[]
+): ItemAllocationGroup {
+  let totalNeeded = 0;
+  let firNeeded = 0;
+  let nonFirNeeded = 0;
+  let questNeeded = 0;
+  let hideoutNeeded = 0;
+  let allocatedTotal = 0;
+  let shortageTotal = 0;
+  let activeNeeded = 0;
+  let activeAllocated = 0;
+  let activeShortage = 0;
+
+  for (const c of commitments) {
+    totalNeeded += c.remainingNeeded;
+    if (c.foundInRaid) firNeeded += c.remainingNeeded;
+    else nonFirNeeded += c.remainingNeeded;
+    if (c.source === "quest") questNeeded += c.remainingNeeded;
+    else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
+    allocatedTotal += c.allocatedFromStash;
+    shortageTotal += c.shortage;
+    if (c.tier === "active") {
+      activeNeeded += c.remainingNeeded;
+      activeAllocated += c.allocatedFromStash;
+      activeShortage += c.shortage;
+    }
+  }
+
+  return {
+    key: base.key,
+    title: base.title,
+    isCurrency: base.isCurrency,
+    targetItemTpls: base.targetItemTpls,
+    targetItemLabels: base.targetItemLabels,
+    qualifiers: base.qualifiers,
+    hasFirRequirement: commitments.some((c) => c.foundInRaid && c.remainingNeeded > 0),
+    hasKappaRequirement: commitments.some((c) => c.isKappaRequired),
+    hasActiveRequirement: commitments.some((c) => c.tier === "active" && c.remainingNeeded > 0),
+    hasQuestSource: commitments.some((c) => c.source === "quest"),
+    hasHideoutSource: commitments.some((c) => c.source === "hideout"),
+    totalNeeded,
+    firNeeded,
+    nonFirNeeded,
+    questNeeded,
+    hideoutNeeded,
+    isContended: questNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
+    inStashTotal: base.inStashTotal,
+    inStashFir: base.inStashFir,
+    allocatedTotal,
+    shortageTotal,
+    activeNeeded,
+    activeAllocated,
+    activeShortage,
+    commitments: [...commitments],
+  };
 }
 
 export function RequiredItemsTab({
@@ -37,94 +138,303 @@ export function RequiredItemsTab({
   const repeatableQuests = state.repeatableQuests;
   const pinnedQuestIds = state.pinnedQuestIds;
   const pinnedHideoutTargets = state.pinnedHideoutTargets;
+  const pinnedCraftIds = state.pinnedCraftIds;
 
   const [search, setSearch] = useState("");
-  const [kindFilter, setKindFilter] = useState<"all" | "items" | "currency">("all");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "quests" | "hideout">("all");
-  const [nextHideoutStageOnly, setNextHideoutStageOnly] = useState(false);
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [remainingOnly, setRemainingOnly] = useState(true);
-  const [kappaOnly, setKappaOnly] = useState(false);
+  const [scope, setScope] = useState<ItemsScope>("now");
+  const [sourceFilter, setSourceFilter] = useState<ItemsSource>("all");
+  const [typeFilter, setTypeFilter] = useState<ItemsTypeFilter>("all");
   const [firOnly, setFirOnly] = useState(false);
   const [shortageOnly, setShortageOnly] = useState(false);
-  const [contendedOnly, setContendedOnly] = useState(false);
-  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [sharedOnly, setSharedOnly] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [acceptedExpanded, setAcceptedExpanded] = useState(false);
+  const [acceptedSearch, setAcceptedSearch] = useState("");
 
-  const includeHideout = sourceFilter !== "quests";
+  const handleSourceChange = (nextSource: ItemsSource) => {
+    setSourceFilter(nextSource);
+    if (nextSource !== "all") {
+      setSharedOnly(false);
+    }
+  };
 
-  const allocation = useMemo(
-    () =>
-      buildItemAllocations(
-        questIndex,
-        statusMaps,
-        inventoryStacks,
-        includeHideout ? hideoutProgress : null,
-        {
-          priorityMode: allocationPriority,
-          sourceFilter,
-          nextHideoutStageOnly,
-          includeRepeatables,
-          repeatableQuests,
-          pinnedOnly,
-          pinnedQuestIds,
-          pinnedHideoutTargets,
+  const resetFilters = () => {
+    setScope("now");
+    setSourceFilter("all");
+    setTypeFilter("all");
+    setFirOnly(false);
+    setShortageOnly(false);
+    setSharedOnly(false);
+    setSearch("");
+  };
+
+  const hasFilterOverrides =
+    scope !== "now" ||
+    sourceFilter !== "all" ||
+    typeFilter !== "all" ||
+    firOnly ||
+    shortageOnly ||
+    sharedOnly ||
+    search.trim().length > 0;
+
+  const stashCountsByTpl = useMemo(() => {
+    const map = new Map<string, { total: number; fir: number }>();
+    for (const stack of inventoryStacks) {
+      const tpl = stack.templateId?.trim().toLowerCase();
+      if (!tpl || stack.count <= 0) continue;
+      const cur = map.get(tpl) ?? { total: 0, fir: 0 };
+      cur.total += stack.count;
+      if (stack.foundInRaid) cur.fir += stack.count;
+      map.set(tpl, cur);
+    }
+    return map;
+  }, [inventoryStacks]);
+
+  const scopedHideoutProgress = useMemo<HideoutProgressResponseDto | null>(() => {
+    if (sourceFilter === "quests" || !hideoutProgress) {
+      return null;
+    }
+    if (scope === "all") {
+      return hideoutProgress;
+    }
+    const filteredAreas = hideoutProgress.areas.map((area) => {
+      const stages =
+        area.upcomingStages && area.upcomingStages.length > 0
+          ? area.upcomingStages
+          : area.nextStage
+            ? [area.nextStage]
+            : [];
+      const keptStages = stages.filter((stage, idx) => {
+        const pinKey = makeHideoutPinKey(area.type, stage.level);
+        const isPinnedStage = pinnedHideoutTargets.has(pinKey);
+        const isConstructingStage = area.isConstructing && idx === 0;
+        if (isConstructingStage) return false;
+        if (scope === "pinned") {
+          return isPinnedStage;
         }
-      ),
+        // scope === "now": next unlocked/constructible stage OR pinned stage
+        return isPinnedStage || isStageConstructibleOrUnlocked(area, idx);
+      });
+      return {
+        ...area,
+        nextStage: keptStages[0] ?? null,
+        upcomingStages: keptStages,
+      };
+    });
+
+    return {
+      ...hideoutProgress,
+      areas: filteredAreas,
+    };
+  }, [sourceFilter, hideoutProgress, scope, pinnedHideoutTargets]);
+
+  const baseAllocation = useMemo(
+    () =>
+      buildItemAllocations(questIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
+        priorityMode: allocationPriority,
+        sourceFilter,
+        nextHideoutStageOnly: false,
+        includeRepeatables,
+        repeatableQuests,
+        pinnedOnly: scope === "pinned",
+        pinnedQuestIds,
+        pinnedHideoutTargets,
+      }),
     [
       questIndex,
       statusMaps,
       inventoryStacks,
-      hideoutProgress,
-      includeHideout,
+      scopedHideoutProgress,
       allocationPriority,
       sourceFilter,
-      nextHideoutStageOnly,
       includeRepeatables,
       repeatableQuests,
-      pinnedOnly,
+      scope,
       pinnedQuestIds,
       pinnedHideoutTargets,
     ]
   );
 
-  const isAllocationUnfiltered =
-    sourceFilter === "all" && !nextHideoutStageOnly && !pinnedOnly && includeRepeatables;
+  const fullAllocation = useMemo(
+    () =>
+      buildItemAllocations(questIndex, statusMaps, inventoryStacks, hideoutProgress, {
+        priorityMode: allocationPriority,
+        sourceFilter: "all",
+        nextHideoutStageOnly: false,
+        includeRepeatables: true,
+        repeatableQuests,
+        pinnedOnly: false,
+      }),
+    [questIndex, statusMaps, inventoryStacks, hideoutProgress, allocationPriority, repeatableQuests]
+  );
 
-  const fullAllocation = useMemo(() => {
-    if (isAllocationUnfiltered) {
-      return allocation;
+  const pinnedCraftSummaries = useMemo(
+    () => buildPinnedCraftSummaries(pinnedCraftIds, hideoutProgress, questIndex, statusMaps),
+    [pinnedCraftIds, hideoutProgress, questIndex, statusMaps]
+  );
+
+  const scopedGroups = useMemo(() => {
+    const groupByKey = new Map<string, ItemAllocationGroup>();
+    const singleTplGroupKey = new Map<string, string>();
+
+    for (const g of baseAllocation.groups) {
+      const keptCommitments = g.commitments.filter((c) => {
+        if (c.remainingNeeded <= 0) return false;
+        if (scope !== "now") return true;
+        if (c.source === "hideout") return true;
+        return (
+          c.tier === "active" ||
+          c.tier === "available" ||
+          (c.questId !== null &&
+            pinnedQuestIds.has(c.questId) &&
+            c.questStatus !== QuestStatus.Success)
+        );
+      });
+      if (keptCommitments.length === 0) continue;
+
+      const rebuilt = recomputeGroupFromCommitments(g, keptCommitments);
+      groupByKey.set(rebuilt.key, rebuilt);
+      if (
+        rebuilt.targetItemTpls.length === 1 &&
+        rebuilt.qualifiers.dogtagLevel === null &&
+        rebuilt.qualifiers.minDurability === null &&
+        rebuilt.qualifiers.maxDurability === null &&
+        !rebuilt.qualifiers.isEncoded
+      ) {
+        singleTplGroupKey.set(rebuilt.targetItemTpls[0].trim().toLowerCase(), rebuilt.key);
+      }
     }
-    return buildItemAllocations(questIndex, statusMaps, inventoryStacks, hideoutProgress, {
-      priorityMode: allocationPriority,
-      sourceFilter: "all",
-      nextHideoutStageOnly: false,
-      includeRepeatables: true,
-      repeatableQuests,
-      pinnedOnly: false,
+
+    // Merge pinned craft ingredients when hideout/crafts are in scope
+    if (sourceFilter !== "quests" && pinnedCraftSummaries.length > 0) {
+      const craftModifiedKeys = new Set<string>();
+
+      for (const craft of pinnedCraftSummaries) {
+        for (let idx = 0; idx < (craft.recipe.ingredients ?? []).length; idx++) {
+          const ing = craft.recipe.ingredients[idx];
+          const tpl = ing.templateId?.trim();
+          if (!tpl || ing.count <= 0) continue;
+          const normTpl = tpl.toLowerCase();
+          const sig = `Single||||0|${normTpl}`;
+          const existingKey = singleTplGroupKey.get(normTpl) ?? (groupByKey.has(sig) ? sig : null);
+
+          let targetGroup: ItemAllocationGroup;
+          if (existingKey && groupByKey.has(existingKey)) {
+            targetGroup = groupByKey.get(existingKey) as ItemAllocationGroup;
+          } else {
+            const stash = stashCountsByTpl.get(normTpl) ?? {
+              total: Math.max(0, ing.inStashCount ?? 0),
+              fir: 0,
+            };
+            targetGroup = recomputeGroupFromCommitments(
+              {
+                key: sig,
+                title: ing.label?.trim() || tpl,
+                isCurrency: isCurrencyTemplateId(tpl),
+                targetItemTpls: [tpl],
+                targetItemLabels: [ing.label?.trim() || tpl],
+                qualifiers: {
+                  dogtagLevel: null,
+                  minDurability: null,
+                  maxDurability: null,
+                  isEncoded: false,
+                },
+                inStashTotal: stash.total,
+                inStashFir: stash.fir,
+              },
+              []
+            );
+            groupByKey.set(sig, targetGroup);
+            singleTplGroupKey.set(normTpl, sig);
+          }
+
+          targetGroup.commitments.push({
+            id: `craft|${craft.recipeId}|${normTpl}|${idx}`,
+            groupKey: targetGroup.key,
+            source: "hideout",
+            tier: "hideout",
+            questId: null,
+            questTitle: `${craft.areaName}: ${craft.title}`,
+            traderId: null,
+            traderName: t("progress.craftSourceTag"),
+            objectiveId: `craft:${craft.recipeId}:${idx}`,
+            objectiveType: "Craft",
+            isKappaRequired: false,
+            isNextHideoutStage: true,
+            foundInRaid: ing.requiresFoundInRaid === true,
+            totalRequired: ing.count,
+            alreadyHandedOver: 0,
+            remainingNeeded: ing.count,
+            allocatedFromStash: 0,
+            shortage: ing.count,
+            questStatus: null,
+          });
+          craftModifiedKeys.add(targetGroup.key);
+        }
+      }
+
+      for (const key of craftModifiedKeys) {
+        const grp = groupByKey.get(key);
+        if (!grp) continue;
+        // Re-allocate stash across this group's commitments (FIR commitments take FIR first)
+        let remFir = grp.inStashFir;
+        let remNonFir = Math.max(0, grp.inStashTotal - grp.inStashFir);
+        const sorted = [...grp.commitments].sort((a, b) => {
+          if (a.foundInRaid !== b.foundInRaid) return a.foundInRaid ? -1 : 1;
+          return 0;
+        });
+        for (const c of sorted) {
+          let take = 0;
+          if (c.foundInRaid) {
+            take = Math.min(c.remainingNeeded, remFir);
+            remFir -= take;
+          } else {
+            const takeNonFir = Math.min(c.remainingNeeded, remNonFir);
+            remNonFir -= takeNonFir;
+            const takeFir = Math.min(c.remainingNeeded - takeNonFir, remFir);
+            remFir -= takeFir;
+            take = takeNonFir + takeFir;
+          }
+          c.allocatedFromStash = take;
+          c.shortage = Math.max(0, c.remainingNeeded - take);
+        }
+        groupByKey.set(key, recomputeGroupFromCommitments(grp, grp.commitments));
+      }
+    }
+
+    return Array.from(groupByKey.values()).sort((a, b) => {
+      if (a.isCurrency !== b.isCurrency) return a.isCurrency ? -1 : 1;
+      if (b.shortageTotal !== a.shortageTotal) return b.shortageTotal - a.shortageTotal;
+      return a.title.localeCompare(b.title);
     });
   }, [
-    isAllocationUnfiltered,
-    allocation,
-    questIndex,
-    statusMaps,
-    inventoryStacks,
-    hideoutProgress,
-    allocationPriority,
-    repeatableQuests,
+    baseAllocation.groups,
+    scope,
+    pinnedQuestIds,
+    sourceFilter,
+    pinnedCraftSummaries,
+    stashCountsByTpl,
+    t,
   ]);
+
+  const scopedTypeCounts = useMemo(() => {
+    let items = 0;
+    let currency = 0;
+    for (const g of scopedGroups) {
+      if (g.isCurrency) currency++;
+      else items++;
+    }
+    return { all: scopedGroups.length, items, currency };
+  }, [scopedGroups]);
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allocation.groups.filter((g) => {
-      if (kindFilter === "items" && g.isCurrency) return false;
-      if (kindFilter === "currency" && !g.isCurrency) return false;
-      if (activeOnly && !g.hasActiveRequirement) return false;
-      if (remainingOnly && g.totalNeeded <= 0) return false;
-      if (kappaOnly && !g.hasKappaRequirement) return false;
+    return scopedGroups.filter((g) => {
+      if (typeFilter === "items" && g.isCurrency) return false;
+      if (typeFilter === "currency" && !g.isCurrency) return false;
       if (firOnly && !g.hasFirRequirement) return false;
       if (shortageOnly && g.shortageTotal <= 0) return false;
-      if (contendedOnly && !g.isContended) return false;
+      if (sharedOnly && sourceFilter === "all" && !g.isContended) return false;
       if (q) {
         const matchTitle = g.title.toLowerCase().includes(q);
         const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
@@ -133,17 +443,7 @@ export function RequiredItemsTab({
       }
       return true;
     });
-  }, [
-    allocation.groups,
-    search,
-    kindFilter,
-    activeOnly,
-    remainingOnly,
-    kappaOnly,
-    firOnly,
-    shortageOnly,
-    contendedOnly,
-  ]);
+  }, [scopedGroups, search, typeFilter, firOnly, shortageOnly, sharedOnly, sourceFilter]);
 
   useEffect(() => {
     if (selectedKey && filteredGroups.some((g) => g.key === selectedKey)) {
@@ -155,17 +455,92 @@ export function RequiredItemsTab({
   const activeGroup: ItemAllocationGroup | null =
     filteredGroups.find((g) => g.key === selectedKey) ?? filteredGroups[0] ?? null;
 
-  const activePrimaryTpl = activeGroup?.targetItemTpls[0] ?? "";
+  useEffect(() => {
+    setAcceptedExpanded(false);
+    setAcceptedSearch("");
+  }, [activeGroup?.key]);
 
   const keepVerdict = useMemo(() => {
-    if (!activePrimaryTpl) return null;
-    return evaluateItemKeepVerdict(activePrimaryTpl, fullAllocation, inventoryStacks);
-  }, [activePrimaryTpl, fullAllocation, inventoryStacks]);
+    if (!activeGroup) return null;
+    return evaluateGroupKeepVerdict(activeGroup, fullAllocation, inventoryStacks);
+  }, [activeGroup, fullAllocation, inventoryStacks]);
 
   const craftSuggestions = useMemo(() => {
-    if (!activePrimaryTpl) return [];
-    return findCraftSuggestionsForItem(activePrimaryTpl, hideoutProgress, questIndex, statusMaps);
-  }, [activePrimaryTpl, hideoutProgress, questIndex, statusMaps]);
+    if (!activeGroup || activeGroup.targetItemTpls.length === 0) return [];
+    return findCraftSuggestionsForTpls(
+      activeGroup.targetItemTpls,
+      hideoutProgress,
+      questIndex,
+      statusMaps
+    );
+  }, [activeGroup, hideoutProgress, questIndex, statusMaps]);
+
+  const acceptedItemsSummary = useMemo(() => {
+    if (!activeGroup || activeGroup.targetItemTpls.length <= 1) {
+      return null;
+    }
+
+    const ownedByTpl = new Map<string, number>();
+    const uniqueNormTpls = Array.from(
+      new Set(activeGroup.targetItemTpls.map((tpl) => tpl.trim().toLowerCase()).filter(Boolean))
+    );
+    for (const normTpl of uniqueNormTpls) {
+      const tplSet = new Set([normTpl]);
+      let sum = 0;
+      for (const stack of inventoryStacks) {
+        if (stack.count <= 0) continue;
+        if (stackMatchesQualifiers(tplSet, activeGroup.qualifiers, stack)) {
+          sum += stack.count;
+        }
+      }
+      ownedByTpl.set(normTpl, sum);
+    }
+
+    const byLabel = new Map<string, { label: string; owned: number; seenTpls: Set<string> }>();
+    for (let i = 0; i < activeGroup.targetItemTpls.length; i++) {
+      const rawTpl = activeGroup.targetItemTpls[i]?.trim();
+      if (!rawTpl) continue;
+      const normTpl = rawTpl.toLowerCase();
+      const label = (activeGroup.targetItemLabels[i] ?? "").trim() || rawTpl;
+      const labelKey = label.toLowerCase();
+      const ownedForTpl = ownedByTpl.get(normTpl) ?? 0;
+
+      const existing = byLabel.get(labelKey);
+      if (existing) {
+        if (!existing.seenTpls.has(normTpl)) {
+          existing.seenTpls.add(normTpl);
+          existing.owned += ownedForTpl;
+        }
+      } else {
+        byLabel.set(labelKey, {
+          label,
+          owned: ownedForTpl,
+          seenTpls: new Set([normTpl]),
+        });
+      }
+    }
+
+    const entries = Array.from(byLabel.values())
+      .map(({ label, owned }) => ({ label, owned }))
+      .sort((a, b) => {
+        const aOwned = a.owned > 0 ? 1 : 0;
+        const bOwned = b.owned > 0 ? 1 : 0;
+        if (bOwned !== aOwned) return bOwned - aOwned;
+        if (b.owned !== a.owned) return b.owned - a.owned;
+        return a.label.localeCompare(b.label);
+      });
+
+    const ownedVariants = entries.filter((e) => e.owned > 0).length;
+    const totalOwnedUnits = entries.reduce((sum, e) => sum + e.owned, 0);
+    const defaultLimit = Math.max(8, Math.min(12, ownedVariants));
+
+    return {
+      entries,
+      totalCount: entries.length,
+      totalOwnedUnits,
+      defaultLimit,
+    };
+  }, [activeGroup, inventoryStacks]);
 
   const isNonFirHideoutPolicy =
     (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase() === "non_fir";
@@ -198,165 +573,159 @@ export function RequiredItemsTab({
 
   return (
     <div class="nqt-items-tab">
-      <div class="nqt-filter-bar nqt-items-toolbar">
-        <input
-          type="search"
-          class="nqt-input"
-          placeholder={t("progress.itemsSearchPlaceholder")}
-          value={search}
-          onInput={(e) => setSearch(e.currentTarget.value)}
-        />
-        <div class="nqt-segmented">
-          <button
-            type="button"
-            class={`nqt-seg-btn ${kindFilter === "all" ? "is-active" : ""}`}
-            onClick={() => setKindFilter("all")}
-          >
-            {t("progress.itemsFilterAll", { count: allocation.groups.length })}
-          </button>
-          <button
-            type="button"
-            class={`nqt-seg-btn ${kindFilter === "items" ? "is-active" : ""}`}
-            onClick={() => setKindFilter("items")}
-          >
-            {t("progress.itemsFilterItems", { count: allocation.itemGroups.length })}
-          </button>
-          <button
-            type="button"
-            class={`nqt-seg-btn ${kindFilter === "currency" ? "is-active" : ""}`}
-            onClick={() => setKindFilter("currency")}
-          >
-            {t("progress.itemsFilterCurrency", { count: allocation.currencyGroups.length })}
-          </button>
-        </div>
+      <div class="nqt-filter-bar nqt-items-toolbar-stack">
+        {/* Row 1: Search, Scope, Source, Allocation Priority & Reset */}
+        <div class="nqt-items-toolbar-row">
+          <input
+            type="search"
+            class="nqt-input"
+            placeholder={t("progress.itemsSearchPlaceholder")}
+            value={search}
+            onInput={(e) => setSearch(e.currentTarget.value)}
+          />
 
-        <div class="nqt-segmented">
-          <button
-            type="button"
-            class={`nqt-seg-btn ${sourceFilter === "all" ? "is-active" : ""}`}
-            onClick={() => setSourceFilter("all")}
-          >
-            {t("progress.sourceAll")}
-          </button>
-          <button
-            type="button"
-            class={`nqt-seg-btn ${sourceFilter === "quests" ? "is-active" : ""}`}
-            onClick={() => setSourceFilter("quests")}
-          >
-            {t("progress.sourceQuests")}
-          </button>
-          <button
-            type="button"
-            class={`nqt-seg-btn ${sourceFilter === "hideout" ? "is-active" : ""}`}
-            onClick={() => setSourceFilter("hideout")}
-          >
-            {t("progress.sourceHideout")}
-          </button>
-        </div>
+          <div class="nqt-segmented" role="group" aria-label={t("progress.scopeNow")}>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${scope === "now" ? "is-active" : ""}`}
+              onClick={() => setScope("now")}
+            >
+              {t("progress.scopeNow")}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${scope === "all" ? "is-active" : ""}`}
+              onClick={() => setScope("all")}
+            >
+              {t("progress.scopeAll")}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${scope === "pinned" ? "is-active" : ""}`}
+              onClick={() => setScope("pinned")}
+            >
+              {t("progress.scopePinned")}
+            </button>
+          </div>
 
-        <div class="nqt-segmented">
-          <button
-            type="button"
-            class={`nqt-seg-btn ${allocationPriority === "quests_first" ? "is-active" : ""}`}
-            onClick={() => appStore.setAllocationPriority("quests_first")}
-          >
-            {t("progress.priorityQuestsFirst")}
-          </button>
-          <button
-            type="button"
-            class={`nqt-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
-            onClick={() => appStore.setAllocationPriority("hideout_first")}
-          >
-            {t("progress.priorityHideoutFirst")}
-          </button>
-        </div>
+          <div class="nqt-segmented" role="group" aria-label={t("progress.sourceAll")}>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${sourceFilter === "all" ? "is-active" : ""}`}
+              onClick={() => handleSourceChange("all")}
+            >
+              {t("progress.sourceAll")}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${sourceFilter === "quests" ? "is-active" : ""}`}
+              onClick={() => handleSourceChange("quests")}
+            >
+              {t("progress.sourceQuestsShort")}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${sourceFilter === "hideout" ? "is-active" : ""}`}
+              onClick={() => handleSourceChange("hideout")}
+            >
+              {t("progress.sourceHideoutShort")}
+            </button>
+          </div>
 
-        <div class="nqt-filter-toggles">
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={includeRepeatables}
-              onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
-            />
-            <span>{t("progress.includeRepeatables")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={contendedOnly}
-              onChange={(e) => setContendedOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.contendedOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={pinnedOnly}
-              onChange={(e) => setPinnedOnly(e.currentTarget.checked)}
-            />
-            <span>{t("pin.pinnedOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={activeOnly}
-              onChange={(e) => setActiveOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.activeOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={remainingOnly}
-              onChange={(e) => setRemainingOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.remainingOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={kappaOnly}
-              onChange={(e) => setKappaOnly(e.currentTarget.checked)}
-            />
-            <span>{t("common.kappa")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={firOnly}
-              onChange={(e) => setFirOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.firOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={includeHideout}
-              onChange={(e) => setSourceFilter(e.currentTarget.checked ? "all" : "quests")}
-            />
-            <span>{t("progress.hideout")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={nextHideoutStageOnly}
-              onChange={(e) => setNextHideoutStageOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.nextStageOnly")}</span>
-          </label>
-          <label class="nqt-toggle-chip">
-            <input
-              type="checkbox"
-              checked={shortageOnly}
-              onChange={(e) => setShortageOnly(e.currentTarget.checked)}
-            />
-            <span>{t("progress.shortageOnly")}</span>
-          </label>
-          {isNonFirHideoutPolicy && (
-            <span class="nqt-hideout-policy-pill is-non-fir">
-              {t("progress.nonFirHideoutPill")}
-            </span>
+          <div class="nqt-segmented">
+            <button
+              type="button"
+              class={`nqt-seg-btn ${allocationPriority === "quests_first" ? "is-active" : ""}`}
+              onClick={() => appStore.setAllocationPriority("quests_first")}
+            >
+              {t("progress.priorityQuestsFirst")}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
+              onClick={() => appStore.setAllocationPriority("hideout_first")}
+            >
+              {t("progress.priorityHideoutFirst")}
+            </button>
+          </div>
+
+          {hasFilterOverrides && (
+            <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
+              {t("progress.resetFilters")}
+            </button>
           )}
+        </div>
+
+        {/* Row 2: Type & Flags */}
+        <div class="nqt-items-toolbar-row">
+          <div class="nqt-segmented">
+            <button
+              type="button"
+              class={`nqt-seg-btn ${typeFilter === "all" ? "is-active" : ""}`}
+              onClick={() => setTypeFilter("all")}
+            >
+              {t("progress.itemsFilterAll", { count: scopedTypeCounts.all })}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${typeFilter === "items" ? "is-active" : ""}`}
+              onClick={() => setTypeFilter("items")}
+            >
+              {t("progress.itemsFilterItems", { count: scopedTypeCounts.items })}
+            </button>
+            <button
+              type="button"
+              class={`nqt-seg-btn ${typeFilter === "currency" ? "is-active" : ""}`}
+              onClick={() => setTypeFilter("currency")}
+            >
+              {t("progress.itemsFilterCurrency", { count: scopedTypeCounts.currency })}
+            </button>
+          </div>
+
+          <div class="nqt-filter-toggles">
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={firOnly}
+                onChange={(e) => setFirOnly(e.currentTarget.checked)}
+              />
+              <span>{t("progress.firOnly")}</span>
+            </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={shortageOnly}
+                onChange={(e) => setShortageOnly(e.currentTarget.checked)}
+              />
+              <span>{t("progress.shortageOnly")}</span>
+            </label>
+            <label
+              class={`nqt-toggle-chip ${sourceFilter !== "all" ? "is-disabled" : ""}`}
+              title={t("progress.sharedTooltip")}
+            >
+              <input
+                type="checkbox"
+                checked={sharedOnly}
+                disabled={sourceFilter !== "all"}
+                onChange={(e) => setSharedOnly(e.currentTarget.checked)}
+              />
+              <span>{t("progress.sharedOnly")}</span>
+            </label>
+            <label class={`nqt-toggle-chip ${sourceFilter === "hideout" ? "is-disabled" : ""}`}>
+              <input
+                type="checkbox"
+                checked={includeRepeatables}
+                disabled={sourceFilter === "hideout"}
+                onChange={(e) => appStore.setIncludeRepeatablesInItems(e.currentTarget.checked)}
+              />
+              <span>{t("progress.includeRepeatables")}</span>
+            </label>
+            {isNonFirHideoutPolicy && (
+              <span class="nqt-hideout-policy-pill is-non-fir">
+                {t("progress.nonFirHideoutPill")}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -367,6 +736,11 @@ export function RequiredItemsTab({
               <div class="nqt-empty-state">
                 <strong>{t("progress.noItemsMatch")}</strong>
                 <p>{t("progress.noItemsHint")}</p>
+                {hasFilterOverrides && (
+                  <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
+                    {t("progress.resetFilters")}
+                  </button>
+                )}
               </div>
             ) : (
               filteredGroups.map((group) => {
@@ -389,7 +763,9 @@ export function RequiredItemsTab({
                           </span>
                         )}
                         {group.isContended && (
-                          <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
+                          <span class="nqt-contended-badge" title={t("progress.sharedTooltip")}>
+                            {t("progress.sharedBadge")}
+                          </span>
                         )}
                         {group.hasFirRequirement && (
                           <span class="nqt-fir-badge">{t("common.fir")}</span>
@@ -452,13 +828,6 @@ export function RequiredItemsTab({
               <div class="nqt-item-detail-head">
                 <div>
                   <h3 class="nqt-detail-title">{activeGroup.title}</h3>
-                  {activeGroup.targetItemLabels.length > 1 && (
-                    <p class="nqt-text-muted nqt-text-sm">
-                      {t("progress.acceptedLabels", {
-                        labels: activeGroup.targetItemLabels.join(" / "),
-                      })}
-                    </p>
-                  )}
                   {activeGroup.isContended && (
                     <p class="nqt-warn-text nqt-text-sm nqt-mono">
                       {t("progress.contendedSplit", {
@@ -474,7 +843,9 @@ export function RequiredItemsTab({
                     <span class="nqt-tag nqt-tag-handin">{t("handIn.readyLabel")}</span>
                   )}
                   {activeGroup.isContended && (
-                    <span class="nqt-contended-badge">{t("progress.contendedBadge")}</span>
+                    <span class="nqt-contended-badge" title={t("progress.sharedTooltip")}>
+                      {t("progress.sharedBadge")}
+                    </span>
                   )}
                   {activeGroup.hasFirRequirement && (
                     <span class="nqt-fir-badge">{t("common.fir")}</span>
@@ -489,6 +860,66 @@ export function RequiredItemsTab({
                   )}
                 </div>
               </div>
+
+              {acceptedItemsSummary && (
+                <div class="nqt-accepted-items-box">
+                  <div class="nqt-accepted-items-head">
+                    <span class="nqt-section-heading nqt-accepted-items-title">
+                      {t("progress.acceptedItemsHeading", {
+                        total: formatNumber(acceptedItemsSummary.totalCount, locale),
+                        owned: formatNumber(acceptedItemsSummary.totalOwnedUnits, locale),
+                      })}
+                    </span>
+                    {acceptedItemsSummary.totalCount > acceptedItemsSummary.defaultLimit && (
+                      <button
+                        type="button"
+                        class="nqt-btn nqt-btn-xs"
+                        onClick={() => setAcceptedExpanded((v) => !v)}
+                      >
+                        {acceptedExpanded
+                          ? t("progress.acceptedShowFewer")
+                          : t("progress.acceptedShowAll", {
+                              count: formatNumber(acceptedItemsSummary.totalCount, locale),
+                            })}
+                      </button>
+                    )}
+                  </div>
+
+                  {acceptedExpanded && acceptedItemsSummary.totalCount > 16 && (
+                    <input
+                      type="search"
+                      class="nqt-input nqt-accepted-search"
+                      placeholder={t("progress.acceptedSearchPlaceholder")}
+                      value={acceptedSearch}
+                      onInput={(e) => setAcceptedSearch(e.currentTarget.value)}
+                    />
+                  )}
+
+                  <div class="nqt-accepted-chips">
+                    {(() => {
+                      const filterQ = acceptedExpanded ? acceptedSearch.trim().toLowerCase() : "";
+                      const baseList = acceptedExpanded
+                        ? acceptedItemsSummary.entries.filter(
+                            (e) => !filterQ || e.label.toLowerCase().includes(filterQ)
+                          )
+                        : acceptedItemsSummary.entries.slice(0, acceptedItemsSummary.defaultLimit);
+                      return baseList.map((entry) => (
+                        <span
+                          key={entry.label}
+                          class={`nqt-accepted-chip ${entry.owned > 0 ? "is-owned" : ""}`}
+                        >
+                          <span>{entry.label}</span>
+                          {entry.owned > 0 && (
+                            <span class="nqt-accepted-owned-badge nqt-mono">
+                              ×{formatNumber(entry.owned, locale)}
+                            </span>
+                          )}
+                        </span>
+                      ));
+                    })()}
+                  </div>
+                </div>
+              )}
 
               <div class="nqt-item-stats-grid">
                 <div class="nqt-kpi-mini">
@@ -610,7 +1041,7 @@ export function RequiredItemsTab({
                               <span>{c.questTitle}</span>
                             )}
                           </td>
-                          <td>{c.source === "hideout" ? t("progress.hideout") : c.traderName}</td>
+                          <td>{c.source === "hideout" ? c.traderName : c.traderName}</td>
                           <td>
                             {c.foundInRaid ? (
                               <span class="nqt-fir-badge">{t("common.fir")}</span>

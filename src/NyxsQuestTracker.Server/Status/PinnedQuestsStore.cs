@@ -36,38 +36,13 @@ public sealed class PinnedQuestsStore
     }
 
     public IReadOnlyList<string> GetPinnedQuestIds(string? profileId)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return Array.Empty<string>();
-        }
-
-        var normalizedProfileId = profileId.Trim();
-        lock (_gate)
-        {
-            EnsureLoaded();
-            return _document.ByProfileId.TryGetValue(normalizedProfileId, out var pins)
-                ? pins
-                : Array.Empty<string>();
-        }
-    }
+        => GetProfilePins(profileId, static doc => doc.ByProfileId);
 
     public IReadOnlyList<string> GetPinnedHideoutTargets(string? profileId)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return Array.Empty<string>();
-        }
+        => GetProfilePins(profileId, static doc => doc.HideoutByProfileId);
 
-        var normalizedProfileId = profileId.Trim();
-        lock (_gate)
-        {
-            EnsureLoaded();
-            return _document.HideoutByProfileId.TryGetValue(normalizedProfileId, out var targets)
-                ? targets
-                : Array.Empty<string>();
-        }
-    }
+    public IReadOnlyList<string> GetPinnedCraftIds(string? profileId)
+        => GetProfilePins(profileId, static doc => doc.CraftsByProfileId);
 
     public IReadOnlyList<string> SetPinnedQuestIds(string? profileId, IEnumerable<string>? questIds)
         => UpdateProfilePins(
@@ -75,7 +50,9 @@ public sealed class PinnedQuestsStore
             updateQuests: true,
             questIds: questIds,
             updateHideout: false,
-            hideoutTargets: null).PinnedQuestIds;
+            hideoutTargets: null,
+            updateCrafts: false,
+            craftIds: null).PinnedQuestIds;
 
     public IReadOnlyList<string> SetPinnedHideoutTargets(string? profileId, IEnumerable<string>? targets)
         => UpdateProfilePins(
@@ -83,34 +60,104 @@ public sealed class PinnedQuestsStore
             updateQuests: false,
             questIds: null,
             updateHideout: true,
-            hideoutTargets: targets).PinnedHideoutTargets;
+            hideoutTargets: targets,
+            updateCrafts: false,
+            craftIds: null).PinnedHideoutTargets;
+
+    public IReadOnlyList<string> SetPinnedCraftIds(string? profileId, IEnumerable<string>? craftIds)
+        => UpdateProfilePins(
+            profileId,
+            updateQuests: false,
+            questIds: null,
+            updateHideout: false,
+            hideoutTargets: null,
+            updateCrafts: true,
+            craftIds: craftIds).PinnedCraftIds;
 
     public (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets) SetAllPins(
         string? profileId,
         IEnumerable<string>? questIds,
         IEnumerable<string>? hideoutTargets)
+    {
+        var updated = UpdateProfilePins(
+            profileId,
+            updateQuests: true,
+            questIds: questIds,
+            updateHideout: true,
+            hideoutTargets: hideoutTargets,
+            updateCrafts: false,
+            craftIds: null);
+        return (updated.PinnedQuestIds, updated.PinnedHideoutTargets);
+    }
+
+    public (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds) SetAllPins(
+        string? profileId,
+        IEnumerable<string>? questIds,
+        IEnumerable<string>? hideoutTargets,
+        IEnumerable<string>? craftIds)
         => UpdateProfilePins(
             profileId,
             updateQuests: true,
             questIds: questIds,
             updateHideout: true,
-            hideoutTargets: hideoutTargets);
+            hideoutTargets: hideoutTargets,
+            updateCrafts: true,
+            craftIds: craftIds);
 
-    private (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets) UpdateProfilePins(
+    public (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds) SetPins(
+        string? profileId,
+        bool updateQuests = false,
+        IEnumerable<string>? questIds = null,
+        bool updateHideout = false,
+        IEnumerable<string>? hideoutTargets = null,
+        bool updateCrafts = false,
+        IEnumerable<string>? craftIds = null)
+        => UpdateProfilePins(
+            profileId,
+            updateQuests,
+            questIds,
+            updateHideout,
+            hideoutTargets,
+            updateCrafts,
+            craftIds);
+
+    private IReadOnlyList<string> GetProfilePins(
+        string? profileId,
+        Func<PinnedQuestsDocumentDto, Dictionary<string, IReadOnlyList<string>>> mapSelector)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return Array.Empty<string>();
+        }
+
+        var normalizedProfileId = profileId.Trim();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return mapSelector(_document).TryGetValue(normalizedProfileId, out var pins)
+                ? pins
+                : Array.Empty<string>();
+        }
+    }
+
+    private (IReadOnlyList<string> PinnedQuestIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds) UpdateProfilePins(
         string? profileId,
         bool updateQuests,
         IEnumerable<string>? questIds,
         bool updateHideout,
-        IEnumerable<string>? hideoutTargets)
+        IEnumerable<string>? hideoutTargets,
+        bool updateCrafts,
+        IEnumerable<string>? craftIds)
     {
         if (string.IsNullOrWhiteSpace(profileId))
         {
-            return (Array.Empty<string>(), Array.Empty<string>());
+            return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         }
 
         var normalizedProfileId = profileId.Trim();
         var normalizedQuests = updateQuests ? NormalizeQuestIds(questIds) : null;
         var normalizedHideout = updateHideout ? NormalizeHideoutTargets(hideoutTargets) : null;
+        var normalizedCrafts = updateCrafts ? NormalizeCraftIds(craftIds) : null;
 
         lock (_gate)
         {
@@ -122,60 +169,72 @@ public sealed class PinnedQuestsStore
             var updatedHideoutMap = new Dictionary<string, IReadOnlyList<string>>(
                 _document.HideoutByProfileId,
                 StringComparer.OrdinalIgnoreCase);
+            var updatedCraftsMap = new Dictionary<string, IReadOnlyList<string>>(
+                _document.CraftsByProfileId,
+                StringComparer.OrdinalIgnoreCase);
 
-            if (normalizedQuests is not null)
-            {
-                if (normalizedQuests.Count == 0)
-                {
-                    updatedQuestsMap.Remove(normalizedProfileId);
-                }
-                else
-                {
-                    updatedQuestsMap[normalizedProfileId] = normalizedQuests;
-                }
-            }
-
-            if (normalizedHideout is not null)
-            {
-                if (normalizedHideout.Count == 0)
-                {
-                    updatedHideoutMap.Remove(normalizedProfileId);
-                }
-                else
-                {
-                    updatedHideoutMap[normalizedProfileId] = normalizedHideout;
-                }
-            }
+            ApplyProfileUpdate(updatedQuestsMap, normalizedProfileId, normalizedQuests);
+            ApplyProfileUpdate(updatedHideoutMap, normalizedProfileId, normalizedHideout);
+            ApplyProfileUpdate(updatedCraftsMap, normalizedProfileId, normalizedCrafts);
 
             var updatedDoc = new PinnedQuestsDocumentDto
             {
                 SchemaVersion = CurrentSchemaVersion,
                 ByProfileId = updatedQuestsMap,
                 HideoutByProfileId = updatedHideoutMap,
+                CraftsByProfileId = updatedCraftsMap,
             };
 
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, updatedDoc, Sanitize);
             _document = updatedDoc;
 
-            var resultQuests = updatedQuestsMap.TryGetValue(normalizedProfileId, out var q)
-                ? q
-                : Array.Empty<string>();
-            var resultHideout = updatedHideoutMap.TryGetValue(normalizedProfileId, out var h)
-                ? h
-                : Array.Empty<string>();
-            return (resultQuests, resultHideout);
+            return (
+                ReadProfileMapValue(updatedQuestsMap, normalizedProfileId),
+                ReadProfileMapValue(updatedHideoutMap, normalizedProfileId),
+                ReadProfileMapValue(updatedCraftsMap, normalizedProfileId));
         }
     }
 
-    internal static IReadOnlyList<string> NormalizeQuestIds(IEnumerable<string>? questIds)
+    private static void ApplyProfileUpdate(
+        Dictionary<string, IReadOnlyList<string>> map,
+        string normalizedProfileId,
+        IReadOnlyList<string>? normalizedValues)
     {
-        if (questIds is null)
+        if (normalizedValues is null)
+        {
+            return;
+        }
+
+        if (normalizedValues.Count == 0)
+        {
+            map.Remove(normalizedProfileId);
+        }
+        else
+        {
+            map[normalizedProfileId] = normalizedValues;
+        }
+    }
+
+    private static IReadOnlyList<string> ReadProfileMapValue(
+        Dictionary<string, IReadOnlyList<string>> map,
+        string normalizedProfileId)
+        => map.TryGetValue(normalizedProfileId, out var values) ? values : Array.Empty<string>();
+
+    internal static IReadOnlyList<string> NormalizeQuestIds(IEnumerable<string>? questIds)
+        => NormalizeDistinctIds(questIds);
+
+    internal static IReadOnlyList<string> NormalizeCraftIds(IEnumerable<string>? craftIds)
+        => NormalizeDistinctIds(craftIds);
+
+    private static IReadOnlyList<string> NormalizeDistinctIds(IEnumerable<string>? ids)
+    {
+        if (ids is null)
         {
             return Array.Empty<string>();
         }
 
-        return questIds
+        return ids
             .Where(static id => !string.IsNullOrWhiteSpace(id))
             .Select(static id => id.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -281,6 +340,7 @@ public sealed class PinnedQuestsStore
             SchemaVersion = CurrentSchemaVersion,
             ByProfileId = SanitizeProfileMap(dto.ByProfileId, NormalizeQuestIds),
             HideoutByProfileId = SanitizeProfileMap(dto.HideoutByProfileId, NormalizeHideoutTargets),
+            CraftsByProfileId = SanitizeProfileMap(dto.CraftsByProfileId, NormalizeCraftIds),
         };
     }
 
@@ -332,5 +392,8 @@ public sealed class PinnedQuestsStore
 
         [JsonPropertyName("hideoutByProfileId")]
         public Dictionary<string, IReadOnlyList<string>> HideoutByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        [JsonPropertyName("craftsByProfileId")]
+        public Dictionary<string, IReadOnlyList<string>> CraftsByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
