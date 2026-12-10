@@ -694,6 +694,64 @@ const pl: TranslationDictionary = {
   "verdict.chipSell": "Sprzedaj",
 
   "search.itemsHeading": "Przedmioty",
+
+  "topbar.navDashboard": "Pulpit",
+  "topbar.navTasks": "Zadania",
+
+  "dashboard.tabsAria": "Sekcje pulpitu",
+  "dashboard.tabOverview": "Przegląd i przygotowanie do rajdu",
+  "dashboard.tabAchievements": "Osiągnięcia",
+  "dashboard.tabTradersKappa": "Kupcy i Kappa",
+  "dashboard.pinnedFocusTitle": "Przypięte zadania i Kryjówka ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Przypnij zadania w widoku Zadania lub Drzewko zadań albo etapy w Kryjówce, aby skupić tu kolejne rajdy.",
+  "dashboard.browseTasksBtn": "Przeglądaj zadania",
+  "dashboard.pinnedRaidsTitle": "Sugerowane rajdy dla przypiętych",
+  "dashboard.allActiveRaidsTitle": "Polecany kolejny rajd",
+  "dashboard.prepPinnedBtn": "Przygotuj tylko przypięte",
+  "dashboard.raidPrepMapStripAria": "Wybierz mapę do przygotowania rajdu",
+  "dashboard.achievementsSummaryLabel": "Osiągnięcia",
+  "dashboard.openAchievements": "Otwórz osiągnięcia",
+  "dashboard.openTradersKappa": "Kupcy i Kappa",
+
+  "tasks.tabsAria": "Widoki zadań",
+  "tasks.modeByTrader": "Wg kupców",
+  "tasks.modeByMap": "Wg map",
+  "tasks.modeUnlocks": "Odblokowania",
+
+  "maps.hideLocked": "Ukryj zablokowane",
+  "maps.prepRaidBtn": "Przygotuj rajd: {map}",
+  "maps.lockedHiddenHint": "Ukryto {count} zablokowanych",
+  "maps.emptyFiltered": "Brak zadań na mapie {map} pasujących do aktualnych filtrów.",
+
+  "traders.hideLocked": "Ukryj zablokowane",
+  "traders.lockedBannerTitle": "{trader} jest obecnie zablokowany",
+  "traders.unlockedByQuest": "Odblokowane przez: {quest}",
+  "unlocks.sourceAchievement": "Osiągnięcie",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Wszystkie rzadkości",
+  "achievements.rarityCommon": "Zwykłe",
+  "achievements.rarityRare": "Rzadkie",
+  "achievements.rarityLegendary": "Legendarne",
+  "achievements.statusAll": "Wszystkie statusy",
+  "achievements.statusInProgress": "W trakcie",
+  "achievements.statusUnlocked": "Odblokowane",
+  "achievements.statusLocked": "Zablokowane",
+  "achievements.searchPlaceholder": "Szukaj osiągnięć, warunków lub nagród…",
+  "achievements.hideUnlocked": "Ukryj odblokowane",
+  "achievements.revealHidden": "Pokaż ukryte",
+  "achievements.rewardsOnly": "Z nagrodami",
+  "achievements.customOnly": "Tylko własne",
+  "achievements.countReadout": "{shown} / {total} osiągnięć",
+  "achievements.customBadge": "Własne",
+  "achievements.hiddenLabel": "Ukryte osiągnięcie",
+  "achievements.hiddenHint":
+    "Szczegóły są ukryte do czasu odblokowania. Włącz „Pokaż ukryte”, aby podejrzeć.",
+  "achievements.unlockedAt": "Odblokowano {date}",
+  "achievements.emptyFiltered": "Żadne osiągnięcie nie pasuje do aktualnych filtrów.",
+  "achievements.rewardsHeading": "Nagrody",
+  "recap.kindAchievementUnlocked": "Osiągnięcie",
 };
 
 export default pl;

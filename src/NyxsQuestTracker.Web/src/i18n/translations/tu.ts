@@ -694,6 +694,64 @@ const tu: TranslationDictionary = {
   "verdict.chipSell": "Sat",
 
   "search.itemsHeading": "Eşyalar",
+
+  "topbar.navDashboard": "Panel",
+  "topbar.navTasks": "Görevler",
+
+  "dashboard.tabsAria": "Panel bölümleri",
+  "dashboard.tabOverview": "Genel Bakış & Baskın Hazırlığı",
+  "dashboard.tabAchievements": "Başarımlar",
+  "dashboard.tabTradersKappa": "Tüccarlar & Kappa",
+  "dashboard.pinnedFocusTitle": "Sabitlenen Görevler & Sığınak ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Sonraki baskınlarınıza odaklanmak için Görevler veya Görev Ağacı'ndan görevleri ya da Sığınak'tan geliştirmeleri sabitleyin.",
+  "dashboard.browseTasksBtn": "Görevlere Göz At",
+  "dashboard.pinnedRaidsTitle": "Sabitlenen Görevler İçin Baskın Önerileri",
+  "dashboard.allActiveRaidsTitle": "Önerilen Sonraki Baskın",
+  "dashboard.prepPinnedBtn": "Yalnızca Sabitlenenleri Hazırla",
+  "dashboard.raidPrepMapStripAria": "Baskın hazırlığı için harita seç",
+  "dashboard.achievementsSummaryLabel": "Başarımlar",
+  "dashboard.openAchievements": "Başarımları Aç",
+  "dashboard.openTradersKappa": "Tüccarlar & Kappa",
+
+  "tasks.tabsAria": "Görev görünümleri",
+  "tasks.modeByTrader": "Tüccara Göre",
+  "tasks.modeByMap": "Haritaya Göre",
+  "tasks.modeUnlocks": "Açılanlar",
+
+  "maps.hideLocked": "Kilitlileri Gizle",
+  "maps.prepRaidBtn": "{map} Baskınını Hazırla",
+  "maps.lockedHiddenHint": "{count} kilitli gizlendi",
+  "maps.emptyFiltered": "{map} haritasında geçerli filtrelerle eşleşen görev yok.",
+
+  "traders.hideLocked": "Kilitlileri Gizle",
+  "traders.lockedBannerTitle": "{trader} şu anda kilitli",
+  "traders.unlockedByQuest": "Açan görev: {quest}",
+  "unlocks.sourceAchievement": "Başarım",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Tüm Nadirlikler",
+  "achievements.rarityCommon": "Yaygın",
+  "achievements.rarityRare": "Nadir",
+  "achievements.rarityLegendary": "Efsanevi",
+  "achievements.statusAll": "Tüm Durumlar",
+  "achievements.statusInProgress": "Devam Ediyor",
+  "achievements.statusUnlocked": "Açıldı",
+  "achievements.statusLocked": "Kilitli",
+  "achievements.searchPlaceholder": "Başarım, koşul veya ödül ara…",
+  "achievements.hideUnlocked": "Açılanları Gizle",
+  "achievements.revealHidden": "Gizlileri Göster",
+  "achievements.rewardsOnly": "Ödüllüler",
+  "achievements.customOnly": "Yalnızca Özel",
+  "achievements.countReadout": "{shown} / {total} başarım",
+  "achievements.customBadge": "Özel",
+  "achievements.hiddenLabel": "Gizli Başarım",
+  "achievements.hiddenHint":
+    "Detaylar açılana kadar gizlidir. İncelemek için 'Gizlileri Göster' seçeneğini açın.",
+  "achievements.unlockedAt": "{date} tarihinde açıldı",
+  "achievements.emptyFiltered": "Geçerli filtrelerle eşleşen başarım yok.",
+  "achievements.rewardsHeading": "Ödüller",
+  "recap.kindAchievementUnlocked": "Başarım",
 };
 
 export default tu;

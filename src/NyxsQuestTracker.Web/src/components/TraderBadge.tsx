@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
+import { IconLock } from "./Icons";
 
 interface TraderAvatarProps {
   traderId: string;
@@ -7,6 +8,7 @@ interface TraderAvatarProps {
   avatarUrl?: string | null;
   color: string;
   size?: number;
+  locked?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -21,11 +23,12 @@ export function TraderAvatar({
   avatarUrl,
   color,
   size = 24,
+  locked = false,
 }: TraderAvatarProps): JSX.Element {
   const [imgFailed, setImgFailed] = useState(false);
 
-  if (avatarUrl && !imgFailed) {
-    return (
+  const avatar =
+    avatarUrl && !imgFailed ? (
       <img
         src={avatarUrl}
         alt={name}
@@ -36,22 +39,32 @@ export function TraderAvatar({
         loading="lazy"
         onError={() => setImgFailed(true)}
       />
+    ) : (
+      <span
+        class="nqt-trader-avatar-fallback"
+        style={{
+          borderColor: color,
+          color,
+          width: `${size}px`,
+          height: `${size}px`,
+          fontSize: `${Math.max(9, Math.floor(size * 0.4))}px`,
+        }}
+        aria-hidden="true"
+      >
+        {getInitials(name)}
+      </span>
     );
+
+  if (!locked) {
+    return avatar;
   }
 
   return (
-    <span
-      class="nqt-trader-avatar-fallback"
-      style={{
-        borderColor: color,
-        color,
-        width: `${size}px`,
-        height: `${size}px`,
-        fontSize: `${Math.max(9, Math.floor(size * 0.4))}px`,
-      }}
-      aria-hidden="true"
-    >
-      {getInitials(name)}
+    <span class="nqt-trader-avatar-wrap is-locked">
+      {avatar}
+      <span class="nqt-trader-lock-badge" aria-hidden="true">
+        <IconLock size={Math.max(8, Math.round(size * 0.36))} />
+      </span>
     </span>
   );
 }

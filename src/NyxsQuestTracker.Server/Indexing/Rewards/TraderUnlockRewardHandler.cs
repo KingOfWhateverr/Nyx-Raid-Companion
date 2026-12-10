@@ -19,6 +19,7 @@ internal sealed class TraderUnlockRewardHandler : IQuestRewardHandler
         var label = string.IsNullOrWhiteSpace(traderName)
             ? context.Helpers.GetPhrase("reward.trader_unlock_fallback")
             : context.Helpers.FormatPhrase("reward.trader_unlock_named", traderName);
-        return new[] { new QuestRewardDto("TraderUnlock", label, null) };
+        var normalizedTraderId = string.IsNullOrWhiteSpace(unlockTraderId) ? null : unlockTraderId.Trim();
+        return new[] { new QuestRewardDto("TraderUnlock", label, null, targetTraderId: normalizedTraderId) };
     }
 }

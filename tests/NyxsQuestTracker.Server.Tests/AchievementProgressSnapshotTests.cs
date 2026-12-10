@@ -1,0 +1,1075 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Achievements;
+using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Skills;
+using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
+using NyxsQuestTracker.Server.Util;
+using NyxsQuestTracker.Server.Web.Endpoints;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.Server.Core.Helpers.Profile;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Profile;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Servers;
+using SPTarkov.Server.Core.Services.Image;
+using SPTarkov.Server.Core.Services.Locales;
+using SPTarkov.Server.Core.Services.Profile;
+using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Utils.Json;
+using Xunit;
+using IOPath = System.IO.Path;
+using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
+using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
+
+namespace NyxsQuestTracker.Server.Tests;
+
+public sealed class AchievementProgressSnapshotTests
+{
+    private const string ProfileAId = "111111111111111111111111";
+    private const string ProfileBId = "222222222222222222222222";
+    private const string PraporId = "54cb50c76803fa8b248b4571";
+    private const string TherapistId = "54cb57776803fa99248b456e";
+    private const string ItemTplA = "54527ac44bdc2d36668b4567";
+    private const string CustomizationId = "64ef3fa81a5f313cb144bf89";
+
+    [Fact]
+    public void TraderUnlockRewardHandlerPopulatesTargetTraderId()
+    {
+        var (_, displayNames, localeCatalog) = CreateLocalizationStack(CreateTradersTable());
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+
+        using var doc = JsonDocument.Parse($$"""
+            {
+              "rewards": {
+                "Success": [
+                  { "type": "TraderUnlock", "target": "{{TherapistId}}" },
+                  { "type": "TraderUnlock", "traderId": "{{PraporId}}" },
+                  { "type": "TraderUnlock" }
+                ]
+              }
+            }
+            """);
+
+        var rewards = extractor.ExtractQuestSuccessRewards(doc.RootElement, PraporId);
+
+        Assert.Equal(3, rewards.Count);
+        Assert.Equal("TraderUnlock", rewards[0].Type);
+        Assert.Equal(TherapistId, rewards[0].TargetTraderId);
+        Assert.Contains("Therapist", rewards[0].Label, StringComparison.Ordinal);
+
+        Assert.Equal("TraderUnlock", rewards[1].Type);
+        Assert.Equal(PraporId, rewards[1].TargetTraderId);
+        Assert.Contains("Prapor", rewards[1].Label, StringComparison.Ordinal);
+
+        Assert.Equal("TraderUnlock", rewards[2].Type);
+        Assert.Equal(PraporId, rewards[2].TargetTraderId);
+    }
+
+    [Fact]
+    public void ExtractRewardArrayHandlesAssortmentUnlockCustomizationDirectAndItemRewards()
+    {
+        var (_, displayNames, localeCatalog) = CreateLocalizationStack(
+            CreateTradersTable(),
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{ItemTplA} Name"] = "M855A1",
+                    [$"{CustomizationId} Name"] = "USEC Predator",
+                },
+            });
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+
+        using var doc = JsonDocument.Parse($$"""
+            [
+              {
+                "type": "AssortmentUnlock",
+                "traderId": "{{PraporId}}",
+                "loyaltyLevel": 3,
+                "items": [ { "_id": "r1", "_tpl": "{{ItemTplA}}" } ]
+              },
+              {
+                "type": "CustomizationDirect",
+                "target": "{{CustomizationId}}"
+              },
+              {
+                "type": "Item",
+                "items": [ { "_id": "r2", "_tpl": "{{ItemTplA}}", "upd": { "StackObjectsCount": 30 } } ]
+              }
+            ]
+            """);
+
+        var rewards = extractor.ExtractRewardArray(doc.RootElement);
+
+        Assert.Equal(3, rewards.Count);
+
+        Assert.Equal("AssortmentUnlock", rewards[0].Type);
+        Assert.Equal(ItemTplA, rewards[0].SourceItemTpl);
+        Assert.Contains("M855A1", rewards[0].Label, StringComparison.Ordinal);
+        Assert.Contains("Prapor", rewards[0].Label, StringComparison.Ordinal);
+
+        Assert.Equal("CustomizationDirect", rewards[1].Type);
+        Assert.Contains("USEC Predator", rewards[1].Label, StringComparison.Ordinal);
+
+        Assert.Equal("Item", rewards[2].Type);
+        Assert.Equal(ItemTplA, rewards[2].SourceItemTpl);
+        Assert.Equal(30, rewards[2].Amount);
+        Assert.Equal("M855A1", rewards[2].Label);
+
+        using var nonArray = JsonDocument.Parse("{}");
+        Assert.Empty(extractor.ExtractRewardArray(nonArray.RootElement));
+    }
+
+    [Fact]
+    public void AchievementDisplayNameAndDescriptionResolveActiveLocaleAndFallback()
+    {
+        const string achId = "aaaa00000000000000000001";
+        const string fallbackOnlyId = "aaaa00000000000000000002";
+        const string missingId = "aaaa00000000000000000003";
+
+        var tempDir = CreateTempDirectory("nqt-ach-locale");
+        try
+        {
+            var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+            var localeSettings = new LocaleSettingsStore(
+                logger,
+                discovery: null,
+                desiredLocaleProvider: null,
+                filePath: IOPath.Combine(tempDir, "locale.json"));
+            localeSettings.Save(new LocaleSettingsStore.LocaleSettingsDto("fr"));
+
+            var locales = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{achId} name"] = "English Title",
+                    [$"{achId} description"] = "English Description",
+                    [$"{fallbackOnlyId} Name"] = "Fallback Title",
+                    [$"{fallbackOnlyId} Description"] = "Fallback Description",
+                },
+                ["fr"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{achId} name"] = "Titre Francais",
+                    [$"{achId} description"] = "Description Francaise",
+                },
+            };
+
+            var (_, displayNames, _) = CreateLocalizationStack(CreateTradersTable(), locales, localeSettings);
+
+            Assert.Equal("Titre Francais", displayNames.AchievementNameOrId(achId));
+            Assert.Equal("Description Francaise", displayNames.AchievementDescriptionOrEmpty(achId));
+            Assert.Equal("Fallback Title", displayNames.AchievementNameOrId(fallbackOnlyId));
+            Assert.Equal("Fallback Description", displayNames.AchievementDescriptionOrEmpty(fallbackOnlyId));
+            Assert.Equal(missingId, displayNames.AchievementNameOrId(missingId));
+            Assert.Equal(string.Empty, displayNames.AchievementDescriptionOrEmpty(missingId));
+            Assert.Equal(string.Empty, displayNames.AchievementDescriptionOrEmpty("   "));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Fact]
+    public void CatalogParsesOfficialAndCustomAchievementsConditionsMapsRewardsAndCachesByVersion()
+    {
+        const string officialId = "aaaa11111111111111111111";
+        const string customId = "bbbb22222222222222222222";
+        const string blockId = "cccc33333333333333333333";
+
+        const string condKillsId = "dddd11111111111111111111";
+        const string condExitId = "dddd22222222222222222222";
+        const string condVisitId = "dddd33333333333333333333";
+        const string condBlockId = "dddd44444444444444444444";
+
+        var templates = CreateEmptyTemplateTable();
+        templates.Achievements.Add(new Achievement
+        {
+            Id = new MongoId(officialId),
+            Index = 200,
+            ImageUrl = "/files/achievement/Rare_29.png",
+            Rarity = "Rare",
+            Side = "Pmc",
+            Hidden = false,
+            ShowConditions = true,
+            ShowProgress = true,
+            ProgressBarEnabled = true,
+            Rewards =
+            [
+                new Reward
+                {
+                    Id = new MongoId("eeee11111111111111111111"),
+                    Type = RewardType.AssortmentUnlock,
+                    TraderId = new StringOrInt(PraporId, null),
+                    LoyaltyLevel = 2,
+                    Items = [new Item { Id = new MongoId("ffff11111111111111111111"), Template = new MongoId(ItemTplA) }],
+                },
+                new Reward
+                {
+                    Id = new MongoId("eeee22222222222222222222"),
+                    Type = RewardType.CustomizationDirect,
+                    Target = CustomizationId,
+                },
+            ],
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    new QuestCondition
+                    {
+                        Id = new MongoId(condKillsId),
+                        DynamicLocale = false,
+                        ConditionType = "CounterCreator",
+                        Value = 15d,
+                        Counter = new QuestConditionCounter
+                        {
+                            Id = "c1",
+                            Conditions =
+                            [
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110001"),
+                                    ConditionType = "Kills",
+                                    Target = new ListOrT<string>(null!, "Savage"),
+                                    SavageRole = ["bossZryachiy"],
+                                },
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110002"),
+                                    ConditionType = "Location",
+                                    Target = new ListOrT<string>(["factory4_night", "factory4_day"], null!),
+                                },
+                            ],
+                        },
+                    },
+                    new QuestCondition
+                    {
+                        Id = new MongoId(condExitId),
+                        DynamicLocale = false,
+                        ConditionType = "CounterCreator",
+                        Value = 3d,
+                        Counter = new QuestConditionCounter
+                        {
+                            Id = "c2",
+                            Conditions =
+                            [
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110003"),
+                                    ConditionType = "ExitStatus",
+                                    Status = ["Survived"],
+                                },
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110004"),
+                                    ConditionType = "Location",
+                                    Target = new ListOrT<string>(["Sandbox", "Sandbox_high"], null!),
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        });
+
+        templates.CustomAchievements.Add(new Achievement
+        {
+            Id = new MongoId(customId),
+            Index = 100,
+            ImageUrl = "/files/achievement/CustomIcon.png",
+            Rarity = "Legendary",
+            Side = "All",
+            Hidden = true,
+            ShowConditions = true,
+            ShowProgress = false,
+            ProgressBarEnabled = false,
+            Rewards =
+            [
+                new Reward
+                {
+                    Id = new MongoId("eeee33333333333333333333"),
+                    Type = RewardType.Item,
+                    Items =
+                    [
+                        new Item
+                        {
+                            Id = new MongoId("ffff22222222222222222222"),
+                            Template = new MongoId(ItemTplA),
+                            Upd = new Upd { StackObjectsCount = 5 },
+                        },
+                    ],
+                },
+            ],
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    new QuestCondition
+                    {
+                        Id = new MongoId(condVisitId),
+                        DynamicLocale = false,
+                        ConditionType = "CounterCreator",
+                        Value = 0d, // <= 0 defaults to 1
+                        Counter = new QuestConditionCounter
+                        {
+                            Id = "c3",
+                            Conditions =
+                            [
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110005"),
+                                    ConditionType = "VisitPlace",
+                                    Target = new ListOrT<string>(null!, "achiv_office"),
+                                },
+                                new QuestConditionCounterCondition
+                                {
+                                    Id = new MongoId("111111111111111111110006"),
+                                    ConditionType = "Location",
+                                    Target = new ListOrT<string>(["any", "bigmap"], null!),
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        });
+
+        templates.Achievements.Add(new Achievement
+        {
+            Id = new MongoId(blockId),
+            Index = 300,
+            ImageUrl = string.Empty,
+            Rarity = "Common",
+            Side = "All",
+            Hidden = false,
+            ShowConditions = false,
+            ProgressBarEnabled = false,
+            Rewards = [],
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    new QuestCondition
+                    {
+                        Id = new MongoId(condBlockId),
+                        DynamicLocale = false,
+                        ConditionType = "Block",
+                    },
+                ],
+            },
+        });
+
+        var locales = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [$"{officialId} name"] = "Zryachiy Hunter",
+                [$"{officialId} description"] = "Defeat Zryachiy.",
+                [$"{customId} name"] = "Secret Visitor",
+                [$"{customId} description"] = "Visit the secret office.",
+                [$"{condVisitId} description"] = "Localized visit objective",
+                [$"{ItemTplA} Name"] = "M855A1",
+                [$"{CustomizationId} Name"] = "USEC Predator",
+                ["factory4_day"] = "Factory",
+                ["Sandbox"] = "Ground Zero",
+            },
+        };
+
+        var tempDir = CreateTempDirectory("nqt-ach-catalog");
+        try
+        {
+            var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+            var localeSettings = new LocaleSettingsStore(
+                logger,
+                discovery: null,
+                desiredLocaleProvider: null,
+                filePath: IOPath.Combine(tempDir, "locale.json"));
+
+            locales["fr"] = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [$"{officialId} name"] = "Chasseur de Zryachiy",
+            };
+
+            var (localeCatalog, displayNames, _) = CreateLocalizationStack(CreateTradersTable(), locales, localeSettings);
+            var catalog = new SptAchievementCatalog(
+                templates,
+                CreateJsonUtil(),
+                displayNames,
+                CreateRewardExtractor(displayNames, localeCatalog),
+                new MapLocaleResolver(localeCatalog));
+
+            var first = catalog.LoadAll(out var v1);
+            var unchanged = catalog.LoadAll(out var v1Again);
+
+            Assert.Same(first, unchanged);
+            Assert.Equal(v1, v1Again);
+            Assert.Equal(3, first.Count);
+
+            // Sorted by Index: custom (100), official (200), block (300)
+            var custom = first[0];
+            Assert.True(custom.IsCustom);
+            Assert.Equal("Secret Visitor", custom.Name);
+            Assert.Equal("Visit the secret office.", custom.Description);
+            var customCond = Assert.Single(custom.Conditions);
+            Assert.Equal(1d, customCond.Target);
+            Assert.Equal("Localized visit objective", customCond.Text);
+            Assert.Null(customCond.MapId);
+            Assert.Null(customCond.MapName);
+            Assert.Equal("Item", Assert.Single(custom.Rewards).Type);
+
+            var official = first[1];
+            Assert.False(official.IsCustom);
+            Assert.Equal("Zryachiy Hunter", official.Name);
+            Assert.Equal("Defeat Zryachiy.", official.Description);
+            Assert.Equal(2, official.Conditions.Count);
+
+            var killCond = official.Conditions[0];
+            Assert.Equal("CounterCreator", killCond.ConditionType);
+            Assert.Equal(15d, killCond.Target);
+            Assert.Equal("factory4_day", killCond.MapId);
+            Assert.Equal("Factory", killCond.MapName);
+            Assert.Contains("Zryachiy", killCond.Text, StringComparison.Ordinal);
+            Assert.Contains("Factory", killCond.Text, StringComparison.Ordinal);
+
+            var exitCond = official.Conditions[1];
+            Assert.Equal("sandbox", exitCond.MapId);
+            Assert.Equal("Ground Zero", exitCond.MapName);
+            Assert.Contains("Survive", exitCond.Text, StringComparison.Ordinal);
+            Assert.Contains("Ground Zero", exitCond.Text, StringComparison.Ordinal);
+
+            Assert.Equal(2, official.Rewards.Count);
+            Assert.Equal("AssortmentUnlock", official.Rewards[0].Type);
+            Assert.Equal("CustomizationDirect", official.Rewards[1].Type);
+
+            var blockEntry = first[2];
+            var blockCond = Assert.Single(blockEntry.Conditions);
+            Assert.Equal("Block", blockCond.ConditionType);
+            Assert.Equal(1d, blockCond.Target);
+            Assert.Equal("Block", blockCond.Text);
+
+            // Locale change updates catalog version and resolved text.
+            localeSettings.Save(new LocaleSettingsStore.LocaleSettingsDto("fr"));
+            var afterLocale = catalog.LoadAll(out var v2);
+            Assert.NotEqual(v1, v2);
+            Assert.Equal("Chasseur de Zryachiy", afterLocale[1].Name);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Fact]
+    public void IconResolverResolvesViaImageRouterAndSafeDiskFallbackAndRejectsTraversal()
+    {
+        var tempDir = CreateTempDirectory("nqt-ach-icons");
+        var imagesDir = IOPath.Combine(tempDir, "images", "achievement");
+        var outsideDir = IOPath.Combine(tempDir, "outside");
+        Directory.CreateDirectory(imagesDir);
+        Directory.CreateDirectory(outsideDir);
+
+        try
+        {
+            byte[] routerPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01];
+            byte[] diskPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x02];
+            var routerFile = IOPath.Combine(tempDir, "router-icon.png");
+            var diskFile = IOPath.Combine(imagesDir, "Rare_29.png");
+            var outsideFile = IOPath.Combine(outsideDir, "secret.png");
+            File.WriteAllBytes(routerFile, routerPng);
+            File.WriteAllBytes(diskFile, diskPng);
+            File.WriteAllBytes(outsideFile, diskPng);
+
+            const string routerAchId = "111111111111111111111101";
+            const string diskAchId = "111111111111111111111102";
+            const string traversalAchId = "111111111111111111111103";
+            const string backslashAchId = "111111111111111111111104";
+            const string missingAchId = "111111111111111111111105";
+
+            var templates = CreateEmptyTemplateTable();
+            templates.Achievements.Add(CreateSimpleAchievement(routerAchId, 1, "/files/achievement/RouterIcon.png"));
+            templates.Achievements.Add(CreateSimpleAchievement(diskAchId, 2, "/files/achievement/Rare_29.png"));
+            templates.Achievements.Add(CreateSimpleAchievement(traversalAchId, 3, "/files/achievement/../../outside/secret.png"));
+            templates.Achievements.Add(CreateSimpleAchievement(backslashAchId, 4, @"..\outside\secret.png"));
+            templates.Achievements.Add(CreateSimpleAchievement(missingAchId, 5, "/files/achievement/DoesNotExist.png"));
+
+            var imageRoutes = new ImageRouterService();
+            var fileUtil = new FileUtil();
+            imageRoutes.AddRoute("/files/achievement/routericon", routerFile);
+
+            var (localeCatalog, displayNames, _) = CreateLocalizationStack(CreateTradersTable());
+            var catalog = new SptAchievementCatalog(
+                templates,
+                CreateJsonUtil(),
+                displayNames,
+                CreateRewardExtractor(displayNames, localeCatalog),
+                new MapLocaleResolver(localeCatalog));
+
+            var resolver = new AchievementIconResolver(catalog, imageRoutes, fileUtil, imagesDir);
+
+            // 1) ImageRouterService resolution
+            Assert.True(resolver.TryGetIconFilePath(routerAchId, out var resolvedRouterPath));
+            Assert.Equal(routerFile, resolvedRouterPath);
+            Assert.Equal($"/questboard/assets/achievement-icon/{routerAchId}", resolver.GetIconAssetUrl(routerAchId, "/files/achievement/RouterIcon.png"));
+
+            // 2) Safe disk fallback resolution
+            Assert.True(resolver.TryGetIconFilePath(diskAchId, out var resolvedDiskPath));
+            Assert.Equal(IOPath.GetFullPath(diskFile), resolvedDiskPath);
+            Assert.Equal($"/questboard/assets/achievement-icon/{diskAchId}", resolver.GetIconAssetUrl(diskAchId, "/files/achievement/Rare_29.png"));
+
+            // 3) Traversal and backslash rejections
+            Assert.False(resolver.TryGetIconFilePath(traversalAchId, out var traversalPath));
+            Assert.Null(traversalPath);
+            Assert.Null(resolver.GetIconAssetUrl(traversalAchId, "/files/achievement/../../outside/secret.png"));
+            Assert.Null(resolver.GetIconAssetUrl(diskAchId, "/files/achievement/%2e%2e/outside/secret.png"));
+
+            Assert.False(resolver.TryGetIconFilePath(backslashAchId, out var backslashPath));
+            Assert.Null(backslashPath);
+            Assert.Null(resolver.GetIconAssetUrl(backslashAchId, @"..\outside\secret.png"));
+
+            Assert.False(resolver.TryGetIconFilePath("../outside/secret", out _));
+            Assert.False(resolver.TryGetIconFilePath("foo/bar", out _));
+            Assert.False(resolver.TryGetIconFilePath(null, out _));
+
+            // 4) Missing file returns false & null asset URL
+            Assert.False(resolver.TryGetIconFilePath(missingAchId, out var missingPath));
+            Assert.Null(missingPath);
+            Assert.Null(resolver.GetIconAssetUrl(missingAchId, "/files/achievement/DoesNotExist.png"));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task SnapshotProviderAndEndpointsComputeLiveProgressSummaryCachingAndServeAssets()
+    {
+        var tempDir = CreateTempDirectory("nqt-ach-snapshot");
+        var imagesDir = IOPath.Combine(tempDir, "images");
+        Directory.CreateDirectory(imagesDir);
+
+        try
+        {
+            byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+            File.WriteAllBytes(IOPath.Combine(imagesDir, "Rare_29.png"), pngBytes);
+
+            const string unlockedCommonId = "aaaa00000000000000000010";
+            const string partialRareId = "aaaa00000000000000000020";
+            const string customLegendaryId = "aaaa00000000000000000030";
+            const string condUnlockedId = "cccc00000000000000000010";
+            const string condPartial1Id = "cccc00000000000000000021";
+            const string condPartial2Id = "cccc00000000000000000022";
+            const string condLegendaryId = "cccc00000000000000000030";
+
+            var templates = CreateEmptyTemplateTable();
+            templates.Achievements.Add(new Achievement
+            {
+                Id = new MongoId(partialRareId),
+                Index = 20,
+                ImageUrl = "/files/achievement/Rare_29.png",
+                Rarity = "Rare",
+                Side = "Pmc",
+                Hidden = false,
+                ShowConditions = true,
+                ShowProgress = true,
+                ProgressBarEnabled = true,
+                Rewards = [],
+                Conditions = new AchievementQuestConditionTypes
+                {
+                    AvailableForFinish =
+                    [
+                        new QuestCondition
+                        {
+                            Id = new MongoId(condPartial1Id),
+                            DynamicLocale = false,
+                            ConditionType = "CounterCreator",
+                            Value = 10d,
+                            Counter = new QuestConditionCounter
+                            {
+                                Conditions =
+                                [
+                                    new QuestConditionCounterCondition
+                                    {
+                                        ConditionType = "ExitStatus",
+                                        Status = ["Survived"],
+                                    },
+                                ],
+                            },
+                        },
+                        new QuestCondition
+                        {
+                            Id = new MongoId(condPartial2Id),
+                            DynamicLocale = false,
+                            ConditionType = "CounterCreator",
+                            Value = 2d,
+                            Counter = new QuestConditionCounter
+                            {
+                                Conditions =
+                                [
+                                    new QuestConditionCounterCondition
+                                    {
+                                        ConditionType = "Kills",
+                                        Target = new ListOrT<string>(null!, "AnyPmc"),
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            });
+
+            templates.Achievements.Add(new Achievement
+            {
+                Id = new MongoId(unlockedCommonId),
+                Index = 10,
+                ImageUrl = "/files/achievement/Missing.png",
+                Rarity = "Common",
+                Side = "Pmc",
+                Hidden = false,
+                ShowConditions = true,
+                ShowProgress = false,
+                ProgressBarEnabled = false,
+                Rewards = [],
+                Conditions = new AchievementQuestConditionTypes
+                {
+                    AvailableForFinish =
+                    [
+                        new QuestCondition
+                        {
+                            Id = new MongoId(condUnlockedId),
+                            DynamicLocale = false,
+                            ConditionType = "CounterCreator",
+                            Value = 5d,
+                        },
+                    ],
+                },
+            });
+
+            templates.CustomAchievements.Add(new Achievement
+            {
+                Id = new MongoId(customLegendaryId),
+                Index = 20, // Same Index as partialRareId -> tie-break by Name OrdinalIgnoreCase
+                ImageUrl = string.Empty,
+                Rarity = "Legendary",
+                Side = "All",
+                Hidden = true,
+                ShowConditions = false,
+                ProgressBarEnabled = false,
+                Rewards = [],
+                Conditions = new AchievementQuestConditionTypes
+                {
+                    AvailableForFinish =
+                    [
+                        new QuestCondition
+                        {
+                            Id = new MongoId(condLegendaryId),
+                            DynamicLocale = false,
+                            ConditionType = "CounterCreator",
+                            Value = 4d,
+                        },
+                    ],
+                },
+            });
+
+            var locales = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [$"{unlockedCommonId} name"] = "First Step",
+                    [$"{unlockedCommonId} description"] = "Completed first step.",
+                    [$"{partialRareId} name"] = "Zulu Survivor",
+                    [$"{partialRareId} description"] = "Survive and fight.",
+                    [$"{customLegendaryId} name"] = "Alpha Legend",
+                    [$"{customLegendaryId} description"] = "Custom legendary feat.",
+                },
+            };
+
+            const long unlockTimestamp = 1715000123L;
+            var profileA = new SptProfile
+            {
+                ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(ProfileAId) },
+                CharacterData = new Characters
+                {
+                    PmcData = new PmcData
+                    {
+                        Info = new SptInfo { Nickname = "Alpha", Side = "Usec", Level = 42, Experience = 1_500_000 },
+                        Achievements = new Dictionary<MongoId, long>
+                        {
+                            [new MongoId(unlockedCommonId)] = unlockTimestamp,
+                        },
+                        TaskConditionCounters = new Dictionary<MongoId, TaskConditionCounter>
+                        {
+                            // condPartial1: 5/10 (0.5), condPartial2: 2/2 (1.0) -> avg 0.75 -> 75%
+                            [new MongoId(condPartial1Id)] = new TaskConditionCounter { Id = new MongoId(condPartial1Id), Value = 5d },
+                            [new MongoId(condPartial2Id)] = new TaskConditionCounter { Id = new MongoId(condPartial2Id), Value = 3d }, // clamped to target 2
+                            // Unrelated quest counter should not be needed
+                            [new MongoId("999999999999999999999999")] = new TaskConditionCounter { Value = 99d },
+                        },
+                    },
+                },
+            };
+
+            // Profile B has null Achievements & TaskConditionCounters dictionaries
+            var profileB = new SptProfile
+            {
+                ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(ProfileBId) },
+                CharacterData = new Characters
+                {
+                    PmcData = new PmcData
+                    {
+                        Info = new SptInfo { Nickname = "EmptyDicts", Side = "Bear", Level = 1 },
+                        Achievements = null!,
+                        TaskConditionCounters = null!,
+                    },
+                },
+            };
+
+            var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+            var (localeCatalog, displayNames, _) = CreateLocalizationStack(CreateTradersTable(), locales);
+            var catalog = new SptAchievementCatalog(
+                templates,
+                CreateJsonUtil(),
+                displayNames,
+                CreateRewardExtractor(displayNames, localeCatalog),
+                new MapLocaleResolver(localeCatalog));
+            var iconResolver = new AchievementIconResolver(catalog, new ImageRouterService(), new FileUtil(), imagesDir);
+            var profileResolver = CreateProfileResolver(logger, profileA, profileB);
+            var provider = new ProfileAchievementProgressSnapshotProvider(
+                profileResolver,
+                catalog,
+                iconResolver,
+                displayNames,
+                new QuestBoardSnapshotCache());
+
+            // 1) Snapshot provider assertions for Profile A
+            var snapshot = provider.Build(ProfileAId);
+            Assert.Equal("1", snapshot.ApiVersion);
+            Assert.NotEmpty(snapshot.AchievementsVersion);
+            Assert.Equal(ProfileAId, snapshot.Profile.ProfileId);
+            Assert.Equal("Alpha", snapshot.Profile.Nickname);
+
+            Assert.Equal(3, snapshot.Summary.Total);
+            Assert.Equal(1, snapshot.Summary.Unlocked);
+            Assert.Equal(1, snapshot.Summary.CommonTotal);
+            Assert.Equal(1, snapshot.Summary.CommonUnlocked);
+            Assert.Equal(1, snapshot.Summary.RareTotal);
+            Assert.Equal(0, snapshot.Summary.RareUnlocked);
+            Assert.Equal(1, snapshot.Summary.LegendaryTotal);
+            Assert.Equal(0, snapshot.Summary.LegendaryUnlocked);
+
+            // Sorted by Index (10, 20, 20), then Name ("Alpha Legend" < "Zulu Survivor")
+            Assert.Equal(unlockedCommonId, snapshot.Achievements[0].AchievementId);
+            Assert.Equal(customLegendaryId, snapshot.Achievements[1].AchievementId);
+            Assert.Equal(partialRareId, snapshot.Achievements[2].AchievementId);
+
+            var unlockedAch = snapshot.Achievements[0];
+            Assert.True(unlockedAch.IsUnlocked);
+            Assert.Equal(unlockTimestamp, unlockedAch.UnlockedAtUnix);
+            Assert.Equal(100, unlockedAch.ProgressPercent);
+            Assert.Null(unlockedAch.ImageUrl);
+            var unlockedCond = Assert.Single(unlockedAch.Conditions);
+            Assert.Equal(5d, unlockedCond.Current);
+            Assert.Equal(5d, unlockedCond.Target);
+            Assert.True(unlockedCond.IsComplete);
+
+            var partialAch = snapshot.Achievements[2];
+            Assert.False(partialAch.IsUnlocked);
+            Assert.Null(partialAch.UnlockedAtUnix);
+            Assert.Equal(75, partialAch.ProgressPercent);
+            Assert.Equal($"/questboard/assets/achievement-icon/{partialRareId}", partialAch.ImageUrl);
+            Assert.Equal(5d, partialAch.Conditions[0].Current);
+            Assert.False(partialAch.Conditions[0].IsComplete);
+            Assert.Equal(2d, partialAch.Conditions[1].Current); // clamped from 3 -> 2
+            Assert.True(partialAch.Conditions[1].IsComplete);
+
+            // 2) Graceful null dictionaries for Profile B
+            var emptyProfileSnapshot = provider.Build(ProfileBId);
+            Assert.Equal(0, emptyProfileSnapshot.Summary.Unlocked);
+            Assert.All(emptyProfileSnapshot.Achievements, a =>
+            {
+                Assert.False(a.IsUnlocked);
+                Assert.Null(a.UnlockedAtUnix);
+                Assert.Equal(0, a.ProgressPercent);
+            });
+
+            // 3) Endpoint tests: /api/achievements/version, /api/achievements (full + unchanged), /assets/achievement-icon/{id}
+            var services = new ServiceCollection();
+            services.AddSingleton(provider);
+            services.AddSingleton(iconResolver);
+            await using var serviceProvider = services.BuildServiceProvider();
+
+            var verContext = CreateGetContext(serviceProvider, $"?profileId={ProfileAId}");
+            await QuestBoardProgressEndpoints.HandleAchievementsVersionAsync(verContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, verContext.Response.StatusCode);
+            Assert.Equal("no-store", verContext.Response.Headers.CacheControl.ToString());
+            string resolvedVersion;
+            using (var verDoc = ReadResponseJson(verContext))
+            {
+                resolvedVersion = verDoc.RootElement.GetProperty("achievementsVersion").GetString()!;
+                Assert.Equal(snapshot.AchievementsVersion, resolvedVersion);
+                Assert.Equal(ProfileAId, verDoc.RootElement.GetProperty("profile").GetProperty("profileId").GetString());
+            }
+
+            // Unchanged short-circuit
+            var unchangedContext = CreateGetContext(
+                serviceProvider,
+                $"?profileId={ProfileAId}&knownAchievementsVersion={resolvedVersion}");
+            await QuestBoardProgressEndpoints.HandleAchievementsAsync(unchangedContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, unchangedContext.Response.StatusCode);
+            using (var unchangedDoc = ReadResponseJson(unchangedContext))
+            {
+                Assert.True(unchangedDoc.RootElement.GetProperty("unchanged").GetBoolean());
+                Assert.Equal(resolvedVersion, unchangedDoc.RootElement.GetProperty("achievementsVersion").GetString());
+                Assert.False(unchangedDoc.RootElement.TryGetProperty("achievements", out _));
+            }
+
+            // Stale version returns full payload with camelCase JSON properties
+            var fullContext = CreateGetContext(
+                serviceProvider,
+                $"?profileId={ProfileAId}&knownAchievementsVersion=stale-version");
+            await QuestBoardProgressEndpoints.HandleAchievementsAsync(fullContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, fullContext.Response.StatusCode);
+            using (var fullDoc = ReadResponseJson(fullContext))
+            {
+                Assert.Equal(resolvedVersion, fullDoc.RootElement.GetProperty("achievementsVersion").GetString());
+                Assert.Equal(3, fullDoc.RootElement.GetProperty("summary").GetProperty("total").GetInt32());
+                Assert.Equal(3, fullDoc.RootElement.GetProperty("achievements").GetArrayLength());
+            }
+
+            // Icon asset endpoint: 200 -> 304 -> 404
+            var iconOkContext = CreateGetContext(serviceProvider);
+            iconOkContext.Request.RouteValues["achievementId"] = partialRareId;
+            await QuestBoardUiEndpoints.WriteAchievementIconAsync(iconOkContext);
+            Assert.Equal(StatusCodes.Status200OK, iconOkContext.Response.StatusCode);
+            Assert.Equal("image/png", iconOkContext.Response.ContentType);
+            var etag = iconOkContext.Response.Headers.ETag.ToString();
+            Assert.False(string.IsNullOrWhiteSpace(etag));
+            iconOkContext.Response.Body.Position = 0;
+            Assert.Equal(pngBytes, ((MemoryStream)iconOkContext.Response.Body).ToArray());
+
+            var icon304Context = CreateGetContext(serviceProvider);
+            icon304Context.Request.RouteValues["achievementId"] = partialRareId;
+            icon304Context.Request.Headers.IfNoneMatch = etag;
+            await QuestBoardUiEndpoints.WriteAchievementIconAsync(icon304Context);
+            Assert.Equal(StatusCodes.Status304NotModified, icon304Context.Response.StatusCode);
+
+            var icon404Context = CreateGetContext(serviceProvider);
+            icon404Context.Request.RouteValues["achievementId"] = unlockedCommonId;
+            await QuestBoardUiEndpoints.WriteAchievementIconAsync(icon404Context);
+            Assert.Equal(StatusCodes.Status404NotFound, icon404Context.Response.StatusCode);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    private static Achievement CreateSimpleAchievement(string id, int index, string imageUrl)
+        => new()
+        {
+            Id = new MongoId(id),
+            Index = index,
+            ImageUrl = imageUrl,
+            Rarity = "Common",
+            Side = "Pmc",
+            Hidden = false,
+            ShowConditions = true,
+            ProgressBarEnabled = true,
+            Rewards = [],
+            Conditions = new AchievementQuestConditionTypes { AvailableForFinish = [] },
+        };
+
+    private static TradersTable CreateTradersTable()
+        => new()
+        {
+            [new MongoId(PraporId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(PraporId), Nickname = "Prapor" },
+                Assort = new TraderAssort(),
+                Dialogue = [],
+                QuestAssort = [],
+            },
+            [new MongoId(TherapistId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(TherapistId), Nickname = "Therapist" },
+                Assort = new TraderAssort(),
+                Dialogue = [],
+                QuestAssort = [],
+            },
+        };
+
+    private static (SptLocaleCatalog Catalog, SptDisplayNameResolver DisplayNames, SptLocaleCatalog LocaleCatalog) CreateLocalizationStack(
+        TradersTable traders,
+        Dictionary<string, Dictionary<string, string>>? localesByCode = null,
+        LocaleSettingsStore? localeSettings = null)
+    {
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
+
+        var global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase);
+        if (localesByCode is not null)
+        {
+            foreach (var (code, entries) in localesByCode)
+            {
+                var dict = new GlobalLocaleDictionary();
+                foreach (var (k, v) in entries)
+                {
+                    dict[k] = v;
+                }
+
+                global[code] = new LazyLoad<GlobalLocaleDictionary>(() => dict, cacheValue: true);
+            }
+        }
+
+        var localeTable = new LocaleTable
+        {
+            Global = global,
+            Menu = [],
+            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
+        };
+        var localeCatalog = new SptLocaleCatalog(
+            logger,
+            new LocaleService(
+                localeServiceLogger,
+                localeTable,
+                new LocaleConfig
+                {
+                    GameLocale = "en",
+                    ServerLocale = "en",
+                    ServerSupportedLocales = ["en"],
+                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                }),
+            localeSettings);
+        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
+        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var displayNameResolver = new SptDisplayNameResolver(
+            localeCatalog,
+            questLocale,
+            new ItemDisplayNameResolver(localeCatalog, templates),
+            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
+            new CustomizationDisplayNameResolver(localeCatalog, fallback),
+            new AchievementDisplayNameResolver(localeCatalog, fallback),
+            new LocaleDiagnosticsService(localeCatalog, questLocale));
+
+        return (localeCatalog, displayNameResolver, localeCatalog);
+    }
+
+    private static QuestIndexRewardExtractor CreateRewardExtractor(
+        SptDisplayNameResolver displayNames,
+        SptLocaleCatalog localeCatalog)
+        => new(
+            displayNames,
+            new TraderLocaleResolver(localeCatalog),
+            new HideoutLocaleResolver(localeCatalog),
+            new SkillDisplayNameResolver(displayNames));
+
+    private static SelectedPmcProfileResolver CreateProfileResolver(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        params SptProfile[] profiles)
+    {
+        var saveServer = new SaveServer(
+            fileUtil: null!,
+            saveLoadRouters: [],
+            jsonUtil: null!,
+            hashUtil: null!,
+            profileValidatorService: null!,
+            backupService: null!,
+            logger: TestLoggerFactory.Create<SaveServer>(),
+            coreConfig: null!);
+        foreach (var profile in profiles)
+        {
+            saveServer.AddProfile(profile);
+        }
+
+        var profileHelper = new ProfileHelper(
+            logger: TestLoggerFactory.Create<ProfileHelper>(),
+            templateTable: null!,
+            globalTable: null!,
+            cloner: null!,
+            saveServer: saveServer,
+            watermark: null!,
+            timeUtil: new TimeUtil(),
+            serverLocalisationService: null!,
+            inventoryConfig: null!);
+
+        return new SelectedPmcProfileResolver(
+            new ProfileSelectionService(
+                profileHelper,
+                new ActiveProfileTracker(profileActivityService: null!),
+                new SelectedProfileStore(logger)));
+    }
+
+    private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
+    {
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Request.Method = HttpMethods.Get;
+        if (!string.IsNullOrEmpty(queryString))
+        {
+            context.Request.QueryString = new QueryString(queryString);
+        }
+
+        context.Response.Body = new MemoryStream();
+        return context;
+    }
+
+    private static JsonDocument ReadResponseJson(HttpContext context)
+    {
+        context.Response.Body.Position = 0;
+        return JsonDocument.Parse(context.Response.Body);
+    }
+
+    private static JsonUtil CreateJsonUtil()
+        => new([new SptJsonConverterRegistrator()]);
+
+    private static TemplateTable CreateEmptyTemplateTable()
+        => new()
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = [],
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = null!,
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!,
+        };
+
+    private static string CreateTempDirectory(string prefix)
+    {
+        var path = IOPath.Combine(IOPath.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static void DeleteDirectoryIfExists(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+}

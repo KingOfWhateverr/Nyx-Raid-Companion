@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { IconLock } from "../components/Icons";
 import { QuestDetailContent } from "../components/QuestDetailContent";
 import {
   EventCategoryBadge,
@@ -13,6 +14,7 @@ import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
+  findTraderUnlockQuest,
   formatMapRefLabel,
   formatRewardAmount,
   getObjectiveProgressSummary,
@@ -21,6 +23,7 @@ import {
   getQuestStatusCategory,
   isQuestActiveStatus,
   isQuestAvailableStatus,
+  isTraderLocked,
   type LiveStatusMaps,
   resolveBtrActiveFamilyMember,
 } from "../domain/questIndex";
@@ -61,6 +64,7 @@ export function ByTraderView({
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [hideLocked, setHideLocked] = useState(false);
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
 
   const traderCounts = useMemo(() => {
@@ -117,6 +121,7 @@ export function ByTraderView({
       const status = getQuestStatus(quest.questId, statusMaps);
       const cat = getQuestStatusCategory(status);
       if (hideCompleted && status === QuestStatus.Success) return false;
+      if (hideLocked && status === QuestStatus.Locked) return false;
       if (statusFilter !== "all" && cat !== statusFilter) return false;
       if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) return false;
       if (moddedOnly && !quest.isModded) return false;
@@ -137,6 +142,7 @@ export function ByTraderView({
     kappaOnly,
     moddedOnly,
     hideCompleted,
+    hideLocked,
   ]);
 
   // Keep selectedQuestId valid inside active trader list
@@ -156,6 +162,12 @@ export function ByTraderView({
     ? (questIndex.questById.get(selectedQuestId) ?? null)
     : null;
 
+  const activeTraderLocked = isTraderLocked(activeTraderId, traderStatusById);
+  const activeTraderName = questIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
+  const activeUnlockQuest = activeTraderLocked
+    ? findTraderUnlockQuest(activeTraderId, questIndex, traderStatusById, statusMaps)
+    : null;
+
   return (
     <div class="nqt-split-shell nqt-bytrader-layout">
       {/* Left Trader Rail */}
@@ -171,6 +183,7 @@ export function ByTraderView({
             };
             const pct = counts.total > 0 ? Math.round((counts.complete / counts.total) * 100) : 0;
             const info = traderStatusById.get(trader.traderId);
+            const locked = isTraderLocked(trader.traderId, traderStatusById);
             const active = trader.traderId === activeTraderId;
             const readyCount = handInSummary.byTraderId.get(trader.traderId) ?? 0;
 
@@ -178,7 +191,7 @@ export function ByTraderView({
               <button
                 key={trader.traderId}
                 type="button"
-                class={`nqt-trader-rail-item ${active ? "is-active" : ""}`}
+                class={`nqt-trader-rail-item ${active ? "is-active" : ""} ${locked ? "is-locked" : ""}`}
                 style={{ borderLeftColor: active ? color : "transparent" }}
                 onClick={() => appStore.selectTrader(trader.traderId)}
               >
@@ -188,15 +201,20 @@ export function ByTraderView({
                   avatarUrl={trader.avatarUrl}
                   color={color}
                   size={30}
+                  locked={locked}
                 />
                 <div class="nqt-trader-rail-info">
                   <div class="nqt-trader-rail-top">
                     <span class="nqt-trader-rail-name">{trader.name}</span>
-                    {info && (
+                    {locked ? (
+                      <span class="nqt-ll-badge is-locked">
+                        <IconLock size={10} /> {t("status.locked")}
+                      </span>
+                    ) : info ? (
                       <span class="nqt-ll-badge">
                         {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <div class="nqt-progress-track is-thin">
                     <div
@@ -231,6 +249,35 @@ export function ByTraderView({
 
       {/* Center Quest List */}
       <section class="nqt-list-pane" aria-label={t("traders.listAria")}>
+        {activeTraderLocked && (
+          <div class="nqt-trader-locked-banner">
+            <div class="nqt-trader-locked-banner-title">
+              <IconLock size={13} />
+              <strong>{t("traders.lockedBannerTitle", { trader: activeTraderName })}</strong>
+            </div>
+            {activeUnlockQuest && (
+              <div class="nqt-trader-locked-banner-actions">
+                <button
+                  type="button"
+                  class="nqt-link-btn"
+                  onClick={() => appStore.openQuestDrawer(activeUnlockQuest.questId)}
+                >
+                  {t("traders.unlockedByQuest", {
+                    quest: getQuestDisplayTitle(activeUnlockQuest),
+                  })}
+                </button>
+                <button
+                  type="button"
+                  class="nqt-btn-ghost-xs"
+                  onClick={() => appStore.focusQuestPath(activeUnlockQuest.questId)}
+                >
+                  {t("detail.focusPath")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         <div class="nqt-filter-bar">
           <input
             type="search"
@@ -260,6 +307,14 @@ export function ByTraderView({
                 onChange={(e) => setHideCompleted(e.currentTarget.checked)}
               />
               <span>{t("traders.hideCompleted")}</span>
+            </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={hideLocked}
+                onChange={(e) => setHideLocked(e.currentTarget.checked)}
+              />
+              <span>{t("traders.hideLocked")}</span>
             </label>
             <label class="nqt-toggle-chip">
               <input

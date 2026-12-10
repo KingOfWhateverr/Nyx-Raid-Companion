@@ -5,6 +5,8 @@ import {
   triggerRebuild as apiTriggerRebuild,
   updateLocale as apiUpdateLocale,
   updateQuestVisibility as apiUpdateQuestVisibility,
+  fetchAchievements,
+  fetchAchievementsVersion,
   fetchHideout,
   fetchHideoutVersion,
   fetchIndexTree,
@@ -38,6 +40,7 @@ import {
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import type {
+  AchievementProgressResponseDto,
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
@@ -56,10 +59,11 @@ import type {
 } from "../types/api";
 import {
   type AppView,
-  type ProgressTab,
+  type DashboardTab,
   parseRouteFromLocation,
   pushRoute,
   type RouteState,
+  type TasksMode,
 } from "./router";
 
 export type BootPhase =
@@ -95,6 +99,7 @@ export interface AppStoreState {
   itemsVersion: string;
   hideoutVersion: string;
   skillsVersion: string;
+  achievementsVersion: string;
 
   traderStatusById: Map<string, QuestStatusTraderInfoDto>;
   statusMaps: LiveStatusMaps;
@@ -107,6 +112,8 @@ export interface AppStoreState {
   dismissedQuestRaidSignature: string | null;
   hideoutProgress: HideoutProgressResponseDto | null;
   skillGroups: SkillProgressGroupDto[];
+  achievementsProgress: AchievementProgressResponseDto | null;
+  raidPrepPinnedOnly: boolean;
 
   pinnedQuestIds: Set<string>;
   pinnedHideoutTargets: Set<string>;
@@ -149,7 +156,13 @@ function readStoredRecapBaseline(profileId: string): ProfileRecapBaseline | null
       typeof parsed.itemCounts === "object" &&
       Array.isArray(parsed.questRaidTpls)
     ) {
-      return parsed as ProfileRecapBaseline;
+      const unlockedAchievementIds = Array.isArray(parsed.unlockedAchievementIds)
+        ? parsed.unlockedAchievementIds.filter((id): id is string => typeof id === "string")
+        : undefined;
+      return {
+        ...(parsed as ProfileRecapBaseline),
+        ...(unlockedAchievementIds !== undefined ? { unlockedAchievementIds } : {}),
+      };
     }
     return null;
   } catch {
@@ -380,12 +393,13 @@ class AppStore {
         typeof window !== "undefined"
           ? parseRouteFromLocation()
           : {
-              view: "tree",
+              view: "dashboard",
               trader: null,
               map: null,
               quest: null,
               focus: null,
               tab: "overview",
+              mode: "trader",
             },
       meta: null,
       tree: null,
@@ -397,6 +411,7 @@ class AppStore {
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
+      achievementsVersion: "",
       traderStatusById: new Map(),
       statusMaps: buildLiveStatusMaps([]),
       repeatableQuests: [],
@@ -408,6 +423,8 @@ class AppStore {
       dismissedQuestRaidSignature: null,
       hideoutProgress: null,
       skillGroups: [],
+      achievementsProgress: null,
+      raidPrepPinnedOnly: false,
       pinnedQuestIds: new Set(),
       pinnedHideoutTargets: new Set(),
       allocationPriority: readStoredAllocPriority(),
@@ -653,16 +670,25 @@ class AppStore {
   private async fetchAllLiveData(profileId: string, includeSettings: boolean): Promise<void> {
     const pid = profileId || undefined;
     const pinSeqAtStart = this.pinMutationSeq;
-    const [statusRes, itemsRes, hideoutRes, skillsRes, visibilityRes, localeRes, pinsRes] =
-      await Promise.all([
-        fetchStatus(pid),
-        fetchItems(pid).catch(() => null),
-        fetchHideout(pid).catch(() => null),
-        fetchSkills(pid).catch(() => null),
-        includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
-        includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
-        fetchPinnedQuests(pid).catch(() => null),
-      ]);
+    const [
+      statusRes,
+      itemsRes,
+      hideoutRes,
+      skillsRes,
+      achievementsRes,
+      visibilityRes,
+      localeRes,
+      pinsRes,
+    ] = await Promise.all([
+      fetchStatus(pid),
+      fetchItems(pid).catch(() => null),
+      fetchHideout(pid).catch(() => null),
+      fetchSkills(pid).catch(() => null),
+      fetchAchievements(pid).catch(() => null),
+      includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
+      includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
+      fetchPinnedQuests(pid).catch(() => null),
+    ]);
 
     const patch: Partial<AppStoreState> = {};
 
@@ -697,6 +723,15 @@ class AppStore {
       const fullSkills = skillsRes as Exclude<typeof skillsRes, { unchanged: boolean }>;
       patch.skillsVersion = fullSkills.skillsVersion;
       patch.skillGroups = fullSkills.groups ?? [];
+    }
+
+    if (achievementsRes && !("unchanged" in achievementsRes && achievementsRes.unchanged)) {
+      const fullAchievements = achievementsRes as Exclude<
+        typeof achievementsRes,
+        { unchanged: boolean }
+      >;
+      patch.achievementsVersion = fullAchievements.achievementsVersion;
+      patch.achievementsProgress = fullAchievements;
     }
 
     if (visibilityRes) {
@@ -791,6 +826,7 @@ class AppStore {
         inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
         loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
         hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+        achievementsProgress: patch.achievementsProgress ?? this.state.achievementsProgress,
         baseFeed,
         baseUnreadCount,
         patch,
@@ -809,6 +845,7 @@ class AppStore {
     inventoryStacks: readonly RequiredItemInventoryStackDto[];
     loadout: PmcLoadoutSnapshotDto | null;
     hideoutProgress: HideoutProgressResponseDto | null;
+    achievementsProgress: AchievementProgressResponseDto | null;
     baseFeed: readonly PostRaidRecapEvent[];
     baseUnreadCount: number;
     patch: Partial<AppStoreState>;
@@ -827,6 +864,7 @@ class AppStore {
       inventoryStacks: params.inventoryStacks,
       loadout: params.loadout,
       hideoutProgress: params.hideoutProgress,
+      achievementsProgress: params.achievementsProgress,
     });
 
     const prevBaseline = readStoredRecapBaseline(profileId);
@@ -848,7 +886,8 @@ class AppStore {
       params.statusMaps,
       params.repeatableQuests,
       itemLabelsByTpl,
-      params.hideoutProgress
+      params.hideoutProgress,
+      params.achievementsProgress
     );
 
     writeStoredRecapBaseline(profileId, nextBaseline);
@@ -895,11 +934,12 @@ class AppStore {
 
     try {
       const pid = this.state.selectedProfileId || undefined;
-      const [statusVer, itemsVer, hideoutVer, skillsVer] = await Promise.all([
+      const [statusVer, itemsVer, hideoutVer, skillsVer, achievementsVer] = await Promise.all([
         fetchStatusVersion(pid),
         fetchItemsVersion(pid).catch(() => null),
         fetchHideoutVersion(pid).catch(() => null),
         fetchSkillsVersion(pid).catch(() => null),
+        fetchAchievementsVersion(pid).catch(() => null),
       ]);
 
       // 1. Check if indexVersion changed (e.g. rebuild or visibility/locale toggle completed)
@@ -934,6 +974,8 @@ class AppStore {
         patch.categoryCounts = {};
         patch.itemsVersion = "";
         patch.hideoutVersion = "";
+        patch.achievementsVersion = "";
+        patch.achievementsProgress = null;
       }
 
       if (statusVer.statusVersion !== this.state.statusVersion || profileChanged) {
@@ -1003,6 +1045,23 @@ class AppStore {
         );
       }
 
+      // 6. Fetch achievements ONLY if version hash or profile changed
+      if (
+        achievementsVer &&
+        (achievementsVer.achievementsVersion !== this.state.achievementsVersion || profileChanged)
+      ) {
+        fetches.push(
+          fetchAchievements(pid, profileChanged ? undefined : this.state.achievementsVersion)
+            .then((res) => {
+              if ("unchanged" in res && res.unchanged) return;
+              const full = res as Exclude<typeof res, { unchanged: boolean }>;
+              patch.achievementsVersion = full.achievementsVersion;
+              patch.achievementsProgress = full;
+            })
+            .catch(() => {})
+        );
+      }
+
       if (fetches.length > 0) {
         await Promise.all(fetches);
       }
@@ -1011,13 +1070,14 @@ class AppStore {
       const statusUpdated = Boolean(patch.statusVersion);
       const itemsUpdated = Boolean(patch.itemsVersion);
       const hideoutUpdated = Boolean(patch.hideoutVersion);
+      const achievementsUpdated = Boolean(patch.achievementsVersion);
       const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
       const mergedStatusVersion = patch.statusVersion ?? this.state.statusVersion;
       const mergedItemsVersion = patch.itemsVersion ?? this.state.itemsVersion;
 
       if (
         !profileChanged &&
-        (statusUpdated || itemsUpdated || hideoutUpdated) &&
+        (statusUpdated || itemsUpdated || hideoutUpdated || achievementsUpdated) &&
         questIndex &&
         mergedProfile?.profileId &&
         mergedStatusVersion &&
@@ -1032,6 +1092,10 @@ class AppStore {
           inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
           loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
           hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+          achievementsProgress:
+            patch.achievementsProgress !== undefined
+              ? patch.achievementsProgress
+              : this.state.achievementsProgress,
           baseFeed: this.state.recapEvents,
           baseUnreadCount: this.state.unreadRecapCount,
           patch,
@@ -1052,6 +1116,10 @@ class AppStore {
           inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
           loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
           hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+          achievementsProgress:
+            patch.achievementsProgress !== undefined
+              ? patch.achievementsProgress
+              : this.state.achievementsProgress,
           baseFeed: patch.recapEvents ?? readStoredRecapFeed(mergedProfile.profileId),
           baseUnreadCount: 0,
           patch,
@@ -1089,8 +1157,38 @@ class AppStore {
     this.navigate({ view });
   }
 
-  setProgressTab(tab: ProgressTab): void {
-    this.navigate({ view: "progress", tab });
+  setDashboardTab(tab: DashboardTab): void {
+    this.navigate({ view: "dashboard", tab });
+  }
+
+  setProgressTab(tab: DashboardTab): void {
+    this.setDashboardTab(tab);
+  }
+
+  setTasksMode(mode: TasksMode): void {
+    this.navigate({ view: "tasks", mode });
+  }
+
+  setRaidPrepPinnedOnly(pinnedOnly: boolean): void {
+    this.setState({ raidPrepPinnedOnly: Boolean(pinnedOnly) });
+  }
+
+  openRaidPrepForMap(mapId: string, options?: { pinnedOnly?: boolean }): void {
+    const nextRoute: RouteState = {
+      ...this.state.route,
+      view: "dashboard",
+      tab: "overview",
+      map: mapId,
+    };
+    pushRoute(nextRoute);
+    if (options?.pinnedOnly !== undefined) {
+      this.setState({
+        raidPrepPinnedOnly: Boolean(options.pinnedOnly),
+        route: nextRoute,
+      });
+    } else {
+      this.setState({ route: nextRoute });
+    }
   }
 
   selectTrader(traderId: string): void {
@@ -1272,6 +1370,7 @@ class AppStore {
       repeatableQuests: [],
       categoryCounts: {},
       loadout: null,
+      achievementsProgress: null,
       recapEvents: readStoredRecapFeed(profileId),
       unreadRecapCount: 0,
       dismissedQuestRaidSignature: null,
@@ -1280,6 +1379,7 @@ class AppStore {
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
+      achievementsVersion: "",
     });
 
     try {
@@ -1310,6 +1410,7 @@ class AppStore {
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
+      achievementsVersion: "",
     });
     await this.refreshIndexOnly();
     await this.fetchAllLiveData(this.state.selectedProfileId, true);
@@ -1334,6 +1435,7 @@ class AppStore {
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
+      achievementsVersion: "",
       localeSettings: prevLocaleSettings
         ? { ...prevLocaleSettings, currentLocaleCode: normalized }
         : {

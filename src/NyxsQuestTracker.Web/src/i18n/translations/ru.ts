@@ -696,6 +696,64 @@ const ru: TranslationDictionary = {
   "verdict.chipSell": "Продать",
 
   "search.itemsHeading": "Предметы",
+
+  "topbar.navDashboard": "Обзор",
+  "topbar.navTasks": "Задания",
+
+  "dashboard.tabsAria": "Разделы обзора",
+  "dashboard.tabOverview": "Обзор и подготовка к рейду",
+  "dashboard.tabAchievements": "Достижения",
+  "dashboard.tabTradersKappa": "Торговцы и Каппа",
+  "dashboard.pinnedFocusTitle": "Закреплённые задания и Убежище ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Закрепите квесты в разделе «Задания» или «Дерево квестов», либо модули в Убежище, чтобы отслеживать здесь цели на рейд.",
+  "dashboard.browseTasksBtn": "Открыть задания",
+  "dashboard.pinnedRaidsTitle": "Рейды для закреплённых заданий",
+  "dashboard.allActiveRaidsTitle": "Рекомендуемый следующий рейд",
+  "dashboard.prepPinnedBtn": "Подготовка только закреплённых",
+  "dashboard.raidPrepMapStripAria": "Выберите карту для подготовки к рейду",
+  "dashboard.achievementsSummaryLabel": "Достижения",
+  "dashboard.openAchievements": "Открыть достижения",
+  "dashboard.openTradersKappa": "Торговцы и Каппа",
+
+  "tasks.tabsAria": "Режимы просмотра заданий",
+  "tasks.modeByTrader": "По торговцам",
+  "tasks.modeByMap": "По локациям",
+  "tasks.modeUnlocks": "Разблокировки",
+
+  "maps.hideLocked": "Скрыть закрытые",
+  "maps.prepRaidBtn": "Подготовка на {map}",
+  "maps.lockedHiddenHint": "Скрыто закрытых: {count}",
+  "maps.emptyFiltered": "На локации {map} нет квестов по текущим фильтрам.",
+
+  "traders.hideLocked": "Скрыть закрытые",
+  "traders.lockedBannerTitle": "{trader} сейчас заблокирован",
+  "traders.unlockedByQuest": "Открывается квестом: {quest}",
+  "unlocks.sourceAchievement": "Достижение",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Все редкости",
+  "achievements.rarityCommon": "Обычное",
+  "achievements.rarityRare": "Редкое",
+  "achievements.rarityLegendary": "Легендарное",
+  "achievements.statusAll": "Все статусы",
+  "achievements.statusInProgress": "В процессе",
+  "achievements.statusUnlocked": "Получено",
+  "achievements.statusLocked": "Заблокировано",
+  "achievements.searchPlaceholder": "Поиск достижений, условий или наград…",
+  "achievements.hideUnlocked": "Скрыть полученные",
+  "achievements.revealHidden": "Показать скрытые",
+  "achievements.rewardsOnly": "С наградами",
+  "achievements.customOnly": "Только пользовательские",
+  "achievements.countReadout": "{shown} / {total} достижений",
+  "achievements.customBadge": "Своё",
+  "achievements.hiddenLabel": "Скрытое достижение",
+  "achievements.hiddenHint":
+    "Подробности скрыты до получения. Включите «Показать скрытые» для просмотра.",
+  "achievements.unlockedAt": "Получено {date}",
+  "achievements.emptyFiltered": "Нет достижений по текущим фильтрам.",
+  "achievements.rewardsHeading": "Награды",
+  "recap.kindAchievementUnlocked": "Достижение",
 };
 
 export default ru;

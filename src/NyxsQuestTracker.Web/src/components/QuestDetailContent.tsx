@@ -19,6 +19,7 @@ import {
   getQuestDisplayTitle,
   getQuestStatus,
   getTrackableObjectives,
+  isNonRaidMapId,
   type LiveStatusMaps,
 } from "../domain/questIndex";
 import { formatNumber, type Translator } from "../i18n";
@@ -507,7 +508,11 @@ export function QuestDetailContent({
                     key={mid}
                     type="button"
                     class="nqt-map-chip"
-                    onClick={() => appStore.navigate({ view: "maps", map: mid })}
+                    onClick={() =>
+                      isNonRaidMapId(mid)
+                        ? appStore.navigate({ view: "tasks", mode: "map", map: mid })
+                        : appStore.openRaidPrepForMap(mid)
+                    }
                     title={t("detail.openInMapTitle")}
                   >
                     {questIndex.mapById.get(mid)?.name ?? mid}

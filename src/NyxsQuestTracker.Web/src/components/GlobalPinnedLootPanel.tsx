@@ -143,7 +143,7 @@ export function GlobalPinnedLootPanel({
                   <button
                     type="button"
                     class="nqt-global-hideout-chip-btn"
-                    onClick={() => appStore.setProgressTab("hideout")}
+                    onClick={() => appStore.setDashboardTab("hideout")}
                   >
                     <span>{chip.label}</span>
                     {chip.canUpgradeNow && (
@@ -219,7 +219,7 @@ export function GlobalPinnedLootPanel({
                                     key={`hideout-${src.id}`}
                                     type="button"
                                     class={`nqt-link-chip is-hideout ${src.canUpgradeNow ? "is-ready" : ""}`}
-                                    onClick={() => appStore.setProgressTab("hideout")}
+                                    onClick={() => appStore.setDashboardTab("hideout")}
                                   >
                                     {src.label}
                                     {src.canUpgradeNow ? ` · ${t("globalLoot.readyToBuild")}` : ""}

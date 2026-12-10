@@ -210,6 +210,9 @@ public sealed class QuestIndexRewardExtractor
     public IReadOnlyList<QuestRewardDto> ExtractQuestFailRewards(JsonElement questJson, string? traderId)
         => ExtractRewards(questJson, rewardBucketName: "Fail", traderId, _failHandlers, includeNotificationPopupSummaries: false);
 
+    public IReadOnlyList<QuestRewardDto> ExtractRewardArray(JsonElement rewardArr, string? traderId = null)
+        => ExtractRewardsFromArray(rewardArr, traderId, _successHandlers, includeNotificationPopupSummaries: true);
+
     public JsonElement SerializeQuest(SptQuest quest, Func<object, JsonElement> serializer)
     {
         return serializer(quest);
@@ -228,6 +231,20 @@ public sealed class QuestIndexRewardExtractor
         }
 
         if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(rewardsObj, rewardBucketName, out var rewardArr) || rewardArr.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<QuestRewardDto>();
+        }
+
+        return ExtractRewardsFromArray(rewardArr, traderId, handlers, includeNotificationPopupSummaries);
+    }
+
+    private IReadOnlyList<QuestRewardDto> ExtractRewardsFromArray(
+        JsonElement rewardArr,
+        string? traderId,
+        IReadOnlyList<IQuestRewardHandler> handlers,
+        bool includeNotificationPopupSummaries)
+    {
+        if (rewardArr.ValueKind != JsonValueKind.Array)
         {
             return Array.Empty<QuestRewardDto>();
         }

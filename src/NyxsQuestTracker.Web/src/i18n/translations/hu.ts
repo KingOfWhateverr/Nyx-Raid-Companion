@@ -696,6 +696,64 @@ const hu: TranslationDictionary = {
   "verdict.chipSell": "Eladható",
 
   "search.itemsHeading": "Tárgyak",
+
+  "topbar.navDashboard": "Irányítópult",
+  "topbar.navTasks": "Küldetések",
+
+  "dashboard.tabsAria": "Irányítópult szakaszai",
+  "dashboard.tabOverview": "Áttekintés & Raid-előkészület",
+  "dashboard.tabAchievements": "Teljesítmények",
+  "dashboard.tabTradersKappa": "Kereskedők & Kappa",
+  "dashboard.pinnedFocusTitle": "Kitűzött feladatok és Búvóhely ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Tűzz ki küldetéseket a Küldetések vagy Küldetésfa nézetből, vagy modulokat a Búvóhelyről, hogy itt lásd a következő raid-célokat.",
+  "dashboard.browseTasksBtn": "Küldetések böngészése",
+  "dashboard.pinnedRaidsTitle": "Kitűzött feladatok raid-javaslatai",
+  "dashboard.allActiveRaidsTitle": "Ajánlott következő raid",
+  "dashboard.prepPinnedBtn": "Csak kitűzöttek előkészítése",
+  "dashboard.raidPrepMapStripAria": "Válassz térképet a raid-előkészülethez",
+  "dashboard.achievementsSummaryLabel": "Teljesítmények",
+  "dashboard.openAchievements": "Teljesítmények megnyitása",
+  "dashboard.openTradersKappa": "Kereskedők & Kappa",
+
+  "tasks.tabsAria": "Küldetésnézetek",
+  "tasks.modeByTrader": "Kereskedők",
+  "tasks.modeByMap": "Térképek",
+  "tasks.modeUnlocks": "Feloldások",
+
+  "maps.hideLocked": "Zároltak elrejtése",
+  "maps.prepRaidBtn": "Raid előkészítése: {map}",
+  "maps.lockedHiddenHint": "{count} zárolt elrejtve",
+  "maps.emptyFiltered": "Nincs a szűrőknek megfelelő küldetés ezen a térképen: {map}.",
+
+  "traders.hideLocked": "Zároltak elrejtése",
+  "traders.lockedBannerTitle": "{trader} jelenleg zárolva van",
+  "traders.unlockedByQuest": "Feloldja: {quest}",
+  "unlocks.sourceAchievement": "Teljesítmény",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Minden ritkaság",
+  "achievements.rarityCommon": "Gyakori",
+  "achievements.rarityRare": "Ritka",
+  "achievements.rarityLegendary": "Legendás",
+  "achievements.statusAll": "Minden állapot",
+  "achievements.statusInProgress": "Folyamatban",
+  "achievements.statusUnlocked": "Feloldva",
+  "achievements.statusLocked": "Zárolva",
+  "achievements.searchPlaceholder": "Teljesítmények, feltételek vagy jutalmak keresése…",
+  "achievements.hideUnlocked": "Feloldottak elrejtése",
+  "achievements.revealHidden": "Rejtettek felfedése",
+  "achievements.rewardsOnly": "Jutalmasak",
+  "achievements.customOnly": "Csak egyedi",
+  "achievements.countReadout": "{shown} / {total} teljesítmény",
+  "achievements.customBadge": "Egyedi",
+  "achievements.hiddenLabel": "Rejtett teljesítmény",
+  "achievements.hiddenHint":
+    "A részletek feloldásig rejtve vannak. Kapcsold be a „Rejtettek felfedése” opciót a megtekintéshez.",
+  "achievements.unlockedAt": "Feloldva: {date}",
+  "achievements.emptyFiltered": "Egyetlen teljesítmény sem felel meg a szűrőknek.",
+  "achievements.rewardsHeading": "Jutalmak",
+  "recap.kindAchievementUnlocked": "Teljesítmény",
 };
 
 export default hu;

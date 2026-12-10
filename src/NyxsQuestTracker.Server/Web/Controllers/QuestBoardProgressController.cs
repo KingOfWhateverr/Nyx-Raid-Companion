@@ -50,4 +50,12 @@ public sealed class QuestBoardProgressController : ControllerBase
     [HttpGet("api/skills")]
     public Task GetSkillsAsync()
         => QuestBoardProgressEndpoints.HandleSkillsAsync(HttpContext, _logger);
+
+    [HttpGet("api/achievements/version")]
+    public Task GetAchievementsVersionAsync()
+        => QuestBoardProgressEndpoints.HandleAchievementsVersionAsync(HttpContext, _logger);
+
+    [HttpGet("api/achievements")]
+    public Task GetAchievementsAsync()
+        => QuestBoardProgressEndpoints.HandleAchievementsAsync(HttpContext, _logger);
 }

@@ -693,6 +693,64 @@ const jp: TranslationDictionary = {
   "verdict.chipSell": "売却可",
 
   "search.itemsHeading": "アイテム",
+
+  "topbar.navDashboard": "ダッシュボード",
+  "topbar.navTasks": "タスク",
+
+  "dashboard.tabsAria": "ダッシュボードセクション",
+  "dashboard.tabOverview": "概要 & レイド準備",
+  "dashboard.tabAchievements": "実績",
+  "dashboard.tabTradersKappa": "トレーダー & Kappa",
+  "dashboard.pinnedFocusTitle": "ピン留めタスク & ハイドアウト ({count})",
+  "dashboard.pinnedEmptyHint":
+    "タスクやタスクツリーからタスクを、またはハイドアウトから設備をピン留めして次のレイド目標をここにまとめましょう。",
+  "dashboard.browseTasksBtn": "タスクを見る",
+  "dashboard.pinnedRaidsTitle": "ピン留めタスクのおすすめレイド",
+  "dashboard.allActiveRaidsTitle": "おすすめ次のレイド先",
+  "dashboard.prepPinnedBtn": "ピン留めのみ準備",
+  "dashboard.raidPrepMapStripAria": "レイド準備のマップを選択",
+  "dashboard.achievementsSummaryLabel": "実績",
+  "dashboard.openAchievements": "実績を開く",
+  "dashboard.openTradersKappa": "トレーダー & Kappa",
+
+  "tasks.tabsAria": "タスク表示",
+  "tasks.modeByTrader": "トレーダー別",
+  "tasks.modeByMap": "マップ別",
+  "tasks.modeUnlocks": "アンロック",
+
+  "maps.hideLocked": "未解放を非表示",
+  "maps.prepRaidBtn": "{map} のレイド準備",
+  "maps.lockedHiddenHint": "{count} 件の未解放を非表示",
+  "maps.emptyFiltered": "{map} で現在のフィルターに一致するタスクはありません。",
+
+  "traders.hideLocked": "未解放を非表示",
+  "traders.lockedBannerTitle": "{trader} は現在ロックされています",
+  "traders.unlockedByQuest": "解放条件: {quest}",
+  "unlocks.sourceAchievement": "実績",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "すべてのレア度",
+  "achievements.rarityCommon": "コモン",
+  "achievements.rarityRare": "レア",
+  "achievements.rarityLegendary": "レジェンダリー",
+  "achievements.statusAll": "すべての状態",
+  "achievements.statusInProgress": "進行中",
+  "achievements.statusUnlocked": "解除済み",
+  "achievements.statusLocked": "未解除",
+  "achievements.searchPlaceholder": "実績・条件・報酬を検索…",
+  "achievements.hideUnlocked": "解除済みを非表示",
+  "achievements.revealHidden": "隠し実績を表示",
+  "achievements.rewardsOnly": "報酬ありのみ",
+  "achievements.customOnly": "カスタムのみ",
+  "achievements.countReadout": "{shown} / {total} 件の実績",
+  "achievements.customBadge": "カスタム",
+  "achievements.hiddenLabel": "隠し実績",
+  "achievements.hiddenHint":
+    "解除されるまで詳細は非公開です。「隠し実績を表示」で内容を確認できます。",
+  "achievements.unlockedAt": "{date} に解除",
+  "achievements.emptyFiltered": "現在のフィルターに一致する実績はありません。",
+  "achievements.rewardsHeading": "報酬",
+  "recap.kindAchievementUnlocked": "実績",
 };
 
 export default jp;

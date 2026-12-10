@@ -685,6 +685,80 @@ export interface SkillProgressResponseDto {
 export type SkillProgressApiResponse = SkillProgressResponseDto | SkillProgressUnchangedResponseDto;
 
 // ---------------------------------------------------------------------------
+// Achievements Progress (/questboard/api/achievements & /questboard/api/achievements/version)
+// ---------------------------------------------------------------------------
+
+export interface AchievementConditionProgressDto {
+  conditionId: string;
+  conditionType: string;
+  text: string;
+  current: number;
+  target: number;
+  isComplete: boolean;
+  mapId?: string | null;
+  mapName?: string | null;
+}
+
+export interface AchievementEntryDto {
+  achievementId: string;
+  name: string;
+  description: string;
+  rarity: string;
+  side: string;
+  hidden: boolean;
+  isCustom: boolean;
+  index: number;
+  imageUrl: string | null;
+  isUnlocked: boolean;
+  unlockedAtUnix: number | null;
+  progressPercent: number;
+  showConditions: boolean;
+  showProgress: boolean;
+  progressBarEnabled: boolean;
+  conditions: AchievementConditionProgressDto[];
+  rewards: QuestRewardDto[];
+}
+
+export interface AchievementProgressSummaryDto {
+  total: number;
+  unlocked: number;
+  commonTotal: number;
+  commonUnlocked: number;
+  rareTotal: number;
+  rareUnlocked: number;
+  legendaryTotal: number;
+  legendaryUnlocked: number;
+}
+
+export interface AchievementProgressVersionResponseDto {
+  apiVersion: string;
+  achievementsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+}
+
+export interface AchievementProgressUnchangedResponseDto {
+  apiVersion: string;
+  achievementsVersion: string;
+  generatedAtUtc: string;
+  unchanged: true;
+  profile: QuestStatusProfileDto;
+}
+
+export interface AchievementProgressResponseDto {
+  apiVersion: string;
+  achievementsVersion: string;
+  generatedAtUtc: string;
+  profile: QuestStatusProfileDto;
+  summary: AchievementProgressSummaryDto;
+  achievements: AchievementEntryDto[];
+}
+
+export type AchievementProgressApiResponse =
+  | AchievementProgressResponseDto
+  | AchievementProgressUnchangedResponseDto;
+
+// ---------------------------------------------------------------------------
 // Settings & Admin (/questboard/api/settings/* & /questboard/api/admin/*)
 // ---------------------------------------------------------------------------
 

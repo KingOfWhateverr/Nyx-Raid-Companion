@@ -1,4 +1,6 @@
+import { t } from "../i18n";
 import type {
+  AchievementProgressResponseDto,
   QuestBranchDto,
   QuestRewardDto,
   QuestStatusTraderInfoDto,
@@ -144,6 +146,9 @@ export interface UnlockSearchEntry {
   stage: string | null;
   targetTraderId: string | null;
   kappaRequired: boolean;
+  sourceKind?: "quest" | "achievement";
+  achievementId?: string;
+  achievementRarity?: string;
 }
 
 const CURRENCY_TEMPLATE_IDS = new Set([
@@ -161,6 +166,7 @@ const PRIMARY_UNLOCK_REWARD_TYPES = new Set([
   "serviceunlock",
   "customizationunlock",
   "customizationdirect",
+  "customizationoffer",
   "customization",
   "traderunlock",
   "pockets",
@@ -1131,9 +1137,75 @@ export function resolveMilestonePreset(
   }
 }
 
+function isUnlockRewardEntry(reward: QuestRewardDto): boolean {
+  const rewardTypeLower = reward.type.trim().toLowerCase();
+  const tplLower = reward.sourceItemTpl?.trim().toLowerCase() ?? "";
+
+  const isPrimaryUnlock = PRIMARY_UNLOCK_REWARD_TYPES.has(rewardTypeLower);
+  const isNonCurrencyItem =
+    rewardTypeLower === "item" && (!tplLower || !CURRENCY_TEMPLATE_IDS.has(tplLower));
+
+  return isPrimaryUnlock || isNonCurrencyItem;
+}
+
+export function buildAchievementUnlockSearchEntries(
+  achievementsProgress: AchievementProgressResponseDto | null | undefined,
+  locale?: string | null,
+  questIndex?: BuiltQuestIndex | null
+): UnlockSearchEntry[] {
+  if (!achievementsProgress?.achievements?.length) {
+    return [];
+  }
+
+  const entries: UnlockSearchEntry[] = [];
+  const achievementLabel = t(locale, "reward.achievement");
+
+  for (const ach of achievementsProgress.achievements) {
+    const achTitle = ach.name?.trim() || ach.achievementId;
+    for (let idx = 0; idx < (ach.rewards ?? []).length; idx++) {
+      const reward = ach.rewards[idx];
+      if (!isUnlockRewardEntry(reward)) {
+        continue;
+      }
+
+      const label = reward.label?.trim() || reward.sourceItemTpl?.trim() || reward.type;
+      if (!label) continue;
+
+      const targetTraderId = reward.targetTraderId?.trim() || null;
+      const traderName =
+        (targetTraderId ? questIndex?.traderById.get(targetTraderId)?.name : null) ??
+        achievementLabel;
+
+      entries.push({
+        id: `ach::${ach.achievementId}::${idx}::${reward.type}`,
+        questId: "",
+        questTitle: achTitle,
+        traderId: targetTraderId ?? "",
+        traderName,
+        questStatus: ach.isUnlocked ? QuestStatus.Success : QuestStatus.Locked,
+        rewardType: reward.type,
+        label,
+        sourceItemTpl: reward.sourceItemTpl ?? null,
+        stage: reward.stage ?? null,
+        targetTraderId,
+        kappaRequired: false,
+        sourceKind: "achievement",
+        achievementId: ach.achievementId,
+        achievementRarity: ach.rarity,
+      });
+    }
+  }
+
+  return entries;
+}
+
 export function buildUnlockSearchEntries(
   questIndex: BuiltQuestIndex,
-  statusMaps: LiveStatusMaps | null | undefined
+  statusMaps: LiveStatusMaps | null | undefined,
+  options?: {
+    achievementsProgress?: AchievementProgressResponseDto | null;
+    locale?: string | null;
+  }
 ): UnlockSearchEntry[] {
   const entries: UnlockSearchEntry[] = [];
 
@@ -1145,14 +1217,7 @@ export function buildUnlockSearchEntries(
 
     for (let idx = 0; idx < (quest.rewards ?? []).length; idx++) {
       const reward = quest.rewards[idx];
-      const rewardTypeLower = reward.type.trim().toLowerCase();
-      const tplLower = reward.sourceItemTpl?.trim().toLowerCase() ?? "";
-
-      const isPrimaryUnlock = PRIMARY_UNLOCK_REWARD_TYPES.has(rewardTypeLower);
-      const isNonCurrencyItem =
-        rewardTypeLower === "item" && (!tplLower || !CURRENCY_TEMPLATE_IDS.has(tplLower));
-
-      if (!isPrimaryUnlock && !isNonCurrencyItem) {
+      if (!isUnlockRewardEntry(reward)) {
         continue;
       }
 
@@ -1172,8 +1237,19 @@ export function buildUnlockSearchEntries(
         stage: reward.stage ?? null,
         targetTraderId: reward.targetTraderId ?? null,
         kappaRequired,
+        sourceKind: "quest",
       });
     }
+  }
+
+  if (options?.achievementsProgress) {
+    entries.push(
+      ...buildAchievementUnlockSearchEntries(
+        options.achievementsProgress,
+        options.locale,
+        questIndex
+      )
+    );
   }
 
   return entries;
@@ -1207,8 +1283,10 @@ export function searchUnlockEntries(
     const traderLower = entry.traderName.toLowerCase();
     const typeLower = entry.rewardType.toLowerCase();
     const tplLower = (entry.sourceItemTpl ?? "").toLowerCase();
+    const achLower = (entry.achievementId ?? "").toLowerCase();
+    const rarityLower = (entry.achievementRarity ?? "").toLowerCase();
 
-    const haystack = `${labelLower} ${questLower} ${traderLower} ${typeLower} ${tplLower}`;
+    const haystack = `${labelLower} ${questLower} ${traderLower} ${typeLower} ${tplLower} ${achLower} ${rarityLower}`;
     let matchedAll = true;
     for (const token of tokens) {
       if (!haystack.includes(token)) {

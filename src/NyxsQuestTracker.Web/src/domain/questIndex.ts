@@ -10,6 +10,7 @@ import type {
   QuestRewardDto,
   QuestStatusObjectiveDto,
   QuestStatusQuestDto,
+  QuestStatusTraderInfoDto,
   QuestTreeIndexResponseDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
@@ -896,4 +897,68 @@ export function formatRewardAmount(reward: QuestRewardDto, localeCode?: string |
     return `€${formatted}`;
   }
   return formatted;
+}
+
+export function isTraderLocked(
+  traderId: string,
+  traderStatusById?: ReadonlyMap<string, QuestStatusTraderInfoDto> | null
+): boolean {
+  if (!traderId || !traderStatusById) {
+    return false;
+  }
+  const info = traderStatusById.get(traderId);
+  if (!info) {
+    return false;
+  }
+  return !info.unlocked || info.disabled;
+}
+
+export function findTraderUnlockQuest(
+  traderId: string,
+  questIndex: BuiltQuestIndex,
+  _traderStatusById?: ReadonlyMap<string, QuestStatusTraderInfoDto> | null,
+  statusMaps?: LiveStatusMaps | null
+): QuestBranchDto | null {
+  const targetId = traderId.trim().toLowerCase();
+  if (!targetId) {
+    return null;
+  }
+
+  const trader =
+    questIndex.traderById.get(traderId) ??
+    questIndex.traders.find((t) => t.traderId.toLowerCase() === targetId);
+  const normalizedTraderName = trader?.name?.trim().toLowerCase() ?? "";
+
+  let fallbackFailed: QuestBranchDto | null = null;
+  for (const quest of questIndex.allQuests) {
+    const matches = (quest.rewards ?? []).some((reward) => {
+      if (reward.type.trim().toLowerCase() !== "traderunlock") {
+        return false;
+      }
+      const rewardTargetId = reward.targetTraderId?.trim().toLowerCase();
+      if (rewardTargetId) {
+        return rewardTargetId === targetId;
+      }
+      if (!normalizedTraderName) {
+        return false;
+      }
+      return (reward.label ?? "").trim().toLowerCase().includes(normalizedTraderName);
+    });
+
+    if (!matches) {
+      continue;
+    }
+
+    const isFailed = statusMaps
+      ? isQuestFailedStatus(getQuestStatus(quest.questId, statusMaps))
+      : quest.completionState?.trim().toLowerCase() === "fail";
+    if (!isFailed) {
+      return quest;
+    }
+    if (!fallbackFailed) {
+      fallbackFailed = quest;
+    }
+  }
+
+  return fallbackFailed;
 }

@@ -13,6 +13,8 @@ export function getRecapEventBadge(
   switch (event.kind) {
     case "level_up":
       return { label: t("recap.kindLevelUp"), tone: "is-gold" };
+    case "achievement_unlocked":
+      return { label: t("recap.kindAchievementUnlocked"), tone: "is-gold" };
     case "xp_gained":
       return {
         label:
@@ -70,6 +72,7 @@ export function getRecapKindDefaultTone(kind: PostRaidRecapEventKind): string {
     case "hideout_ready":
       return "is-handin";
     case "craft_ready":
+    case "achievement_unlocked":
       return "is-gold";
     case "quest_failed":
       return "is-failed";

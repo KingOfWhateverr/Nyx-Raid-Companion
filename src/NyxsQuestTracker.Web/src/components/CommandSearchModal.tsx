@@ -232,7 +232,7 @@ export function CommandSearchModal({
     if (e.key === "Enter" && totalItems > 0) {
       e.preventDefault();
       if (activeEntry.kind === "item") {
-        appStore.setProgressTab("items");
+        appStore.setDashboardTab("items");
         onClose();
         return;
       }
@@ -365,13 +365,13 @@ export function CommandSearchModal({
                         class={`nqt-command-item ${active ? "is-active" : ""}`}
                         onMouseEnter={() => setActiveIndex(combinedIdx)}
                         onClick={() => {
-                          appStore.setProgressTab("items");
+                          appStore.setDashboardTab("items");
                           onClose();
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            appStore.setProgressTab("items");
+                            appStore.setDashboardTab("items");
                             onClose();
                           }
                         }}

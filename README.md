@@ -12,18 +12,25 @@ inside `NyxsQuestTracker-Server.dll`.
 
 ## Key Features
 
-- **Quest Tree & By Trader:** Interactive prerequisite graph per trader (`dagre`), Lightkeeper/Kappa/BTR/choice-fork
-  tracking, trader standing & derank risk warnings, live `AvailableAfter` time-gate countdowns, and daily/weekly
-  operational quests.
-- **By Map & Raid Prep:** Map quest breakdown, recommended next raid ranking, map synergies & weapon/time conflict
-  alerts, live **Pre-Raid Loadout Checker** against equipped weapons/mods/gear/cargo, and a **Global Pinned Loot
-  Goals** scavenging list across pinned Hideout upgrades and quests.
+- **Dashboard (Overview & Raid Prep, Required Items, Hideout, Gunsmith, Skills, Achievements, Traders & Kappa):**
+  Recommended next raid ranking, map synergies & weapon/time conflict alerts, live **Pre-Raid Loadout Checker**
+  against equipped weapons/mods/gear/cargo, **Global Pinned Loot Goals**, shared Quest vs. Hideout stash allocation
+  (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts, live **Achievements** tracking (via
+  `/questboard/api/achievements` & `/questboard/api/achievements/version`), and Kappa / Trader progression.
+- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
+  breakdowns with quick Raid Prep jump, and full quest + achievement reward reverse-lookup (`Unlocks`).
+- **Quest Tree:** Interactive prerequisite graph per trader (`dagre`), Lightkeeper/Kappa/BTR/choice-fork tracking,
+  trader standing & derank risk warnings, live `AvailableAfter` time-gate countdowns, and daily/weekly operational
+  quests.
 - **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
-  Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed.
-- **Hideout Integration:** Live station readiness, non-FIR Hideout mod detection, construction countdowns, active crafts
-  with `Ready to Collect` status, recursive prerequisite upgrade chains, and **Craftable in Hideout** suggestions.
-- **Catalog, Required Items & `Ctrl+K` Search:** Full item/unlock reverse-lookup, shared Quest vs. Hideout stash
-  allocation (`Quests First` / `Hideout First`), **Keep / Safe to Sell** stash verdicts, and **17 SPT locales**.
+  Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed (including
+  newly unlocked achievements).
+- **Hideout Integration & `Ctrl+K` Search:** Live station readiness, non-FIR Hideout mod detection, construction
+  countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains, **Craftable in
+  Hideout** suggestions, global `Ctrl+K` search, and **17 SPT locales**.
+
+The top bar organizes the Quest Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
+**Settings**.
 
 ## Requirements & Compatibility
 
@@ -50,8 +57,9 @@ inside `NyxsQuestTracker-Server.dll`.
 
 - **Selecting a Profile:** Use the profile dropdown in the top bar. Changes in stash, gear, Hideout, and quests poll
   automatically every few seconds while the SPT server is running.
-- **Pinning Goals:** Pin quests from any quest card/dossier or pin Hideout upgrades under **Progress -> Hideout**. Pins
-  are saved per profile in your browser and on disk at `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
+- **Pinning Goals:** Pin quests from **Tasks** or **Quest Tree**, or pin Hideout upgrades under **Dashboard ->
+  Hideout**. Pins are saved per profile in your browser and on disk at
+  `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
 - **Settings Tab:** Switch among the 17 SPT-supported languages, configure seasonal event quest visibility (`Auto`,
   `Show`, or `Hide`), or trigger an index rebuild if you add/update other quest or Hideout mods.
 - **Runtime Data Files:** All user state and cached index files stay confined inside

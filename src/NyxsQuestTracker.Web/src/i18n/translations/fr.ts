@@ -697,6 +697,64 @@ const fr: TranslationDictionary = {
   "verdict.chipSell": "Vendre",
 
   "search.itemsHeading": "Objets",
+
+  "topbar.navDashboard": "Tableau de bord",
+  "topbar.navTasks": "Quêtes",
+
+  "dashboard.tabsAria": "Sections du tableau de bord",
+  "dashboard.tabOverview": "Aperçu & Préparation",
+  "dashboard.tabAchievements": "Succès",
+  "dashboard.tabTradersKappa": "Marchands & Kappa",
+  "dashboard.pinnedFocusTitle": "Quêtes & Planque épinglées ({count})",
+  "dashboard.pinnedEmptyHint":
+    "Épinglez des quêtes depuis Quêtes ou Arbre des quêtes, ou des niveaux depuis Planque, pour cibler vos prochains raids ici.",
+  "dashboard.browseTasksBtn": "Parcourir les quêtes",
+  "dashboard.pinnedRaidsTitle": "Raids suggérés (épinglées)",
+  "dashboard.allActiveRaidsTitle": "Prochain raid recommandé",
+  "dashboard.prepPinnedBtn": "Préparer les épinglées",
+  "dashboard.raidPrepMapStripAria": "Sélectionner une carte pour la préparation",
+  "dashboard.achievementsSummaryLabel": "Succès",
+  "dashboard.openAchievements": "Ouvrir les succès",
+  "dashboard.openTradersKappa": "Marchands & Kappa",
+
+  "tasks.tabsAria": "Vues des quêtes",
+  "tasks.modeByTrader": "Par marchand",
+  "tasks.modeByMap": "Par carte",
+  "tasks.modeUnlocks": "Déblocages",
+
+  "maps.hideLocked": "Masquer verrouillées",
+  "maps.prepRaidBtn": "Préparer raid sur {map}",
+  "maps.lockedHiddenHint": "{count} verrouillée(s) masquée(s)",
+  "maps.emptyFiltered": "Aucune quête sur {map} ne correspond aux filtres actuels.",
+
+  "traders.hideLocked": "Masquer verrouillées",
+  "traders.lockedBannerTitle": "{trader} est actuellement verrouillé",
+  "traders.unlockedByQuest": "Débloqué par : {quest}",
+  "unlocks.sourceAchievement": "Succès",
+
+  "achievements.unlockedCount": "{unlocked} / {total}",
+  "achievements.rarityAll": "Toutes raretés",
+  "achievements.rarityCommon": "Commun",
+  "achievements.rarityRare": "Rare",
+  "achievements.rarityLegendary": "Légendaire",
+  "achievements.statusAll": "Tous les statuts",
+  "achievements.statusInProgress": "En cours",
+  "achievements.statusUnlocked": "Débloqué",
+  "achievements.statusLocked": "Verrouillé",
+  "achievements.searchPlaceholder": "Rechercher succès, critères ou récompenses…",
+  "achievements.hideUnlocked": "Masquer débloqués",
+  "achievements.revealHidden": "Révéler cachés",
+  "achievements.rewardsOnly": "Avec récompenses",
+  "achievements.customOnly": "Personnalisés",
+  "achievements.countReadout": "{shown} / {total} succès",
+  "achievements.customBadge": "Perso",
+  "achievements.hiddenLabel": "Succès caché",
+  "achievements.hiddenHint":
+    "Les détails restent masqués jusqu'au déblocage. Activez « Révéler cachés » pour consulter.",
+  "achievements.unlockedAt": "Débloqué le {date}",
+  "achievements.emptyFiltered": "Aucun succès ne correspond aux filtres actuels.",
+  "achievements.rewardsHeading": "Récompenses",
+  "recap.kindAchievementUnlocked": "Succès",
 };
 
 export default fr;

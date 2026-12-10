@@ -37,6 +37,10 @@ public sealed class QuestBoardUiController : ControllerBase
     public Task WriteTraderAvatarAsync()
         => QuestBoardUiEndpoints.WriteTraderAvatarAsync(HttpContext);
 
+    [HttpGet("assets/achievement-icon/{achievementId}")]
+    public Task WriteAchievementIconAsync()
+        => QuestBoardUiEndpoints.WriteAchievementIconAsync(HttpContext);
+
     [HttpGet("api/meta")]
     public Task WriteMetaAsync()
         => QuestBoardUiEndpoints.WriteMetaAsync(HttpContext, _logger);
