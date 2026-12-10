@@ -1055,4 +1055,198 @@ describe("raidPrep engine", () => {
       ])
     );
   });
+
+  it("extracts paid V-Ex exfil requirements via explicit exitName and null-exitName heuristic without double-counting fees", () => {
+    const skierId = "58330581ace78e27b8b10cee";
+    const therapistId = "54cb57776803fa99248b456e";
+    const roublesTpl = "5449016a4bdc2d6f028b456f";
+
+    const quests: QuestBranchDto[] = [
+      {
+        questId: "q-burning-rubber",
+        questName: "Burning Rubber",
+        title: "Burning Rubber",
+        traderId: skierId,
+        minLevel: 1,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "obj-br-vex",
+            conditionId: "c-br-vex",
+            rootConditionId: "c-br-vex",
+            questId: "q-burning-rubber",
+            map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
+            questType: "ExitStatus",
+            targetQuestId: null,
+            exitName: null,
+            conditionText: "Use the paid vehicle extraction on Ground Zero",
+            requiredCount: 1,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+      {
+        questId: "q-second-vex",
+        questName: "Cordon Express",
+        title: "Cordon Express",
+        traderId: therapistId,
+        minLevel: 2,
+        requiredSide: "Pmc",
+        prerequisiteQuestIds: [],
+        startRequirements: [],
+        rewards: [],
+        startingItems: [],
+        failRewards: [],
+        completionState: "Unknown",
+        acceptDelaySecondsMin: null,
+        acceptDelaySecondsMax: null,
+        leadsTo: [],
+        unlockedBy: [],
+        linkedOtherTraderQuests: [],
+        objectives: [
+          {
+            objectiveId: "obj-second-vex",
+            conditionId: "c-second-vex",
+            rootConditionId: "c-second-vex",
+            questId: "q-second-vex",
+            map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
+            questType: "ExitName",
+            targetQuestId: null,
+            exitName: "Sandbox_VExit",
+            conditionText: "Extract at Police Cordon V-Ex",
+            requiredCount: 1,
+            requiredItems: null,
+            completionState: "Unknown",
+            conditionIndex: 0,
+            parentId: null,
+            visibilityConditionTargets: [],
+            children: [],
+          },
+        ],
+        failConditions: [],
+        failRules: [],
+      },
+    ];
+
+    const meta: QuestBoardMetaDto = {
+      modVersion: "4.1.0",
+      indexVersion: "vex-1",
+      indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
+      collectorQuestId: "collector",
+      traders: [
+        { traderId: skierId, name: "Skier", slug: "skier", order: 0, avatarUrl: null },
+        { traderId: therapistId, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
+      ],
+      maps: [
+        {
+          mapId: "sandbox",
+          name: "Ground Zero",
+          order: 100,
+          bannerUrl: null,
+          isSynthetic: false,
+          exfils: [
+            {
+              exitName: "Sandbox_VExit",
+              displayName: "Police Cordon V-Ex",
+              passageRequirement: "TransferItem",
+              requiredItemTpl: roublesTpl,
+              requiredItemLabel: "Roubles",
+              requiredItemCount: 5000,
+              eligibleForPmc: true,
+            },
+            {
+              exitName: "Sandbox_ScavCoop",
+              displayName: "Scav Checkpoint",
+              passageRequirement: "ScavCooperation",
+              eligibleForPmc: true,
+            },
+          ],
+        },
+      ],
+      specialItemTpls: [],
+    };
+
+    const tree: QuestTreeIndexResponseDto = {
+      apiVersion: "2",
+      indexVersion: "vex-1",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      buildDurationMs: 1,
+      stats: { traderCount: 2, questCount: 2, leafCount: 2, unresolvedLeafCount: 0 },
+      traders: [
+        { traderId: skierId, name: "Skier", quests: [quests[0]] },
+        { traderId: therapistId, name: "Therapist", quests: [quests[1]] },
+      ],
+    };
+
+    const index = buildQuestIndex(tree, meta);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-burning-rubber",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        questId: "q-second-vex",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: roublesTpl, count: 25000, foundInRaid: false },
+    ];
+
+    // Single-quest check via null-exitName heuristic (Burning Rubber)
+    const singleStatusMaps = buildLiveStatusMaps([
+      {
+        questId: "q-burning-rubber",
+        status: QuestStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const singlePrep = buildRaidPrepSummary("sandbox", index, singleStatusMaps, stash)!;
+    expect(singlePrep.exfilRequirements).toHaveLength(1);
+    expect(singlePrep.exfilRequirements[0]).toMatchObject({
+      exitName: "Sandbox_VExit",
+      displayName: "Police Cordon V-Ex",
+      isPaidVex: true,
+      requiredItemTpl: roublesTpl,
+      requiredItemCount: 5000,
+      questIds: ["q-burning-rubber"],
+    });
+
+    // Two quests sharing the same V-Ex (null heuristic + explicit exitName) -> merged with 5,000 fee (no double-counting!)
+    const mergedPrep = buildRaidPrepSummary("sandbox", index, statusMaps, stash)!;
+    expect(mergedPrep.exfilRequirements).toHaveLength(1);
+    expect(mergedPrep.exfilRequirements[0].questIds).toEqual(["q-burning-rubber", "q-second-vex"]);
+    expect(mergedPrep.exfilRequirements[0].requiredItemCount).toBe(5000);
+
+    const feeEntry = mergedPrep.bringIntoRaid.find((b) => b.isExfilFee === true);
+    expect(feeEntry).toBeDefined();
+    expect(feeEntry!.tpl).toBe(roublesTpl);
+    expect(feeEntry!.totalNeeded).toBe(5000);
+    expect(feeEntry!.inStashCount).toBe(25000);
+    expect(feeEntry!.exfilNames).toEqual(["Police Cordon V-Ex"]);
+  });
 });

@@ -9,23 +9,23 @@ import {
   RaidConstraintsPills,
   RepeatableCategoryBadge,
 } from "../components/StatusViews";
-import { TraderAvatar } from "../components/TraderBadge";
+import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
-  findTraderUnlockQuest,
   formatMapRefLabel,
   formatRewardAmount,
   getObjectiveProgressSummary,
   getQuestDisplayTitle,
   getQuestStatus,
   getQuestStatusCategory,
+  getTraderAccessState,
   isQuestActiveStatus,
   isQuestAvailableStatus,
-  isTraderLocked,
   type LiveStatusMaps,
   resolveBtrActiveFamilyMember,
+  type TraderAccessInfo,
 } from "../domain/questIndex";
 import { formatNumber } from "../i18n";
 import { formatRewardDisplay } from "../i18n/labels";
@@ -63,25 +63,55 @@ export function ByTraderView({
   const [search, setSearch] = useState("");
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
-  const [hideCompleted, setHideCompleted] = useState(false);
-  const [hideLocked, setHideLocked] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(true);
+  const [hideLocked, setHideLocked] = useState(true);
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
+  const playerLevel = state.activeProfile?.level ?? 1;
 
-  const traderCounts = useMemo(() => {
-    const map = new Map<string, { total: number; complete: number; active: number }>();
+  const traderCountsAndQuests = useMemo(() => {
+    const countsMap = new Map<string, { total: number; complete: number; active: number }>();
+    const questsMap = new Map<string, QuestBranchDto[]>();
     for (const trader of questIndex.traders) {
-      map.set(trader.traderId, { total: 0, complete: 0, active: 0 });
+      countsMap.set(trader.traderId, { total: 0, complete: 0, active: 0 });
+      questsMap.set(trader.traderId, []);
     }
     for (const q of questIndex.allQuests) {
-      const b = map.get(q.traderId);
-      if (!b) continue;
-      b.total++;
-      const s = getQuestStatus(q.questId, statusMaps);
-      if (s === QuestStatus.Success) b.complete++;
-      else if (isQuestActiveStatus(s)) b.active++;
+      const b = countsMap.get(q.traderId);
+      if (b) {
+        b.total++;
+        const s = getQuestStatus(q.questId, statusMaps);
+        if (s === QuestStatus.Success) b.complete++;
+        else if (isQuestActiveStatus(s)) b.active++;
+      }
+      questsMap.get(q.traderId)?.push(q);
+    }
+    return { countsMap, questsMap };
+  }, [questIndex, statusMaps]);
+
+  const traderCounts = traderCountsAndQuests.countsMap;
+
+  const traderAccessById = useMemo(() => {
+    const map = new Map<
+      string,
+      { access: TraderAccessInfo; display: ReturnType<typeof describeTraderAccess> }
+    >();
+    for (const trader of questIndex.traders) {
+      const quests = traderCountsAndQuests.questsMap.get(trader.traderId) ?? [];
+      const access = getTraderAccessState(
+        trader.traderId,
+        quests,
+        questIndex,
+        statusMaps,
+        traderStatusById,
+        playerLevel
+      );
+      map.set(trader.traderId, {
+        access,
+        display: describeTraderAccess(trader.traderId, access, questIndex, t),
+      });
     }
     return map;
-  }, [questIndex, statusMaps]);
+  }, [questIndex, traderCountsAndQuests.questsMap, statusMaps, traderStatusById, playerLevel, t]);
 
   const traderRepeatables = useMemo(() => {
     return repeatableQuests.filter((rq) => rq.traderId === activeTraderId);
@@ -95,7 +125,7 @@ export function ByTraderView({
     [questIndex, statusMaps, state.inventoryStacks, state.loadout, repeatableQuests]
   );
 
-  const filteredQuests = useMemo(() => {
+  const { filteredQuests, totalLockedForTrader, totalCompletedForTrader } = useMemo(() => {
     const qLower = search.trim().toLowerCase();
     const seenBtrFamilies = new Set<string>();
     const list: QuestBranchDto[] = [];
@@ -117,7 +147,15 @@ export function ByTraderView({
       list.push(quest);
     }
 
-    return list.filter((quest) => {
+    let lockedCount = 0;
+    let completedCount = 0;
+    for (const q of list) {
+      const st = getQuestStatus(q.questId, statusMaps);
+      if (st === QuestStatus.Locked) lockedCount++;
+      else if (st === QuestStatus.Success) completedCount++;
+    }
+
+    const filtered = list.filter((quest) => {
       const status = getQuestStatus(quest.questId, statusMaps);
       const cat = getQuestStatusCategory(status);
       if (hideCompleted && status === QuestStatus.Success) return false;
@@ -133,6 +171,12 @@ export function ByTraderView({
       }
       return true;
     });
+
+    return {
+      filteredQuests: filtered,
+      totalLockedForTrader: lockedCount,
+      totalCompletedForTrader: completedCount,
+    };
   }, [
     questIndex,
     activeTraderId,
@@ -162,11 +206,23 @@ export function ByTraderView({
     ? (questIndex.questById.get(selectedQuestId) ?? null)
     : null;
 
-  const activeTraderLocked = isTraderLocked(activeTraderId, traderStatusById);
   const activeTraderName = questIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
-  const activeUnlockQuest = activeTraderLocked
-    ? findTraderUnlockQuest(activeTraderId, questIndex, traderStatusById, statusMaps)
-    : null;
+  const activeAccessEntry = traderAccessById.get(activeTraderId);
+  const activeAccess = activeAccessEntry?.access ?? {
+    kind: "unlocked" as const,
+    unlockLevel: null,
+    unlockQuestId: null,
+    unlockQuestTitle: null,
+    activeOrAvailableCount: 0,
+    completedCount: 0,
+    lockedQuestCount: 0,
+  };
+  const activeDisplay =
+    activeAccessEntry?.display ?? describeTraderAccess(activeTraderId, activeAccess, questIndex, t);
+  const activeUnlockQuestId =
+    activeAccess.unlockQuestId && questIndex.questById.has(activeAccess.unlockQuestId)
+      ? activeAccess.unlockQuestId
+      : null;
 
   return (
     <div class="nqt-split-shell nqt-bytrader-layout">
@@ -183,7 +239,9 @@ export function ByTraderView({
             };
             const pct = counts.total > 0 ? Math.round((counts.complete / counts.total) * 100) : 0;
             const info = traderStatusById.get(trader.traderId);
-            const locked = isTraderLocked(trader.traderId, traderStatusById);
+            const accessDisplay = traderAccessById.get(trader.traderId)?.display;
+            const hardLocked = Boolean(accessDisplay?.isHardLocked);
+            const questsLocked = Boolean(accessDisplay?.isQuestsLocked);
             const active = trader.traderId === activeTraderId;
             const readyCount = handInSummary.byTraderId.get(trader.traderId) ?? 0;
 
@@ -191,8 +249,9 @@ export function ByTraderView({
               <button
                 key={trader.traderId}
                 type="button"
-                class={`nqt-trader-rail-item ${active ? "is-active" : ""} ${locked ? "is-locked" : ""}`}
+                class={`nqt-trader-rail-item ${active ? "is-active" : ""} ${hardLocked ? "is-locked" : questsLocked ? "is-quests-locked" : ""}`}
                 style={{ borderLeftColor: active ? color : "transparent" }}
+                title={hardLocked || questsLocked ? accessDisplay?.detailText : undefined}
                 onClick={() => appStore.selectTrader(trader.traderId)}
               >
                 <TraderAvatar
@@ -201,20 +260,29 @@ export function ByTraderView({
                   avatarUrl={trader.avatarUrl}
                   color={color}
                   size={30}
-                  locked={locked}
+                  locked={hardLocked}
                 />
                 <div class="nqt-trader-rail-info">
                   <div class="nqt-trader-rail-top">
                     <span class="nqt-trader-rail-name">{trader.name}</span>
-                    {locked ? (
+                    {hardLocked ? (
                       <span class="nqt-ll-badge is-locked">
-                        <IconLock size={10} /> {t("status.locked")}
+                        <IconLock size={10} /> {accessDisplay?.badgeText ?? t("status.locked")}
                       </span>
-                    ) : info ? (
-                      <span class="nqt-ll-badge">
-                        {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
-                      </span>
-                    ) : null}
+                    ) : (
+                      <div class="nqt-tag-row">
+                        {questsLocked && accessDisplay && (
+                          <span class="nqt-tasks-locked-pill is-quests-locked">
+                            {accessDisplay.badgeText}
+                          </span>
+                        )}
+                        {info && (
+                          <span class="nqt-ll-badge">
+                            {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div class="nqt-progress-track is-thin">
                     <div
@@ -249,32 +317,45 @@ export function ByTraderView({
 
       {/* Center Quest List */}
       <section class="nqt-list-pane" aria-label={t("traders.listAria")}>
-        {activeTraderLocked && (
-          <div class="nqt-trader-locked-banner">
+        {(activeDisplay.isHardLocked || activeDisplay.isQuestsLocked) && (
+          <div
+            class={`nqt-trader-locked-banner ${activeDisplay.isQuestsLocked ? "is-quests-locked" : ""}`}
+          >
             <div class="nqt-trader-locked-banner-title">
               <IconLock size={13} />
-              <strong>{t("traders.lockedBannerTitle", { trader: activeTraderName })}</strong>
+              <strong>
+                {activeDisplay.isHardLocked
+                  ? t("traders.lockedBannerTitle", { trader: activeTraderName })
+                  : t("traders.tasksLockedTitle", { trader: activeTraderName })}
+              </strong>
             </div>
-            {activeUnlockQuest && (
+            {activeUnlockQuestId ? (
               <div class="nqt-trader-locked-banner-actions">
                 <button
                   type="button"
                   class="nqt-link-btn"
-                  onClick={() => appStore.openQuestDrawer(activeUnlockQuest.questId)}
+                  onClick={() => appStore.openQuestDrawer(activeUnlockQuestId)}
                 >
-                  {t("traders.unlockedByQuest", {
-                    quest: getQuestDisplayTitle(activeUnlockQuest),
-                  })}
+                  {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
+                    ? t("traders.tasksLevelRequirement", {
+                        quest: activeAccess.unlockQuestTitle ?? activeUnlockQuestId,
+                        level: activeAccess.unlockLevel,
+                      })
+                    : t("traders.unlockedByQuest", {
+                        quest: activeAccess.unlockQuestTitle ?? activeUnlockQuestId,
+                      })}
                 </button>
                 <button
                   type="button"
                   class="nqt-btn-ghost-xs"
-                  onClick={() => appStore.focusQuestPath(activeUnlockQuest.questId)}
+                  onClick={() => appStore.focusQuestPath(activeUnlockQuestId)}
                 >
                   {t("detail.focusPath")}
                 </button>
               </div>
-            )}
+            ) : activeDisplay.detailText ? (
+              <div class="nqt-text-xs nqt-text-secondary">{activeDisplay.detailText}</div>
+            ) : null}
           </div>
         )}
 
@@ -425,10 +506,83 @@ export function ByTraderView({
           )}
 
           {filteredQuests.length === 0 ? (
-            <div class="nqt-empty-state">
-              <strong>{t("traders.emptyTitle")}</strong>
-              <p>{t("traders.emptyHint")}</p>
-            </div>
+            activeAccess.kind !== "unlocked" || (hideLocked && totalLockedForTrader > 0) ? (
+              <div class="nqt-trader-tasks-locked-card">
+                <div class="nqt-trader-locked-banner-title">
+                  <IconLock size={15} />
+                  <strong>
+                    {activeDisplay.isHardLocked
+                      ? t("traders.lockedBannerTitle", { trader: activeTraderName })
+                      : t("traders.tasksLockedTitle", { trader: activeTraderName })}
+                  </strong>
+                </div>
+                <p class="nqt-text-secondary nqt-text-sm nqt-trader-tasks-locked-desc">
+                  {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
+                    ? t("traders.tasksLevelRequirement", {
+                        quest: activeAccess.unlockQuestTitle ?? "",
+                        level: activeAccess.unlockLevel,
+                      })
+                    : activeAccess.unlockQuestTitle
+                      ? t("traders.unlockViaQuest", { quest: activeAccess.unlockQuestTitle })
+                      : t("traders.tasksLockedGeneric", { count: totalLockedForTrader })}
+                </p>
+                <div class="nqt-trader-locked-card-actions">
+                  {activeUnlockQuestId && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-xs"
+                      onClick={() => appStore.openQuestDrawer(activeUnlockQuestId)}
+                    >
+                      {activeAccess.unlockQuestTitle ?? activeUnlockQuestId}
+                    </button>
+                  )}
+                  {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-primary nqt-btn-xs"
+                      onClick={() => {
+                        setHideLocked(false);
+                        setStatusFilter("all");
+                      }}
+                    >
+                      {t("traders.showAllLocked", {
+                        count: formatNumber(totalLockedForTrader, locale),
+                      })}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div class="nqt-empty-state">
+                <strong>{t("traders.emptyTitle")}</strong>
+                <p>{t("traders.emptyHint")}</p>
+                <div class="nqt-tag-row">
+                  {hideCompleted && totalCompletedForTrader > 0 && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-xs"
+                      onClick={() => setHideCompleted(false)}
+                    >
+                      {t("traders.showCompleted")}
+                    </button>
+                  )}
+                  {(statusFilter !== "all" || search || kappaOnly || moddedOnly) && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-xs"
+                      onClick={() => {
+                        setStatusFilter("all");
+                        setSearch("");
+                        setKappaOnly(false);
+                        setModdedOnly(false);
+                      }}
+                    >
+                      {t("progress.resetFilters")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
           ) : (
             filteredQuests.map((quest) => {
               const status = getQuestStatus(quest.questId, statusMaps);

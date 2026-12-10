@@ -76,6 +76,7 @@ export function DashboardView({
             repeatableQuests={state.repeatableQuests}
             pinnedQuestIds={state.pinnedQuestIds}
             pinnedHideoutTargets={state.pinnedHideoutTargets}
+            pinnedCraftIds={state.pinnedCraftIds}
             hideoutProgress={hideoutProgress}
             inventoryStacks={inventoryStacks}
             loadout={state.loadout}
@@ -96,7 +97,13 @@ export function DashboardView({
           />
         )}
         {tab === "hideout" && (
-          <HideoutTab hideoutProgress={hideoutProgress} locale={locale} t={t} />
+          <HideoutTab
+            hideoutProgress={hideoutProgress}
+            questIndex={questIndex}
+            statusMaps={statusMaps}
+            locale={locale}
+            t={t}
+          />
         )}
         {tab === "gunsmith" && (
           <GunsmithTab

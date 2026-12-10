@@ -312,7 +312,8 @@ public sealed class QuestIndexTreeBuilder
                                 VisibilityConditionTargets: x.Leaf.VisibilityConditionTargets ?? Array.Empty<string>(),
                                 Children: new List<QuestConditionNodeDto>(),
                                 WeaponAssembly: x.Leaf.WeaponAssembly,
-                                RaidConstraints: x.Leaf.RaidConstraints);
+                                RaidConstraints: x.Leaf.RaidConstraints,
+                                ExitName: string.IsNullOrWhiteSpace(x.Leaf.ExitName) ? null : x.Leaf.ExitName.Trim());
                         }
 
                         var roots = new List<QuestConditionNodeDto>();

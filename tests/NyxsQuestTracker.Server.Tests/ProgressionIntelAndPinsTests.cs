@@ -445,6 +445,164 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
+    public void PinnedQuestsStoreSupportsCraftPinsPartialUpdatesAndLegacyJsonWithoutCraftsByProfileId()
+    {
+        var tempDirectory = CreateTempDirectory("nqt-pins-crafts-store");
+        var filePath = IOPath.Combine(tempDirectory, "pins.json");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+
+        try
+        {
+            // Legacy pins.json without craftsByProfileId must load cleanly.
+            File.WriteAllText(
+                filePath,
+                """{"schemaVersion":1,"byProfileId":{"profile-a":["q1"]},"hideoutByProfileId":{"profile-a":["10:2"]}}""");
+
+            var store = new PinnedQuestsStore(logger, filePath);
+            Assert.Equal(["q1"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["10:2"], store.GetPinnedHideoutTargets("profile-a"));
+            Assert.Empty(store.GetPinnedCraftIds("profile-a"));
+
+            var savedCrafts = store.SetPinnedCraftIds(
+                "  profile-a  ",
+                ["  craft-1  ", "CRAFT-1", "", "   ", "craft-2"]);
+            Assert.Equal(["craft-1", "craft-2"], savedCrafts);
+            Assert.Equal(["craft-1", "craft-2"], store.GetPinnedCraftIds("PROFILE-A"));
+            Assert.Equal(["q1"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["10:2"], store.GetPinnedHideoutTargets("profile-a"));
+            Assert.Empty(store.GetPinnedCraftIds("unknown-profile"));
+            Assert.Empty(store.GetPinnedCraftIds("   "));
+
+            // Partial SetPins update for quests + hideout preserves craft pins.
+            var partial = store.SetPins(
+                "profile-a",
+                updateQuests: true,
+                questIds: ["q2"],
+                updateHideout: true,
+                hideoutTargets: ["11:1"]);
+            Assert.Equal(["q2"], partial.PinnedQuestIds);
+            Assert.Equal(["11:1"], partial.PinnedHideoutTargets);
+            Assert.Equal(["craft-1", "craft-2"], partial.PinnedCraftIds);
+
+            // Legacy 3-argument SetAllPins preserves craft pins.
+            var legacyAll = store.SetAllPins("profile-a", ["q3"], ["12:1"]);
+            Assert.Equal(["q3"], legacyAll.PinnedQuestIds);
+            Assert.Equal(["12:1"], legacyAll.PinnedHideoutTargets);
+            Assert.Equal(["craft-1", "craft-2"], store.GetPinnedCraftIds("profile-a"));
+
+            // 4-argument SetAllPins updates all three on profile-b, and MaxPinsPerProfile cap applies.
+            var craftInputs = Enumerable.Range(0, 505).Select(static i => $"  craft-{i}  ").ToList();
+            var allB = store.SetAllPins("profile-b", ["q-b"], ["5:1"], craftInputs);
+            Assert.Equal(["q-b"], allB.PinnedQuestIds);
+            Assert.Equal(["5:1"], allB.PinnedHideoutTargets);
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, allB.PinnedCraftIds.Count);
+            Assert.Equal("craft-0", allB.PinnedCraftIds[0]);
+            Assert.Equal("craft-499", allB.PinnedCraftIds[^1]);
+
+            var reloaded = new PinnedQuestsStore(logger, filePath);
+            Assert.Equal(["q3"], reloaded.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["12:1"], reloaded.GetPinnedHideoutTargets("profile-a"));
+            Assert.Equal(["craft-1", "craft-2"], reloaded.GetPinnedCraftIds("profile-a"));
+            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedCraftIds("profile-b").Count);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDirectory);
+        }
+    }
+
+    [Fact]
+    public async Task HandlePinsEndpointsSupportCraftPinsPartialUpdatesAndValidation()
+    {
+        var tempDirectory = CreateTempDirectory("nqt-pins-crafts-ep");
+        var filePath = IOPath.Combine(tempDirectory, "pins.json");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+
+        try
+        {
+            var store = new PinnedQuestsStore(logger, filePath);
+            var (profileResolver, _) = CreateProfileResolver(
+                logger,
+                CreateProfile(ProfileAId, "Alpha", "Usec", 20));
+
+            var services = new ServiceCollection();
+            services.AddSingleton(store);
+            services.AddSingleton(profileResolver);
+            using var provider = services.BuildServiceProvider();
+
+            var postAll = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q1"],"pinnedHideoutTargets":["10:2"],"pinnedCraftIds":[" craft-a ","CRAFT-A","craft-b"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postAll, logger);
+            Assert.Equal(StatusCodes.Status200OK, postAll.Response.StatusCode);
+            using (var doc = ReadResponseJson(postAll))
+            {
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["craft-a", "craft-b"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // Partial POST with only pinnedQuestIds preserves pinnedCraftIds and pinnedHideoutTargets.
+            var postQuestsOnly = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q2"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postQuestsOnly, logger);
+            Assert.Equal(StatusCodes.Status200OK, postQuestsOnly.Response.StatusCode);
+            using (var doc = ReadResponseJson(postQuestsOnly))
+            {
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["craft-a", "craft-b"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // Partial POST with only pinnedCraftIds preserves quest and hideout pins.
+            var postCraftsOnly = CreateJsonPostContext(
+                provider,
+                $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":["craft-c"]}""");
+            await QuestBoardSettingsEndpoints.HandlePinsPostAsync(postCraftsOnly, logger);
+            Assert.Equal(StatusCodes.Status200OK, postCraftsOnly.Response.StatusCode);
+            using (var doc = ReadResponseJson(postCraftsOnly))
+            {
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["craft-c"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // GET returns all three.
+            var getContext = CreateGetContext(provider, $"?profileId={ProfileAId}");
+            await QuestBoardSettingsEndpoints.HandlePinsGetAsync(getContext, logger);
+            Assert.Equal(StatusCodes.Status200OK, getContext.Response.StatusCode);
+            using (var doc = ReadResponseJson(getContext))
+            {
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["craft-c"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+            }
+
+            // Invalid pinnedCraftIds payloads return 400 invalid_pinned_craft_ids.
+            foreach (var invalidPayload in new[]
+                     {
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":"craft-c"}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":123}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":null}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":["craft-c",42]}""",
+                     })
+            {
+                var badContext = CreateJsonPostContext(provider, invalidPayload);
+                await QuestBoardSettingsEndpoints.HandlePinsPostAsync(badContext, logger);
+                Assert.Equal(StatusCodes.Status400BadRequest, badContext.Response.StatusCode);
+                using var badDoc = ReadResponseJson(badContext);
+                Assert.False(badDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("invalid_pinned_craft_ids", badDoc.RootElement.GetProperty("error").GetString());
+            }
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(tempDirectory);
+        }
+    }
+
+    [Fact]
     public void ProgressionMetadataComputesCumulativeXpTraderLoyaltyAndMetaPayload()
     {
         var globals = CreateGlobalTable([0, 1000, 3017, 4415]);

@@ -94,6 +94,65 @@ public sealed class QuestRewardAndTreeEdgeTests
     }
 
     [Fact]
+    public void BuildTreeFromIndexForwardsTrimmedExitNameOntoQuestConditionNodeDto()
+    {
+        var treeBuilder = CreateTreeBuilder();
+        var exitQuest = CreateIndexQuest("q-exit", links: [], startRequirements: []) with
+        {
+            Objectives =
+            [
+                new QuestIndexObjectiveDto(
+                    RootConditionId: "root-1",
+                    RootConditionType: "CounterCreator",
+                    Leaves:
+                    [
+                        new QuestIndexObjectiveLeafDto(
+                            ObjectiveId: "q-exit:c1",
+                            ConditionId: "c1",
+                            ConditionGuid: null,
+                            MissingConditionGuid: false,
+                            ConditionType: "ExitName",
+                            Depth: 1,
+                            Path: "root[0].c1",
+                            ExitName: "  V-Ex_light  ",
+                            ConditionIndex: 0),
+                        new QuestIndexObjectiveLeafDto(
+                            ObjectiveId: "q-exit:c2",
+                            ConditionId: "c2",
+                            ConditionGuid: null,
+                            MissingConditionGuid: false,
+                            ConditionType: "Location",
+                            Depth: 1,
+                            Path: "root[0].c2",
+                            ExitName: "   ",
+                            ConditionIndex: 1),
+                    ]),
+            ],
+        };
+
+        var index = new QuestIndexResponseDto(
+            ApiVersion: "1",
+            IndexVersion: "v1",
+            GeneratedAtUtc: "2026-01-01T00:00:00Z",
+            BuildDurationMs: 1,
+            Stats: new QuestIndexStatsDto(1, 1, 2),
+            Quests: [exitQuest]);
+
+        var tree = treeBuilder.BuildTreeFromIndex(index, 1);
+        var builtQuest = Assert.Single(tree.Traders.SelectMany(static t => t.Quests));
+        Assert.Equal(2, builtQuest.Objectives.Count);
+
+        Assert.Equal("V-Ex_light", builtQuest.Objectives[0].ExitName);
+        Assert.Null(builtQuest.Objectives[1].ExitName);
+
+        var withExitJson = JsonSerializer.Serialize(builtQuest.Objectives[0]);
+        Assert.Contains("\"exitName\":\"V-Ex_light\"", withExitJson, StringComparison.Ordinal);
+
+        var withoutExitJson = JsonSerializer.Serialize(builtQuest.Objectives[1]);
+        Assert.DoesNotContain("exitName", withoutExitJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void StartedUnlockRewardsAreExtractedWithOnAcceptSuffixAndDeduplicatedAgainstDerivedUnlocks()
     {
         var extractor = CreateRewardExtractor();

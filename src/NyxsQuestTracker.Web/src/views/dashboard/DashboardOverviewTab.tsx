@@ -1,11 +1,13 @@
 import type { JSX } from "preact";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { GlobalPinnedLootPanel } from "../../components/GlobalPinnedLootPanel";
+import { IconPin } from "../../components/Icons";
 import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar";
 import { RecapEventList } from "../../components/PostRaidRecapPopover";
 import { RaidPrepPanel } from "../../components/RaidPrepPanel";
 import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
-import { parseHideoutPinKey } from "../../domain/hideoutIntel";
+import { buildDashboardCraftingAvailability, parseHideoutPinKey } from "../../domain/hideoutIntel";
 import {
   analyzeQuestInventory,
   findHandInReadyObjectives,
@@ -35,7 +37,7 @@ import type {
   RequiredItemInventoryStackDto,
 } from "../../types/api";
 import { QuestStatus } from "../../types/api";
-import { clampPercent } from "../progress/progressUtils";
+import { clampPercent, formatCountdown } from "../progress/progressUtils";
 
 export interface DashboardOverviewTabProps {
   questIndex: BuiltQuestIndex;
@@ -45,6 +47,7 @@ export interface DashboardOverviewTabProps {
   repeatableQuests?: readonly RepeatableQuestDto[];
   pinnedQuestIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
+  pinnedCraftIds?: ReadonlySet<string>;
   hideoutProgress?: HideoutProgressResponseDto | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[];
   loadout?: PmcLoadoutSnapshotDto | null;
@@ -62,6 +65,7 @@ export function DashboardOverviewTab({
   repeatableQuests,
   pinnedQuestIds,
   pinnedHideoutTargets,
+  pinnedCraftIds,
   hideoutProgress,
   inventoryStacks,
   loadout,
@@ -74,6 +78,25 @@ export function DashboardOverviewTab({
   const state = useAppStore();
   const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
   const raidPrepRef = useRef<HTMLDivElement>(null);
+  const effectivePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
+  const activeCraftsRaw = hideoutProgress?.activeCrafts ?? [];
+  const hasRunningCraftTimer = useMemo(
+    () =>
+      activeCraftsRaw.some(
+        (c) => !c.isReadyToCollect && Boolean(c.completeTimeUnix && c.completeTimeUnix > 0)
+      ),
+    [activeCraftsRaw]
+  );
+  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    setNowUnix(Math.floor(Date.now() / 1000));
+    if (!hasRunningCraftTimer) return;
+    const timer = window.setInterval(() => {
+      setNowUnix(Math.floor(Date.now() / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasRunningCraftTimer]);
 
   const scrollToRaidPrep = () => {
     window.setTimeout(() => {
@@ -249,6 +272,32 @@ export function DashboardOverviewTab({
   const readyCrafts = useMemo(
     () => (hideoutProgress?.activeCrafts ?? []).filter((c) => c.isReadyToCollect),
     [hideoutProgress]
+  );
+
+  const craftingAvailability = useMemo(
+    () =>
+      buildDashboardCraftingAvailability({
+        hideoutProgress: hideoutProgress ?? null,
+        questIndex,
+        statusMaps,
+        inventoryStacks: inventoryStacks ?? [],
+        pinnedQuestIds,
+        pinnedHideoutTargets,
+        pinnedCraftIds: effectivePinnedCraftIds,
+        repeatableQuests,
+        nowUnix,
+      }),
+    [
+      hideoutProgress,
+      questIndex,
+      statusMaps,
+      inventoryStacks,
+      pinnedQuestIds,
+      pinnedHideoutTargets,
+      effectivePinnedCraftIds,
+      repeatableQuests,
+      nowUnix,
+    ]
   );
 
   const hideoutReadyCount = readyHideoutAreas.length + readyCrafts.length;
@@ -900,6 +949,227 @@ export function DashboardOverviewTab({
           )}
         </section>
       </div>
+
+      {/* d2. Crafting Availability */}
+      <section class="nqt-forecast-card nqt-crafting-card">
+        <div class="nqt-forecast-head">
+          <h3 class="nqt-section-heading">{t("overview.craftingAvailabilityTitle")}</h3>
+          <div class="nqt-craft-kpi-strip nqt-mono">
+            <span class="nqt-craft-kpi-pill is-ready">
+              <span class="nqt-text-muted">{t("overview.craftKpiReadyToCollect")}:</span>{" "}
+              <strong>{formatNumber(craftingAvailability.readyToCollectCount, locale)}</strong>
+            </span>
+            <span class="nqt-craft-kpi-pill is-active">
+              <span class="nqt-text-muted">{t("overview.craftKpiInProgress")}:</span>{" "}
+              <strong>{formatNumber(craftingAvailability.inProgressCount, locale)}</strong>
+            </span>
+            <span class="nqt-craft-kpi-pill is-needs">
+              <span class="nqt-text-muted">{t("overview.craftKpiCraftableForNeeds")}:</span>{" "}
+              <strong>{formatNumber(craftingAvailability.craftableForNeedsCount, locale)}</strong>
+            </span>
+            <span class="nqt-craft-kpi-pill is-pinned">
+              <span class="nqt-text-muted">{t("overview.craftKpiPinned")}:</span>{" "}
+              <strong>{formatNumber(craftingAvailability.pinnedCount, locale)}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            class="nqt-btn nqt-btn-xs"
+            onClick={() => appStore.setDashboardTab("hideout")}
+          >
+            {t("overview.openHideout")}
+          </button>
+        </div>
+
+        {craftingAvailability.activeCrafts.length === 0 &&
+        craftingAvailability.pinnedCrafts.length === 0 &&
+        craftingAvailability.readyForNeeds.length === 0 ? (
+          <p class="nqt-text-muted nqt-text-sm nqt-pinned-empty-hint">
+            {t("overview.craftEmptyHint")}
+          </p>
+        ) : (
+          <div class="nqt-crafting-sections">
+            {craftingAvailability.activeCrafts.length > 0 && (
+              <div class="nqt-crafting-subsection">
+                <div class="nqt-overview-pinned-subhead">
+                  {t("overview.craftSubActive", {
+                    count: craftingAvailability.activeCrafts.length,
+                  })}
+                </div>
+                <div class="nqt-mini-list">
+                  {craftingAvailability.activeCrafts.map((craft, idx) => {
+                    const countdown = formatCountdown(craft.completeTimeUnix, nowUnix);
+                    return (
+                      <div key={`active-${craft.recipeId}-${idx}`} class="nqt-mini-row">
+                        <span class="nqt-tag is-compact">{craft.areaName}</span>
+                        <span class="nqt-mini-row-title">
+                          {craft.productLabel}
+                          {craft.count > 1 && (
+                            <span class="nqt-mono"> ×{formatNumber(craft.count, locale)}</span>
+                          )}
+                        </span>
+                        {craft.isScavCase && (
+                          <span class="nqt-tag is-compact">{t("hideout.scavCase")}</span>
+                        )}
+                        {craft.isCultistCircle && (
+                          <span class="nqt-tag is-compact">{t("hideout.cultistCircle")}</span>
+                        )}
+                        {craft.isContinuous && (
+                          <span class="nqt-tag is-compact">{t("hideout.continuous")}</span>
+                        )}
+                        {craft.isReadyToCollect ? (
+                          <span class="nqt-status-badge is-complete is-compact">
+                            {t("hideout.readyToCollect")}
+                          </span>
+                        ) : countdown ? (
+                          <span class="nqt-timegate-pill">{countdown}</span>
+                        ) : (
+                          <span class="nqt-tag is-compact">{t("overview.craftInProgress")}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {craftingAvailability.pinnedCrafts.length > 0 && (
+              <div class="nqt-crafting-subsection">
+                <div class="nqt-overview-pinned-subhead">
+                  {t("overview.craftSubPinned", {
+                    count: craftingAvailability.pinnedCrafts.length,
+                  })}
+                </div>
+                <div class="nqt-mini-list">
+                  {craftingAvailability.pinnedCrafts.map((pc) => {
+                    const statusBadge = pc.isReadyToCollect ? (
+                      <span class="nqt-status-badge is-complete is-compact">
+                        {t("hideout.readyToCollect")}
+                      </span>
+                    ) : pc.isCurrentlyCrafting ? (
+                      <span class="nqt-timegate-pill">{t("overview.craftInProgress")}</span>
+                    ) : pc.canCraftNow ? (
+                      <span class="nqt-status-badge is-complete is-compact">
+                        {t("overview.craftableNow")}
+                      </span>
+                    ) : pc.stationLocked ? (
+                      <span class="nqt-craft-status is-blocked">
+                        {t("overview.craftNeedsStation", {
+                          area: pc.areaName,
+                          level: pc.requiredAreaLevel,
+                        })}
+                      </span>
+                    ) : !pc.questUnlocked ? (
+                      <span class="nqt-craft-status is-quest-locked">
+                        {t("overview.craftQuestLocked")}
+                      </span>
+                    ) : (
+                      <span class="nqt-shortage-badge nqt-mono">
+                        {t("overview.craftMissingIngredients", {
+                          count: formatNumber(pc.missingIngredientCount, locale),
+                        })}
+                      </span>
+                    );
+
+                    return (
+                      <div key={`pinned-${pc.recipeId}`} class="nqt-mini-row">
+                        <span class="nqt-tag is-compact">
+                          {pc.areaName} Lv.{pc.requiredAreaLevel}
+                        </span>
+                        <span class="nqt-mini-row-title">
+                          {pc.title}
+                          {pc.count > 1 && (
+                            <span class="nqt-mono"> ×{formatNumber(pc.count, locale)}</span>
+                          )}
+                        </span>
+                        {statusBadge}
+                        <button
+                          type="button"
+                          class="nqt-btn nqt-btn-xs"
+                          onClick={() => appStore.togglePinCraft(pc.recipeId)}
+                        >
+                          {t("overview.craftUnpin")}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {craftingAvailability.readyForNeeds.length > 0 && (
+              <div class="nqt-crafting-subsection">
+                <div class="nqt-overview-pinned-subhead">
+                  {t("overview.craftSubNeeds", {
+                    count: craftingAvailability.readyForNeeds.length,
+                  })}
+                </div>
+                <div class="nqt-mini-list">
+                  {craftingAvailability.readyForNeeds.map((need) => {
+                    const isPinned = isCraftRecipePinned(effectivePinnedCraftIds, need.recipeId);
+                    const targetsText = need.neededForLabels.slice(0, 2).join(", ");
+
+                    return (
+                      <div key={`need-${need.recipeId}`} class="nqt-mini-row nqt-craft-need-row">
+                        <span class="nqt-tag is-compact">
+                          {need.areaName} Lv.{need.requiredAreaLevel}
+                        </span>
+                        <div class="nqt-craft-need-main">
+                          <span class="nqt-mini-row-title">
+                            {need.endProductLabel}
+                            {need.count > 1 && (
+                              <span class="nqt-mono"> ×{formatNumber(need.count, locale)}</span>
+                            )}
+                          </span>
+                          {targetsText && (
+                            <span class="nqt-text-muted nqt-text-xs">
+                              {t("overview.craftNeededFor", { targets: targetsText })}
+                              {need.neededForLabels.length > 2
+                                ? ` (+${need.neededForLabels.length - 2})`
+                                : ""}
+                            </span>
+                          )}
+                        </div>
+                        <span class="nqt-shortage-badge nqt-mono">
+                          -{formatNumber(need.shortageCount, locale)}
+                        </span>
+                        {need.canCraftNow ? (
+                          <span class="nqt-status-badge is-complete is-compact">
+                            {t("overview.craftableNow")}
+                          </span>
+                        ) : need.stationLocked ? (
+                          <span class="nqt-craft-status is-blocked">
+                            {t("overview.craftStationLv", { level: need.requiredAreaLevel })}
+                          </span>
+                        ) : !need.questUnlocked ? (
+                          <span class="nqt-craft-status is-quest-locked">
+                            {t("overview.craftQuestLocked")}
+                          </span>
+                        ) : (
+                          <span class="nqt-craft-status is-blocked">
+                            {t("overview.craftMissingIngredients", {
+                              count: formatNumber(need.missingIngredientCount, locale),
+                            })}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          class={`nqt-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                          aria-pressed={isPinned}
+                          onClick={() => appStore.togglePinCraft(need.recipeId)}
+                        >
+                          <IconPin size={10} filled={isPinned} />
+                          <span>{isPinned ? t("craft.pinned") : t("craft.pinCraft")}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* e. Global Pinned Loot Goals */}
       <GlobalPinnedLootPanel

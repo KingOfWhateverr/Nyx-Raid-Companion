@@ -117,6 +117,7 @@ export interface AppStoreState {
 
   pinnedQuestIds: Set<string>;
   pinnedHideoutTargets: Set<string>;
+  pinnedCraftIds: Set<string>;
   allocationPriority: AllocationPriorityMode;
   includeRepeatablesInItems: boolean;
 
@@ -129,6 +130,7 @@ export interface AppStoreState {
 const INDEX_CACHE_PREFIX = "nqt:index:v2:";
 const PINS_STORAGE_PREFIX = "nqt:pins:v1:";
 const HIDEOUT_PINS_STORAGE_PREFIX = "nqt:hideoutPins:v1:";
+const CRAFT_PINS_STORAGE_PREFIX = "nqt:craftPins:v1:";
 const RECAP_BASELINE_PREFIX = "nqt:recapBaseline:v1:";
 const RECAP_FEED_PREFIX = "nqt:recapFeed:v1:";
 const MAX_RECAP_FEED_EVENTS = 40;
@@ -232,10 +234,10 @@ function normalizePinList(questIds: readonly string[] | null | undefined): strin
   return normalized;
 }
 
-function readLocalPins(profileId: string): string[] {
+function readLocalStringPins(prefix: string, profileId: string): string[] {
   if (!profileId || typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(`${PINS_STORAGE_PREFIX}${profileId}`);
+    const raw = window.localStorage.getItem(`${prefix}${profileId}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? normalizePinList(parsed as string[]) : [];
@@ -244,16 +246,65 @@ function readLocalPins(profileId: string): string[] {
   }
 }
 
-function writeLocalPins(profileId: string, pins: readonly string[]): void {
+function writeLocalStringPins(prefix: string, profileId: string, pins: readonly string[]): void {
   if (!profileId || typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(
-      `${PINS_STORAGE_PREFIX}${profileId}`,
-      JSON.stringify(normalizePinList(pins))
-    );
+    window.localStorage.setItem(`${prefix}${profileId}`, JSON.stringify(normalizePinList(pins)));
   } catch {
     // Ignore storage write errors
   }
+}
+
+function readLocalPins(profileId: string): string[] {
+  return readLocalStringPins(PINS_STORAGE_PREFIX, profileId);
+}
+
+function writeLocalPins(profileId: string, pins: readonly string[]): void {
+  writeLocalStringPins(PINS_STORAGE_PREFIX, profileId, pins);
+}
+
+function readLocalCraftPins(profileId: string): string[] {
+  return readLocalStringPins(CRAFT_PINS_STORAGE_PREFIX, profileId);
+}
+
+function writeLocalCraftPins(profileId: string, pins: readonly string[]): void {
+  writeLocalStringPins(CRAFT_PINS_STORAGE_PREFIX, profileId, pins);
+}
+
+function toggleStringInPinList(current: ReadonlySet<string>, value: string): string[] {
+  const next = new Set(current);
+  if (next.has(value)) {
+    next.delete(value);
+  } else {
+    const lower = value.toLowerCase();
+    let removedMatch = false;
+    for (const existing of next) {
+      if (existing.toLowerCase() === lower) {
+        next.delete(existing);
+        removedMatch = true;
+      }
+    }
+    if (!removedMatch) {
+      next.add(value);
+    }
+  }
+  return normalizePinList(Array.from(next));
+}
+
+function resolvePinMerge(
+  serverPins: readonly string[],
+  localPins: readonly string[],
+  writeLocal: (pins: readonly string[]) => void
+): { nextSet: Set<string>; seedToServer?: string[] } {
+  if (serverPins.length > 0) {
+    writeLocal(serverPins);
+    return { nextSet: new Set(serverPins) };
+  }
+  if (localPins.length > 0) {
+    return { nextSet: new Set(localPins), seedToServer: [...localPins] };
+  }
+  writeLocal([]);
+  return { nextSet: new Set() };
 }
 
 function normalizeHideoutPinList(targets: readonly string[] | null | undefined): string[] {
@@ -427,6 +478,7 @@ class AppStore {
       raidPrepPinnedOnly: false,
       pinnedQuestIds: new Set(),
       pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: new Set(),
       allocationPriority: readStoredAllocPriority(),
       includeRepeatablesInItems: readStoredIncludeRepeatables(),
       questVisibility: null,
@@ -596,6 +648,7 @@ class AppStore {
         selectedProfileId,
         pinnedQuestIds: new Set(readLocalPins(selectedProfileId)),
         pinnedHideoutTargets: new Set(readLocalHideoutPins(selectedProfileId)),
+        pinnedCraftIds: new Set(readLocalCraftPins(selectedProfileId)),
         recapEvents: readStoredRecapFeed(selectedProfileId),
         unreadRecapCount: 0,
         dismissedQuestRaidSignature: null,
@@ -754,47 +807,7 @@ class AppStore {
     );
 
     if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
-      const localPins = readLocalPins(effectiveProfileId);
-      const localHideoutPins = readLocalHideoutPins(effectiveProfileId);
-      if (pinsRes?.ok) {
-        const serverPins = normalizePinList(pinsRes.pinnedQuestIds);
-        const serverHideoutPins = normalizeHideoutPinList(pinsRes.pinnedHideoutTargets);
-        let seedQuestPins: string[] | undefined;
-        let seedHideoutPins: string[] | undefined;
-
-        if (serverPins.length > 0) {
-          writeLocalPins(effectiveProfileId, serverPins);
-          patch.pinnedQuestIds = new Set(serverPins);
-        } else if (localPins.length > 0) {
-          patch.pinnedQuestIds = new Set(localPins);
-          seedQuestPins = localPins;
-        } else {
-          writeLocalPins(effectiveProfileId, []);
-          patch.pinnedQuestIds = new Set();
-        }
-
-        if (serverHideoutPins.length > 0) {
-          writeLocalHideoutPins(effectiveProfileId, serverHideoutPins);
-          patch.pinnedHideoutTargets = new Set(serverHideoutPins);
-        } else if (localHideoutPins.length > 0) {
-          patch.pinnedHideoutTargets = new Set(localHideoutPins);
-          seedHideoutPins = localHideoutPins;
-        } else {
-          writeLocalHideoutPins(effectiveProfileId, []);
-          patch.pinnedHideoutTargets = new Set();
-        }
-
-        if (seedQuestPins !== undefined || seedHideoutPins !== undefined) {
-          void updatePins({
-            profileId: effectiveProfileId,
-            pinnedQuestIds: seedQuestPins,
-            pinnedHideoutTargets: seedHideoutPins,
-          }).catch(() => null);
-        }
-      } else {
-        patch.pinnedQuestIds = new Set(localPins);
-        patch.pinnedHideoutTargets = new Set(localHideoutPins);
-      }
+      this.applyHydratedPinsToPatch(effectiveProfileId, pinsRes, patch);
     }
 
     const storedFeed = effectiveProfileId ? readStoredRecapFeed(effectiveProfileId) : [];
@@ -834,6 +847,60 @@ class AppStore {
     }
 
     this.setState(patch);
+  }
+
+  private applyHydratedPinsToPatch(
+    profileId: string,
+    pinsRes: {
+      ok?: boolean;
+      pinnedQuestIds?: readonly string[];
+      pinnedHideoutTargets?: readonly string[];
+      pinnedCraftIds?: readonly string[];
+    } | null,
+    patch: Partial<AppStoreState>
+  ): void {
+    const localPins = readLocalPins(profileId);
+    const localHideoutPins = readLocalHideoutPins(profileId);
+    const localCraftPins = readLocalCraftPins(profileId);
+
+    if (pinsRes?.ok) {
+      const questMerge = resolvePinMerge(
+        normalizePinList(pinsRes.pinnedQuestIds),
+        localPins,
+        (pins) => writeLocalPins(profileId, pins)
+      );
+      const hideoutMerge = resolvePinMerge(
+        normalizeHideoutPinList(pinsRes.pinnedHideoutTargets),
+        localHideoutPins,
+        (pins) => writeLocalHideoutPins(profileId, pins)
+      );
+      const craftMerge = resolvePinMerge(
+        normalizePinList(pinsRes.pinnedCraftIds ?? []),
+        localCraftPins,
+        (pins) => writeLocalCraftPins(profileId, pins)
+      );
+
+      patch.pinnedQuestIds = questMerge.nextSet;
+      patch.pinnedHideoutTargets = hideoutMerge.nextSet;
+      patch.pinnedCraftIds = craftMerge.nextSet;
+
+      if (
+        questMerge.seedToServer !== undefined ||
+        hideoutMerge.seedToServer !== undefined ||
+        craftMerge.seedToServer !== undefined
+      ) {
+        void updatePins({
+          profileId,
+          pinnedQuestIds: questMerge.seedToServer,
+          pinnedHideoutTargets: hideoutMerge.seedToServer,
+          pinnedCraftIds: craftMerge.seedToServer,
+        }).catch(() => null);
+      }
+    } else {
+      patch.pinnedQuestIds = new Set(localPins);
+      patch.pinnedHideoutTargets = new Set(localHideoutPins);
+      patch.pinnedCraftIds = new Set(localCraftPins);
+    }
   }
 
   private applyRecapDiffToPatch(params: {
@@ -978,6 +1045,18 @@ class AppStore {
         patch.achievementsProgress = null;
       }
 
+      const pinSeqAtStart = this.pinMutationSeq;
+      let switchedPinsRes: Awaited<ReturnType<typeof fetchPinnedQuests>> | null = null;
+      if (profileChanged && statusVer.profile?.profileId) {
+        fetches.push(
+          fetchPinnedQuests(statusVer.profile.profileId)
+            .then((res) => {
+              switchedPinsRes = res;
+            })
+            .catch(() => {})
+        );
+      }
+
       if (statusVer.statusVersion !== this.state.statusVersion || profileChanged) {
         fetches.push(
           fetchStatus(pid, profileChanged ? undefined : this.state.statusVersion).then((res) => {
@@ -996,6 +1075,7 @@ class AppStore {
               patch.selectedProfileId = full.profile.profileId;
               patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
               patch.pinnedHideoutTargets = new Set(readLocalHideoutPins(full.profile.profileId));
+              patch.pinnedCraftIds = new Set(readLocalCraftPins(full.profile.profileId));
               patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
               patch.unreadRecapCount = 0;
               patch.dismissedQuestRaidSignature = null;
@@ -1064,6 +1144,15 @@ class AppStore {
 
       if (fetches.length > 0) {
         await Promise.all(fetches);
+      }
+
+      if (
+        profileChanged &&
+        patch.selectedProfileId &&
+        switchedPinsRes &&
+        this.pinMutationSeq === pinSeqAtStart
+      ) {
+        this.applyHydratedPinsToPatch(patch.selectedProfileId, switchedPinsRes, patch);
       }
 
       const questIndex = this.state.questIndex;
@@ -1230,24 +1319,7 @@ class AppStore {
     if (!trimmed) return;
 
     this.pinMutationSeq++;
-    const next = new Set(this.state.pinnedQuestIds);
-    if (next.has(trimmed)) {
-      next.delete(trimmed);
-    } else {
-      const lower = trimmed.toLowerCase();
-      let removedMatch = false;
-      for (const existing of next) {
-        if (existing.toLowerCase() === lower) {
-          next.delete(existing);
-          removedMatch = true;
-        }
-      }
-      if (!removedMatch) {
-        next.add(trimmed);
-      }
-    }
-
-    const nextList = normalizePinList(Array.from(next));
+    const nextList = toggleStringInPinList(this.state.pinnedQuestIds, trimmed);
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
     writeLocalPins(profileId, nextList);
     this.setState({ pinnedQuestIds: new Set(nextList) });
@@ -1331,6 +1403,36 @@ class AppStore {
     }).catch(() => null);
   }
 
+  togglePinCraft(recipeId: string): void {
+    const trimmed = recipeId.trim();
+    if (!trimmed) return;
+
+    this.pinMutationSeq++;
+    const nextList = toggleStringInPinList(this.state.pinnedCraftIds, trimmed);
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalCraftPins(profileId, nextList);
+    this.setState({ pinnedCraftIds: new Set(nextList) });
+
+    void updatePins({
+      pinnedCraftIds: nextList,
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
+  clearPinnedCrafts(): void {
+    if (this.state.pinnedCraftIds.size === 0) return;
+
+    this.pinMutationSeq++;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalCraftPins(profileId, []);
+    this.setState({ pinnedCraftIds: new Set() });
+
+    void updatePins({
+      pinnedCraftIds: [],
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
   setAllocationPriority(mode: AllocationPriorityMode): void {
     const next: AllocationPriorityMode =
       mode === "hideout_first" ? "hideout_first" : "quests_first";
@@ -1367,6 +1469,7 @@ class AppStore {
       selectedProfileId: profileId,
       pinnedQuestIds: new Set(readLocalPins(profileId)),
       pinnedHideoutTargets: new Set(readLocalHideoutPins(profileId)),
+      pinnedCraftIds: new Set(readLocalCraftPins(profileId)),
       repeatableQuests: [],
       categoryCounts: {},
       loadout: null,
@@ -1390,6 +1493,7 @@ class AppStore {
         selectedProfileId: resolvedId,
         pinnedQuestIds: new Set(readLocalPins(resolvedId)),
         pinnedHideoutTargets: new Set(readLocalHideoutPins(resolvedId)),
+        pinnedCraftIds: new Set(readLocalCraftPins(resolvedId)),
         recapEvents: readStoredRecapFeed(resolvedId),
         unreadRecapCount: 0,
         dismissedQuestRaidSignature: null,

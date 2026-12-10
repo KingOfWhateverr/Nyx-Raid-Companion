@@ -256,6 +256,7 @@ internal static class QuestBoardSettingsEndpoints
 
             var pinnedQuestIds = store.GetPinnedQuestIds(profileId);
             var pinnedHideoutTargets = store.GetPinnedHideoutTargets(profileId);
+            var pinnedCraftIds = store.GetPinnedCraftIds(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
@@ -263,6 +264,7 @@ internal static class QuestBoardSettingsEndpoints
                 profileId = profileId ?? string.Empty,
                 pinnedQuestIds,
                 pinnedHideoutTargets,
+                pinnedCraftIds,
             });
         }
         catch (Exception ex)
@@ -311,7 +313,15 @@ internal static class QuestBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasQuestIds && !hasHideoutTargets)
+            if (!TryParseStringArray(root, "pinnedCraftIds", out var hasCraftIds, out var parsedCraftIds))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_craft_ids" });
+                return;
+            }
+
+            if (!hasQuestIds && !hasHideoutTargets && !hasCraftIds)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -332,22 +342,14 @@ internal static class QuestBoardSettingsEndpoints
                 return;
             }
 
-            IReadOnlyList<string> savedQuestIds;
-            IReadOnlyList<string> savedHideoutTargets;
-            if (hasQuestIds && hasHideoutTargets)
-            {
-                (savedQuestIds, savedHideoutTargets) = store.SetAllPins(profileId, parsedQuestIds, parsedHideoutTargets);
-            }
-            else if (hasQuestIds)
-            {
-                savedQuestIds = store.SetPinnedQuestIds(profileId, parsedQuestIds);
-                savedHideoutTargets = store.GetPinnedHideoutTargets(profileId);
-            }
-            else
-            {
-                savedHideoutTargets = store.SetPinnedHideoutTargets(profileId, parsedHideoutTargets);
-                savedQuestIds = store.GetPinnedQuestIds(profileId);
-            }
+            var (savedQuestIds, savedHideoutTargets, savedCraftIds) = store.SetPins(
+                profileId,
+                updateQuests: hasQuestIds,
+                questIds: parsedQuestIds,
+                updateHideout: hasHideoutTargets,
+                hideoutTargets: parsedHideoutTargets,
+                updateCrafts: hasCraftIds,
+                craftIds: parsedCraftIds);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -356,6 +358,7 @@ internal static class QuestBoardSettingsEndpoints
                 profileId,
                 pinnedQuestIds = savedQuestIds,
                 pinnedHideoutTargets = savedHideoutTargets,
+                pinnedCraftIds = savedCraftIds,
             });
         }
         catch (Exception ex)

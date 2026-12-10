@@ -2,19 +2,18 @@ import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { IconLock } from "../../components/Icons";
 import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
-import { TraderAvatar } from "../../components/TraderBadge";
+import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
 import {
   type BuiltQuestIndex,
-  findTraderUnlockQuest,
   getQuestDisplayTitle,
   getQuestStatus,
+  getTraderAccessState,
   isQuestActiveStatus,
-  isTraderLocked,
   type LiveStatusMaps,
 } from "../../domain/questIndex";
 import type { Translator } from "../../i18n";
-import { appStore } from "../../state/store";
-import type { QuestStatusTraderInfoDto } from "../../types/api";
+import { appStore, useAppStore } from "../../state/store";
+import type { QuestBranchDto, QuestStatusTraderInfoDto } from "../../types/api";
 import { QuestStatus } from "../../types/api";
 import { clampPercent } from "../progress/progressUtils";
 
@@ -33,12 +32,16 @@ export function TradersKappaTab({
   pinnedQuestIds,
   t,
 }: TradersKappaTabProps): JSX.Element {
+  const state = useAppStore();
+  const playerLevel = state.activeProfile?.level ?? 1;
   const [kappaFilter, setKappaFilter] = useState<"remaining" | "all">("remaining");
 
-  const { byTrader, kappaTotal } = useMemo(() => {
+  const { byTrader, questsByTraderId, kappaTotal } = useMemo(() => {
     const map = new Map<string, { total: number; complete: number; active: number }>();
+    const qMap = new Map<string, QuestBranchDto[]>();
     for (const tr of questIndex.traders) {
       map.set(tr.traderId, { total: 0, complete: 0, active: 0 });
+      qMap.set(tr.traderId, []);
     }
     let kappaCount = 0;
 
@@ -55,9 +58,10 @@ export function TradersKappaTab({
         if (isDone) tb.complete++;
         else if (isQuestActiveStatus(status)) tb.active++;
       }
+      qMap.get(q.traderId)?.push(q);
     }
 
-    return { byTrader: map, kappaTotal: kappaCount };
+    return { byTrader: map, questsByTraderId: qMap, kappaTotal: kappaCount };
   }, [questIndex, statusMaps]);
 
   const collectorQuests = useMemo(() => {
@@ -83,16 +87,21 @@ export function TradersKappaTab({
             };
             const pct = clampPercent(stats.complete, stats.total);
             const info = traderStatusById.get(trader.traderId);
-            const locked = isTraderLocked(trader.traderId, traderStatusById);
-            const unlockQuest = locked
-              ? findTraderUnlockQuest(trader.traderId, questIndex, traderStatusById, statusMaps)
-              : null;
+            const access = getTraderAccessState(
+              trader.traderId,
+              questsByTraderId.get(trader.traderId) ?? [],
+              questIndex,
+              statusMaps,
+              traderStatusById,
+              playerLevel
+            );
+            const accessDisplay = describeTraderAccess(trader.traderId, access, questIndex, t);
 
             return (
               <button
                 key={trader.traderId}
                 type="button"
-                class={`nqt-trader-prog-card ${locked ? "is-locked" : ""}`}
+                class={`nqt-trader-prog-card ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isQuestsLocked ? "is-quests-locked" : ""}`}
                 onClick={() =>
                   appStore.navigate({ view: "tasks", mode: "trader", trader: trader.traderId })
                 }
@@ -104,19 +113,28 @@ export function TradersKappaTab({
                     avatarUrl={trader.avatarUrl}
                     color={color}
                     size={36}
-                    locked={locked}
+                    locked={accessDisplay.isHardLocked}
                   />
                   <div class="nqt-trader-prog-title">
                     <strong>{trader.name}</strong>
-                    <div class="nqt-mono nqt-text-xs nqt-text-muted">
-                      {locked ? (
+                    <div class="nqt-mono nqt-text-xs nqt-text-muted nqt-trader-prog-sub">
+                      {accessDisplay.isHardLocked ? (
                         <span class="nqt-ll-badge is-locked">
-                          <IconLock size={10} /> {t("status.locked")}
+                          <IconLock size={10} /> {accessDisplay.badgeText}
                         </span>
-                      ) : info ? (
-                        `${info.loyaltyLevel >= 4 ? t("progress.llMax") : `LL${info.loyaltyLevel}`} · ${t("progress.traderRep", { rep: info.standing.toFixed(2) })}`
                       ) : (
-                        t("progress.traderStatusFallback")
+                        <>
+                          <span>
+                            {info
+                              ? `${info.loyaltyLevel >= 4 ? t("progress.llMax") : `LL${info.loyaltyLevel}`} · ${t("progress.traderRep", { rep: info.standing.toFixed(2) })}`
+                              : t("progress.traderStatusFallback")}
+                          </span>
+                          {accessDisplay.isQuestsLocked && (
+                            <span class="nqt-tasks-locked-pill is-quests-locked">
+                              {accessDisplay.badgeText}
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -135,12 +153,10 @@ export function TradersKappaTab({
                       total: stats.total,
                     })}
                   </span>
-                  {locked ? (
-                    <span class="nqt-text-muted">
-                      {unlockQuest
-                        ? t("traders.unlockedByQuest", { quest: getQuestDisplayTitle(unlockQuest) })
-                        : t("status.locked")}
-                    </span>
+                  {accessDisplay.isHardLocked ? (
+                    <span class="nqt-text-muted">{accessDisplay.detailText}</span>
+                  ) : accessDisplay.isQuestsLocked ? (
+                    <span class="nqt-quests-locked-foot">{accessDisplay.detailText}</span>
                   ) : stats.active > 0 ? (
                     <span class="nqt-count-active">
                       {t("traders.activeCount", { count: stats.active })}

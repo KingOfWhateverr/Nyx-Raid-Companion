@@ -4,24 +4,48 @@ import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
 import { formatDurationSeconds } from "../domain/questIndex";
 import { formatNumber } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
+import { IconPin } from "./Icons";
+
+export function isCraftRecipePinned(
+  pinnedCraftIds: ReadonlySet<string> | null | undefined,
+  recipeId: string
+): boolean {
+  if (!pinnedCraftIds || pinnedCraftIds.size === 0 || !recipeId) {
+    return false;
+  }
+  if (pinnedCraftIds.has(recipeId)) {
+    return true;
+  }
+  const lower = recipeId.trim().toLowerCase();
+  for (const id of pinnedCraftIds) {
+    if (id.trim().toLowerCase() === lower) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export interface CraftSuggestionsBadgeProps {
   suggestions: readonly HideoutCraftSuggestion[];
   compact?: boolean;
+  pinnedCraftIds?: ReadonlySet<string>;
 }
 
 export function CraftSuggestionsBadge({
   suggestions,
   compact = false,
+  pinnedCraftIds,
 }: CraftSuggestionsBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
+  const state = useAppStore();
   const [open, setOpen] = useState(false);
 
   if (!suggestions || suggestions.length === 0) {
     return null;
   }
 
+  const activePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
   const anyCanCraft = suggestions.some((s) => s.canCraftNow);
   const pillLabel = anyCanCraft ? t("craft.craftNow") : t("craft.craftable");
 
@@ -58,6 +82,7 @@ export function CraftSuggestionsBadge({
         >
           {suggestions.map((s) => {
             const duration = formatDurationSeconds(s.productionTimeSeconds);
+            const isPinned = isCraftRecipePinned(activePinnedCraftIds, s.recipeId);
             return (
               <div
                 key={s.recipeId}
@@ -75,6 +100,18 @@ export function CraftSuggestionsBadge({
                       {t("craft.recipeCount", { count: formatNumber(s.count, locale) })}
                     </span>
                     {duration && <span class="nqt-tag">{duration}</span>}
+                    <button
+                      type="button"
+                      class={`nqt-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
+                      aria-pressed={isPinned}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        appStore.togglePinCraft(s.recipeId);
+                      }}
+                    >
+                      <IconPin size={10} filled={isPinned} />
+                      <span>{isPinned ? t("craft.pinned") : t("craft.pinCraft")}</span>
+                    </button>
                   </div>
                 </div>
 
