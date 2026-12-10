@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
@@ -33,7 +34,7 @@ public sealed class SptMapExfilCatalogTests
     public void ExtractExfilsHandlesPaidVExCountsPveFallbackTrimmingEmptySlotLocaleAndNullSafety()
     {
         Assert.Empty(SptMapExfilCatalog.ExtractExfils(null, null, null));
-        Assert.Empty(SptMapExfilCatalog.ExtractExfils(new LocationBase { Id = "bigmap", Exits = null!, SecretExits = null! }, null, null));
+        Assert.Empty(SptMapExfilCatalog.ExtractExfils(CreateLocationBase("bigmap"), null, null));
 
         var injectable = typeof(SptMapExfilCatalog).GetCustomAttribute<Injectable>();
         Assert.NotNull(injectable);
@@ -51,69 +52,52 @@ public sealed class SptMapExfilCatalogTests
         };
         var (localeCatalog, displayNameResolver) = CreateLocalizationStack(locales);
 
-        var locationBase = new LocationBase
-        {
-            Id = "lighthouse",
-            Exits =
+        var locationBase = CreateLocationBase(
+            "lighthouse",
+            exits:
             [
-                new Exit { Name = "   ", PassageRequirement = RequirementState.None },
-                new Exit { Name = "ZB-1011", PassageRequirement = RequirementState.None, EligibleForPMC = true },
-                new Exit
-                {
-                    Name = " V-Ex_light",
-                    PassageRequirement = RequirementState.TransferItem,
-                    Id = $" {RoublesTpl} ",
-                    Count = 5000,
-                    CountPVE = null,
-                    RequiredSlot = EquipmentSlots.FirstPrimaryWeapon,
-                    RequirementTip = "EXFIL_Item",
-                    EligibleForPMC = true,
-                },
-                new Exit
-                {
-                    Name = "Dorms V-Ex",
-                    PassageRequirement = RequirementState.None,
-                    EligibleForPMC = true,
-                },
-                new Exit
-                {
-                    Name = "EXFIL_vent",
-                    PassageRequirement = RequirementState.Empty,
-                    RequiredSlot = EquipmentSlots.Backpack,
-                    RequirementTip = "EXFIL_tip_backpack",
-                    EligibleForPMC = true,
-                },
-                new Exit
-                {
-                    Name = "Alpinist",
-                    PassageRequirement = RequirementState.Reference,
-                    Id = "Alpinist",
-                    RequirementTip = "RAW_UNTRANSLATED_TIP",
-                    EligibleForPMC = false,
-                },
+                CreateExit("   ", RequirementState.None),
+                CreateExit("ZB-1011", RequirementState.None, eligibleForPmc: true),
+                CreateExit(
+                    " V-Ex_light",
+                    RequirementState.TransferItem,
+                    id: $" {RoublesTpl} ",
+                    count: 5000,
+                    countPve: null,
+                    requiredSlot: EquipmentSlots.FirstPrimaryWeapon,
+                    requirementTip: "EXFIL_Item",
+                    eligibleForPmc: true),
+                CreateExit("Dorms V-Ex", RequirementState.None, eligibleForPmc: true),
+                CreateExit(
+                    "EXFIL_vent",
+                    RequirementState.Empty,
+                    requiredSlot: EquipmentSlots.Backpack,
+                    requirementTip: "EXFIL_tip_backpack",
+                    eligibleForPmc: true),
+                CreateExit(
+                    "Alpinist",
+                    RequirementState.Reference,
+                    id: "Alpinist",
+                    requirementTip: "RAW_UNTRANSLATED_TIP",
+                    eligibleForPmc: false),
             ],
-            SecretExits =
+            secretExits:
             [
-                new Exit
-                {
-                    Name = "Dorms V-Ex",
-                    PassageRequirement = RequirementState.TransferItem,
-                    Id = RoublesTpl,
-                    Count = 5000,
-                    CountPVE = 7000,
-                    RequirementTip = "EXFIL_Item",
-                    EligibleForPMC = true,
-                },
-                new Exit
-                {
-                    Name = "customs_secret_voron_boat",
-                    PassageRequirement = RequirementState.None,
-                    Id = "675aaab74bca0b001d02f356",
-                    Count = 1,
-                    EligibleForPMC = true,
-                },
-            ],
-        };
+                CreateExit(
+                    "Dorms V-Ex",
+                    RequirementState.TransferItem,
+                    id: RoublesTpl,
+                    count: 5000,
+                    countPve: 7000,
+                    requirementTip: "EXFIL_Item",
+                    eligibleForPmc: true),
+                CreateExit(
+                    "customs_secret_voron_boat",
+                    RequirementState.None,
+                    id: "675aaab74bca0b001d02f356",
+                    count: 1,
+                    eligibleForPmc: true),
+            ]);
 
         var exfils = SptMapExfilCatalog.ExtractExfils(locationBase, localeCatalog, displayNameResolver);
 
@@ -178,30 +162,24 @@ public sealed class SptMapExfilCatalogTests
             sandbox: new Location(),
             sandboxHigh: new Location
             {
-                Base = new LocationBase
-                {
-                    Id = "sandbox_high",
-                    Exits =
+                Base = CreateLocationBase(
+                    "sandbox_high",
+                    exits:
                     [
-                        new Exit
-                        {
-                            Name = "Sandbox_VExit",
-                            PassageRequirement = RequirementState.TransferItem,
-                            Id = RoublesTpl,
-                            Count = 5000,
-                            RequirementTip = "EXFIL_Item",
-                            EligibleForPMC = true,
-                        },
-                    ],
-                },
+                        CreateExit(
+                            "Sandbox_VExit",
+                            RequirementState.TransferItem,
+                            id: RoublesTpl,
+                            count: 5000,
+                            requirementTip: "EXFIL_Item",
+                            eligibleForPmc: true),
+                    ]),
             },
             factory4Day: new Location
             {
-                Base = new LocationBase
-                {
-                    Id = "factory4_day",
-                    Exits = [new Exit { Name = "Gate 3", PassageRequirement = RequirementState.None }],
-                },
+                Base = CreateLocationBase(
+                    "factory4_day",
+                    exits: [CreateExit("Gate 3", RequirementState.None)]),
             });
 
         var catalog = new SptMapExfilCatalog(locationTable, localeCatalog, displayNameResolver);
@@ -295,24 +273,11 @@ public sealed class SptMapExfilCatalogTests
                     ServerSupportedLocales = ["en"],
                     Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
                 }));
-        var templates = new SptItemTemplateCatalog(new TemplateTable
-        {
-            Character = [],
-            CustomisationStorage = [],
-            Items = [],
-            Prestige = null!,
-            Quests = [],
-            RepeatableQuests = null!,
-            Handbook = null!,
-            Customization = [],
-            Dialogue = null!,
-            Profiles = [],
-            Prices = [],
-            DefaultEquipmentPresets = [],
-            Achievements = [],
-            CustomAchievements = [],
-            LocationServices = null!,
-        });
+        var templateTable = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
+        typeof(TemplateTable).GetProperty(nameof(TemplateTable.Items))!.SetValue(
+            templateTable,
+            new Dictionary<MongoId, TemplateItem>());
+        var templates = new SptItemTemplateCatalog(templateTable);
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
         var questLocale = new QuestLocaleTextResolver(localeCatalog);
         var displayNames = new SptDisplayNameResolver(
@@ -325,6 +290,40 @@ public sealed class SptMapExfilCatalogTests
             new LocaleDiagnosticsService(localeCatalog, questLocale));
 
         return (localeCatalog, displayNames);
+    }
+
+    private static LocationBase CreateLocationBase(
+        string id,
+        IEnumerable<Exit>? exits = null,
+        List<Exit>? secretExits = null)
+    {
+        var locationBase = (LocationBase)RuntimeHelpers.GetUninitializedObject(typeof(LocationBase));
+        locationBase.Id = id;
+        locationBase.Exits = exits!;
+        locationBase.SecretExits = secretExits!;
+        return locationBase;
+    }
+
+    private static Exit CreateExit(
+        string name,
+        RequirementState passageRequirement,
+        string? id = null,
+        int? count = null,
+        int? countPve = null,
+        EquipmentSlots? requiredSlot = null,
+        string? requirementTip = null,
+        bool? eligibleForPmc = null)
+    {
+        var exit = (Exit)RuntimeHelpers.GetUninitializedObject(typeof(Exit));
+        exit.Name = name;
+        exit.PassageRequirement = passageRequirement;
+        exit.Id = id!;
+        exit.Count = count;
+        exit.CountPVE = countPve;
+        exit.RequiredSlot = requiredSlot;
+        exit.RequirementTip = requirementTip!;
+        exit.EligibleForPMC = eligibleForPmc;
+        return exit;
     }
 
     private static LocationTable CreateLocationTable(
@@ -340,6 +339,7 @@ public sealed class SptMapExfilCatalogTests
             Interchange = new Location(),
             Laboratory = new Location(),
             Lighthouse = new Location(),
+            Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
             TarkovStreets = new Location(),
@@ -347,6 +347,8 @@ public sealed class SptMapExfilCatalogTests
             Woods = new Location(),
             Sandbox = sandbox ?? new Location(),
             SandboxHigh = sandboxHigh ?? new Location(),
+            SandboxStart = new Location(),
+            Icebreaker = new Location(),
             Base = new LocationsBase { Paths = [] },
         };
 }
