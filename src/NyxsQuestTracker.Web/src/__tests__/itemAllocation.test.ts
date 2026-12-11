@@ -103,7 +103,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "items-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -256,7 +256,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "prio-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -305,7 +305,7 @@ describe("itemAllocation engine", () => {
     ];
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "h1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -428,7 +428,7 @@ describe("itemAllocation engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "tag-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -487,7 +487,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "contend-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -504,7 +504,7 @@ describe("itemAllocation engine", () => {
       },
     ]);
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "h-contend",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 25 },
@@ -621,7 +621,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "opts-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -831,7 +831,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "filters-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -849,7 +849,7 @@ describe("itemAllocation engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "h-filters",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 10 },

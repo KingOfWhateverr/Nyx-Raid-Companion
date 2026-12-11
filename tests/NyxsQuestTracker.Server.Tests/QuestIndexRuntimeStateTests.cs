@@ -107,7 +107,7 @@ public sealed class QuestIndexRuntimeStateTests
     private static QuestIndexResponseDto CreateIndex(string version)
     {
         return new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: version,
             GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
             BuildDurationMs: 0,
@@ -118,7 +118,7 @@ public sealed class QuestIndexRuntimeStateTests
     private static QuestTreeIndexResponseDto CreateTree(string version)
     {
         return new QuestTreeIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: version,
             GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
             BuildDurationMs: 0,

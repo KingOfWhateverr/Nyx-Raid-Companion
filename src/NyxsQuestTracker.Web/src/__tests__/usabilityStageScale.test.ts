@@ -151,7 +151,7 @@ function makeMetaAndTree(
   }
 
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion: "usability-scale-v1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 2,
@@ -514,7 +514,7 @@ describe("Wipe-stage scale & edge-case simulations", () => {
 
     const nowUnix = 1_700_000_000;
     const hideoutProgress: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-midgame",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "mid-1", nickname: "TerraMid", side: "Usec", level: 22 },

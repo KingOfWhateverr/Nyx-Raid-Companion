@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Models;
 using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition;
 
@@ -21,6 +21,7 @@ public sealed partial class QuestIndexBuilder
         var payload = new
         {
             apiVersion,
+            parserRevision = QuestBoardVersions.IndexParserRevision,
             localeCode = string.IsNullOrWhiteSpace(localeCode) ? null : localeCode.Trim(),
             stats,
             quests
@@ -31,9 +32,7 @@ public sealed partial class QuestIndexBuilder
             WriteIndented = false
         });
 
-        var bytes = Encoding.UTF8.GetBytes(json);
-        var hash = SHA256.HashData(bytes);
-        return Convert.ToHexString(hash).ToLowerInvariant();
+        return Sha256Hex.Compute(json);
     }
 
     internal static QuestDisplayLocationDto DeriveDisplayLocation(IReadOnlyList<QuestIndexObjectiveDto> objectives)

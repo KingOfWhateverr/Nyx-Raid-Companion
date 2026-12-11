@@ -71,7 +71,7 @@ public sealed class QuestRewardAndTreeEdgeTests
             ]);
 
         var index = new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: "v1",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
@@ -131,7 +131,7 @@ public sealed class QuestRewardAndTreeEdgeTests
         };
 
         var index = new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: "v1",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,

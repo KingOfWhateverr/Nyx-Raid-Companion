@@ -1,8 +1,6 @@
 using System;
-using System.Globalization;
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Server.IO;
 
 namespace NyxsQuestTracker.Server.Indexing;
@@ -34,15 +32,7 @@ internal static class QuestIndexDiskCache
     }
 
     public static string ComputeSha256Hex(byte[] bytes)
-    {
-        var h = SHA256.HashData(bytes);
-        var sb = new StringBuilder(h.Length * 2);
-        foreach (var b in h)
-        {
-            sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
-        }
-        return sb.ToString();
-    }
+        => Sha256Hex.Compute(bytes);
 
     public static bool WriteIfChanged(byte[] indexUtf8, string hashHex)
     {

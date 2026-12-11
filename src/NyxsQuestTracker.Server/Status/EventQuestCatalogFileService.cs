@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.IO;
@@ -96,11 +97,11 @@ public sealed class EventQuestCatalogFileService
 
         if (result == CatalogFileProvisioner.Result.CopiedFromMaster)
         {
-            _logger.Info($"[Nyx''s Quest Tracker] Created '{RuntimeFileName}' from shipped version 3 master.");
+            _logger.Info($"[Nyx''s Quest Tracker] Created '{RuntimeFileName}' from shipped version {QuestBoardVersions.Schemas.EventQuestsCatalog} master.");
         }
         else if (result == CatalogFileProvisioner.Result.CreatedEmpty)
         {
-            _logger.Warning($"[Nyx''s Quest Tracker] Created empty version 3 '{RuntimeFileName}' (shipped master was unavailable).");
+            _logger.Warning($"[Nyx''s Quest Tracker] Created empty version {QuestBoardVersions.Schemas.EventQuestsCatalog} '{RuntimeFileName}' (shipped master was unavailable).");
         }
     }
 
@@ -181,7 +182,7 @@ public sealed class EventQuestCatalogFileService
             && document.RootElement
                 .EnumerateObject()
                 .Any(property => string.Equals(property.Name, "version", StringComparison.OrdinalIgnoreCase));
-        var isLegacy = dto.Version < 3 || (!declaresVersion && HasLegacyFields(dto));
+        var isLegacy = dto.Version < QuestBoardVersions.Schemas.EventQuestsCatalog || (!declaresVersion && HasLegacyFields(dto));
         return new ParsedCatalog(Normalize(dto, isLegacy), isLegacy);
     }
 
@@ -260,7 +261,9 @@ public sealed class EventQuestCatalogFileService
         {
             return new EventQuestCatalogFileDto
             {
-                Version = dto.Version < 3 ? dto.Version : 2,
+                Version = dto.Version < QuestBoardVersions.Schemas.EventQuestsCatalog
+                    ? dto.Version
+                    : QuestBoardVersions.Schemas.EventQuestsCatalog - 1,
                 AdditionalGates = [],
                 ChainCategoryOverrides = [],
                 HalloweenQuestIds = SortDistinct(dto.HalloweenQuestIds),
@@ -272,7 +275,7 @@ public sealed class EventQuestCatalogFileService
 
         return new EventQuestCatalogFileDto
         {
-            Version = Math.Max(3, dto.Version),
+            Version = Math.Max(QuestBoardVersions.Schemas.EventQuestsCatalog, dto.Version),
             AdditionalGates = NormalizeAdditionalGates(dto.AdditionalGates),
             ChainCategoryOverrides = NormalizeCategoryOverrides(dto.ChainCategoryOverrides),
             HalloweenQuestIds = null,
@@ -401,8 +404,7 @@ public sealed class EventQuestCatalogFileService
                 .Append((int)hint.Source).Append('\n');
         }
 
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString()));
-        return Convert.ToHexStringLower(hash);
+        return Sha256Hex.Compute(input.ToString());
     }
 
     private static void AppendGates(

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Indexing;
@@ -631,8 +631,7 @@ public sealed class SptAchievementCatalog
             canonical.Append('\u001e');
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
-            .ToLowerInvariant();
+        return Sha256Hex.Compute(canonical.ToString());
     }
 
     private readonly struct AchievementSourceKey

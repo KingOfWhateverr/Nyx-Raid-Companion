@@ -3,9 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Status;
@@ -23,7 +24,7 @@ namespace NyxsQuestTracker.Server.Status;
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileQuestStatusSnapshotProvider
 {
-    private const string ApiVersion = "1";
+    private const string ApiVersion = QuestBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
@@ -1055,7 +1056,7 @@ public sealed class ProfileQuestStatusSnapshotProvider
             }
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString()))).ToLowerInvariant();
+        return Sha256Hex.Compute(canonical.ToString());
     }
 
     private static IReadOnlyDictionary<string, int> ExtractTaskConditionCounters(object? pmcData)

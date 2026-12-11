@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Status;
@@ -15,7 +16,7 @@ namespace NyxsQuestTracker.Server.Achievements;
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileAchievementProgressSnapshotProvider
 {
-    private const string ApiVersion = "1";
+    private const string ApiVersion = QuestBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
@@ -439,8 +440,7 @@ public sealed class ProfileAchievementProgressSnapshotProvider
                 .Append(counter.Value.ToString("R", CultureInfo.InvariantCulture)).Append(';');
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
-            .ToLowerInvariant();
+        return Sha256Hex.Compute(canonical.ToString());
     }
 
     internal sealed class PreparedAchievementProgressSnapshot

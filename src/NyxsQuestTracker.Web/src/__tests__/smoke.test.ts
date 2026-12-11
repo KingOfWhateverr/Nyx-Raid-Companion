@@ -49,7 +49,7 @@ describe("NyxsQuestTracker.Web pipeline smoke test", () => {
     };
 
     const indexSample: Pick<QuestTreeIndexResponseDto, "apiVersion" | "stats"> = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       stats: {
         traderCount: 1,
         questCount: 2,

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
@@ -110,10 +111,10 @@ public sealed class QuestVisibilityStore
             || HasProperty(root, "mortarStrikesMode")
             || HasProperty(root, "otherEventsMode");
 
-        if (schemaVersion >= 2 || hasV2ModeProperty)
+        if (schemaVersion >= QuestBoardVersions.Schemas.QuestVisibility || hasV2ModeProperty)
         {
             return new QuestVisibilitySettingsDto(
-                schemaVersion: 2,
+                schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
                 christmasMode: ReadMode(root, "christmasMode", EventVisibilityModes.Auto),
                 halloweenMode: ReadMode(root, "halloweenMode", EventVisibilityModes.Auto),
                 mortarStrikesMode: ReadMode(root, "mortarStrikesMode", EventVisibilityModes.Auto),
@@ -134,7 +135,7 @@ public sealed class QuestVisibilityStore
         }
 
         return new QuestVisibilitySettingsDto(
-            schemaVersion: 2,
+            schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
             christmasMode: EventVisibilityModes.FromLegacyBool(showChristmas),
             halloweenMode: EventVisibilityModes.FromLegacyBool(showHalloween),
             mortarStrikesMode: EventVisibilityModes.FromLegacyBool(showMortar),
@@ -144,7 +145,7 @@ public sealed class QuestVisibilityStore
 
     private static QuestVisibilitySettingsDto Normalize(QuestVisibilitySettingsDto settings)
         => new(
-            schemaVersion: 2,
+            schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
             christmasMode: EventVisibilityModes.Normalize(settings.ChristmasMode),
             halloweenMode: EventVisibilityModes.Normalize(settings.HalloweenMode),
             mortarStrikesMode: EventVisibilityModes.Normalize(settings.MortarStrikesMode),
@@ -253,7 +254,9 @@ public sealed class QuestVisibilityStore
             string otherEventsMode,
             bool showArenaQuests)
         {
-            SchemaVersion = schemaVersion >= 2 ? schemaVersion : 2;
+            SchemaVersion = schemaVersion >= QuestBoardVersions.Schemas.QuestVisibility
+                ? schemaVersion
+                : QuestBoardVersions.Schemas.QuestVisibility;
             ChristmasMode = EventVisibilityModes.Normalize(christmasMode);
             HalloweenMode = EventVisibilityModes.Normalize(halloweenMode);
             MortarStrikesMode = EventVisibilityModes.Normalize(mortarStrikesMode);
@@ -268,7 +271,7 @@ public sealed class QuestVisibilityStore
             bool ShowMortarStrikesEventQuests,
             bool ShowArenaQuests)
             : this(
-                schemaVersion: 2,
+                schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
                 christmasMode: EventVisibilityModes.FromLegacyBool(ShowChristmasEventQuests),
                 halloweenMode: EventVisibilityModes.FromLegacyBool(ShowHalloweenEventQuests),
                 mortarStrikesMode: EventVisibilityModes.FromLegacyBool(ShowMortarStrikesEventQuests),
@@ -278,7 +281,7 @@ public sealed class QuestVisibilityStore
         }
 
         public static QuestVisibilitySettingsDto Default => new(
-            schemaVersion: 2,
+            schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
             christmasMode: EventVisibilityModes.Auto,
             halloweenMode: EventVisibilityModes.Auto,
             mortarStrikesMode: EventVisibilityModes.Auto,

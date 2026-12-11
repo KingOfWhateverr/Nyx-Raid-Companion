@@ -82,7 +82,7 @@ function makeTestIndex(quests: QuestBranchDto[]) {
     specialItemTpls: [],
   };
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion: "hideout-intel-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -133,7 +133,7 @@ describe("hideoutIntel domain engine", () => {
 
   it("computes topological hideout upgrade chains, aggregates items/requirements, handles constructing stages and cycles", () => {
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-chain",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -397,7 +397,7 @@ describe("hideoutIntel domain engine", () => {
 
   it("handles transitive prerequisites, FIR/non-FIR item splits, gap deduplication, past timers, and no-op chains", () => {
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-edge",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -584,7 +584,7 @@ describe("hideoutIntel domain engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-verdict",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -710,7 +710,7 @@ describe("hideoutIntel domain engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-crafts",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 20 },
@@ -822,7 +822,7 @@ describe("hideoutIntel domain engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-craft-rank",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 20 },
@@ -1094,7 +1094,7 @@ describe("hideoutIntel domain engine", () => {
     ];
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-global",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -1343,7 +1343,7 @@ describe("hideoutIntel domain engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-split",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -1568,7 +1568,7 @@ describe("hideoutIntel domain engine", () => {
     const index = makeTestIndex([]);
     const statusMaps = buildLiveStatusMaps([]);
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-pinned-craft",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -1733,7 +1733,7 @@ describe("hideoutIntel domain engine", () => {
     ]);
 
     const hideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-dash-craft",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "p1", nickname: "Nyx", side: "Usec", level: 15 },

@@ -372,7 +372,7 @@ public sealed class RequiredItemsInventoryTests
         try
         {
             var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "2",
+                ApiVersion: "1.0.0",
                 IndexVersion: $"idx-craft-{Guid.NewGuid():N}",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
@@ -789,7 +789,7 @@ public sealed class RequiredItemsInventoryTests
         try
         {
             var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "2",
+                ApiVersion: "1.0.0",
                 IndexVersion: $"idx-eq-{Guid.NewGuid():N}",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
@@ -1123,7 +1123,7 @@ public sealed class RequiredItemsInventoryTests
         var provider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
 
         var indexDto = new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: tree.IndexVersion,
             GeneratedAtUtc: tree.GeneratedAtUtc,
             BuildDurationMs: 0,

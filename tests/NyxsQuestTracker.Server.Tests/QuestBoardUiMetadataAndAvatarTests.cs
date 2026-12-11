@@ -52,7 +52,7 @@ public sealed class QuestBoardUiMetadataAndAvatarTests
             var traderLocale = new TraderLocaleResolver(localeCatalog);
 
             var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "2",
+                ApiVersion: "1.0.0",
                 IndexVersion: "idx-123",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 5,

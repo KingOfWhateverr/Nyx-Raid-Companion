@@ -17,6 +17,8 @@ https://127.0.0.1:6969/questboard
 - Responses containing live profile or index state use `Cache-Control: no-store`.
 - Embedded SPA assets (`app.css`, `app.js`) use immutable caching with `ETag`; map banners, trader avatars, and
   achievement icons use public `ETag` / `Last-Modified` caching.
+- All versioned HTTP API responses (`index`, `v1/index`, `status`, `items`, `hideout`, `skills`, `achievements`) report
+  the unified contract `apiVersion: "1.0.0"` (`QuestBoardVersions.ApiVersion`).
 
 ## Main routes
 
@@ -30,8 +32,8 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/assets/trader-avatar/{traderId}` | Read a configured trader avatar asset. |
 | GET | `/questboard/assets/achievement-icon/{achievementId}` | Read a configured achievement icon asset. |
 | GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`). |
-| GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "2"`). POST is required for `rebuild` or `file`/`writeFile`. |
-| GET/POST | `/questboard/api/v1/index` | Read the flat v1 quest index. POST is required for `rebuild`. |
+| GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "1.0.0"`). POST is required for `rebuild` or `file`/`writeFile`. |
+| GET/POST | `/questboard/api/v1/index` | Read the flat quest index (`apiVersion: "1.0.0"`). POST is required for `rebuild`. |
 | POST | `/questboard/api/admin/rebuild` | Invalidate catalog/snapshot caches and start a background index rebuild (`202 Accepted`). |
 | GET | `/questboard/api/admin/rebuild/status` | Read index rebuild state. |
 | GET | `/questboard/api/profiles` | Read available profiles and the selected profile. |

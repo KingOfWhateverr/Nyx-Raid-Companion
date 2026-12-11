@@ -93,7 +93,7 @@ pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -Skip
 
 `scripts/smoke-live-server.ps1` verifies `/questboard/ping`, the `/questboard` HTML shell and immutable `ETag` / `304`
 asset caching, `/questboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
-`/questboard/api/index` (`apiVersion: "2"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
+`/questboard/api/index` (`apiVersion: "1.0.0"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
 all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/questboard/api/settings/pins`
 round-trip with cleanup restore, and an optional `/questboard/api/admin/rebuild` completion check.
 

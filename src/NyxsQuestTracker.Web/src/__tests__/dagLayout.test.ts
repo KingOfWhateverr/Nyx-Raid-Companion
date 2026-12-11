@@ -207,7 +207,7 @@ function makeFixture(): {
   };
 
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion: "v-test",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 10,
@@ -386,7 +386,7 @@ describe("questIndex & dagLayout", () => {
     });
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "cycle",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

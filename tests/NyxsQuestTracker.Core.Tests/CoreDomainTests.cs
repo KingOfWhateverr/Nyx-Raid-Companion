@@ -203,7 +203,7 @@ public sealed class QuestStatusDeriverTests
         var projection = ProjectionWithSingleObjective("quest-a", "quest-a.kill", "condition-kill", "Kills", 5);
         var result = QuestStatusDeriver.Derive(
             projection,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
@@ -240,7 +240,7 @@ public sealed class QuestStatusDeriverTests
 
         var result = QuestStatusDeriver.Derive(
             projection!,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-fixture",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
@@ -269,7 +269,7 @@ public sealed class QuestStatusDeriverTests
         var projection = ProjectionWithSingleObjective("quest-a", "quest-a.visit", "condition-visit", "VisitPlace", 0);
         var result = QuestStatusDeriver.Derive(
             projection,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
@@ -310,7 +310,7 @@ public sealed class QuestStatusDeriverTests
 
         var result = QuestStatusDeriver.Derive(
             projection,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",

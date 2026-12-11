@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
+using NyxsQuestTracker.Core.Hashing;
 
 namespace NyxsQuestTracker.Server.Web.Ui;
 
@@ -90,11 +90,7 @@ internal static class EmbeddedWebAssets
     }
 
     private static string ComputeHashPrefix(byte[] bytes)
-    {
-        var hash = SHA256.HashData(bytes);
-        var hex = Convert.ToHexString(hash).ToLowerInvariant();
-        return hex.Length <= HashPrefixLength ? hex : hex[..HashPrefixLength];
-    }
+        => Sha256Hex.ComputePrefix(bytes, HashPrefixLength);
 
     private sealed record AssetPayload(
         ReadOnlyMemory<byte> Bytes,

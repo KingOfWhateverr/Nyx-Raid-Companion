@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Traders;
@@ -11,7 +12,7 @@ namespace NyxsQuestTracker.Server.Indexing;
 [Injectable(InjectionType.Singleton)]
 public sealed class QuestIndexTreeBuilder
 {
-    private const string CurrentTreeApiVersion = "2";
+    private const string CurrentTreeApiVersion = QuestBoardVersions.ApiVersion;
 
     private readonly QuestIndexRewardExtractor _rewardExtractor;
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;

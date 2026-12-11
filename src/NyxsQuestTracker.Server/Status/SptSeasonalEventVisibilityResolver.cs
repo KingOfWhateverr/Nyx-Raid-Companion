@@ -1,4 +1,5 @@
 using System;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Services.Server;
@@ -39,7 +40,7 @@ public sealed class SptSeasonalEventVisibilityResolver
         ArgumentNullException.ThrowIfNull(sptState);
 
         var normalizedSettings = new QuestVisibilityStore.QuestVisibilitySettingsDto(
-            schemaVersion: 2,
+            schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
             christmasMode: settings.ChristmasMode,
             halloweenMode: settings.HalloweenMode,
             mortarStrikesMode: settings.MortarStrikesMode,

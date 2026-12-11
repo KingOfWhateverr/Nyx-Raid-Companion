@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -13,12 +14,19 @@ public sealed class QuestBoardRuntimeSettingsStore
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private const string FileName = "settings.json";
 
+    private readonly string? _customFilePath;
     private bool _loaded;
     private RuntimeSettingsDto _settings = RuntimeSettingsDto.Default;
 
     public QuestBoardRuntimeSettingsStore(ISptLogger<NyxsQuestTrackerMod> logger)
+        : this(logger, filePath: null)
+    {
+    }
+
+    internal QuestBoardRuntimeSettingsStore(ISptLogger<NyxsQuestTrackerMod> logger, string? filePath)
     {
         _logger = logger;
+        _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
     public RuntimeSettingsDto Get()
@@ -37,7 +45,7 @@ public sealed class QuestBoardRuntimeSettingsStore
             return;
         }
 
-        _settings = JsonFileBackedStore.LoadOrDefault(GetPath(), RuntimeSettingsDto.Default, Sanitize, LogLoadFailure);
+        _settings = JsonFileBackedStore.LoadOrDefault(ResolvePath(), RuntimeSettingsDto.Default, Sanitize, LogLoadFailure);
         _loaded = true;
     }
 
@@ -49,17 +57,24 @@ public sealed class QuestBoardRuntimeSettingsStore
             ? null
             : new RuntimeSettingsDto(
                 EnableDebugEndpoints: dto.EnableDebugEndpoints,
-                EnablePerformanceLogging: dto.EnablePerformanceLogging);
+                EnablePerformanceLogging: dto.EnablePerformanceLogging,
+                SchemaVersion: QuestBoardVersions.Schemas.RuntimeSettings);
 
-    private static string GetPath()
+    private string ResolvePath()
     {
+        if (_customFilePath is not null)
+        {
+            return _customFilePath;
+        }
+
         var dir = ModPathResolver.EnsureDataDirectory();
         return Path.Combine(dir, FileName);
     }
 
     public sealed record RuntimeSettingsDto(
         [property: JsonPropertyName("enableDebugEndpoints")] bool EnableDebugEndpoints,
-        [property: JsonPropertyName("enablePerformanceLogging")] bool EnablePerformanceLogging)
+        [property: JsonPropertyName("enablePerformanceLogging")] bool EnablePerformanceLogging,
+        [property: JsonPropertyName("schemaVersion")] int SchemaVersion = QuestBoardVersions.Schemas.RuntimeSettings)
     {
         public static RuntimeSettingsDto Default => new(
             EnableDebugEndpoints: false,

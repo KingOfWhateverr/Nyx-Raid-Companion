@@ -221,7 +221,7 @@ describe("progressionIntel engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "fork-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -362,7 +362,7 @@ describe("progressionIntel engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "derank-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -479,7 +479,7 @@ describe("progressionIntel engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "xp-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -646,7 +646,7 @@ describe("progressionIntel engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "path-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -784,7 +784,7 @@ describe("progressionIntel engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "preset-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -863,7 +863,7 @@ describe("progressionIntel engine", () => {
     });
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

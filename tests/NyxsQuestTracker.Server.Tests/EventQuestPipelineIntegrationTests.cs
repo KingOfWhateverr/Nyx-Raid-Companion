@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
@@ -72,8 +73,8 @@ public sealed class EventQuestPipelineIntegrationTests
         var ordinary = CreateIndexQuest(eventMetadata: null);
         var eventQuest = CreateIndexQuest(EventMetadata);
 
-        var ordinaryHash = QuestIndexBuilder.ComputeContentHash("1", stats, [ordinary]);
-        var eventHash = QuestIndexBuilder.ComputeContentHash("1", stats, [eventQuest]);
+        var ordinaryHash = QuestIndexBuilder.ComputeContentHash(QuestBoardVersions.ApiVersion, stats, [ordinary]);
+        var eventHash = QuestIndexBuilder.ComputeContentHash(QuestBoardVersions.ApiVersion, stats, [eventQuest]);
 
         Assert.NotEqual(ordinaryHash, eventHash);
     }
@@ -83,7 +84,7 @@ public sealed class EventQuestPipelineIntegrationTests
     {
         var source = CreateIndexQuest(EventMetadata);
         var index = new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: QuestBoardVersions.ApiVersion,
             IndexVersion: "event-index",
             GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
             BuildDurationMs: 0,
@@ -93,7 +94,7 @@ public sealed class EventQuestPipelineIntegrationTests
         var tree = CreateTreeBuilder().BuildTreeFromIndex(index, buildDurationMs: 0);
         var branch = Assert.Single(Assert.Single(tree.Traders).Quests);
 
-        Assert.Equal("2", tree.ApiVersion);
+        Assert.Equal(QuestBoardVersions.ApiVersion, tree.ApiVersion);
         Assert.Equal(EventMetadata, branch.Event);
     }
 

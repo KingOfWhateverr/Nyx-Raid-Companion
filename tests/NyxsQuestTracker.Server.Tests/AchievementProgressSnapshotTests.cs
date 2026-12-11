@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Hideout;
@@ -926,7 +927,7 @@ public sealed class AchievementProgressSnapshotTests
 
             // 1) Snapshot provider assertions for Profile A
             var snapshot = provider.Build(ProfileAId);
-            Assert.Equal("1", snapshot.ApiVersion);
+            Assert.Equal(QuestBoardVersions.ApiVersion, snapshot.ApiVersion);
             Assert.NotEmpty(snapshot.AchievementsVersion);
             Assert.Equal(ProfileAId, snapshot.Profile.ProfileId);
             Assert.Equal("Alpha", snapshot.Profile.Nickname);

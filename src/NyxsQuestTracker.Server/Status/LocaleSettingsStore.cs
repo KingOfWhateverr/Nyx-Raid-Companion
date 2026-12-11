@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Server.IO;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
@@ -124,11 +126,11 @@ public sealed class LocaleSettingsStore
         if (_discovery is not null)
         {
             return _discovery.TryResolveSupportedLocaleCode(code, out var canonical)
-                ? dto with { LocaleCode = canonical }
+                ? dto with { LocaleCode = canonical, SchemaVersion = QuestBoardVersions.Schemas.Locale }
                 : null;
         }
 
-        return dto with { LocaleCode = code };
+        return dto with { LocaleCode = code, SchemaVersion = QuestBoardVersions.Schemas.Locale };
     }
 
     private string ResolvePath()
@@ -142,7 +144,9 @@ public sealed class LocaleSettingsStore
         return Path.Combine(dir, FileName);
     }
 
-    public sealed record LocaleSettingsDto(string LocaleCode)
+    public sealed record LocaleSettingsDto(
+        string LocaleCode,
+        [property: JsonPropertyName("schemaVersion")] int SchemaVersion = QuestBoardVersions.Schemas.Locale)
     {
         public static LocaleSettingsDto Default => new(LocaleCode: DefaultLocaleCode);
     }

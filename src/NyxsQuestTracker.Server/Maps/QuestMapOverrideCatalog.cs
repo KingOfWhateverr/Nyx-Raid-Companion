@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.IO;
@@ -20,11 +21,18 @@ public sealed class QuestMapOverrideCatalog
 
     private readonly object _gate = new();
     private readonly ISptLogger<NyxsQuestTrackerMod>? _logger;
+    private readonly string? _customFilePath;
     private OverrideSnapshot? _snapshot;
 
     public QuestMapOverrideCatalog(ISptLogger<NyxsQuestTrackerMod> logger)
+        : this(logger, filePath: null)
+    {
+    }
+
+    internal QuestMapOverrideCatalog(ISptLogger<NyxsQuestTrackerMod> logger, string? filePath)
     {
         _logger = logger;
+        _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
     private QuestMapOverrideCatalog(OverrideSnapshot snapshot)
@@ -117,6 +125,12 @@ public sealed class QuestMapOverrideCatalog
         {
             var json = File.ReadAllText(path);
             var dto = JsonSerializer.Deserialize<QuestMapOverrideFileDto>(json, s_jsonOptions);
+            if (dto is not null && dto.Version > QuestBoardVersions.Schemas.QuestMapOverrides)
+            {
+                _logger?.Warning(
+                    $"[Nyx's Quest Tracker] Map overrides '{path}' declares version {dto.Version}, which is newer than supported version {QuestBoardVersions.Schemas.QuestMapOverrides}. Loading best-effort.");
+            }
+
             return BuildSnapshot(dto);
         }
         catch (Exception ex)
@@ -126,8 +140,13 @@ public sealed class QuestMapOverrideCatalog
         }
     }
 
-    private static string? ResolveOverridesFilePath()
+    private string? ResolveOverridesFilePath()
     {
+        if (_customFilePath is not null)
+        {
+            return _customFilePath;
+        }
+
         var assemblyCandidate = Path.Combine(ModPathResolver.GetAssemblyDirectory(), OverridesRelativePath);
         if (File.Exists(assemblyCandidate))
         {
