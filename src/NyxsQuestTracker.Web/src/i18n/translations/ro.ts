@@ -890,6 +890,23 @@ const ro: TranslationDictionary = {
   "tooltip.llAbbr": "Nivel de loialitate și reputație",
   "hideout.showAllFilters": "Arată toate stațiile",
   "hideout.resetCraftFilters": "Resetează filtrele de fabricare",
+  "traderOffer.heading": "Oferte comercianți ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Numerar",
+  "traderOffer.barterTag": "Schimb",
+  "traderOffer.buyNow": "Cumpără acum",
+  "traderOffer.barterReady": "Schimb gata",
+  "traderOffer.needsMats": "Lipsesc materiale",
+  "traderOffer.needsLl": "Necesită LL{level}",
+  "traderOffer.questLocked": "Blocat de misiune",
+  "traderOffer.traderLocked": "Comerciant blocat",
+  "traderOffer.limitPerReset": "Max {max}/resetare",
+  "traderOffer.showMore": "Arată mai multe ({count})",
+  "traderOffer.showFewer": "Arată mai puține",
+  "traderOffer.nonFirWarning":
+    "Obiectele cumpărate/schimbate nu sunt Găsit în raid — utile pentru Armurier, Ascunzătoare și schimburi, nu pentru predări FIR",
+  "fork.choiceForkFails": "Ramură decizie · Eșuează {count}",
+  "fork.failsTooltip": "Finalizarea acestei misiuni duce la eșec pentru: {quests}",
 };
 
 export default ro;

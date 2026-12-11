@@ -84,7 +84,7 @@ public static class QuestDatabaseAuditAnalyzer
 
         var questItemTpls = LoadQuestItemTpls(fullDbPath);
         var enLocales = LoadEnglishLocales(fullDbPath);
-        var knownEventQuestIds = CollectKnownEventQuestIds(eventCatalog);
+        var knownEventQuestIds = CollectKnownEventQuestIds(fullDbPath, eventCatalog);
         var concreteMapsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var locationSignals = HarvestLocationSignals(fullDbPath, questItemTpls, concreteMapsSeen);
 
@@ -111,6 +111,8 @@ public static class QuestDatabaseAuditAnalyzer
 
         using (var questsDoc = ParseJsonFile(questsPath))
         {
+            ExpandEventQuestClosure(questsDoc.RootElement, knownEventQuestIds);
+
             foreach (var (fallbackKey, questObj) in EnumerateQuests(questsDoc.RootElement))
             {
                 var questId = TryGetString(questObj, "_id")
@@ -783,53 +785,178 @@ public static class QuestDatabaseAuditAnalyzer
         return locales;
     }
 
-    private static HashSet<string> CollectKnownEventQuestIds(EventQuestCatalogFileDto? catalog)
+    private static HashSet<string> CollectKnownEventQuestIds(string fullDbPath, EventQuestCatalogFileDto? catalog)
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (catalog is null)
+        if (catalog is not null)
         {
-            return ids;
-        }
-
-        foreach (var gate in catalog.AdditionalGates)
-        {
-            if (!string.IsNullOrWhiteSpace(gate.QuestId))
+            foreach (var gate in catalog.AdditionalGates)
             {
-                ids.Add(gate.QuestId.Trim());
-            }
-        }
-
-        foreach (var key in catalog.ChainCategoryOverrides.Keys)
-        {
-            if (!string.IsNullOrWhiteSpace(key))
-            {
-                ids.Add(key.Trim());
-            }
-        }
-
-        foreach (var legacyList in new[]
-                 {
-                     catalog.HalloweenQuestIds,
-                     catalog.ChristmasQuestIds,
-                     catalog.GeneralQuestIds,
-                     catalog.MortarStrikesQuestIds
-                 })
-        {
-            if (legacyList is null)
-            {
-                continue;
-            }
-
-            foreach (var id in legacyList)
-            {
-                if (!string.IsNullOrWhiteSpace(id))
+                if (!string.IsNullOrWhiteSpace(gate.QuestId))
                 {
-                    ids.Add(id.Trim());
+                    ids.Add(gate.QuestId.Trim());
+                }
+            }
+
+            foreach (var key in catalog.ChainCategoryOverrides.Keys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    ids.Add(key.Trim());
+                }
+            }
+
+            foreach (var legacyList in new[]
+                     {
+                         catalog.HalloweenQuestIds,
+                         catalog.ChristmasQuestIds,
+                         catalog.GeneralQuestIds,
+                         catalog.MortarStrikesQuestIds
+                     })
+            {
+                if (legacyList is null)
+                {
+                    continue;
+                }
+
+                foreach (var id in legacyList)
+                {
+                    if (!string.IsNullOrWhiteSpace(id))
+                    {
+                        ids.Add(id.Trim());
+                    }
+                }
+            }
+        }
+
+        var questConfigPath = Path.GetFullPath(Path.Combine(fullDbPath, "..", "configs", "quest.json"));
+        if (File.Exists(questConfigPath))
+        {
+            using var questConfigDoc = ParseJsonFile(questConfigPath);
+            if (TryGetObject(questConfigDoc.RootElement, "eventQuests", out var eventQuestsObj))
+            {
+                foreach (var prop in eventQuestsObj.EnumerateObject())
+                {
+                    if (!string.IsNullOrWhiteSpace(prop.Name))
+                    {
+                        ids.Add(prop.Name.Trim());
+                    }
                 }
             }
         }
 
         return ids;
+    }
+
+    private static void ExpandEventQuestClosure(JsonElement questsRoot, HashSet<string> knownEventQuestIds)
+    {
+        if (knownEventQuestIds.Count == 0)
+        {
+            return;
+        }
+
+        var dependentsByPrerequisiteId = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (fallbackKey, questObj) in EnumerateQuests(questsRoot))
+        {
+            var questId = (TryGetString(questObj, "_id")
+                ?? TryGetString(questObj, "id")
+                ?? fallbackKey)?.Trim();
+            if (string.IsNullOrWhiteSpace(questId))
+            {
+                continue;
+            }
+
+            if (!TryGetObject(questObj, "conditions", out var conditionsObj)
+                || !TryGetArray(conditionsObj, "AvailableForStart", out var startArray))
+            {
+                continue;
+            }
+
+            CollectStartQuestPrerequisites(startArray, questId, dependentsByPrerequisiteId);
+        }
+
+        var pending = new Stack<string>(knownEventQuestIds);
+        while (pending.Count > 0)
+        {
+            var currentQuestId = pending.Pop();
+            if (!dependentsByPrerequisiteId.TryGetValue(currentQuestId, out var dependents))
+            {
+                continue;
+            }
+
+            foreach (var dependentQuestId in dependents)
+            {
+                if (knownEventQuestIds.Add(dependentQuestId))
+                {
+                    pending.Push(dependentQuestId);
+                }
+            }
+        }
+    }
+
+    private static void CollectStartQuestPrerequisites(
+        JsonElement element,
+        string dependentQuestId,
+        Dictionary<string, HashSet<string>> dependentsByPrerequisiteId)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var conditionType = TryGetString(element, "conditionType");
+            if (string.Equals(conditionType?.Trim(), "Quest", StringComparison.OrdinalIgnoreCase)
+                && element.TryGetProperty("target", out var targetProp))
+            {
+                if (targetProp.ValueKind == JsonValueKind.String)
+                {
+                    AddPrerequisiteEdge(targetProp.GetString(), dependentQuestId, dependentsByPrerequisiteId);
+                }
+                else if (targetProp.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var targetItem in targetProp.EnumerateArray())
+                    {
+                        if (targetItem.ValueKind == JsonValueKind.String)
+                        {
+                            AddPrerequisiteEdge(targetItem.GetString(), dependentQuestId, dependentsByPrerequisiteId);
+                        }
+                    }
+                }
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                CollectStartQuestPrerequisites(prop.Value, dependentQuestId, dependentsByPrerequisiteId);
+            }
+
+            return;
+        }
+
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectStartQuestPrerequisites(item, dependentQuestId, dependentsByPrerequisiteId);
+            }
+        }
+    }
+
+    private static void AddPrerequisiteEdge(
+        string? prerequisiteQuestId,
+        string dependentQuestId,
+        Dictionary<string, HashSet<string>> dependentsByPrerequisiteId)
+    {
+        var trimmed = prerequisiteQuestId?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return;
+        }
+
+        if (!dependentsByPrerequisiteId.TryGetValue(trimmed, out var dependents))
+        {
+            dependents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            dependentsByPrerequisiteId[trimmed] = dependents;
+        }
+
+        dependents.Add(dependentQuestId);
     }
 
     private static void InspectRewards(JsonElement questObj, Dictionary<string, int> unknownRewardTypes)

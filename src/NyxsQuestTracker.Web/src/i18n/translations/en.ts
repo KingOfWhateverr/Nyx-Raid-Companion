@@ -883,6 +883,23 @@ const en = {
   "tooltip.llAbbr": "Loyalty Level & Reputation",
   "hideout.showAllFilters": "Show All Stations",
   "hideout.resetCraftFilters": "Reset Craft Filters",
+  "traderOffer.heading": "Trader Offers ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Cash",
+  "traderOffer.barterTag": "Barter",
+  "traderOffer.buyNow": "Buy Now",
+  "traderOffer.barterReady": "Barter Ready",
+  "traderOffer.needsMats": "Needs Mats",
+  "traderOffer.needsLl": "Needs LL{level}",
+  "traderOffer.questLocked": "Quest Locked",
+  "traderOffer.traderLocked": "Trader Locked",
+  "traderOffer.limitPerReset": "Max {max}/reset",
+  "traderOffer.showMore": "Show more ({count})",
+  "traderOffer.showFewer": "Show fewer",
+  "traderOffer.nonFirWarning":
+    "Purchased/bartered items are not Found in Raid — usable for Gunsmith, Hideout & barters, not FIR quest hand-ins",
+  "fork.choiceForkFails": "Choice Fork · Fails {count}",
+  "fork.failsTooltip": "Completing this quest fails: {quests}",
 } as const;
 
 export default en;

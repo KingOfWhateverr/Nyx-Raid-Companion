@@ -886,6 +886,23 @@ const tu: TranslationDictionary = {
   "tooltip.llAbbr": "Sadakat Seviyesi ve İtibar",
   "hideout.showAllFilters": "Tüm İstasyonları Göster",
   "hideout.resetCraftFilters": "Üretim Filtrelerini Sıfırla",
+  "traderOffer.heading": "Tüccar Teklifleri ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Nakit",
+  "traderOffer.barterTag": "Takas",
+  "traderOffer.buyNow": "Hemen Al",
+  "traderOffer.barterReady": "Takas Hazır",
+  "traderOffer.needsMats": "Malzeme Gerekli",
+  "traderOffer.needsLl": "LL{level} Gerekli",
+  "traderOffer.questLocked": "Görevle Kilitli",
+  "traderOffer.traderLocked": "Tüccar Kilitli",
+  "traderOffer.limitPerReset": "Maks. {max}/yenileme",
+  "traderOffer.showMore": "Daha fazla göster ({count})",
+  "traderOffer.showFewer": "Daha az göster",
+  "traderOffer.nonFirWarning":
+    "Satın alınan/takas edilen eşyalar Baskında Bulundu değildir — Silah Ustası, Sığınak ve takaslar için uygundur, FIR görev teslimleri için değildir",
+  "fork.choiceForkFails": "Seçim Dalı · {count} Başarısız",
+  "fork.failsTooltip": "Bu görevi tamamlamak şunları başarısız kılar: {quests}",
 };
 
 export default tu;

@@ -876,6 +876,23 @@ const ch: TranslationDictionary = {
   "tooltip.llAbbr": "信任度等级与声望",
   "hideout.showAllFilters": "显示全部设施",
   "hideout.resetCraftFilters": "重置制造筛选",
+  "traderOffer.heading": "商人报价 ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "现金",
+  "traderOffer.barterTag": "以物易物",
+  "traderOffer.buyNow": "立即购买",
+  "traderOffer.barterReady": "可兑换",
+  "traderOffer.needsMats": "缺少材料",
+  "traderOffer.needsLl": "需要 LL{level}",
+  "traderOffer.questLocked": "任务未解锁",
+  "traderOffer.traderLocked": "商人未解锁",
+  "traderOffer.limitPerReset": "每次刷新限 {max}",
+  "traderOffer.showMore": "展开更多 ({count})",
+  "traderOffer.showFewer": "收起部分",
+  "traderOffer.nonFirWarning":
+    "购买或兑换的物品不带有战局中发现标记 — 可用于枪匠、藏身处和以物易物，不可用于战局中发现任务提交",
+  "fork.choiceForkFails": "分支抉择 · 导致 {count} 个任务失败",
+  "fork.failsTooltip": "完成此任务将导致失败：{quests}",
 };
 
 export default ch;

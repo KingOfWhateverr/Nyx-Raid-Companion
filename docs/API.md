@@ -15,8 +15,8 @@ https://127.0.0.1:6969/questboard
 - GET requests are read-only. Options that rebuild indexes or write diagnostic files require POST; requesting
   those options with GET returns `400` and `post_required_for_mutation`.
 - Responses containing live profile or index state use `Cache-Control: no-store`.
-- Embedded SPA assets (`app.css`, `app.js`) use immutable caching with `ETag`; map banners and trader avatars use
-  public `ETag` / `Last-Modified` caching.
+- Embedded SPA assets (`app.css`, `app.js`) use immutable caching with `ETag`; map banners, trader avatars, and
+  achievement icons use public `ETag` / `Last-Modified` caching.
 
 ## Main routes
 
@@ -28,23 +28,26 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/assets/app.js` | Read the embedded Quest Board JavaScript bundle (alias: `/questboard/js/{asset}` for `app.js`). |
 | GET | `/questboard/assets/map-banner/{mapId}` | Read a configured map banner asset. |
 | GET | `/questboard/assets/trader-avatar/{traderId}` | Read a configured trader avatar asset. |
-| GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`). |
+| GET | `/questboard/assets/achievement-icon/{achievementId}` | Read a configured achievement icon asset. |
+| GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`). |
 | GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "2"`). POST is required for `rebuild` or `file`/`writeFile`. |
 | GET/POST | `/questboard/api/v1/index` | Read the flat v1 quest index. POST is required for `rebuild`. |
-| POST | `/questboard/api/admin/rebuild` | Start a background index rebuild. |
+| POST | `/questboard/api/admin/rebuild` | Invalidate catalog/snapshot caches and start a background index rebuild (`202 Accepted`). |
 | GET | `/questboard/api/admin/rebuild/status` | Read index rebuild state. |
 | GET | `/questboard/api/profiles` | Read available profiles and the selected profile. |
 | GET | `/questboard/api/status/version` | Read the current quest status version. |
-| GET | `/questboard/api/status` | Read quest progress for the selected profile. |
-| GET | `/questboard/api/items/version` | Read selected-profile required-item inventory metadata (`itemsVersion` includes loadout and quest-pouch state). |
-| GET | `/questboard/api/items` | Read qualifier-aware selected-profile inventory stacks, optional category counts, and optional live PMC loadout/quest-pouch state. |
+| GET | `/questboard/api/status` | Read quest progress for the selected profile (supports `?knownStatusVersion=`). |
+| GET | `/questboard/api/items/version` | Read selected-profile required-item inventory metadata (`itemsVersion` and `trackedTemplateCount`). |
+| GET | `/questboard/api/items` | Read qualifier-aware selected-profile inventory stacks, optional category counts, and optional live PMC loadout/quest-pouch state (supports `?knownItemsVersion=`). |
 | GET | `/questboard/api/hideout/version` | Read the current hideout progress version. |
-| GET | `/questboard/api/hideout` | Read hideout progress for the selected profile. |
+| GET | `/questboard/api/hideout` | Read hideout progress for the selected profile (supports `?knownHideoutVersion=`). |
 | GET | `/questboard/api/skills/version` | Read the current skill progress version. |
-| GET | `/questboard/api/skills` | Read skill progress for the selected profile. |
+| GET | `/questboard/api/skills` | Read skill progress for the selected profile (supports `?knownSkillsVersion=`). |
+| GET | `/questboard/api/achievements/version` | Read the current achievement progress version. |
+| GET | `/questboard/api/achievements` | Read achievement catalog, summary counts, and live condition progress for the selected profile (supports `?knownAchievementsVersion=`). |
 | GET/POST | `/questboard/api/settings/quest-visibility` | Read or update 3-state event (`auto`/`show`/`hide`) and Arena quest visibility settings. |
 | GET/POST | `/questboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
-| GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs and Hideout targets persisted in `data/pins.json`. |
+| GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs, Hideout targets, and craft IDs persisted in `data/pins.json`. |
 | POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
 
 Debug routes are registered and return `200` only when `enableDebugEndpoints` is `true` in the runtime settings file
@@ -71,24 +74,32 @@ routes are:
 - **GET** returns `ok`, `currentLocaleCode`, `availableLocaleCodes`, `enabledLocaleCodes` (all discovered SPT codes are
   enabled), and `languages` (`{ code, name }` entries discovered by `SptGlobalLocaleDiscovery` across SPT's 17 locales).
 - **POST** accepts `{ "localeCode": "<code>" }`, validates via `SptGlobalLocaleDiscovery`, persists `data/locale.json`,
-  refreshes `SptLocaleCatalog`, invalidates `TraderQuestAssortUnlockIndex`, `TraderQuestServiceUnlockIndex`, and
-  `HideoutQuestProductionUnlockIndex`, clears `QuestBoardSnapshotCache`, and triggers an async index rebuild
-  (`settings.locale`), returning `{ ok: true, localeCode, kicked }`. Unsupported codes return `400`
-  (`unsupported_locale`).
+  refreshes `SptLocaleCatalog`, invalidates `TraderQuestAssortUnlockIndex`, `TraderQuestServiceUnlockIndex`,
+  `HideoutQuestProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
+  `QuestBoardSnapshotCache`, and triggers an async index rebuild (`settings.locale`), returning
+  `{ ok: true, localeCode, kicked }`. Unsupported codes return `400` (`unsupported_locale`).
 
-### Pinned quests and Hideout stages (`/questboard/api/settings/pins`)
+### Admin rebuild (`/questboard/api/admin/rebuild` & `/status`)
+
+- **POST `/questboard/api/admin/rebuild`** invalidates `HideoutCatalogFileService`, `HideoutProductionCatalogFileService`,
+  `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears `QuestBoardSnapshotCache`, kicks off an async
+  index rebuild (`"manual"`), and returns `202` with `{ ok: true, started, state }`.
+- **GET `/questboard/api/admin/rebuild/status`** returns `{ ok: true, state }` (`Cache-Control: no-store`).
+
+### Pinned quests, Hideout stages, and crafts (`/questboard/api/settings/pins`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets }` (`Cache-Control: no-store`).
-- **POST** accepts `{ "pinnedQuestIds"?: string[], "pinnedHideoutTargets"?: string[], "profileId"?: string }`
-  (defaulting `profileId` to the resolved selected profile when omitted; at least one of `pinnedQuestIds` or
-  `pinnedHideoutTargets` must be supplied, and omitting one preserves the existing list for that profile).
-  `pinnedQuestIds` are trimmed and deduplicated case-insensitively (capped at 500 per profile);
-  `pinnedHideoutTargets` accept `"<areaType>:<level>"` strings (`areaType >= 0`, `level >= 1`), trimmed, normalized,
-  deduplicated, and capped at 500 per profile. Persists `data/pins.json` and returns
-  `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets }`. Invalid JSON (`invalid_json`), invalid
-  `pinnedQuestIds` or missing both arrays (`invalid_pinned_quest_ids`), invalid `pinnedHideoutTargets`
-  (`invalid_pinned_hideout_targets`), or an unresolved profile (`no_profile_selected`) return `400`.
+  returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets, pinnedCraftIds }` (`Cache-Control: no-store`).
+- **POST** accepts `{ "pinnedQuestIds"?: string[], "pinnedHideoutTargets"?: string[], "pinnedCraftIds"?: string[],
+  "profileId"?: string }` (defaulting `profileId` to the resolved selected profile when omitted; at least one of
+  `pinnedQuestIds`, `pinnedHideoutTargets`, or `pinnedCraftIds` must be supplied, and omitting any array preserves the
+  existing list for that profile). `pinnedQuestIds` and `pinnedCraftIds` are trimmed and deduplicated
+  case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept `"<areaType>:<level>"` strings
+  (`areaType >= 0`, `level >= 1`), trimmed, normalized, deduplicated, and capped at 500 per profile. Persists
+  `data/pins.json` and returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets, pinnedCraftIds }`. Invalid
+  JSON (`invalid_json`), invalid `pinnedQuestIds` or missing all three arrays (`invalid_pinned_quest_ids`), invalid
+  `pinnedHideoutTargets` (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or
+  an unresolved profile (`no_profile_selected`) return `400`.
 
 ## Additive response fields
 
@@ -99,6 +110,13 @@ compatible:
   - `pmcLevelCumulativeXp`: array of cumulative PMC XP thresholds ordered by level (index `0` = level 1) for XP and
     level-milestone forecasting.
   - `traders[].loyaltyThresholds`: array of `{ loyaltyLevel, minLevel, minSalesSum, minStanding }` objects per trader.
+  - `maps[].exfils`: array of `MapExfilDto` objects (`exitName`, `displayName`, `passageRequirement`,
+    `requiredItemTpl`, `requiredItemLabel`, `requiredItemCount`, `requiredSlot`, `requirementTip`, `eligibleForPmc`)
+    for concrete maps (empty array for synthetic map buckets).
+  - `traderOffers`: dictionary keyed by item template ID (`string -> TraderItemOfferDto[]`) exposing live trader cash
+    and barter offers (`assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`, `isBarter`, `costs`,
+    `requiredQuestId?`, `requiredQuestStage?`, `buyRestrictionMax?`) filtered to tracked templates across quests,
+    Hideout upgrades, and Hideout production recipes (`endProductTpl` plus `Item`/`Tool`/`Resource` ingredients).
 - **`GET /questboard/api/status`**:
   - `profile.experience`: selected profile's cumulative PMC experience (`long`, defaulting to `0`).
   - `quests[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
@@ -106,7 +124,10 @@ compatible:
   - `repeatableQuests`: optional array (omitted when `null`) of active/available repeatable quests (`RepeatableQuestDto`
     with `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
     `objectives`).
-- **`GET /questboard/api/items`** (and `itemsVersion` via `/questboard/api/items/version`):
+- **`GET /questboard/api/items`** (and `itemsVersion` / `trackedTemplateCount` via `/questboard/api/items/version`):
+  - `trackedTemplateCount`: count of tracked item templates across non-quest-item quest requirements (including
+    `weaponAssembly` and active repeatable quests), Hideout upgrade `Item` requirements, and unlocked Hideout
+    production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
   - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
     counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.
   - `loadout`: optional `PmcLoadoutSnapshotDto` object (omitted when `null`) with `equippedWeapons`, `equippedGear`,
@@ -133,3 +154,11 @@ compatible:
     ready-to-collect Hideout crafts (`recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
     `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`,
     `isScavCase`, `isCultistCircle`).
+- **`GET /questboard/api/achievements`** (and `achievementsVersion` via `/questboard/api/achievements/version`):
+  - Supports `?profileId=<id>` and conditional `?knownAchievementsVersion=<hash>` (`unchanged: true` when matching).
+  - Full responses (`AchievementProgressResponseDto`) return `apiVersion`, `achievementsVersion`, `generatedAtUtc`,
+    `profile`, `summary` (`AchievementProgressSummaryDto`: `total`, `unlocked`, `commonTotal`, `commonUnlocked`,
+    `rareTotal`, `rareUnlocked`, `legendaryTotal`, `legendaryUnlocked`), and `achievements` (`AchievementEntryDto[]`
+    with `achievementId`, `name`, `description`, `rarity`, `side`, `hidden`, `isCustom`, `index`, `imageUrl`,
+    `isUnlocked`, `unlockedAtUnix`, `progressPercent`, `showConditions`, `showProgress`, `progressBarEnabled`,
+    `conditions`, `rewards`).

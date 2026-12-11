@@ -6,6 +6,7 @@ using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Traders;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -18,6 +19,7 @@ internal static class QuestBoardAdminEndpoints
         {
             context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
             context.RequestServices.GetService<HideoutProductionCatalogFileService>()?.Invalidate();
+            context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             context.RequestServices.GetService<QuestBoardSnapshotCache>()?.Clear();
 

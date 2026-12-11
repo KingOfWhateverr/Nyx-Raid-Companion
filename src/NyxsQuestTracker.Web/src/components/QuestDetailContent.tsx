@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
-import { findCraftSuggestionsForItem } from "../domain/hideoutIntel";
+import { findCraftSuggestionsForTpls } from "../domain/hideoutIntel";
 import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
@@ -22,6 +22,7 @@ import {
   isNonRaidMapId,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber, type Translator } from "../i18n";
 import { formatObjectiveTypeLabel, formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
@@ -46,6 +47,7 @@ import {
   TimeGateBadge,
 } from "./StatusViews";
 import { TraderAvatar } from "./TraderBadge";
+import { TraderOffersBadge } from "./TraderOffersBadge";
 
 interface QuestDetailContentProps {
   quest: QuestBranchDto;
@@ -86,32 +88,43 @@ export function WeaponAssemblyCard({
   spec,
   readiness,
   t,
+  resolveOffers,
 }: {
   spec: QuestWeaponAssemblyRequirementDto;
   readiness?: GunsmithReadinessResult | null;
   t: Translator;
+  resolveOffers?: (tpls: readonly string[]) => EvaluatedTraderOffer[];
 }): JSX.Element | null {
-  const rows: Array<{ key: string; label: string; value: JSX.Element | string }> = [];
+  const rows: Array<{ key: string; label: string; value: JSX.Element | string; wide?: boolean }> =
+    [];
 
   const weaponLabels =
     spec.targetItemLabels && spec.targetItemLabels.length > 0
       ? spec.targetItemLabels
       : spec.targetItemTpls;
+  const weaponOffers =
+    resolveOffers && spec.targetItemTpls && spec.targetItemTpls.length > 0
+      ? resolveOffers(spec.targetItemTpls)
+      : [];
   if (weaponLabels.length > 0) {
     rows.push({
       key: "weapon",
       label: t("detail.specWeapon"),
+      wide: weaponOffers.length > 0,
       value: (
-        <span class="nqt-spec-chip-wrap">
-          <span>{weaponLabels.join(` ${t("common.or")} `)}</span>
-          {readiness && (
-            <span class={`nqt-stash-tag ${readiness.weaponOwned ? "is-owned" : "is-missing"}`}>
-              {readiness.weaponOwned
-                ? `✓ ${t("progress.inStashTag")}`
-                : `· ${t("progress.missingTag")}`}
-            </span>
-          )}
-        </span>
+        <div class="nqt-spec-part-list">
+          <span class="nqt-spec-chip-wrap">
+            <span>{weaponLabels.join(` ${t("common.or")} `)}</span>
+            {readiness && (
+              <span class={`nqt-stash-tag ${readiness.weaponOwned ? "is-owned" : "is-missing"}`}>
+                {readiness.weaponOwned
+                  ? `✓ ${t("progress.inStashTag")}`
+                  : `· ${t("progress.missingTag")}`}
+              </span>
+            )}
+          </span>
+          {weaponOffers.length > 0 && <TraderOffersBadge offers={weaponOffers} compact />}
+        </div>
       ),
     });
   }
@@ -189,16 +202,22 @@ export function WeaponAssemblyCard({
       ? spec.containsItemLabels
       : partTpls;
   if (partLabels.length > 0) {
+    const partEntries = partLabels.map((lbl, idx) => {
+      const tpl = partTpls[idx];
+      const offers = resolveOffers && tpl ? resolveOffers([tpl]) : [];
+      return { lbl, tpl, idx, offers };
+    });
+    const hasAnyPartOffers = partEntries.some((entry) => entry.offers.length > 0);
     rows.push({
       key: "parts",
       label: t("detail.specRequiredParts"),
+      wide: hasAnyPartOffers,
       value: (
-        <span class="nqt-spec-chip-wrap">
-          {partLabels.map((lbl, idx) => {
-            const tpl = partTpls[idx];
+        <div class={hasAnyPartOffers ? "nqt-spec-part-list" : "nqt-spec-chip-wrap"}>
+          {partEntries.map(({ lbl, tpl, idx, offers }) => {
             const ownedCount = tpl && readiness ? (readiness.partOwnedByTpl[tpl] ?? 0) : null;
             const owned = ownedCount !== null && ownedCount > 0;
-            return (
+            const chip = (
               <span
                 key={`${tpl ?? lbl}-${idx}`}
                 class={`nqt-stash-tag ${ownedCount === null ? "" : owned ? "is-owned" : "is-missing"}`}
@@ -207,8 +226,17 @@ export function WeaponAssemblyCard({
                 {lbl}
               </span>
             );
+            if (!hasAnyPartOffers) {
+              return chip;
+            }
+            return (
+              <div key={`${tpl ?? lbl}-${idx}`} class="nqt-spec-part-entry">
+                {chip}
+                {offers.length > 0 && <TraderOffersBadge offers={offers} compact />}
+              </div>
+            );
           })}
-        </span>
+        </div>
       ),
     });
   }
@@ -249,7 +277,7 @@ export function WeaponAssemblyCard({
   return (
     <div class="nqt-gunsmith-specs">
       {rows.map((row) => (
-        <div key={row.key} class="nqt-spec-row">
+        <div key={row.key} class={`nqt-spec-row ${row.wide ? "is-wide" : ""}`}>
           <span class="nqt-spec-label">{row.label}</span>
           <span class="nqt-spec-val nqt-mono">{row.value}</span>
         </div>
@@ -552,15 +580,29 @@ export function QuestDetailContent({
                 req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               const craftSuggestions =
                 !isComplete && req.foundInRaid && req.targetItemTpls.length > 0 && !req.isQuestItem
-                  ? findCraftSuggestionsForItem(
-                      req.targetItemTpls[0],
+                  ? findCraftSuggestionsForTpls(
+                      req.targetItemTpls,
                       state.hideoutProgress,
                       questIndex,
                       statusMaps
                     )
                   : [];
+              const traderOffers =
+                !isComplete && req.targetItemTpls.length > 0 && !req.isQuestItem
+                  ? evaluateTraderOffersForTpls(req.targetItemTpls, {
+                      traderOffers: state.meta?.traderOffers,
+                      questIndex,
+                      statusMaps,
+                      traderStatusById: state.traderStatusById,
+                      inventoryStacks: state.inventoryStacks,
+                      localeCode: locale,
+                    })
+                  : [];
               return (
-                <div key={rIdx} class="nqt-obj-item-entry">
+                <div
+                  key={rIdx}
+                  class={`nqt-obj-item-entry ${traderOffers.length > 0 ? "has-offers" : ""}`}
+                >
                   <span class="nqt-item-pill">
                     <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong> {label}
                     {req.foundInRaid && (
@@ -578,6 +620,15 @@ export function QuestDetailContent({
                   {craftSuggestions.length > 0 && (
                     <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
                   )}
+                  {traderOffers.length > 0 && (
+                    <div class="nqt-obj-item-offers">
+                      <TraderOffersBadge
+                        offers={traderOffers}
+                        requiresFir={req.foundInRaid}
+                        compact
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -585,7 +636,24 @@ export function QuestDetailContent({
         )}
 
         {obj.weaponAssembly && (
-          <WeaponAssemblyCard spec={obj.weaponAssembly} readiness={assemblyReadiness} t={t} />
+          <WeaponAssemblyCard
+            spec={obj.weaponAssembly}
+            readiness={assemblyReadiness}
+            t={t}
+            resolveOffers={
+              !isComplete
+                ? (tpls) =>
+                    evaluateTraderOffersForTpls(tpls, {
+                      traderOffers: state.meta?.traderOffers,
+                      questIndex,
+                      statusMaps,
+                      traderStatusById: state.traderStatusById,
+                      inventoryStacks: state.inventoryStacks,
+                      localeCode: locale,
+                    })
+                : undefined
+            }
+          />
         )}
       </div>
     );

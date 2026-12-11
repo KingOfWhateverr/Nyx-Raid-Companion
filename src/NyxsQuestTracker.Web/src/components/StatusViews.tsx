@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import {
+  type ChoiceForkGroup,
   formatUnlockCountdown,
   getQuestUnlockRemainingSeconds,
   type TraderDerankWarning,
@@ -174,6 +175,47 @@ export function DerankRiskBadge({
       <IconAlert size={compact ? 10 : 11} />
       <span>{tr("derank.badge")}</span>
     </span>
+  );
+}
+
+export function ChoiceForkBadge({
+  questId,
+  fork,
+  compact = false,
+  onOpenQuest,
+}: {
+  questId: string;
+  fork: ChoiceForkGroup | null | undefined;
+  compact?: boolean;
+  onOpenQuest?: (questId: string) => void;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  if (!fork || fork.options.length <= 1) return null;
+
+  const otherOptions = fork.options.filter((opt) => opt.questId !== questId);
+  if (otherOptions.length === 0) return null;
+
+  const title = tr("fork.failsTooltip", {
+    quests: otherOptions.map((o) => `${o.title} (${o.traderName})`).join(", "),
+  });
+
+  return (
+    <button
+      type="button"
+      class={`nqt-tag nqt-choice-fork-pill ${compact ? "is-compact" : ""}`}
+      title={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (onOpenQuest) {
+          onOpenQuest(questId);
+        } else {
+          appStore.openQuestDrawer(questId);
+        }
+      }}
+    >
+      <IconAlert size={compact ? 10 : 11} />
+      <span>{tr("fork.choiceForkFails", { count: otherOptions.length })}</span>
+    </button>
   );
 }
 

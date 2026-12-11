@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
+import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { findCraftSuggestionsForTpls } from "../../domain/hideoutIntel";
 import {
   computeGunsmithReadiness,
@@ -16,6 +17,7 @@ import {
   isQuestAvailableStatus,
   type LiveStatusMaps,
 } from "../../domain/questIndex";
+import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
@@ -540,6 +542,17 @@ export function GunsmithTab({
                                   const unlockQuest = tpl
                                     ? assortmentUnlockByTpl.get(tpl.trim().toLowerCase())
                                     : undefined;
+                                  const traderOffers =
+                                    !hasIt && tpl
+                                      ? evaluateTraderOffersForTpls([tpl], {
+                                          traderOffers: state.meta?.traderOffers,
+                                          questIndex,
+                                          statusMaps,
+                                          traderStatusById: state.traderStatusById,
+                                          inventoryStacks: inventoryStacks ?? state.inventoryStacks,
+                                          localeCode: locale,
+                                        })
+                                      : [];
 
                                   return (
                                     <div
@@ -579,6 +592,11 @@ export function GunsmithTab({
                                           })}
                                         </span>
                                       </div>
+                                      {!hasIt && traderOffers.length > 0 && (
+                                        <div class="nqt-gunsmith-check-offers">
+                                          <TraderOffersBadge offers={traderOffers} compact />
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 })}
@@ -612,6 +630,17 @@ export function GunsmithTab({
                                     !hasIt && tpl
                                       ? assortmentUnlockByTpl.get(tpl.trim().toLowerCase())
                                       : undefined;
+                                  const traderOffers =
+                                    !hasIt && tpl
+                                      ? evaluateTraderOffersForTpls([tpl], {
+                                          traderOffers: state.meta?.traderOffers,
+                                          questIndex,
+                                          statusMaps,
+                                          traderStatusById: state.traderStatusById,
+                                          inventoryStacks: inventoryStacks ?? state.inventoryStacks,
+                                          localeCode: locale,
+                                        })
+                                      : [];
 
                                   return (
                                     <div
@@ -651,6 +680,11 @@ export function GunsmithTab({
                                           })}
                                         </span>
                                       </div>
+                                      {!hasIt && traderOffers.length > 0 && (
+                                        <div class="nqt-gunsmith-check-offers">
+                                          <TraderOffersBadge offers={traderOffers} compact />
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 })}

@@ -94,6 +94,9 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   - `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`
 - Other non-`CounterCreator` containers with child conditions recurse into their children while inheriting location
   hints (`zoneId`, `locationId`, `target`, `exitName`).
+- In the tree index (`/questboard/api/index`), `QuestConditionNodeDto` also exposes an optional `exitName` field
+  (trimmed, omitted when `null`) alongside `map`, `questType`, `requiredCount`, `requiredItems`, `weaponAssembly`, and
+  `raidConstraints`.
 
 ### Raid constraints (`QuestRaidConstraintsDto`)
 
@@ -121,9 +124,9 @@ includes optional fields (omitted when `null`):
   or `traderId`, falling back to the quest's own trader)
 - `standingDelta`: signed numeric reputation delta (`double?`) from the reward's `value`
 
-### Pinned quests and Hideout stages (`data/pins.json`)
+### Pinned quests, Hideout stages, and crafts (`data/pins.json`)
 
-Per-profile quest and Hideout stage pins are stored in `data/pins.json` by `PinnedQuestsStore`
+Per-profile quest, Hideout stage, and craft pins are stored in `data/pins.json` by `PinnedQuestsStore`
 (`PinnedQuestsDocumentDto`, schema version `1`):
 
 - `schemaVersion`: `1`
@@ -131,6 +134,19 @@ Per-profile quest and Hideout stage pins are stored in `data/pins.json` by `Pinn
   deduplicated, capped at `500` per profile; empty profiles are removed on save)
 - `hideoutByProfileId`: case-insensitive map of `profileId` to normalized `"<areaType>:<level>"` Hideout stage keys
   (`areaType >= 0`, `level >= 1`, trimmed, deduplicated, capped at `500` per profile; empty profiles are removed on save)
+- `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs (trimmed,
+  case-insensitive deduplicated, capped at `500` per profile; empty profiles are removed on save)
+
+### Map exfils and trader offers (`/questboard/api/meta`)
+
+- **`MapExfilDto` (`maps[].exfils`)**: `exitName`, `displayName`, `passageRequirement`, `requiredItemTpl`,
+  `requiredItemLabel`, `requiredItemCount` (preferring `CountPVE` when `> 0`, falling back to `Count`), `requiredSlot`,
+  `requirementTip`, and `eligibleForPmc`.
+- **`TraderItemOfferDto` (`traderOffers[tpl]`)**: `assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`,
+  `isBarter`, `costs` (`TraderOfferCostItemDto[]`: `templateId`, `label`, `count`, `isCurrency`, optional
+  `dogtagMinLevel`, optional `dogtagSide`), optional `requiredQuestId`, optional `requiredQuestStage`, and optional
+  `buyRestrictionMax`. Indexed from `TradersTable` by `SptTraderAssortOfferCatalog` (capped at 6 deduplicated offers per
+  template) and filtered to tracked item templates.
 
 ### Required items and placement objectives
 
@@ -199,6 +215,7 @@ first:
 - `api/items?knownItemsVersion=...`
 - `api/hideout?knownHideoutVersion=...`
 - `api/skills?knownSkillsVersion=...`
+- `api/achievements?knownAchievementsVersion=...`
 
 When the supplied version still matches, the response includes `unchanged: true` and the current version/profile
 metadata. Otherwise, the endpoint returns the full snapshot. A request prepares profile state once, so the version
@@ -226,7 +243,13 @@ constructing `completeTimeUnix`, `firByTpl`, `totalByTpl`, trader/skill progress
   `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`, `isScavCase`,
   and `isCultistCircle`.
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
-`groups`. The dedicated `/version` endpoints remain available for API clients that only need metadata.
+`groups`. Full achievement responses (`AchievementProgressResponseDto`, with `AchievementProgressVersionResponseDto` and
+`AchievementProgressUnchangedResponseDto` in `AchievementProgressDtos.cs`) include `apiVersion`, `achievementsVersion`,
+`generatedAtUtc`, `profile`, `summary` (`AchievementProgressSummaryDto` totals/unlocked across `common`, `rare`, and
+`legendary` tiers), and `achievements` (`AchievementEntryDto[]` with `achievementId`, `name`, `description`, `rarity`,
+`side`, `hidden`, `isCustom`, `index`, `imageUrl`, `isUnlocked`, `unlockedAtUnix`, `progressPercent`, `showConditions`,
+`showProgress`, `progressBarEnabled`, `conditions` as `AchievementConditionProgressDto[]`, and `rewards`). The
+dedicated `/version` endpoints remain available for API clients that only need metadata.
 
 Full quest status responses (`/questboard/api/status`) include `profile.experience`, optional
 `quests[].availableAfterUnlockUnix`, and optional `repeatableQuests` (`RepeatableQuestDto[]`, omitted when `null`). Each
@@ -262,11 +285,13 @@ inventories via `PmcLoadoutSnapshotExtractor`:
 - `questStashItems` (`QuestInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's off-raid
   quest stash (`Inventory.QuestStashItems`).
 
-An omitted tracked template has zero inventory. Tracked templates come from non-quest-item requirements in the
-current quest tree and player-facing Hideout upgrade stages. `count` comes from `upd.StackObjectsCount` (or one
-when absent), `foundInRaid` comes from
-`upd.SpawnedInSession`, dogtag level comes from `upd.Dogtag.Level`, durability is normalized from
-`upd.Repairable.Durability / MaxDurability`, and encoded state comes from `upd.RecodableComponent.IsEncoded`.
+An omitted tracked template has zero inventory. Tracked templates come from non-quest-item quest requirements (including
+`WeaponAssembly` and active repeatable quests), player-facing Hideout upgrade stages, and unlocked Hideout production
+recipes (`endProductTpl` plus `Item` and `Tool` ingredients). `count` comes from `upd.StackObjectsCount` (or one when
+absent), `foundInRaid` comes from `upd.SpawnedInSession`, dogtag level comes from `upd.Dogtag.Level`, durability is
+normalized as `upd.Repairable.Durability / effectiveMaxDurability` clamped to `[0, 100]` (using
+`SptItemTemplateCatalog.TryGetTemplateMaxDurability` from `Properties.MaxDurability` / `Properties.Durability` first,
+with `upd.Repairable.MaxDurability` as fallback), and encoded state comes from `upd.RecodableComponent.IsEncoded`.
 `/api/items/version` exposes the metadata-only form.
 
 The required-item workspace evaluates quest qualifiers before counting or allocating a bucket. Quest conditions

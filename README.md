@@ -19,13 +19,14 @@ inside `NyxsQuestTracker-Server.dll`.
   **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)` items, `Hide Completed` /
   `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks), shared Quest vs.
   Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts and a
-  **Surplus / Safe to Sell** item filter, live **Achievements** tracking (via `/questboard/api/achievements` &
+  **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
+  Gunsmith, and `Ctrl+K` search), live **Achievements** tracking (via `/questboard/api/achievements` &
   `/questboard/api/achievements/version`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
 - **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
   breakdowns with quick Raid Prep jump, and full quest + achievement reward reverse-lookup (`Unlocks`).
 - **Quest Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
-  Lightkeeper/Kappa/BTR/choice-fork tracking, trader standing & derank risk warnings, live `AvailableAfter` time-gate
-  countdowns, and daily/weekly operational quests.
+  Lightkeeper/Kappa/BTR/choice-fork tracking, choice-fork & trader-derank pre-hand-in warnings, live `AvailableAfter`
+  time-gate countdowns, and daily/weekly operational quests.
 - **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
   Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed (including
   newly unlocked achievements).
@@ -144,6 +145,9 @@ pwsh -File .\scripts\tasks.ps1 -Task clean
 
 # Dev-only quest data audit against an SPT install or database directory
 pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT 4.1" -ReportOut .\tmp\spt-audit
+
+# Live-server HTTP smoke checks against a running SPT server (add -SkipRebuild to skip rebuild polling)
+pwsh -File .\scripts\smoke-live-server.ps1
 ```
 
 A few details that matter:
@@ -158,8 +162,9 @@ A few details that matter:
   checksum to `dist/`, and validating the archive contents.
 - Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
   `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
-- You can test the mod headlessly by launching `SPT.Server.exe` directly (no EFT client or SPT Launcher required) and
-  opening `https://127.0.0.1:6969/questboard` or querying `/questboard/api/*`.
+- You can test the mod headlessly by launching `SPT.Server.exe` directly (no EFT client or SPT Launcher required),
+  opening `https://127.0.0.1:6969/questboard`, querying `/questboard/api/*`, or running
+  `pwsh -File .\scripts\smoke-live-server.ps1`.
 
 Local Quest Board root:
 

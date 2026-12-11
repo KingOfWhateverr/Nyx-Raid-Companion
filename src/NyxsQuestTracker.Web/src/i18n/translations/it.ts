@@ -889,6 +889,23 @@ const it: TranslationDictionary = {
   "tooltip.llAbbr": "Livello lealtà e reputazione",
   "hideout.showAllFilters": "Mostra tutte le stazioni",
   "hideout.resetCraftFilters": "Reimposta filtri creazione",
+  "traderOffer.heading": "Offerte mercanti ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Contanti",
+  "traderOffer.barterTag": "Baratto",
+  "traderOffer.buyNow": "Acquista ora",
+  "traderOffer.barterReady": "Baratto pronto",
+  "traderOffer.needsMats": "Servono materiali",
+  "traderOffer.needsLl": "Richiede LL{level}",
+  "traderOffer.questLocked": "Bloccato da missione",
+  "traderOffer.traderLocked": "Mercante bloccato",
+  "traderOffer.limitPerReset": "Max {max}/rinnovo",
+  "traderOffer.showMore": "Mostra altro ({count})",
+  "traderOffer.showFewer": "Mostra meno",
+  "traderOffer.nonFirWarning":
+    "Gli oggetti acquistati o barattati non sono Trovato in raid — utilizzabili per Armaiolo, Rifugio e baratti, non per consegne FIR",
+  "fork.choiceForkFails": "Scelta alternativa · Fallisce {count}",
+  "fork.failsTooltip": "Completare questa missione fa fallire: {quests}",
 };
 
 export default it;

@@ -889,6 +889,23 @@ const hu: TranslationDictionary = {
   "tooltip.llAbbr": "Hűségszint és hírnév",
   "hideout.showAllFilters": "Összes állomás mutatása",
   "hideout.resetCraftFilters": "Gyártási szűrők alaphelyzetbe",
+  "traderOffer.heading": "Kereskedői ajánlatok ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Készpénz",
+  "traderOffer.barterTag": "Csere",
+  "traderOffer.buyNow": "Vásárlás",
+  "traderOffer.barterReady": "Csere kész",
+  "traderOffer.needsMats": "Anyag hiányzik",
+  "traderOffer.needsLl": "LL{level} szükséges",
+  "traderOffer.questLocked": "Feladat által zárolva",
+  "traderOffer.traderLocked": "Kereskedő zárolva",
+  "traderOffer.limitPerReset": "Max {max}/frissítés",
+  "traderOffer.showMore": "Több mutatása ({count})",
+  "traderOffer.showFewer": "Kevesebb mutatása",
+  "traderOffer.nonFirWarning":
+    "A vásárolt vagy cserélt tárgyak nem Raidben találtak — használhatók Fegyverkovácsra, Búvóhelyre és cserékre, de nem FIR feladatleadásra",
+  "fork.choiceForkFails": "Elágazás · Sikertelen: {count}",
+  "fork.failsTooltip": "A feladat teljesítése sikertelenné teszi: {quests}",
 };
 
 export default hu;

@@ -887,6 +887,23 @@ const sk: TranslationDictionary = {
   "tooltip.llAbbr": "Úroveň lojality a reputácia",
   "hideout.showAllFilters": "Zobraziť všetky stanice",
   "hideout.resetCraftFilters": "Resetovať filtre výroby",
+  "traderOffer.heading": "Ponuky obchodníkov ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Hotovosť",
+  "traderOffer.barterTag": "Výmena",
+  "traderOffer.buyNow": "Kúpiť teraz",
+  "traderOffer.barterReady": "Výmena pripravená",
+  "traderOffer.needsMats": "Chýbajú suroviny",
+  "traderOffer.needsLl": "Vyžaduje LL{level}",
+  "traderOffer.questLocked": "Zamknuté úlohou",
+  "traderOffer.traderLocked": "Obchodník zamknutý",
+  "traderOffer.limitPerReset": "Max {max}/obnovenie",
+  "traderOffer.showMore": "Zobraziť viac ({count})",
+  "traderOffer.showFewer": "Zobraziť menej",
+  "traderOffer.nonFirWarning":
+    "Kúpené/vymenené predmety nie sú Nájdené v raide — použiteľné pre Zbrojára, Úkryt a výmeny, nie pre odovzdanie FIR úloh",
+  "fork.choiceForkFails": "Voľba vetvy · Zlyhá {count}",
+  "fork.failsTooltip": "Dokončenie tejto úlohy spôsobí zlyhanie: {quests}",
 };
 
 export default sk;

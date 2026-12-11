@@ -888,6 +888,23 @@ const pl: TranslationDictionary = {
   "tooltip.llAbbr": "Poziom lojalności i reputacja",
   "hideout.showAllFilters": "Pokaż wszystkie stanowiska",
   "hideout.resetCraftFilters": "Resetuj filtry wytwarzania",
+  "traderOffer.heading": "Oferty handlarzy ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Gotówka",
+  "traderOffer.barterTag": "Wymiana",
+  "traderOffer.buyNow": "Kup teraz",
+  "traderOffer.barterReady": "Wymiana gotowa",
+  "traderOffer.needsMats": "Brak materiałów",
+  "traderOffer.needsLl": "Wymaga LL{level}",
+  "traderOffer.questLocked": "Zablokowane zadaniem",
+  "traderOffer.traderLocked": "Handlarz zablokowany",
+  "traderOffer.limitPerReset": "Maks. {max}/odśwież.",
+  "traderOffer.showMore": "Pokaż więcej ({count})",
+  "traderOffer.showFewer": "Pokaż mniej",
+  "traderOffer.nonFirWarning":
+    "Kupione/wymienione przedmioty nie są Znalezione w rajdzie — działają do Rusznikarza, Kryjówki i wymian, nie do zadań FIR",
+  "fork.choiceForkFails": "Wybór ścieżki · Porażka {count}",
+  "fork.failsTooltip": "Ukończenie tego zadania kończy porażką: {quests}",
 };
 
 export default pl;

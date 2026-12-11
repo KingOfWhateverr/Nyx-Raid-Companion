@@ -336,6 +336,29 @@ export function evaluateTraderDerankRisks(
   return warnings;
 }
 
+export function collectQuestDerankRisks(
+  quest: QuestBranchDto,
+  questIndex: BuiltQuestIndex,
+  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>,
+  choiceFork?: ChoiceForkGroup | null
+): TraderDerankWarning[] {
+  const direct = evaluateTraderDerankRisks(quest, questIndex, traderStatusById, "both");
+  const forkOption = choiceFork?.options.find((opt) => opt.questId === quest.questId);
+  if (!forkOption || forkOption.derankRisks.length === 0) {
+    return direct;
+  }
+  const merged = [...direct];
+  const seen = new Set(direct.map((w) => `${w.source}:${w.traderId}`));
+  for (const risk of forkOption.derankRisks) {
+    const key = `${risk.source}:${risk.traderId}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(risk);
+    }
+  }
+  return merged;
+}
+
 export function buildChoiceForkMap(
   questIndex: BuiltQuestIndex,
   statusMaps: LiveStatusMaps | null | undefined,

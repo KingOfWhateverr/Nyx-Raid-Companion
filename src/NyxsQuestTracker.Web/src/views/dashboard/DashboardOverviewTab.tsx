@@ -6,14 +6,24 @@ import { IconPin } from "../../components/Icons";
 import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar";
 import { RecapEventList } from "../../components/PostRaidRecapPopover";
 import { RaidPrepPanel } from "../../components/RaidPrepPanel";
-import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
+import {
+  ChoiceForkBadge,
+  DerankRiskBadge,
+  PinQuestButton,
+  QuestStatusBadge,
+} from "../../components/StatusViews";
 import { buildDashboardCraftingAvailability, parseHideoutPinKey } from "../../domain/hideoutIntel";
 import {
   analyzeQuestInventory,
   findHandInReadyObjectives,
   type PostRaidRecapEvent,
 } from "../../domain/liveLoadout";
-import { buildXpMilestoneForecast } from "../../domain/progressionIntel";
+import {
+  buildChoiceForkMap,
+  buildXpMilestoneForecast,
+  collectQuestDerankRisks,
+  getChoiceComparisonForQuest,
+} from "../../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   getQuestDisplayTitle,
@@ -310,6 +320,11 @@ export function DashboardOverviewTab({
     [questIndex, statusMaps, inventoryStacks, loadout, repeatableQuests]
   );
 
+  const choiceForkMap = useMemo(
+    () => buildChoiceForkMap(questIndex, statusMaps, state.traderStatusById),
+    [questIndex, statusMaps, state.traderStatusById]
+  );
+
   const questInventory = useMemo(
     () => analyzeQuestInventory(loadout, questIndex, statusMaps, repeatableQuests),
     [loadout, questIndex, statusMaps, repeatableQuests]
@@ -580,8 +595,19 @@ export function DashboardOverviewTab({
                 {handInSummary.alerts.map((alert) => {
                   const color = questIndex.traderColorById.get(alert.traderId) ?? "#64748b";
                   const canOpen = !alert.isRepeatable && questIndex.questById.has(alert.questId);
+                  const questObj = canOpen ? questIndex.questById.get(alert.questId) : undefined;
+                  const fork = questObj
+                    ? getChoiceComparisonForQuest(questObj.questId, choiceForkMap)
+                    : null;
+                  const derankRisks = questObj
+                    ? collectQuestDerankRisks(questObj, questIndex, state.traderStatusById, fork)
+                    : [];
+                  const hasWarnings = Boolean(fork || derankRisks.length > 0);
                   return (
-                    <div key={alert.id} class="nqt-handin-row">
+                    <div
+                      key={alert.id}
+                      class={`nqt-handin-row ${hasWarnings ? "has-warning" : ""}`}
+                    >
                       <div class="nqt-handin-row-top">
                         <span class="nqt-trader-dot" style={{ backgroundColor: color }} />
                         {canOpen ? (
@@ -609,6 +635,12 @@ export function DashboardOverviewTab({
                           </span>
                         )}
                       </div>
+                      {hasWarnings && (
+                        <div class="nqt-handin-row-warnings">
+                          <ChoiceForkBadge questId={alert.questId} fork={fork} compact />
+                          <DerankRiskBadge risks={derankRisks} compact />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
