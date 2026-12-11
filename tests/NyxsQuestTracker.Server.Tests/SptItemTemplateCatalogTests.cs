@@ -88,7 +88,7 @@ public sealed class SptItemTemplateCatalogTests
         templates.Items[new MongoId(nullPropertiesId)] = new TemplateItem
         {
             Id = new MongoId(nullPropertiesId),
-            Properties = null,
+            Properties = null!,
         };
 
         var catalog = new SptItemTemplateCatalog(templates);

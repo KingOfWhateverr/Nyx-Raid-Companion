@@ -251,6 +251,11 @@ public sealed class SptHideoutCatalogTests
             Id = new MongoId("aaaa11111111111111111111"),
             Index = 1,
             ImageUrl = string.Empty,
+            AssetPath = string.Empty,
+            InstantComplete = false,
+            ShowNotificationsInGame = false,
+            ShowProgress = false,
+            prefab = string.Empty,
             Rarity = "Common",
             Side = "All",
             Hidden = false,
@@ -458,7 +463,16 @@ public sealed class SptHideoutCatalogTests
             DefaultEquipmentPresets = [],
             Achievements = [],
             CustomAchievements = [],
-            LocationServices = null!
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
         };
 
     private static HideoutTable CreateHideoutTable()
