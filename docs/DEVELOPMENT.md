@@ -28,11 +28,19 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
 - `lint`: runs the same checks as `build` plus PowerShell syntax/lint checks across `scripts/` (with `PSScriptAnalyzer`
   when installed) and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#, Biome, and Markdown formatting fixes.
 - `ci`: verify-only Release path that runs version consistency check, restore, formatting check, PowerShell syntax/lint
-  checks, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`, `npm test`, and `npm run build`, Release
-  `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release`: runs the verification steps, `dotnet publish`, and `scripts/package-mod.ps1` to write a validated mod zip
+  checks, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`, `npm test` (including `happy-dom` mounted UI
+  component tests under `src/NyxsQuestTracker.Web/src/__tests__/`), and `npm run build`, Release `dotnet build`
+  (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release`: runs the verification checks, `dotnet publish`, and `scripts/package-mod.ps1` to write a validated mod zip
   and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
+
+### Lockfile hygiene (`packages.lock.json`)
+
+NuGet restore uses `--locked-mode` when `packages.lock.json` is present. Keep lockfiles free of `NU1903` vulnerable
+transitive package advisories (for example, `NyxsQuestTracker.Server.Tests.csproj` pins a patched
+`Microsoft.Extensions.Validation` version so `dotnet restore --locked-mode` and `-WarningsAsErrors` builds stay clean).
+When updating NuGet dependencies, re-evaluate lockfiles with `dotnet restore NyxsQuestTracker.sln --force-evaluate`.
 
 ## Version metadata
 
@@ -75,8 +83,19 @@ Expected output after build:
 - `src/NyxsQuestTracker.Server/bin/Release/net10.0/NyxsQuestTracker-Server.dll`
 
 You can test the mod locally in headless mode by starting `SPT.Server.exe` directly without launching the EFT client or
-SPT Launcher. Once the server is listening, open `https://127.0.0.1:6969/questboard` in a browser or query the JSON API
-endpoints with Bruno or `curl`.
+SPT Launcher. Once the server is listening, open `https://127.0.0.1:6969/questboard` in a browser, query the JSON API
+endpoints with Bruno or `curl`, or run the live-server smoke script:
+
+```powershell
+pwsh -File .\scripts\smoke-live-server.ps1
+pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -SkipRebuild
+```
+
+`scripts/smoke-live-server.ps1` verifies `/questboard/ping`, the `/questboard` HTML shell and immutable `ETag` / `304`
+asset caching, `/questboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
+`/questboard/api/index` (`apiVersion: "2"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
+all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/questboard/api/settings/pins`
+round-trip with cleanup restore, and an optional `/questboard/api/admin/rebuild` completion check.
 
 ## Plain JSON in tooling
 
@@ -92,9 +111,10 @@ Bruno default headers:
 ## Quest data audit and flat map overrides
 
 Run the dev-only database audit tool against an SPT database directory or SPT install root to harvest live
-`LocationTable` signals (extracts, boss spawns, loose-loot quest items), apply `Assets/quest-map-overrides.json` and
-`Assets/event-quests.master.json`, and generate a compatibility report covering unknown condition types, unknown reward
-types, unresolved objectives, and unclassified event candidates:
+`LocationTable` signals (extracts, boss spawns, loose-loot quest items), read SPT's `SPT_Data/configs/quest.json` event
+quest configuration alongside `Assets/quest-map-overrides.json` and `Assets/event-quests.master.json`, and generate a
+compatibility report covering unknown condition types, unknown reward types, unresolved objectives, and unclassified
+event candidates:
 
 ```powershell
 pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT 4.1" -ReportOut .\tmp\spt-audit
@@ -118,6 +138,8 @@ At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persi
 - `data/settings.json` - general mod settings (including `enableDebugEndpoints`)
 - `data/quest-visibility.json` - 3-state event and Arena quest visibility settings (schema v2 with v1 auto-migration)
 - `data/locale.json` - persisted display locale code
+- `data/profile-selection.json` - persisted selected PMC profile ID
+- `data/pins.json` - per-profile pinned quest IDs, Hideout upgrade targets, and craft recipe IDs
 - `data/event-quests.json` - event quest gate overrides and category overrides
 
 ## Future Roadmap (Tabled)

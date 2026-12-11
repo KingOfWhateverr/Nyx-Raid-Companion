@@ -293,6 +293,28 @@ export interface QuestBoardMetaMapDto {
   exfils?: MapExfilDto[] | null;
 }
 
+export interface TraderOfferCostItemDto {
+  templateId: string;
+  label: string;
+  count: number;
+  isCurrency: boolean;
+  dogtagMinLevel?: number | null;
+  dogtagSide?: string | null;
+}
+
+export interface TraderItemOfferDto {
+  assortId: string;
+  itemTpl: string;
+  traderId: string;
+  traderName: string;
+  loyaltyLevel: number;
+  isBarter: boolean;
+  costs: TraderOfferCostItemDto[];
+  requiredQuestId?: string | null;
+  requiredQuestStage?: string | null;
+  buyRestrictionMax?: number | null;
+}
+
 export interface QuestBoardMetaDto {
   modVersion: string;
   indexVersion: string;
@@ -303,6 +325,7 @@ export interface QuestBoardMetaDto {
   traders: QuestBoardMetaTraderDto[];
   maps: QuestBoardMetaMapDto[];
   specialItemTpls: string[];
+  traderOffers?: Record<string, TraderItemOfferDto[]> | null;
 }
 
 // ---------------------------------------------------------------------------

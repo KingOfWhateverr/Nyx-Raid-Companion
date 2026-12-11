@@ -890,6 +890,23 @@ const esMx: TranslationDictionary = {
   "tooltip.llAbbr": "Nivel de lealtad y reputación",
   "hideout.showAllFilters": "Mostrar todas las estaciones",
   "hideout.resetCraftFilters": "Restablecer filtros de fabricación",
+  "traderOffer.heading": "Ofertas de comerciantes ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Efectivo",
+  "traderOffer.barterTag": "Trueque",
+  "traderOffer.buyNow": "Comprar ahora",
+  "traderOffer.barterReady": "Trueque listo",
+  "traderOffer.needsMats": "Faltan materiales",
+  "traderOffer.needsLl": "Requiere LL{level}",
+  "traderOffer.questLocked": "Bloqueado por misión",
+  "traderOffer.traderLocked": "Comerciante bloqueado",
+  "traderOffer.limitPerReset": "Máx. {max}/reinicio",
+  "traderOffer.showMore": "Mostrar más ({count})",
+  "traderOffer.showFewer": "Mostrar menos",
+  "traderOffer.nonFirWarning":
+    "Los objetos comprados o de trueque no cuentan como Encontrado en incursión — sirven para Armero, Refugio y trueques, no para entregas de misión FIR",
+  "fork.choiceForkFails": "Bifurcación · Falla {count}",
+  "fork.failsTooltip": "Completar esta misión hace fallar: {quests}",
 };
 
 export default esMx;

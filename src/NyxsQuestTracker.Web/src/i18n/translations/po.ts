@@ -888,6 +888,23 @@ const po: TranslationDictionary = {
   "tooltip.llAbbr": "Nível de lealdade e reputação",
   "hideout.showAllFilters": "Mostrar todas as estações",
   "hideout.resetCraftFilters": "Redefinir filtros de criação",
+  "traderOffer.heading": "Ofertas de vendedores ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Dinheiro",
+  "traderOffer.barterTag": "Troca",
+  "traderOffer.buyNow": "Comprar agora",
+  "traderOffer.barterReady": "Troca pronta",
+  "traderOffer.needsMats": "Faltam materiais",
+  "traderOffer.needsLl": "Requer LL{level}",
+  "traderOffer.questLocked": "Bloqueado por missão",
+  "traderOffer.traderLocked": "Vendedor bloqueado",
+  "traderOffer.limitPerReset": "Máx. {max}/reinício",
+  "traderOffer.showMore": "Mostrar mais ({count})",
+  "traderOffer.showFewer": "Mostrar menos",
+  "traderOffer.nonFirWarning":
+    "Itens comprados ou trocados não são Encontrado em incursão — servem para Armeiro, Esconderijo e trocas, não para entregas FIR",
+  "fork.choiceForkFails": "Escolha · Falha {count}",
+  "fork.failsTooltip": "Concluir esta missão faz falhar: {quests}",
 };
 
 export default po;

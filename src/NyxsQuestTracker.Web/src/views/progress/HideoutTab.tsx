@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
+import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
   computeHideoutUpgradeChain,
   makeHideoutPinKey,
@@ -14,6 +15,7 @@ import {
   getQuestStatus,
   type LiveStatusMaps,
 } from "../../domain/questIndex";
+import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import {
@@ -603,32 +605,59 @@ export function HideoutTab({
                             </tr>
                           </thead>
                           <tbody>
-                            {stage.requirements.map((req, idx) => (
-                              <tr key={`${stage.level}-${req.kind}-${idx}`}>
-                                <td>{req.kind}</td>
-                                <td>
-                                  {req.display}
-                                  {req.requiresFoundInRaid && (
-                                    <span class="nqt-fir-badge" title={t("tooltip.fir")}>
-                                      {" "}
-                                      {t("common.fir")}
+                            {stage.requirements.map((req, idx) => {
+                              const itemOffers =
+                                req.kind.trim().toLowerCase() === "item" &&
+                                !req.isMet &&
+                                req.templateId &&
+                                effectiveQuestIndex
+                                  ? evaluateTraderOffersForTpls([req.templateId], {
+                                      traderOffers: state.meta?.traderOffers,
+                                      questIndex: effectiveQuestIndex,
+                                      statusMaps: effectiveStatusMaps,
+                                      traderStatusById: state.traderStatusById,
+                                      inventoryStacks: state.inventoryStacks,
+                                      localeCode: locale,
+                                    })
+                                  : [];
+                              return (
+                                <tr key={`${stage.level}-${req.kind}-${idx}`}>
+                                  <td>{req.kind}</td>
+                                  <td>
+                                    <div>
+                                      {req.display}
+                                      {req.requiresFoundInRaid && (
+                                        <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                                          {" "}
+                                          {t("common.fir")}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {itemOffers.length > 0 && (
+                                      <div class="nqt-hideout-req-offers">
+                                        <TraderOffersBadge
+                                          offers={itemOffers}
+                                          requiresFir={req.requiresFoundInRaid}
+                                          compact
+                                        />
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td class="nqt-mono">
+                                    {req.current !== null && req.required !== null
+                                      ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
+                                      : "—"}
+                                  </td>
+                                  <td>
+                                    <span
+                                      class={`nqt-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
+                                    >
+                                      {req.isMet ? t("progress.met") : t("progress.unmet")}
                                     </span>
-                                  )}
-                                </td>
-                                <td class="nqt-mono">
-                                  {req.current !== null && req.required !== null
-                                    ? `${formatNumber(req.current, locale)} / ${formatNumber(req.required, locale)}`
-                                    : "—"}
-                                </td>
-                                <td>
-                                  <span
-                                    class={`nqt-status-badge is-compact ${req.isMet ? "is-complete" : "is-locked"}`}
-                                  >
-                                    {req.isMet ? t("progress.met") : t("progress.unmet")}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

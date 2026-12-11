@@ -885,6 +885,23 @@ const kr: TranslationDictionary = {
   "tooltip.llAbbr": "우호도 레벨 및 평판",
   "hideout.showAllFilters": "모든 시설 보기",
   "hideout.resetCraftFilters": "제작 필터 초기화",
+  "traderOffer.heading": "상인 판매 목록 ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "현금",
+  "traderOffer.barterTag": "물물교환",
+  "traderOffer.buyNow": "구매 가능",
+  "traderOffer.barterReady": "교환 가능",
+  "traderOffer.needsMats": "재료 부족",
+  "traderOffer.needsLl": "LL{level} 필요",
+  "traderOffer.questLocked": "퀘스트 잠김",
+  "traderOffer.traderLocked": "상인 잠김",
+  "traderOffer.limitPerReset": "초기화당 최대 {max}",
+  "traderOffer.showMore": "더 보기 ({count})",
+  "traderOffer.showFewer": "간략히 보기",
+  "traderOffer.nonFirWarning":
+    "구매 또는 물물교환한 아이템은 레이드에서 발견(FIR)이 아닙니다 — 건스미스, 은신처, 교환에는 사용 가능하지만 FIR 퀘스트 제출에는 사용할 수 없습니다",
+  "fork.choiceForkFails": "분기 선택 · {count}개 실패",
+  "fork.failsTooltip": "이 퀘스트를 완료하면 실패함: {quests}",
 };
 
 export default kr;

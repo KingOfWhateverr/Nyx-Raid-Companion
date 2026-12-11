@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { IconLock } from "../components/Icons";
 import { QuestDetailContent } from "../components/QuestDetailContent";
 import {
+  ChoiceForkBadge,
+  DerankRiskBadge,
   EventCategoryBadge,
   PinQuestButton,
   QuestStatusBadge,
@@ -11,7 +13,12 @@ import {
 } from "../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
-import { formatUnlockCountdown } from "../domain/progressionIntel";
+import {
+  buildChoiceForkMap,
+  collectQuestDerankRisks,
+  formatUnlockCountdown,
+  getChoiceComparisonForQuest,
+} from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   formatMapRefLabel,
@@ -123,6 +130,11 @@ export function ByTraderView({
         repeatableQuests,
       }),
     [questIndex, statusMaps, state.inventoryStacks, state.loadout, repeatableQuests]
+  );
+
+  const choiceForkMap = useMemo(
+    () => buildChoiceForkMap(questIndex, statusMaps, traderStatusById),
+    [questIndex, statusMaps, traderStatusById]
   );
 
   const { filteredQuests, totalLockedForTrader, totalCompletedForTrader } = useMemo(() => {
@@ -602,6 +614,13 @@ export function ByTraderView({
               const isSelected = quest.questId === selectedQuestId;
               const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
               const isPinned = pinnedQuestIds.has(quest.questId);
+              const fork = getChoiceComparisonForQuest(quest.questId, choiceForkMap);
+              const derankRisks = collectQuestDerankRisks(
+                quest,
+                questIndex,
+                traderStatusById,
+                fork
+              );
               const mapLabels = Array.from(
                 new Set(
                   (questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [])
@@ -648,6 +667,8 @@ export function ByTraderView({
                       <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
                     )}
                     <EventCategoryBadge event={quest.event} compact />
+                    <ChoiceForkBadge questId={quest.questId} fork={fork} compact />
+                    <DerankRiskBadge risks={derankRisks} compact />
                   </div>
                   {progress.total > 0 && (
                     <div class="nqt-quest-row-progress">

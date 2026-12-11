@@ -183,6 +183,7 @@ internal static class QuestBoardSettingsEndpoints
             assortUnlockIndex.Invalidate();
             serviceUnlockIndex.Invalidate();
             hideoutProductionUnlockIndex.Invalidate();
+            context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             snapshotCache.Clear();
 

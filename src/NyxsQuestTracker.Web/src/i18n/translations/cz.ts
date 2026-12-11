@@ -887,6 +887,23 @@ const cz: TranslationDictionary = {
   "tooltip.llAbbr": "Úroveň loajality a reputace",
   "hideout.showAllFilters": "Zobrazit všechny stanice",
   "hideout.resetCraftFilters": "Resetovat filtry výroby",
+  "traderOffer.heading": "Nabídky obchodníků ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Hotovost",
+  "traderOffer.barterTag": "Výměna",
+  "traderOffer.buyNow": "Koupit nyní",
+  "traderOffer.barterReady": "Výměna připravena",
+  "traderOffer.needsMats": "Chybí suroviny",
+  "traderOffer.needsLl": "Vyžaduje LL{level}",
+  "traderOffer.questLocked": "Zamčeno úkolem",
+  "traderOffer.traderLocked": "Obchodník zamčen",
+  "traderOffer.limitPerReset": "Max {max}/obnovení",
+  "traderOffer.showMore": "Zobrazit více ({count})",
+  "traderOffer.showFewer": "Zobrazit méně",
+  "traderOffer.nonFirWarning":
+    "Koupené/vyměněné předměty nejsou Nalezeno v raidu — použitelné pro Zbrojíře, Úkryt a výměny, nikoli pro odevzdání FIR úkolů",
+  "fork.choiceForkFails": "Volba větve · Selže {count}",
+  "fork.failsTooltip": "Dokončení tohoto úkolu způsobí selhání: {quests}",
 };
 
 export default cz;

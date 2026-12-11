@@ -891,6 +891,23 @@ const ge: TranslationDictionary = {
   "tooltip.llAbbr": "Loyalitätsstufe & Ruf",
   "hideout.showAllFilters": "Alle Stationen anzeigen",
   "hideout.resetCraftFilters": "Herstellungsfilter zurücksetzen",
+  "traderOffer.heading": "Händlerangebote ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Geld",
+  "traderOffer.barterTag": "Tausch",
+  "traderOffer.buyNow": "Jetzt kaufen",
+  "traderOffer.barterReady": "Tausch bereit",
+  "traderOffer.needsMats": "Material fehlt",
+  "traderOffer.needsLl": "Benötigt LL{level}",
+  "traderOffer.questLocked": "Durch Quest gesperrt",
+  "traderOffer.traderLocked": "Händler gesperrt",
+  "traderOffer.limitPerReset": "Max. {max}/Reset",
+  "traderOffer.showMore": "Mehr anzeigen ({count})",
+  "traderOffer.showFewer": "Weniger anzeigen",
+  "traderOffer.nonFirWarning":
+    "Gekaufte/getauschte Gegenstände gelten nicht als Im Raid gefunden — nutzbar für Büchsenmacher, Unterschlupf & Tausch, nicht für FIR-Quests",
+  "fork.choiceForkFails": "Entscheidung · Scheitert {count}",
+  "fork.failsTooltip": "Abschluss dieser Quest lässt scheitern: {quests}",
 };
 
 export default ge;

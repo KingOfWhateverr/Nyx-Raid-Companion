@@ -4,6 +4,11 @@
 
 A quest record from SPT quest data, identified by `quest.Id.ToString()`.
 
+## Achievement
+
+An official or custom achievement from SPT's `TemplateTable` (`Achievements` / `CustomAchievements`), tracked against
+profile `Achievements` unlock timestamps and `TaskConditionCounters` via `/questboard/api/achievements`.
+
 ## Condition
 
 A raw SPT quest condition object. Conditions are the main source material for requirements, unlocks, and
@@ -30,6 +35,11 @@ modifiers. `ConditionFlattener` emits `CounterCreator` itself as an objective le
 A playable map id or tracker-defined location bucket, such as a named raid map, `Any Location`, `No Location`,
 `Hideout`, `Arena`, or `Hand In`.
 
+## Exfil (`MapExfilDto`)
+
+A raid extraction point indexed from SPT `LocationBase.Exits` and `SecretExits`, carrying `exitName`, localized
+`displayName`, `passageRequirement`, optional fee item/count (`TransferItem`), and `requiredSlot` metadata.
+
 ## Zone
 
 A more specific place reference inside a map, usually carried by `zoneId`, `zoneIds`, visit targets, or related
@@ -44,9 +54,25 @@ The result of trying to map a field from SPT source data. Typical states are res
 A quest outcome granted on state transitions such as `Success`, `Started`, or `Fail`. Rewards may include items,
 experience, trader standing, unlocks, services, or customization-related values.
 
+## Trader offer (`TraderItemOfferDto`)
+
+A live trader cash or barter assortment entry indexed from `TradersTable` (`traderOffers` in `/questboard/api/meta`),
+including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional quest-unlock gates.
+
+## Choice fork and derank risk
+
+Mutually exclusive quests linked by `OnFail` / fail rules where completing one fails siblings, alongside pre-hand-in
+warnings when negative `TraderStanding` rewards would drop a trader below their current loyalty threshold.
+
+## Pin (`data/pins.json`)
+
+A per-profile user goal persisted via `/questboard/api/settings/pins` across quest IDs (`byProfileId`), Hideout
+`<areaType>:<level>` targets (`hideoutByProfileId`), and Hideout craft recipe IDs (`craftsByProfileId`).
+
 ## Profile snapshot
 
-A read-only derived view over profile data used to expose quest status, inventory, hideout progress, or skill progress.
+A read-only derived view over profile data used to expose quest status, inventory, hideout progress, skill progress, or
+achievement progress.
 
 ## Documented data shape
 

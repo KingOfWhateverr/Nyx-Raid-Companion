@@ -5,10 +5,13 @@ using System.Linq;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Core.Traders;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Traders;
+using NyxsQuestTracker.Server.Util;
 
 namespace NyxsQuestTracker.Server.Web.Ui;
 
@@ -84,6 +87,9 @@ internal static class QuestBoardUiMetadataHelper
             [FactoryNightMapId] = "banner_factory4",
         };
 
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> s_emptyTraderOffers =
+        new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
+
     internal static object BuildMetaPayload(
         string modVersion,
         QuestTreeIndexResponseDto tree,
@@ -93,12 +99,18 @@ internal static class QuestBoardUiMetadataHelper
         TraderAvatarResolver traderAvatars,
         SptDisplayNameResolver displayNameResolver,
         SptProgressionMetadataProvider? progressionMetadata = null,
-        SptMapExfilCatalog? mapExfilCatalog = null)
+        SptMapExfilCatalog? mapExfilCatalog = null,
+        SptTraderAssortOfferCatalog? traderAssortOffers = null,
+        HideoutCatalogFileService? hideoutCatalog = null,
+        HideoutProductionCatalogFileService? productionCatalog = null)
     {
         var traders = BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata);
         var maps = BuildMapMetadataList(tree, mapLocale, mapExfilCatalog);
         var specialItemTpls = CollectSpecialItemTpls(tree, displayNameResolver);
         var pmcLevelCumulativeXp = progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>();
+        var traderOffers = traderAssortOffers is not null
+            ? traderAssortOffers.GetOffersByTemplateIds(CollectTrackedItemTpls(tree, hideoutCatalog, productionCatalog))
+            : s_emptyTraderOffers;
 
         return new
         {
@@ -117,6 +129,7 @@ internal static class QuestBoardUiMetadataHelper
             traders,
             maps,
             specialItemTpls,
+            traderOffers,
         };
     }
 
@@ -405,6 +418,96 @@ internal static class QuestBoardUiMetadataHelper
         return specialTpls
             .OrderBy(tpl => tpl, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    private static HashSet<string> CollectTrackedItemTpls(
+        QuestTreeIndexResponseDto tree,
+        HideoutCatalogFileService? hideoutCatalog,
+        HideoutProductionCatalogFileService? productionCatalog)
+    {
+        var trackedTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddTpl(string? tpl)
+        {
+            var trimmed = tpl?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed))
+            {
+                trackedTpls.Add(trimmed);
+            }
+        }
+
+        foreach (var quest in tree.Traders.SelectMany(t => t.Quests))
+        {
+            foreach (var objective in CollectAllObjectiveNodes(quest.Objectives))
+            {
+                if (objective.RequiredItems is not null)
+                {
+                    foreach (var req in objective.RequiredItems)
+                    {
+                        foreach (var tpl in req.TargetItemTpls)
+                        {
+                            AddTpl(tpl);
+                        }
+                    }
+                }
+
+                if (objective.WeaponAssembly is not null)
+                {
+                    foreach (var tpl in objective.WeaponAssembly.TargetItemTpls)
+                    {
+                        AddTpl(tpl);
+                    }
+
+                    foreach (var tpl in objective.WeaponAssembly.ContainsItemTpls)
+                    {
+                        AddTpl(tpl);
+                    }
+                }
+            }
+
+            foreach (var reward in quest.Rewards.Concat(quest.StartingItems))
+            {
+                AddTpl(reward.SourceItemTpl);
+            }
+        }
+
+        if (hideoutCatalog is not null)
+        {
+            foreach (var area in hideoutCatalog.LoadAreas(out _))
+            {
+                foreach (var stage in area.Stages.Values)
+                {
+                    foreach (var req in stage.Requirements)
+                    {
+                        if (string.Equals(req.Kind?.Trim(), "Item", StringComparison.OrdinalIgnoreCase))
+                        {
+                            AddTpl(ProfileValueReader.GetString(req.Payload, "templateId"));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (productionCatalog is not null)
+        {
+            foreach (var recipe in productionCatalog.LoadRecipes(out _))
+            {
+                AddTpl(recipe.EndProductTpl);
+
+                foreach (var req in recipe.Requirements)
+                {
+                    var kind = req.Kind?.Trim();
+                    if (string.Equals(kind, "Item", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(kind, "Tool", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(kind, "Resource", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddTpl(ProfileValueReader.GetString(req.Payload, "templateId"));
+                    }
+                }
+            }
+        }
+
+        return trackedTpls;
     }
 
     private static IEnumerable<QuestConditionNodeDto> CollectAllObjectiveNodes(

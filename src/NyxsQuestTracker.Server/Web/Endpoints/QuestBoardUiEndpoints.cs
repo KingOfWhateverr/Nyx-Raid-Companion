@@ -4,10 +4,12 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Server.Achievements;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
 using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Traders;
 using NyxsQuestTracker.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -148,6 +150,9 @@ internal static class QuestBoardUiEndpoints
             var displayNameResolver = context.RequestServices.GetRequiredService<SptDisplayNameResolver>();
             var progressionMetadata = context.RequestServices.GetService<SptProgressionMetadataProvider>();
             var mapExfilCatalog = context.RequestServices.GetService<SptMapExfilCatalog>();
+            var traderAssortOffers = context.RequestServices.GetService<SptTraderAssortOfferCatalog>();
+            var hideoutCatalog = context.RequestServices.GetService<HideoutCatalogFileService>();
+            var productionCatalog = context.RequestServices.GetService<HideoutProductionCatalogFileService>();
 
             var tree = provider.GetOrBuildTree();
             var indexState = provider.GetIndexBuildStateSnapshot();
@@ -160,7 +165,10 @@ internal static class QuestBoardUiEndpoints
                 traderAvatars,
                 displayNameResolver,
                 progressionMetadata,
-                mapExfilCatalog);
+                mapExfilCatalog,
+                traderAssortOffers,
+                hideoutCatalog,
+                productionCatalog);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(payload, QuestBoardEndpointUtilities.DumpJsonOptions);

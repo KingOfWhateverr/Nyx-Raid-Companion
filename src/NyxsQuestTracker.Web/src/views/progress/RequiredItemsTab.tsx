@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
+import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
   buildPinnedCraftSummaries,
   evaluateGroupKeepVerdict,
@@ -17,6 +18,7 @@ import {
   stackMatchesQualifiers,
 } from "../../domain/itemAllocation";
 import type { BuiltQuestIndex, LiveStatusMaps } from "../../domain/questIndex";
+import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import {
@@ -503,6 +505,26 @@ export function RequiredItemsTab({
       statusMaps
     );
   }, [activeGroup, hideoutProgress, questIndex, statusMaps]);
+
+  const traderOffers = useMemo(() => {
+    if (!activeGroup || activeGroup.targetItemTpls.length === 0) return [];
+    return evaluateTraderOffersForTpls(activeGroup.targetItemTpls, {
+      traderOffers: state.meta?.traderOffers,
+      questIndex,
+      statusMaps,
+      traderStatusById: state.traderStatusById,
+      inventoryStacks,
+      localeCode: locale,
+    });
+  }, [
+    activeGroup,
+    state.meta?.traderOffers,
+    questIndex,
+    statusMaps,
+    state.traderStatusById,
+    inventoryStacks,
+    locale,
+  ]);
 
   const acceptedItemsSummary = useMemo(() => {
     if (!activeGroup || activeGroup.targetItemTpls.length <= 1) {
@@ -1009,7 +1031,7 @@ export function RequiredItemsTab({
                 </div>
               </div>
 
-              {(keepVerdict || craftSuggestions.length > 0) && (
+              {(keepVerdict || craftSuggestions.length > 0 || traderOffers.length > 0) && (
                 <div class="nqt-item-intel-row">
                   {keepVerdict && (
                     <div
@@ -1054,9 +1076,17 @@ export function RequiredItemsTab({
                     </div>
                   )}
 
-                  {craftSuggestions.length > 0 && (
-                    <div class="nqt-item-craft-slot">
-                      <CraftSuggestionsBadge suggestions={craftSuggestions} />
+                  {(craftSuggestions.length > 0 || traderOffers.length > 0) && (
+                    <div class="nqt-item-craft-slot nqt-item-source-slot">
+                      {craftSuggestions.length > 0 && (
+                        <CraftSuggestionsBadge suggestions={craftSuggestions} />
+                      )}
+                      {traderOffers.length > 0 && (
+                        <TraderOffersBadge
+                          offers={traderOffers}
+                          requiresFir={Boolean(activeGroup && activeGroup.firNeeded > 0)}
+                        />
+                      )}
                     </div>
                   )}
                 </div>

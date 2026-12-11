@@ -884,6 +884,23 @@ const jp: TranslationDictionary = {
   "tooltip.llAbbr": "信頼レベル・友好度",
   "hideout.showAllFilters": "すべての設備を表示",
   "hideout.resetCraftFilters": "クラフトフィルターをリセット",
+  "traderOffer.heading": "トレーダー販売 ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "現金",
+  "traderOffer.barterTag": "物々交換",
+  "traderOffer.buyNow": "購入可能",
+  "traderOffer.barterReady": "交換可能",
+  "traderOffer.needsMats": "素材不足",
+  "traderOffer.needsLl": "要 LL{level}",
+  "traderOffer.questLocked": "タスク未解放",
+  "traderOffer.traderLocked": "トレーダー未解放",
+  "traderOffer.limitPerReset": "上限 {max}/更新",
+  "traderOffer.showMore": "さらに表示 ({count})",
+  "traderOffer.showFewer": "一部を隠す",
+  "traderOffer.nonFirWarning":
+    "購入・物々交換品はレイド内発見(FIR)になりません — ガンスミス、ハイドアウト、交換には使用可能ですがFIR納品タスクには使えません",
+  "fork.choiceForkFails": "分岐選択 · 失敗 {count}",
+  "fork.failsTooltip": "このタスクを完了すると失敗します: {quests}",
 };
 
 export default jp;

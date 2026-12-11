@@ -891,6 +891,23 @@ const fr: TranslationDictionary = {
   "tooltip.llAbbr": "Niveau de loyauté et réputation",
   "hideout.showAllFilters": "Afficher tous les modules",
   "hideout.resetCraftFilters": "Réinitialiser les filtres d'artisanat",
+  "traderOffer.heading": "Offres des marchands ({count})",
+  "traderOffer.llTag": "LL{level}",
+  "traderOffer.cashTag": "Espèces",
+  "traderOffer.barterTag": "Troc",
+  "traderOffer.buyNow": "Acheter",
+  "traderOffer.barterReady": "Troc prêt",
+  "traderOffer.needsMats": "Matériaux requis",
+  "traderOffer.needsLl": "LL{level} requis",
+  "traderOffer.questLocked": "Bloqué par quête",
+  "traderOffer.traderLocked": "Marchand verrouillé",
+  "traderOffer.limitPerReset": "Max {max}/réappro",
+  "traderOffer.showMore": "Afficher plus ({count})",
+  "traderOffer.showFewer": "Afficher moins",
+  "traderOffer.nonFirWarning":
+    "Les objets achetés ou troqués ne sont pas Trouvé en raid — utilisables pour Armurerie, Planque et trocs, pas pour les quêtes FIR",
+  "fork.choiceForkFails": "Choix exclusif · Échoue {count}",
+  "fork.failsTooltip": "Terminer cette quête fait échouer : {quests}",
 };
 
 export default fr;

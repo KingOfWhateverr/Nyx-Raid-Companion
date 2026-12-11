@@ -62,12 +62,17 @@ From each inspected node, the extractor reads:
 `QuestIndexBuilder.LocalizeRaidConstraints` then resolves display names into `weaponLabels`, `weaponModGroupLabels`,
 `weaponModExclusiveGroupLabels`, `equipmentGroupLabels`, and `equipmentExclusiveGroupLabels`.
 
-## Item placement and hand-in extraction
+## Item placement, exfil, and hand-in extraction
 
 `ConditionFlattener` extracts `RequiredItems` (`QuestItemRequirementDto`) for `HandoverItem`, `FindItem`,
 `CollectItem`, `ItemHandover`, `ItemDelivery`, `PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, and
 `LeaveItemAtLocationCondition`. Item targets come from `target` (with `item` / `items` fallbacks) and quantities come
 from `value`, `count`, or `amount` (with `PlaceBeacon` defaulting to `1` when omitted).
+
+Structural hint extraction (`ConditionFlattener.Structural.cs`) also captures `exitName` (`ExitName` / `exitName`) and
+propagates it through `CounterCreator` wrappers onto `QuestIndexObjectiveLeafDto.ExitName` and tree
+`QuestConditionNodeDto.ExitName`, enabling `InferExitStatusMap` and Raid Prep's Required Exfils matching (for example
+`Sandbox_VExit` on *Burning Rubber*).
 
 ## Unknown and unsupported shapes
 

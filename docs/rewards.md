@@ -35,7 +35,9 @@ To support progression analysis without fragile label parsing, `QuestRewardDto` 
   `rewards.Started`, and derived trader assortment / Hideout production unlock indexes; `QuestIndexRewardExtractor`
   preserves `sourceItemTpl` when deduplicating derived unlocks against raw quest rewards). The frontend unlock
   reverse-lookup (`buildUnlockSearchEntries` / `searchUnlockEntries`) uses `sourceItemTpl` alongside labels so players
-  can search unlocks by item name or template ID.
+  can search unlocks by item name or template ID. Live trader cash/barter purchase sources are exposed separately via
+  `traderOffers` on `/questboard/api/meta` (referencing `requiredQuestId` / `requiredQuestStage` when gated by
+  `trader.QuestAssort`).
 
 ## Common reward categories
 

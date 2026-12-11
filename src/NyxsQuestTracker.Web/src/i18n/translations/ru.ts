@@ -889,6 +889,23 @@ const ru: TranslationDictionary = {
   "tooltip.llAbbr": "Уровень лояльности и репутация",
   "hideout.showAllFilters": "Показать все модули",
   "hideout.resetCraftFilters": "Сбросить фильтры крафта",
+  "traderOffer.heading": "Предложения торговцев ({count})",
+  "traderOffer.llTag": "УР {level}",
+  "traderOffer.cashTag": "Валюта",
+  "traderOffer.barterTag": "Бартер",
+  "traderOffer.buyNow": "Купить",
+  "traderOffer.barterReady": "Бартер готов",
+  "traderOffer.needsMats": "Нужны ресурсы",
+  "traderOffer.needsLl": "Нужен УР {level}",
+  "traderOffer.questLocked": "Закрыто квестом",
+  "traderOffer.traderLocked": "Торговец закрыт",
+  "traderOffer.limitPerReset": "Макс. {max}/завоз",
+  "traderOffer.showMore": "Показать ещё ({count})",
+  "traderOffer.showFewer": "Свернуть",
+  "traderOffer.nonFirWarning":
+    "Купленные или выменянные предметы не имеют метки «Найдено в рейде» — подходят для Оружейника, Убежища и бартера, но не для сдачи по ГМ-квестам",
+  "fork.choiceForkFails": "Развилка · Провалит {count}",
+  "fork.failsTooltip": "Выполнение этого квеста провалит: {quests}",
 };
 
 export default ru;

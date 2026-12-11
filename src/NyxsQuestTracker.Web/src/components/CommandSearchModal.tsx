@@ -18,6 +18,7 @@ import {
   getQuestStatus,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
@@ -25,6 +26,7 @@ import { appStore, useAppStore } from "../state/store";
 import type { RequiredItemInventoryStackDto } from "../types/api";
 import { IconSearch } from "./Icons";
 import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
+import { TraderOffersBadge } from "./TraderOffersBadge";
 
 interface CommandSearchModalProps {
   open: boolean;
@@ -305,8 +307,28 @@ export function CommandSearchModal({
     }
 
     scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
-    return scored.slice(0, 8);
-  }, [query, fullAllocation, itemCatalog, state.inventoryStacks]);
+    return scored.slice(0, 8).map((entry) => ({
+      ...entry,
+      traderOffers: evaluateTraderOffersForTpls([entry.tpl], {
+        traderOffers: state.meta?.traderOffers,
+        questIndex,
+        statusMaps,
+        traderStatusById: state.traderStatusById,
+        inventoryStacks: state.inventoryStacks,
+        localeCode: locale,
+      }),
+    }));
+  }, [
+    query,
+    fullAllocation,
+    itemCatalog,
+    state.inventoryStacks,
+    state.meta?.traderOffers,
+    questIndex,
+    statusMaps,
+    state.traderStatusById,
+    locale,
+  ]);
 
   const unlockMatches = useMemo(() => {
     if (!query.trim()) return [];
@@ -484,7 +506,7 @@ export function CommandSearchModal({
                         role="option"
                         tabIndex={-1}
                         aria-selected={active}
-                        class={`nqt-command-item ${active ? "is-active" : ""}`}
+                        class={`nqt-command-item ${item.traderOffers.length > 0 ? "has-offers" : ""} ${active ? "is-active" : ""}`}
                         onMouseEnter={() => setActiveIndex(combinedIdx)}
                         onClick={() => {
                           appStore.setDashboardTab("items");
@@ -518,6 +540,20 @@ export function CommandSearchModal({
                             </span>
                           )}
                         </div>
+                        {item.traderOffers.length > 0 && (
+                          <div class="nqt-command-item-offers">
+                            <TraderOffersBadge
+                              offers={item.traderOffers}
+                              requiresFir={item.verdict.firNeeded > 0}
+                              compact
+                              maxVisible={2}
+                              onOpenQuest={(qid) => {
+                                appStore.openQuestDrawer(qid);
+                                onClose();
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })}

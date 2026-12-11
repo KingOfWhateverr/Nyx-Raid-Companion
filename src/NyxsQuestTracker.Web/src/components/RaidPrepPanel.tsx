@@ -5,7 +5,12 @@ import {
   type LoadoutCheckStatus,
   type RaidLoadoutEvaluation,
 } from "../domain/liveLoadout";
-import { formatUnlockCountdown } from "../domain/progressionIntel";
+import {
+  buildChoiceForkMap,
+  collectQuestDerankRisks,
+  formatUnlockCountdown,
+  getChoiceComparisonForQuest,
+} from "../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
   extractMapIdsFromRef,
@@ -24,6 +29,7 @@ import {
   type RaidPrepConstraintKind,
   type RaidPrepExfilRequirement,
 } from "../domain/raidPrep";
+import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
@@ -31,12 +37,15 @@ import { appStore, useAppStore } from "../state/store";
 import type { RequiredItemInventoryStackDto } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 import {
+  ChoiceForkBadge,
+  DerankRiskBadge,
   formatHourPad,
   PinQuestButton,
   QuestStatusBadge,
   RaidConstraintsPills,
   RepeatableCategoryBadge,
 } from "./StatusViews";
+import { TraderOffersBadge } from "./TraderOffersBadge";
 
 export interface RaidPrepPanelProps {
   questIndex: BuiltQuestIndex;
@@ -79,6 +88,11 @@ export function RaidPrepPanel({
   const state = useAppStore();
   const pinnedQuestIds = state.pinnedQuestIds;
   const repeatableQuests = state.repeatableQuests;
+
+  const choiceForkMap = useMemo(
+    () => buildChoiceForkMap(questIndex, statusMaps, state.traderStatusById),
+    [questIndex, statusMaps, state.traderStatusById]
+  );
 
   const raidMaps = useMemo(
     () => questIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
@@ -768,60 +782,78 @@ export function RaidPrepPanel({
                     <p class="nqt-text-muted nqt-text-sm">{t("maps.noBringItems")}</p>
                   ) : (
                     <ul class="nqt-prep-list">
-                      {raidPrep.bringIntoRaid.map((item) => (
-                        <li key={item.key} class="nqt-prep-item">
-                          <div class="nqt-prep-item-top">
-                            <span class="nqt-prep-item-label">
-                              <strong class="nqt-mono">
-                                {formatNumber(item.totalNeeded, locale)}×
-                              </strong>{" "}
-                              {item.label}
-                              {item.isExfilFee && (
-                                <span class="nqt-tag nqt-tag-vex" title={t("tooltip.vex")}>
-                                  {item.exfilNames && item.exfilNames.length > 0
-                                    ? t("raidPrep.vexFeeWithNames", {
-                                        exfils: item.exfilNames.join(", "),
-                                      })
-                                    : item.note || t("raidPrep.vexFeeTag")}
-                                </span>
-                              )}
-                              {item.isSpecialItem && (
-                                <span class="nqt-tag nqt-tag-event is-event">
-                                  {t("event.special")}
-                                </span>
-                              )}
-                            </span>
-                            {item.tpl && (
-                              <span
-                                class={`nqt-mono nqt-text-xs ${item.inStashCount >= item.totalNeeded ? "nqt-ok-text" : "nqt-warn-text"}`}
-                              >
-                                {t("maps.stashCount", {
-                                  count: formatNumber(item.inStashCount, locale),
-                                })}
+                      {raidPrep.bringIntoRaid.map((item) => {
+                        const itemOffers =
+                          !item.isExfilFee && item.tpl
+                            ? evaluateTraderOffersForTpls([item.tpl], {
+                                traderOffers: state.meta?.traderOffers,
+                                questIndex,
+                                statusMaps,
+                                traderStatusById: state.traderStatusById,
+                                inventoryStacks,
+                                localeCode: locale,
+                              })
+                            : [];
+                        return (
+                          <li key={item.key} class="nqt-prep-item">
+                            <div class="nqt-prep-item-top">
+                              <span class="nqt-prep-item-label">
+                                <strong class="nqt-mono">
+                                  {formatNumber(item.totalNeeded, locale)}×
+                                </strong>{" "}
+                                {item.label}
+                                {item.isExfilFee && (
+                                  <span class="nqt-tag nqt-tag-vex" title={t("tooltip.vex")}>
+                                    {item.exfilNames && item.exfilNames.length > 0
+                                      ? t("raidPrep.vexFeeWithNames", {
+                                          exfils: item.exfilNames.join(", "),
+                                        })
+                                      : item.note || t("raidPrep.vexFeeTag")}
+                                  </span>
+                                )}
+                                {item.isSpecialItem && (
+                                  <span class="nqt-tag nqt-tag-event is-event">
+                                    {t("event.special")}
+                                  </span>
+                                )}
                               </span>
-                            )}
-                          </div>
-                          <div class="nqt-prep-item-quests">
-                            {item.quests.map((q) => {
-                              const canOpen = questIndex.questById.has(q.questId);
-                              return canOpen ? (
-                                <button
-                                  key={q.questId}
-                                  type="button"
-                                  class="nqt-link-chip"
-                                  onClick={() => appStore.openQuestDrawer(q.questId)}
+                              {item.tpl && (
+                                <span
+                                  class={`nqt-mono nqt-text-xs ${item.inStashCount >= item.totalNeeded ? "nqt-ok-text" : "nqt-warn-text"}`}
                                 >
-                                  {q.title} ({formatNumber(q.count, locale)}×)
-                                </button>
-                              ) : (
-                                <span key={q.questId} class="nqt-tag">
-                                  {q.title} ({formatNumber(q.count, locale)}×)
+                                  {t("maps.stashCount", {
+                                    count: formatNumber(item.inStashCount, locale),
+                                  })}
                                 </span>
-                              );
-                            })}
-                          </div>
-                        </li>
-                      ))}
+                              )}
+                            </div>
+                            <div class="nqt-prep-item-quests">
+                              {item.quests.map((q) => {
+                                const canOpen = questIndex.questById.has(q.questId);
+                                return canOpen ? (
+                                  <button
+                                    key={q.questId}
+                                    type="button"
+                                    class="nqt-link-chip"
+                                    onClick={() => appStore.openQuestDrawer(q.questId)}
+                                  >
+                                    {q.title} ({formatNumber(q.count, locale)}×)
+                                  </button>
+                                ) : (
+                                  <span key={q.questId} class="nqt-tag">
+                                    {q.title} ({formatNumber(q.count, locale)}×)
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            {itemOffers.length > 0 && (
+                              <div class="nqt-prep-item-offers">
+                                <TraderOffersBadge offers={itemOffers} compact />
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -1083,6 +1115,21 @@ export function RaidPrepPanel({
                         const expiry = group.isRepeatable
                           ? formatUnlockCountdown(group.endTimeUnix)
                           : "";
+                        const questObj = !group.isRepeatable
+                          ? questIndex.questById.get(group.questId)
+                          : undefined;
+                        const fork = questObj
+                          ? getChoiceComparisonForQuest(questObj.questId, choiceForkMap)
+                          : null;
+                        const derankRisks = questObj
+                          ? collectQuestDerankRisks(
+                              questObj,
+                              questIndex,
+                              state.traderStatusById,
+                              fork
+                            )
+                          : [];
+                        const hasWarnings = Boolean(fork || derankRisks.length > 0);
                         return (
                           <div
                             key={group.questId}
@@ -1131,6 +1178,12 @@ export function RaidPrepPanel({
                                 />
                               </span>
                             </div>
+                            {hasWarnings && (
+                              <div class="nqt-quest-warning-row">
+                                <ChoiceForkBadge questId={group.questId} fork={fork} compact />
+                                <DerankRiskBadge risks={derankRisks} compact />
+                              </div>
+                            )}
                             <ul class="nqt-checklist-objs">
                               {group.objectives.map((obj) => (
                                 <li key={obj.objectiveId} class="nqt-checklist-obj">
