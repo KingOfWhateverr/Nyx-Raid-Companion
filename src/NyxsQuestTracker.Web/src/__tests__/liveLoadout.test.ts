@@ -40,7 +40,7 @@ function makeIndex(quests: QuestBranchDto[], indexVersion = "live-1") {
     specialItemTpls: [],
   };
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -1724,7 +1724,7 @@ describe("liveLoadout domain engine", () => {
     const statusMaps = buildLiveStatusMaps([]);
 
     const prevHideout: HideoutProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       hideoutVersion: "hv-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 10 },
@@ -1980,7 +1980,7 @@ describe("liveLoadout domain engine", () => {
     const statusMaps = buildLiveStatusMaps([]);
 
     const prevAchievements: AchievementProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       achievementsVersion: "av-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 15 },
@@ -2173,7 +2173,7 @@ describe("liveLoadout domain engine", () => {
       },
     ]);
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "vex-loadout-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

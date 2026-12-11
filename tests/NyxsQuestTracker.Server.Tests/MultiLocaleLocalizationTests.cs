@@ -238,7 +238,7 @@ public sealed class MultiLocaleLocalizationTests
             var traderAvatars = new TraderAvatarResolver(stack.Traders, new ImageRouterService(), new FileUtil());
 
             var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "2",
+                ApiVersion: "1.0.0",
                 IndexVersion: "idx-locale",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,

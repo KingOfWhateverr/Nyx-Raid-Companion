@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Hideout;
@@ -77,7 +78,7 @@ internal static class QuestBoardSettingsEndpoints
             }
 
             var updated = new QuestVisibilityStore.QuestVisibilitySettingsDto(
-                schemaVersion: 2,
+                schemaVersion: QuestBoardVersions.Schemas.QuestVisibility,
                 christmasMode: christmasMode,
                 halloweenMode: halloweenMode,
                 mortarStrikesMode: mortarStrikesMode,

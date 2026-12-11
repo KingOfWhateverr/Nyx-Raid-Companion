@@ -8,7 +8,8 @@ namespace NyxsQuestTracker.Server.Status;
 
 internal static class JsonFileBackedStore
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     public static T LoadOrDefault<T>(
         string path,
@@ -25,7 +26,7 @@ internal static class JsonFileBackedStore
         try
         {
             var json = File.ReadAllText(path);
-            var dto = JsonSerializer.Deserialize<T>(json);
+            var dto = JsonSerializer.Deserialize<T>(json, ReadOptions);
             var sanitized = sanitize is null ? dto : sanitize(dto);
             return sanitized ?? @default;
         }
@@ -60,7 +61,7 @@ internal static class JsonFileBackedStore
         try
         {
             var json = File.ReadAllText(path);
-            var dto = JsonSerializer.Deserialize<T>(json);
+            var dto = JsonSerializer.Deserialize<T>(json, ReadOptions);
             return sanitize is null ? dto : sanitize(dto);
         }
         catch (JsonException ex)
@@ -89,7 +90,7 @@ internal static class JsonFileBackedStore
             return;
         }
 
-        var json = JsonSerializer.Serialize(dto, Options);
+        var json = JsonSerializer.Serialize(dto, WriteOptions);
         AtomicFileWriter.WriteAllText(path, json);
     }
 }

@@ -7,7 +7,7 @@ namespace NyxsQuestTracker.Core.Models;
 public sealed record QuestMapOverrideFileDto
 {
     [JsonPropertyName("version")]
-    public int Version { get; init; } = 1;
+    public int Version { get; init; } = QuestBoardVersions.Schemas.QuestMapOverrides;
 
     [JsonPropertyName("scopedOverrides")]
     public Dictionary<string, IReadOnlyList<string>> ScopedOverrides { get; init; } =

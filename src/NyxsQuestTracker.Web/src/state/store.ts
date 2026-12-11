@@ -66,6 +66,16 @@ import {
   type RouteState,
   type TasksMode,
 } from "./router";
+import {
+  ALLOC_PRIORITY_KEY,
+  CRAFT_PINS_STORAGE_PREFIX,
+  HIDEOUT_PINS_STORAGE_PREFIX,
+  INCLUDE_REPEATABLES_KEY,
+  INDEX_CACHE_PREFIX,
+  PINS_STORAGE_PREFIX,
+  RECAP_BASELINE_PREFIX,
+  RECAP_FEED_PREFIX,
+} from "./storageVersions";
 
 export type BootPhase =
   | "connecting"
@@ -128,15 +138,7 @@ export interface AppStoreState {
   isUpdatingSettings: boolean;
 }
 
-const INDEX_CACHE_PREFIX = "nqt:index:v2:";
-const PINS_STORAGE_PREFIX = "nqt:pins:v1:";
-const HIDEOUT_PINS_STORAGE_PREFIX = "nqt:hideoutPins:v1:";
-const CRAFT_PINS_STORAGE_PREFIX = "nqt:craftPins:v1:";
-const RECAP_BASELINE_PREFIX = "nqt:recapBaseline:v1:";
-const RECAP_FEED_PREFIX = "nqt:recapFeed:v1:";
 const MAX_RECAP_FEED_EVENTS = 40;
-const ALLOC_PRIORITY_KEY = "nqt:pref:allocPriority:v1";
-const INCLUDE_REPEATABLES_KEY = "nqt:pref:includeRepeatables:v1";
 const MAX_PINS_PER_PROFILE = 500;
 const POLL_INTERVAL_MS = 3500;
 const WARMING_RETRY_MS = 2000;

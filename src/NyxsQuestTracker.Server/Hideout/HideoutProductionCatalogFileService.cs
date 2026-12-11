@@ -3,9 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core.Hashing;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
@@ -365,7 +364,7 @@ public sealed class HideoutProductionCatalogFileService
     }
 
     private static string ComputeVersion(string json)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+        => Sha256Hex.Compute(json);
 }
 
 public sealed record HideoutProductionRecipeDefinition(

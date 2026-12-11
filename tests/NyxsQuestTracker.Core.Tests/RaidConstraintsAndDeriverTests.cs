@@ -587,7 +587,7 @@ public sealed class RaidConstraintsAndDeriverTests
 
         var result = QuestStatusDeriver.Derive(
             projection: projection,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-v1",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
@@ -621,7 +621,7 @@ public sealed class RaidConstraintsAndDeriverTests
 
         var defaultResult = QuestStatusDeriver.Derive(
             projection: projection,
-            apiVersion: "1",
+            apiVersion: "1.0.0",
             statusVersion: "status-default",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",

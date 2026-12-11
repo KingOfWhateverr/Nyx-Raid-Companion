@@ -5,7 +5,7 @@ namespace NyxsQuestTracker.Core.Models;
 
 public sealed class EventQuestCatalogFileDto
 {
-    public int Version { get; set; } = 3;
+    public int Version { get; set; } = QuestBoardVersions.Schemas.EventQuestsCatalog;
     public List<EventQuestAdditionalGateDto> AdditionalGates { get; set; } = [];
     public Dictionary<string, string> ChainCategoryOverrides { get; set; } = [];
 

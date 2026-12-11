@@ -5,7 +5,7 @@
 .DESCRIPTION
   Verifies Quest Board availability, HTML shell and immutable ETag/304 asset caching,
   /questboard/api/meta (traders, Ground Zero exfils including Sandbox_VExit, traderOffers,
-  pmcLevelCumulativeXp), /questboard/api/index (apiVersion "2", Burning Rubber Sandbox_VExit),
+  pmcLevelCumulativeXp), /questboard/api/index (apiVersion "1.0.0", Burning Rubber Sandbox_VExit),
   all five conditional versioned endpoints (status, items, hideout, skills, achievements),
   the /questboard/api/settings/pins round-trip with guaranteed restore, and an optional
   /questboard/api/admin/rebuild completion check.
@@ -269,7 +269,7 @@ Write-CheckPass -Label 'GET /questboard/api/meta' -Detail "traders=$tradersCount
 
 # 5. GET /questboard/api/index
 $index = Invoke-JsonGet -PathAndQuery '/questboard/api/index'
-Assert-Condition -Condition ([string]$index.apiVersion -eq '2') -Message "/questboard/api/index apiVersion was '$($index.apiVersion)', expected '2'."
+Assert-Condition -Condition ([string]$index.apiVersion -eq '1.0.0') -Message "/questboard/api/index apiVersion was '$($index.apiVersion)', expected '1.0.0'."
 $indexTradersCount = @($index.traders).Count
 Assert-Condition -Condition ($indexTradersCount -gt 0) -Message '/questboard/api/index traders array is empty.'
 
@@ -285,42 +285,54 @@ $hasBurningVEx = @($burningNodes | Where-Object {
     $null -ne $_.PSObject.Properties['exitName'] -and $_.exitName -eq 'Sandbox_VExit'
   }).Count -gt 0
 Assert-Condition -Condition $hasBurningVEx -Message 'Burning Rubber does not have an objective with exitName=Sandbox_VExit.'
-Write-CheckPass -Label 'GET /questboard/api/index' -Detail "apiVersion=2, traders=$indexTradersCount, Burning Rubber exitName=Sandbox_VExit"
+Write-CheckPass -Label 'GET /questboard/api/index' -Detail "apiVersion=1.0.0, traders=$indexTradersCount, Burning Rubber exitName=Sandbox_VExit"
 
 # 6. Conditional known*Version checks across all 5 versioned endpoints
 $statusVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/status/version'
+Assert-Condition -Condition ([string]$statusVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/status/version apiVersion was '$($statusVersionDto.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$statusVersionDto.statusVersion)) -Message 'statusVersion is missing.'
 $statusCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$statusVersionDto.statusVersion))
+Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.0.0') -Message "/questboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $statusCond.PSObject.Properties['unchanged'] -and $statusCond.unchanged -eq $true) -Message '/questboard/api/status did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/status/version + conditional' -Detail 'unchanged=true'
+Write-CheckPass -Label 'GET /questboard/api/status/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
 $itemsVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/items/version'
+Assert-Condition -Condition ([string]$itemsVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/items/version apiVersion was '$($itemsVersionDto.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$itemsVersionDto.itemsVersion)) -Message 'itemsVersion is missing.'
 $itemsCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/items?knownItemsVersion={0}" -f [Uri]::EscapeDataString([string]$itemsVersionDto.itemsVersion))
+Assert-Condition -Condition ([string]$itemsCond.apiVersion -eq '1.0.0') -Message "/questboard/api/items?knownItemsVersion apiVersion was '$($itemsCond.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $itemsCond.PSObject.Properties['unchanged'] -and $itemsCond.unchanged -eq $true) -Message '/questboard/api/items did not return unchanged=true.'
 $itemsFull = Invoke-JsonGet -PathAndQuery '/questboard/api/items'
+Assert-Condition -Condition ([string]$itemsFull.apiVersion -eq '1.0.0') -Message "/questboard/api/items apiVersion was '$($itemsFull.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ([int]$itemsFull.trackedTemplateCount -gt 0) -Message '/questboard/api/items trackedTemplateCount is 0.'
-Write-CheckPass -Label 'GET /questboard/api/items/version + conditional + full' -Detail "unchanged=true, trackedTemplateCount=$($itemsFull.trackedTemplateCount)"
+Write-CheckPass -Label 'GET /questboard/api/items/version + conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, trackedTemplateCount=$($itemsFull.trackedTemplateCount)"
 
 $hideoutVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/hideout/version'
+Assert-Condition -Condition ([string]$hideoutVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/hideout/version apiVersion was '$($hideoutVersionDto.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$hideoutVersionDto.hideoutVersion)) -Message 'hideoutVersion is missing.'
 $hideoutCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/hideout?knownHideoutVersion={0}" -f [Uri]::EscapeDataString([string]$hideoutVersionDto.hideoutVersion))
+Assert-Condition -Condition ([string]$hideoutCond.apiVersion -eq '1.0.0') -Message "/questboard/api/hideout apiVersion was '$($hideoutCond.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $hideoutCond.PSObject.Properties['unchanged'] -and $hideoutCond.unchanged -eq $true) -Message '/questboard/api/hideout did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/hideout/version + conditional' -Detail 'unchanged=true'
+Write-CheckPass -Label 'GET /questboard/api/hideout/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
 $skillsVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/skills/version'
+Assert-Condition -Condition ([string]$skillsVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/skills/version apiVersion was '$($skillsVersionDto.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$skillsVersionDto.skillsVersion)) -Message 'skillsVersion is missing.'
 $skillsCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/skills?knownSkillsVersion={0}" -f [Uri]::EscapeDataString([string]$skillsVersionDto.skillsVersion))
+Assert-Condition -Condition ([string]$skillsCond.apiVersion -eq '1.0.0') -Message "/questboard/api/skills apiVersion was '$($skillsCond.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $skillsCond.PSObject.Properties['unchanged'] -and $skillsCond.unchanged -eq $true) -Message '/questboard/api/skills did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/skills/version + conditional' -Detail 'unchanged=true'
+Write-CheckPass -Label 'GET /questboard/api/skills/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
 $achVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/achievements/version'
+Assert-Condition -Condition ([string]$achVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements/version apiVersion was '$($achVersionDto.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$achVersionDto.achievementsVersion)) -Message 'achievementsVersion is missing.'
 $achCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/achievements?knownAchievementsVersion={0}" -f [Uri]::EscapeDataString([string]$achVersionDto.achievementsVersion))
+Assert-Condition -Condition ([string]$achCond.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements?knownAchievementsVersion apiVersion was '$($achCond.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $achCond.PSObject.Properties['unchanged'] -and $achCond.unchanged -eq $true) -Message '/questboard/api/achievements did not return unchanged=true.'
 $achFull = Invoke-JsonGet -PathAndQuery '/questboard/api/achievements'
+Assert-Condition -Condition ([string]$achFull.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements apiVersion was '$($achFull.apiVersion)', expected '1.0.0'."
 Assert-Condition -Condition ($null -ne $achFull.summary -and [int]$achFull.summary.total -gt 0) -Message '/questboard/api/achievements summary.total is 0.'
-Write-CheckPass -Label 'GET /questboard/api/achievements/version + conditional + full' -Detail "unchanged=true, total=$($achFull.summary.total)"
+Write-CheckPass -Label 'GET /questboard/api/achievements/version + conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, total=$($achFull.summary.total)"
 
 # 7. /questboard/api/settings/pins round-trip with guaranteed restore
 $origPins = Invoke-JsonGet -PathAndQuery '/questboard/api/settings/pins'

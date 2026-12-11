@@ -4,9 +4,10 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Skills;
@@ -21,7 +22,7 @@ namespace NyxsQuestTracker.Server.Hideout;
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileHideoutProgressSnapshotProvider
 {
-    private const string ApiVersion = "1";
+    private const string ApiVersion = QuestBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
     private static readonly FrozenSet<string> CurrencyTemplateIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -444,7 +445,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     }
 
     private static string HashCanonical(StringBuilder canonical)
-        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString()))).ToLowerInvariant();
+        => Sha256Hex.Compute(canonical.ToString());
 
     private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
         IReadOnlyList<HideoutRequirementRaw> raws,

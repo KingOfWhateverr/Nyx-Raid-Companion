@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NyxsQuestTracker.Core.Hashing;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -217,8 +217,7 @@ public sealed class QuestSkillRequirementCatalog
                 .Append(requirement.ConditionSection).Append('\u001e');
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
-            .ToLowerInvariant();
+        return Sha256Hex.Compute(canonical.ToString());
     }
 }
 

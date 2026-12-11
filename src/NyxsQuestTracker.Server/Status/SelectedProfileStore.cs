@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -18,9 +20,17 @@ public sealed class SelectedProfileStore
     private string? _selectedProfileId;
 
     public SelectedProfileStore(ISptLogger<NyxsQuestTrackerMod> logger)
+        : this(logger, filePath: null)
+    {
+    }
+
+    internal SelectedProfileStore(ISptLogger<NyxsQuestTrackerMod> logger, string? filePath)
     {
         _logger = logger;
+        _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
+
+    private readonly string? _customFilePath;
 
     public string? TryGetSelectedProfileId()
     {
@@ -43,8 +53,12 @@ public sealed class SelectedProfileStore
             EnsureLoaded();
 
             var normalized = profileId.Trim();
-            var path = GetPath();
-            var dto = new SelectionDto { ProfileId = normalized };
+            var path = ResolvePath();
+            var dto = new SelectionDto
+            {
+                SchemaVersion = QuestBoardVersions.Schemas.ProfileSelection,
+                ProfileId = normalized
+            };
             JsonFileBackedStore.Save(path, dto, Sanitize);
             _selectedProfileId = normalized;
         }
@@ -57,7 +71,7 @@ public sealed class SelectedProfileStore
             return;
         }
 
-        var path = GetPath();
+        var path = ResolvePath();
         var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize, LogLoadFailure);
         var id = dto?.ProfileId;
         _selectedProfileId = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
@@ -75,17 +89,29 @@ public sealed class SelectedProfileStore
             return null;
         }
 
-        return new SelectionDto { ProfileId = id.Trim() };
+        return new SelectionDto
+        {
+            SchemaVersion = QuestBoardVersions.Schemas.ProfileSelection,
+            ProfileId = id.Trim()
+        };
     }
 
-    private static string GetPath()
+    private string ResolvePath()
     {
+        if (_customFilePath is not null)
+        {
+            return _customFilePath;
+        }
+
         var dir = ModPathResolver.EnsureDataDirectory();
         return Path.Combine(dir, FileName);
     }
 
     private sealed class SelectionDto
     {
+        [JsonPropertyName("schemaVersion")]
+        public int SchemaVersion { get; set; } = QuestBoardVersions.Schemas.ProfileSelection;
+
         public string? ProfileId { get; set; }
     }
 }

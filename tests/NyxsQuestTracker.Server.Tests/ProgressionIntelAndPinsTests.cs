@@ -659,7 +659,7 @@ public sealed class ProgressionIntelAndPinsTests
         var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders);
         var traderAvatars = new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil());
         var tree = new QuestTreeIndexResponseDto(
-            ApiVersion: "2",
+            ApiVersion: "1.0.0",
             IndexVersion: "idx-meta",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
@@ -1013,7 +1013,7 @@ public sealed class ProgressionIntelAndPinsTests
             };
 
             var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "2",
+                ApiVersion: "1.0.0",
                 IndexVersion: "idx-status-test",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
@@ -1305,7 +1305,7 @@ public sealed class ProgressionIntelAndPinsTests
             Children: []);
 
         var tree = new QuestTreeIndexResponseDto(
-            ApiVersion: "2",
+            ApiVersion: "1.0.0",
             IndexVersion: "idx-items-test",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
@@ -1585,7 +1585,7 @@ public sealed class ProgressionIntelAndPinsTests
         var provider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
 
         var indexDto = new QuestIndexResponseDto(
-            ApiVersion: "1",
+            ApiVersion: "1.0.0",
             IndexVersion: tree.IndexVersion,
             GeneratedAtUtc: tree.GeneratedAtUtc,
             BuildDurationMs: 0,

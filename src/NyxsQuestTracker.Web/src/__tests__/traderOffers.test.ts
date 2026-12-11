@@ -106,7 +106,7 @@ function makeBaseIndex() {
   };
 
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion: "offers-test-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -533,7 +533,7 @@ describe("traderOffers domain", () => {
       };
 
       const tree: QuestTreeIndexResponseDto = {
-        apiVersion: "2",
+        apiVersion: "1.0.0",
         indexVersion: "collect-derank-1",
         generatedAtUtc: "2026-01-01T00:00:00Z",
         buildDurationMs: 1,

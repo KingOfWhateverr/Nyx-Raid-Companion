@@ -4,9 +4,10 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using NyxsQuestTracker.Core;
+using NyxsQuestTracker.Core.Hashing;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
@@ -21,7 +22,7 @@ namespace NyxsQuestTracker.Server.Items;
 [Injectable(InjectionType.Scoped)]
 public sealed class ProfileRequiredItemInventorySnapshotProvider
 {
-    private const string ApiVersion = "1";
+    private const string ApiVersion = QuestBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
     private static readonly object StaticTemplateCacheGate = new();
     private static StaticTemplateCacheEntry? s_staticTemplateCache;
@@ -382,8 +383,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
         AppendLoadoutToCanonicalVersion(canonical, loadout);
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
-            .ToLowerInvariant();
+        return Sha256Hex.Compute(canonical.ToString());
     }
 
     private static void AppendLoadoutToCanonicalVersion(StringBuilder canonical, PmcLoadoutSnapshotDto? loadout)

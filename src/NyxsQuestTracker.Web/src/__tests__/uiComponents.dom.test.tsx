@@ -185,7 +185,7 @@ function setupFetchMock(): void {
     }
     if (path === "/questboard/api/status") {
       return jsonResponse({
-        apiVersion: "2",
+        apiVersion: "1.0.0",
         indexVersion: fx.indexVersion,
         statusVersion: `st-${fx.indexVersion}`,
         generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -204,7 +204,7 @@ function setupFetchMock(): void {
     }
     if (path === "/questboard/api/items") {
       return jsonResponse({
-        apiVersion: "2",
+        apiVersion: "1.0.0",
         indexVersion: fx.indexVersion,
         itemsVersion: `it-${fx.indexVersion}`,
         generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -218,7 +218,7 @@ function setupFetchMock(): void {
     if (path === "/questboard/api/hideout") {
       return jsonResponse(
         fx.hideoutProgress ?? {
-          apiVersion: "2",
+          apiVersion: "1.0.0",
           hideoutVersion: `ho-${fx.indexVersion}`,
           generatedAtUtc: "2026-01-01T00:00:00Z",
           profile,
@@ -231,7 +231,7 @@ function setupFetchMock(): void {
     }
     if (path === "/questboard/api/skills") {
       return jsonResponse({
-        apiVersion: "2",
+        apiVersion: "1.0.0",
         indexVersion: fx.indexVersion,
         skillsVersion: `sk-${fx.indexVersion}`,
         generatedAtUtc: "2026-01-01T00:00:00Z",
@@ -241,7 +241,7 @@ function setupFetchMock(): void {
     }
     if (path === "/questboard/api/achievements") {
       return jsonResponse({
-        apiVersion: "1",
+        apiVersion: "1.0.0",
         achievementsVersion: `ach-${fx.indexVersion}`,
         generatedAtUtc: "2026-01-01T00:00:00Z",
         profile,
@@ -653,7 +653,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
   };
 
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -764,7 +764,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
   ];
 
   const hideoutProgress: HideoutProgressResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     hideoutVersion: `ho-${indexVersion}`,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     profile: {
@@ -1320,7 +1320,7 @@ describe("uiComponents happy-dom integration", () => {
   it("4. HideoutTab defaults Hide Completed ON, filters Station Crafts search, and Pin Craft updates appStore & GlobalPinnedLootPanel", async () => {
     const base = makeRichDomainFixture("hideout-crafts-1");
     base.hideoutProgress = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       hideoutVersion: "ho-crafts-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "pmc-test-1", nickname: "NyxTester", side: "Usec", level: 10 },
@@ -1573,7 +1573,7 @@ describe("uiComponents happy-dom integration", () => {
     };
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "traders-kappa-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

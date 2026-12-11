@@ -231,7 +231,7 @@ function makeRaidPrepFixture() {
   };
 
   const tree: QuestTreeIndexResponseDto = {
-    apiVersion: "2",
+    apiVersion: "1.0.0",
     indexVersion: "raidprep-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
@@ -583,7 +583,7 @@ describe("raidPrep engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "synergy-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -815,7 +815,7 @@ describe("raidPrep engine", () => {
       specialItemTpls: [],
     };
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "rank-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -935,7 +935,7 @@ describe("raidPrep engine", () => {
     const suppressorTpls = Array.from({ length: 12 }, (_, idx) => [`tpl-supp-${idx + 1}`]);
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "dnf-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -1185,7 +1185,7 @@ describe("raidPrep engine", () => {
     };
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "vex-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

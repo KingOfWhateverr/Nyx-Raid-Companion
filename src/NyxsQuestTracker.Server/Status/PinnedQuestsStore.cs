@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -13,7 +14,7 @@ namespace NyxsQuestTracker.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class PinnedQuestsStore
 {
-    internal const int CurrentSchemaVersion = 1;
+    internal const int CurrentSchemaVersion = QuestBoardVersions.Schemas.Pins;
     internal const int MaxPinsPerProfile = 500;
     private const string FileName = "pins.json";
 

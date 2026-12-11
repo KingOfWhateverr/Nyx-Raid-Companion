@@ -524,7 +524,7 @@ public sealed class PmcLoadoutSnapshotTests
             var questIndexProvider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
             var tree = new QuestTreeIndexResponseDto("2", "idx-loadout", "2026-01-01T00:00:00Z", 1, new QuestTreeIndexStatsDto(0, 0, 0, 0), []);
             var indexDto = new QuestIndexResponseDto(
-                ApiVersion: "1",
+                ApiVersion: "1.0.0",
                 IndexVersion: tree.IndexVersion,
                 GeneratedAtUtc: tree.GeneratedAtUtc,
                 BuildDurationMs: 0,

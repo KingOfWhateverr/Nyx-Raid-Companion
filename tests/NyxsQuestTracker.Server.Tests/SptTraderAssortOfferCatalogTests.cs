@@ -705,7 +705,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             FailRules: []);
 
         return new QuestTreeIndexResponseDto(
-            ApiVersion: "2",
+            ApiVersion: "1.0.0",
             IndexVersion: "idx-offers",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,

@@ -120,7 +120,7 @@ describe("i18n & canonical labeling", () => {
     });
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "gs-i18n",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -312,7 +312,7 @@ describe("i18n & canonical labeling", () => {
     });
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "trader-unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -368,7 +368,7 @@ describe("i18n & canonical labeling", () => {
   it("builds achievement unlock search entries while filtering non-unlock currency rewards", () => {
     const ragmanId = "5ac3b934156ae10c4430e83c";
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "ach-unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
@@ -378,7 +378,7 @@ describe("i18n & canonical labeling", () => {
     const index = buildQuestIndex(tree, null);
 
     const achievementsProgress: AchievementProgressResponseDto = {
-      apiVersion: "1",
+      apiVersion: "1.0.0",
       achievementsVersion: "av-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       profile: { profileId: "pmc-1", nickname: "Nyx", side: "Usec", level: 25 },
@@ -535,7 +535,7 @@ describe("i18n & canonical labeling", () => {
     });
 
     const tree: QuestTreeIndexResponseDto = {
-      apiVersion: "2",
+      apiVersion: "1.0.0",
       indexVersion: "trader-access-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,

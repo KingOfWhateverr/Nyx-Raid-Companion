@@ -1,13 +1,13 @@
+import { BACKUP_SCHEMA, BACKUP_VERSION } from "../state/storageVersions";
 import type { QuestVisibilitySettingsDto, UpdateQuestVisibilityRequestDto } from "../types/api";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 
-export const BACKUP_SCHEMA = "nyxs-quest-tracker-backup" as const;
-export const BACKUP_VERSION = 1 as const;
+export { BACKUP_SCHEMA, BACKUP_VERSION };
 export const MAX_BACKUP_PINS_PER_LIST = 500;
 
 export interface QuestBoardBackupPayloadV1 {
-  schema: "nyxs-quest-tracker-backup";
-  version: 1;
+  schema: typeof BACKUP_SCHEMA;
+  version: typeof BACKUP_VERSION;
   exportedAtUtc: string;
   profileId: string;
   profileNickname?: string;

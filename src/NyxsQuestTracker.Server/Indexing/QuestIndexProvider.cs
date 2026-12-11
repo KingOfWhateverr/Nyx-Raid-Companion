@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
@@ -14,7 +15,7 @@ namespace NyxsQuestTracker.Server.Indexing;
 [Injectable(InjectionType.Singleton, OnLoadOrder.PostLoad)]
 public sealed partial class QuestIndexProvider : IOnLoad
 {
-    internal const string CurrentApiVersion = "1";
+    internal const string CurrentApiVersion = QuestBoardVersions.ApiVersion;
 
     // Escape from Tarkov currently caps PMC level at 79. Any extracted quest level above this is treated as invalid.
     internal const int MaxValidQuestLevel = 79;
