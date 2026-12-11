@@ -208,6 +208,8 @@ public sealed class InternalVersioningAndSchemasTests
                 BearOnlyQuests = [],
                 ProfileBlacklist = [],
                 ProfileWhitelist = [],
+                WithheldQuests = [],
+                HiddenVariableGates = [],
                 RepeatableQuestTemplates = null!,
                 ShowNonSeasonalEventQuests = false,
                 EventQuests = [],
@@ -424,6 +426,15 @@ public sealed class InternalVersioningAndSchemasTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = [],
         };
 
     private static HideoutTable CreateEmptyHideoutTable()
