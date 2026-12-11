@@ -905,6 +905,62 @@ const po: TranslationDictionary = {
     "Itens comprados ou trocados não são Encontrado em incursão — servem para Armeiro, Esconderijo e trocas, não para entregas FIR",
   "fork.choiceForkFails": "Escolha · Falha {count}",
   "fork.failsTooltip": "Concluir esta missão faz falhar: {quests}",
+
+  "item.equippedOnPmc": "{count} no PMC",
+  "verdict.equippedProtectedNote": "{count} equipado no PMC — protegido de sugestões de venda",
+  "progress.gunsmithEquippedPill": "no PMC ({count} equipado)",
+
+  "shortcuts.triggerAria": "Atalhos de teclado",
+  "shortcuts.triggerTitle": "Atalhos de teclado (?)",
+  "shortcuts.dialogAria": "Atalhos de teclado",
+  "shortcuts.title": "Atalhos de teclado",
+  "shortcuts.closeAria": "Fechar atalhos de teclado",
+  "shortcuts.groupGlobal": "Global",
+  "shortcuts.groupSearch": "Pesquisa de comandos",
+  "shortcuts.groupTree": "Árvore de missões",
+  "shortcuts.openSearch": "Abrir pesquisa de comandos",
+  "shortcuts.toggleShortcuts": "Alternar atalhos de teclado",
+  "shortcuts.closeOverlay": "Fechar o modal, painel ou caminho focado superior",
+  "shortcuts.searchNav": "Navegar nos resultados da pesquisa",
+  "shortcuts.searchOpen": "Abrir missão ou aba selecionada",
+  "shortcuts.searchFocusPath": "Focar caminho de dependências na Árvore de missões",
+  "shortcuts.treeZoom": "Ampliar / reduzir Árvore de missões",
+  "shortcuts.treeFit": "Ajustar gráfico à tela",
+  "shortcuts.treeCenter": "Centralizar nas missões ativas",
+  "shortcuts.treePan": "Mover a tela da Árvore de missões",
+  "shortcuts.dragKey": "Arrastar",
+  "shortcuts.scrollKey": "Roda",
+  "shortcuts.openModalBtn": "Abrir janela de atalhos",
+
+  "settings.backupTitle": "Backup e gerenciamento de fixados",
+  "settings.backupDesc":
+    "Exporte ou restaure seus itens fixados do perfil, preferências de alocação e visibilidade de missões como JSON portátil.",
+  "settings.pinCounts": "{quests} Missões · {hideout} Esconderijo · {crafts} Produções",
+  "settings.exportBackup": "Exportar backup (.json)",
+  "settings.importBackup": "Importar backup (.json)",
+  "settings.clearAllPins": "Limpar todos os fixados do perfil",
+  "settings.confirmClearAllPins": "Confirmar limpeza",
+  "settings.cancelClearPins": "Cancelar",
+  "settings.exportSuccess": "Backup exportado para {profile}.",
+  "settings.importSuccess":
+    "Importadas {quests} missões fixadas, {hideout} fixados do Esconderijo, {crafts} produções fixadas e preferências.",
+  "settings.importErrorInvalidJson": "Não foi possível ler o arquivo de backup — JSON inválido.",
+  "settings.importErrorUnsupportedSchema": "Formato de arquivo de backup não suportado.",
+  "settings.importErrorUnsupportedVersion": "Versão de backup não suportada.",
+  "settings.importErrorInvalidPayload":
+    "O arquivo de backup não possui campos obrigatórios ou tem valores inválidos.",
+  "settings.importErrorFailed": "Falha ao aplicar o backup: {error}",
+  "settings.pinsCleared":
+    "Todos os fixados de missões, Esconderijo e produção do perfil ativo foram limpos.",
+  "settings.shortcutsTitle": "Atalhos de teclado",
+  "settings.shortcutsDesc": "Controles rápidos de teclado em todo o Quadro de Missões.",
+
+  "ops.cardTitle": "Missões operacionais (Diárias e Semanais) ({count})",
+  "ops.instantTurnIn": "Entrega imediata",
+  "ops.mapSynergy": "Sinergia de mapa (+{count})",
+  "ops.mapSynergyTitle": "Abrir Preparação para {map}",
+  "ops.expiringSoon": "Expira em breve · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} prontos",
 };
 
 export default po;

@@ -11,6 +11,7 @@ import {
 import {
   type AllocationSourceTier,
   buildItemAllocations,
+  getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
   isCurrencyTemplateId,
@@ -68,6 +69,8 @@ function recomputeGroupFromCommitments(
     | "qualifiers"
     | "inStashTotal"
     | "inStashFir"
+    | "equippedTotal"
+    | "equippedFir"
   >,
   commitments: readonly ItemAllocationCommitment[]
 ): ItemAllocationGroup {
@@ -117,6 +120,8 @@ function recomputeGroupFromCommitments(
     isContended: questNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
     inStashTotal: base.inStashTotal,
     inStashFir: base.inStashFir,
+    equippedTotal: base.equippedTotal,
+    equippedFir: base.equippedFir,
     allocatedTotal,
     shortageTotal,
     activeNeeded,
@@ -183,13 +188,21 @@ export function RequiredItemsTab({
     search.trim().length > 0;
 
   const stashCountsByTpl = useMemo(() => {
-    const map = new Map<string, { total: number; fir: number }>();
+    const map = new Map<
+      string,
+      { total: number; fir: number; equipped: number; equippedFir: number }
+    >();
     for (const stack of inventoryStacks) {
       const tpl = stack.templateId?.trim().toLowerCase();
       if (!tpl || stack.count <= 0) continue;
-      const cur = map.get(tpl) ?? { total: 0, fir: 0 };
+      const cur = map.get(tpl) ?? { total: 0, fir: 0, equipped: 0, equippedFir: 0 };
       cur.total += stack.count;
-      if (stack.foundInRaid) cur.fir += stack.count;
+      const eq = getStackEquippedCount(stack);
+      cur.equipped += eq;
+      if (stack.foundInRaid) {
+        cur.fir += stack.count;
+        cur.equippedFir += eq;
+      }
       map.set(tpl, cur);
     }
     return map;
@@ -330,6 +343,8 @@ export function RequiredItemsTab({
             const stash = stashCountsByTpl.get(normTpl) ?? {
               total: Math.max(0, ing.inStashCount ?? 0),
               fir: 0,
+              equipped: 0,
+              equippedFir: 0,
             };
             targetGroup = recomputeGroupFromCommitments(
               {
@@ -346,6 +361,8 @@ export function RequiredItemsTab({
                 },
                 inStashTotal: stash.total,
                 inStashFir: stash.fir,
+                equippedTotal: stash.equipped,
+                equippedFir: stash.equippedFir,
               },
               []
             );
@@ -532,22 +549,29 @@ export function RequiredItemsTab({
     }
 
     const ownedByTpl = new Map<string, number>();
+    const equippedByTpl = new Map<string, number>();
     const uniqueNormTpls = Array.from(
       new Set(activeGroup.targetItemTpls.map((tpl) => tpl.trim().toLowerCase()).filter(Boolean))
     );
     for (const normTpl of uniqueNormTpls) {
       const tplSet = new Set([normTpl]);
       let sum = 0;
+      let eqSum = 0;
       for (const stack of inventoryStacks) {
         if (stack.count <= 0) continue;
         if (stackMatchesQualifiers(tplSet, activeGroup.qualifiers, stack)) {
           sum += stack.count;
+          eqSum += getStackEquippedCount(stack);
         }
       }
       ownedByTpl.set(normTpl, sum);
+      equippedByTpl.set(normTpl, Math.min(sum, eqSum));
     }
 
-    const byLabel = new Map<string, { label: string; owned: number; seenTpls: Set<string> }>();
+    const byLabel = new Map<
+      string,
+      { label: string; owned: number; equipped: number; seenTpls: Set<string> }
+    >();
     for (let i = 0; i < activeGroup.targetItemTpls.length; i++) {
       const rawTpl = activeGroup.targetItemTpls[i]?.trim();
       if (!rawTpl) continue;
@@ -555,24 +579,27 @@ export function RequiredItemsTab({
       const label = (activeGroup.targetItemLabels[i] ?? "").trim() || rawTpl;
       const labelKey = label.toLowerCase();
       const ownedForTpl = ownedByTpl.get(normTpl) ?? 0;
+      const eqForTpl = equippedByTpl.get(normTpl) ?? 0;
 
       const existing = byLabel.get(labelKey);
       if (existing) {
         if (!existing.seenTpls.has(normTpl)) {
           existing.seenTpls.add(normTpl);
           existing.owned += ownedForTpl;
+          existing.equipped += eqForTpl;
         }
       } else {
         byLabel.set(labelKey, {
           label,
           owned: ownedForTpl,
+          equipped: eqForTpl,
           seenTpls: new Set([normTpl]),
         });
       }
     }
 
     const entries = Array.from(byLabel.values())
-      .map(({ label, owned }) => ({ label, owned }))
+      .map(({ label, owned, equipped }) => ({ label, owned, equipped }))
       .sort((a, b) => {
         const aOwned = a.owned > 0 ? 1 : 0;
         const bOwned = b.owned > 0 ? 1 : 0;
@@ -996,6 +1023,13 @@ export function RequiredItemsTab({
                               ×{formatNumber(entry.owned, locale)}
                             </span>
                           )}
+                          {entry.equipped > 0 && (
+                            <span class="nqt-equipped-pill nqt-mono">
+                              {t("item.equippedOnPmc", {
+                                count: formatNumber(entry.equipped, locale),
+                              })}
+                            </span>
+                          )}
                         </span>
                       ));
                     })()}
@@ -1014,6 +1048,13 @@ export function RequiredItemsTab({
                     {formatNumber(activeGroup.inStashFir, locale)} /{" "}
                     {formatNumber(activeGroup.inStashTotal, locale)}
                   </strong>
+                  {activeGroup.equippedTotal > 0 && (
+                    <span class="nqt-equipped-pill nqt-mono">
+                      {t("item.equippedOnPmc", {
+                        count: formatNumber(activeGroup.equippedTotal, locale),
+                      })}
+                    </span>
+                  )}
                 </div>
                 <div class="nqt-kpi-mini">
                   <span>{t("progress.allocated")}</span>
@@ -1052,6 +1093,13 @@ export function RequiredItemsTab({
                                   })
                                 : t("verdict.safeToSellNone")}
                         </strong>
+                        {keepVerdict.equippedTotal > 0 && (
+                          <span class="nqt-equipped-pill nqt-mono">
+                            {t("item.equippedOnPmc", {
+                              count: formatNumber(keepVerdict.equippedTotal, locale),
+                            })}
+                          </span>
+                        )}
                       </div>
                       <div class="nqt-verdict-meta nqt-mono">
                         <span>
@@ -1064,6 +1112,13 @@ export function RequiredItemsTab({
                             stashNonFir: formatNumber(keepVerdict.inStashNonFir, locale),
                           })}
                         </span>
+                        {keepVerdict.equippedProtected > 0 && (
+                          <span class="nqt-verdict-protected-note">
+                            {t("verdict.equippedProtectedNote", {
+                              count: formatNumber(keepVerdict.equippedProtected, locale),
+                            })}
+                          </span>
+                        )}
                         {(keepVerdict.surplusFir > 0 || keepVerdict.surplusNonFir > 0) && (
                           <span>
                             {t("verdict.surplusBreakdown", {

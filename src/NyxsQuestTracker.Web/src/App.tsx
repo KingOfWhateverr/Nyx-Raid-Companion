@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
+import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { QuestDetailDrawer } from "./components/QuestDetailDrawer";
 import { BootScreen } from "./components/StatusViews";
@@ -15,34 +16,52 @@ export function App(): JSX.Element {
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
     appStore.start();
     return () => appStore.destroy();
   }, []);
 
-  // Global Command Search shortcut: Ctrl+K / Cmd+K / '/'
+  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
-        return;
-      }
-
-      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const target = e.target as HTMLElement | null;
-        if (
-          target &&
+    const isEditableTarget = (target: HTMLElement | null) =>
+      Boolean(
+        target &&
           (target.tagName === "INPUT" ||
             target.tagName === "TEXTAREA" ||
             target.tagName === "SELECT" ||
             target.isContentEditable)
-        ) {
-          return;
-        }
+      );
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setShortcutsOpen(false);
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (isEditableTarget(target)) {
+        return;
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        setShortcutsOpen(false);
         setSearchOpen(true);
+        return;
+      }
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setSearchOpen(false);
+        setShortcutsOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -59,10 +78,18 @@ export function App(): JSX.Element {
     <div class="nqt-app-shell">
       <TopBar
         state={state}
-        onOpenSearch={() => setSearchOpen(true)}
+        onOpenSearch={() => {
+          setShortcutsOpen(false);
+          setSearchOpen(true);
+        }}
+        onOpenShortcuts={() => {
+          setSearchOpen(false);
+          setShortcutsOpen((prev) => !prev);
+        }}
+        shortcutsOpen={shortcutsOpen}
         recapOpen={recapOpen}
         onRecapOpenChange={setRecapOpen}
-        suppressRecapEscape={searchOpen}
+        suppressRecapEscape={searchOpen || shortcutsOpen}
       />
       <LiveAlertsBar state={state} />
 
@@ -97,19 +124,30 @@ export function App(): JSX.Element {
             selectedTraderId={route.trader}
             focusQuestId={route.focus}
             selectedDrawerQuestId={route.quest}
-            suppressHotkeys={searchOpen || recapOpen}
-            onOpenSearch={() => setSearchOpen(true)}
+            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen}
+            onOpenSearch={() => {
+              setShortcutsOpen(false);
+              setSearchOpen(true);
+            }}
           />
         )}
 
-        {route.view === "settings" && <SettingsView state={state} />}
+        {route.view === "settings" && (
+          <SettingsView
+            state={state}
+            onOpenShortcuts={() => {
+              setSearchOpen(false);
+              setShortcutsOpen(true);
+            }}
+          />
+        )}
       </main>
 
       <QuestDetailDrawer
         questId={route.quest}
         questIndex={questIndex}
         statusMaps={statusMaps}
-        suppressEscape={searchOpen || recapOpen}
+        suppressEscape={searchOpen || recapOpen || shortcutsOpen}
       />
 
       <CommandSearchModal
@@ -118,6 +156,8 @@ export function App(): JSX.Element {
         statusMaps={statusMaps}
         onClose={() => setSearchOpen(false)}
       />
+
+      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

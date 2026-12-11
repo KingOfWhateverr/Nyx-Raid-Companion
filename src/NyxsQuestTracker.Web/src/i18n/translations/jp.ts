@@ -901,6 +901,63 @@ const jp: TranslationDictionary = {
     "購入・物々交換品はレイド内発見(FIR)になりません — ガンスミス、ハイドアウト、交換には使用可能ですがFIR納品タスクには使えません",
   "fork.choiceForkFails": "分岐選択 · 失敗 {count}",
   "fork.failsTooltip": "このタスクを完了すると失敗します: {quests}",
+
+  "item.equippedOnPmc": "PMC装備 {count}",
+  "verdict.equippedProtectedNote": "PMCに {count} 個装備中 — 売却推奨から保護されています",
+  "progress.gunsmithEquippedPill": "PMC上 ({count} 装備中)",
+
+  "shortcuts.triggerAria": "キーボードショートカット",
+  "shortcuts.triggerTitle": "キーボードショートカット (?)",
+  "shortcuts.dialogAria": "キーボードショートカット",
+  "shortcuts.title": "キーボードショートカット",
+  "shortcuts.closeAria": "キーボードショートカットを閉じる",
+  "shortcuts.groupGlobal": "グローバル",
+  "shortcuts.groupSearch": "コマンド検索",
+  "shortcuts.groupTree": "タスクツリー",
+  "shortcuts.openSearch": "コマンド検索を開く",
+  "shortcuts.toggleShortcuts": "キーボードショートカットを表示/非表示",
+  "shortcuts.closeOverlay": "最前面のモーダル、ドロワー、またはフォーカス経路を閉じる",
+  "shortcuts.searchNav": "検索結果を移動",
+  "shortcuts.searchOpen": "選択中のタスクまたはタブを開く",
+  "shortcuts.searchFocusPath": "タスクツリーで前提ルートをフォーカス",
+  "shortcuts.treeZoom": "タスクツリーを拡大 / 縮小",
+  "shortcuts.treeFit": "グラフを画面に合わせる",
+  "shortcuts.treeCenter": "進行中のタスクを中心に表示",
+  "shortcuts.treePan": "タスクツリーのキャンバスを移動",
+  "shortcuts.dragKey": "ドラッグ",
+  "shortcuts.scrollKey": "スクロール",
+  "shortcuts.openModalBtn": "ショートカット一覧を開く",
+
+  "settings.backupTitle": "バックアップとピン留め管理",
+  "settings.backupDesc":
+    "プロフィールのピン留め、割り当て設定、タスク表示設定をポータブルなJSON形式でエクスポートまたは復元します。",
+  "settings.pinCounts": "{quests} タスク · {hideout} ハイドアウト · {crafts} クラフト",
+  "settings.exportBackup": "バックアップをエクスポート (.json)",
+  "settings.importBackup": "バックアップをインポート (.json)",
+  "settings.clearAllPins": "プロフィールのピンをすべて解除",
+  "settings.confirmClearAllPins": "すべて解除を確定",
+  "settings.cancelClearPins": "キャンセル",
+  "settings.exportSuccess": "{profile} のバックアップをエクスポートしました。",
+  "settings.importSuccess":
+    "{quests} 件のタスクピン、{hideout} 件のハイドアウトピン、{crafts} 件のクラフトピンと設定をインポートしました。",
+  "settings.importErrorInvalidJson":
+    "バックアップファイルを解析できませんでした — 無効なJSONです。",
+  "settings.importErrorUnsupportedSchema": "サポートされていないバックアップ形式です。",
+  "settings.importErrorUnsupportedVersion": "サポートされていないバックアップバージョンです。",
+  "settings.importErrorInvalidPayload":
+    "バックアップファイルに必須項目が不足しているか、無効な値が含まれています。",
+  "settings.importErrorFailed": "バックアップの適用に失敗しました: {error}",
+  "settings.pinsCleared":
+    "アクティブなプロフィールのタスク、ハイドアウト、クラフトのピンをすべて解除しました。",
+  "settings.shortcutsTitle": "キーボードショートカット",
+  "settings.shortcutsDesc": "クエストボード全体で使えるクイックキーボード操作。",
+
+  "ops.cardTitle": "オペレーショナルタスク (デイリー & ウィークリー) ({count})",
+  "ops.instantTurnIn": "即時納品可能",
+  "ops.mapSynergy": "マップシナジー (+{count})",
+  "ops.mapSynergyTitle": "{map} の出撃準備を開く",
+  "ops.expiringSoon": "まもなく期限切れ · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} 完了可能",
 };
 
 export default jp;

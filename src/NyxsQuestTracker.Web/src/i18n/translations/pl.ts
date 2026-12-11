@@ -905,6 +905,62 @@ const pl: TranslationDictionary = {
     "Kupione/wymienione przedmioty nie są Znalezione w rajdzie — działają do Rusznikarza, Kryjówki i wymian, nie do zadań FIR",
   "fork.choiceForkFails": "Wybór ścieżki · Porażka {count}",
   "fork.failsTooltip": "Ukończenie tego zadania kończy porażką: {quests}",
+
+  "item.equippedOnPmc": "{count} na PMC",
+  "verdict.equippedProtectedNote": "{count} założone na PMC — chronione przed poradami sprzedaży",
+  "progress.gunsmithEquippedPill": "na PMC ({count} założone)",
+
+  "shortcuts.triggerAria": "Skróty klawiszowe",
+  "shortcuts.triggerTitle": "Skróty klawiszowe (?)",
+  "shortcuts.dialogAria": "Skróty klawiszowe",
+  "shortcuts.title": "Skróty klawiszowe",
+  "shortcuts.closeAria": "Zamknij skróty klawiszowe",
+  "shortcuts.groupGlobal": "Globalne",
+  "shortcuts.groupSearch": "Wyszukiwarka poleceń",
+  "shortcuts.groupTree": "Drzewo zadań",
+  "shortcuts.openSearch": "Otwórz wyszukiwarkę poleceń",
+  "shortcuts.toggleShortcuts": "Pokaż / ukryj skróty klawiszowe",
+  "shortcuts.closeOverlay": "Zamknij górne okno, panel lub zaznaczoną ścieżkę",
+  "shortcuts.searchNav": "Nawiguj po wynikach wyszukiwania",
+  "shortcuts.searchOpen": "Otwórz podświetlone zadanie lub kartę",
+  "shortcuts.searchFocusPath": "Skup ścieżkę zależności w Drzewie zadań",
+  "shortcuts.treeZoom": "Przybliż / oddal Drzewo zadań",
+  "shortcuts.treeFit": "Dopasuj graf do ekranu",
+  "shortcuts.treeCenter": "Wyśrodkuj na aktywnych zadaniach",
+  "shortcuts.treePan": "Przesuwaj płótno Drzewa zadań",
+  "shortcuts.dragKey": "Przeciągnij",
+  "shortcuts.scrollKey": "Kółko",
+  "shortcuts.openModalBtn": "Otwórz okno skrótów",
+
+  "settings.backupTitle": "Kopia zapasowa i przypięcia",
+  "settings.backupDesc":
+    "Eksportuj lub przywróć przypięcia profilu, preferencje przydziału oraz widoczność zadań jako przenośny plik JSON.",
+  "settings.pinCounts": "{quests} Zadania · {hideout} Kryjówka · {crafts} Wytwarzanie",
+  "settings.exportBackup": "Eksportuj kopię (.json)",
+  "settings.importBackup": "Importuj kopię (.json)",
+  "settings.clearAllPins": "Wyczyść wszystkie przypięcia profilu",
+  "settings.confirmClearAllPins": "Potwierdź wyczyszczenie",
+  "settings.cancelClearPins": "Anuluj",
+  "settings.exportSuccess": "Wyeksportowano kopię zapasową dla {profile}.",
+  "settings.importSuccess":
+    "Zaimportowano {quests} przypięć zadań, {hideout} przypięć Kryjówki, {crafts} przypięć wytwarzania i preferencje.",
+  "settings.importErrorInvalidJson": "Nie udało się odczytać pliku kopii — nieprawidłowy JSON.",
+  "settings.importErrorUnsupportedSchema": "Nieobsługiwany format pliku kopii zapasowej.",
+  "settings.importErrorUnsupportedVersion": "Nieobsługiwana wersja kopii zapasowej.",
+  "settings.importErrorInvalidPayload":
+    "Plik kopii zapasowej nie zawiera wymaganych pól lub ma nieprawidłowe wartości.",
+  "settings.importErrorFailed": "Nie udało się zastosować kopii: {error}",
+  "settings.pinsCleared":
+    "Wyczyszczono wszystkie przypięcia zadań, Kryjówki i wytwarzania dla aktywnego profilu.",
+  "settings.shortcutsTitle": "Skróty klawiszowe",
+  "settings.shortcutsDesc": "Szybkie sterowanie klawiaturą na całej Tablicy Zadań.",
+
+  "ops.cardTitle": "Zadania operacyjne (Dzienne i tygodniowe) ({count})",
+  "ops.instantTurnIn": "Natychmiastowe oddanie",
+  "ops.mapSynergy": "Synergia mapy (+{count})",
+  "ops.mapSynergyTitle": "Otwórz Przygotowanie na {map}",
+  "ops.expiringSoon": "Wkrótce wygasa · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} gotowe",
 };
 
 export default pl;

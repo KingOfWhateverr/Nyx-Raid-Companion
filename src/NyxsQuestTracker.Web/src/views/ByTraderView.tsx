@@ -34,6 +34,10 @@ import {
   resolveBtrActiveFamilyMember,
   type TraderAccessInfo,
 } from "../domain/questIndex";
+import {
+  evaluateRepeatableQuestsTriage,
+  type RepeatableQuestTriageItem,
+} from "../domain/repeatableTriage";
 import { formatNumber } from "../i18n";
 import { formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
@@ -123,6 +127,43 @@ export function ByTraderView({
   const traderRepeatables = useMemo(() => {
     return repeatableQuests.filter((rq) => rq.traderId === activeTraderId);
   }, [repeatableQuests, activeTraderId]);
+
+  const hasRepeatableTimer = useMemo(
+    () => traderRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    [traderRepeatables]
+  );
+  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    setNowUnix(Math.floor(Date.now() / 1000));
+    if (!hasRepeatableTimer) return;
+    const timer = window.setInterval(() => {
+      setNowUnix(Math.floor(Date.now() / 1000));
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [hasRepeatableTimer]);
+
+  const { sortedTraderRepeatables, repeatableTriageById } = useMemo(() => {
+    const map = new Map<string, RepeatableQuestTriageItem>();
+    const triaged = evaluateRepeatableQuestsTriage(
+      traderRepeatables,
+      questIndex,
+      statusMaps,
+      state.inventoryStacks,
+      nowUnix
+    );
+    for (const item of triaged) {
+      map.set(item.quest.questId, item);
+    }
+    const ordered: typeof traderRepeatables = triaged.map((item) => item.quest);
+    const seenIds = new Set(ordered.map((rq) => rq.questId));
+    for (const rq of traderRepeatables) {
+      if (!seenIds.has(rq.questId)) {
+        ordered.push(rq);
+      }
+    }
+    return { sortedTraderRepeatables: ordered, repeatableTriageById: map };
+  }, [traderRepeatables, questIndex, statusMaps, state.inventoryStacks, nowUnix]);
 
   const handInSummary = useMemo(
     () =>
@@ -442,16 +483,43 @@ export function ByTraderView({
               <div class="nqt-repeatable-head">
                 {t("repeatable.heading", { count: traderRepeatables.length })}
               </div>
-              {traderRepeatables.map((rq) => {
-                const expiry = formatUnlockCountdown(rq.endTimeUnix);
+              {sortedTraderRepeatables.map((rq) => {
+                const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
                 const isPinned = pinnedQuestIds.has(rq.questId);
+                const triage = repeatableTriageById.get(rq.questId);
+                const hasHandInReady = handInSummary.byQuestId.has(rq.questId);
+                const targetMapId = triage?.primaryMapId ?? null;
                 return (
-                  <div key={rq.questId} class="nqt-repeatable-card">
+                  <div
+                    key={rq.questId}
+                    class={`nqt-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""}`}
+                  >
                     <div class="nqt-quest-row-top">
                       <span class="nqt-quest-row-title">{rq.title}</span>
                       <div class="nqt-tag-row">
-                        {handInSummary.byQuestId.has(rq.questId) && (
-                          <span class="nqt-tag nqt-tag-handin is-compact">{t("handIn.badge")}</span>
+                        {triage?.isInstantTurnIn ? (
+                          <span class="nqt-tag nqt-tag-handin is-compact">
+                            {t("ops.instantTurnIn")}
+                          </span>
+                        ) : (
+                          hasHandInReady && (
+                            <span class="nqt-tag nqt-tag-handin is-compact">
+                              {t("handIn.badge")}
+                            </span>
+                          )
+                        )}
+                        {triage && triage.synergyStoryQuestCount > 0 && targetMapId && (
+                          <button
+                            type="button"
+                            class="nqt-tag nqt-tag-synergy is-compact nqt-ops-synergy-btn"
+                            title={t("ops.mapSynergyTitle", {
+                              map: triage.synergyMapNames[0] ?? targetMapId,
+                            })}
+                            onClick={() => appStore.openRaidPrepForMap(targetMapId)}
+                          >
+                            {t("ops.mapSynergy", { count: triage.synergyStoryQuestCount })}
+                            {triage.synergyMapNames[0] ? ` · ${triage.synergyMapNames[0]}` : ""}
+                          </button>
                         )}
                         <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
                         <RepeatableCategoryBadge category={rq.category} compact />
@@ -459,7 +527,11 @@ export function ByTraderView({
                       </div>
                     </div>
                     <div class="nqt-quest-row-meta nqt-mono">
-                      {expiry ? (
+                      {triage?.isExpiringSoon && expiry ? (
+                        <span class="nqt-ops-expiring-pill">
+                          {t("ops.expiringSoon", { duration: expiry })}
+                        </span>
+                      ) : expiry ? (
                         <span class="nqt-timegate-pill">
                           {t("repeatable.expiresIn", { duration: expiry })}
                         </span>

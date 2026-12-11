@@ -908,6 +908,63 @@ const ge: TranslationDictionary = {
     "Gekaufte/getauschte Gegenstände gelten nicht als Im Raid gefunden — nutzbar für Büchsenmacher, Unterschlupf & Tausch, nicht für FIR-Quests",
   "fork.choiceForkFails": "Entscheidung · Scheitert {count}",
   "fork.failsTooltip": "Abschluss dieser Quest lässt scheitern: {quests}",
+
+  "item.equippedOnPmc": "{count} am PMC",
+  "verdict.equippedProtectedNote": "{count} am PMC angelegt — vor Verkaufsempfehlungen geschützt",
+  "progress.gunsmithEquippedPill": "am PMC ({count} angelegt)",
+
+  "shortcuts.triggerAria": "Tastenkürzel",
+  "shortcuts.triggerTitle": "Tastenkürzel (?)",
+  "shortcuts.dialogAria": "Tastenkürzel",
+  "shortcuts.title": "Tastenkürzel",
+  "shortcuts.closeAria": "Tastenkürzel schließen",
+  "shortcuts.groupGlobal": "Global",
+  "shortcuts.groupSearch": "Befehlssuche",
+  "shortcuts.groupTree": "Quest-Baum",
+  "shortcuts.openSearch": "Befehlssuche öffnen",
+  "shortcuts.toggleShortcuts": "Tastenkürzel ein-/ausblenden",
+  "shortcuts.closeOverlay": "Oberstes Fenster, Seitenleiste oder Fokuspfad schließen",
+  "shortcuts.searchNav": "Suchergebnisse durchblättern",
+  "shortcuts.searchOpen": "Markierte Quest oder Tab öffnen",
+  "shortcuts.searchFocusPath": "Abhängigkeitspfad im Quest-Baum fokussieren",
+  "shortcuts.treeZoom": "Quest-Baum vergrößern / verkleinern",
+  "shortcuts.treeFit": "Graph an Bildschirm anpassen",
+  "shortcuts.treeCenter": "Auf aktive Quests zentrieren",
+  "shortcuts.treePan": "Quest-Baum-Ansicht verschieben",
+  "shortcuts.dragKey": "Ziehen",
+  "shortcuts.scrollKey": "Scrollen",
+  "shortcuts.openModalBtn": "Tastenkürzel-Fenster öffnen",
+
+  "settings.backupTitle": "Sicherung & Pin-Verwaltung",
+  "settings.backupDesc":
+    "Exportiere oder stelle deine Profil-Pins, Zuweisungseinstellungen und Quest-Sichtbarkeit als portables JSON wieder her.",
+  "settings.pinCounts": "{quests} Quests · {hideout} Versteck · {crafts} Herstellungen",
+  "settings.exportBackup": "Sicherung exportieren (.json)",
+  "settings.importBackup": "Sicherung importieren (.json)",
+  "settings.clearAllPins": "Alle Profil-Pins löschen",
+  "settings.confirmClearAllPins": "Alles löschen bestätigen",
+  "settings.cancelClearPins": "Abbrechen",
+  "settings.exportSuccess": "Sicherung für {profile} exportiert.",
+  "settings.importSuccess":
+    "{quests} Quest-Pins, {hideout} Versteck-Pins, {crafts} Herstellungs-Pins und Einstellungen importiert.",
+  "settings.importErrorInvalidJson":
+    "Sicherungsdatei konnte nicht gelesen werden — ungültiges JSON.",
+  "settings.importErrorUnsupportedSchema": "Nicht unterstütztes Sicherungsformat.",
+  "settings.importErrorUnsupportedVersion": "Nicht unterstützte Sicherungsversion.",
+  "settings.importErrorInvalidPayload":
+    "In der Sicherungsdatei fehlen Pflichtfelder oder sie enthält ungültige Werte.",
+  "settings.importErrorFailed": "Sicherung konnte nicht angewendet werden: {error}",
+  "settings.pinsCleared":
+    "Alle Quest-, Versteck- und Herstellungs-Pins für das aktive Profil gelöscht.",
+  "settings.shortcutsTitle": "Tastenkürzel",
+  "settings.shortcutsDesc": "Schnelle Tastatursteuerung auf dem gesamten Quest Board.",
+
+  "ops.cardTitle": "Einsatzquests (Täglich & Wöchentlich) ({count})",
+  "ops.instantTurnIn": "Sofort abgeben",
+  "ops.mapSynergy": "Karten-Synergie (+{count})",
+  "ops.mapSynergyTitle": "Raid-Vorbereitung für {map} öffnen",
+  "ops.expiringSoon": "Läuft bald ab · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} bereit",
 };
 
 export default ge;

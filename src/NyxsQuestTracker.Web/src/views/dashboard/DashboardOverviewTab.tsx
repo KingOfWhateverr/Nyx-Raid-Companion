@@ -11,6 +11,7 @@ import {
   DerankRiskBadge,
   PinQuestButton,
   QuestStatusBadge,
+  RepeatableCategoryBadge,
 } from "../../components/StatusViews";
 import { buildDashboardCraftingAvailability, parseHideoutPinKey } from "../../domain/hideoutIntel";
 import {
@@ -22,10 +23,12 @@ import {
   buildChoiceForkMap,
   buildXpMilestoneForecast,
   collectQuestDerankRisks,
+  formatUnlockCountdown,
   getChoiceComparisonForQuest,
 } from "../../domain/progressionIntel";
 import {
   type BuiltQuestIndex,
+  formatRewardAmount,
   getQuestDisplayTitle,
   getQuestStatus,
   isNonRaidMapId,
@@ -34,7 +37,9 @@ import {
   normalizeMapBucketId,
 } from "../../domain/questIndex";
 import { rankRecommendedRaidMaps } from "../../domain/raidPrep";
+import { evaluateRepeatableQuestsTriage } from "../../domain/repeatableTriage";
 import { formatNumber, type Translator } from "../../i18n";
+import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
 import type {
@@ -89,6 +94,9 @@ export function DashboardOverviewTab({
   const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
   const raidPrepRef = useRef<HTMLDivElement>(null);
   const effectivePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
+  const effectiveRepeatables = repeatableQuests ?? state.repeatableQuests;
+  const effectiveInventoryStacks = inventoryStacks ?? state.inventoryStacks;
+  const effectivePinnedQuestIds = pinnedQuestIds ?? state.pinnedQuestIds;
   const activeCraftsRaw = hideoutProgress?.activeCrafts ?? [];
   const hasRunningCraftTimer = useMemo(
     () =>
@@ -97,16 +105,21 @@ export function DashboardOverviewTab({
       ),
     [activeCraftsRaw]
   );
+  const hasRepeatableExpiryTimer = useMemo(
+    () => effectiveRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    [effectiveRepeatables]
+  );
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
     setNowUnix(Math.floor(Date.now() / 1000));
-    if (!hasRunningCraftTimer) return;
+    if (!hasRunningCraftTimer && !hasRepeatableExpiryTimer) return;
+    const intervalMs = hasRunningCraftTimer ? 1000 : 30000;
     const timer = window.setInterval(() => {
       setNowUnix(Math.floor(Date.now() / 1000));
-    }, 1000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [hasRunningCraftTimer]);
+  }, [hasRunningCraftTimer, hasRepeatableExpiryTimer]);
 
   const scrollToRaidPrep = () => {
     window.setTimeout(() => {
@@ -328,6 +341,18 @@ export function DashboardOverviewTab({
   const questInventory = useMemo(
     () => analyzeQuestInventory(loadout, questIndex, statusMaps, repeatableQuests),
     [loadout, questIndex, statusMaps, repeatableQuests]
+  );
+
+  const repeatableTriageItems = useMemo(
+    () =>
+      evaluateRepeatableQuestsTriage(
+        effectiveRepeatables,
+        questIndex,
+        statusMaps,
+        effectiveInventoryStacks,
+        nowUnix
+      ),
+    [effectiveRepeatables, questIndex, statusMaps, effectiveInventoryStacks, nowUnix]
   );
 
   const hasQuestStorage =
@@ -781,6 +806,119 @@ export function DashboardOverviewTab({
             </section>
           )}
         </div>
+      )}
+
+      {/* c2. Operational Quests (Dailies & Weeklies) Triage */}
+      {repeatableTriageItems.length > 0 && (
+        <section class="nqt-forecast-card nqt-ops-triage-card">
+          <div class="nqt-forecast-head">
+            <h3 class="nqt-section-heading">
+              {t("ops.cardTitle", { count: repeatableTriageItems.length })}
+            </h3>
+            <button
+              type="button"
+              class="nqt-btn nqt-btn-xs"
+              onClick={() => appStore.navigate({ view: "tasks", mode: "trader" })}
+            >
+              {t("dashboard.browseTasksBtn")}
+            </button>
+          </div>
+          <div class="nqt-ops-list">
+            {repeatableTriageItems.map((item) => {
+              const rq = item.quest;
+              const traderColor = questIndex.traderColorById.get(rq.traderId) ?? "#64748b";
+              const traderName =
+                rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+              const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
+              const isPinned = effectivePinnedQuestIds.has(rq.questId);
+              const targetMapId = item.primaryMapId;
+              const nonXpRewards = rq.rewards
+                .filter((r) => r.type.trim().toLowerCase() !== "experience")
+                .slice(0, 3);
+
+              return (
+                <div
+                  key={rq.questId}
+                  class={`nqt-ops-row ${item.isInstantTurnIn ? "is-instant" : ""}`}
+                >
+                  <div class="nqt-ops-row-top">
+                    <div class="nqt-ops-row-title-wrap">
+                      <span class="nqt-trader-dot" style={{ backgroundColor: traderColor }} />
+                      <RepeatableCategoryBadge category={rq.category} compact />
+                      <strong class="nqt-ops-title">{rq.title}</strong>
+                      <span class="nqt-text-secondary nqt-text-xs">{traderName}</span>
+                    </div>
+                    <div class="nqt-tag-row">
+                      {item.isInstantTurnIn && (
+                        <span class="nqt-tag nqt-tag-handin is-compact">
+                          {t("ops.instantTurnIn")}
+                        </span>
+                      )}
+                      {item.synergyStoryQuestCount > 0 && targetMapId && (
+                        <button
+                          type="button"
+                          class="nqt-tag nqt-tag-synergy is-compact nqt-ops-synergy-btn"
+                          title={t("ops.mapSynergyTitle", {
+                            map: item.synergyMapNames[0] ?? targetMapId,
+                          })}
+                          onClick={() => {
+                            appStore.openRaidPrepForMap(targetMapId);
+                            scrollToRaidPrep();
+                          }}
+                        >
+                          {t("ops.mapSynergy", { count: item.synergyStoryQuestCount })}
+                          {item.synergyMapNames[0] ? ` · ${item.synergyMapNames[0]}` : ""}
+                        </button>
+                      )}
+                      <QuestStatusBadge status={rq.status} compact />
+                      <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
+                    </div>
+                  </div>
+
+                  <div class="nqt-ops-row-meta nqt-mono">
+                    {item.isExpiringSoon && expiry ? (
+                      <span class="nqt-ops-expiring-pill">
+                        {t("ops.expiringSoon", { duration: expiry })}
+                      </span>
+                    ) : expiry ? (
+                      <span class="nqt-timegate-pill">
+                        {t("repeatable.expiresIn", { duration: expiry })}
+                      </span>
+                    ) : null}
+                    {item.totalObjectivesCount > 0 && (
+                      <span class="nqt-text-muted">
+                        {t("ops.objectivesProgress", {
+                          ready: formatNumber(item.readyObjectivesCount, locale),
+                          total: formatNumber(item.totalObjectivesCount, locale),
+                        })}
+                      </span>
+                    )}
+                    {rq.xpReward > 0 && (
+                      <span class="nqt-ok-text">
+                        {t("repeatable.xpReward", { xp: formatNumber(rq.xpReward, locale) })}
+                      </span>
+                    )}
+                  </div>
+
+                  {nonXpRewards.length > 0 && (
+                    <div class="nqt-ops-row-rewards">
+                      {nonXpRewards.map((r, idx) => {
+                        const disp = formatRewardDisplay(r, locale);
+                        const amt = formatRewardAmount(r, locale);
+                        return (
+                          <span key={`${rq.questId}-r-${idx}`} class="nqt-tag">
+                            {amt ? `${amt} ` : ""}
+                            {disp.label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* d. Pinned Focus & Separate Raid Map Suggestions Grid */}

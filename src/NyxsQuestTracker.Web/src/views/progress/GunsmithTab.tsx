@@ -530,6 +530,10 @@ export function GunsmithTab({
                                     tpl && objReadiness
                                       ? (objReadiness.partOwnedByTpl[tpl] ?? 0)
                                       : 0;
+                                  const equipped =
+                                    tpl && objReadiness
+                                      ? (objReadiness.partEquippedByTpl[tpl] ?? 0)
+                                      : 0;
                                   const hasIt = owned > 0;
                                   const craftSuggestions = tpl
                                     ? findCraftSuggestionsForTpls(
@@ -583,6 +587,13 @@ export function GunsmithTab({
                                             })}
                                           </button>
                                         )}
+                                        {equipped > 0 && (
+                                          <span class="nqt-equipped-pill nqt-mono">
+                                            {t("progress.gunsmithEquippedPill", {
+                                              count: formatNumber(equipped, locale),
+                                            })}
+                                          </span>
+                                        )}
                                         <span
                                           class={`nqt-stash-tag nqt-mono ${hasIt ? "is-owned" : "is-missing"}`}
                                         >
@@ -615,6 +626,10 @@ export function GunsmithTab({
                                   const owned =
                                     tpl && objReadiness
                                       ? (objReadiness.partOwnedByTpl[tpl] ?? 0)
+                                      : 0;
+                                  const equipped =
+                                    tpl && objReadiness
+                                      ? (objReadiness.partEquippedByTpl[tpl] ?? 0)
                                       : 0;
                                   const hasIt = owned > 0;
                                   const craftSuggestions =
@@ -670,6 +685,13 @@ export function GunsmithTab({
                                               quest: unlockQuest.questTitle,
                                             })}
                                           </button>
+                                        )}
+                                        {equipped > 0 && (
+                                          <span class="nqt-equipped-pill nqt-mono">
+                                            {t("progress.gunsmithEquippedPill", {
+                                              count: formatNumber(equipped, locale),
+                                            })}
+                                          </span>
                                         )}
                                         <span
                                           class={`nqt-stash-tag nqt-mono ${hasIt ? "is-owned" : "is-missing"}`}

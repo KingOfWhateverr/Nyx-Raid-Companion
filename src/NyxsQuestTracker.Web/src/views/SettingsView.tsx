@@ -1,5 +1,11 @@
 import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { IconRefresh } from "../components/Icons";
+import {
+  buildKeyboardShortcutGroups,
+  KeyboardShortcutsModal,
+} from "../components/KeyboardShortcutsModal";
+import { buildSettingsBackupPayload, parseSettingsBackupJson } from "../domain/settingsBackup";
 import { formatDateTime, formatNumber, type TranslationKey } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore } from "../state/store";
@@ -11,6 +17,7 @@ import type {
 
 interface SettingsViewProps {
   state: AppStoreState;
+  onOpenShortcuts?: () => void;
 }
 
 const DEFAULT_VISIBILITY: QuestVisibilitySettingsDto = {
@@ -35,13 +42,105 @@ function resolveMode(
   return legacyBool ? "show" : "hide";
 }
 
-export function SettingsView({ state }: SettingsViewProps): JSX.Element {
+export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const vis = state.questVisibility ?? DEFAULT_VISIBILITY;
   const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
   const isBuilding = rebuild?.state === "Building";
   const controlsDisabled = state.isUpdatingSettings || isBuilding;
   const languages = getAvailableLanguageOptions(state.localeSettings);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [backupFeedback, setBackupFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [confirmClearPins, setConfirmClearPins] = useState(false);
+  const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [localShortcutsOpen, setLocalShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    setConfirmClearPins(false);
+  }, [state.selectedProfileId]);
+
+  const questPinCount = state.pinnedQuestIds.size;
+  const hideoutPinCount = state.pinnedHideoutTargets.size;
+  const craftPinCount = state.pinnedCraftIds.size;
+  const totalPinCount = questPinCount + hideoutPinCount + craftPinCount;
+  const shortcutGroups = buildKeyboardShortcutGroups(t);
+
+  const handleExportBackup = () => {
+    const payload = buildSettingsBackupPayload(state);
+    const json = JSON.stringify(payload, null, 2);
+    const profileLabel = (state.activeProfile?.nickname || state.selectedProfileId || "profile")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const filename = `nyxs-quest-tracker-backup-${profileLabel || "profile"}-${dateStamp}.json`;
+
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    setBackupFeedback({
+      kind: "success",
+      text: t("settings.exportSuccess", {
+        profile: state.activeProfile?.nickname || state.selectedProfileId || "PMC",
+      }),
+    });
+  };
+
+  const handleImportFileChange = async (e: JSX.TargetedEvent<HTMLInputElement>) => {
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    if (!file) return;
+
+    setIsImportingBackup(true);
+    try {
+      const raw = await file.text();
+      const parsed = parseSettingsBackupJson(raw);
+      if (!parsed.ok) {
+        const errorKey =
+          parsed.error === "invalid_json"
+            ? "settings.importErrorInvalidJson"
+            : parsed.error === "unsupported_schema"
+              ? "settings.importErrorUnsupportedSchema"
+              : parsed.error === "unsupported_version"
+                ? "settings.importErrorUnsupportedVersion"
+                : "settings.importErrorInvalidPayload";
+        setBackupFeedback({ kind: "error", text: t(errorKey) });
+        return;
+      }
+
+      await appStore.importSettingsBackup(parsed.data);
+      setConfirmClearPins(false);
+      setBackupFeedback({
+        kind: "success",
+        text: t("settings.importSuccess", {
+          quests: formatNumber(parsed.data.pins.pinnedQuestIds.length, locale),
+          hideout: formatNumber(parsed.data.pins.pinnedHideoutTargets.length, locale),
+          crafts: formatNumber(parsed.data.pins.pinnedCraftIds.length, locale),
+        }),
+      });
+    } catch (err) {
+      setBackupFeedback({
+        kind: "error",
+        text: t("settings.importErrorFailed", {
+          error: err instanceof Error ? err.message : "Unknown error",
+        }),
+      });
+    } finally {
+      inputEl.value = "";
+      setIsImportingBackup(false);
+    }
+  };
 
   const updateVisibility = (patch: Partial<UpdateQuestVisibilityRequestDto>) => {
     void appStore.saveQuestVisibility(patch);
@@ -272,7 +371,126 @@ export function SettingsView({ state }: SettingsViewProps): JSX.Element {
             </button>
           </div>
         </section>
+
+        {/* Backup & Pin Management */}
+        <section class="nqt-settings-card">
+          <h2 class="nqt-settings-title">{t("settings.backupTitle")}</h2>
+          <p class="nqt-text-muted nqt-text-sm">{t("settings.backupDesc")}</p>
+
+          <div class="nqt-backup-pin-summary nqt-mono">
+            {t("settings.pinCounts", {
+              quests: formatNumber(questPinCount, locale),
+              hideout: formatNumber(hideoutPinCount, locale),
+              crafts: formatNumber(craftPinCount, locale),
+            })}
+          </div>
+
+          <div class="nqt-settings-actions">
+            <button type="button" class="nqt-btn nqt-btn-primary" onClick={handleExportBackup}>
+              {t("settings.exportBackup")}
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              class="nqt-file-input-hidden"
+              aria-label={t("settings.importBackup")}
+              onChange={(e) => void handleImportFileChange(e)}
+            />
+            <button
+              type="button"
+              class="nqt-btn nqt-btn-secondary"
+              disabled={isImportingBackup || controlsDisabled}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {t("settings.importBackup")}
+            </button>
+
+            {!confirmClearPins ? (
+              <button
+                type="button"
+                class="nqt-btn nqt-btn-secondary"
+                disabled={totalPinCount === 0 || isImportingBackup}
+                onClick={() => setConfirmClearPins(true)}
+              >
+                {t("settings.clearAllPins")}
+              </button>
+            ) : (
+              <div class="nqt-confirm-inline">
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-danger"
+                  onClick={() => {
+                    appStore.clearAllPinsForActiveProfile();
+                    setConfirmClearPins(false);
+                    setBackupFeedback({ kind: "success", text: t("settings.pinsCleared") });
+                  }}
+                >
+                  {t("settings.confirmClearAllPins")}
+                </button>
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => setConfirmClearPins(false)}
+                >
+                  {t("settings.cancelClearPins")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {backupFeedback && (
+            <div
+              class={`nqt-backup-feedback ${backupFeedback.kind === "success" ? "is-success" : "is-error"}`}
+              role="status"
+            >
+              {backupFeedback.text}
+            </div>
+          )}
+        </section>
+
+        {/* Keyboard Shortcuts Reference */}
+        <section class="nqt-settings-card">
+          <div class="nqt-settings-card-head">
+            <div>
+              <h2 class="nqt-settings-title">{t("settings.shortcutsTitle")}</h2>
+              <p class="nqt-text-muted nqt-text-sm">{t("settings.shortcutsDesc")}</p>
+            </div>
+            <button
+              type="button"
+              class="nqt-btn nqt-btn-xs"
+              onClick={() => (onOpenShortcuts ? onOpenShortcuts() : setLocalShortcutsOpen(true))}
+            >
+              {t("shortcuts.openModalBtn")}
+            </button>
+          </div>
+
+          <div class="nqt-settings-shortcuts-list">
+            {shortcutGroups.flatMap((group) =>
+              group.rows.map((row) => (
+                <div key={row.id} class="nqt-shortcut-row">
+                  <span class="nqt-text-secondary nqt-text-sm">{row.label}</span>
+                  <span class="nqt-shortcut-keys">
+                    {row.keys.map((keyLabel) => (
+                      <kbd key={`${row.id}-${keyLabel}`} class="nqt-kbd">
+                        {keyLabel}
+                      </kbd>
+                    ))}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
       </div>
+
+      {!onOpenShortcuts && (
+        <KeyboardShortcutsModal
+          open={localShortcutsOpen}
+          onClose={() => setLocalShortcutsOpen(false)}
+        />
+      )}
     </div>
   );
 }

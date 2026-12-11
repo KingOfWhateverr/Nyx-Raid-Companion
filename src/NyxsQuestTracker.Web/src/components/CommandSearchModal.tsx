@@ -525,6 +525,13 @@ export function CommandSearchModal({
                           <span class="nqt-command-title">{item.label}</span>
                         </div>
                         <div class="nqt-command-item-meta">
+                          {item.verdict.equippedTotal > 0 && (
+                            <span class="nqt-equipped-pill nqt-mono">
+                              {t("item.equippedOnPmc", {
+                                count: formatNumber(item.verdict.equippedTotal, locale),
+                              })}
+                            </span>
+                          )}
                           {item.verdict.totalNeeded > 0 && (
                             <span class="nqt-mono nqt-text-muted">
                               {t("progress.needCount", {

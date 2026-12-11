@@ -908,6 +908,62 @@ const fr: TranslationDictionary = {
     "Les objets achetés ou troqués ne sont pas Trouvé en raid — utilisables pour Armurerie, Planque et trocs, pas pour les quêtes FIR",
   "fork.choiceForkFails": "Choix exclusif · Échoue {count}",
   "fork.failsTooltip": "Terminer cette quête fait échouer : {quests}",
+
+  "item.equippedOnPmc": "{count} sur PMC",
+  "verdict.equippedProtectedNote": "{count} équipé sur le PMC — protégé des conseils de vente",
+  "progress.gunsmithEquippedPill": "sur PMC ({count} équipé)",
+
+  "shortcuts.triggerAria": "Raccourcis clavier",
+  "shortcuts.triggerTitle": "Raccourcis clavier (?)",
+  "shortcuts.dialogAria": "Raccourcis clavier",
+  "shortcuts.title": "Raccourcis clavier",
+  "shortcuts.closeAria": "Fermer les raccourcis clavier",
+  "shortcuts.groupGlobal": "Global",
+  "shortcuts.groupSearch": "Recherche rapide",
+  "shortcuts.groupTree": "Arbre des quêtes",
+  "shortcuts.openSearch": "Ouvrir la recherche rapide",
+  "shortcuts.toggleShortcuts": "Afficher / masquer les raccourcis clavier",
+  "shortcuts.closeOverlay": "Fermer la fenêtre, le panneau ou le chemin actif au premier plan",
+  "shortcuts.searchNav": "Parcourir les résultats de recherche",
+  "shortcuts.searchOpen": "Ouvrir la quête ou l'onglet sélectionné",
+  "shortcuts.searchFocusPath": "Centrer le chemin de prérequis dans l'Arbre des quêtes",
+  "shortcuts.treeZoom": "Zoomer / dézoomer dans l'Arbre des quêtes",
+  "shortcuts.treeFit": "Adapter le graphe à l'écran",
+  "shortcuts.treeCenter": "Centrer sur les quêtes actives",
+  "shortcuts.treePan": "Déplacer le canevas de l'Arbre des quêtes",
+  "shortcuts.dragKey": "Glisser",
+  "shortcuts.scrollKey": "Molette",
+  "shortcuts.openModalBtn": "Ouvrir la fenêtre des raccourcis",
+
+  "settings.backupTitle": "Sauvegarde et gestion des épingles",
+  "settings.backupDesc":
+    "Exportez ou restaurez vos épingles de profil, préférences d'allocation et paramètres de visibilité des quêtes au format JSON portable.",
+  "settings.pinCounts": "{quests} Quêtes · {hideout} Planque · {crafts} Fabrications",
+  "settings.exportBackup": "Exporter la sauvegarde (.json)",
+  "settings.importBackup": "Importer une sauvegarde (.json)",
+  "settings.clearAllPins": "Effacer toutes les épingles du profil",
+  "settings.confirmClearAllPins": "Confirmer la suppression",
+  "settings.cancelClearPins": "Annuler",
+  "settings.exportSuccess": "Sauvegarde exportée pour {profile}.",
+  "settings.importSuccess":
+    "{quests} quêtes épinglées, {hideout} modules de Planque épinglés, {crafts} fabrications épinglées et préférences importés.",
+  "settings.importErrorInvalidJson": "Impossible d'analyser le fichier — JSON invalide.",
+  "settings.importErrorUnsupportedSchema": "Format de fichier de sauvegarde non pris en charge.",
+  "settings.importErrorUnsupportedVersion": "Version de sauvegarde non prise en charge.",
+  "settings.importErrorInvalidPayload":
+    "Le fichier de sauvegarde manque des champs requis ou contient des valeurs invalides.",
+  "settings.importErrorFailed": "Échec de l'application de la sauvegarde : {error}",
+  "settings.pinsCleared":
+    "Toutes les épingles de quêtes, Planque et fabrication du profil actif ont été effacées.",
+  "settings.shortcutsTitle": "Raccourcis clavier",
+  "settings.shortcutsDesc": "Contrôles clavier rapides dans tout le Tableau des Quêtes.",
+
+  "ops.cardTitle": "Quêtes opérationnelles (Quotidiennes & Hebdomadaires) ({count})",
+  "ops.instantTurnIn": "Remise immédiate",
+  "ops.mapSynergy": "Synergie carte (+{count})",
+  "ops.mapSynergyTitle": "Ouvrir Préparation sur {map}",
+  "ops.expiringSoon": "Expire bientôt · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} prêts",
 };
 
 export default fr;

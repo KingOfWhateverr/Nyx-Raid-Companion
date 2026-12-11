@@ -629,6 +629,348 @@ public sealed class RequiredItemsInventoryTests
         }
     }
 
+    [Fact]
+    public void EquippedCountTracksWornGearWeaponsModsAndPlatesAndExcludesCargoAndStash()
+    {
+        const string eqRoot = "630000000000000000000001";
+        const string stashRoot = "630000000000000000000002";
+
+        const string tplHelmet = "730000000000000000000001";
+        const string tplNvgMount = "730000000000000000000002";
+        const string tplNvg = "730000000000000000000003";
+        const string tplHelmetPlate = "730000000000000000000004";
+        const string tplEarpiece = "730000000000000000000005";
+        const string tplArmorVest = "730000000000000000000006";
+        const string tplArmorPlate = "730000000000000000000007";
+        const string tplNestedPlate = "730000000000000000000008";
+        const string tplTacticalVest = "730000000000000000000009";
+        const string tplRigSoftArmor = "730000000000000000000010";
+        const string tplBackpack = "730000000000000000000011";
+        const string tplWeapon = "730000000000000000000012";
+        const string tplSuppressor = "730000000000000000000013";
+        const string tplScope = "730000000000000000000014";
+        const string tplPockets = "557ffd194bdc2d28148b457f";
+        const string tplSecured = "5857a8bc2459772bad15db29";
+        const string tplCargoItem = "730000000000000000000015";
+
+        const string helmetId = "630000000000000000000010";
+        const string nvgMountId = "630000000000000000000011";
+        const string armorVestId = "630000000000000000000012";
+        const string frontPlateId = "630000000000000000000013";
+        const string rigId = "630000000000000000000014";
+        const string backpackId = "630000000000000000000015";
+        const string pocketsId = "630000000000000000000016";
+        const string securedId = "630000000000000000000017";
+        const string weaponId = "630000000000000000000018";
+        const string nestedRigInBackpackId = "630000000000000000000019";
+
+        var pmc = new PmcData
+        {
+            Inventory = new BotBaseInventory
+            {
+                Equipment = new MongoId(eqRoot),
+                Stash = new MongoId(stashRoot),
+                Items =
+                [
+                    MakeSptItem(eqRoot, "55d7217a4bdc2d86028b456d", null, null),
+                    MakeSptItem(stashRoot, "566abbc34bdc2d92178b4576", null, null),
+
+                    // Worn Headwear + mount + NVG + helmet plate
+                    MakeSptItem(helmetId, tplHelmet, eqRoot, "Headwear"),
+                    MakeSptItem(nvgMountId, tplNvgMount, helmetId, "mod_mount"),
+                    MakeSptItem("630000000000000000000020", tplNvg, nvgMountId, "mod_nvg"),
+                    MakeSptItem("630000000000000000000021", tplHelmetPlate, helmetId, "Helmet_top"),
+
+                    // Worn Earpiece
+                    MakeSptItem("630000000000000000000022", tplEarpiece, eqRoot, "Earpiece"),
+
+                    // Worn ArmorVest + plate + nested plate
+                    MakeSptItem(armorVestId, tplArmorVest, eqRoot, "ArmorVest"),
+                    MakeSptItem(frontPlateId, tplArmorPlate, armorVestId, "Front_plate"),
+                    MakeSptItem("630000000000000000000023", tplNestedPlate, frontPlateId, "Plate_inner"),
+
+                    // Worn TacticalVest + soft armor + cargo items inside grid slots
+                    MakeSptItem(rigId, tplTacticalVest, eqRoot, "TacticalVest"),
+                    MakeSptItem("630000000000000000000024", tplRigSoftArmor, rigId, "Soft_armor_front"),
+                    MakeSptItem("630000000000000000000025", tplCargoItem, rigId, "1"),
+                    MakeSptItem("630000000000000000000026", tplSuppressor, rigId, "2"),
+
+                    // Worn Backpack + nested identical backpack + nested rig with its own plate (all cargo -> EquippedCount 0)
+                    MakeSptItem(backpackId, tplBackpack, eqRoot, "Backpack"),
+                    MakeSptItem("630000000000000000000027", tplBackpack, backpackId, "main"),
+                    MakeSptItem("630000000000000000000028", tplArmorPlate, backpackId, "main"),
+                    MakeSptItem(nestedRigInBackpackId, tplTacticalVest, backpackId, "main"),
+                    MakeSptItem("630000000000000000000029", tplArmorPlate, nestedRigInBackpackId, "Front_plate"),
+                    MakeSptItem("630000000000000000000030", tplScope, backpackId, "main"),
+
+                    // Pockets & SecuredContainer (neither containers nor contents are equipped)
+                    MakeSptItem(pocketsId, tplPockets, eqRoot, "Pockets"),
+                    MakeSptItem("630000000000000000000031", tplCargoItem, pocketsId, "pocket1"),
+                    MakeSptItem("630000000000000000000032", tplScope, pocketsId, "SpecialSlot1"),
+                    MakeSptItem(securedId, tplSecured, eqRoot, "SecuredContainer"),
+                    MakeSptItem("630000000000000000000033", tplNvg, securedId, "main"),
+                    MakeSptItem("630000000000000000000034", tplCargoItem, securedId, "main"),
+
+                    // Worn weapon + mounted suppressor + mounted scope
+                    MakeSptItem(weaponId, tplWeapon, eqRoot, "FirstPrimaryWeapon"),
+                    MakeSptItem("630000000000000000000035", tplSuppressor, weaponId, "mod_muzzle"),
+                    MakeSptItem("630000000000000000000036", tplScope, weaponId, "mod_scope"),
+
+                    // Identical items in Stash (EquippedCount 0)
+                    MakeSptItem("630000000000000000000040", tplEarpiece, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000041", tplHelmet, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000042", tplArmorPlate, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000043", tplWeapon, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000044", tplSuppressor, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000045", tplScope, stashRoot, "hideout"),
+                    MakeSptItem("630000000000000000000046", tplCargoItem, stashRoot, "hideout"),
+                ],
+            },
+        };
+
+        var relevant = new HashSet<string>(
+            [
+                tplHelmet,
+                tplNvgMount,
+                tplNvg,
+                tplHelmetPlate,
+                tplEarpiece,
+                tplArmorVest,
+                tplArmorPlate,
+                tplNestedPlate,
+                tplTacticalVest,
+                tplRigSoftArmor,
+                tplBackpack,
+                tplWeapon,
+                tplSuppressor,
+                tplScope,
+                tplPockets,
+                tplSecured,
+                tplCargoItem,
+            ],
+            StringComparer.OrdinalIgnoreCase);
+
+        var (loadout, equippedIds) = new PmcLoadoutSnapshotExtractor().ExtractWithEquippedIds(pmc);
+        Assert.Single(loadout.EquippedWeapons);
+        var stacks = new ProfileInventoryCounter().CountRelevantItems(pmc.Inventory.Items, relevant, null, equippedIds);
+
+        AssertStackCounts(stacks, tplHelmet, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplNvgMount, expectedTotal: 1, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplNvg, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplHelmetPlate, expectedTotal: 1, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplEarpiece, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplArmorVest, expectedTotal: 1, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplArmorPlate, expectedTotal: 4, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplNestedPlate, expectedTotal: 1, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplTacticalVest, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplRigSoftArmor, expectedTotal: 1, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplBackpack, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplWeapon, expectedTotal: 2, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplSuppressor, expectedTotal: 3, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplScope, expectedTotal: 4, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplPockets, expectedTotal: 1, expectedEquipped: 0);
+        AssertStackCounts(stacks, tplSecured, expectedTotal: 1, expectedEquipped: 0);
+        AssertStackCounts(stacks, tplCargoItem, expectedTotal: 4, expectedEquipped: 0);
+
+        // Verify JSON serialization omits equippedCount when 0 and emits it when > 0.
+        var unequippedStack = Assert.Single(stacks, s => s.TemplateId == tplCargoItem);
+        var equippedStack = Assert.Single(stacks, s => s.TemplateId == tplEarpiece);
+        Assert.DoesNotContain("equippedCount", JsonSerializer.Serialize(unequippedStack), StringComparison.Ordinal);
+        Assert.Contains("\"equippedCount\":1", JsonSerializer.Serialize(equippedStack), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemsVersionChangesWhenMovingTrackedItemBetweenStashAndEquippedSlot()
+    {
+        const string profileId = "222222222222222222222201";
+        const string eqRoot = "640000000000000000000001";
+        const string stashRoot = "640000000000000000000002";
+        const string armorVestId = "640000000000000000000010";
+        const string armorPlateId = "640000000000000000000011";
+        const string earpieceId = "640000000000000000000012";
+
+        const string tplArmorVest = "740000000000000000000001";
+        const string tplArmorPlate = "740000000000000000000002";
+        const string tplEarpiece = "740000000000000000000003";
+
+        // Unit check on ComputeItemsVersion directly
+        var profile = new QuestStatusProfileDto(profileId, "Mover", "Usec", 20);
+        var unequippedVersion = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(
+            profile,
+            "idx",
+            [tplArmorPlate],
+            [new RequiredItemInventoryStackDto(tplArmorPlate, 1, false, EquippedCount: 0)]);
+        var equippedVersion = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(
+            profile,
+            "idx",
+            [tplArmorPlate],
+            [new RequiredItemInventoryStackDto(tplArmorPlate, 1, false, EquippedCount: 1)]);
+        Assert.NotEqual(unequippedVersion, equippedVersion);
+
+        // End-to-end provider check: moving an armor plate (excluded from Loadout.EquippedGear)
+        // or an earpiece from Stash into an equipped slot invalidates ItemsVersion.
+        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-equipped-version-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var tree = new QuestTreeIndexResponseDto(
+                ApiVersion: "2",
+                IndexVersion: $"idx-eq-{Guid.NewGuid():N}",
+                GeneratedAtUtc: "2026-01-01T00:00:00Z",
+                BuildDurationMs: 1,
+                Stats: new QuestTreeIndexStatsDto(1, 1, 1, 0),
+                Traders:
+                [
+                    new QuestTreeTraderDto(
+                        "54cb50c76803fa8b248b4571",
+                        "Prapor",
+                        [
+                            new QuestBranchDto(
+                                QuestId: "q-eq-check",
+                                QuestName: "q-eq-check",
+                                Title: "Equipped Check",
+                                TraderId: "54cb50c76803fa8b248b4571",
+                                MinLevel: 1,
+                                RequiredSide: "any",
+                                PrerequisiteQuestIds: [],
+                                StartRequirements: [],
+                                Rewards: [],
+                                StartingItems: [],
+                                FailRewards: [],
+                                CompletionState: "Success",
+                                AcceptDelaySecondsMin: null,
+                                AcceptDelaySecondsMax: null,
+                                LeadsTo: [],
+                                UnlockedBy: [],
+                                LinkedOtherTraderQuests: [],
+                                Objectives:
+                                [
+                                    Objective(
+                                        "obj-eq",
+                                        [
+                                            Requirement(tplArmorPlate, isQuestItem: false),
+                                            Requirement(tplEarpiece, isQuestItem: false),
+                                        ]),
+                                ],
+                                FailConditions: [],
+                                FailRules: []),
+                        ]),
+                ]);
+
+            var hideout = new HideoutTable
+            {
+                Areas = [],
+                CustomAreas = [],
+                Customisation = null!,
+                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
+                Settings = null!,
+                Qte = [],
+            };
+
+            var plateItem = MakeSptItem(armorPlateId, tplArmorPlate, stashRoot, "hideout");
+            var earpieceItem = MakeSptItem(earpieceId, tplEarpiece, stashRoot, "hideout");
+            var pmc = new PmcData
+            {
+                Info = new SptInfo { Nickname = "Mover", Side = "Usec", Level = 20 },
+                Inventory = new BotBaseInventory
+                {
+                    Equipment = new MongoId(eqRoot),
+                    Stash = new MongoId(stashRoot),
+                    Items =
+                    [
+                        MakeSptItem(eqRoot, "55d7217a4bdc2d86028b456d", null, null),
+                        MakeSptItem(stashRoot, "566abbc34bdc2d92178b4576", null, null),
+                        MakeSptItem(armorVestId, tplArmorVest, eqRoot, "ArmorVest"),
+                        plateItem,
+                        earpieceItem,
+                    ],
+                },
+            };
+
+            var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+            var questIndexProvider = CreateQuestIndexProvider(tree, tempDir, jsonUtil, logger);
+            var profileResolver = CreateProfileResolver(
+                logger,
+                new SptProfile
+                {
+                    ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileId) },
+                    CharacterData = new Characters { PmcData = pmc },
+                });
+            var snapshotCache = new QuestBoardSnapshotCache();
+            var provider = new ProfileRequiredItemInventorySnapshotProvider(
+                profileResolver,
+                questIndexProvider,
+                new ProfileInventoryCounter(),
+                new HideoutCatalogFileService(hideout, jsonUtil),
+                snapshotCache,
+                jsonUtil: jsonUtil);
+
+            var initial = provider.Build(profileId);
+            Assert.Equal(0, Assert.Single(initial.Items, s => s.TemplateId == tplArmorPlate).EquippedCount);
+            Assert.Equal(0, Assert.Single(initial.Items, s => s.TemplateId == tplEarpiece).EquippedCount);
+
+            // Move armor plate from Stash into ArmorVest Front_plate slot
+            plateItem.ParentId = armorVestId;
+            plateItem.SlotId = "Front_plate";
+            snapshotCache.Clear();
+
+            var afterPlateEquipped = provider.Build(profileId);
+            Assert.Equal(1, Assert.Single(afterPlateEquipped.Items, s => s.TemplateId == tplArmorPlate).EquippedCount);
+            Assert.Equal(0, Assert.Single(afterPlateEquipped.Items, s => s.TemplateId == tplEarpiece).EquippedCount);
+            Assert.NotEqual(initial.ItemsVersion, afterPlateEquipped.ItemsVersion);
+
+            // Move earpiece from Stash into Equipment Earpiece slot
+            earpieceItem.ParentId = eqRoot;
+            earpieceItem.SlotId = "Earpiece";
+            snapshotCache.Clear();
+
+            var afterEarpieceEquipped = provider.Build(profileId);
+            Assert.Equal(1, Assert.Single(afterEarpieceEquipped.Items, s => s.TemplateId == tplArmorPlate).EquippedCount);
+            Assert.Equal(1, Assert.Single(afterEarpieceEquipped.Items, s => s.TemplateId == tplEarpiece).EquippedCount);
+            Assert.NotEqual(afterPlateEquipped.ItemsVersion, afterEarpieceEquipped.ItemsVersion);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static void AssertStackCounts(
+        IReadOnlyList<RequiredItemInventoryStackDto> stacks,
+        string templateId,
+        long expectedTotal,
+        long expectedEquipped)
+    {
+        var stack = Assert.Single(stacks, s => string.Equals(s.TemplateId, templateId, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(expectedTotal, stack.Count);
+        Assert.Equal(expectedEquipped, stack.EquippedCount);
+    }
+
+    private static SptItem MakeSptItem(
+        string id,
+        string tpl,
+        string? parentId,
+        string? slotId,
+        int stack = 1,
+        bool fir = false)
+        => new()
+        {
+            Id = new MongoId(id),
+            Template = new MongoId(tpl),
+            ParentId = parentId,
+            SlotId = slotId,
+            Upd = new Upd
+            {
+                StackObjectsCount = stack,
+                SpawnedInSession = fir,
+            },
+        };
+
     private static TestInventoryItem Item(
         string templateId,
         int stack,

@@ -101,6 +101,12 @@ routes are:
   `pinnedHideoutTargets` (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or
   an unresolved profile (`no_profile_selected`) return `400`.
 
+### Client settings backup (`nyxs-quest-tracker-backup` v1)
+
+The **Settings** tab provides a portable client-side JSON export/import (`nyxs-quest-tracker-backup`, version `1`) for
+backing up and restoring Quest Board UI preferences and profile pins (syncing server-persisted pins via
+`/questboard/api/settings/pins`).
+
 ## Additive response fields
 
 Recent progression, raid-prep, and item-planning endpoints expose additive fields while keeping existing shapes
@@ -128,15 +134,18 @@ compatible:
   - `trackedTemplateCount`: count of tracked item templates across non-quest-item quest requirements (including
     `weaponAssembly` and active repeatable quests), Hideout upgrade `Item` requirements, and unlocked Hideout
     production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
+  - `items[]` (`RequiredItemInventoryStackDto`): qualifier-aware inventory stack buckets. Includes optional
+    `equippedCount` (integer omitted when `0`), tracking items currently worn in PMC equipment slots or attached to
+    equipped weapons without counting backpack/rig pockets/stash cargo.
   - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
     counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.
   - `loadout`: optional `PmcLoadoutSnapshotDto` object (omitted when `null`) with `equippedWeapons`, `equippedGear`,
     `carriedItems`, `questRaidItems`, and `questStashItems` extracted from the selected PMC's equipped slots, carried
     containers, in-raid quest pouch, and quest stash.
-  - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items`, `categoryCounts`, and
-    the canonicalized `loadout` snapshot (including equipped weapons/mods, gear, carried containers, `questRaidItems`,
-    and `questStashItems`) so loadout or quest-pouch edits trigger fresh snapshots on conditional `?knownItemsVersion=`
-    polls.
+  - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items` (including
+    `equippedCount`), `categoryCounts`, and the canonicalized `loadout` snapshot (including equipped weapons/mods, gear,
+    carried containers, `questRaidItems`, and `questStashItems`) so loadout, equipped-item, or quest-pouch edits
+    trigger fresh snapshots on conditional `?knownItemsVersion=` polls.
 - **`GET /questboard/api/hideout`** (and `hideoutVersion` via `/questboard/api/hideout/version`):
   - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
     non-currency Hideout upgrade item requirements require Found-in-Raid status.

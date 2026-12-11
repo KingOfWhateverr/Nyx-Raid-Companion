@@ -95,14 +95,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         var relevantTemplateIds = ResolveRelevantTemplateIds(staticTemplateIds, pmc, _jsonUtil);
 
         var inventoryItems = MaterializeInventoryItems(GetInventoryItems(pmc));
-        var stacks = _inventoryCounter.CountRelevantItems(inventoryItems, relevantTemplateIds, _itemTemplateCatalog);
+        var (loadout, equippedItemIds) = _loadoutExtractor.ExtractWithEquippedIds(pmc, inventoryItems, _displayNameResolver);
+        var stacks = _inventoryCounter.CountRelevantItems(
+            inventoryItems,
+            relevantTemplateIds,
+            _itemTemplateCatalog,
+            equippedItemIds);
 
         var requiredCategoryIds = ExtractRequiredCategoryIds(tree);
         var categoryCounts = requiredCategoryIds.Count > 0 && _itemTemplateCatalog is not null
             ? CountRequiredCategories(inventoryItems, requiredCategoryIds, _itemTemplateCatalog)
             : null;
-
-        var loadout = _loadoutExtractor.Extract(pmc, inventoryItems, _displayNameResolver);
 
         var profile = BuildProfile(profileId, pmc);
         var version = new RequiredItemInventoryVersionResponseDto(
@@ -354,14 +357,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .ThenByDescending(static item => item.FoundInRaid)
                      .ThenBy(static item => item.DogtagLevel)
                      .ThenBy(static item => item.DurabilityPercent)
-                     .ThenBy(static item => item.IsEncoded))
+                     .ThenBy(static item => item.IsEncoded)
+                     .ThenBy(static item => item.Count)
+                     .ThenBy(static item => item.EquippedCount))
         {
             canonical.Append("stack|").Append(stack.TemplateId).Append('|')
                 .Append(stack.Count).Append('|')
                 .Append(stack.FoundInRaid ? '1' : '0').Append('|')
                 .Append(stack.DogtagLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
                 .Append(stack.DurabilityPercent?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
-                .Append(stack.IsEncoded?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('\n');
+                .Append(stack.IsEncoded?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
+                .Append(stack.EquippedCount).Append('\n');
         }
 
         if (categoryCounts is { Count: > 0 })

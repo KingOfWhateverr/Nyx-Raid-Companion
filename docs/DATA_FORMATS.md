@@ -137,6 +137,12 @@ Per-profile quest, Hideout stage, and craft pins are stored in `data/pins.json` 
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs (trimmed,
   case-insensitive deduplicated, capped at `500` per profile; empty profiles are removed on save)
 
+### Portable client backup (`nyxs-quest-tracker-backup` v1)
+
+In the **Settings** tab, the Quest Board SPA supports exporting and importing a portable `nyxs-quest-tracker-backup`
+version `1` JSON file containing client Quest Board settings, view filters, and profile pins so players can migrate or
+back up configurations across browsers and SPT installs.
+
 ### Map exfils and trader offers (`/questboard/api/meta`)
 
 - **`MapExfilDto` (`maps[].exfils`)**: `exitName`, `displayName`, `passageRequirement`, `requiredItemTpl`,
@@ -262,12 +268,16 @@ Full required-item inventory responses include `apiVersion`, `indexVersion`, `it
 `profile`, `trackedTemplateCount`, `items`, optional `categoryCounts` (`Dictionary<string,
 RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`), and optional `loadout`
 (`PmcLoadoutSnapshotDto`, omitted when `null`). `itemsVersion` incorporates profile metadata, tracked template IDs,
-`items`, `categoryCounts`, and `loadout` so any loadout or quest-pouch change produces a new version token. The `items`
-array contains only tracked templates with a nonzero inventory count. Each entry is a qualifier-aware stack bucket:
+`items` (including `equippedCount`), `categoryCounts`, and `loadout` so any loadout, equipped-item, or quest-pouch
+change produces a new version token. The `items` array contains only tracked templates with a nonzero inventory count.
+Each entry is a qualifier-aware stack bucket (`RequiredItemInventoryStackDto`):
 
 ```text
-{ templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded? }
+{ templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded?, equippedCount? }
 ```
+
+When nonzero, `equippedCount` (omitted when `0`) tracks how many units in that stack bucket are currently worn in PMC
+equipment slots or attached to equipped weapons, without counting items stored in backpack/rig pockets or stash cargo.
 
 When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and quest
 inventories via `PmcLoadoutSnapshotExtractor`:

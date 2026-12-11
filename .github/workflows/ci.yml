@@ -39,10 +39,15 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: src/NyxsQuestTracker.Web/package-lock.json
 
       - name: Run canonical CI script
         shell: pwsh
         run: pwsh -File .\scripts\ci.ps1
+
+      - name: Check documentation contract on pull requests
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: pwsh -File .\scripts\codex-doc-contract-check.ps1 -BaseRef "origin/${{ github.base_ref }}"

@@ -73,6 +73,8 @@ export interface ItemAllocationGroup {
   isContended: boolean;
   inStashTotal: number;
   inStashFir: number;
+  equippedTotal: number;
+  equippedFir: number;
   allocatedTotal: number;
   shortageTotal: number;
   activeNeeded: number;
@@ -98,13 +100,31 @@ export interface ItemAllocationResult {
   itemGroups: ItemAllocationGroup[];
 }
 
+export interface GunsmithReadinessItem {
+  kind: "baseWeapon" | "part";
+  tpl: string;
+  ownedCount: number;
+  equippedCount: number;
+}
+
 export interface GunsmithReadinessResult {
   status: "ready" | "partial" | "missing";
   ownedCount: number;
   totalChecks: number;
   weaponOwned: boolean;
+  baseWeaponEquipped: number;
   partOwnedByTpl: Record<string, number>;
+  partEquippedByTpl: Record<string, number>;
   categoryOwnedById: Record<string, number>;
+  items: GunsmithReadinessItem[];
+}
+
+export function getStackEquippedCount(stack: RequiredItemInventoryStackDto): number {
+  const raw = stack.equippedCount ?? 0;
+  if (!Number.isFinite(raw) || raw <= 0 || stack.count <= 0) {
+    return 0;
+  }
+  return Math.min(stack.count, raw);
 }
 
 const CURRENCY_TEMPLATE_IDS = new Set([
@@ -775,14 +795,21 @@ export function buildItemAllocations(
     if (!tplSet) continue;
     let inStashTotal = 0;
     let inStashFir = 0;
+    let equippedTotal = 0;
+    let equippedFir = 0;
     for (const entry of pool) {
       if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
         inStashTotal += entry.stack.count;
+        const eq = getStackEquippedCount(entry.stack);
+        equippedTotal += eq;
         if (entry.stack.foundInRaid) {
           inStashFir += entry.stack.count;
+          equippedFir += eq;
         }
       }
     }
+    equippedTotal = Math.min(inStashTotal, equippedTotal);
+    equippedFir = Math.min(inStashFir, equippedTotal, equippedFir);
 
     const sortedCommitments = [...meta.commitments].sort(
       (a, b) =>
@@ -841,6 +868,8 @@ export function buildItemAllocations(
       isContended,
       inStashTotal,
       inStashFir,
+      equippedTotal,
+      equippedFir,
       allocatedTotal,
       shortageTotal,
       activeNeeded,
@@ -869,10 +898,15 @@ export function computeGunsmithReadiness(
   categoryCounts: Readonly<Record<string, RequiredItemCategoryCountDto>> | null | undefined
 ): GunsmithReadinessResult {
   const stashTotalByTpl = new Map<string, number>();
+  const equippedTotalByTpl = new Map<string, number>();
   for (const stack of inventoryStacks ?? []) {
     const tpl = stack.templateId?.trim().toLowerCase();
     if (!tpl || stack.count <= 0) continue;
     stashTotalByTpl.set(tpl, (stashTotalByTpl.get(tpl) ?? 0) + stack.count);
+    const eq = getStackEquippedCount(stack);
+    if (eq > 0) {
+      equippedTotalByTpl.set(tpl, (equippedTotalByTpl.get(tpl) ?? 0) + eq);
+    }
   }
 
   const categoryTotalById = new Map<string, number>();
@@ -924,19 +958,32 @@ export function computeGunsmithReadiness(
   }
 
   const partOwnedByTpl: Record<string, number> = {};
+  const partEquippedByTpl: Record<string, number> = {};
   const categoryOwnedById: Record<string, number> = {};
+  const items: GunsmithReadinessItem[] = [];
   let totalChecks = 0;
   let ownedCount = 0;
   let weaponOwned = false;
+  let baseWeaponEquipped = 0;
 
   if (targetWeaponTpls.length > 0) {
     totalChecks++;
     for (const tpl of targetWeaponTpls) {
-      const count = stashTotalByTpl.get(tpl.toLowerCase()) ?? 0;
+      const norm = tpl.toLowerCase();
+      const count = stashTotalByTpl.get(norm) ?? 0;
+      const eq = Math.min(count, equippedTotalByTpl.get(norm) ?? 0);
       partOwnedByTpl[tpl] = count;
+      partEquippedByTpl[tpl] = eq;
+      items.push({
+        kind: "baseWeapon",
+        tpl,
+        ownedCount: count,
+        equippedCount: eq,
+      });
       if (count > 0) {
         weaponOwned = true;
       }
+      baseWeaponEquipped += eq;
     }
     if (weaponOwned) {
       ownedCount++;
@@ -944,8 +991,17 @@ export function computeGunsmithReadiness(
   }
 
   for (const tpl of containsItemTpls) {
-    const count = stashTotalByTpl.get(tpl.toLowerCase()) ?? 0;
+    const norm = tpl.toLowerCase();
+    const count = stashTotalByTpl.get(norm) ?? 0;
+    const eq = Math.min(count, equippedTotalByTpl.get(norm) ?? 0);
     partOwnedByTpl[tpl] = count;
+    partEquippedByTpl[tpl] = eq;
+    items.push({
+      kind: "part",
+      tpl,
+      ownedCount: count,
+      equippedCount: eq,
+    });
     totalChecks++;
     if (count > 0) {
       ownedCount++;
@@ -975,7 +1031,10 @@ export function computeGunsmithReadiness(
     ownedCount,
     totalChecks,
     weaponOwned,
+    baseWeaponEquipped,
     partOwnedByTpl,
+    partEquippedByTpl,
     categoryOwnedById,
+    items,
   };
 }

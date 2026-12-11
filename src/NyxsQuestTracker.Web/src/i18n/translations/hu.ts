@@ -906,6 +906,62 @@ const hu: TranslationDictionary = {
     "A vásárolt vagy cserélt tárgyak nem Raidben találtak — használhatók Fegyverkovácsra, Búvóhelyre és cserékre, de nem FIR feladatleadásra",
   "fork.choiceForkFails": "Elágazás · Sikertelen: {count}",
   "fork.failsTooltip": "A feladat teljesítése sikertelenné teszi: {quests}",
+
+  "item.equippedOnPmc": "{count} PMC-n",
+  "verdict.equippedProtectedNote": "{count} a PMC-n viselve — védve az eladási javaslatoktól",
+  "progress.gunsmithEquippedPill": "PMC-n ({count} viselve)",
+
+  "shortcuts.triggerAria": "Billentyűparancsok",
+  "shortcuts.triggerTitle": "Billentyűparancsok (?)",
+  "shortcuts.dialogAria": "Billentyűparancsok",
+  "shortcuts.title": "Billentyűparancsok",
+  "shortcuts.closeAria": "Billentyűparancsok bezárása",
+  "shortcuts.groupGlobal": "Globális",
+  "shortcuts.groupSearch": "Parancskereső",
+  "shortcuts.groupTree": "Küldetésfa",
+  "shortcuts.openSearch": "Parancskereső megnyitása",
+  "shortcuts.toggleShortcuts": "Billentyűparancsok ki-/bekapcsolása",
+  "shortcuts.closeOverlay": "Legfelső ablak, panel vagy kijelölt útvonal bezárása",
+  "shortcuts.searchNav": "Keresési találatok léptetése",
+  "shortcuts.searchOpen": "Kiemelt küldetés vagy fül megnyitása",
+  "shortcuts.searchFocusPath": "Függőségi útvonal fókuszálása a Küldetésfán",
+  "shortcuts.treeZoom": "Küldetésfa nagyítása / kicsinyítése",
+  "shortcuts.treeFit": "Gráf igazítása a képernyőhöz",
+  "shortcuts.treeCenter": "Középre igazítás az aktív küldetésekre",
+  "shortcuts.treePan": "Küldetésfa vásznának mozgatása",
+  "shortcuts.dragKey": "Húzás",
+  "shortcuts.scrollKey": "Görgetés",
+  "shortcuts.openModalBtn": "Billentyűparancs ablak megnyitása",
+
+  "settings.backupTitle": "Biztonsági mentés és kitűzések",
+  "settings.backupDesc":
+    "Exportáld vagy állítsd vissza a profil kitűzéseit, elosztási beállításait és küldetés-láthatósági beállításait hordozható JSON-ként.",
+  "settings.pinCounts": "{quests} Küldetés · {hideout} Rejtekhely · {crafts} Gyártás",
+  "settings.exportBackup": "Mentés exportálása (.json)",
+  "settings.importBackup": "Mentés importálása (.json)",
+  "settings.clearAllPins": "Összes profilkitűzés törlése",
+  "settings.confirmClearAllPins": "Összes törlés megerősítése",
+  "settings.cancelClearPins": "Mégse",
+  "settings.exportSuccess": "Mentés exportálva: {profile}.",
+  "settings.importSuccess":
+    "Importálva: {quests} küldetéskitűzés, {hideout} rejtekhelykitűzés, {crafts} gyártáskitűzés és beállítások.",
+  "settings.importErrorInvalidJson": "A mentési fájl feldolgozása sikertelen — érvénytelen JSON.",
+  "settings.importErrorUnsupportedSchema": "Nem támogatott mentési fájlformátum.",
+  "settings.importErrorUnsupportedVersion": "Nem támogatott mentési verzió.",
+  "settings.importErrorInvalidPayload":
+    "A mentési fájlból kötelező mezők hiányoznak vagy érvénytelen értékeket tartalmaz.",
+  "settings.importErrorFailed": "A mentés alkalmazása sikertelen: {error}",
+  "settings.pinsCleared":
+    "Az aktív profil összes küldetés-, rejtekhely- és gyártáskitűzése törölve.",
+  "settings.shortcutsTitle": "Billentyűparancsok",
+  "settings.shortcutsDesc": "Gyors billentyűzetes vezérlők a Küldetéstáblán.",
+
+  "ops.cardTitle": "Műveleti küldetések (Napi és heti) ({count})",
+  "ops.instantTurnIn": "Azonnali leadás",
+  "ops.mapSynergy": "Pályaszinergia (+{count})",
+  "ops.mapSynergyTitle": "Raid felkészülés megnyitása: {map}",
+  "ops.expiringSoon": "Hamarosan lejár · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} kész",
 };
 
 export default hu;

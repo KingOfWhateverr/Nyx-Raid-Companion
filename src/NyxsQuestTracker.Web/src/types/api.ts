@@ -486,6 +486,7 @@ export interface RequiredItemInventoryStackDto {
   dogtagLevel?: number | null;
   durabilityPercent?: number | null;
   isEncoded?: boolean | null;
+  equippedCount?: number | null;
 }
 
 export interface RequiredItemInventoryVersionResponseDto {

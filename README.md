@@ -18,7 +18,8 @@ inside `NyxsQuestTracker-Server.dll`.
   weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (quests, Hideout stages, and pinned crafts),
   **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)` items, `Hide Completed` /
   `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks), shared Quest vs.
-  Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts and a
+  Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
+  **Equipped-on-PMC** surplus protection (`equippedCount` protecting worn gear and equipped weapon attachments), and a
   **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
   Gunsmith, and `Ctrl+K` search), live **Achievements** tracking (via `/questboard/api/achievements` &
   `/questboard/api/achievements/version`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
@@ -26,15 +27,16 @@ inside `NyxsQuestTracker-Server.dll`.
   breakdowns with quick Raid Prep jump, and full quest + achievement reward reverse-lookup (`Unlocks`).
 - **Quest Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
   Lightkeeper/Kappa/BTR/choice-fork tracking, choice-fork & trader-derank pre-hand-in warnings, live `AvailableAfter`
-  time-gate countdowns, and daily/weekly operational quests.
+  time-gate countdowns, and **Daily/Weekly Operational Triage** for active repeatable quests.
 - **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
   Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed (including
   newly unlocked achievements).
 - **Hideout Integration, `Ctrl+K` Search & Companion Layout:** Live station readiness, non-FIR Hideout mod detection,
   construction countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains,
   **Craftable in Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and
-  **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, **17 SPT locales**, and a
-  responsive layout for desktops, vertical side-monitors, tablets, and phones.
+  **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, `?` keyboard-shortcuts overlay,
+  Settings JSON Backup/Restore (`nyxs-quest-tracker-backup` v1), **17 SPT locales**, and a responsive layout for desktops,
+  vertical side-monitors, tablets, and phones.
 
 The top bar organizes the Quest Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
 **Settings**.
@@ -67,8 +69,9 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
 - **Pinning Goals:** Pin quests from **Tasks** or **Quest Tree**, or pin Hideout upgrades and crafts
   (`pinnedCraftIds`) under **Dashboard -> Hideout** or **Craftable Suggestions**. Pins are saved per profile in your
   browser and on disk at `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
-- **Settings Tab:** Switch among the 17 SPT-supported languages, configure seasonal event quest visibility (`Auto`,
-  `Show`, or `Hide`), or trigger an index rebuild if you add/update other quest or Hideout mods.
+- **Settings Tab & Shortcuts:** Switch among the 17 SPT-supported languages, configure seasonal event quest
+  visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyxs-quest-tracker-backup` v1), trigger
+  an index rebuild if you add/update other quest or Hideout mods, or press `?` anywhere for keyboard shortcuts.
 - **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
   the Quest Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
   of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/questboard`.
@@ -179,6 +182,7 @@ Read these first if you are opening the repo cold:
 - `docs/DATA_FORMATS.md` - main DTO, condition flattening, map resolution, and file shapes
 - `docs/conditions.md` - quest condition handling notes
 - `docs/rewards.md` - reward modeling and display notes
+- [CHANGELOG.md](./CHANGELOG.md) - release history for SPT 4.1 (`0.1.0`) and SPT 5.0 prereleases (`0.2.0-pre.1`)
 
 If you are changing routes, UI metadata, or request handling, read the files in
 `src/NyxsQuestTracker.Server/Web/Controllers/` and `src/NyxsQuestTracker.Server/Web/Endpoints/`
@@ -201,8 +205,10 @@ before changing docs.
 
 GitHub Actions runs CI for pull requests and pushes targeting `main`, `development`, `4.1`, and `development-5.0`.
 
-Pushing a tag that matches `v*` triggers the release workflow. Release tags are expected to
-point at a commit already contained in `main`, `4.1`, or `development-5.0`.
+Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`, which verifies branch containment (`main`,
+`4.1`, or `development-5.0`), builds and packages `dist/*.zip` plus `.sha256` checksums, and creates an automated GitHub
+Release via `softprops/action-gh-release@v2` (marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases). See
+[CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Future Roadmap (Tabled)
 
