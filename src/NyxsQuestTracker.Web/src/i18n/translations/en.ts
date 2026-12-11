@@ -860,6 +860,29 @@ const en = {
   "progress.skillsActiveAvailableOnly": "Active / Available Only",
   "progress.skillsEmptyFiltered": "No skill requirements match the current filters.",
   "progress.skillsResetFilters": "Reset Filters",
+
+  "progress.surplusOnly": "Surplus / Safe to Sell",
+  "progress.surplusEmptyHint":
+    "No surplus or safe-to-sell items found in stash for the active filters.",
+  "progress.nextLoyaltyLine": "Next LL{level}:",
+  "progress.nextLoyaltyLv": "Lv {level}",
+  "progress.nextLoyaltyRep": "Rep {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} needs Lv {reqLevel} (now {curLevel}) · Spend {reqSales} (now {curSales}) · Rep {reqRep} (now {curRep})",
+  "progress.kappaPlayableNow": "Playable Now ({count})",
+  "progress.kappaLockedChain": "Locked / Prerequisite Chain ({count})",
+  "progress.kappaPlayableBadge": "Playable",
+  "achievements.sortLabel": "Sort achievements",
+  "achievements.sortDefault": "Default",
+  "achievements.sortClosest": "Closest to Complete",
+  "overview.jumpToRaidPrep": "Jump to Raid Prep",
+  "tooltip.fir": "Found in Raid",
+  "tooltip.vex": "Paid Vehicle Extract",
+  "tooltip.loyaltyLevel": "Trader Loyalty Level {level}",
+  "tooltip.llAbbr": "Loyalty Level & Reputation",
+  "hideout.showAllFilters": "Show All Stations",
+  "hideout.resetCraftFilters": "Reset Craft Filters",
 } as const;
 
 export default en;

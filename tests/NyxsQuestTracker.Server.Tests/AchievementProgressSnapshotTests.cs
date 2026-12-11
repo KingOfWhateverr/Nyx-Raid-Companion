@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,7 @@ using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Skills;
 using NyxsQuestTracker.Server.Status;
 using NyxsQuestTracker.Server.Tests.TestSupport;
+using NyxsQuestTracker.Server.Traders;
 using NyxsQuestTracker.Server.Util;
 using NyxsQuestTracker.Server.Web.Endpoints;
 using SPTarkov.Common.Models.Logging;
@@ -21,6 +23,7 @@ using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
@@ -471,6 +474,170 @@ public sealed class AchievementProgressSnapshotTests
         }
         finally
         {
+            DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task AchievementCatalogSkipsReparseOnCacheHitsAndRefreshesAfterInvalidateAndLocalePost()
+    {
+        const string achId = "aaaa11111111111111111121";
+        var achievement = new Achievement
+        {
+            Id = new MongoId(achId),
+            Index = 1,
+            ImageUrl = string.Empty,
+            Rarity = "Common",
+            Side = "All",
+            Hidden = false,
+            ShowConditions = true,
+            ProgressBarEnabled = true,
+            Rewards = [],
+            Conditions = new AchievementQuestConditionTypes { AvailableForFinish = [] },
+        };
+        var templates = CreateEmptyTemplateTable();
+        templates.Achievements.Add(achievement);
+
+        var tempDir = CreateTempDirectory("nqt-ach-cache");
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var runtimeState = new QuestIndexRuntimeState();
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+
+        try
+        {
+            var enDict = new GlobalLocaleDictionary { [$"{achId} name"] = "Original Title" };
+            var frDict = new GlobalLocaleDictionary { [$"{achId} name"] = "Titre Initial" };
+            var localeTable = new LocaleTable
+            {
+                Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["en"] = new LazyLoad<GlobalLocaleDictionary>(() => enDict, cacheValue: true),
+                    ["fr"] = new LazyLoad<GlobalLocaleDictionary>(() => frDict, cacheValue: true),
+                },
+                Menu = [],
+                Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["en"] = "English",
+                    ["fr"] = "Français",
+                },
+            };
+            var localeService = new LocaleService(
+                TestLoggerFactory.Create<LocaleService>(),
+                localeTable,
+                new LocaleConfig
+                {
+                    GameLocale = "en",
+                    ServerLocale = "en",
+                    ServerSupportedLocales = ["en", "fr"],
+                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                });
+            var discovery = new SptGlobalLocaleDiscovery(localeTable);
+            var localeSettings = new LocaleSettingsStore(
+                logger,
+                discovery,
+                desiredLocaleProvider: null,
+                filePath: IOPath.Combine(tempDir, "locale.json"));
+            var localeCatalog = new SptLocaleCatalog(logger, localeService, localeSettings);
+            var itemCatalog = new SptItemTemplateCatalog(templates);
+            var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+            var questLocale = new QuestLocaleTextResolver(localeCatalog);
+            var traders = CreateTradersTable();
+            var displayNames = new SptDisplayNameResolver(
+                localeCatalog,
+                questLocale,
+                new ItemDisplayNameResolver(localeCatalog, itemCatalog),
+                new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
+                new CustomizationDisplayNameResolver(localeCatalog, fallback),
+                new AchievementDisplayNameResolver(localeCatalog, fallback),
+                new LocaleDiagnosticsService(localeCatalog, questLocale));
+            var catalog = new SptAchievementCatalog(
+                templates,
+                CreateJsonUtil(),
+                displayNames,
+                CreateRewardExtractor(displayNames, localeCatalog),
+                new MapLocaleResolver(localeCatalog));
+
+            var first = catalog.LoadAll(out var v1);
+            Assert.Equal("Common", Assert.Single(first).Rarity);
+            Assert.Equal("Original Title", first[0].Name);
+
+            // In-place property mutation is not re-parsed until Invalidate() is called.
+            achievement.Rarity = "Rare";
+            var cachedHit = catalog.LoadAll(out var v1Cached);
+            Assert.Same(first, cachedHit);
+            Assert.Equal(v1, v1Cached);
+            Assert.Equal("Common", cachedHit[0].Rarity);
+
+            catalog.Invalidate();
+            var afterInvalidate = catalog.LoadAll(out var v2);
+            Assert.NotSame(first, afterInvalidate);
+            Assert.NotEqual(v1, v2);
+            Assert.Equal("Rare", afterInvalidate[0].Rarity);
+
+            // HandleLocalePostAsync resolves and invalidates SptAchievementCatalog cleanly.
+            var services = new ServiceCollection();
+            var phraseCatalog = new ServerPhraseCatalog(localeCatalog);
+            var traderLocale = new TraderLocaleResolver(localeCatalog);
+            var hideout = new HideoutTable
+            {
+                Areas = [],
+                CustomAreas = [],
+                Customisation = null!,
+                Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
+                Settings = null!,
+                Qte = [],
+            };
+            services.AddSingleton(localeSettings);
+            services.AddSingleton(discovery);
+            services.AddSingleton(localeCatalog);
+            services.AddSingleton(new TraderQuestAssortUnlockIndex(logger, traderLocale, displayNames, traders, templates, phraseCatalog));
+            services.AddSingleton(new TraderQuestServiceUnlockIndex(logger, new TraderServiceCatalog(traders), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNames, phraseCatalog));
+            services.AddSingleton(new HideoutQuestProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()), new HideoutLocaleResolver(localeCatalog), displayNames));
+            services.AddSingleton(new QuestBoardSnapshotCache());
+            services.AddSingleton(questIndexProvider);
+            services.AddSingleton(catalog);
+            await using var serviceProvider = services.BuildServiceProvider();
+
+            var postContext = new DefaultHttpContext { RequestServices = serviceProvider };
+            postContext.Request.Method = HttpMethods.Post;
+            var jsonBytes = Encoding.UTF8.GetBytes("""{"localeCode":"fr"}""");
+            postContext.Request.ContentType = "application/json";
+            postContext.Request.ContentLength = jsonBytes.Length;
+            postContext.Request.Body = new MemoryStream(jsonBytes);
+            postContext.Response.Body = new MemoryStream();
+
+            await QuestBoardSettingsEndpoints.HandleLocalePostAsync(postContext, logger);
+            await questIndexProvider.CurrentBackgroundWork;
+
+            Assert.Equal(StatusCodes.Status200OK, postContext.Response.StatusCode);
+            var afterPost = catalog.LoadAll(out var v3);
+            Assert.NotSame(afterInvalidate, afterPost);
+            Assert.NotEqual(v2, v3);
+            Assert.Equal("Titre Initial", afterPost[0].Name);
+
+            // Mutate French locale dictionary in-place -> cached until HandleLocalePostAsync invalidates.
+            frDict[$"{achId} name"] = "Titre Modifie";
+            Assert.Same(afterPost, catalog.LoadAll(out _));
+
+            var postSameLocaleContext = new DefaultHttpContext { RequestServices = serviceProvider };
+            postSameLocaleContext.Request.Method = HttpMethods.Post;
+            postSameLocaleContext.Request.ContentType = "application/json";
+            postSameLocaleContext.Request.ContentLength = jsonBytes.Length;
+            postSameLocaleContext.Request.Body = new MemoryStream(jsonBytes);
+            postSameLocaleContext.Response.Body = new MemoryStream();
+
+            await QuestBoardSettingsEndpoints.HandleLocalePostAsync(postSameLocaleContext, logger);
+            await questIndexProvider.CurrentBackgroundWork;
+
+            var afterSameLocalePost = catalog.LoadAll(out var v4);
+            Assert.NotSame(afterPost, afterSameLocalePost);
+            Assert.NotEqual(v3, v4);
+            Assert.Equal("Titre Modifie", afterSameLocalePost[0].Name);
+        }
+        finally
+        {
+            await questIndexProvider.CurrentBackgroundWork;
             DeleteDirectoryIfExists(tempDir);
         }
     }

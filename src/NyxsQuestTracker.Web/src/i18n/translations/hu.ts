@@ -866,6 +866,29 @@ const hu: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Csak aktív / elérhető",
   "progress.skillsEmptyFiltered": "Egyetlen képességkövetelmény sem felel meg a szűrőknek.",
   "progress.skillsResetFilters": "Szűrők alaphelyzetbe",
+
+  "progress.surplusOnly": "Többlet / Eladható",
+  "progress.surplusEmptyHint":
+    "Nem található többlet vagy biztonságosan eladható tárgy a raktárban az aktív szűrőkhöz.",
+  "progress.nextLoyaltyLine": "Következő LL{level}:",
+  "progress.nextLoyaltyLv": "Sz.{level}",
+  "progress.nextLoyaltyRep": "Hírnév {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "Az LL{level} szinthez Sz.{reqLevel} (most {curLevel}) · Költés {reqSales} (most {curSales}) · Hírnév {reqRep} (most {curRep}) szükséges",
+  "progress.kappaPlayableNow": "Most teljesíthető ({count})",
+  "progress.kappaLockedChain": "Zárolt / Előfeltétel-lánc ({count})",
+  "progress.kappaPlayableBadge": "Játszható",
+  "achievements.sortLabel": "Teljesítmények rendezése",
+  "achievements.sortDefault": "Alapértelmezett",
+  "achievements.sortClosest": "Teljesítéshez legközelebb",
+  "overview.jumpToRaidPrep": "Ugrás a Raid felkészülésre",
+  "tooltip.fir": "Raidben talált",
+  "tooltip.vex": "Fizetős járműves kijárat",
+  "tooltip.loyaltyLevel": "Kereskedő hűségszintje: {level}",
+  "tooltip.llAbbr": "Hűségszint és hírnév",
+  "hideout.showAllFilters": "Összes állomás mutatása",
+  "hideout.resetCraftFilters": "Gyártási szűrők alaphelyzetbe",
 };
 
 export default hu;

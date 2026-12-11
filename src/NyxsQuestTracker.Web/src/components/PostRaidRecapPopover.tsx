@@ -166,6 +166,7 @@ export function PostRaidRecapPopover({
             class="nqt-icon-btn nqt-recap-close-btn"
             onClick={onClose}
             aria-label={t("recap.closeAria")}
+            title={t("recap.closeAria")}
           >
             <IconClose size={14} />
           </button>

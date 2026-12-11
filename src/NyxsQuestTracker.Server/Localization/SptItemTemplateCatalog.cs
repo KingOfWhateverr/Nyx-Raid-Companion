@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxsQuestTracker.Server.Localization;
@@ -23,13 +24,7 @@ public sealed class SptItemTemplateCatalog
     public bool TryGet(string itemTpl, out ItemTemplateLocaleMetadata metadata)
     {
         metadata = default!;
-        var normalized = itemTpl?.Trim();
-        if (string.IsNullOrWhiteSpace(normalized) || !MongoId.IsValidMongoId(normalized))
-        {
-            return false;
-        }
-
-        if (!_templates.Items.TryGetValue(new MongoId(normalized.ToLowerInvariant()), out var template) || template is null)
+        if (!TryGetTemplate(itemTpl, out var template))
         {
             return false;
         }
@@ -42,6 +37,55 @@ public sealed class SptItemTemplateCatalog
             properties?.QuestItem ?? false,
             properties?.Grids?.Any() == true);
 
+        return true;
+    }
+
+    public bool TryGetTemplateMaxDurability(string itemTpl, out double maxDurability)
+    {
+        maxDurability = 0d;
+        if (!TryGetTemplate(itemTpl, out var template))
+        {
+            return false;
+        }
+
+        var properties = template.Properties;
+        if (properties is null)
+        {
+            return false;
+        }
+
+        var rawMaxDurability = properties.MaxDurability;
+        if (rawMaxDurability is > 0d && double.IsFinite(rawMaxDurability.Value))
+        {
+            maxDurability = rawMaxDurability.Value;
+            return true;
+        }
+
+        var rawDurability = properties.Durability;
+        if (rawDurability is > 0d && double.IsFinite(rawDurability.Value))
+        {
+            maxDurability = rawDurability.Value;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool TryGetTemplate(string? itemTpl, out TemplateItem template)
+    {
+        template = default!;
+        var normalized = itemTpl?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized) || !MongoId.IsValidMongoId(normalized))
+        {
+            return false;
+        }
+
+        if (!_templates.Items.TryGetValue(new MongoId(normalized.ToLowerInvariant()), out var found) || found is null)
+        {
+            return false;
+        }
+
+        template = found;
         return true;
     }
 

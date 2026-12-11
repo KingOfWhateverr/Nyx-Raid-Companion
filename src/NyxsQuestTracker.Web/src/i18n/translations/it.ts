@@ -866,6 +866,29 @@ const it: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Solo attive / disponibili",
   "progress.skillsEmptyFiltered": "Nessun requisito di abilità corrisponde ai filtri.",
   "progress.skillsResetFilters": "Reimposta filtri",
+
+  "progress.surplusOnly": "Eccesso / Vendibili",
+  "progress.surplusEmptyHint":
+    "Nessun oggetto in eccesso o vendibile trovato nel deposito per i filtri attivi.",
+  "progress.nextLoyaltyLine": "Prossimo LL{level}:",
+  "progress.nextLoyaltyLv": "Lv {level}",
+  "progress.nextLoyaltyRep": "Rep. {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} richiede Lv {reqLevel} (ora {curLevel}) · Spesa {reqSales} (ora {curSales}) · Rep. {reqRep} (ora {curRep})",
+  "progress.kappaPlayableNow": "Giocabili ora ({count})",
+  "progress.kappaLockedChain": "Bloccate / Catena prerequisiti ({count})",
+  "progress.kappaPlayableBadge": "Giocabile",
+  "achievements.sortLabel": "Ordina obiettivi",
+  "achievements.sortDefault": "Predefinito",
+  "achievements.sortClosest": "Più vicini al completamento",
+  "overview.jumpToRaidPrep": "Vai a Preparazione raid",
+  "tooltip.fir": "Trovato in raid",
+  "tooltip.vex": "Estrazione con veicolo a pagamento",
+  "tooltip.loyaltyLevel": "Livello lealtà mercante {level}",
+  "tooltip.llAbbr": "Livello lealtà e reputazione",
+  "hideout.showAllFilters": "Mostra tutte le stazioni",
+  "hideout.resetCraftFilters": "Reimposta filtri creazione",
 };
 
 export default it;

@@ -613,7 +613,7 @@ export function RaidPrepPanel({
                                   )}
                                   <span class="nqt-text-muted nqt-text-xs">{check.traderName}</span>
                                   {check.kind === "exfil_fee" && (
-                                    <span class="nqt-tag nqt-tag-vex">
+                                    <span class="nqt-tag nqt-tag-vex" title={t("tooltip.vex")}>
                                       {t("raidPrep.vexFeeTag")}
                                     </span>
                                   )}
@@ -777,7 +777,7 @@ export function RaidPrepPanel({
                               </strong>{" "}
                               {item.label}
                               {item.isExfilFee && (
-                                <span class="nqt-tag nqt-tag-vex">
+                                <span class="nqt-tag nqt-tag-vex" title={t("tooltip.vex")}>
                                   {item.exfilNames && item.exfilNames.length > 0
                                     ? t("raidPrep.vexFeeWithNames", {
                                         exfils: item.exfilNames.join(", "),
@@ -916,7 +916,10 @@ export function RaidPrepPanel({
                               <strong class="nqt-mono">
                                 {formatNumber(item.totalNeeded, locale)}×
                               </strong>{" "}
-                              {item.label} <span class="nqt-fir-badge">{t("maps.firLootTag")}</span>
+                              {item.label}{" "}
+                              <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                                {t("maps.firLootTag")}
+                              </span>
                             </span>
                           </div>
                           <div class="nqt-prep-item-quests">
@@ -1016,7 +1019,7 @@ export function RaidPrepPanel({
                               </span>
                               <span class="nqt-tag-row">
                                 {exfil.isPaidVex && (
-                                  <span class="nqt-tag nqt-tag-vex">
+                                  <span class="nqt-tag nqt-tag-vex" title={t("tooltip.vex")}>
                                     {feeLabel
                                       ? t("raidPrep.badgePaidVexWithFee", { fee: feeLabel })
                                       : t("raidPrep.badgePaidVex")}

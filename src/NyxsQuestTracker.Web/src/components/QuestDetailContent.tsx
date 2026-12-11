@@ -563,7 +563,11 @@ export function QuestDetailContent({
                 <div key={rIdx} class="nqt-obj-item-entry">
                   <span class="nqt-item-pill">
                     <strong class="nqt-mono">{formatNumber(req.quantity, locale)}×</strong> {label}
-                    {req.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
+                    {req.foundInRaid && (
+                      <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                        {t("common.fir")}
+                      </span>
+                    )}
                     {req.dogtagLevel ? (
                       <span class="nqt-mono">
                         {t("common.levelPlus", { level: req.dogtagLevel })}

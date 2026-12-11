@@ -43,6 +43,7 @@ interface QuestTreeViewProps {
   selectedTraderId: string | null;
   focusQuestId: string | null;
   selectedDrawerQuestId: string | null;
+  suppressHotkeys?: boolean;
   onOpenSearch: () => void;
 }
 
@@ -61,6 +62,7 @@ export function QuestTreeView({
   selectedTraderId,
   focusQuestId,
   selectedDrawerQuestId,
+  suppressHotkeys = false,
   onOpenSearch,
 }: QuestTreeViewProps): JSX.Element {
   const { locale, t } = useTranslation();
@@ -78,7 +80,7 @@ export function QuestTreeView({
   const [focusScope, setFocusScope] = useState<FocusScope>("remaining");
   const [includeDownstream, setIncludeDownstream] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
-  const [dimCompleted, setDimCompleted] = useState(false);
+  const [dimCompleted, setDimCompleted] = useState(true);
   const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
   const [hoveredQuestId, setHoveredQuestId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 1 });
@@ -304,7 +306,7 @@ export function QuestTreeView({
   // Keyboard shortcuts: +, -, F, C, Esc
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (selectedDrawerQuestId) return;
+      if (selectedDrawerQuestId || suppressHotkeys) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -336,7 +338,14 @@ export function QuestTreeView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedDrawerQuestId, mode, fitToViewport, centerOnActive, zoomAroundCenter]);
+  }, [
+    selectedDrawerQuestId,
+    suppressHotkeys,
+    mode,
+    fitToViewport,
+    centerOnActive,
+    zoomAroundCenter,
+  ]);
 
   const handleWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -412,13 +421,13 @@ export function QuestTreeView({
   const lkAvailable = Boolean(questIndex.lightkeeperUnlockQuestId);
   const hasActiveFilters =
     hideCompleted ||
-    dimCompleted ||
+    !dimCompleted ||
     activePreset !== null ||
     (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
 
   const resetFilters = () => {
     setHideCompleted(false);
-    setDimCompleted(false);
+    setDimCompleted(true);
     setFocusScope("remaining");
     setIncludeDownstream(false);
     setActivePreset(null);
@@ -777,6 +786,7 @@ export function QuestTreeView({
             <button
               type="button"
               class={`nqt-seg-btn ${mode === "trader" ? "is-active" : ""}`}
+              aria-pressed={mode === "trader"}
               onClick={() => appStore.navigate({ focus: null })}
             >
               {t("tree.traderTree")}
@@ -784,6 +794,7 @@ export function QuestTreeView({
             <button
               type="button"
               class={`nqt-seg-btn ${mode === "focus" ? "is-active" : ""}`}
+              aria-pressed={mode === "focus"}
               onClick={() => {
                 if (focusQuestId) return;
                 const fallbackId =
@@ -930,6 +941,7 @@ export function QuestTreeView({
                   <button
                     type="button"
                     class={`nqt-seg-btn ${focusScope === "remaining" ? "is-active" : ""}`}
+                    aria-pressed={focusScope === "remaining"}
                     onClick={() => setFocusScope("remaining")}
                   >
                     {t("tree.remaining")}
@@ -937,6 +949,7 @@ export function QuestTreeView({
                   <button
                     type="button"
                     class={`nqt-seg-btn ${focusScope === "all" ? "is-active" : ""}`}
+                    aria-pressed={focusScope === "all"}
                     onClick={() => setFocusScope("all")}
                   >
                     {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
@@ -1054,6 +1067,22 @@ export function QuestTreeView({
           <div class="nqt-empty-state">
             <strong>{t("tree.emptyTitle")}</strong>
             <p>{mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}</p>
+            <div class="nqt-tag-row">
+              {mode === "focus" && focusScope === "remaining" && (
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => setFocusScope("all")}
+                >
+                  {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                </button>
+              )}
+              {hasActiveFilters && (
+                <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
+                  {t("tree.resetFilters")}
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div

@@ -866,6 +866,29 @@ const ru: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Только активные / доступные",
   "progress.skillsEmptyFiltered": "Нет требований по навыкам для текущих фильтров.",
   "progress.skillsResetFilters": "Сбросить фильтры",
+
+  "progress.surplusOnly": "Излишки / Можно продать",
+  "progress.surplusEmptyHint":
+    "В схроне нет излишков или предметов на продажу для текущих фильтров.",
+  "progress.nextLoyaltyLine": "След. УР {level}:",
+  "progress.nextLoyaltyLv": "Ур. {level}",
+  "progress.nextLoyaltyRep": "Реп. {rep}",
+  "progress.nextLoyaltyMax": "УР МАКС",
+  "progress.nextLoyaltyTooltip":
+    "Для УР {level} нужно: Ур. {reqLevel} (сейчас {curLevel}) · Оборот {reqSales} (сейчас {curSales}) · Реп. {reqRep} (сейчас {curRep})",
+  "progress.kappaPlayableNow": "Доступно сейчас ({count})",
+  "progress.kappaLockedChain": "Закрыто / Цепочка квестов ({count})",
+  "progress.kappaPlayableBadge": "Доступно",
+  "achievements.sortLabel": "Сортировка достижений",
+  "achievements.sortDefault": "По умолчанию",
+  "achievements.sortClosest": "Ближе всего к выполнению",
+  "overview.jumpToRaidPrep": "К подготовке к рейду",
+  "tooltip.fir": "Найдено в рейде",
+  "tooltip.vex": "Платный выезд на транспорте (V-Ex)",
+  "tooltip.loyaltyLevel": "Уровень лояльности торговца {level}",
+  "tooltip.llAbbr": "Уровень лояльности и репутация",
+  "hideout.showAllFilters": "Показать все модули",
+  "hideout.resetCraftFilters": "Сбросить фильтры крафта",
 };
 
 export default ru;

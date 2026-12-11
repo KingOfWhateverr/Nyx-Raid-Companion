@@ -854,6 +854,28 @@ const ch: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "仅进行中 / 可接取",
   "progress.skillsEmptyFiltered": "没有符合当前筛选条件的技能要求。",
   "progress.skillsResetFilters": "重置筛选",
+
+  "progress.surplusOnly": "富余 / 可安全出售",
+  "progress.surplusEmptyHint": "当前筛选条件下仓库中没有富余或可安全出售的物品。",
+  "progress.nextLoyaltyLine": "下一级 LL{level}:",
+  "progress.nextLoyaltyLv": "Lv {level}",
+  "progress.nextLoyaltyRep": "声望 {rep}",
+  "progress.nextLoyaltyMax": "LL 已满",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} 需要等级 {reqLevel}（当前 {curLevel}）· 交易额 {reqSales}（当前 {curSales}）· 声望 {reqRep}（当前 {curRep}）",
+  "progress.kappaPlayableNow": "当前可做 ({count})",
+  "progress.kappaLockedChain": "未解锁 / 前置任务链 ({count})",
+  "progress.kappaPlayableBadge": "可进行",
+  "achievements.sortLabel": "成就排序",
+  "achievements.sortDefault": "默认",
+  "achievements.sortClosest": "最接近完成",
+  "overview.jumpToRaidPrep": "前往战备清单",
+  "tooltip.fir": "战局中发现",
+  "tooltip.vex": "付费载具撤离",
+  "tooltip.loyaltyLevel": "商人信任度等级 {level}",
+  "tooltip.llAbbr": "信任度等级与声望",
+  "hideout.showAllFilters": "显示全部设施",
+  "hideout.resetCraftFilters": "重置制造筛选",
 };
 
 export default ch;

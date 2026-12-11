@@ -14,6 +14,7 @@ import { TasksView } from "./views/TasksView";
 export function App(): JSX.Element {
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
 
   useEffect(() => {
     appStore.start();
@@ -56,10 +57,16 @@ export function App(): JSX.Element {
 
   return (
     <div class="nqt-app-shell">
-      <TopBar state={state} onOpenSearch={() => setSearchOpen(true)} />
+      <TopBar
+        state={state}
+        onOpenSearch={() => setSearchOpen(true)}
+        recapOpen={recapOpen}
+        onRecapOpenChange={setRecapOpen}
+        suppressRecapEscape={searchOpen}
+      />
       <LiveAlertsBar state={state} />
 
-      <main class="nqt-app-main">
+      <main class={`nqt-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
         {route.view === "dashboard" && (
           <DashboardView
             tab={route.tab}
@@ -90,6 +97,7 @@ export function App(): JSX.Element {
             selectedTraderId={route.trader}
             focusQuestId={route.focus}
             selectedDrawerQuestId={route.quest}
+            suppressHotkeys={searchOpen || recapOpen}
             onOpenSearch={() => setSearchOpen(true)}
           />
         )}
@@ -97,7 +105,12 @@ export function App(): JSX.Element {
         {route.view === "settings" && <SettingsView state={state} />}
       </main>
 
-      <QuestDetailDrawer questId={route.quest} questIndex={questIndex} statusMaps={statusMaps} />
+      <QuestDetailDrawer
+        questId={route.quest}
+        questIndex={questIndex}
+        statusMaps={statusMaps}
+        suppressEscape={searchOpen || recapOpen}
+      />
 
       <CommandSearchModal
         open={searchOpen}

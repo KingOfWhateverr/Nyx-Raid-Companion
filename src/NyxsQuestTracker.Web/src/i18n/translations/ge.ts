@@ -868,6 +868,29 @@ const ge: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Nur Aktive / Verfügbare",
   "progress.skillsEmptyFiltered": "Keine Fähigkeitsanforderungen entsprechen den Filtern.",
   "progress.skillsResetFilters": "Filter zurücksetzen",
+
+  "progress.surplusOnly": "Überschuss / Sicher verkaufbar",
+  "progress.surplusEmptyHint":
+    "Keine überschüssigen oder sicher verkaufbaren Gegenstände im Lager für die aktiven Filter gefunden.",
+  "progress.nextLoyaltyLine": "Nächste LL{level}:",
+  "progress.nextLoyaltyLv": "St. {level}",
+  "progress.nextLoyaltyRep": "Ruf {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} benötigt St. {reqLevel} (aktuell {curLevel}) · Umsatz {reqSales} (aktuell {curSales}) · Ruf {reqRep} (aktuell {curRep})",
+  "progress.kappaPlayableNow": "Jetzt spielbar ({count})",
+  "progress.kappaLockedChain": "Gesperrt / Voraussetzungskette ({count})",
+  "progress.kappaPlayableBadge": "Spielbar",
+  "achievements.sortLabel": "Erfolge sortieren",
+  "achievements.sortDefault": "Standard",
+  "achievements.sortClosest": "Am nächsten am Abschluss",
+  "overview.jumpToRaidPrep": "Zur Raid-Vorbereitung",
+  "tooltip.fir": "Im Raid gefunden",
+  "tooltip.vex": "Bezahlter Fahrzeug-Ausgang",
+  "tooltip.loyaltyLevel": "Händler-Loyalitätsstufe {level}",
+  "tooltip.llAbbr": "Loyalitätsstufe & Ruf",
+  "hideout.showAllFilters": "Alle Stationen anzeigen",
+  "hideout.resetCraftFilters": "Herstellungsfilter zurücksetzen",
 };
 
 export default ge;

@@ -401,6 +401,29 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
         {mapQuests.length === 0 ? (
           <div class="nqt-empty-state">
             <strong>{t("maps.emptyFiltered", { map: activeMapName })}</strong>
+            {(search ||
+              hideLockedQuests ||
+              hideCompletedQuests ||
+              pinnedOnly ||
+              kappaOnly ||
+              moddedOnly) && (
+              <div class="nqt-tag-row">
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => {
+                    setSearch("");
+                    setHideLockedQuests(false);
+                    setHideCompletedQuests(false);
+                    setPinnedOnly(false);
+                    setKappaOnly(false);
+                    setModdedOnly(false);
+                  }}
+                >
+                  {t("progress.resetFilters")}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div class="nqt-quest-cards-grid">

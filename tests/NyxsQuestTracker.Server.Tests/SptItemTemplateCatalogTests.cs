@@ -60,6 +60,53 @@ public sealed class SptItemTemplateCatalogTests
         Assert.Equal(expected, ItemDisplayNameResolver.DescribeKnownVariant(internalName));
     }
 
+    [Fact]
+    public void TryGetTemplateMaxDurabilityUsesMaxDurabilityWithDurabilityFallbackAndGuardsInvalidValues()
+    {
+        const string maxDurabilityId = "aaaaaaaaaaaaaaaaaaaaaa01";
+        const string fallbackDurabilityId = "aaaaaaaaaaaaaaaaaaaaaa02";
+        const string zeroDurabilityId = "aaaaaaaaaaaaaaaaaaaaaa03";
+        const string nullPropertiesId = "aaaaaaaaaaaaaaaaaaaaaa04";
+        const string missingId = "aaaaaaaaaaaaaaaaaaaaaa99";
+
+        var templates = CreateTemplateTable();
+        templates.Items[new MongoId(maxDurabilityId)] = new TemplateItem
+        {
+            Id = new MongoId(maxDurabilityId),
+            Properties = new TemplateItemProperties { MaxDurability = 85d, Durability = 40d },
+        };
+        templates.Items[new MongoId(fallbackDurabilityId)] = new TemplateItem
+        {
+            Id = new MongoId(fallbackDurabilityId),
+            Properties = new TemplateItemProperties { MaxDurability = 0d, Durability = 65d },
+        };
+        templates.Items[new MongoId(zeroDurabilityId)] = new TemplateItem
+        {
+            Id = new MongoId(zeroDurabilityId),
+            Properties = new TemplateItemProperties { MaxDurability = 0d, Durability = -5d },
+        };
+        templates.Items[new MongoId(nullPropertiesId)] = new TemplateItem
+        {
+            Id = new MongoId(nullPropertiesId),
+            Properties = null,
+        };
+
+        var catalog = new SptItemTemplateCatalog(templates);
+
+        Assert.True(catalog.TryGetTemplateMaxDurability(maxDurabilityId.ToUpperInvariant(), out var maxDurability));
+        Assert.Equal(85d, maxDurability);
+
+        Assert.True(catalog.TryGetTemplateMaxDurability(fallbackDurabilityId, out var fallbackDurability));
+        Assert.Equal(65d, fallbackDurability);
+
+        Assert.False(catalog.TryGetTemplateMaxDurability(zeroDurabilityId, out var zeroResult));
+        Assert.Equal(0d, zeroResult);
+
+        Assert.False(catalog.TryGetTemplateMaxDurability(nullPropertiesId, out _));
+        Assert.False(catalog.TryGetTemplateMaxDurability(missingId, out _));
+        Assert.False(catalog.TryGetTemplateMaxDurability("not-a-mongo-id", out _));
+    }
+
     private static TemplateTable CreateTemplateTable()
         => new()
         {

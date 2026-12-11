@@ -1,9 +1,23 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
+using NyxsQuestTracker.Server.Skills;
+using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
+using NyxsQuestTracker.Server.Traders;
+using NyxsQuestTracker.Server.Web.Endpoints;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
@@ -59,6 +73,8 @@ public sealed class SptHideoutCatalogTests
 
         var first = catalog.LoadAreas(out var firstVersion);
         requirement.RequiredLevel = 2;
+        var cachedBeforeInvalidate = catalog.LoadAreas(out var cachedVersion);
+        catalog.Invalidate();
         var second = catalog.LoadAreas(out var secondVersion);
         hideout.Areas!.Add(CreateArea(HideoutAreas.Library));
         var third = catalog.LoadAreas(out var thirdVersion);
@@ -67,6 +83,9 @@ public sealed class SptHideoutCatalogTests
         var firstArea = Assert.Single(first);
         Assert.Equal((int)HideoutAreas.Workbench, firstArea.Type);
         Assert.Equal(1, ReadInt(Assert.Single(firstArea.Stages[1].Requirements).Payload, "requiredLevel"));
+        Assert.Same(first, cachedBeforeInvalidate);
+        Assert.Equal(firstVersion, cachedVersion);
+        Assert.Equal(1, ReadInt(Assert.Single(cachedBeforeInvalidate[0].Stages[1].Requirements).Payload, "requiredLevel"));
         Assert.Equal(2, ReadInt(Assert.Single(second[0].Stages[1].Requirements).Payload, "requiredLevel"));
         Assert.NotEqual(firstVersion, secondVersion);
         Assert.Equal(2, third.Count);
@@ -127,10 +146,14 @@ public sealed class SptHideoutCatalogTests
 
         var first = catalog.LoadRecipes(out var firstVersion);
         questRequirement.QuestId = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb");
+        var cachedBeforeInvalidate = catalog.LoadRecipes(out var cachedVersion);
+        catalog.Invalidate();
         var second = catalog.LoadRecipes(out var secondVersion);
         var unchanged = catalog.LoadRecipes(out var unchangedVersion);
 
         Assert.Equal(3, first.Count);
+        Assert.Same(first, cachedBeforeInvalidate);
+        Assert.Equal(firstVersion, cachedVersion);
         var ordinary = Assert.Single(first, recipe => recipe.Section.Equals("recipes", StringComparison.OrdinalIgnoreCase));
         Assert.Equal((int)HideoutAreas.Workbench, ordinary.AreaType);
         Assert.Equal(3, ordinary.RequiredAreaLevel);
@@ -197,6 +220,151 @@ public sealed class SptHideoutCatalogTests
         var neg = Assert.Single(recipes, r => r.RecipeId == "111111111111111111111113");
         Assert.Null(neg.ProductionTimeSeconds);
         Assert.False(neg.Continuous);
+    }
+
+    [Fact]
+    public async Task ManualRebuildEndpointInvalidatesCatalogAndSnapshotCaches()
+    {
+        var jsonUtil = CreateJsonUtil();
+        var hideout = CreateHideoutTable();
+        var stageRequirement = new StageRequirement
+        {
+            AreaType = (int)HideoutAreas.Security,
+            RequiredLevel = 1,
+            Type = "Area"
+        };
+        hideout.Areas!.Add(CreateArea(HideoutAreas.Workbench, stageRequirement));
+
+        var questRequirement = new Requirement
+        {
+            QuestId = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa"),
+            Type = "QuestComplete"
+        };
+        hideout.Production!.Recipes!.Add(CreateRecipe(
+            id: "111111111111111111111111",
+            areaType: HideoutAreas.Workbench,
+            endProductTpl: "222222222222222222222222",
+            requirements: [questRequirement]));
+
+        var achievement = new Achievement
+        {
+            Id = new MongoId("aaaa11111111111111111111"),
+            Index = 1,
+            ImageUrl = string.Empty,
+            Rarity = "Common",
+            Side = "All",
+            Hidden = false,
+            ShowConditions = true,
+            ProgressBarEnabled = true,
+            Rewards = [],
+            Conditions = new AchievementQuestConditionTypes { AvailableForFinish = [] },
+        };
+        var templates = CreateEmptyTemplateTable();
+        templates.Achievements.Add(achievement);
+
+        var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+        var localeTable = new LocaleTable
+        {
+            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new LazyLoad<GlobalLocaleDictionary>(static () => new GlobalLocaleDictionary(), cacheValue: true),
+            },
+            Menu = [],
+            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
+        };
+        var localeCatalog = new SptLocaleCatalog(
+            logger,
+            new LocaleService(
+                TestLoggerFactory.Create<LocaleService>(),
+                localeTable,
+                new LocaleConfig
+                {
+                    GameLocale = "en",
+                    ServerLocale = "en",
+                    ServerSupportedLocales = ["en"],
+                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                }));
+        var itemCatalog = new SptItemTemplateCatalog(templates);
+        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var displayNames = new SptDisplayNameResolver(
+            localeCatalog,
+            questLocale,
+            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
+            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
+            new CustomizationDisplayNameResolver(localeCatalog, fallback),
+            new AchievementDisplayNameResolver(localeCatalog, fallback),
+            new LocaleDiagnosticsService(localeCatalog, questLocale));
+        var rewardExtractor = new QuestIndexRewardExtractor(
+            displayNames,
+            new TraderLocaleResolver(localeCatalog),
+            new HideoutLocaleResolver(localeCatalog),
+            new SkillDisplayNameResolver(displayNames));
+
+        var areaCatalog = new HideoutCatalogFileService(hideout, jsonUtil);
+        var prodCatalog = new HideoutProductionCatalogFileService(hideout, jsonUtil);
+        var achievementCatalog = new SptAchievementCatalog(
+            templates,
+            jsonUtil,
+            displayNames,
+            rewardExtractor,
+            new MapLocaleResolver(localeCatalog));
+        var snapshotCache = new QuestBoardSnapshotCache();
+
+        var areaBefore = areaCatalog.LoadAreas(out _);
+        var prodBefore = prodCatalog.LoadRecipes(out _);
+        var achBefore = achievementCatalog.LoadAll(out _);
+        var cachedObj = new object();
+        Assert.Same(cachedObj, snapshotCache.GetOrCreate("status", "p1", TimeSpan.FromMinutes(5), () => cachedObj));
+
+        stageRequirement.RequiredLevel = 3;
+        questRequirement.QuestId = new MongoId("cccccccccccccccccccccccc");
+        achievement.Rarity = "Legendary";
+
+        // Before manual rebuild, all 3 catalogs serve cached snapshots without re-serializing.
+        Assert.Same(areaBefore, areaCatalog.LoadAreas(out _));
+        Assert.Same(prodBefore, prodCatalog.LoadRecipes(out _));
+        Assert.Same(achBefore, achievementCatalog.LoadAll(out _));
+
+        var runtimeState = new QuestIndexRuntimeState();
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, displayNames);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(areaCatalog);
+        services.AddSingleton(prodCatalog);
+        services.AddSingleton(achievementCatalog);
+        services.AddSingleton(snapshotCache);
+        services.AddSingleton(questIndexProvider);
+        await using var serviceProvider = services.BuildServiceProvider();
+
+        var context = new DefaultHttpContext { RequestServices = serviceProvider };
+        context.Request.Method = HttpMethods.Post;
+        context.Response.Body = new MemoryStream();
+
+        try
+        {
+            await QuestBoardAdminEndpoints.HandleManualRebuildAsync(context, logger);
+        }
+        finally
+        {
+            await questIndexProvider.CurrentBackgroundWork;
+        }
+
+        Assert.Equal(StatusCodes.Status202Accepted, context.Response.StatusCode);
+
+        var areaAfter = areaCatalog.LoadAreas(out _);
+        var prodAfter = prodCatalog.LoadRecipes(out _);
+        var achAfter = achievementCatalog.LoadAll(out _);
+        var replacementObj = new object();
+        Assert.Same(replacementObj, snapshotCache.GetOrCreate("status", "p1", TimeSpan.FromMinutes(5), () => replacementObj));
+
+        Assert.NotSame(areaBefore, areaAfter);
+        Assert.Equal(3, ReadInt(Assert.Single(areaAfter[0].Stages[1].Requirements).Payload, "requiredLevel"));
+        Assert.NotSame(prodBefore, prodAfter);
+        Assert.Equal("cccccccccccccccccccccccc", Assert.Single(prodAfter[0].QuestIds));
+        Assert.NotSame(achBefore, achAfter);
+        Assert.Equal("Legendary", achAfter[0].Rarity);
     }
 
     private static HideoutArea CreateArea(HideoutAreas type, params StageRequirement[] requirements)
@@ -272,6 +440,26 @@ public sealed class SptHideoutCatalogTests
 
     private static JsonUtil CreateJsonUtil()
         => new([new SptJsonConverterRegistrator()]);
+
+    private static TemplateTable CreateEmptyTemplateTable()
+        => new()
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = [],
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = null!,
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!
+        };
 
     private static HideoutTable CreateHideoutTable()
         => new()

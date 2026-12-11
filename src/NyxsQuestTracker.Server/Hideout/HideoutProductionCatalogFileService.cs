@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -18,6 +20,8 @@ public sealed class HideoutProductionCatalogFileService
     private readonly object _gate = new();
     private readonly HideoutTable _hideout;
     private readonly JsonUtil _jsonUtil;
+    private HideoutProductionData? _cachedProductionSource;
+    private ProductionSourceSignature _cachedSignature;
     private string _cachedVersion = string.Empty;
     private bool _hasCachedRecipes;
     private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
@@ -28,39 +32,127 @@ public sealed class HideoutProductionCatalogFileService
         _jsonUtil = jsonUtil;
     }
 
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            ResetCacheUnsafe();
+        }
+    }
+
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
     {
         var production = _hideout.Production;
-        if (production is null)
-        {
-            catalogVersion = string.Empty;
-            return Array.Empty<HideoutProductionRecipeDefinition>();
-        }
-
-        var productionJson = _jsonUtil.Serialize(production) ?? "{}";
-        var version = ComputeVersion(productionJson);
 
         lock (_gate)
         {
+            if (production is null)
+            {
+                ResetCacheUnsafe();
+                catalogVersion = string.Empty;
+                return Array.Empty<HideoutProductionRecipeDefinition>();
+            }
+
+            var signature = ProductionSourceSignature.Capture(production);
             if (_hasCachedRecipes
-                && string.Equals(_cachedVersion, version, StringComparison.Ordinal))
+                && ReferenceEquals(_cachedProductionSource, production)
+                && _cachedSignature.Matches(signature))
             {
                 catalogVersion = _cachedVersion;
                 return _cachedRecipes;
             }
-        }
 
-        using var doc = JsonDocument.Parse(productionJson);
-        var parsed = ParseRecipes(doc.RootElement);
+            var productionJson = _jsonUtil.Serialize(production) ?? "{}";
+            var version = ComputeVersion(productionJson);
 
-        lock (_gate)
-        {
+            using var doc = JsonDocument.Parse(productionJson);
+            var parsed = ParseRecipes(doc.RootElement);
+
+            _cachedProductionSource = production;
+            _cachedSignature = signature;
             _cachedVersion = version;
             _cachedRecipes = parsed;
             _hasCachedRecipes = true;
             catalogVersion = _cachedVersion;
             return _cachedRecipes;
         }
+    }
+
+    private void ResetCacheUnsafe()
+    {
+        _cachedProductionSource = null;
+        _cachedSignature = default;
+        _cachedVersion = string.Empty;
+        _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
+        _hasCachedRecipes = false;
+    }
+
+    private readonly struct ProductionSourceSignature
+    {
+        private readonly object? _recipesRef;
+        private readonly int _recipesCount;
+        private readonly object? _scavRecipesRef;
+        private readonly int _scavRecipesCount;
+        private readonly object? _cultistRecipesRef;
+        private readonly int _cultistRecipesCount;
+        private readonly int _extensionDataSignature;
+
+        private ProductionSourceSignature(
+            object? recipesRef,
+            int recipesCount,
+            object? scavRecipesRef,
+            int scavRecipesCount,
+            object? cultistRecipesRef,
+            int cultistRecipesCount,
+            int extensionDataSignature)
+        {
+            _recipesRef = recipesRef;
+            _recipesCount = recipesCount;
+            _scavRecipesRef = scavRecipesRef;
+            _scavRecipesCount = scavRecipesCount;
+            _cultistRecipesRef = cultistRecipesRef;
+            _cultistRecipesCount = cultistRecipesCount;
+            _extensionDataSignature = extensionDataSignature;
+        }
+
+        public static ProductionSourceSignature Capture(HideoutProductionData production)
+        {
+            var extHash = new HashCode();
+            if (production.ExtensionData is { Count: > 0 } extensionData)
+            {
+                extHash.Add(extensionData.Count);
+                foreach (var kvp in extensionData)
+                {
+                    extHash.Add(kvp.Key, StringComparer.Ordinal);
+                    if (kvp.Value is ICollection collection)
+                    {
+                        extHash.Add(collection.Count);
+                    }
+                    else if (kvp.Value is JsonElement element && element.ValueKind == JsonValueKind.Array)
+                    {
+                        extHash.Add(element.GetArrayLength());
+                    }
+                }
+            }
+
+            return new ProductionSourceSignature(
+                production.Recipes,
+                production.Recipes?.Count ?? -1,
+                production.ScavRecipes,
+                production.ScavRecipes?.Count ?? -1,
+                production.CultistRecipes,
+                production.CultistRecipes?.Count ?? -1,
+                extHash.ToHashCode());
+        }
+
+        public bool Matches(in ProductionSourceSignature other)
+            => ReferenceEquals(_recipesRef, other._recipesRef)
+                && _recipesCount == other._recipesCount
+                && ReferenceEquals(_scavRecipesRef, other._scavRecipesRef)
+                && _scavRecipesCount == other._scavRecipesCount
+                && ReferenceEquals(_cultistRecipesRef, other._cultistRecipesRef)
+                && _cultistRecipesCount == other._cultistRecipesCount
+                && _extensionDataSignature == other._extensionDataSignature;
     }
 
     private static IReadOnlyList<HideoutProductionRecipeDefinition> ParseRecipes(JsonElement root)

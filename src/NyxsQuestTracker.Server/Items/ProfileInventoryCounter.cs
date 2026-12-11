@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Util;
 using SPTarkov.DI.Annotations;
 
@@ -11,12 +12,26 @@ namespace NyxsQuestTracker.Server.Items;
 [Injectable(InjectionType.Singleton)]
 public sealed class ProfileInventoryCounter
 {
+    private readonly SptItemTemplateCatalog? _itemTemplateCatalog;
+
+    public ProfileInventoryCounter(SptItemTemplateCatalog? itemTemplateCatalog = null)
+    {
+        _itemTemplateCatalog = itemTemplateCatalog;
+    }
+
     public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
         object? inventoryItems,
         IReadOnlySet<string> relevantTemplateIds)
+        => CountRelevantItems(inventoryItems, relevantTemplateIds, _itemTemplateCatalog);
+
+    public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
+        object? inventoryItems,
+        IReadOnlySet<string> relevantTemplateIds,
+        SptItemTemplateCatalog? itemTemplateCatalog)
     {
         ArgumentNullException.ThrowIfNull(relevantTemplateIds);
 
+        var templateCatalog = itemTemplateCatalog ?? _itemTemplateCatalog;
         var counts = new Dictionary<InventoryStackKey, long>();
         if (inventoryItems is not IEnumerable enumerable || relevantTemplateIds.Count == 0)
         {
@@ -49,9 +64,20 @@ public sealed class ProfileInventoryCounter
             var repairable = ProfileValueReader.GetObject(upd, "Repairable", "repairable");
             var durability = ProfileValueReader.TryGetDouble(repairable, "Durability", "durability");
             var maxDurability = ProfileValueReader.TryGetDouble(repairable, "MaxDurability", "maxDurability");
-            double? durabilityPercent = durability.HasValue && maxDurability is > 0
-                ? Math.Clamp((durability.Value / maxDurability.Value) * 100d, 0d, 100d)
-                : null;
+            double? durabilityPercent = null;
+            if (durability.HasValue)
+            {
+                double? effectiveMaxDurability =
+                    (templateCatalog is not null
+                     && templateCatalog.TryGetTemplateMaxDurability(templateId, out var templateMaxDurability)
+                     && templateMaxDurability > 0d)
+                        ? templateMaxDurability
+                        : maxDurability;
+                if (effectiveMaxDurability is > 0)
+                {
+                    durabilityPercent = Math.Clamp((durability.Value / effectiveMaxDurability.Value) * 100d, 0d, 100d);
+                }
+            }
             var recodable = ProfileValueReader.GetObject(upd, "RecodableComponent", "recodableComponent");
             var isEncoded = ProfileValueReader.TryGetBool(recodable, "IsEncoded", "isEncoded");
 

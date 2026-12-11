@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
@@ -21,6 +23,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 {
     private const string ApiVersion = "1";
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
+    private static readonly object StaticTemplateCacheGate = new();
+    private static StaticTemplateCacheEntry? s_staticTemplateCache;
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly QuestIndexProvider _questIndexProvider;
@@ -31,6 +35,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly JsonUtil? _jsonUtil;
     private readonly SptDisplayNameResolver? _displayNameResolver;
     private readonly PmcLoadoutSnapshotExtractor _loadoutExtractor;
+    private readonly HideoutProductionCatalogFileService? _productionCatalog;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -41,7 +46,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         SptItemTemplateCatalog? itemTemplateCatalog = null,
         JsonUtil? jsonUtil = null,
         SptDisplayNameResolver? displayNameResolver = null,
-        PmcLoadoutSnapshotExtractor? loadoutExtractor = null)
+        PmcLoadoutSnapshotExtractor? loadoutExtractor = null,
+        HideoutProductionCatalogFileService? productionCatalog = null)
     {
         _profileResolver = profileResolver;
         _questIndexProvider = questIndexProvider;
@@ -52,6 +58,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         _jsonUtil = jsonUtil;
         _displayNameResolver = displayNameResolver;
         _loadoutExtractor = loadoutExtractor ?? new PmcLoadoutSnapshotExtractor();
+        _productionCatalog = productionCatalog;
     }
 
     public RequiredItemInventoryVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -73,12 +80,22 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(string profileId, object? pmc)
     {
         var tree = _questIndexProvider.GetOrBuildTree(forceRebuild: false);
-        var relevantTemplateIds = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
-        AddHideoutTemplateIds(_hideoutCatalog.LoadAreas(out _), relevantTemplateIds);
-        AddRepeatableTemplateIds(pmc, relevantTemplateIds, _jsonUtil);
+        var hideoutAreas = _hideoutCatalog.LoadAreas(out var hideoutCatalogVersion);
+        var productionCatalogVersion = string.Empty;
+        var productionRecipes = _productionCatalog is not null
+            ? _productionCatalog.LoadRecipes(out productionCatalogVersion)
+            : Array.Empty<HideoutProductionRecipeDefinition>();
+
+        var staticTemplateIds = GetOrBuildStaticTemplateIds(
+            tree,
+            hideoutAreas,
+            hideoutCatalogVersion,
+            productionRecipes,
+            productionCatalogVersion);
+        var relevantTemplateIds = ResolveRelevantTemplateIds(staticTemplateIds, pmc, _jsonUtil);
 
         var inventoryItems = MaterializeInventoryItems(GetInventoryItems(pmc));
-        var stacks = _inventoryCounter.CountRelevantItems(inventoryItems, relevantTemplateIds);
+        var stacks = _inventoryCounter.CountRelevantItems(inventoryItems, relevantTemplateIds, _itemTemplateCatalog);
 
         var requiredCategoryIds = ExtractRequiredCategoryIds(tree);
         var categoryCounts = requiredCategoryIds.Count > 0 && _itemTemplateCatalog is not null
@@ -208,6 +225,103 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 }
             }
         }
+    }
+
+    internal static void AddHideoutProductionTemplateIds(
+        IReadOnlyList<HideoutProductionRecipeDefinition> recipes,
+        ISet<string> result)
+    {
+        ArgumentNullException.ThrowIfNull(recipes);
+        ArgumentNullException.ThrowIfNull(result);
+
+        foreach (var recipe in recipes)
+        {
+            if (recipe.IsLocked)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(recipe.EndProductTpl))
+            {
+                result.Add(recipe.EndProductTpl.Trim());
+            }
+
+            foreach (var requirement in recipe.Requirements)
+            {
+                if (!string.Equals(requirement.Kind, "Item", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(requirement.Kind, "Tool", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var templateId = ProfileValueReader.GetString(requirement.Payload, "templateId")?.Trim();
+                if (!string.IsNullOrWhiteSpace(templateId))
+                {
+                    result.Add(templateId);
+                }
+            }
+        }
+    }
+
+    private static FrozenSet<string> GetOrBuildStaticTemplateIds(
+        QuestTreeIndexResponseDto tree,
+        IReadOnlyList<HideoutAreaDefinition> hideoutAreas,
+        string hideoutCatalogVersion,
+        IReadOnlyList<HideoutProductionRecipeDefinition> productionRecipes,
+        string productionCatalogVersion)
+    {
+        var cached = Volatile.Read(ref s_staticTemplateCache);
+        if (cached is not null
+            && cached.Matches(tree, hideoutCatalogVersion, productionCatalogVersion))
+        {
+            return cached.TemplateIds;
+        }
+
+        lock (StaticTemplateCacheGate)
+        {
+            cached = Volatile.Read(ref s_staticTemplateCache);
+            if (cached is not null
+                && cached.Matches(tree, hideoutCatalogVersion, productionCatalogVersion))
+            {
+                return cached.TemplateIds;
+            }
+
+            var combined = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
+            AddHideoutTemplateIds(hideoutAreas, combined);
+            AddHideoutProductionTemplateIds(productionRecipes, combined);
+
+            var frozen = combined.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+            Volatile.Write(
+                ref s_staticTemplateCache,
+                new StaticTemplateCacheEntry(
+                    tree,
+                    tree.IndexVersion,
+                    hideoutCatalogVersion,
+                    productionCatalogVersion,
+                    frozen));
+            return frozen;
+        }
+    }
+
+    private static IReadOnlySet<string> ResolveRelevantTemplateIds(
+        FrozenSet<string> staticTemplateIds,
+        object? pmc,
+        JsonUtil? jsonUtil)
+    {
+        HashSet<string>? combined = null;
+        ForEachRepeatableTemplateId(
+            pmc,
+            jsonUtil,
+            templateId =>
+            {
+                if (!staticTemplateIds.Contains(templateId))
+                {
+                    combined ??= new HashSet<string>(staticTemplateIds, StringComparer.OrdinalIgnoreCase);
+                    combined.Add(templateId);
+                }
+            });
+
+        return combined ?? (IReadOnlySet<string>)staticTemplateIds;
     }
 
     internal static string ComputeItemsVersion(
@@ -341,7 +455,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         JsonUtil? jsonUtil)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ForEachRepeatableTemplateId(pmc, jsonUtil, templateId => result.Add(templateId));
+    }
 
+    private static void ForEachRepeatableTemplateId(
+        object? pmc,
+        JsonUtil? jsonUtil,
+        Action<string> onTemplateId)
+    {
         foreach (var (_, _, rq) in RepeatableQuestConditionReader.EnumerateActiveQuests(pmc))
         {
             try
@@ -357,15 +478,15 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                             {
                                 if (req.IsQuestItem != true)
                                 {
-                                    AddNormalizedTemplateIds(req.TargetItemTpls, result);
+                                    VisitNormalizedTemplateIds(req.TargetItemTpls, onTemplateId);
                                 }
                             }
                         }
 
                         if (leaf.WeaponAssembly is { } weapon)
                         {
-                            AddNormalizedTemplateIds(weapon.TargetItemTpls, result);
-                            AddNormalizedTemplateIds(weapon.ContainsItemTpls, result);
+                            VisitNormalizedTemplateIds(weapon.TargetItemTpls, onTemplateId);
+                            VisitNormalizedTemplateIds(weapon.ContainsItemTpls, onTemplateId);
                         }
                     }
                 }
@@ -502,6 +623,22 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         }
     }
 
+    private static void VisitNormalizedTemplateIds(IEnumerable<string>? templateIds, Action<string> onTemplateId)
+    {
+        if (templateIds is null)
+        {
+            return;
+        }
+
+        foreach (var templateId in templateIds)
+        {
+            if (!string.IsNullOrWhiteSpace(templateId))
+            {
+                onTemplateId(templateId.Trim());
+            }
+        }
+    }
+
     private static IReadOnlyList<object?> MaterializeInventoryItems(object? inventoryItems)
     {
         if (inventoryItems is not IEnumerable enumerable)
@@ -558,5 +695,41 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         internal IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts { get; }
 
         internal PmcLoadoutSnapshotDto? Loadout { get; }
+    }
+
+    private sealed class StaticTemplateCacheEntry
+    {
+        public StaticTemplateCacheEntry(
+            QuestTreeIndexResponseDto tree,
+            string indexVersion,
+            string hideoutCatalogVersion,
+            string productionCatalogVersion,
+            FrozenSet<string> templateIds)
+        {
+            Tree = tree;
+            IndexVersion = indexVersion;
+            HideoutCatalogVersion = hideoutCatalogVersion;
+            ProductionCatalogVersion = productionCatalogVersion;
+            TemplateIds = templateIds;
+        }
+
+        public QuestTreeIndexResponseDto Tree { get; }
+
+        public string IndexVersion { get; }
+
+        public string HideoutCatalogVersion { get; }
+
+        public string ProductionCatalogVersion { get; }
+
+        public FrozenSet<string> TemplateIds { get; }
+
+        public bool Matches(
+            QuestTreeIndexResponseDto tree,
+            string hideoutCatalogVersion,
+            string productionCatalogVersion)
+            => ReferenceEquals(Tree, tree)
+                && string.Equals(IndexVersion, tree.IndexVersion, StringComparison.Ordinal)
+                && string.Equals(HideoutCatalogVersion, hideoutCatalogVersion, StringComparison.Ordinal)
+                && string.Equals(ProductionCatalogVersion, productionCatalogVersion, StringComparison.Ordinal);
     }
 }

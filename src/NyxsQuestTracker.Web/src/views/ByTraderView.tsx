@@ -249,6 +249,7 @@ export function ByTraderView({
               <button
                 key={trader.traderId}
                 type="button"
+                aria-pressed={active}
                 class={`nqt-trader-rail-item ${active ? "is-active" : ""} ${hardLocked ? "is-locked" : questsLocked ? "is-quests-locked" : ""}`}
                 style={{ borderLeftColor: active ? color : "transparent" }}
                 title={hardLocked || questsLocked ? accessDisplay?.detailText : undefined}
@@ -277,7 +278,14 @@ export function ByTraderView({
                           </span>
                         )}
                         {info && (
-                          <span class="nqt-ll-badge">
+                          <span
+                            class="nqt-ll-badge"
+                            title={
+                              info.loyaltyLevel >= 4
+                                ? t("progress.llMax")
+                                : t("tooltip.loyaltyLevel", { level: info.loyaltyLevel })
+                            }
+                          >
                             {info.loyaltyLevel >= 4 ? "♛" : `LL${info.loyaltyLevel}`}
                           </span>
                         )}

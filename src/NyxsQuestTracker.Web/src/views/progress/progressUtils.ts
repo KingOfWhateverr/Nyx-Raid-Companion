@@ -1,3 +1,5 @@
+import type { QuestStatusTraderInfoDto, TraderLoyaltyThresholdDto } from "../../types/api";
+
 /** Computes a rounded percentage clamped to [0, 100], returning emptyFallback when total <= 0. */
 export function clampPercent(value: number, total: number, emptyFallback = 0): number {
   if (total <= 0) return emptyFallback;
@@ -38,4 +40,109 @@ export function formatCountdown(
     return `${mins}m ${String(secs).padStart(2, "0")}s`;
   }
   return `${remaining}s`;
+}
+
+export interface NextLoyaltyGap {
+  currentLoyaltyLevel: number;
+  nextLoyaltyLevel: number;
+  isMaxLevel: boolean;
+  requiredLevel: number;
+  levelGap: number;
+  levelMet: boolean;
+  requiredSalesSum: number;
+  salesGap: number;
+  salesMet: boolean;
+  requiredStanding: number;
+  standingGap: number;
+  standingMet: boolean;
+  allMet: boolean;
+}
+
+/** Computes remaining level, sales, and reputation requirements to reach the next trader loyalty level. */
+export function computeNextLoyaltyGap(
+  info: Pick<QuestStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> | null | undefined,
+  thresholds: readonly TraderLoyaltyThresholdDto[] | null | undefined,
+  playerLevel: number
+): NextLoyaltyGap | null {
+  if (!info) return null;
+
+  const sorted = [...(thresholds ?? [])]
+    .filter((entry): entry is TraderLoyaltyThresholdDto => Boolean(entry))
+    .sort((a, b) => a.loyaltyLevel - b.loyaltyLevel);
+
+  const nextThreshold = sorted.find((entry) => entry.loyaltyLevel > info.loyaltyLevel);
+  if (!nextThreshold) {
+    if (sorted.length > 0 || info.loyaltyLevel >= 4) {
+      return {
+        currentLoyaltyLevel: info.loyaltyLevel,
+        nextLoyaltyLevel: info.loyaltyLevel,
+        isMaxLevel: true,
+        requiredLevel: 0,
+        levelGap: 0,
+        levelMet: true,
+        requiredSalesSum: 0,
+        salesGap: 0,
+        salesMet: true,
+        requiredStanding: 0,
+        standingGap: 0,
+        standingMet: true,
+        allMet: true,
+      };
+    }
+    return null;
+  }
+
+  const requiredLevel = Math.max(0, nextThreshold.minLevel);
+  const levelGap = Math.max(0, requiredLevel - Math.max(0, playerLevel));
+  const levelMet = levelGap <= 0;
+
+  const requiredSalesSum = Math.max(0, nextThreshold.minSalesSum);
+  const salesGap = Math.max(0, Math.round(requiredSalesSum - info.salesSum));
+  const salesMet = salesGap <= 0;
+
+  const requiredStanding = nextThreshold.minStanding;
+  const rawStandingGap = Math.max(
+    0,
+    Math.round((requiredStanding - info.standing) * 10000) / 10000
+  );
+  const standingGap = rawStandingGap <= 1e-6 ? 0 : rawStandingGap;
+  const standingMet = standingGap === 0;
+
+  return {
+    currentLoyaltyLevel: info.loyaltyLevel,
+    nextLoyaltyLevel: nextThreshold.loyaltyLevel,
+    isMaxLevel: false,
+    requiredLevel,
+    levelGap,
+    levelMet,
+    requiredSalesSum,
+    salesGap,
+    salesMet,
+    requiredStanding,
+    standingGap,
+    standingMet,
+    allMet: levelMet && salesMet && standingMet,
+  };
+}
+
+/** Formats trader sales/spend amounts compactly with the trader's currency symbol. */
+export function formatTraderSalesCompact(amount: number, traderIdOrSlug?: string | null): string {
+  const norm = (traderIdOrSlug ?? "").trim().toLowerCase();
+  const isUsd = norm === "peacekeeper" || norm === "5935c25fb3acc3127c3d8cd9";
+  const symbol = isUsd ? "$" : "₽";
+  const safe = Math.max(0, amount);
+  if (safe >= 1_000_000) {
+    const millions = safe / 1_000_000;
+    const text = Number.isInteger(millions) ? millions.toFixed(0) : millions.toFixed(1);
+    return `${symbol}${text.replace(/\.0$/, "")}M`;
+  }
+  if (safe >= 1_000) {
+    const thousands = safe / 1_000;
+    const text =
+      thousands >= 100 || Number.isInteger(thousands)
+        ? Math.round(thousands).toString()
+        : thousands.toFixed(1).replace(/\.0$/, "");
+    return `${symbol}${text}k`;
+  }
+  return `${symbol}${Math.round(safe)}`;
 }

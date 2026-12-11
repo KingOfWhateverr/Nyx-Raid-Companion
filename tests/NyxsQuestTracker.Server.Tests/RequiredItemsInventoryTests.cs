@@ -1,11 +1,39 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Items;
+using NyxsQuestTracker.Server.Localization;
+using NyxsQuestTracker.Server.Maps;
+using NyxsQuestTracker.Server.Skills;
+using NyxsQuestTracker.Server.Status;
+using NyxsQuestTracker.Server.Tests.TestSupport;
+using NyxsQuestTracker.Server.Util;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.Server.Core.Helpers.Profile;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Eft.Profile;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Servers;
+using SPTarkov.Server.Core.Services.Locales;
+using SPTarkov.Server.Core.Services.Profile;
+using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Utils.Json;
 using Xunit;
+using IOPath = System.IO.Path;
+using SptInfo = SPTarkov.Server.Core.Models.Eft.Common.Tables.Info;
+using SptItem = SPTarkov.Server.Core.Models.Eft.Common.Tables.Item;
+using SptProfileInfo = SPTarkov.Server.Core.Models.Eft.Profile.Info;
 
 namespace NyxsQuestTracker.Server.Tests;
 
@@ -78,6 +106,52 @@ public sealed class RequiredItemsInventoryTests
         ProfileRequiredItemInventorySnapshotProvider.AddHideoutTemplateIds(definitions, result);
 
         Assert.Equal(["hideout-item"], result);
+    }
+
+    [Fact]
+    public void RelevantTemplateExtractionIncludesHideoutProductionEndProductAndIngredientsAndSkipsLockedRecipes()
+    {
+        using var itemDoc = JsonDocument.Parse("""{"templateId":"craft-ing"}""");
+        using var toolDoc = JsonDocument.Parse("""{"templateId":"craft-tool"}""");
+        using var lockedDoc = JsonDocument.Parse("""{"templateId":"locked-ing"}""");
+        using var areaDoc = JsonDocument.Parse("""{"areaType":10,"requiredLevel":1}""");
+
+        var recipes = new[]
+        {
+            new HideoutProductionRecipeDefinition(
+                "recipes",
+                "r1",
+                10,
+                1,
+                "craft-product",
+                1,
+                IsLocked: false,
+                [],
+                [
+                    new HideoutProductionRequirementDefinition("Area", null, 10, 1, areaDoc.RootElement.Clone()),
+                    new HideoutProductionRequirementDefinition("Item", null, null, null, itemDoc.RootElement.Clone()),
+                    new HideoutProductionRequirementDefinition("Tool", null, null, null, toolDoc.RootElement.Clone()),
+                ]),
+            new HideoutProductionRecipeDefinition(
+                "recipes",
+                "r2",
+                10,
+                1,
+                "locked-product",
+                1,
+                IsLocked: true,
+                [],
+                [
+                    new HideoutProductionRequirementDefinition("Item", null, null, null, lockedDoc.RootElement.Clone()),
+                ]),
+        };
+
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ProfileRequiredItemInventorySnapshotProvider.AddHideoutProductionTemplateIds(recipes, result);
+
+        Assert.Equal(
+            ["craft-ing", "craft-product", "craft-tool"],
+            result.OrderBy(static value => value, StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -231,6 +305,303 @@ public sealed class RequiredItemsInventoryTests
         Assert.Equal(version.TrackedTemplateCount, unchanged.TrackedTemplateCount);
     }
 
+    [Fact]
+    public void InventoryCounterCalculatesRepairedDurabilityAgainstTemplateMaxWithFallback()
+    {
+        const string zabraloTpl = "545cdb794bdc2d3a198b456a";
+        const string fallbackOnlyTpl = "545cdb794bdc2d3a198b456b";
+        const string uncatalogedTpl = "545cdb794bdc2d3a198b456c";
+
+        var templates = CreateEmptyTemplateTable();
+        templates.Items[new MongoId(zabraloTpl)] = new TemplateItem
+        {
+            Id = new MongoId(zabraloTpl),
+            Properties = new TemplateItemProperties { MaxDurability = 85d, Durability = 85d },
+        };
+        templates.Items[new MongoId(fallbackOnlyTpl)] = new TemplateItem
+        {
+            Id = new MongoId(fallbackOnlyTpl),
+            Properties = new TemplateItemProperties { MaxDurability = null, Durability = 50d },
+        };
+
+        var itemCatalog = new SptItemTemplateCatalog(templates);
+        var counter = new ProfileInventoryCounter(itemCatalog);
+
+        var inventory = new object[]
+        {
+            // Repaired 35/35 Zabralo with template MaxDurability=85 -> ~41.18%, NOT 100%
+            Item(zabraloTpl, 1, foundInRaid: false, durability: 35d, maxDurability: 35d),
+            // Template using Durability fallback (50) with current durability 25 -> 50%
+            Item(fallbackOnlyTpl, 1, foundInRaid: false, durability: 25d, maxDurability: 25d),
+            // Template missing from catalog falls back to upd.Repairable.MaxDurability (40/80 -> 50%)
+            Item(uncatalogedTpl, 1, foundInRaid: true, durability: 40d, maxDurability: 80d),
+        };
+        var relevant = new HashSet<string>([zabraloTpl, fallbackOnlyTpl, uncatalogedTpl], StringComparer.OrdinalIgnoreCase);
+
+        var stacks = counter.CountRelevantItems(inventory, relevant);
+
+        var zabraloStack = Assert.Single(stacks, s => s.TemplateId == zabraloTpl);
+        Assert.NotNull(zabraloStack.DurabilityPercent);
+        Assert.Equal(41.18d, zabraloStack.DurabilityPercent!.Value, precision: 2);
+
+        var fallbackStack = Assert.Single(stacks, s => s.TemplateId == fallbackOnlyTpl);
+        Assert.Equal(50d, fallbackStack.DurabilityPercent);
+
+        var uncatalogedStack = Assert.Single(stacks, s => s.TemplateId == uncatalogedTpl);
+        Assert.Equal(50d, uncatalogedStack.DurabilityPercent);
+        Assert.True(uncatalogedStack.FoundInRaid);
+    }
+
+    [Fact]
+    public void SnapshotProviderTracksCraftIngredientsAndEndProductWithFirSplitAndCachesStaticTpls()
+    {
+        const string profileWithRepId = "111111111111111111111101";
+        const string profilePlainId = "111111111111111111111102";
+        const string questTpl = "590c2e1186f77425357b6101";
+        const string craftProductTpl = "590c2e1186f77425357b6102";
+        const string craftIngredientTpl = "590c2e1186f77425357b6103";
+        const string craftToolTpl = "590c2e1186f77425357b6104";
+        const string lockedCraftIngTpl = "590c2e1186f77425357b6105";
+        const string repeatableTpl = "590c2e1186f77425357b6106";
+        const string armorTpl = "545cdb794bdc2d3a198b456a";
+
+        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-items-craft-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var tree = new QuestTreeIndexResponseDto(
+                ApiVersion: "2",
+                IndexVersion: $"idx-craft-{Guid.NewGuid():N}",
+                GeneratedAtUtc: "2026-01-01T00:00:00Z",
+                BuildDurationMs: 1,
+                Stats: new QuestTreeIndexStatsDto(2, 1, 1, 0),
+                Traders:
+                [
+                    new QuestTreeTraderDto(
+                        "54cb50c76803fa8b248b4571",
+                        "Prapor",
+                        [
+                            new QuestBranchDto(
+                                QuestId: "q-craft-check",
+                                QuestName: "q-craft-check",
+                                Title: "Craft Check",
+                                TraderId: "54cb50c76803fa8b248b4571",
+                                MinLevel: 1,
+                                RequiredSide: "any",
+                                PrerequisiteQuestIds: [],
+                                StartRequirements: [],
+                                Rewards: [],
+                                StartingItems: [],
+                                FailRewards: [],
+                                CompletionState: "Success",
+                                AcceptDelaySecondsMin: null,
+                                AcceptDelaySecondsMax: null,
+                                LeadsTo: [],
+                                UnlockedBy: [],
+                                LinkedOtherTraderQuests: [],
+                                Objectives: [Objective("obj-1", [Requirement(questTpl, isQuestItem: false), Requirement(armorTpl, isQuestItem: false)])],
+                                FailConditions: [],
+                                FailRules: []),
+                        ]),
+                ]);
+
+            var hideout = new HideoutTable
+            {
+                Areas = [],
+                CustomAreas = [],
+                Customisation = null!,
+                Production = new HideoutProductionData
+                {
+                    Recipes =
+                    [
+                        new HideoutProduction
+                        {
+                            Id = new MongoId("700000000000000000000001"),
+                            AreaType = HideoutAreas.Workbench,
+                            EndProduct = new MongoId(craftProductTpl),
+                            Count = 1,
+                            Locked = false,
+                            Requirements =
+                            [
+                                new Requirement { Type = "Item", TemplateId = new MongoId(craftIngredientTpl), Count = 2, IsSpawnedInSession = true },
+                                new Requirement { Type = "Tool", TemplateId = new MongoId(craftToolTpl) },
+                            ],
+                        },
+                        new HideoutProduction
+                        {
+                            Id = new MongoId("700000000000000000000002"),
+                            AreaType = HideoutAreas.Workbench,
+                            EndProduct = new MongoId(lockedCraftIngTpl),
+                            Count = 1,
+                            Locked = true,
+                            Requirements =
+                            [
+                                new Requirement { Type = "Item", TemplateId = new MongoId(lockedCraftIngTpl), Count = 1 },
+                            ],
+                        },
+                    ],
+                    ScavRecipes = [],
+                    CultistRecipes = [],
+                },
+                Settings = null!,
+                Qte = [],
+            };
+
+            var templates = CreateEmptyTemplateTable();
+            templates.Items[new MongoId(armorTpl)] = new TemplateItem
+            {
+                Id = new MongoId(armorTpl),
+                Properties = new TemplateItemProperties { MaxDurability = 85d },
+            };
+            var itemCatalog = new SptItemTemplateCatalog(templates);
+
+            var pmcWithRepeatable = new PmcData
+            {
+                Info = new SptInfo { Nickname = "RepUser", Side = "Usec", Level = 10 },
+                Inventory = new BotBaseInventory
+                {
+                    Items =
+                    [
+                        new SptItem { Id = new MongoId("800000000000000000000001"), Template = new MongoId(craftIngredientTpl), Upd = new Upd { StackObjectsCount = 2, SpawnedInSession = true } },
+                        new SptItem { Id = new MongoId("800000000000000000000002"), Template = new MongoId(craftIngredientTpl), Upd = new Upd { StackObjectsCount = 3, SpawnedInSession = false } },
+                        new SptItem { Id = new MongoId("800000000000000000000003"), Template = new MongoId(craftProductTpl), Upd = new Upd { StackObjectsCount = 1, SpawnedInSession = false } },
+                        new SptItem { Id = new MongoId("800000000000000000000004"), Template = new MongoId(craftToolTpl), Upd = new Upd { StackObjectsCount = 1, SpawnedInSession = false } },
+                        new SptItem { Id = new MongoId("800000000000000000000005"), Template = new MongoId(repeatableTpl), Upd = new Upd { StackObjectsCount = 1, SpawnedInSession = true } },
+                        new SptItem { Id = new MongoId("800000000000000000000006"), Template = new MongoId(lockedCraftIngTpl), Upd = new Upd { StackObjectsCount = 5, SpawnedInSession = true } },
+                        new SptItem
+                        {
+                            Id = new MongoId("800000000000000000000007"),
+                            Template = new MongoId(armorTpl),
+                            Upd = new Upd
+                            {
+                                StackObjectsCount = 1,
+                                Repairable = new UpdRepairable { Durability = 35d, MaxDurability = 35d },
+                            },
+                        },
+                    ],
+                },
+                RepeatableQuests =
+                [
+                    new PmcDataRepeatableQuest
+                    {
+                        Name = "Daily",
+                        ChangeRequirement = [],
+                        InactiveQuests = [],
+                        ActiveQuests =
+                        [
+                            new RepeatableQuest
+                            {
+                                Id = new MongoId("710000000000000000000001"),
+                                CanShowNotificationsInGame = false,
+                                TraderId = new MongoId("54cb50c76803fa8b248b4571"),
+                                Location = "any",
+                                Name = "Daily",
+                                Description = string.Empty,
+                                Image = string.Empty,
+                                Side = "Pmc",
+                                Restartable = true,
+                                Type = QuestTypeEnum.Completion,
+                                ChangeCost = [],
+                                Rewards = new Dictionary<string, List<Reward>> { ["Success"] = [] },
+                                Conditions = new QuestConditionTypes
+                                {
+                                    Started = [],
+                                    AvailableForStart = [],
+                                    Success = [],
+                                    Fail = [],
+                                    AvailableForFinish =
+                                    [
+                                        new QuestCondition
+                                        {
+                                            Id = new MongoId("720000000000000000000001"),
+                                            DynamicLocale = false,
+                                            ConditionType = "HandoverItem",
+                                            Target = new ListOrT<string>([repeatableTpl], null!),
+                                            Value = 1d,
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                ],
+            };
+
+            var pmcPlain = new PmcData
+            {
+                Info = new SptInfo { Nickname = "PlainUser", Side = "Bear", Level = 10 },
+                Inventory = new BotBaseInventory
+                {
+                    Items =
+                    [
+                        new SptItem { Id = new MongoId("800000000000000000000010"), Template = new MongoId(repeatableTpl), Upd = new Upd { StackObjectsCount = 1, SpawnedInSession = true } },
+                    ],
+                },
+            };
+
+            var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
+            var questIndexProvider = CreateQuestIndexProvider(tree, tempDir, jsonUtil, logger);
+            var profileResolver = CreateProfileResolver(
+                logger,
+                new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileWithRepId) }, CharacterData = new Characters { PmcData = pmcWithRepeatable } },
+                new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profilePlainId) }, CharacterData = new Characters { PmcData = pmcPlain } });
+            var hideoutCatalog = new HideoutCatalogFileService(hideout, jsonUtil);
+            var productionCatalog = new HideoutProductionCatalogFileService(hideout, jsonUtil);
+            var snapshotCache = new QuestBoardSnapshotCache();
+
+            // Simulate Scoped provider instances across requests.
+            var firstProvider = new ProfileRequiredItemInventorySnapshotProvider(
+                profileResolver,
+                questIndexProvider,
+                new ProfileInventoryCounter(),
+                hideoutCatalog,
+                snapshotCache,
+                itemCatalog,
+                jsonUtil,
+                productionCatalog: productionCatalog);
+
+            var repResponse = firstProvider.Build(profileWithRepId);
+            Assert.Equal(6, repResponse.TrackedTemplateCount);
+
+            var ingFir = Assert.Single(repResponse.Items, s => s.TemplateId == craftIngredientTpl && s.FoundInRaid);
+            Assert.Equal(2, ingFir.Count);
+            var ingNonFir = Assert.Single(repResponse.Items, s => s.TemplateId == craftIngredientTpl && !s.FoundInRaid);
+            Assert.Equal(3, ingNonFir.Count);
+            Assert.Single(repResponse.Items, s => s.TemplateId == craftProductTpl && !s.FoundInRaid && s.Count == 1);
+            Assert.Single(repResponse.Items, s => s.TemplateId == craftToolTpl && !s.FoundInRaid && s.Count == 1);
+            Assert.Single(repResponse.Items, s => s.TemplateId == repeatableTpl);
+            Assert.DoesNotContain(repResponse.Items, s => s.TemplateId == lockedCraftIngTpl);
+
+            var armorStack = Assert.Single(repResponse.Items, s => s.TemplateId == armorTpl);
+            Assert.NotNull(armorStack.DurabilityPercent);
+            Assert.Equal(41.18d, armorStack.DurabilityPercent!.Value, precision: 2);
+
+            // Second Scoped instance reuses cached static TPLs without leaking profile 1's repeatable TPL.
+            var secondProvider = new ProfileRequiredItemInventorySnapshotProvider(
+                profileResolver,
+                questIndexProvider,
+                new ProfileInventoryCounter(itemCatalog),
+                hideoutCatalog,
+                snapshotCache,
+                itemCatalog,
+                jsonUtil,
+                productionCatalog: productionCatalog);
+
+            var plainResponse = secondProvider.Build(profilePlainId);
+            Assert.Equal(5, plainResponse.TrackedTemplateCount);
+            Assert.DoesNotContain(plainResponse.Items, s => s.TemplateId == repeatableTpl);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static TestInventoryItem Item(
         string templateId,
         int stack,
@@ -316,4 +687,178 @@ public sealed class RequiredItemsInventoryTests
     {
         public bool IsEncoded { get; init; }
     }
+
+    private static QuestIndexProvider CreateQuestIndexProvider(
+        QuestTreeIndexResponseDto tree,
+        string tempDirectory,
+        JsonUtil jsonUtil,
+        ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        var localeTable = new LocaleTable
+        {
+            Global = new Dictionary<string, LazyLoad<GlobalLocaleDictionary>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["en"] = new LazyLoad<GlobalLocaleDictionary>(static () => new GlobalLocaleDictionary(), cacheValue: true),
+            },
+            Menu = [],
+            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" },
+        };
+        var localeCatalog = new SptLocaleCatalog(
+            logger,
+            new LocaleService(
+                TestLoggerFactory.Create<LocaleService>(),
+                localeTable,
+                new LocaleConfig
+                {
+                    GameLocale = "en",
+                    ServerLocale = "en",
+                    ServerSupportedLocales = ["en"],
+                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                }));
+        var itemCatalog = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
+        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var displayNameResolver = new SptDisplayNameResolver(
+            localeCatalog,
+            questLocale,
+            new ItemDisplayNameResolver(localeCatalog, itemCatalog),
+            new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
+            new CustomizationDisplayNameResolver(localeCatalog, fallback),
+            new AchievementDisplayNameResolver(localeCatalog, fallback),
+            new LocaleDiagnosticsService(localeCatalog, questLocale));
+        var mapLocale = new MapLocaleResolver(localeCatalog);
+        var traderLocale = new TraderLocaleResolver(localeCatalog);
+        var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
+        var rewardExtractor = new QuestIndexRewardExtractor(
+            displayNameResolver,
+            traderLocale,
+            hideoutLocale,
+            new SkillDisplayNameResolver(displayNameResolver));
+        var assigner = new ObjectiveMapAssigner(
+            new ObjectiveMapTables(
+                QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                SptLocationMapSignalCatalog.CreateForTests(),
+                mapLocale),
+            mapLocale);
+
+        var runtimeState = new QuestIndexRuntimeState();
+        var builder = new QuestIndexBuilder(
+            jsonUtil: jsonUtil,
+            profileSelection: null!,
+            questVisibility: new QuestVisibilityStore(logger, IOPath.Combine(tempDirectory, "quest-visibility.json")),
+            seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
+            questConfig: null!,
+            objectiveMapAssigner: assigner,
+            eventQuestCatalogFile: new EventQuestCatalogFileService(
+                logger,
+                new QuestConfig
+                {
+                    MailRedeemTimeHours = [],
+                    UsecOnlyQuests = [],
+                    BearOnlyQuests = [],
+                    ProfileBlacklist = [],
+                    ProfileWhitelist = [],
+                    RepeatableQuestTemplates = null!,
+                    ShowNonSeasonalEventQuests = false,
+                    EventQuests = [],
+                    RepeatableQuests = [],
+                    LocationIdMap = [],
+                }),
+            mapLocale: mapLocale,
+            traderLocale: traderLocale,
+            questAssortUnlockIndex: null!,
+            questServiceUnlockIndex: null!,
+            hideoutLocale: hideoutLocale,
+            questProductionUnlockIndex: null!,
+            questSourceReader: null!,
+            rewardExtractor: rewardExtractor,
+            logger: logger,
+            displayNameResolver: displayNameResolver);
+
+        var buildCache = new QuestIndexBuildCache(runtimeState, builder, logger);
+        var buildPipeline = new QuestIndexBuildPipeline(buildCache, runtimeState, builder, null!, logger, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, buildCache, logger);
+        var provider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
+
+        var indexDto = new QuestIndexResponseDto(
+            ApiVersion: "1",
+            IndexVersion: tree.IndexVersion,
+            GeneratedAtUtc: tree.GeneratedAtUtc,
+            BuildDurationMs: 0,
+            Stats: new QuestIndexStatsDto(tree.Stats.QuestCount, 0, tree.Stats.LeafCount),
+            Quests: []);
+        var diagnostics = new ConditionDiagnosticsResponseDto(
+            tree.GeneratedAtUtc,
+            new MapCatalogDiagnosticsDto(false, null, 0),
+            [],
+            new Dictionary<string, int>(),
+            new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
+        var minLevelDiagnostics = new MinLevelDiagnosticsResponseDto(tree.GeneratedAtUtc, 79, 0, []);
+
+        runtimeState.StoreSuccessfulBuild(
+            indexDto,
+            contentHash: tree.IndexVersion,
+            filterSignature: builder.GetCurrentFilterSignature(),
+            diagnostics,
+            minLevelDiagnostics);
+        runtimeState.StoreTree(tree, contentHash: tree.IndexVersion);
+
+        return provider;
+    }
+
+    private static SelectedPmcProfileResolver CreateProfileResolver(
+        ISptLogger<NyxsQuestTrackerMod> logger,
+        params SptProfile[] profiles)
+    {
+        var saveServer = new SaveServer(
+            fileUtil: null!,
+            saveLoadRouters: [],
+            jsonUtil: null!,
+            hashUtil: null!,
+            profileValidatorService: null!,
+            backupService: null!,
+            logger: TestLoggerFactory.Create<SaveServer>(),
+            coreConfig: null!);
+        foreach (var profile in profiles)
+        {
+            saveServer.AddProfile(profile);
+        }
+
+        var profileHelper = new ProfileHelper(
+            logger: TestLoggerFactory.Create<ProfileHelper>(),
+            templateTable: null!,
+            globalTable: null!,
+            cloner: null!,
+            saveServer: saveServer,
+            watermark: null!,
+            timeUtil: new TimeUtil(),
+            serverLocalisationService: null!,
+            inventoryConfig: null!);
+
+        return new SelectedPmcProfileResolver(
+            new ProfileSelectionService(
+                profileHelper,
+                new ActiveProfileTracker(profileActivityService: null!),
+                new SelectedProfileStore(logger)));
+    }
+
+    private static TemplateTable CreateEmptyTemplateTable()
+        => new()
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = [],
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = null!,
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!,
+        };
 }

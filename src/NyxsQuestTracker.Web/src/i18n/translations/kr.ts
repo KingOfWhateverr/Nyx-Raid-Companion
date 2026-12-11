@@ -862,6 +862,29 @@ const kr: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "진행 중 / 수락 가능만",
   "progress.skillsEmptyFiltered": "현재 필터와 일치하는 스킬 요구 사항이 없습니다.",
   "progress.skillsResetFilters": "필터 초기화",
+
+  "progress.surplusOnly": "여유분 / 판매 가능",
+  "progress.surplusEmptyHint":
+    "현재 필터 조건에 해당하는 여유분 또는 판매 가능 아이템이 보관함에 없습니다.",
+  "progress.nextLoyaltyLine": "다음 LL{level}:",
+  "progress.nextLoyaltyLv": "Lv {level}",
+  "progress.nextLoyaltyRep": "평판 {rep}",
+  "progress.nextLoyaltyMax": "LL 최대",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} 달성 조건: Lv {reqLevel} (현재 {curLevel}) · 거래액 {reqSales} (현재 {curSales}) · 평판 {reqRep} (현재 {curRep})",
+  "progress.kappaPlayableNow": "지금 진행 가능 ({count})",
+  "progress.kappaLockedChain": "잠김 / 선행 퀘스트 연쇄 ({count})",
+  "progress.kappaPlayableBadge": "진행 가능",
+  "achievements.sortLabel": "업적 정렬",
+  "achievements.sortDefault": "기본값",
+  "achievements.sortClosest": "완료 임박 순",
+  "overview.jumpToRaidPrep": "레이드 준비로 이동",
+  "tooltip.fir": "레이드에서 발견 (FIR)",
+  "tooltip.vex": "유료 차량 탈출 (V-Ex)",
+  "tooltip.loyaltyLevel": "상인 우호도 레벨 {level}",
+  "tooltip.llAbbr": "우호도 레벨 및 평판",
+  "hideout.showAllFilters": "모든 시설 보기",
+  "hideout.resetCraftFilters": "제작 필터 초기화",
 };
 
 export default kr;

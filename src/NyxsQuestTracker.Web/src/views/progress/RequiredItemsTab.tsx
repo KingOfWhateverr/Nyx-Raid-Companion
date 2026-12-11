@@ -146,6 +146,7 @@ export function RequiredItemsTab({
   const [typeFilter, setTypeFilter] = useState<ItemsTypeFilter>("all");
   const [firOnly, setFirOnly] = useState(false);
   const [shortageOnly, setShortageOnly] = useState(false);
+  const [surplusOnly, setSurplusOnly] = useState(false);
   const [sharedOnly, setSharedOnly] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [acceptedExpanded, setAcceptedExpanded] = useState(false);
@@ -164,6 +165,7 @@ export function RequiredItemsTab({
     setTypeFilter("all");
     setFirOnly(false);
     setShortageOnly(false);
+    setSurplusOnly(false);
     setSharedOnly(false);
     setSearch("");
   };
@@ -174,6 +176,7 @@ export function RequiredItemsTab({
     typeFilter !== "all" ||
     firOnly ||
     shortageOnly ||
+    surplusOnly ||
     sharedOnly ||
     search.trim().length > 0;
 
@@ -427,6 +430,21 @@ export function RequiredItemsTab({
     return { all: scopedGroups.length, items, currency };
   }, [scopedGroups]);
 
+  const surplusGroupKeys = useMemo(() => {
+    if (!surplusOnly) return null;
+    const keys = new Set<string>();
+    for (const group of scopedGroups) {
+      const verdict = evaluateGroupKeepVerdict(group, fullAllocation, inventoryStacks);
+      if (
+        verdict.surplusTotal > 0 ||
+        (verdict.verdict === "safe_to_sell" && verdict.inStashTotal > 0)
+      ) {
+        keys.add(group.key);
+      }
+    }
+    return keys;
+  }, [surplusOnly, scopedGroups, fullAllocation, inventoryStacks]);
+
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedGroups.filter((g) => {
@@ -434,6 +452,7 @@ export function RequiredItemsTab({
       if (typeFilter === "currency" && !g.isCurrency) return false;
       if (firOnly && !g.hasFirRequirement) return false;
       if (shortageOnly && g.shortageTotal <= 0) return false;
+      if (surplusOnly && surplusGroupKeys && !surplusGroupKeys.has(g.key)) return false;
       if (sharedOnly && sourceFilter === "all" && !g.isContended) return false;
       if (q) {
         const matchTitle = g.title.toLowerCase().includes(q);
@@ -443,7 +462,17 @@ export function RequiredItemsTab({
       }
       return true;
     });
-  }, [scopedGroups, search, typeFilter, firOnly, shortageOnly, sharedOnly, sourceFilter]);
+  }, [
+    scopedGroups,
+    search,
+    typeFilter,
+    firOnly,
+    shortageOnly,
+    surplusOnly,
+    surplusGroupKeys,
+    sharedOnly,
+    sourceFilter,
+  ]);
 
   useEffect(() => {
     if (selectedKey && filteredGroups.some((g) => g.key === selectedKey)) {
@@ -588,6 +617,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${scope === "now" ? "is-active" : ""}`}
+              aria-pressed={scope === "now"}
               onClick={() => setScope("now")}
             >
               {t("progress.scopeNow")}
@@ -595,6 +625,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${scope === "all" ? "is-active" : ""}`}
+              aria-pressed={scope === "all"}
               onClick={() => setScope("all")}
             >
               {t("progress.scopeAll")}
@@ -602,6 +633,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${scope === "pinned" ? "is-active" : ""}`}
+              aria-pressed={scope === "pinned"}
               onClick={() => setScope("pinned")}
             >
               {t("progress.scopePinned")}
@@ -612,6 +644,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${sourceFilter === "all" ? "is-active" : ""}`}
+              aria-pressed={sourceFilter === "all"}
               onClick={() => handleSourceChange("all")}
             >
               {t("progress.sourceAll")}
@@ -619,6 +652,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${sourceFilter === "quests" ? "is-active" : ""}`}
+              aria-pressed={sourceFilter === "quests"}
               onClick={() => handleSourceChange("quests")}
             >
               {t("progress.sourceQuestsShort")}
@@ -626,16 +660,18 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${sourceFilter === "hideout" ? "is-active" : ""}`}
+              aria-pressed={sourceFilter === "hideout"}
               onClick={() => handleSourceChange("hideout")}
             >
               {t("progress.sourceHideoutShort")}
             </button>
           </div>
 
-          <div class="nqt-segmented">
+          <div class="nqt-segmented" role="group" aria-label={t("progress.priorityQuestsFirst")}>
             <button
               type="button"
               class={`nqt-seg-btn ${allocationPriority === "quests_first" ? "is-active" : ""}`}
+              aria-pressed={allocationPriority === "quests_first"}
               onClick={() => appStore.setAllocationPriority("quests_first")}
             >
               {t("progress.priorityQuestsFirst")}
@@ -643,6 +679,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${allocationPriority === "hideout_first" ? "is-active" : ""}`}
+              aria-pressed={allocationPriority === "hideout_first"}
               onClick={() => appStore.setAllocationPriority("hideout_first")}
             >
               {t("progress.priorityHideoutFirst")}
@@ -658,10 +695,11 @@ export function RequiredItemsTab({
 
         {/* Row 2: Type & Flags */}
         <div class="nqt-items-toolbar-row">
-          <div class="nqt-segmented">
+          <div class="nqt-segmented" role="group" aria-label={t("progress.colType")}>
             <button
               type="button"
               class={`nqt-seg-btn ${typeFilter === "all" ? "is-active" : ""}`}
+              aria-pressed={typeFilter === "all"}
               onClick={() => setTypeFilter("all")}
             >
               {t("progress.itemsFilterAll", { count: scopedTypeCounts.all })}
@@ -669,6 +707,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${typeFilter === "items" ? "is-active" : ""}`}
+              aria-pressed={typeFilter === "items"}
               onClick={() => setTypeFilter("items")}
             >
               {t("progress.itemsFilterItems", { count: scopedTypeCounts.items })}
@@ -676,6 +715,7 @@ export function RequiredItemsTab({
             <button
               type="button"
               class={`nqt-seg-btn ${typeFilter === "currency" ? "is-active" : ""}`}
+              aria-pressed={typeFilter === "currency"}
               onClick={() => setTypeFilter("currency")}
             >
               {t("progress.itemsFilterCurrency", { count: scopedTypeCounts.currency })}
@@ -683,7 +723,7 @@ export function RequiredItemsTab({
           </div>
 
           <div class="nqt-filter-toggles">
-            <label class="nqt-toggle-chip">
+            <label class="nqt-toggle-chip" title={t("tooltip.fir")}>
               <input
                 type="checkbox"
                 checked={firOnly}
@@ -695,9 +735,25 @@ export function RequiredItemsTab({
               <input
                 type="checkbox"
                 checked={shortageOnly}
-                onChange={(e) => setShortageOnly(e.currentTarget.checked)}
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  setShortageOnly(checked);
+                  if (checked) setSurplusOnly(false);
+                }}
               />
               <span>{t("progress.shortageOnly")}</span>
+            </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={surplusOnly}
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  setSurplusOnly(checked);
+                  if (checked) setShortageOnly(false);
+                }}
+              />
+              <span>{t("progress.surplusOnly")}</span>
             </label>
             <label
               class={`nqt-toggle-chip ${sourceFilter !== "all" ? "is-disabled" : ""}`}
@@ -735,7 +791,7 @@ export function RequiredItemsTab({
             {filteredGroups.length === 0 ? (
               <div class="nqt-empty-state">
                 <strong>{t("progress.noItemsMatch")}</strong>
-                <p>{t("progress.noItemsHint")}</p>
+                <p>{surplusOnly ? t("progress.surplusEmptyHint") : t("progress.noItemsHint")}</p>
                 {hasFilterOverrides && (
                   <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
                     {t("progress.resetFilters")}
@@ -768,7 +824,9 @@ export function RequiredItemsTab({
                           </span>
                         )}
                         {group.hasFirRequirement && (
-                          <span class="nqt-fir-badge">{t("common.fir")}</span>
+                          <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                            {t("common.fir")}
+                          </span>
                         )}
                         {group.shortageTotal > 0 ? (
                           <span class="nqt-shortage-badge nqt-mono">
@@ -848,7 +906,9 @@ export function RequiredItemsTab({
                     </span>
                   )}
                   {activeGroup.hasFirRequirement && (
-                    <span class="nqt-fir-badge">{t("common.fir")}</span>
+                    <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                      {t("common.fir")}
+                    </span>
                   )}
                   {activeGroup.qualifiers.dogtagLevel ? (
                     <span class="nqt-tag">
@@ -1044,7 +1104,9 @@ export function RequiredItemsTab({
                           <td>{c.source === "hideout" ? c.traderName : c.traderName}</td>
                           <td>
                             {c.foundInRaid ? (
-                              <span class="nqt-fir-badge">{t("common.fir")}</span>
+                              <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                                {t("common.fir")}
+                              </span>
                             ) : (
                               "—"
                             )}
