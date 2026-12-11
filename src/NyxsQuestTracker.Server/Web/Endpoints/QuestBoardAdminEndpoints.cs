@@ -2,7 +2,10 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NyxsQuestTracker.Server.Achievements;
+using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
+using NyxsQuestTracker.Server.Status;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
@@ -13,6 +16,11 @@ internal static class QuestBoardAdminEndpoints
     {
         try
         {
+            context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
+            context.RequestServices.GetService<HideoutProductionCatalogFileService>()?.Invalidate();
+            context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
+            context.RequestServices.GetService<QuestBoardSnapshotCache>()?.Clear();
+
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
             var started = provider.TryKickoffRebuildAsync("manual");
 

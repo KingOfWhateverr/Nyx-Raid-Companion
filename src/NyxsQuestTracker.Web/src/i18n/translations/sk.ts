@@ -864,6 +864,29 @@ const sk: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Len aktívne / dostupné",
   "progress.skillsEmptyFiltered": "Žiadne požiadavky na zručnosti nezodpovedajú filtrom.",
   "progress.skillsResetFilters": "Resetovať filtre",
+
+  "progress.surplusOnly": "Prebytok / Možno predať",
+  "progress.surplusEmptyHint":
+    "Pre aktívne filtre sa v skrýši nenašli žiadne prebytky ani predajné predmety.",
+  "progress.nextLoyaltyLine": "Ďalšia LL{level}:",
+  "progress.nextLoyaltyLv": "Úr. {level}",
+  "progress.nextLoyaltyRep": "Rep. {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} vyžaduje Úr. {reqLevel} (teraz {curLevel}) · Útrata {reqSales} (teraz {curSales}) · Rep. {reqRep} (teraz {curRep})",
+  "progress.kappaPlayableNow": "Teraz hrateľné ({count})",
+  "progress.kappaLockedChain": "Uzamknuté / Reťazec podmienok ({count})",
+  "progress.kappaPlayableBadge": "Hrateľné",
+  "achievements.sortLabel": "Zoradiť úspechy",
+  "achievements.sortDefault": "Predvolené",
+  "achievements.sortClosest": "Najbližšie k dokončeniu",
+  "overview.jumpToRaidPrep": "Prejsť na Prípravu na raid",
+  "tooltip.fir": "Nájdené v raide",
+  "tooltip.vex": "Platený odvoz vozidlom (V-Ex)",
+  "tooltip.loyaltyLevel": "Úroveň lojality obchodníka {level}",
+  "tooltip.llAbbr": "Úroveň lojality a reputácia",
+  "hideout.showAllFilters": "Zobraziť všetky stanice",
+  "hideout.resetCraftFilters": "Resetovať filtre výroby",
 };
 
 export default sk;

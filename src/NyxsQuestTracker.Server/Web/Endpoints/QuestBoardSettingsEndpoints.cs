@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxsQuestTracker.Core.Models;
+using NyxsQuestTracker.Server.Achievements;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Localization;
@@ -182,6 +183,7 @@ internal static class QuestBoardSettingsEndpoints
             assortUnlockIndex.Invalidate();
             serviceUnlockIndex.Invalidate();
             hideoutProductionUnlockIndex.Invalidate();
+            context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             snapshotCache.Clear();
 
             var kicked = provider.TryKickoffRebuildAsync("settings.locale");

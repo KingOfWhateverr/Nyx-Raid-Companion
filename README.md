@@ -18,21 +18,22 @@ inside `NyxsQuestTracker-Server.dll`.
   weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (quests, Hideout stages, and pinned crafts),
   **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)` items, `Hide Completed` /
   `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks), shared Quest vs.
-  Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts, live
-  **Achievements** tracking (via `/questboard/api/achievements` & `/questboard/api/achievements/version`), and Kappa /
-  Trader progression.
+  Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts and a
+  **Surplus / Safe to Sell** item filter, live **Achievements** tracking (via `/questboard/api/achievements` &
+  `/questboard/api/achievements/version`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
 - **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
   breakdowns with quick Raid Prep jump, and full quest + achievement reward reverse-lookup (`Unlocks`).
-- **Quest Tree:** Interactive prerequisite graph per trader (`dagre`), Lightkeeper/Kappa/BTR/choice-fork tracking,
-  trader standing & derank risk warnings, live `AvailableAfter` time-gate countdowns, and daily/weekly operational
-  quests.
+- **Quest Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
+  Lightkeeper/Kappa/BTR/choice-fork tracking, trader standing & derank risk warnings, live `AvailableAfter` time-gate
+  countdowns, and daily/weekly operational quests.
 - **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
   Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed (including
   newly unlocked achievements).
-- **Hideout Integration & `Ctrl+K` Search:** Live station readiness, non-FIR Hideout mod detection, construction
-  countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains, **Craftable in
-  Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and **Crafting
-  Availability**, global `Ctrl+K` search, and **17 SPT locales**.
+- **Hideout Integration, `Ctrl+K` Search & Companion Layout:** Live station readiness, non-FIR Hideout mod detection,
+  construction countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains,
+  **Craftable in Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and
+  **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, **17 SPT locales**, and a
+  responsive layout for desktops, vertical side-monitors, tablets, and phones.
 
 The top bar organizes the Quest Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
 **Settings**.
@@ -67,6 +68,9 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
   browser and on disk at `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
 - **Settings Tab:** Switch among the 17 SPT-supported languages, configure seasonal event quest visibility (`Auto`,
   `Show`, or `Hide`), or trigger an index rebuild if you add/update other quest or Hideout mods.
+- **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
+  the Quest Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
+  of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/questboard`.
 - **Runtime Data Files:** All user state and cached index files stay confined inside
   `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`index.json`, `locale.json`, `quest-visibility.json`,
   `profile-selection.json`, `pins.json`, `event-quests.json`).

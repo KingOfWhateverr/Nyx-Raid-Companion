@@ -861,6 +861,29 @@ const jp: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "進行中 / 受注可能のみ",
   "progress.skillsEmptyFiltered": "現在のフィルターに一致するスキル要件はありません。",
   "progress.skillsResetFilters": "フィルターをリセット",
+
+  "progress.surplusOnly": "余剰 / 売却可能",
+  "progress.surplusEmptyHint":
+    "現在のフィルター条件では、倉庫内に余剰または売却可能なアイテムが見つかりません。",
+  "progress.nextLoyaltyLine": "次の LL{level}:",
+  "progress.nextLoyaltyLv": "Lv {level}",
+  "progress.nextLoyaltyRep": "友好度 {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} には Lv {reqLevel}（現在 {curLevel}）・取引額 {reqSales}（現在 {curSales}）・友好度 {reqRep}（現在 {curRep}）が必要",
+  "progress.kappaPlayableNow": "今すぐ進行可能 ({count})",
+  "progress.kappaLockedChain": "未解放 / 前提タスク連鎖 ({count})",
+  "progress.kappaPlayableBadge": "進行可能",
+  "achievements.sortLabel": "実績を並び替え",
+  "achievements.sortDefault": "デフォルト",
+  "achievements.sortClosest": "達成が近い順",
+  "overview.jumpToRaidPrep": "出撃準備へ移動",
+  "tooltip.fir": "レイド内発見 (FIR)",
+  "tooltip.vex": "有料車両脱出 (V-Ex)",
+  "tooltip.loyaltyLevel": "トレーダー信頼レベル {level}",
+  "tooltip.llAbbr": "信頼レベル・友好度",
+  "hideout.showAllFilters": "すべての設備を表示",
+  "hideout.resetCraftFilters": "クラフトフィルターをリセット",
 };
 
 export default jp;

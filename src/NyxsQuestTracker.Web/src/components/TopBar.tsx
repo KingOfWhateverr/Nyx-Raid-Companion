@@ -17,6 +17,9 @@ import { PostRaidRecapPopover } from "./PostRaidRecapPopover";
 interface TopBarProps {
   state: AppStoreState;
   onOpenSearch: () => void;
+  recapOpen?: boolean;
+  onRecapOpenChange?: (open: boolean) => void;
+  suppressRecapEscape?: boolean;
 }
 
 const NAV_ITEMS: Array<{
@@ -38,18 +41,36 @@ const NAV_ITEMS: Array<{
   },
 ];
 
-export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
+export function TopBar({
+  state,
+  onOpenSearch,
+  recapOpen: controlledRecapOpen,
+  onRecapOpenChange,
+  suppressRecapEscape = false,
+}: TopBarProps): JSX.Element {
   const { locale, t } = useTranslation();
   const { route, profiles, selectedProfileId, activeProfile, syncHealth, rebuildState } = state;
   const isRebuilding = rebuildState?.state === "Building";
   const languages = getAvailableLanguageOptions(state.localeSettings);
-  const [recapOpen, setRecapOpen] = useState(false);
+  const [localRecapOpen, setLocalRecapOpen] = useState(false);
+  const recapOpen = controlledRecapOpen !== undefined ? controlledRecapOpen : localRecapOpen;
+  const setRecapOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === "function" ? next(recapOpen) : next;
+    if (onRecapOpenChange) {
+      onRecapOpenChange(resolved);
+    } else {
+      setLocalRecapOpen(resolved);
+    }
+  };
   const recapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!recapOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !suppressRecapEscape) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
         setRecapOpen(false);
       }
     };
@@ -59,13 +80,13 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
         setRecapOpen(false);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("mousedown", onPointerDown);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("mousedown", onPointerDown);
     };
-  }, [recapOpen]);
+  }, [recapOpen, suppressRecapEscape]);
 
   const syncLabel = isRebuilding
     ? t("topbar.syncRebuilding")
@@ -114,6 +135,7 @@ export function TopBar({ state, onOpenSearch }: TopBarProps): JSX.Element {
           type="button"
           class="nqt-search-trigger"
           onClick={onOpenSearch}
+          aria-label={t("topbar.searchTooltip")}
           title={t("topbar.searchTooltip")}
         >
           <IconSearch size={14} />

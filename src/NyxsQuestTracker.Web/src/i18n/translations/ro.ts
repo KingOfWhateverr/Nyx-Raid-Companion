@@ -867,6 +867,29 @@ const ro: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Doar active / disponibile",
   "progress.skillsEmptyFiltered": "Nicio cerință de abilitate nu corespunde filtrelor.",
   "progress.skillsResetFilters": "Resetează filtrele",
+
+  "progress.surplusOnly": "Surplus / Sigur de vândut",
+  "progress.surplusEmptyHint":
+    "Nu s-au găsit obiecte în surplus sau sigure de vândut în depozit pentru filtrele active.",
+  "progress.nextLoyaltyLine": "Urm. LL{level}:",
+  "progress.nextLoyaltyLv": "Nv {level}",
+  "progress.nextLoyaltyRep": "Rep. {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} necesită Nv {reqLevel} (acum {curLevel}) · Rulaj {reqSales} (acum {curSales}) · Rep. {reqRep} (acum {curRep})",
+  "progress.kappaPlayableNow": "Disponibile acum ({count})",
+  "progress.kappaLockedChain": "Blocate / Lanț de cerințe ({count})",
+  "progress.kappaPlayableBadge": "Jucabilă",
+  "achievements.sortLabel": "Sortează realizările",
+  "achievements.sortDefault": "Implicit",
+  "achievements.sortClosest": "Cel mai aproape de finalizare",
+  "overview.jumpToRaidPrep": "Mergi la Pregătire raid",
+  "tooltip.fir": "Găsit în raid",
+  "tooltip.vex": "Extracție cu vehicul contra cost",
+  "tooltip.loyaltyLevel": "Nivel de loialitate comerciant {level}",
+  "tooltip.llAbbr": "Nivel de loialitate și reputație",
+  "hideout.showAllFilters": "Arată toate stațiile",
+  "hideout.resetCraftFilters": "Resetează filtrele de fabricare",
 };
 
 export default ro;

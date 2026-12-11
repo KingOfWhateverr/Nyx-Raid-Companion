@@ -186,7 +186,30 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
             {filteredUnlocks.length === 0 ? (
               <tr>
                 <td colSpan={7} class="nqt-empty-cell">
-                  {t("catalog.emptyUnlocks")}
+                  <div class="nqt-empty-inline">
+                    <p>{t("catalog.emptyUnlocks")}</p>
+                    {(search ||
+                      statusFilter !== "all" ||
+                      traderFilter !== "all" ||
+                      rewardTypeFilter !== "all" ||
+                      kappaOnly ||
+                      pinnedOnly) && (
+                      <button
+                        type="button"
+                        class="nqt-btn nqt-btn-xs"
+                        onClick={() => {
+                          setSearch("");
+                          setStatusFilter("all");
+                          setTraderFilter("all");
+                          setRewardTypeFilter("all");
+                          setKappaOnly(false);
+                          setPinnedOnly(false);
+                        }}
+                      >
+                        {t("progress.resetFilters")}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (

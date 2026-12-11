@@ -262,7 +262,9 @@ export function GlobalPinnedLootPanel({
                         <div class="nqt-global-loot-item-cell">
                           <span class="nqt-global-loot-item-name">{item.label}</span>
                           {item.requiresFoundInRaid && (
-                            <span class="nqt-fir-badge">{t("common.fir")}</span>
+                            <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                              {t("common.fir")}
+                            </span>
                           )}
                           {item.shortage > 0 && item.craftSuggestions.length > 0 && (
                             <CraftSuggestionsBadge suggestions={item.craftSuggestions} compact />

@@ -865,6 +865,29 @@ const pl: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Tylko aktywne / dostępne",
   "progress.skillsEmptyFiltered": "Żadne wymagania umiejętności nie pasują do filtrów.",
   "progress.skillsResetFilters": "Resetuj filtry",
+
+  "progress.surplusOnly": "Nadmiar / Można sprzedać",
+  "progress.surplusEmptyHint":
+    "Nie znaleziono w schowku przedmiotów w nadmiarze ani bezpiecznych do sprzedaży dla aktywnych filtrów.",
+  "progress.nextLoyaltyLine": "Następny LL{level}:",
+  "progress.nextLoyaltyLv": "Poz. {level}",
+  "progress.nextLoyaltyRep": "Rep. {rep}",
+  "progress.nextLoyaltyMax": "LL MAKS",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} wymaga Poz. {reqLevel} (obecnie {curLevel}) · Obrót {reqSales} (obecnie {curSales}) · Rep. {reqRep} (obecnie {curRep})",
+  "progress.kappaPlayableNow": "Dostępne teraz ({count})",
+  "progress.kappaLockedChain": "Zablokowane / Łańcuch wymagań ({count})",
+  "progress.kappaPlayableBadge": "Dostępne",
+  "achievements.sortLabel": "Sortuj osiągnięcia",
+  "achievements.sortDefault": "Domyślnie",
+  "achievements.sortClosest": "Najbliżej ukończenia",
+  "overview.jumpToRaidPrep": "Przejdź do Przygotowania do rajdu",
+  "tooltip.fir": "Znalezione w rajdzie",
+  "tooltip.vex": "Płatne wyjście pojazdem (V-Ex)",
+  "tooltip.loyaltyLevel": "Poziom lojalności handlarza {level}",
+  "tooltip.llAbbr": "Poziom lojalności i reputacja",
+  "hideout.showAllFilters": "Pokaż wszystkie stanowiska",
+  "hideout.resetCraftFilters": "Resetuj filtry wytwarzania",
 };
 
 export default pl;

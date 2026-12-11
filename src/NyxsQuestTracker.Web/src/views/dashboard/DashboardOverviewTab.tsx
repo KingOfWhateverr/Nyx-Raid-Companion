@@ -401,6 +401,13 @@ export function DashboardOverviewTab({
               {t("progress.availableSummary", { count: summary.available })}
             </span>
           </strong>
+          {raidMaps.length > 0 && (
+            <div class="nqt-kpi-actions">
+              <button type="button" class="nqt-btn nqt-btn-xs" onClick={scrollToRaidPrep}>
+                {t("overview.jumpToRaidPrep")}
+              </button>
+            </div>
+          )}
         </div>
 
         <div class="nqt-kpi-card">
@@ -596,7 +603,11 @@ export function DashboardOverviewTab({
                           {alert.itemLabel} · {formatNumber(alert.matchingOwned, locale)} /{" "}
                           {formatNumber(alert.remainingNeeded, locale)}
                         </span>
-                        {alert.foundInRaid && <span class="nqt-fir-badge">{t("common.fir")}</span>}
+                        {alert.foundInRaid && (
+                          <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                            {t("common.fir")}
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
@@ -1180,7 +1191,7 @@ export function DashboardOverviewTab({
       />
 
       {/* f. Raid Prep Panel */}
-      <div ref={raidPrepRef}>
+      <div ref={raidPrepRef} id="nqt-raid-prep-anchor">
         <RaidPrepPanel
           questIndex={questIndex}
           statusMaps={statusMaps}

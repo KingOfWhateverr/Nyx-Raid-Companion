@@ -267,10 +267,11 @@ export function GunsmithTab({
       <div class="nqt-list-pane">
         <div class="nqt-panel-head">{t("progress.gunsmithBuilds", { count: filtered.length })}</div>
         <div class="nqt-filter-bar">
-          <div class="nqt-segmented">
+          <div class="nqt-segmented" role="group" aria-label={t("progress.tabGunsmith")}>
             <button
               type="button"
               class={`nqt-seg-btn ${readinessFilter === "all" ? "is-active" : ""}`}
+              aria-pressed={readinessFilter === "all"}
               onClick={() => setReadinessFilter("all")}
             >
               {t("progress.gunsmithAll", { count: counts.all })}
@@ -278,6 +279,7 @@ export function GunsmithTab({
             <button
               type="button"
               class={`nqt-seg-btn ${readinessFilter === "ready" ? "is-active" : ""}`}
+              aria-pressed={readinessFilter === "ready"}
               onClick={() => setReadinessFilter("ready")}
             >
               {t("progress.gunsmithHardwareOwned", { count: counts.ready })}
@@ -285,6 +287,7 @@ export function GunsmithTab({
             <button
               type="button"
               class={`nqt-seg-btn ${readinessFilter === "missing" ? "is-active" : ""}`}
+              aria-pressed={readinessFilter === "missing"}
               onClick={() => setReadinessFilter("missing")}
             >
               {t("progress.gunsmithMissingParts", { count: counts.missing })}
@@ -338,6 +341,7 @@ export function GunsmithTab({
                 <button
                   key={entry.quest.questId}
                   type="button"
+                  aria-pressed={active}
                   class={`nqt-quest-row ${active ? "is-active" : ""}`}
                   onClick={() => setSelectedId(entry.quest.questId)}
                 >
@@ -381,6 +385,21 @@ export function GunsmithTab({
         {!activeItem ? (
           <div class="nqt-empty-state">
             <strong>{t("progress.gunsmithEmptyFiltered")}</strong>
+            {(hideCompleted || hideLocked || readinessFilter !== "all") && (
+              <div class="nqt-tag-row">
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => {
+                    setHideCompleted(false);
+                    setHideLocked(false);
+                    setReadinessFilter("all");
+                  }}
+                >
+                  {t("progress.gunsmithShowAll")}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div class="nqt-detail-pane-scroll">
@@ -432,6 +451,7 @@ export function GunsmithTab({
                     type="button"
                     class="nqt-btn nqt-btn-xs"
                     disabled={!prevChainItem}
+                    title={prevChainItem?.entry.title}
                     onClick={() => navigateToChainItem(prevChainItem)}
                   >
                     {t("progress.gunsmithPrevPart")}
@@ -440,6 +460,7 @@ export function GunsmithTab({
                     type="button"
                     class="nqt-btn nqt-btn-xs"
                     disabled={!nextChainItem}
+                    title={nextChainItem?.entry.title}
                     onClick={() => navigateToChainItem(nextChainItem)}
                   >
                     {t("progress.gunsmithNextPart")}

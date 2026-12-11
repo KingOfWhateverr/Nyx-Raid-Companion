@@ -137,6 +137,7 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                 <button
                   key={g.skillId}
                   type="button"
+                  aria-pressed={active}
                   class={`nqt-quest-row ${active ? "is-active" : ""}`}
                   onClick={() => setSelectedSkillId(g.skillId)}
                 >

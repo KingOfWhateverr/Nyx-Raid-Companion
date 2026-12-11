@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
@@ -18,6 +19,9 @@ public sealed class HideoutCatalogFileService
     private readonly object _gate = new();
     private readonly HideoutTable _hideout;
     private readonly JsonUtil _jsonUtil;
+    private IReadOnlyList<HideoutArea>? _cachedAreasSource;
+    private int _cachedSourceCount;
+    private int _cachedStageCountSignature;
     private string _cachedVersion = string.Empty;
     private bool _hasCachedAreas;
     private IReadOnlyList<HideoutAreaDefinition> _cachedAreas = Array.Empty<HideoutAreaDefinition>();
@@ -28,41 +32,78 @@ public sealed class HideoutCatalogFileService
         _jsonUtil = jsonUtil;
     }
 
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            ResetCacheUnsafe();
+        }
+    }
+
     public IReadOnlyList<HideoutAreaDefinition> LoadAreas(out string catalogVersion)
     {
         // GameController merges CustomAreas into Areas before Nyx's PostLoad callback runs.
         // Reading only Areas avoids returning custom entries twice after that merge.
         var areas = _hideout.Areas;
-        if (areas is null || areas.Count == 0)
-        {
-            catalogVersion = string.Empty;
-            return Array.Empty<HideoutAreaDefinition>();
-        }
-
-        var areasJson = _jsonUtil.Serialize(areas) ?? "[]";
-        var version = ComputeVersion(areasJson);
 
         lock (_gate)
         {
+            if (areas is null || areas.Count == 0)
+            {
+                ResetCacheUnsafe();
+                catalogVersion = string.Empty;
+                return Array.Empty<HideoutAreaDefinition>();
+            }
+
+            var sourceCount = areas.Count;
+            var stageCountSignature = ComputeStageCountSignature(areas);
             if (_hasCachedAreas
-                && string.Equals(_cachedVersion, version, StringComparison.Ordinal))
+                && ReferenceEquals(_cachedAreasSource, areas)
+                && _cachedSourceCount == sourceCount
+                && _cachedStageCountSignature == stageCountSignature)
             {
                 catalogVersion = _cachedVersion;
                 return _cachedAreas;
             }
-        }
 
-        using var doc = JsonDocument.Parse(areasJson);
-        var parsed = ParseAreas(doc.RootElement);
+            var areasJson = _jsonUtil.Serialize(areas) ?? "[]";
+            var version = ComputeVersion(areasJson);
 
-        lock (_gate)
-        {
+            using var doc = JsonDocument.Parse(areasJson);
+            var parsed = ParseAreas(doc.RootElement);
+
+            _cachedAreasSource = areas;
+            _cachedSourceCount = sourceCount;
+            _cachedStageCountSignature = stageCountSignature;
             _cachedVersion = version;
             _cachedAreas = parsed;
             _hasCachedAreas = true;
             catalogVersion = _cachedVersion;
             return _cachedAreas;
         }
+    }
+
+    private void ResetCacheUnsafe()
+    {
+        _cachedAreasSource = null;
+        _cachedSourceCount = 0;
+        _cachedStageCountSignature = 0;
+        _cachedVersion = string.Empty;
+        _cachedAreas = Array.Empty<HideoutAreaDefinition>();
+        _hasCachedAreas = false;
+    }
+
+    private static int ComputeStageCountSignature(IReadOnlyList<HideoutArea> areas)
+    {
+        var hash = new HashCode();
+        hash.Add(areas.Count);
+        for (var i = 0; i < areas.Count; i++)
+        {
+            var area = areas[i];
+            hash.Add(area?.Stages?.Count ?? -1);
+        }
+
+        return hash.ToHashCode();
     }
 
     private static IReadOnlyList<HideoutAreaDefinition> ParseAreas(JsonElement root)

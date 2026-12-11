@@ -863,6 +863,29 @@ const tu: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Yalnızca Aktif / Kullanılabilir",
   "progress.skillsEmptyFiltered": "Mevcut filtrelerle eşleşen beceri gereksinimi yok.",
   "progress.skillsResetFilters": "Filtreleri Sıfırla",
+
+  "progress.surplusOnly": "Fazla / Satılabilir",
+  "progress.surplusEmptyHint":
+    "Etkin filtreler için zulada fazla veya güvenle satılabilecek eşya bulunamadı.",
+  "progress.nextLoyaltyLine": "Sonraki LL{level}:",
+  "progress.nextLoyaltyLv": "Sv {level}",
+  "progress.nextLoyaltyRep": "İtibar {rep}",
+  "progress.nextLoyaltyMax": "LL MAKS",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} için Sv {reqLevel} (mevcut {curLevel}) · Harcama {reqSales} (mevcut {curSales}) · İtibar {reqRep} (mevcut {curRep}) gerekir",
+  "progress.kappaPlayableNow": "Şimdi Yapılabilir ({count})",
+  "progress.kappaLockedChain": "Kilitli / Ön Koşul Zinciri ({count})",
+  "progress.kappaPlayableBadge": "Yapılabilir",
+  "achievements.sortLabel": "Başarımları sırala",
+  "achievements.sortDefault": "Varsayılan",
+  "achievements.sortClosest": "Tamamlanmaya En Yakın",
+  "overview.jumpToRaidPrep": "Baskın Hazırlığına Git",
+  "tooltip.fir": "Baskında Bulundu (FIR)",
+  "tooltip.vex": "Ücretli Araç Çıkışı (V-Ex)",
+  "tooltip.loyaltyLevel": "Tüccar Sadakat Seviyesi {level}",
+  "tooltip.llAbbr": "Sadakat Seviyesi ve İtibar",
+  "hideout.showAllFilters": "Tüm İstasyonları Göster",
+  "hideout.resetCraftFilters": "Üretim Filtrelerini Sıfırla",
 };
 
 export default tu;

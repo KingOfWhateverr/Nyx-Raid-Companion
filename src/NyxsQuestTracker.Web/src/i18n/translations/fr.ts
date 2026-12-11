@@ -868,6 +868,29 @@ const fr: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Actives / Disponibles uniquement",
   "progress.skillsEmptyFiltered": "Aucune compétence requise ne correspond aux filtres.",
   "progress.skillsResetFilters": "Réinitialiser filtres",
+
+  "progress.surplusOnly": "Surplus / Vendable sans risque",
+  "progress.surplusEmptyHint":
+    "Aucun objet en surplus ou vendable sans risque trouvé dans la réserve pour les filtres actifs.",
+  "progress.nextLoyaltyLine": "Prochain LL{level} :",
+  "progress.nextLoyaltyLv": "Nv {level}",
+  "progress.nextLoyaltyRep": "Rép. {rep}",
+  "progress.nextLoyaltyMax": "LL MAX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} requiert Nv {reqLevel} (actuel {curLevel}) · Dépense {reqSales} (actuel {curSales}) · Rép. {reqRep} (actuel {curRep})",
+  "progress.kappaPlayableNow": "Jouables maintenant ({count})",
+  "progress.kappaLockedChain": "Verrouillées / Chaîne de prérequis ({count})",
+  "progress.kappaPlayableBadge": "Jouable",
+  "achievements.sortLabel": "Trier les succès",
+  "achievements.sortDefault": "Par défaut",
+  "achievements.sortClosest": "Plus proches de la fin",
+  "overview.jumpToRaidPrep": "Aller à Préparation de raid",
+  "tooltip.fir": "Trouvé en raid",
+  "tooltip.vex": "Extraction véhicule payante",
+  "tooltip.loyaltyLevel": "Niveau de loyauté marchand {level}",
+  "tooltip.llAbbr": "Niveau de loyauté et réputation",
+  "hideout.showAllFilters": "Afficher tous les modules",
+  "hideout.resetCraftFilters": "Réinitialiser les filtres d'artisanat",
 };
 
 export default fr;

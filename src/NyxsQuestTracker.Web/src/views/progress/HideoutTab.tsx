@@ -347,6 +347,7 @@ export function HideoutTab({
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={statusFilter === opt.id}
                 class={`nqt-hideout-filter-btn ${statusFilter === opt.id ? "is-active" : ""}`}
                 onClick={() => {
                   if (opt.id === "maxed") {
@@ -368,15 +369,26 @@ export function HideoutTab({
                     ? t("hideout.allMaxedEmpty")
                     : t("hideout.noMatchFilter")}
                 </p>
-                {hideCompleted && hiddenMaxedCount > 0 && (
-                  <button
-                    type="button"
-                    class="nqt-btn nqt-btn-xs"
-                    onClick={() => setHideCompleted(false)}
-                  >
-                    {t("hideout.showCompleted")}
-                  </button>
-                )}
+                <div class="nqt-tag-row">
+                  {hideCompleted && hiddenMaxedCount > 0 && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-xs"
+                      onClick={() => setHideCompleted(false)}
+                    >
+                      {t("hideout.showCompleted")}
+                    </button>
+                  )}
+                  {statusFilter !== "all" && (
+                    <button
+                      type="button"
+                      class="nqt-btn nqt-btn-xs"
+                      onClick={() => setStatusFilter("all")}
+                    >
+                      {t("hideout.showAllFilters")}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               filteredAreas.map((area) => {
@@ -391,6 +403,7 @@ export function HideoutTab({
                   <button
                     key={area.type}
                     type="button"
+                    aria-pressed={active}
                     class={`nqt-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
                     onClick={() => setSelectedType(area.type)}
                   >
@@ -443,15 +456,26 @@ export function HideoutTab({
                   ? t("hideout.allMaxedEmpty")
                   : t("hideout.noMatchFilter")}
               </strong>
-              {hideCompleted && hiddenMaxedCount > 0 && (
-                <button
-                  type="button"
-                  class="nqt-btn nqt-btn-xs"
-                  onClick={() => setHideCompleted(false)}
-                >
-                  {t("hideout.showCompleted")}
-                </button>
-              )}
+              <div class="nqt-tag-row">
+                {hideCompleted && hiddenMaxedCount > 0 && (
+                  <button
+                    type="button"
+                    class="nqt-btn nqt-btn-xs"
+                    onClick={() => setHideCompleted(false)}
+                  >
+                    {t("hideout.showCompleted")}
+                  </button>
+                )}
+                {statusFilter !== "all" && (
+                  <button
+                    type="button"
+                    class="nqt-btn nqt-btn-xs"
+                    onClick={() => setStatusFilter("all")}
+                  >
+                    {t("hideout.showAllFilters")}
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div class="nqt-detail-pane-scroll">
@@ -585,7 +609,10 @@ export function HideoutTab({
                                 <td>
                                   {req.display}
                                   {req.requiresFoundInRaid && (
-                                    <span class="nqt-fir-badge"> {t("common.fir")}</span>
+                                    <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                                      {" "}
+                                      {t("common.fir")}
+                                    </span>
                                   )}
                                 </td>
                                 <td class="nqt-mono">
@@ -742,7 +769,10 @@ export function HideoutTab({
                                             <td>
                                               {item.label}
                                               {item.requiresFoundInRaid && (
-                                                <span class="nqt-fir-badge">
+                                                <span
+                                                  class="nqt-fir-badge"
+                                                  title={t("tooltip.fir")}
+                                                >
                                                   {" "}
                                                   {t("common.fir")}
                                                 </span>
@@ -816,7 +846,22 @@ export function HideoutTab({
                   </div>
 
                   {stationCrafts.recipes.length === 0 ? (
-                    <p class="nqt-text-muted nqt-text-sm">{t("hideout.noMatchingCrafts")}</p>
+                    <div class="nqt-empty-inline">
+                      <p class="nqt-text-muted nqt-text-sm">{t("hideout.noMatchingCrafts")}</p>
+                      {(craftSearch || craftableNowOnly || unlockedLevelOnly) && (
+                        <button
+                          type="button"
+                          class="nqt-btn nqt-btn-xs"
+                          onClick={() => {
+                            setCraftSearch("");
+                            setCraftableNowOnly(false);
+                            setUnlockedLevelOnly(false);
+                          }}
+                        >
+                          {t("hideout.resetCraftFilters")}
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div class="nqt-station-crafts-list">
                       {stationCrafts.recipes.map(
@@ -911,7 +956,9 @@ export function HideoutTab({
                                           {formatNumber(ing.count, locale)}
                                         </span>
                                         {ing.requiresFoundInRaid && (
-                                          <span class="nqt-fir-badge">{t("common.fir")}</span>
+                                          <span class="nqt-fir-badge" title={t("tooltip.fir")}>
+                                            {t("common.fir")}
+                                          </span>
                                         )}
                                         {ing.isTool && (
                                           <span class="nqt-craft-tool-tag">

@@ -865,6 +865,29 @@ const po: TranslationDictionary = {
   "progress.skillsActiveAvailableOnly": "Somente ativas / disponíveis",
   "progress.skillsEmptyFiltered": "Nenhum requisito de habilidade corresponde aos filtros.",
   "progress.skillsResetFilters": "Redefinir filtros",
+
+  "progress.surplusOnly": "Sobra / Seguro para vender",
+  "progress.surplusEmptyHint":
+    "Nenhum item sobrando ou seguro para vender encontrado no inventário para os filtros ativos.",
+  "progress.nextLoyaltyLine": "Próx. LL{level}:",
+  "progress.nextLoyaltyLv": "Nv {level}",
+  "progress.nextLoyaltyRep": "Rep. {rep}",
+  "progress.nextLoyaltyMax": "LL MÁX",
+  "progress.nextLoyaltyTooltip":
+    "LL{level} exige Nv {reqLevel} (atual {curLevel}) · Gasto {reqSales} (atual {curSales}) · Rep. {reqRep} (atual {curRep})",
+  "progress.kappaPlayableNow": "Jogáveis agora ({count})",
+  "progress.kappaLockedChain": "Bloqueadas / Cadeia de requisitos ({count})",
+  "progress.kappaPlayableBadge": "Jogável",
+  "achievements.sortLabel": "Ordenar conquistas",
+  "achievements.sortDefault": "Padrão",
+  "achievements.sortClosest": "Mais perto de concluir",
+  "overview.jumpToRaidPrep": "Ir para Preparação",
+  "tooltip.fir": "Encontrado em incursão",
+  "tooltip.vex": "Extração de veículo paga",
+  "tooltip.loyaltyLevel": "Nível de lealdade do vendedor {level}",
+  "tooltip.llAbbr": "Nível de lealdade e reputação",
+  "hideout.showAllFilters": "Mostrar todas as estações",
+  "hideout.resetCraftFilters": "Redefinir filtros de criação",
 };
 
 export default po;

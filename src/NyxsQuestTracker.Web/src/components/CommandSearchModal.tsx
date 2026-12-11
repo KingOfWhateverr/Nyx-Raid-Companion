@@ -1,7 +1,15 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { evaluateItemKeepVerdict, type ItemKeepVerdict } from "../domain/hideoutIntel";
-import { buildItemAllocations } from "../domain/itemAllocation";
+import {
+  evaluateGroupKeepVerdict,
+  evaluateItemKeepVerdict,
+  type ItemKeepVerdict,
+} from "../domain/hideoutIntel";
+import {
+  buildItemAllocations,
+  type ItemAllocationGroup,
+  type ItemAllocationResult,
+} from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
@@ -14,6 +22,7 @@ import { formatNumber } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
+import type { RequiredItemInventoryStackDto } from "../types/api";
 import { IconSearch } from "./Icons";
 import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
 
@@ -22,6 +31,63 @@ interface CommandSearchModalProps {
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
   onClose: () => void;
+}
+
+export function resolveSearchItemKeepVerdict(
+  tpl: string,
+  label: string,
+  fullAllocation: ItemAllocationResult,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined
+): ItemKeepVerdict {
+  const normTpl = tpl.trim().toLowerCase();
+  const normLabel = label.trim().toLowerCase();
+  const matchingGroups: ItemAllocationGroup[] = [];
+
+  if (normTpl) {
+    for (const group of fullAllocation.groups) {
+      if (group.targetItemTpls.some((t) => t.trim().toLowerCase() === normTpl)) {
+        matchingGroups.push(group);
+      }
+    }
+  }
+
+  if (matchingGroups.length === 0) {
+    return evaluateItemKeepVerdict(tpl, fullAllocation, inventoryStacks);
+  }
+
+  if (matchingGroups.length === 1) {
+    return evaluateGroupKeepVerdict(matchingGroups[0], fullAllocation, inventoryStacks);
+  }
+
+  const prioritized = [...matchingGroups].sort((a, b) => {
+    const aExact = a.title.trim().toLowerCase() === normLabel ? 0 : 1;
+    const bExact = b.title.trim().toLowerCase() === normLabel ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+    const aSingle = a.targetItemTpls.length === 1 ? 0 : 1;
+    const bSingle = b.targetItemTpls.length === 1 ? 0 : 1;
+    if (aSingle !== bSingle) return aSingle - bSingle;
+    return b.totalNeeded - a.totalNeeded;
+  });
+
+  const verdicts = prioritized.map((g) =>
+    evaluateGroupKeepVerdict(g, fullAllocation, inventoryStacks)
+  );
+  const primary = verdicts[0];
+
+  // Conservative multi-group fallback: never advise selling if any matching group needs to keep copies.
+  const keepMatch = verdicts.find((v) => v.verdict === "keep");
+  if (keepMatch && primary.verdict !== "keep") {
+    return keepMatch;
+  }
+
+  const surplusMatches = verdicts.filter((v) => v.verdict === "surplus");
+  if (surplusMatches.length > 0 && primary.verdict === "safe_to_sell") {
+    return surplusMatches.reduce((best, cur) =>
+      cur.surplusTotal < best.surplusTotal ? cur : best
+    );
+  }
+
+  return primary;
 }
 
 export function CommandSearchModal({
@@ -34,15 +100,59 @@ export function CommandSearchModal({
   const state = useAppStore();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [keyboardNavSeq, setKeyboardNavSeq] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const prevFocusedRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      prevFocusedRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setQuery("");
       setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 10);
+      setKeyboardNavSeq(0);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 10);
+      return () => window.clearTimeout(timer);
+    }
+    if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const prev = prevFocusedRef.current;
+      prevFocusedRef.current = null;
+      if (prev?.isConnected) {
+        window.setTimeout(() => {
+          const drawerEl = document.querySelector(".nqt-drawer-backdrop");
+          if (prev.isConnected && (!drawerEl || drawerEl.contains(prev))) {
+            prev.focus();
+          }
+        }, 0);
+      }
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onWindowKeyDown, true);
+    return () => window.removeEventListener("keydown", onWindowKeyDown, true);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || keyboardNavSeq === 0) return;
+    const activeEl = listRef.current?.querySelector(".nqt-command-item.is-active");
+    if (activeEl instanceof HTMLElement) {
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, activeIndex, keyboardNavSeq]);
 
   const allUnlockEntries = useMemo(
     () => buildUnlockSearchEntries(questIndex, statusMaps),
@@ -114,8 +224,12 @@ export function CommandSearchModal({
       state.inventoryStacks,
       state.hideoutProgress,
       {
-        includeRepeatables: state.includeRepeatablesInItems,
+        priorityMode: state.allocationPriority,
+        sourceFilter: "all",
+        nextHideoutStageOnly: false,
+        includeRepeatables: true,
         repeatableQuests: state.repeatableQuests,
+        pinnedOnly: false,
       }
     );
   }, [
@@ -124,7 +238,7 @@ export function CommandSearchModal({
     statusMaps,
     state.inventoryStacks,
     state.hideoutProgress,
-    state.includeRepeatablesInItems,
+    state.allocationPriority,
     state.repeatableQuests,
   ]);
 
@@ -175,7 +289,12 @@ export function CommandSearchModal({
       if (!tokens.every((tok) => haystack.includes(tok))) {
         continue;
       }
-      const verdict = evaluateItemKeepVerdict(entry.tpl, fullAllocation, state.inventoryStacks);
+      const verdict = resolveSearchItemKeepVerdict(
+        entry.tpl,
+        entry.label,
+        fullAllocation,
+        state.inventoryStacks
+      );
       let score = 0;
       if (labelLower === q || tplLower === q) score += 1000;
       else if (labelLower.startsWith(q)) score += 500;
@@ -216,17 +335,20 @@ export function CommandSearchModal({
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
       return;
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((prev) => (totalItems ? (prev + 1) % totalItems : 0));
+      setKeyboardNavSeq((seq) => seq + 1);
       return;
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((prev) => (totalItems ? (prev - 1 + totalItems) % totalItems : 0));
+      setKeyboardNavSeq((seq) => seq + 1);
       return;
     }
     if (e.key === "Enter" && totalItems > 0) {
@@ -285,7 +407,7 @@ export function CommandSearchModal({
           <kbd class="nqt-kbd">Esc</kbd>
         </div>
 
-        <div class="nqt-command-results" role="listbox">
+        <div class="nqt-command-results" role="listbox" ref={listRef}>
           {matches.length === 0 && itemMatches.length === 0 && unlockMatches.length === 0 ? (
             <div class="nqt-empty-inline">{t("search.noMatches", { query })}</div>
           ) : (

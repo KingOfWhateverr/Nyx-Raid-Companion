@@ -10,26 +10,30 @@ interface QuestDetailDrawerProps {
   questId: string | null;
   questIndex: BuiltQuestIndex;
   statusMaps: LiveStatusMaps;
+  suppressEscape?: boolean;
 }
 
 export function QuestDetailDrawer({
   questId,
   questIndex,
   statusMaps,
+  suppressEscape = false,
 }: QuestDetailDrawerProps): JSX.Element | null {
   const { t } = useTranslation();
   const quest = questId ? (questIndex.questById.get(questId) ?? null) : null;
 
   useEffect(() => {
-    if (!quest) return;
+    if (!quest || suppressEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         appStore.closeQuestDrawer();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [quest]);
+  }, [quest, suppressEscape]);
 
   if (!quest) return null;
 
@@ -42,7 +46,9 @@ export function QuestDetailDrawer({
         }
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !suppressEscape) {
+          e.preventDefault();
+          e.stopPropagation();
           appStore.closeQuestDrawer();
         }
       }}

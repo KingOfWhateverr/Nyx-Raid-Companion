@@ -36,6 +36,9 @@ public sealed class SptAchievementCatalog
     private readonly QuestIndexRewardExtractor _rewardExtractor;
     private readonly MapLocaleResolver _mapLocale;
     private SptAchievementCatalogSnapshot _snapshot = SptAchievementCatalogSnapshot.Empty;
+    private AchievementSourceKey _cachedSourceKey;
+    private bool _hasSnapshot;
+    private bool _invalidated = true;
 
     public SptAchievementCatalog(
         TemplateTable templates,
@@ -51,37 +54,25 @@ public sealed class SptAchievementCatalog
         _mapLocale = mapLocale;
     }
 
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _snapshot = SptAchievementCatalogSnapshot.Empty;
+            _cachedSourceKey = default;
+            _hasSnapshot = false;
+            _invalidated = true;
+        }
+    }
+
     public IReadOnlyList<AchievementCatalogEntry> LoadAll()
         => LoadAll(out _);
 
     internal IReadOnlyList<AchievementCatalogEntry> LoadAll(out string catalogVersion)
     {
-        var localeCode = _displayNames.ActiveLocaleCode;
-        var entriesById = new Dictionary<string, AchievementCatalogEntry>(StringComparer.OrdinalIgnoreCase);
-
-        AddEntries(_templates.Achievements, isCustom: false, entriesById);
-        AddEntries(_templates.CustomAchievements, isCustom: true, entriesById);
-
-        var entries = entriesById.Count == 0
-            ? Array.Empty<AchievementCatalogEntry>()
-            : entriesById.Values
-                .OrderBy(static e => e.Index)
-                .ThenBy(static e => e.AchievementId, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-        var version = ComputeVersion(localeCode, entries);
-
         lock (_gate)
         {
-            if (string.Equals(_snapshot.Version, version, StringComparison.Ordinal))
-            {
-                catalogVersion = _snapshot.Version;
-                return _snapshot.Entries;
-            }
-
-            _snapshot = new SptAchievementCatalogSnapshot(version, entries, entriesById);
-            catalogVersion = _snapshot.Version;
-            return _snapshot.Entries;
+            return LoadAllUnsafe(out catalogVersion);
         }
     }
 
@@ -93,11 +84,50 @@ public sealed class SptAchievementCatalog
             return false;
         }
 
-        LoadAll(out _);
         lock (_gate)
         {
+            LoadAllUnsafe(out _);
             return _snapshot.EntriesById.TryGetValue(achievementId.Trim(), out entry);
         }
+    }
+
+    private IReadOnlyList<AchievementCatalogEntry> LoadAllUnsafe(out string catalogVersion)
+    {
+        var localeCode = _displayNames.ActiveLocaleCode ?? string.Empty;
+        var achievements = _templates.Achievements;
+        var customAchievements = _templates.CustomAchievements;
+        var currentKey = new AchievementSourceKey(
+            localeCode,
+            achievements,
+            achievements?.Count ?? -1,
+            customAchievements,
+            customAchievements?.Count ?? -1);
+
+        if (!_invalidated && _hasSnapshot && _cachedSourceKey.Matches(currentKey))
+        {
+            catalogVersion = _snapshot.Version;
+            return _snapshot.Entries;
+        }
+
+        var entriesById = new Dictionary<string, AchievementCatalogEntry>(StringComparer.OrdinalIgnoreCase);
+
+        AddEntries(achievements, isCustom: false, entriesById);
+        AddEntries(customAchievements, isCustom: true, entriesById);
+
+        var entries = entriesById.Count == 0
+            ? Array.Empty<AchievementCatalogEntry>()
+            : entriesById.Values
+                .OrderBy(static e => e.Index)
+                .ThenBy(static e => e.AchievementId, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        var version = ComputeVersion(localeCode, entries);
+        _snapshot = new SptAchievementCatalogSnapshot(version, entries, entriesById);
+        _cachedSourceKey = currentKey;
+        _hasSnapshot = true;
+        _invalidated = false;
+        catalogVersion = _snapshot.Version;
+        return _snapshot.Entries;
     }
 
     private void AddEntries(
@@ -603,6 +633,36 @@ public sealed class SptAchievementCatalog
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))
             .ToLowerInvariant();
+    }
+
+    private readonly struct AchievementSourceKey
+    {
+        private readonly string _localeCode;
+        private readonly object? _achievementsRef;
+        private readonly int _achievementsCount;
+        private readonly object? _customAchievementsRef;
+        private readonly int _customAchievementsCount;
+
+        public AchievementSourceKey(
+            string localeCode,
+            object? achievementsRef,
+            int achievementsCount,
+            object? customAchievementsRef,
+            int customAchievementsCount)
+        {
+            _localeCode = localeCode;
+            _achievementsRef = achievementsRef;
+            _achievementsCount = achievementsCount;
+            _customAchievementsRef = customAchievementsRef;
+            _customAchievementsCount = customAchievementsCount;
+        }
+
+        public bool Matches(in AchievementSourceKey other)
+            => string.Equals(_localeCode, other._localeCode, StringComparison.OrdinalIgnoreCase)
+                && ReferenceEquals(_achievementsRef, other._achievementsRef)
+                && _achievementsCount == other._achievementsCount
+                && ReferenceEquals(_customAchievementsRef, other._customAchievementsRef)
+                && _customAchievementsCount == other._customAchievementsCount;
     }
 }
 

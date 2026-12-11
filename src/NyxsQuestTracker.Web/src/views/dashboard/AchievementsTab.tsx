@@ -17,6 +17,7 @@ export interface AchievementsTabProps {
 
 type AchievementStatusFilter = "all" | "in_progress" | "unlocked" | "locked";
 type AchievementRarityFilter = "all" | "common" | "rare" | "legendary";
+type AchievementSortMode = "default" | "progress_desc";
 
 function normalizeRarity(raw: string | null | undefined): "common" | "rare" | "legendary" {
   const norm = (raw ?? "").trim().toLowerCase();
@@ -68,10 +69,28 @@ export function AchievementsTab({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<AchievementStatusFilter>("all");
   const [rarityFilter, setRarityFilter] = useState<AchievementRarityFilter>("all");
+  const [sortMode, setSortMode] = useState<AchievementSortMode>("default");
   const [hideUnlocked, setHideUnlocked] = useState(false);
   const [revealHidden, setRevealHidden] = useState(false);
   const [rewardsOnly, setRewardsOnly] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
+
+  const hasFilterOverrides =
+    search.trim().length > 0 ||
+    statusFilter !== "all" ||
+    rarityFilter !== "all" ||
+    hideUnlocked ||
+    rewardsOnly ||
+    customOnly;
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setRarityFilter("all");
+    setHideUnlocked(false);
+    setRewardsOnly(false);
+    setCustomOnly(false);
+  };
 
   const summary = achievementsProgress?.summary ?? {
     total: 0,
@@ -92,7 +111,7 @@ export function AchievementsTab({
 
   const filteredAchievements = useMemo(() => {
     const qLower = search.trim().toLowerCase();
-    return allAchievements.filter((ach) => {
+    const list = allAchievements.filter((ach) => {
       if (hideUnlocked && ach.isUnlocked) return false;
       if (rewardsOnly && ach.rewards.length === 0) return false;
       if (customOnly && !ach.isCustom) return false;
@@ -123,11 +142,22 @@ export function AchievementsTab({
 
       return true;
     });
+
+    if (sortMode === "progress_desc") {
+      return [...list].sort((a, b) => {
+        if (a.isUnlocked !== b.isUnlocked) return a.isUnlocked ? 1 : -1;
+        if (b.progressPercent !== a.progressPercent) return b.progressPercent - a.progressPercent;
+        return a.index - b.index || a.name.localeCompare(b.name);
+      });
+    }
+
+    return list;
   }, [
     allAchievements,
     search,
     statusFilter,
     rarityFilter,
+    sortMode,
     hideUnlocked,
     revealHidden,
     rewardsOnly,
@@ -246,6 +276,25 @@ export function AchievementsTab({
           <option value="legendary">{t("achievements.rarityLegendary")}</option>
         </select>
 
+        <div class="nqt-segmented" role="group" aria-label={t("achievements.sortLabel")}>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "default"}
+            onClick={() => setSortMode("default")}
+          >
+            {t("achievements.sortDefault")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "progress_desc"}
+            onClick={() => setSortMode("progress_desc")}
+          >
+            {t("achievements.sortClosest")}
+          </button>
+        </div>
+
         <label class="nqt-toggle-chip">
           <input
             type="checkbox"
@@ -254,6 +303,25 @@ export function AchievementsTab({
           />
           <span>{t("achievements.hideUnlocked")}</span>
         </label>
+
+        <div class="nqt-segmented" role="group" aria-label={t("achievements.sortLabel")}>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "default"}
+            onClick={() => setSortMode("default")}
+          >
+            {t("achievements.sortDefault")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "progress_desc"}
+            onClick={() => setSortMode("progress_desc")}
+          >
+            {t("achievements.sortClosest")}
+          </button>
+        </div>
 
         <label class="nqt-toggle-chip">
           <input
@@ -264,6 +332,25 @@ export function AchievementsTab({
           <span>{t("achievements.revealHidden")}</span>
         </label>
 
+        <div class="nqt-segmented" role="group" aria-label={t("achievements.sortLabel")}>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "default"}
+            onClick={() => setSortMode("default")}
+          >
+            {t("achievements.sortDefault")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "progress_desc"}
+            onClick={() => setSortMode("progress_desc")}
+          >
+            {t("achievements.sortClosest")}
+          </button>
+        </div>
+
         <label class="nqt-toggle-chip">
           <input
             type="checkbox"
@@ -272,6 +359,25 @@ export function AchievementsTab({
           />
           <span>{t("achievements.rewardsOnly")}</span>
         </label>
+
+        <div class="nqt-segmented" role="group" aria-label={t("achievements.sortLabel")}>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "default"}
+            onClick={() => setSortMode("default")}
+          >
+            {t("achievements.sortDefault")}
+          </button>
+          <button
+            type="button"
+            class={`nqt-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
+            aria-pressed={sortMode === "progress_desc"}
+            onClick={() => setSortMode("progress_desc")}
+          >
+            {t("achievements.sortClosest")}
+          </button>
+        </div>
 
         <label class="nqt-toggle-chip">
           <input
@@ -294,6 +400,13 @@ export function AchievementsTab({
       {filteredAchievements.length === 0 ? (
         <div class="nqt-empty-state">
           <strong>{t("achievements.emptyFiltered")}</strong>
+          {hasFilterOverrides && (
+            <div class="nqt-tag-row">
+              <button type="button" class="nqt-btn nqt-btn-xs" onClick={resetFilters}>
+                {t("progress.resetFilters")}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div class="nqt-ach-grid">
