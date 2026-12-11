@@ -131,6 +131,21 @@ into `dist/`. Release packaging validates the generated zip against required ass
 - `development`: legacy/shared integration branch
 - `main`: stable releases and tagged snapshots
 
+Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` tag triggers
+`.github/workflows/release.yml`, which verifies branch containment, builds and packages `dist/*.zip` plus `.sha256`
+checksums, uploads workflow artifacts, and creates a GitHub Release via `softprops/action-gh-release@v2` (automatically
+marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases).
+
+## Quest Board operational notes
+
+- **Equipped-on-PMC surplus protection:** `RequiredItemInventoryStackDto.equippedCount` tracks items worn in PMC
+  equipment slots or attached to equipped weapons (excluding backpack/rig pockets and stash cargo) so surplus
+  **Safe to Sell** verdicts protect active raid gear.
+- **Daily/Weekly operational triage:** `repeatableQuests` surfaces active repeatable tasks with expiry timers, XP,
+  rewards, and objective status across Dashboard and Tasks/Quest Tree.
+- **Settings backup & shortcuts:** **Settings** supports portable `nyxs-quest-tracker-backup` v1 JSON export/import, and
+  pressing `?` in the SPA opens the keyboard-shortcuts reference.
+
 ## Runtime data files
 
 At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:

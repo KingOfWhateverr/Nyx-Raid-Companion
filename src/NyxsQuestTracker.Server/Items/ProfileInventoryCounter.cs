@@ -22,17 +22,24 @@ public sealed class ProfileInventoryCounter
     public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
         object? inventoryItems,
         IReadOnlySet<string> relevantTemplateIds)
-        => CountRelevantItems(inventoryItems, relevantTemplateIds, _itemTemplateCatalog);
+        => CountRelevantItems(inventoryItems, relevantTemplateIds, _itemTemplateCatalog, equippedItemIds: null);
 
     public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
         object? inventoryItems,
         IReadOnlySet<string> relevantTemplateIds,
         SptItemTemplateCatalog? itemTemplateCatalog)
+        => CountRelevantItems(inventoryItems, relevantTemplateIds, itemTemplateCatalog, equippedItemIds: null);
+
+    public IReadOnlyList<RequiredItemInventoryStackDto> CountRelevantItems(
+        object? inventoryItems,
+        IReadOnlySet<string> relevantTemplateIds,
+        SptItemTemplateCatalog? itemTemplateCatalog,
+        IReadOnlySet<string>? equippedItemIds)
     {
         ArgumentNullException.ThrowIfNull(relevantTemplateIds);
 
         var templateCatalog = itemTemplateCatalog ?? _itemTemplateCatalog;
-        var counts = new Dictionary<InventoryStackKey, long>();
+        var counts = new Dictionary<InventoryStackKey, (long TotalCount, long EquippedCount)>();
         if (inventoryItems is not IEnumerable enumerable || relevantTemplateIds.Count == 0)
         {
             return [];
@@ -50,6 +57,11 @@ public sealed class ProfileInventoryCounter
             {
                 continue;
             }
+
+            var itemId = ProfileValueReader.GetString(item, "Id", "_id", "id")?.Trim();
+            var isEquipped = equippedItemIds is not null
+                && !string.IsNullOrWhiteSpace(itemId)
+                && equippedItemIds.Contains(itemId);
 
             var upd = ProfileValueReader.GetObject(item, "upd", "Upd", "UPD");
             var stack = ProfileValueReader.GetLong(upd, "StackObjectsCount", "stackObjectsCount");
@@ -88,17 +100,20 @@ public sealed class ProfileInventoryCounter
                 durabilityPercent,
                 isEncoded);
             counts.TryGetValue(key, out var current);
-            counts[key] = current + stack;
+            counts[key] = (
+                current.TotalCount + stack,
+                current.EquippedCount + (isEquipped ? stack : 0L));
         }
 
         return counts
             .Select(static entry => new RequiredItemInventoryStackDto(
                 entry.Key.TemplateId,
-                entry.Value,
+                entry.Value.TotalCount,
                 entry.Key.FoundInRaid,
                 entry.Key.DogtagLevel,
                 entry.Key.DurabilityPercent,
-                entry.Key.IsEncoded))
+                entry.Key.IsEncoded,
+                EquippedCount: entry.Value.EquippedCount))
             .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(static item => item.FoundInRaid)
             .ThenBy(static item => item.DogtagLevel)

@@ -906,6 +906,62 @@ const it: TranslationDictionary = {
     "Gli oggetti acquistati o barattati non sono Trovato in raid — utilizzabili per Armaiolo, Rifugio e baratti, non per consegne FIR",
   "fork.choiceForkFails": "Scelta alternativa · Fallisce {count}",
   "fork.failsTooltip": "Completare questa missione fa fallire: {quests}",
+
+  "item.equippedOnPmc": "{count} su PMC",
+  "verdict.equippedProtectedNote": "{count} indossato sul PMC — protetto dai consigli di vendita",
+  "progress.gunsmithEquippedPill": "su PMC ({count} indossato)",
+
+  "shortcuts.triggerAria": "Scorciatoie da tastiera",
+  "shortcuts.triggerTitle": "Scorciatoie da tastiera (?)",
+  "shortcuts.dialogAria": "Scorciatoie da tastiera",
+  "shortcuts.title": "Scorciatoie da tastiera",
+  "shortcuts.closeAria": "Chiudi scorciatoie da tastiera",
+  "shortcuts.groupGlobal": "Globale",
+  "shortcuts.groupSearch": "Ricerca comandi",
+  "shortcuts.groupTree": "Albero missioni",
+  "shortcuts.openSearch": "Apri ricerca comandi",
+  "shortcuts.toggleShortcuts": "Mostra / nascondi scorciatoie da tastiera",
+  "shortcuts.closeOverlay": "Chiudi finestra, pannello o percorso attivo in primo piano",
+  "shortcuts.searchNav": "Scorri i risultati di ricerca",
+  "shortcuts.searchOpen": "Apri missione o scheda evidenziata",
+  "shortcuts.searchFocusPath": "Metti a fuoco il percorso prerequisiti nell'Albero missioni",
+  "shortcuts.treeZoom": "Ingrandisci / riduci Albero missioni",
+  "shortcuts.treeFit": "Adatta grafico allo schermo",
+  "shortcuts.treeCenter": "Centra sulle missioni attive",
+  "shortcuts.treePan": "Sposta la tela dell'Albero missioni",
+  "shortcuts.dragKey": "Trascina",
+  "shortcuts.scrollKey": "Rotella",
+  "shortcuts.openModalBtn": "Apri finestra scorciatoie",
+
+  "settings.backupTitle": "Backup e gestione elementi fissati",
+  "settings.backupDesc":
+    "Esporta o ripristina gli elementi fissati del profilo, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
+  "settings.pinCounts": "{quests} Missioni · {hideout} Rifugio · {crafts} Creazioni",
+  "settings.exportBackup": "Esporta backup (.json)",
+  "settings.importBackup": "Importa backup (.json)",
+  "settings.clearAllPins": "Cancella tutti i fissati del profilo",
+  "settings.confirmClearAllPins": "Conferma cancellazione",
+  "settings.cancelClearPins": "Annulla",
+  "settings.exportSuccess": "Backup esportato per {profile}.",
+  "settings.importSuccess":
+    "Importati {quests} missioni fissate, {hideout} fissati Rifugio, {crafts} creazioni fissate e preferenze.",
+  "settings.importErrorInvalidJson": "Impossibile leggere il file di backup — JSON non valido.",
+  "settings.importErrorUnsupportedSchema": "Formato file di backup non supportato.",
+  "settings.importErrorUnsupportedVersion": "Versione di backup non supportata.",
+  "settings.importErrorInvalidPayload":
+    "Il file di backup manca di campi obbligatori o contiene valori non validi.",
+  "settings.importErrorFailed": "Impossibile applicare il backup: {error}",
+  "settings.pinsCleared":
+    "Cancellati tutti i fissati di missioni, Rifugio e creazioni per il profilo attivo.",
+  "settings.shortcutsTitle": "Scorciatoie da tastiera",
+  "settings.shortcutsDesc": "Comandi rapidi da tastiera in tutta la bacheca missioni.",
+
+  "ops.cardTitle": "Missioni operative (Giornaliere e Settimanali) ({count})",
+  "ops.instantTurnIn": "Consegna immediata",
+  "ops.mapSynergy": "Sinergia mappa (+{count})",
+  "ops.mapSynergyTitle": "Apri Preparazione raid per {map}",
+  "ops.expiringSoon": "In scadenza · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} pronti",
 };
 
 export default it;

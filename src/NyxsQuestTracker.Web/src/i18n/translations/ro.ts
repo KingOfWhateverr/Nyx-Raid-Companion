@@ -907,6 +907,62 @@ const ro: TranslationDictionary = {
     "Obiectele cumpărate/schimbate nu sunt Găsit în raid — utile pentru Armurier, Ascunzătoare și schimburi, nu pentru predări FIR",
   "fork.choiceForkFails": "Ramură decizie · Eșuează {count}",
   "fork.failsTooltip": "Finalizarea acestei misiuni duce la eșec pentru: {quests}",
+
+  "item.equippedOnPmc": "{count} pe PMC",
+  "verdict.equippedProtectedNote": "{count} echipat pe PMC — protejat de recomandările de vânzare",
+  "progress.gunsmithEquippedPill": "pe PMC ({count} echipat)",
+
+  "shortcuts.triggerAria": "Scurtături de tastatură",
+  "shortcuts.triggerTitle": "Scurtături de tastatură (?)",
+  "shortcuts.dialogAria": "Scurtături de tastatură",
+  "shortcuts.title": "Scurtături de tastatură",
+  "shortcuts.closeAria": "Închide scurtăturile de tastatură",
+  "shortcuts.groupGlobal": "Global",
+  "shortcuts.groupSearch": "Căutare comenzi",
+  "shortcuts.groupTree": "Arbore misiuni",
+  "shortcuts.openSearch": "Deschide căutarea de comenzi",
+  "shortcuts.toggleShortcuts": "Comută scurtăturile de tastatură",
+  "shortcuts.closeOverlay": "Închide fereastra, panoul sau calea focalizată de sus",
+  "shortcuts.searchNav": "Navighează prin rezultatele căutării",
+  "shortcuts.searchOpen": "Deschide misiunea sau fila evidențiată",
+  "shortcuts.searchFocusPath": "Focalizează calea de dependențe în Arbore misiuni",
+  "shortcuts.treeZoom": "Mărește / micșorează Arbore misiuni",
+  "shortcuts.treeFit": "Încadrează graful pe ecran",
+  "shortcuts.treeCenter": "Centrează pe misiunile active",
+  "shortcuts.treePan": "Mută pânza Arbore misiuni",
+  "shortcuts.dragKey": "Tragere",
+  "shortcuts.scrollKey": "Scroll",
+  "shortcuts.openModalBtn": "Deschide fereastra de scurtături",
+
+  "settings.backupTitle": "Backup și gestionare fixări",
+  "settings.backupDesc":
+    "Exportă sau restaurează fixările profilului, preferințele de alocare și vizibilitatea misiunilor ca JSON portabil.",
+  "settings.pinCounts": "{quests} Misiuni · {hideout} Ascunzătoare · {crafts} Producții",
+  "settings.exportBackup": "Exportă backup (.json)",
+  "settings.importBackup": "Importă backup (.json)",
+  "settings.clearAllPins": "Șterge toate fixările profilului",
+  "settings.confirmClearAllPins": "Confirmă ștergerea",
+  "settings.cancelClearPins": "Anulează",
+  "settings.exportSuccess": "Backup exportat pentru {profile}.",
+  "settings.importSuccess":
+    "Importate {quests} misiuni fixate, {hideout} fixări Ascunzătoare, {crafts} producții fixate și preferințe.",
+  "settings.importErrorInvalidJson": "Nu s-a putut analiza fișierul de backup — JSON invalid.",
+  "settings.importErrorUnsupportedSchema": "Format de fișier de backup nesuportat.",
+  "settings.importErrorUnsupportedVersion": "Versiune de backup nesuportată.",
+  "settings.importErrorInvalidPayload":
+    "Fișierului de backup îi lipsesc câmpuri obligatorii sau are valori invalide.",
+  "settings.importErrorFailed": "Nu s-a putut aplica backup-ul: {error}",
+  "settings.pinsCleared":
+    "Toate fixările de misiuni, Ascunzătoare și producție pentru profilul activ au fost șterse.",
+  "settings.shortcutsTitle": "Scurtături de tastatură",
+  "settings.shortcutsDesc": "Comenzi rapide din tastatură pe întregul Panou de Misiuni.",
+
+  "ops.cardTitle": "Misiuni operaționale (Zilnice și Săptămânale) ({count})",
+  "ops.instantTurnIn": "Predare imediată",
+  "ops.mapSynergy": "Sinergie hartă (+{count})",
+  "ops.mapSynergyTitle": "Deschide Pregătire raid pentru {map}",
+  "ops.expiringSoon": "Expiră curând · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} gata",
 };
 
 export default ro;

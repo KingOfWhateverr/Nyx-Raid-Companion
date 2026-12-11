@@ -39,6 +39,7 @@ import {
   buildQuestIndex,
   type LiveStatusMaps,
 } from "../domain/questIndex";
+import type { QuestBoardBackupPayloadV1 } from "../domain/settingsBackup";
 import type {
   AchievementProgressResponseDto,
   HideoutProgressResponseDto,
@@ -1431,6 +1432,71 @@ class AppStore {
       pinnedCraftIds: [],
       profileId: profileId || undefined,
     }).catch(() => null);
+  }
+
+  clearAllPinsForActiveProfile(): void {
+    if (
+      this.state.pinnedQuestIds.size === 0 &&
+      this.state.pinnedHideoutTargets.size === 0 &&
+      this.state.pinnedCraftIds.size === 0
+    ) {
+      return;
+    }
+
+    this.pinMutationSeq++;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalPins(profileId, []);
+    writeLocalHideoutPins(profileId, []);
+    writeLocalCraftPins(profileId, []);
+    this.setState({
+      pinnedQuestIds: new Set(),
+      pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: new Set(),
+    });
+
+    void updatePins({
+      pinnedQuestIds: [],
+      pinnedHideoutTargets: [],
+      pinnedCraftIds: [],
+      profileId: profileId || undefined,
+    }).catch(() => null);
+  }
+
+  async importSettingsBackup(payload: QuestBoardBackupPayloadV1): Promise<void> {
+    const nextQuestPins = normalizePinList(payload.pins.pinnedQuestIds);
+    const nextHideoutPins = normalizeHideoutPinList(payload.pins.pinnedHideoutTargets);
+    const nextCraftPins = normalizePinList(payload.pins.pinnedCraftIds);
+
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    this.pinMutationSeq++;
+    writeLocalPins(profileId, nextQuestPins);
+    writeLocalHideoutPins(profileId, nextHideoutPins);
+    writeLocalCraftPins(profileId, nextCraftPins);
+
+    const nextPriority: AllocationPriorityMode =
+      payload.preferences.allocationPriority === "hideout_first" ? "hideout_first" : "quests_first";
+    const nextIncludeRepeatables = Boolean(payload.preferences.includeRepeatablesInItems);
+    writeStoredAllocPriority(nextPriority);
+    writeStoredIncludeRepeatables(nextIncludeRepeatables);
+
+    this.setState({
+      pinnedQuestIds: new Set(nextQuestPins),
+      pinnedHideoutTargets: new Set(nextHideoutPins),
+      pinnedCraftIds: new Set(nextCraftPins),
+      allocationPriority: nextPriority,
+      includeRepeatablesInItems: nextIncludeRepeatables,
+    });
+
+    await updatePins({
+      profileId: profileId || undefined,
+      pinnedQuestIds: nextQuestPins,
+      pinnedHideoutTargets: nextHideoutPins,
+      pinnedCraftIds: nextCraftPins,
+    });
+
+    if (payload.questVisibility && Object.keys(payload.questVisibility).length > 0) {
+      await this.saveQuestVisibility(payload.questVisibility);
+    }
   }
 
   setAllocationPriority(mode: AllocationPriorityMode): void {

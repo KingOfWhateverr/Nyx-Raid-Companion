@@ -12,6 +12,7 @@ import { QuestStatus } from "../types/api";
 import {
   buildItemAllocations,
   collectDedupedQuestRequirements,
+  getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
   type ItemAllocationResult,
@@ -393,6 +394,9 @@ export interface ItemKeepVerdict {
   inStashTotal: number;
   inStashFir: number;
   inStashNonFir: number;
+  equippedTotal: number;
+  equippedFir: number;
+  equippedProtected: number;
   surplusTotal: number;
   surplusFir: number;
   surplusNonFir: number;
@@ -404,7 +408,9 @@ function computeKeepVerdict(
   primaryTpl: string,
   commitments: readonly ItemAllocationCommitment[],
   inStashTotal: number,
-  inStashFir: number
+  inStashFir: number,
+  equippedTotal = 0,
+  equippedFir = 0
 ): ItemKeepVerdict {
   let totalNeeded = 0;
   let questNeeded = 0;
@@ -439,15 +445,34 @@ function computeKeepVerdict(
   }
 
   const inStashNonFir = Math.max(0, inStashTotal - inStashFir);
-  const surplusTotal = Math.max(0, inStashTotal - totalNeeded);
-  const surplusFir = Math.max(0, inStashFir - firNeeded);
+  const clampedEquippedTotal = Math.min(inStashTotal, Math.max(0, equippedTotal));
+  const clampedEquippedFir = Math.min(inStashFir, clampedEquippedTotal, Math.max(0, equippedFir));
+  const equippedNonFir = Math.min(
+    inStashNonFir,
+    Math.max(0, clampedEquippedTotal - clampedEquippedFir)
+  );
+
+  const rawSurplusTotal = Math.max(0, inStashTotal - totalNeeded);
+  const surplusTotal = Math.max(0, rawSurplusTotal - clampedEquippedTotal);
+  const equippedProtected = Math.min(rawSurplusTotal, clampedEquippedTotal);
+
+  const rawSurplusFir = Math.max(0, inStashFir - firNeeded);
+  const surplusFir = Math.max(0, rawSurplusFir - clampedEquippedFir);
   // Excess non-FIR copies not needed for remaining non-FIR needs (cannot satisfy FIR needs)
-  const surplusNonFir = Math.max(0, inStashNonFir - nonFirNeeded);
+  // and not currently equipped on the PMC.
+  const rawSurplusNonFir = Math.max(0, inStashNonFir - nonFirNeeded);
+  const surplusNonFir = Math.max(0, rawSurplusNonFir - equippedNonFir);
 
   let verdict: KeepVerdictKind;
-  if (totalNeeded === 0 || (inStashTotal > 0 && surplusTotal === inStashTotal)) {
+  if (rawSurplusTotal > 0 && surplusTotal === 0) {
+    // Every "extra" copy is currently equipped on the PMC; never recommend vendoring active gear.
+    verdict = "keep";
+  } else if (
+    (totalNeeded === 0 && (inStashTotal === 0 || surplusTotal === inStashTotal)) ||
+    (inStashTotal > 0 && surplusTotal === inStashTotal)
+  ) {
     verdict = "safe_to_sell";
-  } else if (surplusTotal > 0 && totalNeeded > 0) {
+  } else if (surplusTotal > 0) {
     verdict = "surplus";
   } else {
     verdict = "keep";
@@ -463,6 +488,9 @@ function computeKeepVerdict(
     inStashTotal,
     inStashFir,
     inStashNonFir,
+    equippedTotal: clampedEquippedTotal,
+    equippedFir: clampedEquippedFir,
+    equippedProtected,
     surplusTotal,
     surplusFir,
     surplusNonFir,
@@ -498,18 +526,30 @@ export function evaluateItemKeepVerdict(
 
   let inStashTotal = 0;
   let inStashFir = 0;
+  let equippedTotal = 0;
+  let equippedFir = 0;
   if (normTpl) {
     for (const stack of inventoryStacks ?? []) {
       if (stack.count <= 0) continue;
       if (stack.templateId?.trim().toLowerCase() !== normTpl) continue;
       inStashTotal += stack.count;
+      const eq = getStackEquippedCount(stack);
+      equippedTotal += eq;
       if (stack.foundInRaid === true) {
         inStashFir += stack.count;
+        equippedFir += eq;
       }
     }
   }
 
-  return computeKeepVerdict(trimmedTpl, commitments, inStashTotal, inStashFir);
+  return computeKeepVerdict(
+    trimmedTpl,
+    commitments,
+    inStashTotal,
+    inStashFir,
+    equippedTotal,
+    equippedFir
+  );
 }
 
 export function evaluateGroupKeepVerdict(
@@ -543,19 +583,31 @@ export function evaluateGroupKeepVerdict(
 
   let inStashTotal = 0;
   let inStashFir = 0;
+  let equippedTotal = 0;
+  let equippedFir = 0;
   if (tplSet.size > 0) {
     for (const stack of inventoryStacks ?? []) {
       if (stack.count <= 0) continue;
       if (!stackMatchesQualifiers(tplSet, group.qualifiers, stack)) continue;
       inStashTotal += stack.count;
+      const eq = getStackEquippedCount(stack);
+      equippedTotal += eq;
       if (stack.foundInRaid === true) {
         inStashFir += stack.count;
+        equippedFir += eq;
       }
     }
   }
 
   const primaryTpl = group.targetItemTpls[0]?.trim() ?? "";
-  return computeKeepVerdict(primaryTpl, commitments, inStashTotal, inStashFir);
+  return computeKeepVerdict(
+    primaryTpl,
+    commitments,
+    inStashTotal,
+    inStashFir,
+    equippedTotal,
+    equippedFir
+  );
 }
 
 // ---------------------------------------------------------------------------

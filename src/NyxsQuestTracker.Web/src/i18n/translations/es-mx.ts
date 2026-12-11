@@ -907,6 +907,63 @@ const esMx: TranslationDictionary = {
     "Los objetos comprados o de trueque no cuentan como Encontrado en incursión — sirven para Armero, Refugio y trueques, no para entregas de misión FIR",
   "fork.choiceForkFails": "Bifurcación · Falla {count}",
   "fork.failsTooltip": "Completar esta misión hace fallar: {quests}",
+
+  "item.equippedOnPmc": "{count} en PMC",
+  "verdict.equippedProtectedNote":
+    "{count} equipado en PMC — protegido de recomendaciones de venta",
+  "progress.gunsmithEquippedPill": "en PMC ({count} equipado)",
+
+  "shortcuts.triggerAria": "Atajos de teclado",
+  "shortcuts.triggerTitle": "Atajos de teclado (?)",
+  "shortcuts.dialogAria": "Atajos de teclado",
+  "shortcuts.title": "Atajos de teclado",
+  "shortcuts.closeAria": "Cerrar atajos de teclado",
+  "shortcuts.groupGlobal": "Global",
+  "shortcuts.groupSearch": "Búsqueda de comandos",
+  "shortcuts.groupTree": "Árbol de misiones",
+  "shortcuts.openSearch": "Abrir búsqueda de comandos",
+  "shortcuts.toggleShortcuts": "Mostrar u ocultar atajos de teclado",
+  "shortcuts.closeOverlay": "Cerrar el modal, panel o ruta enfocada superior",
+  "shortcuts.searchNav": "Navegar resultados de búsqueda",
+  "shortcuts.searchOpen": "Abrir misión o pestaña resaltada",
+  "shortcuts.searchFocusPath": "Enfocar ruta de dependencias en el Árbol de misiones",
+  "shortcuts.treeZoom": "Acercar o alejar el Árbol de misiones",
+  "shortcuts.treeFit": "Ajustar gráfico a la pantalla",
+  "shortcuts.treeCenter": "Centrar en misiones activas",
+  "shortcuts.treePan": "Mover el lienzo del Árbol de misiones",
+  "shortcuts.dragKey": "Arrastrar",
+  "shortcuts.scrollKey": "Rueda",
+  "shortcuts.openModalBtn": "Abrir ventana de atajos",
+
+  "settings.backupTitle": "Respaldo y gestión de fijados",
+  "settings.backupDesc":
+    "Exporta o restaura tus elementos fijados del perfil, preferencias de asignación y visibilidad de misiones como JSON portátil.",
+  "settings.pinCounts": "{quests} Misiones · {hideout} Refugio · {crafts} Fabricaciones",
+  "settings.exportBackup": "Exportar respaldo (.json)",
+  "settings.importBackup": "Importar respaldo (.json)",
+  "settings.clearAllPins": "Borrar todos los fijados del perfil",
+  "settings.confirmClearAllPins": "Confirmar borrado",
+  "settings.cancelClearPins": "Cancelar",
+  "settings.exportSuccess": "Respaldo exportado para {profile}.",
+  "settings.importSuccess":
+    "Se importaron {quests} misiones fijadas, {hideout} fijados de Refugio, {crafts} fabricaciones fijadas y preferencias.",
+  "settings.importErrorInvalidJson": "No se pudo analizar el archivo de respaldo — JSON no válido.",
+  "settings.importErrorUnsupportedSchema": "Formato de archivo de respaldo no compatible.",
+  "settings.importErrorUnsupportedVersion": "Versión de respaldo no compatible.",
+  "settings.importErrorInvalidPayload":
+    "Al archivo de respaldo le faltan campos obligatorios o tiene valores no válidos.",
+  "settings.importErrorFailed": "Error al aplicar el respaldo: {error}",
+  "settings.pinsCleared":
+    "Se borraron todos los fijados de misiones, Refugio y fabricación del perfil activo.",
+  "settings.shortcutsTitle": "Atajos de teclado",
+  "settings.shortcutsDesc": "Controles rápidos de teclado en todo el Tablero de Misiones.",
+
+  "ops.cardTitle": "Misiones operativas (Diarias y semanales) ({count})",
+  "ops.instantTurnIn": "Entrega inmediata",
+  "ops.mapSynergy": "Sinergia de mapa (+{count})",
+  "ops.mapSynergyTitle": "Abrir Preparación en {map}",
+  "ops.expiringSoon": "Expira pronto · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} listos",
 };
 
 export default esMx;

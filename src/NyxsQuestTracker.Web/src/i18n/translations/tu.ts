@@ -903,6 +903,63 @@ const tu: TranslationDictionary = {
     "Satın alınan/takas edilen eşyalar Baskında Bulundu değildir — Silah Ustası, Sığınak ve takaslar için uygundur, FIR görev teslimleri için değildir",
   "fork.choiceForkFails": "Seçim Dalı · {count} Başarısız",
   "fork.failsTooltip": "Bu görevi tamamlamak şunları başarısız kılar: {quests}",
+
+  "item.equippedOnPmc": "PMC'de {count}",
+  "verdict.equippedProtectedNote":
+    "PMC üzerinde {count} adet kuşanıldı — satış önerilerinden korunuyor",
+  "progress.gunsmithEquippedPill": "PMC'de ({count} kuşanıldı)",
+
+  "shortcuts.triggerAria": "Klavye kısayolları",
+  "shortcuts.triggerTitle": "Klavye kısayolları (?)",
+  "shortcuts.dialogAria": "Klavye kısayolları",
+  "shortcuts.title": "Klavye Kısayolları",
+  "shortcuts.closeAria": "Klavye kısayollarını kapat",
+  "shortcuts.groupGlobal": "Genel",
+  "shortcuts.groupSearch": "Komut Arama",
+  "shortcuts.groupTree": "Görev Ağacı",
+  "shortcuts.openSearch": "Komut Aramayı Aç",
+  "shortcuts.toggleShortcuts": "Klavye Kısayollarını Aç/Kapat",
+  "shortcuts.closeOverlay": "En üstteki pencereyi, çekmeceyi veya odak yolunu kapat",
+  "shortcuts.searchNav": "Arama sonuçlarında gezin",
+  "shortcuts.searchOpen": "Seçili görevi veya sekmeyi aç",
+  "shortcuts.searchFocusPath": "Görev Ağacında önkoşul yoluna odaklan",
+  "shortcuts.treeZoom": "Görev Ağacını yakınlaştır / uzaklaştır",
+  "shortcuts.treeFit": "Grafiği ekrana sığdır",
+  "shortcuts.treeCenter": "Aktif görevlere ortala",
+  "shortcuts.treePan": "Görev Ağacı tuvalini kaydır",
+  "shortcuts.dragKey": "Sürükle",
+  "shortcuts.scrollKey": "Tekerlek",
+  "shortcuts.openModalBtn": "Kısayol Penceresini Aç",
+
+  "settings.backupTitle": "Yedekleme ve Sabitleme Yönetimi",
+  "settings.backupDesc":
+    "Profil sabitlemelerinizi, dağıtım tercihlerinizi ve görev görünürlük ayarlarınızı taşınabilir JSON olarak dışa aktarın veya geri yükleyin.",
+  "settings.pinCounts": "{quests} Görev · {hideout} Sığınak · {crafts} Üretim",
+  "settings.exportBackup": "Yedeği Dışa Aktar (.json)",
+  "settings.importBackup": "Yedeği İçe Aktar (.json)",
+  "settings.clearAllPins": "Tüm Profil Sabitlemelerini Temizle",
+  "settings.confirmClearAllPins": "Tümünü Temizlemeyi Onayla",
+  "settings.cancelClearPins": "İptal",
+  "settings.exportSuccess": "{profile} için yedek dışa aktarıldı.",
+  "settings.importSuccess":
+    "{quests} görev sabitlemesi, {hideout} Sığınak sabitlemesi, {crafts} üretim sabitlemesi ve tercihler içe aktarıldı.",
+  "settings.importErrorInvalidJson": "Yedek dosyası ayrıştırılamadı — geçersiz JSON.",
+  "settings.importErrorUnsupportedSchema": "Desteklenmeyen yedek dosya biçimi.",
+  "settings.importErrorUnsupportedVersion": "Desteklenmeyen yedek sürümü.",
+  "settings.importErrorInvalidPayload":
+    "Yedek dosyasında gerekli alanlar eksik veya geçersiz değerler içeriyor.",
+  "settings.importErrorFailed": "Yedek uygulanamadı: {error}",
+  "settings.pinsCleared":
+    "Aktif profil için tüm görev, Sığınak ve üretim sabitlemeleri temizlendi.",
+  "settings.shortcutsTitle": "Klavye Kısayolları",
+  "settings.shortcutsDesc": "Görev Panosu genelinde hızlı klavye kontrolleri.",
+
+  "ops.cardTitle": "Operasyonel Görevler (Günlük & Haftalık) ({count})",
+  "ops.instantTurnIn": "Anında Teslim",
+  "ops.mapSynergy": "Harita Sinerjisi (+{count})",
+  "ops.mapSynergyTitle": "{map} için Baskın Hazırlığını Aç",
+  "ops.expiringSoon": "Yakında Bitiyor · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} hazır",
 };
 
 export default tu;

@@ -9,6 +9,7 @@ import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
 import { QuestDetailDrawer } from "../components/QuestDetailDrawer";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { TraderOffersBadge } from "../components/TraderOffersBadge";
+import { buildSettingsBackupPayload } from "../domain/settingsBackup";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { createTranslator } from "../i18n";
 import { appStore, useAppStore } from "../state/store";
@@ -19,16 +20,19 @@ import type {
   QuestStatusQuestDto,
   QuestStatusTraderInfoDto,
   QuestTreeIndexResponseDto,
+  RepeatableQuestDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
   TraderItemOfferDto,
 } from "../types/api";
 import { ObjectiveProgressState, QuestStatus } from "../types/api";
 import { ByTraderView } from "../views/ByTraderView";
+import { DashboardOverviewTab } from "../views/dashboard/DashboardOverviewTab";
 import { TradersKappaTab } from "../views/dashboard/TradersKappaTab";
 import { GunsmithTab } from "../views/progress/GunsmithTab";
 import { HideoutTab } from "../views/progress/HideoutTab";
 import { RequiredItemsTab } from "../views/progress/RequiredItemsTab";
+import { SettingsView } from "../views/SettingsView";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
@@ -58,6 +62,7 @@ interface BackendFixture {
   tree: QuestTreeIndexResponseDto;
   questsStatus: QuestStatusQuestDto[];
   tradersStatus: QuestStatusTraderInfoDto[];
+  repeatableQuests?: RepeatableQuestDto[];
   inventoryStacks?: RequiredItemInventoryStackDto[];
   categoryCounts?: Record<string, RequiredItemCategoryCountDto>;
   hideoutProgress?: HideoutProgressResponseDto | null;
@@ -194,7 +199,7 @@ function setupFetchMock(): void {
         profile,
         traders: fx.tradersStatus,
         quests: fx.questsStatus,
-        repeatableQuests: [],
+        repeatableQuests: fx.repeatableQuests ?? [],
       });
     }
     if (path === "/questboard/api/items") {
@@ -1782,5 +1787,528 @@ describe("uiComponents happy-dom integration", () => {
         .join(" ");
       expect(attrTexts).not.toMatch(LEAKED_KEY_RE);
     }
+  });
+
+  it("7. RequiredItemsTab and GunsmithTab display equipped-on-PMC pills and surplus protection note when equippedCount > 0", async () => {
+    const gs2 = makeQuest({
+      questId: "gs-2-equipped",
+      questName: "Gunsmith - Part 2",
+      title: "Gunsmith - Part 2",
+      traderId: MECHANIC_ID,
+      minLevel: 5,
+      objectives: [
+        {
+          objectiveId: "obj-gs2-eq",
+          conditionId: "c-gs2-eq",
+          rootConditionId: "c-gs2-eq",
+          questId: "gs-2-equipped",
+          map: null,
+          questType: "WeaponAssembly",
+          targetQuestId: null,
+          conditionText: "Modify MP-133 to meet specifications",
+          requiredCount: 1,
+          requiredItems: null,
+          completionState: "Unknown",
+          conditionIndex: 0,
+          parentId: null,
+          visibilityConditionTargets: [],
+          children: [],
+          weaponAssembly: {
+            targetItemTpls: [MP133_TPL],
+            targetItemLabels: ["MP-133 12ga"],
+            containsItemTpls: [GRIP_TPL],
+            containsItemLabels: ["Custom Plastic Grip"],
+            requiredCategoryIds: [STOCK_CAT_ID],
+            requiredCategoryLabels: ["Stock"],
+            durability: null,
+            ergonomics: null,
+            recoil: null,
+            magazineCapacity: null,
+            weight: null,
+            width: null,
+            height: null,
+            baseAccuracy: null,
+            effectiveDistance: null,
+            muzzleVelocity: null,
+            emptyTacticalSlot: null,
+          },
+        },
+      ],
+    });
+
+    const fixture = makeRichDomainFixture("equipped-pills-1");
+    fixture.meta.traders.push({
+      traderId: MECHANIC_ID,
+      name: "Mechanic",
+      slug: "mechanic",
+      order: 5,
+    });
+    fixture.tree.traders.push({
+      traderId: MECHANIC_ID,
+      name: "Mechanic",
+      quests: [gs2],
+    });
+    fixture.questsStatus.push({
+      questId: "gs-2-equipped",
+      status: QuestStatus.Started,
+      completedConditionIds: [],
+      objectives: [],
+    });
+    fixture.tradersStatus.push({
+      traderId: MECHANIC_ID,
+      loyaltyLevel: 1,
+      salesSum: 0,
+      standing: 0.1,
+      nextResupply: 0,
+      unlocked: true,
+      disabled: false,
+    });
+    fixture.inventoryStacks = [
+      // 1 FIR Gas analyzer (needed) + 1 equipped non-FIR copy -> protected from sell advice
+      { templateId: GASAN_TPL, count: 1, foundInRaid: true },
+      { templateId: GASAN_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
+      { templateId: "tpl-armband-1", count: 1, foundInRaid: true, equippedCount: 1 },
+      { templateId: MP133_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
+      { templateId: GRIP_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
+    ];
+    fixture.categoryCounts = {
+      [STOCK_CAT_ID]: { total: 1, fir: 0 },
+    };
+
+    await hydrateStore(fixture);
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+    const t = createTranslator("en");
+
+    function RequiredItemsHarness() {
+      const state = useAppStore();
+      if (!state.questIndex) return null;
+      return (
+        <RequiredItemsTab
+          questIndex={state.questIndex}
+          statusMaps={state.statusMaps}
+          inventoryStacks={state.inventoryStacks}
+          hideoutProgress={state.hideoutProgress}
+          locale="en"
+          t={t}
+        />
+      );
+    }
+
+    await act(async () => {
+      render(<RequiredItemsHarness />, root);
+    });
+
+    const listPane = mustQuery(root, ".nqt-items-list-pane");
+    await act(async () => {
+      findButtonByText(listPane, /^Gas analyzer/).click();
+    });
+
+    const equippedPills = Array.from(root.querySelectorAll(".nqt-equipped-pill")).map((el) =>
+      el.textContent?.trim()
+    );
+    expect(equippedPills.length).toBeGreaterThanOrEqual(2);
+    expect(equippedPills.every((txt) => txt === "1 on PMC")).toBe(true);
+    expect(mustQuery(root, ".nqt-verdict-protected-note").textContent?.trim()).toBe(
+      "1 equipped on PMC — protected from sell advice"
+    );
+
+    await act(async () => {
+      findButtonByText(listPane, /^Armband/).click();
+    });
+    expect(mustQuery(root, ".nqt-accepted-chip .nqt-equipped-pill").textContent?.trim()).toBe(
+      "1 on PMC"
+    );
+
+    function GunsmithHarness() {
+      const state = useAppStore();
+      if (!state.questIndex) return null;
+      return (
+        <GunsmithTab
+          questIndex={state.questIndex}
+          statusMaps={state.statusMaps}
+          inventoryStacks={state.inventoryStacks}
+          categoryCounts={state.categoryCounts}
+          t={t}
+        />
+      );
+    }
+
+    await act(async () => {
+      render(<GunsmithHarness />, root);
+    });
+
+    const gunsmithEquippedPills = Array.from(
+      root.querySelectorAll(".nqt-gunsmith-check-row .nqt-equipped-pill")
+    ).map((el) => el.textContent?.trim());
+    expect(gunsmithEquippedPills).toEqual(["on PMC (1 equipped)", "on PMC (1 equipped)"]);
+  });
+
+  it("8. Global ? shortcut ignores inputs, opens KeyboardShortcutsModal outside inputs, and Escape closes modal without closing underlying QuestDetailDrawer", async () => {
+    const fixture = makeRichDomainFixture("shortcuts-modal-1");
+    activeFixture = fixture;
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    appStore.destroy();
+
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+
+    await act(async () => {
+      render(<App />, root);
+    });
+    for (let i = 0; i < 15 && appStore.getState().bootPhase !== "ready"; i++) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(appStore.getState().bootPhase).toBe("ready");
+
+    // Navigate to Tasks view so a real <input type="search"> is mounted in the view
+    await act(async () => {
+      appStore.setView("tasks");
+    });
+    const searchInput = mustQuery<HTMLInputElement>(root, '.nqt-filter-bar input[type="search"]');
+
+    // Typing ? inside an <input> must NOT open KeyboardShortcutsModal
+    await act(async () => {
+      searchInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true })
+      );
+    });
+    expect(root.querySelector(".nqt-shortcuts-modal")).toBeNull();
+
+    // Open underlying QuestDetailDrawer
+    await act(async () => {
+      appStore.openQuestDrawer("q-customs-raid");
+    });
+    expect(root.querySelector(".nqt-drawer")).not.toBeNull();
+    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+
+    // Typing ? outside editable inputs opens KeyboardShortcutsModal
+    await act(async () => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true })
+      );
+    });
+    expect(root.querySelector(".nqt-shortcuts-modal")).not.toBeNull();
+    expect(root.querySelector(".nqt-drawer")).not.toBeNull();
+
+    // Pressing Escape closes KeyboardShortcutsModal WITHOUT closing underlying QuestDetailDrawer
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(root.querySelector(".nqt-shortcuts-modal")).toBeNull();
+    expect(root.querySelector(".nqt-drawer")).not.toBeNull();
+    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+
+    // Pressing Escape again closes QuestDetailDrawer
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(root.querySelector(".nqt-drawer")).toBeNull();
+    expect(appStore.getState().route.quest).toBeNull();
+  });
+
+  it("9. SettingsView provides 2-step inline Clear All Profile Pins (no window.confirm) and imports valid .json backup files", async () => {
+    const fixture = makeRichDomainFixture("settings-backup-1");
+    fixture.pinnedQuestIds = ["q-customs-raid"];
+    fixture.pinnedHideoutTargets = ["10:2"];
+    fixture.pinnedCraftIds = ["craft-salewa"];
+    await hydrateStore(fixture);
+
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+
+    const confirmSpy = vi.spyOn(window, "confirm").mockImplementation(() => true);
+
+    function SettingsHarness() {
+      const state = useAppStore();
+      return <SettingsView state={state} />;
+    }
+
+    await act(async () => {
+      render(<SettingsHarness />, root);
+    });
+
+    expect(mustQuery(root, ".nqt-backup-pin-summary").textContent?.trim()).toBe(
+      "1 Quests · 1 Hideout · 1 Crafts"
+    );
+
+    // Step 1: Click Clear All Profile Pins -> shows Confirm Clear All & Cancel without window.confirm
+    await act(async () => {
+      findButtonByText(root, "Clear All Profile Pins").click();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(root.querySelector(".nqt-confirm-inline")).not.toBeNull();
+    expect(findButtonByText(root, "Confirm Clear All")).toBeDefined();
+    expect(findButtonByText(root, "Cancel")).toBeDefined();
+
+    // Cancel aborts without clearing
+    await act(async () => {
+      findButtonByText(root, "Cancel").click();
+    });
+    expect(root.querySelector(".nqt-confirm-inline")).toBeNull();
+    expect(appStore.getState().pinnedQuestIds.size).toBe(1);
+
+    // Confirm clears quest, hideout, and craft pins atomically
+    await act(async () => {
+      findButtonByText(root, "Clear All Profile Pins").click();
+    });
+    await act(async () => {
+      findButtonByText(root, "Confirm Clear All").click();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    expect(appStore.getState().pinnedQuestIds.size).toBe(0);
+    expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
+    expect(appStore.getState().pinnedCraftIds.size).toBe(0);
+    expect(mustQuery(root, ".nqt-backup-pin-summary").textContent?.trim()).toBe(
+      "0 Quests · 0 Hideout · 0 Crafts"
+    );
+    expect(mustQuery(root, ".nqt-backup-feedback.is-success").textContent?.trim()).toBe(
+      "Cleared all quest, hideout, and craft pins for the active profile."
+    );
+
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const clearPinsCall = fetchMock.mock.calls.find(([url, init]) => {
+      const pathname = new URL(typeof url === "string" ? url : url.toString(), "http://localhost")
+        .pathname;
+      return pathname === "/questboard/api/settings/pins" && init?.method === "POST";
+    });
+    expect(clearPinsCall).toBeDefined();
+    expect(JSON.parse(String(clearPinsCall?.[1]?.body))).toEqual({
+      profileId: "pmc-test-1",
+      pinnedQuestIds: [],
+      pinnedHideoutTargets: [],
+      pinnedCraftIds: [],
+    });
+
+    // Import valid .json backup file -> populates pins + preferences and displays importSuccess
+    const backupPayload = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-test-1",
+      activeProfile: { profileId: "pmc-test-1", nickname: "NyxTester" },
+      pinnedQuestIds: ["q-customs-raid", "q-pinned-locked"],
+      pinnedHideoutTargets: ["10:2"],
+      pinnedCraftIds: ["craft-salewa"],
+      allocationPriority: "hideout_first",
+      includeRepeatablesInItems: false,
+      questVisibility: null,
+    });
+    const backupJson = JSON.stringify(backupPayload);
+    const backupFile = new File([backupJson], "nyxs-backup.json", { type: "application/json" });
+    if (typeof backupFile.text !== "function") {
+      Object.defineProperty(backupFile, "text", {
+        value: async () => backupJson,
+      });
+    }
+
+    const fileInput = mustQuery<HTMLInputElement>(root, 'input[type="file"]');
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      value: [backupFile],
+    });
+
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (
+      let i = 0;
+      i < 20 && !root.querySelector(".nqt-backup-feedback")?.textContent?.includes("Imported");
+      i++
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+
+    expect(Array.from(appStore.getState().pinnedQuestIds)).toEqual([
+      "q-customs-raid",
+      "q-pinned-locked",
+    ]);
+    expect(Array.from(appStore.getState().pinnedHideoutTargets)).toEqual(["10:2"]);
+    expect(Array.from(appStore.getState().pinnedCraftIds)).toEqual(["craft-salewa"]);
+    expect(appStore.getState().allocationPriority).toBe("hideout_first");
+    expect(appStore.getState().includeRepeatablesInItems).toBe(false);
+    expect(mustQuery(root, ".nqt-backup-pin-summary").textContent?.trim()).toBe(
+      "2 Quests · 1 Hideout · 1 Crafts"
+    );
+    expect(mustQuery(root, ".nqt-backup-feedback.is-success").textContent?.trim()).toBe(
+      "Imported 2 quest pins, 1 hideout pins, 1 craft pins, and preferences."
+    );
+
+    // Invalid JSON backup shows localized error without wiping existing pins
+    const badFile = new File(["{bad json"], "broken.json", { type: "application/json" });
+    if (typeof badFile.text !== "function") {
+      Object.defineProperty(badFile, "text", {
+        value: async () => "{bad json",
+      });
+    }
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      value: [badFile],
+    });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 20 && !root.querySelector(".nqt-backup-feedback.is-error"); i++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    expect(mustQuery(root, ".nqt-backup-feedback.is-error").textContent?.trim()).toBe(
+      "Could not parse backup file — invalid JSON."
+    );
+    expect(appStore.getState().pinnedQuestIds.size).toBe(2);
+  });
+
+  it("10. DashboardOverviewTab and ByTraderView render Instant Turn-In, Map Synergy (+N), and Expiring Soon operational triage pills", async () => {
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const rqInstant: RepeatableQuestDto = {
+      questId: "rq-prapor-instant",
+      category: "Daily",
+      traderId: PRAPOR_ID,
+      traderName: "Prapor",
+      title: "Immediate Customs Supply",
+      status: QuestStatus.Started,
+      endTimeUnix: nowUnix + 3600, // 1h left -> <= 7200s -> Expiring Soon
+      xpReward: 4200,
+      rewards: [],
+      objectives: [
+        {
+          objectiveId: "rq-obj-handin",
+          conditionId: "rq-c-handin",
+          conditionType: "HandoverItem",
+          text: "Hand over 1 Gas analyzer (FIR)",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          requiredCount: 1,
+          currentCount: 0,
+          state: ObjectiveProgressState.InProgress,
+          requiredItems: [
+            {
+              targetItemTpls: [GASAN_TPL],
+              targetItemLabels: ["Gas analyzer"],
+              quantity: 1,
+              foundInRaid: true,
+              targetMatch: "AnyOf",
+            },
+          ],
+        },
+      ],
+    };
+
+    const rqCombat: RepeatableQuestDto = {
+      questId: "rq-prapor-elim",
+      category: "Weekly",
+      traderId: PRAPOR_ID,
+      traderName: "Prapor",
+      title: "Customs Scav Sweep",
+      status: QuestStatus.Started,
+      endTimeUnix: nowUnix + 86400, // 24h left -> NOT Expiring Soon
+      xpReward: 15000,
+      rewards: [],
+      objectives: [
+        {
+          objectiveId: "rq-obj-elim",
+          conditionId: "rq-c-elim",
+          conditionType: "Elimination",
+          text: "Eliminate 10 Scavs on Customs",
+          map: { id: "bigmap", name: "Customs", source: "LocationId" },
+          requiredCount: 10,
+          currentCount: 2,
+          state: ObjectiveProgressState.InProgress,
+        },
+      ],
+    };
+
+    const fixture = makeRichDomainFixture("ops-triage-1");
+    // Pass non-instant first to also assert UI renders Instant Turn-In sorted first
+    fixture.repeatableQuests = [rqCombat, rqInstant];
+    await hydrateStore(fixture);
+
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+    const t = createTranslator("en");
+
+    function OverviewHarness() {
+      const state = useAppStore();
+      if (!state.questIndex) return null;
+      return (
+        <DashboardOverviewTab
+          questIndex={state.questIndex}
+          statusMaps={state.statusMaps}
+          activeProfile={state.activeProfile}
+          repeatableQuests={state.repeatableQuests}
+          pinnedQuestIds={state.pinnedQuestIds}
+          pinnedHideoutTargets={state.pinnedHideoutTargets}
+          pinnedCraftIds={state.pinnedCraftIds}
+          hideoutProgress={state.hideoutProgress}
+          inventoryStacks={state.inventoryStacks}
+          loadout={state.loadout}
+          t={t}
+        />
+      );
+    }
+
+    await act(async () => {
+      render(<OverviewHarness />, root);
+    });
+
+    const opsCard = mustQuery(root, ".nqt-ops-triage-card");
+    expect(opsCard.textContent).toContain("Operational Quests (Dailies & Weeklies) (2)");
+    const opsRows = Array.from(opsCard.querySelectorAll(".nqt-ops-row"));
+    expect(opsRows).toHaveLength(2);
+    expect(opsRows[0].classList.contains("is-instant")).toBe(true);
+    expect(opsRows[0].textContent).toContain("Immediate Customs Supply");
+    expect(opsRows[0].textContent).toContain("Instant Turn-In");
+    expect(mustQuery(opsRows[0], ".nqt-ops-synergy-btn").textContent?.trim()).toBe(
+      "Map Synergy (+1) · Customs"
+    );
+    expect(mustQuery(opsRows[0], ".nqt-ops-expiring-pill").textContent).toContain(
+      "Expiring Soon · "
+    );
+
+    expect(opsRows[1].classList.contains("is-instant")).toBe(false);
+    expect(opsRows[1].textContent).not.toContain("Instant Turn-In");
+    expect(opsRows[1].querySelector(".nqt-ops-expiring-pill")).toBeNull();
+    expect(mustQuery(opsRows[1], ".nqt-ops-synergy-btn").textContent?.trim()).toBe(
+      "Map Synergy (+1) · Customs"
+    );
+
+    function ByTraderHarness() {
+      const state = useAppStore();
+      if (!state.questIndex) return null;
+      return (
+        <ByTraderView
+          questIndex={state.questIndex}
+          statusMaps={state.statusMaps}
+          traderStatusById={state.traderStatusById}
+          selectedTraderId={PRAPOR_ID}
+        />
+      );
+    }
+
+    await act(async () => {
+      render(<ByTraderHarness />, root);
+    });
+
+    const repSection = mustQuery(root, ".nqt-repeatable-section");
+    expect(repSection.textContent).toContain("Operational Quests (2)");
+    const repCards = Array.from(repSection.querySelectorAll(".nqt-repeatable-card"));
+    expect(repCards).toHaveLength(2);
+    expect(repCards[0].classList.contains("is-instant")).toBe(true);
+    expect(repCards[0].textContent).toContain("Immediate Customs Supply");
+    expect(repCards[0].textContent).toContain("Instant Turn-In");
+    expect(mustQuery(repCards[0], ".nqt-ops-synergy-btn").textContent?.trim()).toBe(
+      "Map Synergy (+1) · Customs"
+    );
+    expect(mustQuery(repCards[0], ".nqt-ops-expiring-pill").textContent).toContain(
+      "Expiring Soon · "
+    );
+    expect(repCards[1].querySelector(".nqt-ops-expiring-pill")).toBeNull();
   });
 });

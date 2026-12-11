@@ -17,6 +17,8 @@ import { PostRaidRecapPopover } from "./PostRaidRecapPopover";
 interface TopBarProps {
   state: AppStoreState;
   onOpenSearch: () => void;
+  onOpenShortcuts?: () => void;
+  shortcutsOpen?: boolean;
   recapOpen?: boolean;
   onRecapOpenChange?: (open: boolean) => void;
   suppressRecapEscape?: boolean;
@@ -44,6 +46,8 @@ const NAV_ITEMS: Array<{
 export function TopBar({
   state,
   onOpenSearch,
+  onOpenShortcuts,
+  shortcutsOpen = false,
   recapOpen: controlledRecapOpen,
   onRecapOpenChange,
   suppressRecapEscape = false,
@@ -142,6 +146,20 @@ export function TopBar({
           <span class="nqt-search-trigger-label">{t("topbar.searchPlaceholder")}</span>
           <kbd class="nqt-kbd">Ctrl K</kbd>
         </button>
+
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            class={`nqt-shortcuts-trigger ${shortcutsOpen ? "is-open" : ""}`}
+            onClick={onOpenShortcuts}
+            aria-label={t("shortcuts.triggerAria")}
+            aria-expanded={shortcutsOpen}
+            aria-haspopup="dialog"
+            title={t("shortcuts.triggerTitle")}
+          >
+            <span class="nqt-mono">?</span>
+          </button>
+        )}
 
         <div class="nqt-profile-box">
           <select

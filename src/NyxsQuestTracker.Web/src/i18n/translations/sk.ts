@@ -904,6 +904,62 @@ const sk: TranslationDictionary = {
     "Kúpené/vymenené predmety nie sú Nájdené v raide — použiteľné pre Zbrojára, Úkryt a výmeny, nie pre odovzdanie FIR úloh",
   "fork.choiceForkFails": "Voľba vetvy · Zlyhá {count}",
   "fork.failsTooltip": "Dokončenie tejto úlohy spôsobí zlyhanie: {quests}",
+
+  "item.equippedOnPmc": "{count} na PMC",
+  "verdict.equippedProtectedNote": "{count} nasadené na PMC — chránené pred odporúčaním na predaj",
+  "progress.gunsmithEquippedPill": "na PMC ({count} nasadené)",
+
+  "shortcuts.triggerAria": "Klávesové skratky",
+  "shortcuts.triggerTitle": "Klávesové skratky (?)",
+  "shortcuts.dialogAria": "Klávesové skratky",
+  "shortcuts.title": "Klávesové skratky",
+  "shortcuts.closeAria": "Zavrieť klávesové skratky",
+  "shortcuts.groupGlobal": "Globálne",
+  "shortcuts.groupSearch": "Rýchle vyhľadávanie",
+  "shortcuts.groupTree": "Strom úloh",
+  "shortcuts.openSearch": "Otvoriť rýchle vyhľadávanie",
+  "shortcuts.toggleShortcuts": "Prepnúť klávesové skratky",
+  "shortcuts.closeOverlay": "Zavrieť vrchné okno, panel alebo zvýraznenú cestu",
+  "shortcuts.searchNav": "Prechádzať výsledky vyhľadávania",
+  "shortcuts.searchOpen": "Otvoriť zvýraznenú úlohu alebo kartu",
+  "shortcuts.searchFocusPath": "Zamerať cestu závislostí v Strome úloh",
+  "shortcuts.treeZoom": "Priblížiť / oddialiť Strom úloh",
+  "shortcuts.treeFit": "Prispôsobiť graf obrazovke",
+  "shortcuts.treeCenter": "Vycentrovať na aktívne úlohy",
+  "shortcuts.treePan": "Posúvať plátno Stromu úloh",
+  "shortcuts.dragKey": "Ťahanie",
+  "shortcuts.scrollKey": "Koliesko",
+  "shortcuts.openModalBtn": "Otvoriť okno skratiek",
+
+  "settings.backupTitle": "Záloha a správa pripnutí",
+  "settings.backupDesc":
+    "Exportujte alebo obnovte pripnutia profilu, predvoľby rozdelenia a nastavenia viditeľnosti úloh ako prenosný JSON.",
+  "settings.pinCounts": "{quests} Úlohy · {hideout} Úkryt · {crafts} Výroba",
+  "settings.exportBackup": "Exportovať zálohu (.json)",
+  "settings.importBackup": "Importovať zálohu (.json)",
+  "settings.clearAllPins": "Vymazať všetky pripnutia profilu",
+  "settings.confirmClearAllPins": "Potvrdiť vymazanie",
+  "settings.cancelClearPins": "Zrušiť",
+  "settings.exportSuccess": "Exportovaná záloha pre {profile}.",
+  "settings.importSuccess":
+    "Importovaných {quests} pripnutí úloh, {hideout} pripnutí Úkrytu, {crafts} pripnutí výroby a predvoľby.",
+  "settings.importErrorInvalidJson": "Nepodarilo sa načítať záložný súbor — neplatný JSON.",
+  "settings.importErrorUnsupportedSchema": "Nepodporovaný formát záložného súboru.",
+  "settings.importErrorUnsupportedVersion": "Nepodporovaná verzia zálohy.",
+  "settings.importErrorInvalidPayload":
+    "Záložnému súboru chýbajú povinné polia alebo obsahuje neplatné hodnoty.",
+  "settings.importErrorFailed": "Nepodarilo sa použiť zálohu: {error}",
+  "settings.pinsCleared":
+    "Všetky pripnutia úloh, Úkrytu a výroby pre aktívny profil boli vymazané.",
+  "settings.shortcutsTitle": "Klávesové skratky",
+  "settings.shortcutsDesc": "Rýchle ovládanie klávesnicou naprieč nástenkou úloh.",
+
+  "ops.cardTitle": "Operatívne úlohy (Denné a týždenné) ({count})",
+  "ops.instantTurnIn": "Okamžité odovzdanie",
+  "ops.mapSynergy": "Synergia mapy (+{count})",
+  "ops.mapSynergyTitle": "Otvoriť Prípravu na raid pre {map}",
+  "ops.expiringSoon": "Čoskoro vyprší · {duration}",
+  "ops.objectivesProgress": "{ready}/{total} pripravených",
 };
 
 export default sk;

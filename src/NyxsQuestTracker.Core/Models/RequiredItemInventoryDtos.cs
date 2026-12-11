@@ -9,7 +9,8 @@ public sealed record RequiredItemInventoryStackDto(
     [property: JsonPropertyName("foundInRaid")] bool FoundInRaid,
     [property: JsonPropertyName("dogtagLevel")] int? DogtagLevel = null,
     [property: JsonPropertyName("durabilityPercent")] double? DurabilityPercent = null,
-    [property: JsonPropertyName("isEncoded")] bool? IsEncoded = null);
+    [property: JsonPropertyName("isEncoded")] bool? IsEncoded = null,
+    [property: JsonPropertyName("equippedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long EquippedCount = 0);
 
 public sealed record RequiredItemInventoryVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,

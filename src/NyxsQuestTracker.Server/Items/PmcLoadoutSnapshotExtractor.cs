@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using NyxsQuestTracker.Core.Models;
@@ -15,6 +16,8 @@ public sealed class PmcLoadoutSnapshotExtractor
     private const int MaxTraversalDepth = 32;
 
     private static readonly PmcLoadoutSnapshotDto EmptySnapshot = new([], [], [], [], []);
+    private static readonly IReadOnlySet<string> EmptyEquippedItemIds =
+        Array.Empty<string>().ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] WeaponSlotOrder =
     [
@@ -64,11 +67,27 @@ public sealed class PmcLoadoutSnapshotExtractor
         object? pmc,
         IEnumerable<object?>? inventoryItems = null,
         SptDisplayNameResolver? displayNameResolver = null)
+        => ExtractCore(pmc, inventoryItems, displayNameResolver, collectEquippedIds: false).Snapshot;
+
+    public (PmcLoadoutSnapshotDto Snapshot, IReadOnlySet<string> EquippedItemIds) ExtractWithEquippedIds(
+        object? pmc,
+        IEnumerable<object?>? inventoryItems = null,
+        SptDisplayNameResolver? displayNameResolver = null)
+    {
+        var (snapshot, equippedItemIds) = ExtractCore(pmc, inventoryItems, displayNameResolver, collectEquippedIds: true);
+        return (snapshot, equippedItemIds ?? EmptyEquippedItemIds);
+    }
+
+    private static (PmcLoadoutSnapshotDto Snapshot, HashSet<string>? EquippedItemIds) ExtractCore(
+        object? pmc,
+        IEnumerable<object?>? inventoryItems,
+        SptDisplayNameResolver? displayNameResolver,
+        bool collectEquippedIds)
     {
         var inventory = ProfileValueReader.GetObject(pmc, "Inventory", "inventory");
         if (inventory is null)
         {
-            return EmptySnapshot;
+            return (EmptySnapshot, null);
         }
 
         var equipmentRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "Equipment", "equipment"));
@@ -78,18 +97,19 @@ public sealed class PmcLoadoutSnapshotExtractor
         var rawItems = (IEnumerable?)inventoryItems ?? ProfileValueReader.GetObject(inventory, "Items", "items") as IEnumerable;
         if (rawItems is null)
         {
-            return EmptySnapshot;
+            return (EmptySnapshot, null);
         }
 
         var (allItems, itemsById, childrenByParentId) = IndexInventoryItems(rawItems);
         if (allItems.Count == 0)
         {
-            return EmptySnapshot;
+            return (EmptySnapshot, null);
         }
 
         var equippedWeapons = new List<EquippedWeaponSnapshotDto>();
         var equippedGear = new List<LoadoutItemRefDto>();
         var carriedTotals = new Dictionary<string, CarriedAccumulator>(StringComparer.OrdinalIgnoreCase);
+        var equippedItemIds = collectEquippedIds ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
 
         if (!string.IsNullOrEmpty(equipmentRootId)
             && childrenByParentId.TryGetValue(equipmentRootId, out var equipmentChildren))
@@ -100,7 +120,8 @@ public sealed class PmcLoadoutSnapshotExtractor
                 displayNameResolver,
                 equippedWeapons,
                 equippedGear,
-                carriedTotals);
+                carriedTotals,
+                equippedItemIds);
         }
 
         var sortedWeapons = equippedWeapons
@@ -130,12 +151,13 @@ public sealed class PmcLoadoutSnapshotExtractor
             questStashRootId,
             displayNameResolver);
 
-        return new PmcLoadoutSnapshotDto(
+        var snapshot = new PmcLoadoutSnapshotDto(
             sortedWeapons,
             equippedGear,
             sortedCarried,
             questRaidItems,
             questStashItems);
+        return (snapshot, equippedItemIds);
     }
 
     private static (
@@ -196,7 +218,8 @@ public sealed class PmcLoadoutSnapshotExtractor
         SptDisplayNameResolver? displayNameResolver,
         List<EquippedWeaponSnapshotDto> equippedWeapons,
         List<LoadoutItemRefDto> equippedGear,
-        Dictionary<string, CarriedAccumulator> carriedTotals)
+        Dictionary<string, CarriedAccumulator> carriedTotals,
+        HashSet<string>? equippedItemIds)
     {
         var gearItems = new List<InventoryItemEntry>();
 
@@ -209,15 +232,24 @@ public sealed class PmcLoadoutSnapshotExtractor
 
             if (WeaponSlotRanks.ContainsKey(child.SlotId))
             {
+                if (!string.IsNullOrEmpty(child.Id))
+                {
+                    equippedItemIds?.Add(child.Id);
+                }
+
                 if (!string.IsNullOrEmpty(child.TemplateId))
                 {
                     var canonicalSlot = WeaponSlotOrder[WeaponSlotRanks[child.SlotId]];
-                    var attachedMods = CollectAttachedWeaponMods(child, childrenByParentId, displayNameResolver);
+                    var attachedMods = CollectAttachedWeaponMods(child, childrenByParentId, displayNameResolver, equippedItemIds);
                     equippedWeapons.Add(new EquippedWeaponSnapshotDto(
                         canonicalSlot,
                         child.TemplateId,
                         ResolveLabel(child.TemplateId, displayNameResolver),
                         attachedMods));
+                }
+                else if (equippedItemIds is not null)
+                {
+                    CollectAttachedWeaponMods(child, childrenByParentId, displayNameResolver, equippedItemIds);
                 }
 
                 continue;
@@ -256,10 +288,22 @@ public sealed class PmcLoadoutSnapshotExtractor
                     canonicalGearSlot));
             }
 
-            if (AccessoryParentGearSlots.Contains(gear.SlotId!) && !string.IsNullOrEmpty(gear.Id))
+            if (string.IsNullOrEmpty(gear.Id))
             {
-                var accessories = CollectMountedAccessories(gear, childrenByParentId, displayNameResolver);
+                continue;
+            }
+
+            equippedItemIds?.Add(gear.Id);
+
+            if (AccessoryParentGearSlots.Contains(gear.SlotId!))
+            {
+                var accessories = CollectMountedAccessories(gear, childrenByParentId, displayNameResolver, equippedItemIds);
                 equippedGear.AddRange(accessories);
+            }
+
+            if (equippedItemIds is not null)
+            {
+                CollectArmorInsertIds(gear.Id, childrenByParentId, equippedItemIds);
             }
         }
     }
@@ -267,7 +311,8 @@ public sealed class PmcLoadoutSnapshotExtractor
     private static IReadOnlyList<LoadoutItemRefDto> CollectAttachedWeaponMods(
         InventoryItemEntry weapon,
         Dictionary<string, List<InventoryItemEntry>> childrenByParentId,
-        SptDisplayNameResolver? displayNameResolver)
+        SptDisplayNameResolver? displayNameResolver,
+        HashSet<string>? equippedItemIds)
     {
         if (string.IsNullOrEmpty(weapon.Id))
         {
@@ -281,6 +326,11 @@ public sealed class PmcLoadoutSnapshotExtractor
             static _ => true,
             descendant =>
             {
+                if (!string.IsNullOrEmpty(descendant.Id))
+                {
+                    equippedItemIds?.Add(descendant.Id);
+                }
+
                 if (!string.IsNullOrEmpty(descendant.TemplateId))
                 {
                     modTemplates.Add(descendant.TemplateId);
@@ -302,7 +352,8 @@ public sealed class PmcLoadoutSnapshotExtractor
     private static List<LoadoutItemRefDto> CollectMountedAccessories(
         InventoryItemEntry parentGear,
         Dictionary<string, List<InventoryItemEntry>> childrenByParentId,
-        SptDisplayNameResolver? displayNameResolver)
+        SptDisplayNameResolver? displayNameResolver,
+        HashSet<string>? equippedItemIds)
     {
         var accessories = new List<LoadoutItemRefDto>();
         TraverseDescendants(
@@ -311,15 +362,26 @@ public sealed class PmcLoadoutSnapshotExtractor
             static item => !IsArmorInsertSlot(item.SlotId),
             descendant =>
             {
-                if (!string.IsNullOrEmpty(descendant.TemplateId)
-                    && !string.IsNullOrEmpty(descendant.SlotId)
+                if (!string.IsNullOrEmpty(descendant.SlotId)
                     && descendant.SlotId.StartsWith("mod_", StringComparison.OrdinalIgnoreCase)
                     && !IsArmorInsertSlot(descendant.SlotId))
                 {
-                    accessories.Add(new LoadoutItemRefDto(
-                        descendant.TemplateId,
-                        ResolveLabel(descendant.TemplateId, displayNameResolver),
-                        descendant.SlotId));
+                    if (!string.IsNullOrEmpty(descendant.Id))
+                    {
+                        equippedItemIds?.Add(descendant.Id);
+                        if (equippedItemIds is not null)
+                        {
+                            CollectArmorInsertIds(descendant.Id, childrenByParentId, equippedItemIds);
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(descendant.TemplateId))
+                    {
+                        accessories.Add(new LoadoutItemRefDto(
+                            descendant.TemplateId,
+                            ResolveLabel(descendant.TemplateId, displayNameResolver),
+                            descendant.SlotId));
+                    }
                 }
             });
 
@@ -338,6 +400,24 @@ public sealed class PmcLoadoutSnapshotExtractor
         });
 
         return accessories;
+    }
+
+    private static void CollectArmorInsertIds(
+        string rootId,
+        Dictionary<string, List<InventoryItemEntry>> childrenByParentId,
+        HashSet<string> equippedItemIds)
+    {
+        TraverseDescendants(
+            rootId,
+            childrenByParentId,
+            static item => IsArmorInsertSlot(item.SlotId),
+            descendant =>
+            {
+                if (!string.IsNullOrEmpty(descendant.Id))
+                {
+                    equippedItemIds.Add(descendant.Id);
+                }
+            });
     }
 
     private static void AccumulateContainerDescendants(
