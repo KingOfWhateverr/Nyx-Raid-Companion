@@ -1,4 +1,3 @@
-using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
 using NyxsQuestTracker.Server.Tests.TestSupport;
 using NyxsQuestTracker.Server.Web.Endpoints;
@@ -12,7 +11,7 @@ public sealed class QuestBoardReliabilityTests
     public async Task BackgroundWorkCoordinatorPublishesOneTaskAndRejectsASecondClaim()
     {
         var state = new QuestIndexRuntimeState();
-        var service = new QuestIndexWarmupService(state, null!, null!, null!);
+        var service = new QuestIndexWarmupService(state, null!, null!);
         var workStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -54,29 +53,5 @@ public sealed class QuestBoardReliabilityTests
             new InvalidOperationException("contained")));
 
         Assert.Null(exception);
-    }
-
-    [Fact]
-    public void PerformanceScopeIgnoresSettingsResolutionFailures()
-    {
-        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext
-        {
-            RequestServices = new ThrowingServiceProvider()
-        };
-        var logger = TestLoggerFactory.CreateThrowing<NyxsQuestTrackerMod>();
-
-        var exception = Record.Exception(() =>
-        {
-            using var scope = QuestBoardPerformanceLogScope.Start(context, logger, "test");
-            scope.Set("value", 1);
-        });
-
-        Assert.Null(exception);
-    }
-
-    private sealed class ThrowingServiceProvider : IServiceProvider
-    {
-        public object? GetService(Type serviceType)
-            => throw new InvalidOperationException("settings unavailable");
     }
 }

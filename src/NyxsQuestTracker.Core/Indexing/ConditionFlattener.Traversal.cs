@@ -16,8 +16,7 @@ public static partial class ConditionFlattener
         int depth,
         LocationHints inheritedHints,
         List<QuestIndexObjectiveLeafDto> leaves,
-        IDictionary<string, int> unknownConditionTypesOut,
-        IConditionDiagnosticsSink? diagnosticsSink)
+        IDictionary<string, int> unknownConditionTypesOut)
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
@@ -46,7 +45,6 @@ public static partial class ConditionFlattener
 
         TrackUnknown(nodeType, unknownConditionTypesOut);
 
-        diagnosticsSink?.Observe(node, nodeType);
         var nodeHints = LocationHints.FromTuple(ExtractLocationHints(node));
         var effectiveHints = inheritedHints.Merge(nodeHints);
 
@@ -228,7 +226,7 @@ public static partial class ConditionFlattener
 
         for (var i = 0; i < children.Count; i++)
         {
-            Walk(children[i], rootId, path: $"{path}/{i}", depth: depth + 1, inheritedHints: effectiveHintsForChildren, leaves, unknownConditionTypesOut, diagnosticsSink);
+            Walk(children[i], rootId, path: $"{path}/{i}", depth: depth + 1, inheritedHints: effectiveHintsForChildren, leaves, unknownConditionTypesOut);
         }
     }
 }

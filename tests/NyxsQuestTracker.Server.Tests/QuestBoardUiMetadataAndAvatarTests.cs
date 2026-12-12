@@ -301,8 +301,7 @@ public sealed class QuestBoardUiMetadataAndAvatarTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver);
     }

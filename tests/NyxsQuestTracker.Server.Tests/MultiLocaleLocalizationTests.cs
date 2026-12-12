@@ -432,8 +432,8 @@ public sealed class MultiLocaleLocalizationTests
         var tempDirectory = CreateTempDirectory("nqt-locale-ep");
         var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var provider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var provider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -767,8 +767,7 @@ public sealed class MultiLocaleLocalizationTests
             new ItemDisplayNameResolver(localeCatalog, itemCatalog),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return new LocaleTestStack(
             logger,

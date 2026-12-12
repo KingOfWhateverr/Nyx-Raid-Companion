@@ -251,8 +251,8 @@ public sealed class SeasonalEventVisibilityTests
         var filePath = Path.Combine(tempDirectory, "quest-visibility.json");
         var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var provider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var provider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         try
         {

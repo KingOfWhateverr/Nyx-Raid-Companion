@@ -75,8 +75,8 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
 - **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
   the Quest Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
   of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/questboard`.
-- **Runtime Data Files:** All user state and cached index files stay confined inside
-  `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`index.json`, `locale.json`, `quest-visibility.json`,
+- **Runtime Data Files:** All user state files stay confined inside
+  `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`locale.json`, `quest-visibility.json`,
   `profile-selection.json`, `pins.json`, `event-quests.json`).
 
 ## Uninstallation

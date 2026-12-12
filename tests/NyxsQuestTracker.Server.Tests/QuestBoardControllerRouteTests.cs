@@ -83,13 +83,7 @@ public sealed class QuestBoardControllerRouteTests
             "GET /questboard/api/skills",
             "GET /questboard/api/skills/version",
             "GET /questboard/api/status",
-            "GET /questboard/api/status/version",
-            "GET /questboard/api/v1/index",
-            "POST /questboard/api/v1/index",
-            "GET /questboard/debug/location-hints",
-            "POST /questboard/debug/location-hints",
-            "GET /questboard/debug/raw-quest-db",
-            "POST /questboard/debug/raw-quest-db"
+            "GET /questboard/api/status/version"
         };
 
         Assert.Equal(actual.Count, actual.Distinct(StringComparer.Ordinal).Count());

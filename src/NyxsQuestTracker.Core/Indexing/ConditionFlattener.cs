@@ -58,11 +58,9 @@ public static partial class ConditionFlattener
     /// </summary>
     /// <param name="availableForFinishRoots">Serialized root conditions; each element is one objective root.</param>
     /// <param name="unknownConditionTypesOut">Incremented for unknown condition types.</param>
-    /// <param name="diagnosticsSink">Optional observer used by debug endpoints.</param>
     public static IReadOnlyList<QuestIndexObjectiveDto> BuildObjectives(
         IReadOnlyList<JsonElement> availableForFinishRoots,
-        IDictionary<string, int> unknownConditionTypesOut,
-        IConditionDiagnosticsSink? diagnosticsSink = null)
+        IDictionary<string, int> unknownConditionTypesOut)
     {
         if (availableForFinishRoots.Count == 0)
         {
@@ -100,10 +98,8 @@ public static partial class ConditionFlattener
             // Track unknown at the root level too (useful for wrapper nodes like CounterCreator).
             TrackUnknown(rootType, unknownConditionTypesOut);
 
-            diagnosticsSink?.Observe(root, rootType);
-
             var leaves = new List<QuestIndexObjectiveLeafDto>();
-            Walk(root, rootId, path: i.ToString(CultureInfo.InvariantCulture), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut, diagnosticsSink);
+            Walk(root, rootId, path: i.ToString(CultureInfo.InvariantCulture), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut);
 
             if (leaves.Count == 0)
             {

@@ -75,23 +75,6 @@ public sealed class InternalVersioningAndSchemasTests
                 Assert.Equal(QuestBoardVersions.Schemas.ProfileSelection, doc.RootElement.GetProperty("schemaVersion").GetInt32());
                 Assert.Equal("222222222222222222222222", doc.RootElement.GetProperty("ProfileId").GetString());
             }
-
-            // 3. Legacy settings.json without schemaVersion
-            var settingsPath = IOPath.Combine(tempDir, "settings.json");
-            File.WriteAllText(settingsPath, """{"enableDebugEndpoints":true,"enablePerformanceLogging":true}""");
-            var settingsStore = new QuestBoardRuntimeSettingsStore(logger, settingsPath);
-            var loadedSettings = settingsStore.Get();
-            Assert.True(loadedSettings.EnableDebugEndpoints);
-            Assert.True(loadedSettings.EnablePerformanceLogging);
-            Assert.Equal(QuestBoardVersions.Schemas.RuntimeSettings, loadedSettings.SchemaVersion);
-
-            var serializedDefaultSettings = JsonSerializer.Serialize(
-                QuestBoardRuntimeSettingsStore.RuntimeSettingsDto.Default,
-                new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            using (var doc = JsonDocument.Parse(serializedDefaultSettings))
-            {
-                Assert.Equal(QuestBoardVersions.Schemas.RuntimeSettings, doc.RootElement.GetProperty("schemaVersion").GetInt32());
-            }
         }
         finally
         {
@@ -193,8 +176,7 @@ public sealed class InternalVersioningAndSchemasTests
                 new ItemDisplayNameResolver(localeCatalog, itemCatalog),
                 new TraderDisplayNameResolver(traderCatalog),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback),
-                new LocaleDiagnosticsService(localeCatalog, questLocale));
+                new AchievementDisplayNameResolver(localeCatalog, fallback));
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
             var mapLocale = new MapLocaleResolver(localeCatalog);
@@ -243,21 +225,18 @@ public sealed class InternalVersioningAndSchemasTests
                 logger: logger,
                 displayNameResolver: displayNames);
 
-            var buildCache = new QuestIndexBuildCache(runtimeState, indexBuilder, logger);
             var treeBuilder = new QuestIndexTreeBuilder(
                 rewardExtractor,
                 new TraderQuestAssortUnlockIndex(traders, templates, static _ => "Trader", static id => id, static id => id),
                 new TraderQuestServiceUnlockIndex(new TraderServiceCatalog(traders), static _ => "Trader", static (s, _) => s),
                 productionUnlockIndex);
             var buildPipeline = new QuestIndexBuildPipeline(
-                buildCache,
                 runtimeState,
                 indexBuilder,
                 treeBuilder,
-                logger,
-                new QuestBoardRuntimeSettingsStore(logger, IOPath.Combine(tempDir, "settings.json")));
-            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, buildCache, logger);
-            var indexProvider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNames);
+                logger);
+            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
+            var indexProvider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
 
             var indexDto = new QuestIndexResponseDto(
                 ApiVersion: QuestIndexProvider.CurrentApiVersion,
@@ -275,9 +254,7 @@ public sealed class InternalVersioningAndSchemasTests
             runtimeState.StoreSuccessfulBuild(
                 indexDto,
                 indexDto.IndexVersion,
-                indexBuilder.GetCurrentFilterSignature(),
-                new ConditionDiagnosticsResponseDto(indexDto.GeneratedAtUtc, new MapCatalogDiagnosticsDto(false, null, 0), [], new Dictionary<string, int>(), new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], [])),
-                new MinLevelDiagnosticsResponseDto(indexDto.GeneratedAtUtc, 79, 0, []));
+                indexBuilder.GetCurrentFilterSignature());
             runtimeState.StoreTree(treeDto, indexDto.IndexVersion);
 
             var profileResolver = CreateEmptyProfileResolver(logger, IOPath.Combine(tempDir, "profile-selection.json"));

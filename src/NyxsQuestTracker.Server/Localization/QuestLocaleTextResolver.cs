@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
-using NyxsQuestTracker.Core.Models;
 using SPTarkov.DI.Annotations;
 
 namespace NyxsQuestTracker.Server.Localization;
@@ -109,84 +107,6 @@ public sealed class QuestLocaleTextResolver
         return _catalog.TryGetGlobalLocaleValue(id, out var resolved) && !string.IsNullOrWhiteSpace(resolved)
             ? (id, resolved)
             : (id, null);
-    }
-
-    public IReadOnlyList<(string Key, bool Resolved, string? Value)> TraceObjectiveLocaleKeys(string? conditionId)
-    {
-        if (string.IsNullOrWhiteSpace(conditionId))
-        {
-            return Array.Empty<(string, bool, string?)>();
-        }
-
-        var cid = conditionId.Trim();
-        var keysToTry = new[]
-        {
-            cid,
-            $"{cid} description",
-            $"{cid} name",
-            $"{cid} title",
-        };
-
-        var results = new List<(string Key, bool Resolved, string? Value)>(keysToTry.Length);
-        foreach (var key in keysToTry)
-        {
-            var resolved = _catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
-            results.Add((key, resolved, value));
-        }
-
-        return results;
-    }
-
-    public IReadOnlyList<QuestLocaleEntryDto> DumpQuestLocales(string questId, IEnumerable<string>? conditionIds = null)
-    {
-        var results = new List<QuestLocaleEntryDto>();
-        if (string.IsNullOrWhiteSpace(questId))
-        {
-            return results;
-        }
-
-        var id = questId.Trim();
-        foreach (var kvp in _catalog.GetLoadedGlobalLocale())
-        {
-            if (!kvp.Key.StartsWith(id + " ", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            results.Add(new QuestLocaleEntryDto("quest", kvp.Key, null, kvp.Value, !string.IsNullOrWhiteSpace(kvp.Value)));
-        }
-
-        if (conditionIds is null)
-        {
-            return results;
-        }
-
-        foreach (var cidRaw in conditionIds)
-        {
-            if (string.IsNullOrWhiteSpace(cidRaw))
-            {
-                continue;
-            }
-
-            var cid = cidRaw.Trim();
-            var keysToTry = new[]
-            {
-                cid,
-                $"{cid} description",
-                $"{cid} name",
-                $"{cid} title",
-            };
-
-            foreach (var key in keysToTry)
-            {
-                if (_catalog.TryGetGlobalLocaleValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
-                {
-                    results.Add(new QuestLocaleEntryDto("condition", key, cid, value, true));
-                }
-            }
-        }
-
-        return results;
     }
 
     private static bool LooksLikeLocaleKey(string s)

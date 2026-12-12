@@ -13,7 +13,6 @@ public sealed class SptDisplayNameResolver
     private readonly TraderDisplayNameResolver _traderDisplayNames;
     private readonly CustomizationDisplayNameResolver _customizationDisplayNames;
     private readonly AchievementDisplayNameResolver _achievementDisplayNames;
-    private readonly LocaleDiagnosticsService _diagnostics;
 
     public SptDisplayNameResolver(
         SptLocaleCatalog catalog,
@@ -21,8 +20,7 @@ public sealed class SptDisplayNameResolver
         ItemDisplayNameResolver itemDisplayNames,
         TraderDisplayNameResolver traderDisplayNames,
         CustomizationDisplayNameResolver customizationDisplayNames,
-        AchievementDisplayNameResolver achievementDisplayNames,
-        LocaleDiagnosticsService diagnostics)
+        AchievementDisplayNameResolver achievementDisplayNames)
     {
         _catalog = catalog;
         _questLocale = questLocale;
@@ -30,7 +28,6 @@ public sealed class SptDisplayNameResolver
         _traderDisplayNames = traderDisplayNames;
         _customizationDisplayNames = customizationDisplayNames;
         _achievementDisplayNames = achievementDisplayNames;
-        _diagnostics = diagnostics;
     }
 
     public string ActiveLocaleCode => _catalog.ActiveLocaleCode;
@@ -82,13 +79,4 @@ public sealed class SptDisplayNameResolver
 
     public (string? LocaleKey, string? Text) ResolveObjectiveLocale(string questId, string? conditionId)
         => _questLocale.ResolveObjectiveLocale(questId, conditionId);
-
-    public (string? DbRoot, string? FilePath, int EntryCount) GetGlobalLocaleDiagnostics()
-        => _diagnostics.GetGlobalLocaleDiagnostics();
-
-    public IReadOnlyList<(string Key, bool Resolved, string? Value)> TraceObjectiveLocaleKeys(string? conditionId)
-        => _diagnostics.TraceObjectiveLocaleKeys(conditionId);
-
-    public IReadOnlyList<QuestLocaleEntryDto> DumpQuestLocales(string questId, IEnumerable<string>? conditionIds = null)
-        => _diagnostics.DumpQuestLocales(questId, conditionIds);
 }
