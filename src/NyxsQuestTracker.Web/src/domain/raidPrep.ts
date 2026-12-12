@@ -1,9 +1,11 @@
 import type {
   MapExfilDto,
   MapRefDto,
+  OwnedKeyStatusDto,
   QuestBranchDto,
   QuestConditionNodeDto,
   QuestItemRequirementDto,
+  QuestKeyRequirementDto,
   QuestRaidConstraintsDto,
   QuestWeaponAssemblyRequirementDto,
   RepeatableQuestDto,
@@ -142,12 +144,33 @@ export interface MapSynergyAnalysis {
   conflicts: MapLoadoutConflict[];
 }
 
+export type RaidPrepKeyStatus = "ready_in_pouch" | "in_stash" | "missing";
+
+export interface RaidPrepKeyRequirement {
+  templateId: string;
+  label: string;
+  room: string;
+  optional: boolean;
+  status: RaidPrepKeyStatus;
+  inPouchCount: number;
+  inStashCount: number;
+  carriedCount: number;
+  remainingUses: number | null;
+  maxUses: number | null;
+  quests: Array<{
+    questId: string;
+    title: string;
+    traderName: string;
+  }>;
+}
+
 export interface RaidPrepSummary {
   mapId: string;
   mapName: string;
   questCount: number;
   repeatableQuestCount: number;
   bringIntoRaid: RaidPrepBringItem[];
+  requiredKeys: RaidPrepKeyRequirement[];
   questItemsToExtract: RaidPrepExtractItem[];
   actionChecklist: RaidPrepQuestActionGroup[];
   specialConstraints: RaidPrepLegacyConstraint[];
@@ -165,6 +188,7 @@ export interface RaidPrepOptions {
   pinnedQuestIds?: ReadonlySet<string>;
   repeatableQuests?: readonly RepeatableQuestDto[];
   mapExfils?: readonly MapExfilDto[] | null;
+  ownedKeys?: readonly OwnedKeyStatusDto[];
 }
 
 export interface RecommendedMapScore {
@@ -1088,6 +1112,12 @@ export function buildRaidPrepSummary(
   const objectiveNodesById = new Map<string, QuestConditionNodeDto>();
   const actionChecklist: RaidPrepQuestActionGroup[] = [];
   const matchedQuestIds = new Set<string>();
+  const questKeyMatches: Array<{
+    questId: string;
+    title: string;
+    traderName: string;
+    keyReq: QuestKeyRequirementDto;
+  }> = [];
   let repeatableQuestCount = 0;
 
   const addLegacyConstraint = (
@@ -1451,6 +1481,23 @@ export function buildRaidPrepSummary(
         normalizedObjectives
       );
     }
+
+    if (quest.requiredKeys && quest.requiredKeys.length > 0) {
+      for (const keyReq of quest.requiredKeys) {
+        const keyMapNorm = keyReq.mapId ? normalizeMapBucketId(keyReq.mapId) : "";
+        const matchesThisMap = keyMapNorm
+          ? keyMapNorm === normalizedMap
+          : normalizedObjectives.length > 0;
+        if (!matchesThisMap) continue;
+        matchedQuestIds.add(quest.questId);
+        questKeyMatches.push({
+          questId: quest.questId,
+          title,
+          traderName,
+          keyReq,
+        });
+      }
+    }
   }
 
   for (const rq of options.repeatableQuests ?? []) {
@@ -1653,12 +1700,101 @@ export function buildRaidPrepSummary(
   const hasAnyTimeConflict =
     hasTimeWindowConflict || synergies.conflicts.some((c) => c.kind === "time_conflict");
 
+  const ownedKeyByTpl = new Map<string, OwnedKeyStatusDto>();
+  for (const owned of options.ownedKeys ?? []) {
+    const keyTpl = owned.templateId.trim().toLowerCase();
+    if (keyTpl) {
+      ownedKeyByTpl.set(keyTpl, owned);
+    }
+  }
+
+  const keyAccMap = new Map<
+    string,
+    {
+      templateId: string;
+      label: string;
+      rooms: string[];
+      optional: boolean;
+      quests: Map<string, { questId: string; title: string; traderName: string }>;
+    }
+  >();
+
+  for (const match of questKeyMatches) {
+    const tpl = match.keyReq.templateId.trim();
+    if (!tpl) continue;
+    const tplKey = tpl.toLowerCase();
+    let acc = keyAccMap.get(tplKey);
+    if (!acc) {
+      acc = {
+        templateId: tpl,
+        label: match.keyReq.label?.trim() || tpl,
+        rooms: [],
+        optional: Boolean(match.keyReq.optional),
+        quests: new Map(),
+      };
+      keyAccMap.set(tplKey, acc);
+    }
+    const room = match.keyReq.room?.trim() ?? "";
+    if (room && !acc.rooms.includes(room)) {
+      acc.rooms.push(room);
+    }
+    if (!match.keyReq.optional) {
+      acc.optional = false;
+    }
+    acc.quests.set(match.questId, {
+      questId: match.questId,
+      title: match.title,
+      traderName: match.traderName,
+    });
+  }
+
+  const KEY_STATUS_RANK: Record<RaidPrepKeyStatus, number> = {
+    missing: 0,
+    in_stash: 1,
+    ready_in_pouch: 2,
+  };
+
+  const requiredKeys: RaidPrepKeyRequirement[] = Array.from(keyAccMap.values())
+    .map((acc) => {
+      const owned = ownedKeyByTpl.get(acc.templateId.toLowerCase());
+      const inPouchCount = owned?.inPouchCount ?? 0;
+      const inStashCount = owned?.inStashCount ?? 0;
+      const carriedCount = owned?.carriedCount ?? 0;
+      const status: RaidPrepKeyStatus =
+        inPouchCount > 0 || carriedCount > 0
+          ? "ready_in_pouch"
+          : inStashCount > 0
+            ? "in_stash"
+            : "missing";
+
+      return {
+        templateId: acc.templateId,
+        label: acc.label,
+        room: acc.rooms.join(" / "),
+        optional: acc.optional,
+        status,
+        inPouchCount,
+        inStashCount,
+        carriedCount,
+        remainingUses: owned?.remainingUses ?? null,
+        maxUses: owned?.maxUses ?? null,
+        quests: Array.from(acc.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.optional) - Number(b.optional) ||
+        KEY_STATUS_RANK[a.status] - KEY_STATUS_RANK[b.status] ||
+        a.label.localeCompare(b.label)
+    );
+
   return {
     mapId: normalizedMap,
     mapName,
     questCount: matchedQuestIds.size,
     repeatableQuestCount,
     bringIntoRaid,
+    requiredKeys,
     questItemsToExtract,
     actionChecklist,
     specialConstraints,

@@ -947,6 +947,24 @@ const ch: TranslationDictionary = {
   "ops.mapSynergyTitle": "在战备清单中打开 {map}",
   "ops.expiringSoon": "即将过期 · {duration}",
   "ops.objectivesProgress": "{ready}/{total} 已就绪",
+
+  "keys.title": "需携带的钥匙 ({count})",
+  "keys.detailHeading": "所需钥匙 ({count})",
+  "keys.none": "此地图的进行中任务无需带锁房间钥匙。",
+  "keys.statusInPouch": "在安全箱中",
+  "keys.statusInStash": "在仓库中 ({count})",
+  "keys.statusMissing": "缺失",
+  "keys.optional": "可选",
+  "keys.usesRemaining": "耐久 {remaining}/{max}",
+  "notes.heading": "个人笔记",
+  "notes.addPrompt": "添加个人笔记",
+  "notes.placeholder": "记录此任务的备忘、出生点技巧、钥匙或模组说明…",
+  "notes.save": "保存",
+  "notes.clear": "清空",
+  "notes.saved": "已保存",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "笔记",
+  "notes.hasNoteFilter": "有笔记",
 };
 
 export default ch;

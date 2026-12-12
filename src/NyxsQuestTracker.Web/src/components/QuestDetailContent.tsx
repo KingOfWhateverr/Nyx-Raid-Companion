@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { findCraftSuggestionsForTpls } from "../domain/hideoutIntel";
 import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
@@ -425,6 +425,25 @@ export function QuestDetailContent({
   const isPinned = state.pinnedQuestIds.has(quest.questId);
   const playerLevel = state.activeProfile?.level ?? 1;
 
+  const savedNote = state.questNotes[quest.questId] ?? "";
+  const [noteDraft, setNoteDraft] = useState(savedNote);
+  const [isNoteExpanded, setIsNoteExpanded] = useState(Boolean(savedNote));
+  const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    setNoteDraft(savedNote);
+    setIsNoteExpanded(Boolean(savedNote));
+    setJustSaved(false);
+  }, [quest.questId, savedNote]);
+
+  const ownedKeyByTpl = useMemo(() => {
+    const map = new Map<string, (typeof state.ownedKeys)[number]>();
+    for (const k of state.ownedKeys ?? []) {
+      if (k.templateId) map.set(k.templateId.toLowerCase(), k);
+    }
+    return map;
+  }, [state.ownedKeys]);
+
   const title = getQuestDisplayTitle(quest);
   const trader = questIndex.traderById.get(quest.traderId);
   const traderColor = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
@@ -729,6 +748,73 @@ export function QuestDetailContent({
         </div>
       </div>
 
+      {!isNoteExpanded && !savedNote ? (
+        <div class="nqt-note-toggle-row">
+          <button type="button" class="nqt-btn nqt-btn-xs" onClick={() => setIsNoteExpanded(true)}>
+            {t("notes.addPrompt")}
+          </button>
+        </div>
+      ) : (
+        <section class="nqt-detail-section nqt-note-panel">
+          <div class="nqt-detail-key-main">
+            <h3 class="nqt-section-heading">{t("notes.heading")}</h3>
+            {justSaved && <span class="nqt-text-xs nqt-ok-text">{t("notes.saved")}</span>}
+          </div>
+          <textarea
+            class="nqt-note-textarea"
+            maxLength={1000}
+            rows={3}
+            placeholder={t("notes.placeholder")}
+            value={noteDraft}
+            onInput={(e) => {
+              setNoteDraft(e.currentTarget.value);
+              setJustSaved(false);
+            }}
+          />
+          <div class="nqt-note-footer">
+            <span class="nqt-mono nqt-text-xs nqt-text-muted">
+              {t("notes.charCount", {
+                count: formatNumber(noteDraft.length, locale),
+                max: formatNumber(1000, locale),
+              })}
+            </span>
+            <div class="nqt-tag-row">
+              {(savedNote || noteDraft.trim()) && (
+                <button
+                  type="button"
+                  class="nqt-btn nqt-btn-xs"
+                  onClick={() => {
+                    setNoteDraft("");
+                    setIsNoteExpanded(false);
+                    setJustSaved(false);
+                    appStore.setQuestNote(quest.questId, "");
+                  }}
+                >
+                  {t("notes.clear")}
+                </button>
+              )}
+              <button
+                type="button"
+                class="nqt-btn nqt-btn-primary nqt-btn-xs"
+                disabled={noteDraft.trim() === savedNote.trim()}
+                onClick={() => {
+                  const trimmed = noteDraft.trim();
+                  appStore.setQuestNote(quest.questId, trimmed);
+                  setNoteDraft(trimmed);
+                  if (!trimmed) {
+                    setIsNoteExpanded(false);
+                  } else {
+                    setJustSaved(true);
+                  }
+                }}
+              >
+                {t("notes.save")}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Shortest-Path Cost strip when Locked */}
       {pathCost && (
         <section class="nqt-detail-section nqt-path-cost-strip">
@@ -905,6 +991,74 @@ export function QuestDetailContent({
                 <span key={idx} class="nqt-tag">
                   {label}
                 </span>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {quest.requiredKeys && quest.requiredKeys.length > 0 && (
+        <section class="nqt-detail-section">
+          <h3 class="nqt-section-heading">
+            {t("keys.detailHeading", { count: quest.requiredKeys.length })}
+          </h3>
+          <div class="nqt-detail-keys-list">
+            {quest.requiredKeys.map((keyReq, idx) => {
+              const owned = ownedKeyByTpl.get(keyReq.templateId.toLowerCase());
+              const inPouch = (owned?.inPouchCount ?? 0) > 0 || (owned?.carriedCount ?? 0) > 0;
+              const inStash = owned?.inStashCount ?? 0;
+              const statusPill = inPouch
+                ? { className: "is-pouch", text: t("keys.statusInPouch") }
+                : inStash > 0
+                  ? {
+                      className: "is-stash",
+                      text: t("keys.statusInStash", { count: formatNumber(inStash, locale) }),
+                    }
+                  : { className: "is-missing", text: t("keys.statusMissing") };
+              const keyOffers =
+                !inPouch && inStash === 0
+                  ? evaluateTraderOffersForTpls([keyReq.templateId], {
+                      traderOffers: state.meta?.traderOffers,
+                      questIndex,
+                      statusMaps,
+                      traderStatusById: state.traderStatusById,
+                      inventoryStacks: state.inventoryStacks,
+                      localeCode: locale,
+                    })
+                  : [];
+              const mapLabel =
+                (keyReq.mapId ? questIndex.mapById.get(keyReq.mapId)?.name : null) ?? keyReq.mapId;
+
+              return (
+                <div key={`${keyReq.templateId}-${idx}`} class="nqt-detail-key-row">
+                  <div class="nqt-detail-key-main">
+                    <div class="nqt-tag-row">
+                      <strong>{keyReq.label}</strong>
+                      {keyReq.room && (
+                        <span class="nqt-text-xs nqt-text-secondary">{keyReq.room}</span>
+                      )}
+                      {mapLabel && <span class="nqt-tag">{mapLabel}</span>}
+                      {keyReq.optional && <span class="nqt-tag">{t("keys.optional")}</span>}
+                    </div>
+                    <div class="nqt-tag-row">
+                      {owned?.remainingUses !== null &&
+                        owned?.remainingUses !== undefined &&
+                        owned?.maxUses !== null &&
+                        owned?.maxUses !== undefined && (
+                          <span class="nqt-mono nqt-text-xs nqt-text-muted">
+                            {t("keys.usesRemaining", {
+                              remaining: formatNumber(owned.remainingUses, locale),
+                              max: formatNumber(owned.maxUses, locale),
+                            })}
+                          </span>
+                        )}
+                      <span class={`nqt-tag nqt-key-status-badge ${statusPill.className}`}>
+                        {statusPill.text}
+                      </span>
+                    </div>
+                  </div>
+                  {keyOffers.length > 0 && <TraderOffersBadge offers={keyOffers} compact />}
+                </div>
               );
             })}
           </div>

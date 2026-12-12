@@ -963,6 +963,26 @@ const ro: TranslationDictionary = {
   "ops.mapSynergyTitle": "Deschide Pregătire raid pentru {map}",
   "ops.expiringSoon": "Expiră curând · {duration}",
   "ops.objectivesProgress": "{ready}/{total} gata",
+
+  "keys.title": "Chei de luat ({count})",
+  "keys.detailHeading": "Chei necesare ({count})",
+  "keys.none":
+    "Nu sunt necesare chei de încăperi încuiate pentru misiunile active pe această hartă.",
+  "keys.statusInPouch": "În buzunar",
+  "keys.statusInStash": "În depozit ({count})",
+  "keys.statusMissing": "Lipsă",
+  "keys.optional": "Opțional",
+  "keys.usesRemaining": "{remaining}/{max} utilizări",
+  "notes.heading": "Notă personală",
+  "notes.addPrompt": "Adaugă notă personală",
+  "notes.placeholder":
+    "Scrie mementouri, sfaturi de spawn, chei sau note despre moduri pentru această misiune…",
+  "notes.save": "Salvează",
+  "notes.clear": "Șterge",
+  "notes.saved": "Salvat",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Notă",
+  "notes.hasNoteFilter": "Cu notă",
 };
 
 export default ro;

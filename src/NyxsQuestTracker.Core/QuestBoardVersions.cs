@@ -13,5 +13,7 @@ public static class QuestBoardVersions
         public const int ProfileSelection = 1;
         public const int EventQuestsCatalog = 3;
         public const int QuestMapOverrides = 1;
+        public const int QuestKeys = 1;
+        public const int QuestNotes = 1;
     }
 }

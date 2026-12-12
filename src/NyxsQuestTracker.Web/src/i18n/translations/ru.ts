@@ -961,6 +961,25 @@ const ru: TranslationDictionary = {
   "ops.mapSynergyTitle": "Открыть Подготовку к рейду: {map}",
   "ops.expiringSoon": "Скоро истекает · {duration}",
   "ops.objectivesProgress": "{ready}/{total} готово",
+
+  "keys.title": "Ключи с собой ({count})",
+  "keys.detailHeading": "Необходимые ключи ({count})",
+  "keys.none": "Для активных задач на этой карте ключи от закрытых комнат не требуются.",
+  "keys.statusInPouch": "В подсумке",
+  "keys.statusInStash": "В схроне ({count})",
+  "keys.statusMissing": "Не хватает",
+  "keys.optional": "Опционально",
+  "keys.usesRemaining": "{remaining}/{max} исп.",
+  "notes.heading": "Личная заметка",
+  "notes.addPrompt": "Добавить личную заметку",
+  "notes.placeholder":
+    "Запишите напоминания, советы по спавнам, ключи или заметки к модам для этого квеста…",
+  "notes.save": "Сохранить",
+  "notes.clear": "Очистить",
+  "notes.saved": "Сохранено",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Заметка",
+  "notes.hasNoteFilter": "С заметкой",
 };
 
 export default ru;

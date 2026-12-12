@@ -75,6 +75,8 @@ public sealed class QuestBoardControllerRouteTests
             "GET /questboard/api/profiles",
             "GET /questboard/api/settings/locale",
             "POST /questboard/api/settings/locale",
+            "GET /questboard/api/settings/notes",
+            "POST /questboard/api/settings/notes",
             "GET /questboard/api/settings/pins",
             "POST /questboard/api/settings/pins",
             "POST /questboard/api/settings/profile",

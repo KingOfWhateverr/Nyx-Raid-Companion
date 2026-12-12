@@ -4,6 +4,8 @@ using System.Linq;
 using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
+using NyxsQuestTracker.Server.Items;
+using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Traders;
 using SPTarkov.DI.Annotations;
 
@@ -18,17 +20,23 @@ public sealed class QuestIndexTreeBuilder
     private readonly TraderQuestAssortUnlockIndex _questAssortUnlockIndex;
     private readonly TraderQuestServiceUnlockIndex _questServiceUnlockIndex;
     private readonly HideoutQuestProductionUnlockIndex _questProductionUnlockIndex;
+    private readonly QuestKeyCatalog? _questKeyCatalog;
+    private readonly SptDisplayNameResolver? _displayNameResolver;
 
     public QuestIndexTreeBuilder(
         QuestIndexRewardExtractor rewardExtractor,
         TraderQuestAssortUnlockIndex questAssortUnlockIndex,
         TraderQuestServiceUnlockIndex questServiceUnlockIndex,
-        HideoutQuestProductionUnlockIndex questProductionUnlockIndex)
+        HideoutQuestProductionUnlockIndex questProductionUnlockIndex,
+        QuestKeyCatalog? questKeyCatalog = null,
+        SptDisplayNameResolver? displayNameResolver = null)
     {
         _rewardExtractor = rewardExtractor;
         _questAssortUnlockIndex = questAssortUnlockIndex;
         _questServiceUnlockIndex = questServiceUnlockIndex;
         _questProductionUnlockIndex = questProductionUnlockIndex;
+        _questKeyCatalog = questKeyCatalog;
+        _displayNameResolver = displayNameResolver;
     }
 
     public QuestTreeIndexResponseDto BuildTreeFromIndex(QuestIndexResponseDto index, long buildDurationMs)
@@ -368,6 +376,11 @@ public sealed class QuestIndexTreeBuilder
                     var derivedServiceRewards = _questServiceUnlockIndex.GetRewardsForQuest(q.QuestId);
                     var derivedProductionRewards = _questProductionUnlockIndex.GetRewardsForQuest(q.QuestId);
                     var mergedRewards = _rewardExtractor.MergeRewards(q.Rewards, derivedAssortRewards, derivedServiceRewards, derivedProductionRewards);
+                    var requiredKeys = _questKeyCatalog?.GetRequirementsForQuest(q.QuestId, _displayNameResolver);
+                    if (requiredKeys is { Count: 0 })
+                    {
+                        requiredKeys = null;
+                    }
 
                     return new QuestBranchDto(
                         QuestId: q.QuestId,
@@ -391,7 +404,8 @@ public sealed class QuestIndexTreeBuilder
                         FailConditions: failConditions,
                         FailRules: q.FailRules,
                         Event: q.Event,
-                        IsModded: q.IsModded);
+                        IsModded: q.IsModded,
+                        RequiredKeys: requiredKeys);
                 }).ToList();
 
                 return new QuestTreeTraderDto(TraderId: traderId, Name: traderName, Quests: branches);

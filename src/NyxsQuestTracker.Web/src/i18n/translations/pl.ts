@@ -961,6 +961,25 @@ const pl: TranslationDictionary = {
   "ops.mapSynergyTitle": "Otwórz Przygotowanie na {map}",
   "ops.expiringSoon": "Wkrótce wygasa · {duration}",
   "ops.objectivesProgress": "{ready}/{total} gotowe",
+
+  "keys.title": "Klucze do zabrania ({count})",
+  "keys.detailHeading": "Wymagane klucze ({count})",
+  "keys.none": "Aktywne zadania na tej mapie nie wymagają kluczy do zamkniętych pomieszczeń.",
+  "keys.statusInPouch": "W torbie",
+  "keys.statusInStash": "W schowku ({count})",
+  "keys.statusMissing": "Brak",
+  "keys.optional": "Opcjonalny",
+  "keys.usesRemaining": "{remaining}/{max} użyć",
+  "notes.heading": "Notatka osobista",
+  "notes.addPrompt": "Dodaj notatkę osobistą",
+  "notes.placeholder":
+    "Zapisz przypomnienia, wskazówki o spawnach, kluczach lub uwagi o modach do tego zadania…",
+  "notes.save": "Zapisz",
+  "notes.clear": "Wyczyść",
+  "notes.saved": "Zapisano",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Notatka",
+  "notes.hasNoteFilter": "Z notatką",
 };
 
 export default pl;

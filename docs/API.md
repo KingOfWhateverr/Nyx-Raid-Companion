@@ -98,14 +98,28 @@ https://127.0.0.1:6969/questboard
 ### Client settings backup (`nyxs-quest-tracker-backup` v1)
 
 The **Settings** tab provides a portable client-side JSON export/import (`nyxs-quest-tracker-backup`, version `1`) for
-backing up and restoring Quest Board UI preferences and profile pins (syncing server-persisted pins via
-`/questboard/api/settings/pins`).
+backing up and restoring Quest Board UI preferences, profile pins (syncing via `/questboard/api/settings/pins`), and
+optional per-quest notes (syncing via `/questboard/api/settings/notes`).
+
+### Per-quest notes (`/questboard/api/settings/notes`)
+
+- **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
+  returns `{ ok: true, profileId, notes }` (`Record<string, string>`, `Cache-Control: no-store`).
+- **POST** accepts either a single-quest update `{ "questId": string, "note"?: string | null, "profileId"?: string }`
+  (trimmed, capped at `1000` characters; blank or `null` deletes the note) or a bulk map replacement
+  `{ "notes": Record<string, string>, "profileId"?: string }` (up to `500` notes per profile, used by Settings backup
+  restore). Persists `data/notes.json` and returns `{ ok: true, profileId, notes }`. Invalid JSON (`invalid_json`),
+  invalid `questId` (`invalid_quest_id`), invalid `note` (`invalid_note`), invalid `notes` map (`invalid_notes_map`), or
+  an unresolved profile (`no_profile_selected`) return `400`.
 
 ## Additive response fields
 
 Recent progression, raid-prep, and item-planning endpoints expose additive fields while keeping existing shapes
 compatible:
 
+- **`GET /questboard/api/index`**:
+  - `traders[].quests[].requiredKeys`: optional array of `QuestKeyRequirementDto` (`templateId`, `label`, `mapId`,
+    `room`, `optional?`; omitted when null/empty) mapped from `Assets/quest-keys.json`.
 - **`GET /questboard/api/meta`**:
   - `pmcLevelCumulativeXp`: array of cumulative PMC XP thresholds ordered by level (index `0` = level 1) for XP and
     level-milestone forecasting.
@@ -115,8 +129,9 @@ compatible:
     for concrete maps (empty array for synthetic map buckets).
   - `traderOffers`: dictionary keyed by item template ID (`string -> TraderItemOfferDto[]`) exposing live trader cash
     and barter offers (`assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`, `isBarter`, `costs`,
-    `requiredQuestId?`, `requiredQuestStage?`, `buyRestrictionMax?`) filtered to tracked templates across quests,
-    Hideout upgrades, and Hideout production recipes (`endProductTpl` plus `Item`/`Tool`/`Resource` ingredients).
+    `requiredQuestId?`, `requiredQuestStage?`, `buyRestrictionMax?`) filtered to tracked templates across quests
+    (including `requiredKeys`), Hideout upgrades, and Hideout production recipes (`endProductTpl` plus
+    `Item`/`Tool`/`Resource` ingredients).
 - **`GET /questboard/api/status`**:
   - `profile.experience`: selected profile's cumulative PMC experience (`long`, defaulting to `0`).
   - `quests[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
@@ -126,8 +141,8 @@ compatible:
     `objectives`).
 - **`GET /questboard/api/items`** (and `itemsVersion` / `trackedTemplateCount` via `/questboard/api/items/version`):
   - `trackedTemplateCount`: count of tracked item templates across non-quest-item quest requirements (including
-    `weaponAssembly` and active repeatable quests), Hideout upgrade `Item` requirements, and unlocked Hideout
-    production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
+    `weaponAssembly`, curated quest keys, and active repeatable quests), Hideout upgrade `Item` requirements, and
+    unlocked Hideout production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
   - `items[]` (`RequiredItemInventoryStackDto`): qualifier-aware inventory stack buckets. Includes optional
     `equippedCount` (integer omitted when `0`), tracking items currently worn in PMC equipment slots or attached to
     equipped weapons without counting backpack/rig pockets/stash cargo.
@@ -136,10 +151,12 @@ compatible:
   - `loadout`: optional `PmcLoadoutSnapshotDto` object (omitted when `null`) with `equippedWeapons`, `equippedGear`,
     `carriedItems`, `questRaidItems`, and `questStashItems` extracted from the selected PMC's equipped slots, carried
     containers, in-raid quest pouch, and quest stash.
+  - `ownedKeys`: optional array of `OwnedKeyStatusDto` objects (omitted when `null`) summarizing tracked key and
+    keycard counts (`inPouchCount`, `inStashCount`, `carriedCount`, `remainingUses?`, `maxUses?`).
   - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items` (including
-    `equippedCount`), `categoryCounts`, and the canonicalized `loadout` snapshot (including equipped weapons/mods, gear,
-    carried containers, `questRaidItems`, and `questStashItems`) so loadout, equipped-item, or quest-pouch edits
-    trigger fresh snapshots on conditional `?knownItemsVersion=` polls.
+    `equippedCount`), `categoryCounts`, the canonicalized `loadout` snapshot (including equipped weapons/mods, gear,
+    carried containers, `questRaidItems`, and `questStashItems`), and `ownedKeys` so loadout, key placement, key-use,
+    or quest-pouch edits trigger fresh snapshots on conditional `?knownItemsVersion=` polls.
 - **`GET /questboard/api/hideout`** (and `hideoutVersion` via `/questboard/api/hideout/version`):
   - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
     non-currency Hideout upgrade item requirements require Found-in-Raid status.

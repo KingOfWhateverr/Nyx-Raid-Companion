@@ -39,7 +39,9 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
   const [hideCompletedQuests, setHideCompletedQuests] = useState(true);
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
+  const [hasNoteOnly, setHasNoteOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
+  const questNotes = state.questNotes;
 
   const normalizedSelected =
     normalizeMapBucketId(selectedMapId) ??
@@ -178,6 +180,7 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
       if (pinnedOnly && !pinnedQuestIds.has(quest.questId)) continue;
       if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) continue;
       if (moddedOnly && !quest.isModded) continue;
+      if (hasNoteOnly && !questNotes[quest.questId]) continue;
 
       if (qLower) {
         const title = getQuestDisplayTitle(quest).toLowerCase();
@@ -224,6 +227,8 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
     hideCompletedQuests,
     kappaOnly,
     moddedOnly,
+    hasNoteOnly,
+    questNotes,
     pinnedOnly,
     pinnedQuestIds,
   ]);
@@ -396,6 +401,14 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
             />
             <span>{t("common.modded")}</span>
           </label>
+          <label class="nqt-toggle-chip">
+            <input
+              type="checkbox"
+              checked={hasNoteOnly}
+              onChange={(e) => setHasNoteOnly(e.currentTarget.checked)}
+            />
+            <span>{t("notes.hasNoteFilter")}</span>
+          </label>
         </div>
 
         {mapQuests.length === 0 ? (
@@ -406,7 +419,8 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
               hideCompletedQuests ||
               pinnedOnly ||
               kappaOnly ||
-              moddedOnly) && (
+              moddedOnly ||
+              hasNoteOnly) && (
               <div class="nqt-tag-row">
                 <button
                   type="button"
@@ -418,6 +432,7 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
                     setPinnedOnly(false);
                     setKappaOnly(false);
                     setModdedOnly(false);
+                    setHasNoteOnly(false);
                   }}
                 >
                   {t("progress.resetFilters")}
@@ -477,6 +492,11 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
                     )}
                     {quest.isModded && (
                       <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                    )}
+                    {questNotes[quest.questId] && (
+                      <span class="nqt-tag nqt-tag-note" title={questNotes[quest.questId]}>
+                        {t("notes.badge")}
+                      </span>
                     )}
                     <EventCategoryBadge event={quest.event} compact />
                   </div>

@@ -962,6 +962,25 @@ const hu: TranslationDictionary = {
   "ops.mapSynergyTitle": "Raid felkészülés megnyitása: {map}",
   "ops.expiringSoon": "Hamarosan lejár · {duration}",
   "ops.objectivesProgress": "{ready}/{total} kész",
+
+  "keys.title": "Magaddal viendő kulcsok ({count})",
+  "keys.detailHeading": "Szükséges kulcsok ({count})",
+  "keys.none": "Ehhez a pályához az aktív feladatokhoz nem kell zárt szobához tartozó kulcs.",
+  "keys.statusInPouch": "Táskában",
+  "keys.statusInStash": "Raktárban ({count})",
+  "keys.statusMissing": "Hiányzik",
+  "keys.optional": "Opcionális",
+  "keys.usesRemaining": "{remaining}/{max} használat",
+  "notes.heading": "Személyes jegyzet",
+  "notes.addPrompt": "Személyes jegyzet hozzáadása",
+  "notes.placeholder":
+    "Írj emlékeztetőket, spawn-tippeket, kulcsokat vagy mod jegyzeteket ehhez a küldetéshez…",
+  "notes.save": "Mentés",
+  "notes.clear": "Törlés",
+  "notes.saved": "Mentve",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Jegyzet",
+  "notes.hasNoteFilter": "Van jegyzet",
 };
 
 export default hu;

@@ -962,6 +962,25 @@ const it: TranslationDictionary = {
   "ops.mapSynergyTitle": "Apri Preparazione raid per {map}",
   "ops.expiringSoon": "In scadenza · {duration}",
   "ops.objectivesProgress": "{ready}/{total} pronti",
+
+  "keys.title": "Chiavi da portare ({count})",
+  "keys.detailHeading": "Chiavi richieste ({count})",
+  "keys.none": "Nessuna chiave per stanze chiuse richiesta per le missioni attive su questa mappa.",
+  "keys.statusInPouch": "In tasca",
+  "keys.statusInStash": "In deposito ({count})",
+  "keys.statusMissing": "Mancante",
+  "keys.optional": "Opzionale",
+  "keys.usesRemaining": "{remaining}/{max} usi",
+  "notes.heading": "Nota personale",
+  "notes.addPrompt": "Aggiungi nota personale",
+  "notes.placeholder":
+    "Scrivi promemoria, consigli sugli spawn, chiavi o note sui mod per questa missione…",
+  "notes.save": "Salva",
+  "notes.clear": "Cancella",
+  "notes.saved": "Salvata",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Nota",
+  "notes.hasNoteFilter": "Con nota",
 };
 
 export default it;

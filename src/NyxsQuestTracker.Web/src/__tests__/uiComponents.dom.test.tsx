@@ -52,7 +52,7 @@ const GRIP_TPL = "5a7c147ce899ef001503ffb5";
 const STOCK_CAT_ID = "55818a594bdc2db9688b456a";
 
 const LEAKED_KEY_RE =
-  /\b(?:common|status|event|reward|objectiveType|trigger|topbar|boot|search|detail|tree|traders|maps|catalog|progress|settings|pin|repeatable|timegate|constraint|derank|fork|pathCost|alert|recap|loadout|handIn|overview|craft|globalLoot|hideout|verdict|dashboard|tasks|unlocks|achievements|raidPrep|traderOffer|tooltip)\.[a-zA-Z0-9_]+/;
+  /\b(?:common|status|event|reward|objectiveType|trigger|topbar|boot|search|detail|tree|traders|maps|catalog|progress|settings|pin|repeatable|timegate|constraint|derank|fork|pathCost|alert|recap|loadout|handIn|overview|craft|globalLoot|hideout|verdict|dashboard|tasks|unlocks|achievements|raidPrep|traderOffer|tooltip|keys|notes)\.[a-zA-Z0-9_]+/;
 
 interface BackendFixture {
   indexVersion: string;
@@ -311,6 +311,13 @@ function setupFetchMock(): void {
         pinnedQuestIds: fx.pinnedQuestIds ?? [],
         pinnedHideoutTargets: fx.pinnedHideoutTargets ?? [],
         pinnedCraftIds: fx.pinnedCraftIds ?? [],
+      });
+    }
+    if (path === "/questboard/api/settings/notes") {
+      return jsonResponse({
+        ok: true,
+        profileId: profile.profileId,
+        notes: {},
       });
     }
 

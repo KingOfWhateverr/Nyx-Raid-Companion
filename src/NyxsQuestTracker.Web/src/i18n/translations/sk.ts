@@ -960,6 +960,26 @@ const sk: TranslationDictionary = {
   "ops.mapSynergyTitle": "Otvoriť Prípravu na raid pre {map}",
   "ops.expiringSoon": "Čoskoro vyprší · {duration}",
   "ops.objectivesProgress": "{ready}/{total} pripravených",
+
+  "keys.title": "Kľúče so sebou ({count})",
+  "keys.detailHeading": "Požadované kľúče ({count})",
+  "keys.none":
+    "Pre aktívne úlohy na tejto mape nie sú potrebné žiadne kľúče od zamknutých miestností.",
+  "keys.statusInPouch": "Vo vrecku",
+  "keys.statusInStash": "V skrýši ({count})",
+  "keys.statusMissing": "Chýba",
+  "keys.optional": "Voliteľné",
+  "keys.usesRemaining": "{remaining}/{max} použití",
+  "notes.heading": "Osobná poznámka",
+  "notes.addPrompt": "Pridať osobnú poznámku",
+  "notes.placeholder":
+    "Napíš pripomienky, tipy k spawnu, kľúče alebo poznámky k modom pre túto úlohu…",
+  "notes.save": "Uložiť",
+  "notes.clear": "Vymazať",
+  "notes.saved": "Uložené",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Poznámka",
+  "notes.hasNoteFilter": "S poznámkou",
 };
 
 export default sk;

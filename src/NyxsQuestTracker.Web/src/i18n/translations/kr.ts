@@ -957,6 +957,24 @@ const kr: TranslationDictionary = {
   "ops.mapSynergyTitle": "{map} 레이드 준비 열기",
   "ops.expiringSoon": "곧 만료됨 · {duration}",
   "ops.objectivesProgress": "{ready}/{total} 준비됨",
+
+  "keys.title": "챙길 열쇠 ({count})",
+  "keys.detailHeading": "필요한 열쇠 ({count})",
+  "keys.none": "이 맵의 진행 중인 퀘스트에는 잠긴 방 열쇠가 필요하지 않습니다.",
+  "keys.statusInPouch": "보안 컨테이너",
+  "keys.statusInStash": "보관함 ({count})",
+  "keys.statusMissing": "부족",
+  "keys.optional": "선택",
+  "keys.usesRemaining": "{remaining}/{max}회 사용 가능",
+  "notes.heading": "개인 메모",
+  "notes.addPrompt": "개인 메모 추가",
+  "notes.placeholder": "이 퀘스트에 대한 알림, 스폰 팁, 열쇠 또는 모드 메모를 작성하세요…",
+  "notes.save": "저장",
+  "notes.clear": "비우기",
+  "notes.saved": "저장됨",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "메모",
+  "notes.hasNoteFilter": "메모 있음",
 };
 
 export default kr;

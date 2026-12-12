@@ -9,6 +9,7 @@ import type {
   PinnedQuestsResponseDto,
   QuestBoardMetaDto,
   QuestBoardProfilesResponseDto,
+  QuestNotesResponseDto,
   QuestStatusApiResponse,
   QuestStatusVersionResponseDto,
   QuestTreeIndexResponseDto,
@@ -282,6 +283,41 @@ export function updatePinnedQuests(
     pinnedQuestIds,
     pinnedHideoutTargets,
     pinnedCraftIds,
+  });
+}
+
+export function fetchQuestNotes(profileId?: string): Promise<QuestNotesResponseDto> {
+  return requestJson<QuestNotesResponseDto>(withProfileQuery("/api/settings/notes", { profileId }));
+}
+
+export function saveQuestNote(
+  questId: string,
+  note: string,
+  profileId?: string
+): Promise<QuestNotesResponseDto> {
+  const body: Record<string, string> = { questId, note };
+  if (profileId) {
+    body.profileId = profileId;
+  }
+  return requestJson<QuestNotesResponseDto>("/api/settings/notes", {
+    method: "POST",
+    headers: JSON_POST_HEADERS,
+    body: JSON.stringify(body),
+  });
+}
+
+export function replaceQuestNotes(
+  notes: Record<string, string>,
+  profileId?: string
+): Promise<QuestNotesResponseDto> {
+  const body: Record<string, unknown> = { notes };
+  if (profileId) {
+    body.profileId = profileId;
+  }
+  return requestJson<QuestNotesResponseDto>("/api/settings/notes", {
+    method: "POST",
+    headers: JSON_POST_HEADERS,
+    body: JSON.stringify(body),
   });
 }
 

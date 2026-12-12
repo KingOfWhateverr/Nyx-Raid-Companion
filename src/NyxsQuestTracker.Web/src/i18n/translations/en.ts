@@ -955,6 +955,24 @@ const en = {
   "ops.mapSynergyTitle": "Open Raid Prep on {map}",
   "ops.expiringSoon": "Expiring Soon · {duration}",
   "ops.objectivesProgress": "{ready}/{total} ready",
+
+  "keys.title": "Keys to Bring ({count})",
+  "keys.detailHeading": "Required Keys ({count})",
+  "keys.none": "No locked-room keys required for active tasks on this map.",
+  "keys.statusInPouch": "In Pouch",
+  "keys.statusInStash": "In Stash ({count})",
+  "keys.statusMissing": "Missing",
+  "keys.optional": "Optional",
+  "keys.usesRemaining": "{remaining}/{max} uses",
+  "notes.heading": "Personal Note",
+  "notes.addPrompt": "Add Personal Note",
+  "notes.placeholder": "Write reminders, spawn tips, keys, or modded notes for this quest…",
+  "notes.save": "Save",
+  "notes.clear": "Clear",
+  "notes.saved": "Saved",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Note",
+  "notes.hasNoteFilter": "Has Note",
 } as const;
 
 export default en;

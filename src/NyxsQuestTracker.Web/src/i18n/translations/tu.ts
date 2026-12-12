@@ -960,6 +960,25 @@ const tu: TranslationDictionary = {
   "ops.mapSynergyTitle": "{map} için Baskın Hazırlığını Aç",
   "ops.expiringSoon": "Yakında Bitiyor · {duration}",
   "ops.objectivesProgress": "{ready}/{total} hazır",
+
+  "keys.title": "Götürülecek Anahtarlar ({count})",
+  "keys.detailHeading": "Gerekli Anahtarlar ({count})",
+  "keys.none": "Bu haritadaki aktif görevler için kilitli oda anahtarı gerekmiyor.",
+  "keys.statusInPouch": "Çantada",
+  "keys.statusInStash": "Zulada ({count})",
+  "keys.statusMissing": "Eksik",
+  "keys.optional": "İsteğe Bağlı",
+  "keys.usesRemaining": "{remaining}/{max} kullanım",
+  "notes.heading": "Kişisel Not",
+  "notes.addPrompt": "Kişisel Not Ekle",
+  "notes.placeholder":
+    "Bu görev için hatırlatmalar, doğma ipuçları, anahtarlar veya mod notları yazın…",
+  "notes.save": "Kaydet",
+  "notes.clear": "Temizle",
+  "notes.saved": "Kaydedildi",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Not",
+  "notes.hasNoteFilter": "Notlu",
 };
 
 export default tu;
