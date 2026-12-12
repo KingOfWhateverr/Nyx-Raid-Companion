@@ -17,8 +17,8 @@ https://127.0.0.1:6969/questboard
 - Responses containing live profile or index state use `Cache-Control: no-store`.
 - Embedded SPA assets (`app.css`, `app.js`) use immutable caching with `ETag`; map banners, trader avatars, and
   achievement icons use public `ETag` / `Last-Modified` caching.
-- All versioned HTTP API responses (`index`, `v1/index`, `status`, `items`, `hideout`, `skills`, `achievements`) report
-  the unified contract `apiVersion: "1.0.0"` (`QuestBoardVersions.ApiVersion`).
+- All versioned HTTP API responses (`index`, `status`, `items`, `hideout`, `skills`, `achievements`) report the
+  unified contract `apiVersion: "1.0.0"` (`QuestBoardVersions.ApiVersion`).
 
 ## Main routes
 
@@ -32,8 +32,7 @@ https://127.0.0.1:6969/questboard
 | GET | `/questboard/assets/trader-avatar/{traderId}` | Read a configured trader avatar asset. |
 | GET | `/questboard/assets/achievement-icon/{achievementId}` | Read a configured achievement icon asset. |
 | GET | `/questboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`). |
-| GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "1.0.0"`). POST is required for `rebuild` or `file`/`writeFile`. |
-| GET/POST | `/questboard/api/v1/index` | Read the flat quest index (`apiVersion: "1.0.0"`). POST is required for `rebuild`. |
+| GET/POST | `/questboard/api/index` | Read the tree-shaped quest index (`apiVersion: "1.0.0"`). POST is required for `rebuild`. |
 | POST | `/questboard/api/admin/rebuild` | Invalidate catalog/snapshot caches and start a background index rebuild (`202 Accepted`). |
 | GET | `/questboard/api/admin/rebuild/status` | Read index rebuild state. |
 | GET | `/questboard/api/profiles` | Read available profiles and the selected profile. |
@@ -51,13 +50,6 @@ https://127.0.0.1:6969/questboard
 | GET/POST | `/questboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
 | GET/POST | `/questboard/api/settings/pins` | Read or update per-profile pinned quest IDs, Hideout targets, and craft IDs persisted in `data/pins.json`. |
 | POST | `/questboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
-
-Debug routes are registered and return `200` only when `enableDebugEndpoints` is `true` in the runtime settings file
-(`data/settings.json`); otherwise they return `404`. Debug options that write files also require POST. The debug
-routes are:
-
-- `GET/POST /questboard/debug/raw-quest-db`
-- `GET/POST /questboard/debug/location-hints`
 
 ## Settings endpoints
 

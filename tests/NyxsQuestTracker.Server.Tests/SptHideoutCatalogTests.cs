@@ -298,8 +298,7 @@ public sealed class SptHideoutCatalogTests
             new ItemDisplayNameResolver(localeCatalog, itemCatalog),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
         var rewardExtractor = new QuestIndexRewardExtractor(
             displayNames,
             new TraderLocaleResolver(localeCatalog),
@@ -332,8 +331,8 @@ public sealed class SptHideoutCatalogTests
         Assert.Same(achBefore, achievementCatalog.LoadAll(out _));
 
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, displayNames);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         var services = new ServiceCollection();
         services.AddSingleton(areaCatalog);

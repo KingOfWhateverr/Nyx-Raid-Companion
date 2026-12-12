@@ -287,8 +287,7 @@ public sealed class QuestRewardAndTreeEdgeTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver);
     }

@@ -613,8 +613,8 @@ public sealed class SptTraderAssortOfferCatalogTests
 
         var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         var services = new ServiceCollection();
         services.AddSingleton(offerCatalog);
@@ -799,8 +799,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNames, tradersTable);
     }
@@ -812,8 +811,8 @@ public sealed class SptTraderAssortOfferCatalogTests
         Directory.CreateDirectory(tempDirectory);
         var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -889,8 +888,7 @@ public sealed class SptTraderAssortOfferCatalogTests
                 new ItemDisplayNameResolver(localeCatalog, itemTemplates),
                 new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback),
-                new LocaleDiagnosticsService(localeCatalog, questLocale));
+                new AchievementDisplayNameResolver(localeCatalog, fallback));
 
             var phraseCatalog = new ServerPhraseCatalog(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);

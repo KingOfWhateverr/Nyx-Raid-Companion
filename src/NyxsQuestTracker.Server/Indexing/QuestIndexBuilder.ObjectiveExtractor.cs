@@ -22,7 +22,7 @@ internal sealed class QuestObjectiveExtractor
         QuestDefinitionBuildModel definition,
         IReadOnlyDictionary<string, string?> questNameHintsById,
         MapResolutionCounters mapResolutionCounters,
-        QuestIndexDiagnosticsCollector diagnostics)
+        QuestIndexBuilder.BuildDiagnostics diagnostics)
     {
         var finishRoots = SerializeConditionRoots(definition.QuestId, definition.FinishConditions, "finish", diagnostics);
         var failRoots = SerializeConditionRoots(definition.QuestId, definition.FailConditions, "fail", diagnostics);
@@ -52,7 +52,7 @@ internal sealed class QuestObjectiveExtractor
         string questId,
         IReadOnlyList<object?> conditions,
         string category,
-        QuestIndexDiagnosticsCollector diagnostics)
+        QuestIndexBuilder.BuildDiagnostics diagnostics)
     {
         var roots = new List<JsonElement>(conditions.Count);
         foreach (var condition in conditions)
@@ -82,11 +82,11 @@ internal sealed class QuestObjectiveExtractor
         IReadOnlyList<JsonElement> roots,
         string questId,
         string category,
-        QuestIndexDiagnosticsCollector diagnostics)
+        QuestIndexBuilder.BuildDiagnostics diagnostics)
     {
         try
         {
-            return ConditionFlattener.BuildObjectives(roots, diagnostics.UnknownConditionTypes, diagnostics.ConditionDiagnostics);
+            return ConditionFlattener.BuildObjectives(roots, diagnostics.UnknownConditionTypes);
         }
         catch (QuestDataBoundsException ex)
         {

@@ -35,12 +35,12 @@ public sealed class QuestIndexRuntimeStateTests
     public void NewIndexContentInvalidatesCachedTree()
     {
         var state = new QuestIndexRuntimeState();
-        state.StoreSuccessfulBuild(CreateIndex("index-a"), "hash-a", "filter-a", CreateConditionDiagnostics(), CreateMinLevelDiagnostics());
+        state.StoreSuccessfulBuild(CreateIndex("index-a"), "hash-a", "filter-a");
         state.StoreTree(CreateTree("index-a"), "hash-a");
 
         Assert.True(state.TryGetCachedTree("hash-a", out _));
 
-        state.StoreSuccessfulBuild(CreateIndex("index-b"), "hash-b", "filter-a", CreateConditionDiagnostics(), CreateMinLevelDiagnostics());
+        state.StoreSuccessfulBuild(CreateIndex("index-b"), "hash-b", "filter-a");
 
         Assert.False(state.TryGetCachedTree("hash-a", out _));
     }
@@ -124,24 +124,5 @@ public sealed class QuestIndexRuntimeStateTests
             BuildDurationMs: 0,
             Stats: new QuestTreeIndexStatsDto(0, 0, 0, 0),
             Traders: []);
-    }
-
-    private static ConditionDiagnosticsResponseDto CreateConditionDiagnostics()
-    {
-        return new ConditionDiagnosticsResponseDto(
-            GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
-            MapCatalog: new MapCatalogDiagnosticsDto(false, null, 0),
-            ConditionTypes: [],
-            UnknownConditionTypes: new Dictionary<string, int>(),
-            MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
-    }
-
-    private static MinLevelDiagnosticsResponseDto CreateMinLevelDiagnostics()
-    {
-        return new MinLevelDiagnosticsResponseDto(
-            GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
-            MaxValidLevel: 79,
-            InvalidExtractedCount: 0,
-            InvalidExtracted: []);
     }
 }

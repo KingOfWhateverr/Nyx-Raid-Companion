@@ -16,7 +16,6 @@ public sealed class QuestBoardVersionsAndSha256Tests
         Assert.Equal(2, QuestBoardVersions.Schemas.QuestVisibility);
         Assert.Equal(1, QuestBoardVersions.Schemas.Locale);
         Assert.Equal(1, QuestBoardVersions.Schemas.ProfileSelection);
-        Assert.Equal(1, QuestBoardVersions.Schemas.RuntimeSettings);
         Assert.Equal(3, QuestBoardVersions.Schemas.EventQuestsCatalog);
         Assert.Equal(1, QuestBoardVersions.Schemas.QuestMapOverrides);
     }

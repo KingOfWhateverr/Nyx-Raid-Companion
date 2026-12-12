@@ -19,9 +19,4 @@ public sealed class QuestBoardIndexController : ControllerBase
     [HttpPost("api/index")]
     public Task GetIndexTreeAsync()
         => QuestBoardIndexEndpoints.HandleIndexTreeAsync(HttpContext, _logger);
-
-    [HttpGet("api/v1/index")]
-    [HttpPost("api/v1/index")]
-    public Task GetIndexAsync()
-        => QuestBoardIndexEndpoints.HandleIndexDtoAsync(HttpContext, _logger);
 }

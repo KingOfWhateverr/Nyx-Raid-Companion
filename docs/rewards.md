@@ -60,9 +60,9 @@ Work from reward type first:
 
 ## Localized reward labels
 
-- **Server-side phrases**: reward handlers under `src/NyxsQuestTracker.Server/Indexing/Rewards/` format reward labels
-  using `ServerPhraseCatalog` across all 17 SPT languages combined with active-locale names from `SptDisplayNameResolver`,
-  `TraderLocaleResolver`, `HideoutLocaleResolver`, and `SkillDisplayNameResolver`.
+- **Server-side phrases**: `QuestIndexRewardExtractor` (`src/NyxsQuestTracker.Server/Indexing/QuestIndexRewardExtractor.cs`)
+  formats reward labels using `ServerPhraseCatalog` across all 17 SPT languages combined with active-locale names from
+  `SptDisplayNameResolver`, `TraderLocaleResolver`, `HideoutLocaleResolver`, and `SkillDisplayNameResolver`.
 - **Frontend canonical labels**: `formatRewardTypeLabel` and `formatRewardDisplay` in
   `src/NyxsQuestTracker.Web/src/i18n/labels.ts` map `QuestRewardDto.type` to localized canonical reward category labels
   and display the `"On Accept"` stage pill when `stage` is `"Started"` (while stripping any legacy `" (On Accept)"`

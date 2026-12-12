@@ -40,12 +40,6 @@ public sealed class QuestIndexRuntimeState
 
     public string? CachedTreeContentHash => System.Threading.Volatile.Read(ref _treeCache)?.ContentHash;
 
-    public ConditionDiagnosticsResponseDto? CachedConditionDiagnostics =>
-        System.Threading.Volatile.Read(ref _indexCache)?.ConditionDiagnostics;
-
-    public MinLevelDiagnosticsResponseDto? CachedMinLevelDiagnostics =>
-        System.Threading.Volatile.Read(ref _indexCache)?.MinLevelDiagnostics;
-
     public bool IsBuildInProgress => System.Threading.Volatile.Read(ref _buildStatus).State == BuildState.Building;
 
     public bool HasCachedIndex => System.Threading.Volatile.Read(ref _indexCache) is not null;
@@ -93,27 +87,6 @@ public sealed class QuestIndexRuntimeState
 
         cachedTree = null!;
         return false;
-    }
-
-    public ConditionDiagnosticsResponseDto GetConditionDiagnosticsOrDefault(MapCatalogDiagnosticsDto mapCatalog)
-    {
-        return System.Threading.Volatile.Read(ref _indexCache)?.ConditionDiagnostics
-            ?? new ConditionDiagnosticsResponseDto(
-            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-            MapCatalog: mapCatalog,
-            ConditionTypes: [],
-            UnknownConditionTypes: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-            MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
-    }
-
-    public MinLevelDiagnosticsResponseDto GetMinLevelDiagnosticsOrDefault(int maxValidLevel)
-    {
-        return System.Threading.Volatile.Read(ref _indexCache)?.MinLevelDiagnostics
-            ?? new MinLevelDiagnosticsResponseDto(
-            GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
-            MaxValidLevel: maxValidLevel,
-            InvalidExtractedCount: 0,
-            InvalidExtracted: []);
     }
 
     public (BuildState State, long StartedUtcTicks, long CompletedUtcTicks, string? LastError) GetBuildStateSnapshot()
@@ -251,9 +224,7 @@ public sealed class QuestIndexRuntimeState
     public void StoreSuccessfulBuild(
         QuestIndexResponseDto dto,
         string contentHash,
-        string filterSignature,
-        ConditionDiagnosticsResponseDto conditionDiagnostics,
-        MinLevelDiagnosticsResponseDto minLevelDiagnostics)
+        string filterSignature)
     {
         var previous = System.Threading.Volatile.Read(ref _indexCache);
         System.Threading.Volatile.Write(
@@ -261,9 +232,7 @@ public sealed class QuestIndexRuntimeState
             new IndexCacheSnapshot(
                 dto,
                 contentHash,
-                filterSignature,
-                conditionDiagnostics,
-                minLevelDiagnostics));
+                filterSignature));
 
         if (previous is null || !previous.ContentHash.Equals(contentHash, StringComparison.Ordinal))
         {
@@ -306,9 +275,7 @@ public sealed class QuestIndexRuntimeState
     private sealed record IndexCacheSnapshot(
         QuestIndexResponseDto Index,
         string ContentHash,
-        string FilterSignature,
-        ConditionDiagnosticsResponseDto ConditionDiagnostics,
-        MinLevelDiagnosticsResponseDto MinLevelDiagnostics);
+        string FilterSignature);
 
     private sealed record TreeCacheSnapshot(QuestTreeIndexResponseDto Tree, string ContentHash);
 

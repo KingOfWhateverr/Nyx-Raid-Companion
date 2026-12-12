@@ -10,7 +10,6 @@ public sealed class QuestIndexWarmupService
 {
     private readonly QuestIndexRuntimeState _runtimeState;
     private readonly QuestIndexBuildPipeline _buildPipeline;
-    private readonly QuestIndexBuildCache _buildCache;
     private readonly ISptLogger<NyxsQuestTrackerMod> _logger;
     private readonly object _queueGate = new();
     private Task? _backgroundWork;
@@ -18,12 +17,10 @@ public sealed class QuestIndexWarmupService
     public QuestIndexWarmupService(
         QuestIndexRuntimeState runtimeState,
         QuestIndexBuildPipeline buildPipeline,
-        QuestIndexBuildCache buildCache,
         ISptLogger<NyxsQuestTrackerMod> logger)
     {
         _runtimeState = runtimeState;
         _buildPipeline = buildPipeline;
-        _buildCache = buildCache;
         _logger = logger;
     }
 
@@ -32,7 +29,7 @@ public sealed class QuestIndexWarmupService
         return TryStartBackgroundWork(
             blockIfReady: false,
             trigger,
-            operationId => () => RebuildAndPersist(trigger, operationId));
+            operationId => () => Rebuild(trigger, operationId));
     }
 
     public void KickoffStartupWarmAsync()
@@ -40,7 +37,7 @@ public sealed class QuestIndexWarmupService
         TryStartBackgroundWork(
             blockIfReady: true,
             trigger: "startup",
-            operationId => () => WarmAndPersistOnStartup(operationId));
+            operationId => () => WarmOnStartup(operationId));
     }
 
     internal bool TryStartBackgroundWork(
@@ -86,7 +83,7 @@ public sealed class QuestIndexWarmupService
         }
     }
 
-    private void WarmAndPersistOnStartup(long operationId)
+    private void WarmOnStartup(long operationId)
     {
         if (!_runtimeState.TryMarkStartupWarmCompleted())
         {
@@ -96,9 +93,9 @@ public sealed class QuestIndexWarmupService
 
         try
         {
-            if (_runtimeState.ShouldLogStartupRebuildWarning() && !_buildCache.SnapshotPresent())
+            if (_runtimeState.ShouldLogStartupRebuildWarning() && !_runtimeState.HasCachedIndex)
             {
-                _logger.Warning("[Nyx''s Quest Tracker] Quest index snapshot not found on disk; a full rebuild will run (async).");
+                _logger.Warning("[Nyx''s Quest Tracker] Quest index will build in the background.");
             }
 
             var index = _buildPipeline.GetOrBuild(forceRebuild: false, trigger: "startup");
@@ -114,18 +111,17 @@ public sealed class QuestIndexWarmupService
                 return;
             }
 
-            _buildCache.PersistIndex(index, "Startup warm");
             _runtimeState.TryMarkReady(operationId);
         }
         catch (Exception ex)
         {
-            LogErrorNoThrow($"[Nyx''s Quest Tracker] Startup index warm/persist failed: {ex}");
+            LogErrorNoThrow($"[Nyx''s Quest Tracker] Startup index warm failed: {ex}");
             _runtimeState.TryMarkFailed(operationId, ex.ToString());
             _runtimeState.ResetStartupWarmCompleted();
         }
     }
 
-    private void RebuildAndPersist(string trigger, long operationId)
+    private void Rebuild(string trigger, long operationId)
     {
         try
         {
@@ -142,7 +138,6 @@ public sealed class QuestIndexWarmupService
                 return;
             }
 
-            _buildCache.PersistIndex(index, "Rebuild");
             _runtimeState.TryMarkReady(operationId);
         }
         catch (Exception ex)
@@ -176,7 +171,7 @@ public sealed class QuestIndexWarmupService
         }
         catch
         {
-            // Background-work containment must not depend on diagnostics being available.
+            // Background-work containment must not depend on logging availability.
         }
     }
 }

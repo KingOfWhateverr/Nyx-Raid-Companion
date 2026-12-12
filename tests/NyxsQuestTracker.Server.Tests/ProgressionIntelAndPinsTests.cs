@@ -6,7 +6,6 @@ using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Indexing;
-using NyxsQuestTracker.Server.Indexing.Rewards;
 using NyxsQuestTracker.Server.Items;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
@@ -749,10 +748,6 @@ public sealed class ProgressionIntelAndPinsTests
         Assert.Equal("TraderStanding", rewards[2].Type);
         Assert.Equal(PraporId, rewards[2].TargetTraderId);
         Assert.Equal(0.02d, rewards[2].StandingDelta);
-
-        var handler = new TraderStandingRewardHandler();
-        Assert.True(handler.CanHandle("TraderStanding"));
-        Assert.False(handler.CanHandle("Experience"));
     }
 
     [Fact]
@@ -1579,10 +1574,9 @@ public sealed class ProgressionIntelAndPinsTests
             logger: logger,
             displayNameResolver: displayNameResolver);
 
-        var buildCache = new QuestIndexBuildCache(runtimeState, builder, logger);
-        var buildPipeline = new QuestIndexBuildPipeline(buildCache, runtimeState, builder, null!, logger, null!);
-        var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, buildCache, logger);
-        var provider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
+        var buildPipeline = new QuestIndexBuildPipeline(runtimeState, builder, null!, logger);
+        var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
+        var provider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
 
         var indexDto = new QuestIndexResponseDto(
             ApiVersion: "1.0.0",
@@ -1591,20 +1585,11 @@ public sealed class ProgressionIntelAndPinsTests
             BuildDurationMs: 0,
             Stats: new QuestIndexStatsDto(tree.Stats.QuestCount, 0, tree.Stats.LeafCount),
             Quests: []);
-        var diagnostics = new ConditionDiagnosticsResponseDto(
-            tree.GeneratedAtUtc,
-            new MapCatalogDiagnosticsDto(false, null, 0),
-            [],
-            new Dictionary<string, int>(),
-            new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
-        var minLevelDiagnostics = new MinLevelDiagnosticsResponseDto(tree.GeneratedAtUtc, 79, 0, []);
 
         runtimeState.StoreSuccessfulBuild(
             indexDto,
             contentHash: tree.IndexVersion,
-            filterSignature: builder.GetCurrentFilterSignature(),
-            diagnostics,
-            minLevelDiagnostics);
+            filterSignature: builder.GetCurrentFilterSignature());
         runtimeState.StoreTree(tree, contentHash: tree.IndexVersion);
 
         return provider;
@@ -1799,8 +1784,7 @@ public sealed class ProgressionIntelAndPinsTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver, localeCatalog);
     }

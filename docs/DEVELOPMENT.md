@@ -150,7 +150,6 @@ marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases).
 
 At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:
 
-- `data/settings.json` - general mod settings (including `enableDebugEndpoints`)
 - `data/quest-visibility.json` - 3-state event and Arena quest visibility settings (schema v2 with v1 auto-migration)
 - `data/locale.json` - persisted display locale code
 - `data/profile-selection.json` - persisted selected PMC profile ID

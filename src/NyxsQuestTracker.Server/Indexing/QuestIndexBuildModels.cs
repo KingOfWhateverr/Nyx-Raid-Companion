@@ -1,11 +1,18 @@
 using System.Collections.Generic;
 using System.Text.Json;
 using NyxsQuestTracker.Core.Models;
-using SPTarkov.Server.Core.Models.Utils;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition;
 
 namespace NyxsQuestTracker.Server.Indexing;
+
+internal sealed record QuestIndexBuildContext(string ApiVersion, int MaxValidQuestLevel);
+
+internal sealed record QuestIndexBuildResult(
+    QuestIndexResponseDto Dto,
+    Dictionary<string, int> UnknownConditionTypes,
+    bool Success,
+    string ContentHash);
 
 internal sealed record QuestDefinitionBuildModel(
     SptQuest Quest,

@@ -189,7 +189,7 @@ public sealed partial class QuestIndexBuilder
     }
 
 
-    internal static int? ExtractMinLevel(string questId, string questName, IReadOnlyList<SptQuestCondition> startConditions, List<MinLevelAnomalyDto> anomalies, int maxValidQuestLevel)
+    internal static int? ExtractMinLevel(IReadOnlyList<SptQuestCondition> startConditions, int maxValidQuestLevel)
     {
         if (startConditions is null || startConditions.Count == 0)
         {
@@ -200,17 +200,7 @@ public sealed partial class QuestIndexBuilder
 
         foreach (var cond in startConditions)
         {
-            if (cond is null)
-            {
-                continue;
-            }
-
-            if (!string.Equals(cond.ConditionType, "Level", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!cond.Value.HasValue)
+            if (cond is null || !string.Equals(cond.ConditionType, "Level", StringComparison.Ordinal) || !cond.Value.HasValue)
             {
                 continue;
             }
@@ -218,10 +208,6 @@ public sealed partial class QuestIndexBuilder
             var v = (int)cond.Value.Value;
             if (v < 1 || v > maxValidQuestLevel)
             {
-                anomalies.Add(new MinLevelAnomalyDto(
-                    QuestId: questId,
-                    QuestName: questName,
-                    ExtractedLevel: v));
                 continue;
             }
 

@@ -64,8 +64,8 @@ and resolved against live SPT state by `SptSeasonalEventVisibilityResolver`:
 
 Version constants are centralized in `QuestBoardVersions` (`NyxsQuestTracker.Core`):
 
-- **HTTP API contract (`QuestBoardVersions.ApiVersion = "1.0.0"`)**: Every versioned endpoint (`index`, `v1/index`,
-  `status`, `items`, `hideout`, `skills`, `achievements`) returns `"apiVersion": "1.0.0"`.
+- **HTTP API contract (`QuestBoardVersions.ApiVersion = "1.0.0"`)**: Every versioned endpoint (`index`, `status`,
+  `items`, `hideout`, `skills`, `achievements`) returns `"apiVersion": "1.0.0"`.
 - **Index parser cache revision (`QuestBoardVersions.IndexParserRevision = "1.0.0"`)**: Included inside
   `QuestIndexBuilder.ComputeContentHash` so parser or tree projection upgrades invalidate `indexVersion` and browser
   `sessionStorage` caches cleanly.
@@ -74,7 +74,6 @@ Version constants are centralized in `QuestBoardVersions` (`NyxsQuestTracker.Cor
   - `data/quest-visibility.json`: `schemaVersion: 2` (`Schemas.QuestVisibility`)
   - `data/locale.json`: `schemaVersion: 1` (`Schemas.Locale`; legacy files without `schemaVersion` load cleanly)
   - `data/profile-selection.json`: `schemaVersion: 1` (`Schemas.ProfileSelection`; legacy files load cleanly)
-  - `data/settings.json`: `schemaVersion: 1` (`Schemas.RuntimeSettings`; legacy files load cleanly)
   - `data/event-quests.json` / `Assets/event-quests.master.json`: `version: 3` (`Schemas.EventQuestsCatalog`)
   - `Assets/quest-map-overrides.json`: `version: 1` (`Schemas.QuestMapOverrides`; newer versions log a warning and load
     best-effort)

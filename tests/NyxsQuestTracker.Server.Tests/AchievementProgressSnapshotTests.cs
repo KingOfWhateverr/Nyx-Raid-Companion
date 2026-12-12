@@ -520,8 +520,8 @@ public sealed class AchievementProgressSnapshotTests
         var tempDir = CreateTempDirectory("nqt-ach-cache");
         var logger = TestLoggerFactory.Create<NyxsQuestTrackerMod>();
         var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, null!, warmupService, null!);
+        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
+        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -568,8 +568,7 @@ public sealed class AchievementProgressSnapshotTests
                 new ItemDisplayNameResolver(localeCatalog, itemCatalog),
                 new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
-                new AchievementDisplayNameResolver(localeCatalog, fallback),
-                new LocaleDiagnosticsService(localeCatalog, questLocale));
+                new AchievementDisplayNameResolver(localeCatalog, fallback));
             var catalog = new SptAchievementCatalog(
                 templates,
                 CreateJsonUtil(),
@@ -1171,8 +1170,7 @@ public sealed class AchievementProgressSnapshotTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver, localeCatalog);
     }

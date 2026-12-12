@@ -1,15 +1,9 @@
 using System;
-using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Indexing;
-using NyxsQuestTracker.Server.IO;
 using SPTarkov.Server.Core.Models.Utils;
-using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Web.Endpoints;
 
@@ -17,7 +11,6 @@ internal static class QuestBoardIndexEndpoints
 {
     internal static async Task HandleIndexTreeAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
     {
-        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/index");
         try
         {
             using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
@@ -26,111 +19,30 @@ internal static class QuestBoardIndexEndpoints
                 return;
             }
 
-            var body = bodyRead.Document;
-            var options = ReadIndexTreeRequestOptions(context, body);
-            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(
-                    context,
-                    options.ForceRebuild || options.WriteFile))
+            var forceRebuild = QuestBoardEndpointUtilities.GetBoolParam(context, bodyRead.Document, "rebuild", defaultValue: false);
+            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, forceRebuild))
             {
                 return;
             }
 
-            perf.Set("forceRebuild", options.ForceRebuild).Set("includeUnresolved", options.IncludeUnresolved).Set("writeFile", options.WriteFile);
             var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-
-            if (!await TryEnsureIndexAvailableAsync(context, provider, options.ForceRebuild))
+            if (!await TryEnsureIndexAvailableAsync(context, provider, forceRebuild))
             {
                 return;
             }
 
             var tree = provider.GetOrBuildTree(forceRebuild: false);
-            perf.Set("questCount", tree.Stats.QuestCount).Set("objectiveCount", tree.Stats.LeafCount).Set("indexVersion", tree.IndexVersion);
             context.Response.Headers["Cache-Control"] = "no-store";
-
-            if (!options.IncludeUnresolved && !options.WriteFile)
-            {
-                await context.Response.WriteAsJsonAsync(tree);
-                return;
-            }
-
-            var payload = BuildUnresolvedIndexPayload(tree, provider.GetRawQuestsFromDb());
-            if (options.WriteFile)
-            {
-                var filePath = await DebugDumpWriter.WriteJsonAsync("index_unresolved", payload.Value, QuestBoardEndpointUtilities.DumpJsonOptions);
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = true,
-                    wroteFile = true,
-                    filePath,
-                    unresolvedObjectiveCount = payload.UnresolvedObjectiveCount,
-                    unresolvedQuestCount = payload.UnresolvedQuestCount
-                }, QuestBoardEndpointUtilities.DumpJsonOptions);
-                return;
-            }
-
-            await context.Response.WriteAsJsonAsync(payload.Value, QuestBoardEndpointUtilities.DumpJsonOptions);
+            await context.Response.WriteAsJsonAsync(tree);
         }
         catch (Exception ex)
         {
-            perf.Set("error", true);
             QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/index", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_failed" });
         }
     }
-
-    internal static async Task HandleIndexDtoAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
-    {
-        using var perf = QuestBoardPerformanceLogScope.Start(context, logger, "/api/v1/index");
-        try
-        {
-            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
-            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead))
-            {
-                return;
-            }
-
-            var body = bodyRead.Document;
-            var forceRebuild = QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: false);
-            if (await QuestBoardEndpointUtilities.RejectGetMutationAsync(context, forceRebuild))
-            {
-                return;
-            }
-
-            perf.Set("forceRebuild", forceRebuild);
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
-
-            if (!await TryEnsureIndexAvailableAsync(context, provider, forceRebuild))
-            {
-                return;
-            }
-
-            var dto = provider.GetOrBuild(forceRebuild: false);
-            perf.Set("questCount", dto.Stats.QuestCount).Set("objectiveRoots", dto.Stats.ObjectiveRootCount).Set("objectiveLeaves", dto.Stats.ObjectiveLeafCount).Set("indexVersion", dto.IndexVersion);
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(dto);
-        }
-        catch (Exception ex)
-        {
-            perf.Set("error", true);
-            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "/api/v1/index", ex);
-            context.Response.StatusCode = 500;
-            context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_v1_failed" });
-        }
-    }
-
-    private static IndexTreeRequestOptions ReadIndexTreeRequestOptions(HttpContext context, JsonDocument? body)
-        => new(
-            ForceRebuild: QuestBoardEndpointUtilities.GetBoolParam(context, body, "rebuild", defaultValue: false),
-            IncludeUnresolved:
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "unresolved", defaultValue: false) ||
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "includeUnresolved", defaultValue: false) ||
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "includeUnresolvedQuestData", defaultValue: false),
-            WriteFile:
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "file", defaultValue: false) ||
-                QuestBoardEndpointUtilities.GetBoolParam(context, body, "writeFile", defaultValue: false));
 
     private static async Task<bool> TryEnsureIndexAvailableAsync(HttpContext context, QuestIndexProvider provider, bool forceRebuild)
     {
@@ -249,50 +161,4 @@ internal static class QuestBoardIndexEndpoints
             return false;
         }
     }
-
-    private static UnresolvedIndexPayload BuildUnresolvedIndexPayload(QuestTreeIndexResponseDto tree, IReadOnlyList<SptQuest> rawDb)
-    {
-        var unresolvedObjectives = tree.Traders
-            .SelectMany(t => t.Quests.SelectMany(q => q.Objectives.Select(o => new
-            {
-                traderId = t.TraderId,
-                traderName = t.Name,
-                questId = q.QuestId,
-                questTitle = q.Title,
-                objective = o
-            })))
-            .Where(x => x.objective.Map is null ||
-                        (string.IsNullOrWhiteSpace(x.objective.Map.Id) && string.IsNullOrWhiteSpace(x.objective.Map.Name)))
-            .ToList();
-
-        var unresolvedQuestIds = unresolvedObjectives
-            .Select(x => x.questId)
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var unresolvedQuestData = unresolvedQuestIds
-            .Select(id => new { id, data = QuestBoardEndpointUtilities.TryFilterRawQuestDb(rawDb, id) })
-            .Where(x => x.data is not null)
-            .ToDictionary(x => x.id, x => x.data!, StringComparer.OrdinalIgnoreCase);
-
-        var payload = new
-        {
-            ok = true,
-            index = tree,
-            unresolved = new
-            {
-                objectiveCount = unresolvedObjectives.Count,
-                questCount = unresolvedQuestIds.Count,
-                objectives = unresolvedObjectives,
-                quests = unresolvedQuestData
-            }
-        };
-
-        return new UnresolvedIndexPayload(payload, unresolvedObjectives.Count, unresolvedQuestIds.Count);
-    }
-
-    private sealed record IndexTreeRequestOptions(bool ForceRebuild, bool IncludeUnresolved, bool WriteFile);
-
-    private sealed record UnresolvedIndexPayload(object Value, int UnresolvedObjectiveCount, int UnresolvedQuestCount);
 }

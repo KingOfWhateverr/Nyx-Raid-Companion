@@ -15,7 +15,6 @@ internal sealed class QuestDefinitionProjector
     public QuestDefinitionBuildModel Project(
         SptQuest quest,
         SptQuestConfigProvider.QuestConfigSnapshot questConfig,
-        QuestIndexDiagnosticsCollector diagnostics,
         int maxValidQuestLevel)
     {
         var questId = quest.Id.ToString();
@@ -37,7 +36,7 @@ internal sealed class QuestDefinitionProjector
         var finishConditions = quest.Conditions?.AvailableForFinish ?? [];
         var startConditions = quest.Conditions?.AvailableForStart ?? [];
         var failConditions = quest.Conditions?.Fail ?? [];
-        var minLevel = QuestIndexBuilder.ExtractMinLevel(questId, displayQuestName, startConditions, diagnostics.MinLevelAnomalies, maxValidQuestLevel);
+        var minLevel = QuestIndexBuilder.ExtractMinLevel(startConditions, maxValidQuestLevel);
 
         return new QuestDefinitionBuildModel(
             quest,

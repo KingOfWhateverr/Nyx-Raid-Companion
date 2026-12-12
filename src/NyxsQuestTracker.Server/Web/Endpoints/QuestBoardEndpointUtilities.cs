@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -279,38 +278,6 @@ internal static class QuestBoardEndpointUtilities
         return true;
     }
 
-    public static object? TryFilterRawQuestDb(object? raw, string questId)
-    {
-        if (raw is null)
-        {
-            return null;
-        }
-
-        if (raw is System.Collections.IDictionary dict)
-        {
-            return dict.Contains(questId) ? dict[questId] : null;
-        }
-
-        if (raw is System.Collections.IEnumerable enumerable && raw is not string)
-        {
-            foreach (var item in enumerable)
-            {
-                if (item is null)
-                {
-                    continue;
-                }
-
-                var id = TryGetIdString(item);
-                if (id is not null && id.Equals(questId, StringComparison.OrdinalIgnoreCase))
-                {
-                    return item;
-                }
-            }
-        }
-
-        return null;
-    }
-
     public static IndexBuildStateSnapshotDto ToIndexBuildStateSnapshot(QuestIndexProvider.IndexBuildStateSnapshot snapshot)
         => new(
             State: snapshot.State,
@@ -356,25 +323,6 @@ internal static class QuestBoardEndpointUtilities
         {
             // Diagnostics must never turn a contained endpoint failure into a host-level exception.
         }
-    }
-
-    private static string? TryGetIdString(object item)
-    {
-        var type = item.GetType();
-        foreach (var name in new[] { "Id", "_id", "id" })
-        {
-            var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-            if (property is not null && property.GetIndexParameters().Length == 0)
-            {
-                var value = property.GetValue(item);
-                if (value is not null)
-                {
-                    return value.ToString();
-                }
-            }
-        }
-
-        return null;
     }
 
     private sealed class FailureLogState

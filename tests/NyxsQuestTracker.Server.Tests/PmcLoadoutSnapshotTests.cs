@@ -518,11 +518,10 @@ public sealed class PmcLoadoutSnapshotTests
                 rewardExtractor: rewardExtractor,
                 logger: logger,
                 displayNameResolver: displayNameResolver);
-            var buildCache = new QuestIndexBuildCache(runtimeState, builder, logger);
-            var buildPipeline = new QuestIndexBuildPipeline(buildCache, runtimeState, builder, null!, logger, null!);
-            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, buildCache, logger);
-            var questIndexProvider = new QuestIndexProvider(runtimeState, null!, buildPipeline, warmupService, displayNameResolver);
-            var tree = new QuestTreeIndexResponseDto("2", "idx-loadout", "2026-01-01T00:00:00Z", 1, new QuestTreeIndexStatsDto(0, 0, 0, 0), []);
+            var buildPipeline = new QuestIndexBuildPipeline(runtimeState, builder, null!, logger);
+            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
+            var questIndexProvider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
+            var tree = new QuestTreeIndexResponseDto("1.0.0", "idx-loadout", "2026-01-01T00:00:00Z", 1, new QuestTreeIndexStatsDto(0, 0, 0, 0), []);
             var indexDto = new QuestIndexResponseDto(
                 ApiVersion: "1.0.0",
                 IndexVersion: tree.IndexVersion,
@@ -530,19 +529,10 @@ public sealed class PmcLoadoutSnapshotTests
                 BuildDurationMs: 0,
                 Stats: new QuestIndexStatsDto(0, 0, 0),
                 Quests: []);
-            var diagnostics = new ConditionDiagnosticsResponseDto(
-                tree.GeneratedAtUtc,
-                new MapCatalogDiagnosticsDto(false, null, 0),
-                [],
-                new Dictionary<string, int>(),
-                new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], []));
-            var minLevelDiagnostics = new MinLevelDiagnosticsResponseDto(tree.GeneratedAtUtc, 79, 0, []);
             runtimeState.StoreSuccessfulBuild(
                 indexDto,
                 contentHash: tree.IndexVersion,
-                filterSignature: builder.GetCurrentFilterSignature(),
-                diagnostics,
-                minLevelDiagnostics);
+                filterSignature: builder.GetCurrentFilterSignature());
             runtimeState.StoreTree(tree, tree.IndexVersion);
 
             var saveServer = new SaveServer(null!, [], null!, null!, null!, null!, TestLoggerFactory.Create<SaveServer>(), null!);
@@ -707,8 +697,7 @@ public sealed class PmcLoadoutSnapshotTests
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback),
-            new LocaleDiagnosticsService(localeCatalog, questLocale));
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver);
     }

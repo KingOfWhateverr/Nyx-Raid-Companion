@@ -1,19 +1,17 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
+using System.Threading.Tasks;
 using NyxsQuestTracker.Core;
 using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Server.Localization;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Helpers;
-using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
 namespace NyxsQuestTracker.Server.Indexing;
 
 [Injectable(InjectionType.Singleton, OnLoadOrder.PostLoad)]
-public sealed partial class QuestIndexProvider : IOnLoad
+public sealed class QuestIndexProvider : IOnLoad
 {
     internal const string CurrentApiVersion = QuestBoardVersions.ApiVersion;
 
@@ -21,16 +19,24 @@ public sealed partial class QuestIndexProvider : IOnLoad
     internal const int MaxValidQuestLevel = 79;
 
     internal readonly QuestIndexRuntimeState _runtimeState;
-    internal readonly QuestIndexSourceReader _questSourceReader;
     internal readonly QuestIndexBuildPipeline _buildPipeline;
     internal readonly QuestIndexWarmupService _warmupService;
-    internal readonly SptDisplayNameResolver _displayNameResolver;
 
     public sealed record IndexBuildStateSnapshot(
         string State,
         string? StartedUtc,
         string? CompletedUtc,
         string? LastError);
+
+    public QuestIndexProvider(
+        QuestIndexRuntimeState runtimeState,
+        QuestIndexBuildPipeline buildPipeline,
+        QuestIndexWarmupService warmupService)
+    {
+        _runtimeState = runtimeState;
+        _buildPipeline = buildPipeline;
+        _warmupService = warmupService;
+    }
 
     public IndexBuildStateSnapshot GetIndexBuildStateSnapshot()
     {
@@ -44,29 +50,13 @@ public sealed partial class QuestIndexProvider : IOnLoad
 
     public bool IsIndexBuildInProgress => _runtimeState.IsBuildInProgress;
 
-    public QuestIndexProvider(
-        QuestIndexRuntimeState runtimeState,
-        QuestIndexSourceReader questSourceReader,
-        QuestIndexBuildPipeline buildPipeline,
-        QuestIndexWarmupService warmupService,
-        SptDisplayNameResolver displayNameResolver)
-    {
-        _runtimeState = runtimeState;
-        _questSourceReader = questSourceReader;
-        _buildPipeline = buildPipeline;
-        _warmupService = warmupService;
-        _displayNameResolver = displayNameResolver;
-    }
+    internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;
 
     public bool TryKickoffRebuildAsync(string trigger)
-    {
-        return _warmupService.TryKickoffRebuildAsync(trigger);
-    }
+        => _warmupService.TryKickoffRebuildAsync(trigger);
 
     public void KickoffStartupWarmAsync()
-    {
-        _warmupService.KickoffStartupWarmAsync();
-    }
+        => _warmupService.KickoffStartupWarmAsync();
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -75,104 +65,24 @@ public sealed partial class QuestIndexProvider : IOnLoad
         return Task.CompletedTask;
     }
 
-    internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;
-
     public QuestTreeIndexResponseDto GetOrBuildTree(bool forceRebuild = false)
-    {
-        return _buildPipeline.GetOrBuildTree(forceRebuild);
-    }
-
-    public IReadOnlyList<SptQuest> GetRawQuestsFromDb()
-    {
-        // Do not cache here; callers use this for debugging the live DB shape.
-        return _questSourceReader.GetRawQuestsFromDb();
-    }
+        => _buildPipeline.GetOrBuildTree(forceRebuild);
 
     public QuestIndexResponseDto GetOrBuild(bool forceRebuild = false)
-    {
-        return _buildPipeline.GetOrBuild(forceRebuild);
-    }
+        => _buildPipeline.GetOrBuild(forceRebuild);
 
     public QuestIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
+        => _buildPipeline.GetOrBuild(forceRebuild, trigger);
+
+    public bool TryGetCached([NotNullWhen(true)] out QuestIndexResponseDto? cached)
     {
-        return _buildPipeline.GetOrBuild(forceRebuild, trigger);
+        cached = _runtimeState.CachedIndex;
+        return cached is not null;
     }
 
-    internal QuestLocaleDumpDto GetQuestLocalesDump(string questId, bool includeObjectives, bool forceRebuild = false)
+    public bool TryGetCachedTree([NotNullWhen(true)] out QuestTreeIndexResponseDto? cachedTree)
     {
-        var tree = GetOrBuildTree(forceRebuild);
-        var activeLocale = _displayNameResolver.ActiveLocaleCode;
-
-        if (string.IsNullOrWhiteSpace(questId))
-        {
-            return new QuestLocaleDumpDto(
-                QuestId: "",
-                Language: activeLocale,
-                GeneratedAtUtc: DateTime.UtcNow,
-                Entries: Array.Empty<QuestLocaleEntryDto>());
-        }
-
-        IReadOnlyList<string> conditionIds = Array.Empty<string>();
-        if (includeObjectives)
-        {
-            var quest = tree.Traders
-                .SelectMany(t => t.Quests)
-                .FirstOrDefault(x => string.Equals(x.QuestId, questId, StringComparison.OrdinalIgnoreCase));
-
-            if (quest is not null)
-            {
-                conditionIds = quest.Objectives
-                    .Select(o => o.ConditionId)
-                    .Where(id => !string.IsNullOrWhiteSpace(id))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            }
-        }
-
-        var entries = _displayNameResolver.DumpQuestLocales(questId, conditionIds);
-
-        return new QuestLocaleDumpDto(
-            QuestId: questId,
-            Language: activeLocale,
-            GeneratedAtUtc: DateTime.UtcNow,
-            Entries: entries);
-    }
-
-    public QuestLocaleDumpDto GetObjectiveLocalesDump(string objectiveConditionId, bool forceRebuild = false)
-    {
-        var tree = GetOrBuildTree(forceRebuild);
-        var activeLocale = _displayNameResolver.ActiveLocaleCode;
-
-        if (string.IsNullOrWhiteSpace(objectiveConditionId))
-        {
-            return new QuestLocaleDumpDto(
-                QuestId: "",
-                Language: activeLocale,
-                GeneratedAtUtc: DateTime.UtcNow,
-                Entries: Array.Empty<QuestLocaleEntryDto>());
-        }
-
-        var owningQuestId = tree.Traders
-            .SelectMany(t => t.Quests)
-            .SelectMany(q => q.Objectives.Select(o => new { q.QuestId, o.ConditionId }))
-            .FirstOrDefault(x => string.Equals(x.ConditionId, objectiveConditionId, StringComparison.OrdinalIgnoreCase))
-            ?.QuestId;
-
-        if (string.IsNullOrWhiteSpace(owningQuestId))
-        {
-            return new QuestLocaleDumpDto(
-                QuestId: "",
-                Language: activeLocale,
-                GeneratedAtUtc: DateTime.UtcNow,
-                Entries: Array.Empty<QuestLocaleEntryDto>());
-        }
-
-        var entries = _displayNameResolver.DumpQuestLocales(owningQuestId, new[] { objectiveConditionId });
-
-        return new QuestLocaleDumpDto(
-            QuestId: owningQuestId,
-            Language: activeLocale,
-            GeneratedAtUtc: DateTime.UtcNow,
-            Entries: entries);
+        cachedTree = _runtimeState.CachedTree;
+        return cachedTree is not null;
     }
 }

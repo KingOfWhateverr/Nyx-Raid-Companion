@@ -11,7 +11,6 @@ public static class QuestBoardVersions
         public const int QuestVisibility = 2;
         public const int Locale = 1;
         public const int ProfileSelection = 1;
-        public const int RuntimeSettings = 1;
         public const int EventQuestsCatalog = 3;
         public const int QuestMapOverrides = 1;
     }

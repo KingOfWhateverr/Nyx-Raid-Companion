@@ -9,7 +9,6 @@ using System.Text.Json;
 using NyxsQuestTracker.Core.Indexing;
 using NyxsQuestTracker.Core.Maps;
 using NyxsQuestTracker.Core.Models;
-using NyxsQuestTracker.Server.Diagnostics;
 using NyxsQuestTracker.Server.Hideout;
 using NyxsQuestTracker.Server.Localization;
 using NyxsQuestTracker.Server.Maps;
@@ -94,8 +93,7 @@ public sealed partial class QuestIndexBuilder
             _questAssortUnlockIndex.Invalidate();
             _questServiceUnlockIndex.Invalidate();
             _questProductionUnlockIndex.Refresh();
-            var diagnostics = new QuestIndexDiagnosticsCollector();
-            var mapCatalogDiagnostics = QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics();
+            var diagnostics = new BuildDiagnostics();
             var mapResolutionCounters = new MapResolutionCounters();
             var definitionProjector = new QuestDefinitionProjector(this);
             var objectiveExtractor = new QuestObjectiveExtractor(this);
@@ -133,7 +131,6 @@ public sealed partial class QuestIndexBuilder
                 var definition = definitionProjector.Project(
                     quest,
                     questConfig,
-                    diagnostics,
                     context.MaxValidQuestLevel);
                 var (eventPrerequisiteQuestIds, serializedStartConditions) = SerializeAndScanStartConditions(
                     definition.QuestId,
@@ -215,21 +212,7 @@ public sealed partial class QuestIndexBuilder
                 dto,
                 diagnostics.UnknownConditionTypes,
                 success,
-                dto.IndexVersion,
-                new ConditionDiagnosticsResponseDto(
-                    GeneratedAtUtc: dto.GeneratedAtUtc,
-                    MapCatalog: mapCatalogDiagnostics,
-                    ConditionTypes: diagnostics.ConditionDiagnostics.ToDtos(),
-                    UnknownConditionTypes: diagnostics.UnknownConditionTypes,
-                    MapResolutionStats: mapResolutionCounters.ToDto()),
-                new MinLevelDiagnosticsResponseDto(
-                    GeneratedAtUtc: dto.GeneratedAtUtc,
-                    MaxValidLevel: context.MaxValidQuestLevel,
-                    InvalidExtractedCount: diagnostics.MinLevelAnomalies.Count,
-                    InvalidExtracted: (IReadOnlyList<Core.Models.MinLevelAnomalyDto>)diagnostics.MinLevelAnomalies
-                        .OrderByDescending(x => x.ExtractedLevel)
-                        .ThenBy(x => x.QuestId, StringComparer.OrdinalIgnoreCase)
-                        .ToList()));
+                dto.IndexVersion);
         }
         catch (Exception ex)
         {
@@ -248,22 +231,40 @@ public sealed partial class QuestIndexBuilder
                 Quests: []
             );
 
-            var conditionDiagnostics = new ConditionDiagnosticsResponseDto(
-                GeneratedAtUtc: dto.GeneratedAtUtc,
-                MapCatalog: QuestIndexDiagnosticsDefaults.BuildNoMapCatalogDiagnostics(),
-                ConditionTypes: [],
-                UnknownConditionTypes: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-                MapResolutionStats: new MapResolutionStatsDto(0, 0, 0, 0, 0, 0, [], [])
-            );
+            return new QuestIndexBuildResult(dto, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), false, dto.IndexVersion);
+        }
+    }
 
-            var minLevelDiagnostics = new MinLevelDiagnosticsResponseDto(
-                GeneratedAtUtc: dto.GeneratedAtUtc,
-                MaxValidLevel: context.MaxValidQuestLevel,
-                InvalidExtractedCount: 0,
-                InvalidExtracted: []
-            );
+    internal sealed class BuildDiagnostics
+    {
+        public Dictionary<string, int> UnknownConditionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-            return new QuestIndexBuildResult(dto, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), false, dto.IndexVersion, conditionDiagnostics, minLevelDiagnostics);
+        public List<string> BuildErrors { get; } = new(64);
+
+        public List<string> EventGraphWarnings { get; } = new(16);
+
+        public void Log(ISptLogger<NyxsQuestTrackerMod> logger)
+        {
+            if (BuildErrors.Count > 0)
+            {
+                var top = string.Join(" | ", BuildErrors.Take(8));
+                logger.Error($"[Nyx''s Quest Tracker] Quest index build encountered {BuildErrors.Count} error(s). Top: {top}");
+            }
+
+            if (UnknownConditionTypes.Count > 0)
+            {
+                var unknownTop = string.Join(", ", UnknownConditionTypes
+                    .OrderByDescending(kv => kv.Value)
+                    .Take(10)
+                    .Select(kv => $"{kv.Key}={kv.Value}"));
+                logger.Warning($"[Nyx''s Quest Tracker] Unknown condition types observed (count={UnknownConditionTypes.Count}). Top: {unknownTop}");
+            }
+
+            if (EventGraphWarnings.Count > 0)
+            {
+                var top = string.Join(" | ", EventGraphWarnings.Take(8));
+                logger.Warning($"[Nyx''s Quest Tracker] Event-chain graph skipped {EventGraphWarnings.Count} malformed condition root(s). Top: {top}");
+            }
         }
     }
 
