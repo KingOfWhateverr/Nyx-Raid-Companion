@@ -372,7 +372,7 @@ public sealed class QuestKeyCatalogAndNotesTests
             serverLocalisationService: null!,
             inventoryConfig: null!);
 
-        var activityService = new ProfileActivityService(new TimeUtil());
+        var activityService = new ProfileActivityService(new TimeUtil(), saveServer);
         var activeTracker = new ActiveProfileTracker(activityService);
         var selectionService = new ProfileSelectionService(
             profileHelper,
@@ -419,6 +419,15 @@ public sealed class QuestKeyCatalogAndNotesTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = [],
         };
 
     private static DefaultHttpContext CreateGetContext(IServiceProvider services, string? queryString = null)
