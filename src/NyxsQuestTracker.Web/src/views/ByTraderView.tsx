@@ -74,9 +74,11 @@ export function ByTraderView({
   const [search, setSearch] = useState("");
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
+  const [hasNoteOnly, setHasNoteOnly] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(true);
   const [hideLocked, setHideLocked] = useState(true);
   const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
+  const questNotes = state.questNotes;
   const playerLevel = state.activeProfile?.level ?? 1;
 
   const traderCountsAndQuests = useMemo(() => {
@@ -216,6 +218,7 @@ export function ByTraderView({
       if (statusFilter !== "all" && cat !== statusFilter) return false;
       if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) return false;
       if (moddedOnly && !quest.isModded) return false;
+      if (hasNoteOnly && !questNotes[quest.questId]) return false;
       if (qLower) {
         const title = getQuestDisplayTitle(quest).toLowerCase();
         if (!title.includes(qLower) && !quest.questId.toLowerCase().includes(qLower)) {
@@ -238,6 +241,8 @@ export function ByTraderView({
     search,
     kappaOnly,
     moddedOnly,
+    hasNoteOnly,
+    questNotes,
     hideCompleted,
     hideLocked,
   ]);
@@ -474,6 +479,14 @@ export function ByTraderView({
               />
               <span>{t("common.modded")}</span>
             </label>
+            <label class="nqt-toggle-chip">
+              <input
+                type="checkbox"
+                checked={hasNoteOnly}
+                onChange={(e) => setHasNoteOnly(e.currentTarget.checked)}
+              />
+              <span>{t("notes.hasNoteFilter")}</span>
+            </label>
           </div>
         </div>
 
@@ -658,7 +671,7 @@ export function ByTraderView({
                       {t("traders.showCompleted")}
                     </button>
                   )}
-                  {(statusFilter !== "all" || search || kappaOnly || moddedOnly) && (
+                  {(statusFilter !== "all" || search || kappaOnly || moddedOnly || hasNoteOnly) && (
                     <button
                       type="button"
                       class="nqt-btn nqt-btn-xs"
@@ -667,6 +680,7 @@ export function ByTraderView({
                         setSearch("");
                         setKappaOnly(false);
                         setModdedOnly(false);
+                        setHasNoteOnly(false);
                       }}
                     >
                       {t("progress.resetFilters")}
@@ -737,6 +751,11 @@ export function ByTraderView({
                     {isKappa && <span class="nqt-tag nqt-tag-kappa">{t("common.kappa")}</span>}
                     {quest.isModded && (
                       <span class="nqt-tag nqt-tag-modded">{t("common.modded")}</span>
+                    )}
+                    {questNotes[quest.questId] && (
+                      <span class="nqt-tag nqt-tag-note" title={questNotes[quest.questId]}>
+                        {t("notes.badge")}
+                      </span>
                     )}
                     <EventCategoryBadge event={quest.event} compact />
                     <ChoiceForkBadge questId={quest.questId} fork={fork} compact />

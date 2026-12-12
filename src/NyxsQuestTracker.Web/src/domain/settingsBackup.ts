@@ -21,6 +21,7 @@ export interface QuestBoardBackupPayloadV1 {
     includeRepeatablesInItems: boolean;
   };
   questVisibility?: UpdateQuestVisibilityRequestDto | null;
+  notes?: Record<string, string>;
 }
 
 export type SettingsBackupParseError =
@@ -42,6 +43,7 @@ export interface BuildSettingsBackupInput {
   allocationPriority: "quests_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
   questVisibility?: QuestVisibilitySettingsDto | UpdateQuestVisibilityRequestDto | null;
+  questNotes?: Record<string, string>;
   exportedAtUtc?: string;
 }
 
@@ -117,6 +119,24 @@ function validateStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
+function normalizeNotesRecord(
+  source: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  if (!source) return undefined;
+  const normalized: Record<string, string> = {};
+  let count = 0;
+  for (const [rawQuestId, rawNote] of Object.entries(source)) {
+    const questId = rawQuestId.trim();
+    if (!questId || typeof rawNote !== "string") continue;
+    const note = rawNote.trim().slice(0, 1000);
+    if (!note) continue;
+    normalized[questId] = note;
+    count++;
+    if (count >= MAX_BACKUP_PINS_PER_LIST) break;
+  }
+  return normalized;
+}
+
 function parseQuestVisibilityField(
   raw: unknown
 ): { ok: true; value: UpdateQuestVisibilityRequestDto | null | undefined } | { ok: false } {
@@ -167,6 +187,7 @@ export function buildSettingsBackupPayload(
 ): QuestBoardBackupPayloadV1 {
   const profileId = (state.activeProfile?.profileId || state.selectedProfileId || "").trim();
   const profileNickname = state.activeProfile?.nickname?.trim();
+  const normalizedNotes = normalizeNotesRecord(state.questNotes);
 
   return {
     schema: BACKUP_SCHEMA,
@@ -185,6 +206,9 @@ export function buildSettingsBackupPayload(
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
     },
     questVisibility: extractVisibilityDto(state.questVisibility),
+    ...(normalizedNotes && Object.keys(normalizedNotes).length > 0
+      ? { notes: normalizedNotes }
+      : {}),
   };
 }
 
@@ -262,6 +286,21 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
+  let parsedNotes: Record<string, string> | undefined;
+  if (parsed.notes !== undefined && parsed.notes !== null) {
+    if (!isPlainRecord(parsed.notes)) {
+      return { ok: false, error: "invalid_payload" };
+    }
+    const entries: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.notes)) {
+      if (typeof v !== "string") {
+        return { ok: false, error: "invalid_payload" };
+      }
+      entries[k] = v;
+    }
+    parsedNotes = normalizeNotesRecord(entries) ?? {};
+  }
+
   const profileNickname =
     typeof parsed.profileNickname === "string" && parsed.profileNickname.trim()
       ? parsed.profileNickname.trim()
@@ -285,6 +324,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         includeRepeatablesInItems: rawIncludeRepeatables,
       },
       ...(visParsed.value !== undefined ? { questVisibility: visParsed.value } : {}),
+      ...(parsedNotes !== undefined ? { notes: parsedNotes } : {}),
     },
   };
 }

@@ -964,6 +964,25 @@ const fr: TranslationDictionary = {
   "ops.mapSynergyTitle": "Ouvrir Préparation sur {map}",
   "ops.expiringSoon": "Expire bientôt · {duration}",
   "ops.objectivesProgress": "{ready}/{total} prêts",
+
+  "keys.title": "Clés à emporter ({count})",
+  "keys.detailHeading": "Clés requises ({count})",
+  "keys.none": "Aucune clé de salle verrouillée requise pour les quêtes actives sur cette carte.",
+  "keys.statusInPouch": "En pochette",
+  "keys.statusInStash": "En réserve ({count})",
+  "keys.statusMissing": "Manquant",
+  "keys.optional": "Optionnel",
+  "keys.usesRemaining": "{remaining}/{max} utilisations",
+  "notes.heading": "Note personnelle",
+  "notes.addPrompt": "Ajouter une note personnelle",
+  "notes.placeholder":
+    "Écrivez des rappels, astuces d'apparition, clés ou notes de mods pour cette quête…",
+  "notes.save": "Enregistrer",
+  "notes.clear": "Effacer",
+  "notes.saved": "Enregistré",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Note",
+  "notes.hasNoteFilter": "Avec note",
 };
 
 export default fr;

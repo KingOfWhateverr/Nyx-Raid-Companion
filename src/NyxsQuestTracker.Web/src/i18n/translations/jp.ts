@@ -958,6 +958,24 @@ const jp: TranslationDictionary = {
   "ops.mapSynergyTitle": "{map} の出撃準備を開く",
   "ops.expiringSoon": "まもなく期限切れ · {duration}",
   "ops.objectivesProgress": "{ready}/{total} 完了可能",
+
+  "keys.title": "持参する鍵 ({count})",
+  "keys.detailHeading": "必要な鍵 ({count})",
+  "keys.none": "このマップの進行中タスクで施錠部屋用の鍵は不要です。",
+  "keys.statusInPouch": "ポーチ内",
+  "keys.statusInStash": "スタッシュ内 ({count})",
+  "keys.statusMissing": "不足",
+  "keys.optional": "任意",
+  "keys.usesRemaining": "残り {remaining}/{max} 回",
+  "notes.heading": "個人メモ",
+  "notes.addPrompt": "個人メモを追加",
+  "notes.placeholder": "このタスクのリマインダー、スポーンのコツ、鍵、MODメモなどを入力…",
+  "notes.save": "保存",
+  "notes.clear": "クリア",
+  "notes.saved": "保存済み",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "メモ",
+  "notes.hasNoteFilter": "メモあり",
 };
 
 export default jp;

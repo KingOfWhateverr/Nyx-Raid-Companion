@@ -42,4 +42,12 @@ public sealed class QuestBoardSettingsController : ControllerBase
     [HttpPost("api/settings/pins")]
     public Task SetPinsAsync()
         => QuestBoardSettingsEndpoints.HandlePinsPostAsync(HttpContext, _logger);
+
+    [HttpGet("api/settings/notes")]
+    public Task GetNotesAsync()
+        => QuestBoardSettingsEndpoints.HandleNotesGetAsync(HttpContext, _logger);
+
+    [HttpPost("api/settings/notes")]
+    public Task SetNotesAsync()
+        => QuestBoardSettingsEndpoints.HandleNotesPostAsync(HttpContext, _logger);
 }

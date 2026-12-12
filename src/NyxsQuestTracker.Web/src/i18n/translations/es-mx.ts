@@ -964,6 +964,26 @@ const esMx: TranslationDictionary = {
   "ops.mapSynergyTitle": "Abrir Preparación en {map}",
   "ops.expiringSoon": "Expira pronto · {duration}",
   "ops.objectivesProgress": "{ready}/{total} listos",
+
+  "keys.title": "Llaves para llevar ({count})",
+  "keys.detailHeading": "Llaves requeridas ({count})",
+  "keys.none":
+    "No se requieren llaves de habitaciones cerradas para las misiones activas en este mapa.",
+  "keys.statusInPouch": "En bolsa",
+  "keys.statusInStash": "En alijo ({count})",
+  "keys.statusMissing": "Falta",
+  "keys.optional": "Opcional",
+  "keys.usesRemaining": "{remaining}/{max} usos",
+  "notes.heading": "Nota personal",
+  "notes.addPrompt": "Agregar nota personal",
+  "notes.placeholder":
+    "Escribe recordatorios, consejos de aparición, llaves o notas de mods para esta misión…",
+  "notes.save": "Guardar",
+  "notes.clear": "Limpiar",
+  "notes.saved": "Guardado",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Nota",
+  "notes.hasNoteFilter": "Con nota",
 };
 
 export default esMx;

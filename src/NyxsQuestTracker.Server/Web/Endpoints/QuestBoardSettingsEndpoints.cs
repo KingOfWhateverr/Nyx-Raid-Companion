@@ -374,6 +374,151 @@ internal static class QuestBoardSettingsEndpoints
         }
     }
 
+    internal static async Task HandleNotesGetAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var store = context.RequestServices.GetRequiredService<QuestNotesStore>();
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
+                ? requestedProfileId.Trim()
+                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+
+            var notes = store.GetNotes(profileId);
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                profileId = profileId ?? string.Empty,
+                notes,
+            });
+        }
+        catch (Exception ex)
+        {
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "notes GET", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "notes_get_failed" });
+        }
+    }
+
+    internal static async Task HandleNotesPostAsync(HttpContext context, ISptLogger<NyxsQuestTrackerMod> logger)
+    {
+        try
+        {
+            var store = context.RequestServices.GetRequiredService<QuestNotesStore>();
+
+            using var bodyRead = await QuestBoardEndpointUtilities.ReadJsonBodyAsync(context);
+            if (await QuestBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
+            {
+                return;
+            }
+
+            var root = bodyRead.Document!.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+                return;
+            }
+
+            var requestedProfileId = ReadString(root, "profileId", string.Empty);
+            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
+                ? requestedProfileId.Trim()
+                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+
+            if (string.IsNullOrWhiteSpace(profileId))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "no_profile_selected" });
+                return;
+            }
+
+            if (TryGetPropertyIgnoreCase(root, "notes", out var notesProp))
+            {
+                if (notesProp.ValueKind != JsonValueKind.Object)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_notes_map" });
+                    return;
+                }
+
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in notesProp.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind == JsonValueKind.Null)
+                    {
+                        continue;
+                    }
+
+                    if (entry.Value.ValueKind != JsonValueKind.String)
+                    {
+                        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                        context.Response.Headers["Cache-Control"] = "no-store";
+                        await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_notes_map" });
+                        return;
+                    }
+
+                    map[entry.Name] = entry.Value.GetString() ?? string.Empty;
+                }
+
+                var replaced = store.ReplaceNotes(profileId, map);
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    ok = true,
+                    profileId,
+                    notes = replaced,
+                });
+                return;
+            }
+
+            var questId = ReadString(root, "questId", string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(questId))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_quest_id" });
+                return;
+            }
+
+            string? note = null;
+            if (TryGetPropertyIgnoreCase(root, "note", out var noteProp))
+            {
+                if (noteProp.ValueKind == JsonValueKind.String)
+                {
+                    note = noteProp.GetString();
+                }
+                else if (noteProp.ValueKind != JsonValueKind.Null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    context.Response.Headers["Cache-Control"] = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_note" });
+                    return;
+                }
+            }
+
+            var updated = store.SetNote(profileId, questId, note);
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                ok = true,
+                profileId,
+                notes = updated,
+            });
+        }
+        catch (Exception ex)
+        {
+            QuestBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "notes_post_failed" });
+        }
+    }
+
     private static object BuildVisibilityGetPayload(EffectiveQuestVisibilitySnapshot snapshot) => new
     {
         christmasMode = snapshot.Configured.ChristmasMode,

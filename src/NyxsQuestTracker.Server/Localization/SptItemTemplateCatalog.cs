@@ -71,6 +71,24 @@ public sealed class SptItemTemplateCatalog
         return false;
     }
 
+    public bool TryGetKeyMaxUses(string itemTpl, out int maxUses)
+    {
+        maxUses = 0;
+        if (!TryGetTemplate(itemTpl, out var template))
+        {
+            return false;
+        }
+
+        var rawMaxUses = template.Properties?.MaximumNumberOfUsage;
+        if (rawMaxUses is > 0)
+        {
+            maxUses = rawMaxUses.Value;
+            return true;
+        }
+
+        return false;
+    }
+
     private bool TryGetTemplate(string? itemTpl, out TemplateItem template)
     {
         template = default!;

@@ -115,6 +115,24 @@ export interface QuestBranchDto {
   failRules: QuestFailRuleDto[];
   event?: QuestEventMetadataDto | null;
   isModded?: boolean;
+  requiredKeys?: QuestKeyRequirementDto[] | null;
+}
+
+export interface QuestKeyRequirementDto {
+  templateId: string;
+  label: string;
+  mapId: string;
+  room: string;
+  optional?: boolean;
+}
+
+export interface OwnedKeyStatusDto {
+  templateId: string;
+  inPouchCount: number;
+  inStashCount: number;
+  carriedCount: number;
+  remainingUses?: number | null;
+  maxUses?: number | null;
 }
 
 export interface QuestConditionNodeDto {
@@ -558,6 +576,7 @@ export interface RequiredItemInventoryResponseDto {
   items: RequiredItemInventoryStackDto[];
   categoryCounts?: Record<string, RequiredItemCategoryCountDto> | null;
   loadout?: PmcLoadoutSnapshotDto | null;
+  ownedKeys?: OwnedKeyStatusDto[] | null;
 }
 
 export type RequiredItemInventoryApiResponse =
@@ -882,6 +901,12 @@ export interface SetLocaleResponseDto {
   ok: boolean;
   localeCode: string;
   kicked?: boolean;
+}
+
+export interface QuestNotesResponseDto {
+  ok: boolean;
+  profileId: string;
+  notes: Record<string, string>;
 }
 
 export interface IndexBuildStateSnapshotDto {

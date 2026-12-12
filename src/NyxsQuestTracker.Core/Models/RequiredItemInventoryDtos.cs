@@ -72,4 +72,5 @@ public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("trackedTemplateCount")] int TrackedTemplateCount,
     [property: JsonPropertyName("items")] IReadOnlyList<RequiredItemInventoryStackDto> Items,
     [property: JsonPropertyName("categoryCounts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts = null,
-    [property: JsonPropertyName("loadout"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PmcLoadoutSnapshotDto? Loadout = null);
+    [property: JsonPropertyName("loadout"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PmcLoadoutSnapshotDto? Loadout = null,
+    [property: JsonPropertyName("ownedKeys"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OwnedKeyStatusDto>? OwnedKeys = null);

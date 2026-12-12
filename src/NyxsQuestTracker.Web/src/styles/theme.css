@@ -5448,3 +5448,92 @@ select {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+/* Key readiness badges, personal quest note editor & card tags */
+.nqt-key-status-badge.is-pouch {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.nqt-key-status-badge.is-stash {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.nqt-key-status-badge.is-missing {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+.nqt-detail-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nqt-detail-key-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.nqt-detail-key-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nqt-note-toggle-row {
+  margin-top: 8px;
+}
+
+.nqt-note-panel {
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.nqt-note-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(2, 6, 23, 0.65);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.nqt-note-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.nqt-note-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.nqt-tag-note {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}

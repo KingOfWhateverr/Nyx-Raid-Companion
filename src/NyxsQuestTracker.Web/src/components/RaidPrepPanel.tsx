@@ -204,6 +204,7 @@ export function RaidPrepPanel({
       pinnedOnly,
       pinnedQuestIds,
       repeatableQuests,
+      ownedKeys: state.ownedKeys,
     });
   }, [
     normalizedSelected,
@@ -214,6 +215,7 @@ export function RaidPrepPanel({
     pinnedOnly,
     pinnedQuestIds,
     repeatableQuests,
+    state.ownedKeys,
   ]);
 
   const loadoutEval: RaidLoadoutEvaluation | null = useMemo(() => {
@@ -414,6 +416,7 @@ export function RaidPrepPanel({
   const hasPrepObjectives = Boolean(
     raidPrep &&
       (raidPrep.bringIntoRaid.length > 0 ||
+        raidPrep.requiredKeys.length > 0 ||
         raidPrep.loadoutRequirements.length > 0 ||
         raidPrep.exfilRequirements.length > 0 ||
         totalLootCount > 0 ||
@@ -849,6 +852,95 @@ export function RaidPrepPanel({
                             {itemOffers.length > 0 && (
                               <div class="nqt-prep-item-offers">
                                 <TraderOffersBadge offers={itemOffers} compact />
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Keys to Bring */}
+                <div class="nqt-prep-card">
+                  <h3 class="nqt-prep-card-title">
+                    {t("keys.title", { count: raidPrep.requiredKeys.length })}
+                  </h3>
+                  {raidPrep.requiredKeys.length === 0 ? (
+                    <p class="nqt-text-muted nqt-text-sm">{t("keys.none")}</p>
+                  ) : (
+                    <ul class="nqt-prep-list nqt-keys-list">
+                      {raidPrep.requiredKeys.map((req) => {
+                        const keyOffers =
+                          req.status === "missing"
+                            ? evaluateTraderOffersForTpls([req.templateId], {
+                                traderOffers: state.meta?.traderOffers,
+                                questIndex,
+                                statusMaps,
+                                traderStatusById: state.traderStatusById,
+                                inventoryStacks,
+                                localeCode: locale,
+                              })
+                            : [];
+                        const statusPill =
+                          req.status === "ready_in_pouch"
+                            ? { className: "is-pouch", text: t("keys.statusInPouch") }
+                            : req.status === "in_stash"
+                              ? {
+                                  className: "is-stash",
+                                  text: t("keys.statusInStash", {
+                                    count: formatNumber(req.inStashCount, locale),
+                                  }),
+                                }
+                              : { className: "is-missing", text: t("keys.statusMissing") };
+
+                        return (
+                          <li key={req.templateId} class="nqt-prep-item">
+                            <div class="nqt-prep-item-top">
+                              <span class="nqt-prep-item-label">
+                                <span>{req.label}</span>
+                                {req.room && (
+                                  <span class="nqt-text-muted nqt-text-xs"> · {req.room}</span>
+                                )}
+                                {req.optional && <span class="nqt-tag">{t("keys.optional")}</span>}
+                              </span>
+                              <div class="nqt-tag-row">
+                                {req.remainingUses !== null && req.maxUses !== null && (
+                                  <span class="nqt-mono nqt-text-xs nqt-text-muted">
+                                    {t("keys.usesRemaining", {
+                                      remaining: formatNumber(req.remainingUses, locale),
+                                      max: formatNumber(req.maxUses, locale),
+                                    })}
+                                  </span>
+                                )}
+                                <span
+                                  class={`nqt-tag nqt-key-status-badge ${statusPill.className}`}
+                                >
+                                  {statusPill.text}
+                                </span>
+                              </div>
+                            </div>
+                            <div class="nqt-prep-item-quests">
+                              {req.quests.map((q) =>
+                                questIndex.questById.has(q.questId) ? (
+                                  <button
+                                    key={q.questId}
+                                    type="button"
+                                    class="nqt-link-chip"
+                                    onClick={() => appStore.openQuestDrawer(q.questId)}
+                                  >
+                                    {q.title}
+                                  </button>
+                                ) : (
+                                  <span key={q.questId} class="nqt-tag">
+                                    {q.title}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                            {keyOffers.length > 0 && (
+                              <div class="nqt-prep-item-offers">
+                                <TraderOffersBadge offers={keyOffers} compact />
                               </div>
                             )}
                           </li>

@@ -71,12 +71,14 @@ Version constants are centralized in `QuestBoardVersions` (`NyxsQuestTracker.Cor
   `sessionStorage` caches cleanly.
 - **Disk store & asset schemas (`QuestBoardVersions.Schemas`)**:
   - `data/pins.json`: `schemaVersion: 1` (`Schemas.Pins`)
+  - `data/notes.json`: `schemaVersion: 1` (`Schemas.QuestNotes`)
   - `data/quest-visibility.json`: `schemaVersion: 2` (`Schemas.QuestVisibility`)
   - `data/locale.json`: `schemaVersion: 1` (`Schemas.Locale`; legacy files without `schemaVersion` load cleanly)
   - `data/profile-selection.json`: `schemaVersion: 1` (`Schemas.ProfileSelection`; legacy files load cleanly)
   - `data/event-quests.json` / `Assets/event-quests.master.json`: `version: 3` (`Schemas.EventQuestsCatalog`)
   - `Assets/quest-map-overrides.json`: `version: 1` (`Schemas.QuestMapOverrides`; newer versions log a warning and load
     best-effort)
+  - `Assets/quest-keys.json`: `version: 1` (`Schemas.QuestKeys`; newer versions log a warning and load best-effort)
 
 ## Typed prerequisite and tree edges
 
@@ -158,8 +160,20 @@ Per-profile quest, Hideout stage, and craft pins are stored in `data/pins.json` 
 ### Portable client backup (`nyxs-quest-tracker-backup` v1)
 
 In the **Settings** tab, the Quest Board SPA supports exporting and importing a portable `nyxs-quest-tracker-backup`
-version `1` JSON file containing client Quest Board settings, view filters, and profile pins so players can migrate or
-back up configurations across browsers and SPT installs.
+version `1` JSON file containing client Quest Board settings, view filters, profile pins, and optional `notes`
+(`Record<string, string>`, backwards-compatible when omitted in older backups) so players can migrate or back up
+configurations across browsers and SPT installs.
+
+### Quest key requirements (`Assets/quest-keys.json`) & personal notes (`data/notes.json`)
+
+- **`Assets/quest-keys.json`** (`version: 1`): maps vanilla `questId` entries to arrays of `{ tpl, mapId, room,
+  optional }` key/keycard objects loaded by `QuestKeyCatalog`, projected onto `QuestBranchDto.requiredKeys` in
+  `/questboard/api/index`, and matched against PMC Secured Container / carried / stash inventory (`ownedKeys` in
+  `/questboard/api/items`) with remaining key uses calculated from `upd.Key.NumberOfUsages` and
+  `MaximumNumberOfUsage`.
+- **`data/notes.json`** (`schemaVersion: 1`): stores `{ profiles: { "<profileId>": { "<questId>": "<note>" } } }`
+  managed by `QuestNotesStore`, trimming whitespace and capping at `500` notes per profile and `1000` characters per
+  note.
 
 ### Map exfils and trader offers (`/questboard/api/meta`)
 

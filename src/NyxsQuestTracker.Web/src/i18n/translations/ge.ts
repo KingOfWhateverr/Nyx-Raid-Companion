@@ -965,6 +965,26 @@ const ge: TranslationDictionary = {
   "ops.mapSynergyTitle": "Raid-Vorbereitung für {map} öffnen",
   "ops.expiringSoon": "Läuft bald ab · {duration}",
   "ops.objectivesProgress": "{ready}/{total} bereit",
+
+  "keys.title": "Mitzubringende Schlüssel ({count})",
+  "keys.detailHeading": "Benötigte Schlüssel ({count})",
+  "keys.none":
+    "Keine Schlüssel für verschlossene Räume bei aktiven Aufgaben auf dieser Karte nötig.",
+  "keys.statusInPouch": "Im Beutel",
+  "keys.statusInStash": "Im Lager ({count})",
+  "keys.statusMissing": "Fehlt",
+  "keys.optional": "Optional",
+  "keys.usesRemaining": "{remaining}/{max} Nutzungen",
+  "notes.heading": "Persönliche Notiz",
+  "notes.addPrompt": "Persönliche Notiz hinzufügen",
+  "notes.placeholder":
+    "Erinnerungen, Spawn-Tipps, Schlüssel oder Mod-Hinweise für diese Quest notieren…",
+  "notes.save": "Speichern",
+  "notes.clear": "Leeren",
+  "notes.saved": "Gespeichert",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Notiz",
+  "notes.hasNoteFilter": "Mit Notiz",
 };
 
 export default ge;

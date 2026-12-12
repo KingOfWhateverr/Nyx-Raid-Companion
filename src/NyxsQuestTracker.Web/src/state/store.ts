@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   ApiError,
+  replaceQuestNotes as apiReplaceQuestNotes,
+  saveQuestNote as apiSaveQuestNote,
   setProfile as apiSetProfile,
   triggerRebuild as apiTriggerRebuild,
   updateLocale as apiUpdateLocale,
@@ -16,6 +18,7 @@ import {
   fetchMeta,
   fetchPinnedQuests,
   fetchProfiles,
+  fetchQuestNotes,
   fetchQuestVisibility,
   fetchRebuildStatus,
   fetchSkills,
@@ -45,6 +48,7 @@ import type {
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
+  OwnedKeyStatusDto,
   PmcLoadoutSnapshotDto,
   QuestBoardMetaDto,
   QuestBoardProfileSummaryDto,
@@ -72,6 +76,7 @@ import {
   HIDEOUT_PINS_STORAGE_PREFIX,
   INCLUDE_REPEATABLES_KEY,
   INDEX_CACHE_PREFIX,
+  NOTES_STORAGE_PREFIX,
   PINS_STORAGE_PREFIX,
   RECAP_BASELINE_PREFIX,
   RECAP_FEED_PREFIX,
@@ -118,6 +123,7 @@ export interface AppStoreState {
   inventoryStacks: RequiredItemInventoryStackDto[];
   categoryCounts: Record<string, RequiredItemCategoryCountDto>;
   loadout: PmcLoadoutSnapshotDto | null;
+  ownedKeys: OwnedKeyStatusDto[];
   recapEvents: PostRaidRecapEvent[];
   unreadRecapCount: number;
   dismissedQuestRaidSignature: string | null;
@@ -129,6 +135,7 @@ export interface AppStoreState {
   pinnedQuestIds: Set<string>;
   pinnedHideoutTargets: Set<string>;
   pinnedCraftIds: Set<string>;
+  questNotes: Record<string, string>;
   allocationPriority: AllocationPriorityMode;
   includeRepeatablesInItems: boolean;
 
@@ -140,6 +147,7 @@ export interface AppStoreState {
 
 const MAX_RECAP_FEED_EVENTS = 40;
 const MAX_PINS_PER_PROFILE = 500;
+const MAX_NOTE_LENGTH = 1000;
 const POLL_INTERVAL_MS = 3500;
 const WARMING_RETRY_MS = 2000;
 
@@ -390,6 +398,50 @@ function writeStoredIncludeRepeatables(include: boolean): void {
   }
 }
 
+function normalizeQuestNotesMap(
+  source: Record<string, string> | null | undefined
+): Record<string, string> {
+  if (!source || typeof source !== "object") return {};
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [rawQuestId, rawNote] of Object.entries(source)) {
+    const questId = rawQuestId.trim();
+    if (!questId || typeof rawNote !== "string") continue;
+    const trimmed = rawNote.trim().slice(0, MAX_NOTE_LENGTH);
+    if (!trimmed) continue;
+    result[questId] = trimmed;
+    count++;
+    if (count >= MAX_PINS_PER_PROFILE) break;
+  }
+  return result;
+}
+
+function readLocalNotes(profileId: string): Record<string, string> {
+  if (!profileId || typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(`${NOTES_STORAGE_PREFIX}${profileId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? normalizeQuestNotesMap(parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalNotes(profileId: string, notes: Record<string, string>): void {
+  if (!profileId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${NOTES_STORAGE_PREFIX}${profileId}`,
+      JSON.stringify(normalizeQuestNotesMap(notes))
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 function readCachedIndex(indexVersion: string): QuestTreeIndexResponseDto | null {
   if (!indexVersion) return null;
   try {
@@ -434,6 +486,7 @@ class AppStore {
   private isRefreshingIndex = false;
   private lastPollTimeMs = 0;
   private pinMutationSeq = 0;
+  private noteMutationSeq = 0;
 
   constructor() {
     this.state = {
@@ -472,6 +525,7 @@ class AppStore {
       inventoryStacks: [],
       categoryCounts: {},
       loadout: null,
+      ownedKeys: [],
       recapEvents: [],
       unreadRecapCount: 0,
       dismissedQuestRaidSignature: null,
@@ -482,6 +536,7 @@ class AppStore {
       pinnedQuestIds: new Set(),
       pinnedHideoutTargets: new Set(),
       pinnedCraftIds: new Set(),
+      questNotes: {},
       allocationPriority: readStoredAllocPriority(),
       includeRepeatablesInItems: readStoredIncludeRepeatables(),
       questVisibility: null,
@@ -726,6 +781,7 @@ class AppStore {
   private async fetchAllLiveData(profileId: string, includeSettings: boolean): Promise<void> {
     const pid = profileId || undefined;
     const pinSeqAtStart = this.pinMutationSeq;
+    const noteSeqAtStart = this.noteMutationSeq;
     const [
       statusRes,
       itemsRes,
@@ -735,6 +791,7 @@ class AppStore {
       visibilityRes,
       localeRes,
       pinsRes,
+      notesRes,
     ] = await Promise.all([
       fetchStatus(pid),
       fetchItems(pid).catch(() => null),
@@ -744,6 +801,7 @@ class AppStore {
       includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
       includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
       fetchPinnedQuests(pid).catch(() => null),
+      fetchQuestNotes(pid).catch(() => null),
     ]);
 
     const patch: Partial<AppStoreState> = {};
@@ -767,6 +825,7 @@ class AppStore {
       patch.inventoryStacks = fullItems.items ?? [];
       patch.categoryCounts = fullItems.categoryCounts ?? {};
       patch.loadout = fullItems.loadout ?? null;
+      patch.ownedKeys = fullItems.ownedKeys ?? [];
     }
 
     if (hideoutRes && !("unchanged" in hideoutRes && hideoutRes.unchanged)) {
@@ -811,6 +870,10 @@ class AppStore {
 
     if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
       this.applyHydratedPinsToPatch(effectiveProfileId, pinsRes, patch);
+    }
+
+    if (effectiveProfileId && sameProfile && this.noteMutationSeq === noteSeqAtStart) {
+      this.applyHydratedNotesToPatch(effectiveProfileId, notesRes, patch);
     }
 
     const storedFeed = effectiveProfileId ? readStoredRecapFeed(effectiveProfileId) : [];
@@ -903,6 +966,29 @@ class AppStore {
       patch.pinnedQuestIds = new Set(localPins);
       patch.pinnedHideoutTargets = new Set(localHideoutPins);
       patch.pinnedCraftIds = new Set(localCraftPins);
+    }
+  }
+
+  private applyHydratedNotesToPatch(
+    profileId: string,
+    notesRes: { ok?: boolean; notes?: Record<string, string> } | null,
+    patch: Partial<AppStoreState>
+  ): void {
+    const localNotes = readLocalNotes(profileId);
+    if (notesRes?.ok) {
+      const serverNotes = normalizeQuestNotesMap(notesRes.notes);
+      if (Object.keys(serverNotes).length > 0) {
+        writeLocalNotes(profileId, serverNotes);
+        patch.questNotes = serverNotes;
+      } else if (Object.keys(localNotes).length > 0) {
+        patch.questNotes = localNotes;
+        void apiReplaceQuestNotes(localNotes, profileId).catch(() => null);
+      } else {
+        writeLocalNotes(profileId, {});
+        patch.questNotes = {};
+      }
+    } else {
+      patch.questNotes = localNotes;
     }
   }
 
@@ -1040,6 +1126,7 @@ class AppStore {
 
       if (profileChanged) {
         patch.loadout = null;
+        patch.ownedKeys = [];
         patch.inventoryStacks = [];
         patch.categoryCounts = {};
         patch.itemsVersion = "";
@@ -1049,12 +1136,21 @@ class AppStore {
       }
 
       const pinSeqAtStart = this.pinMutationSeq;
+      const noteSeqAtStart = this.noteMutationSeq;
       let switchedPinsRes: Awaited<ReturnType<typeof fetchPinnedQuests>> | null = null;
+      let switchedNotesRes: Awaited<ReturnType<typeof fetchQuestNotes>> | null = null;
       if (profileChanged && statusVer.profile?.profileId) {
         fetches.push(
           fetchPinnedQuests(statusVer.profile.profileId)
             .then((res) => {
               switchedPinsRes = res;
+            })
+            .catch(() => {})
+        );
+        fetches.push(
+          fetchQuestNotes(statusVer.profile.profileId)
+            .then((res) => {
+              switchedNotesRes = res;
             })
             .catch(() => {})
         );
@@ -1079,6 +1175,7 @@ class AppStore {
               patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
               patch.pinnedHideoutTargets = new Set(readLocalHideoutPins(full.profile.profileId));
               patch.pinnedCraftIds = new Set(readLocalCraftPins(full.profile.profileId));
+              patch.questNotes = readLocalNotes(full.profile.profileId);
               patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
               patch.unreadRecapCount = 0;
               patch.dismissedQuestRaidSignature = null;
@@ -1097,6 +1194,7 @@ class AppStore {
             patch.inventoryStacks = full.items ?? [];
             patch.categoryCounts = full.categoryCounts ?? {};
             patch.loadout = full.loadout ?? null;
+            patch.ownedKeys = full.ownedKeys ?? [];
           })
         );
       }
@@ -1156,6 +1254,15 @@ class AppStore {
         this.pinMutationSeq === pinSeqAtStart
       ) {
         this.applyHydratedPinsToPatch(patch.selectedProfileId, switchedPinsRes, patch);
+      }
+
+      if (
+        profileChanged &&
+        patch.selectedProfileId &&
+        switchedNotesRes &&
+        this.noteMutationSeq === noteSeqAtStart
+      ) {
+        this.applyHydratedNotesToPatch(patch.selectedProfileId, switchedNotesRes, patch);
       }
 
       const questIndex = this.state.questIndex;
@@ -1464,6 +1571,26 @@ class AppStore {
     }).catch(() => null);
   }
 
+  setQuestNote(questId: string, note: string): void {
+    const trimmedQuestId = questId.trim();
+    if (!trimmedQuestId) return;
+
+    this.noteMutationSeq++;
+    const normalizedNote = note.trim().slice(0, MAX_NOTE_LENGTH);
+    const nextNotes = { ...this.state.questNotes };
+    if (normalizedNote) {
+      nextNotes[trimmedQuestId] = normalizedNote;
+    } else {
+      delete nextNotes[trimmedQuestId];
+    }
+
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    writeLocalNotes(profileId, nextNotes);
+    this.setState({ questNotes: nextNotes });
+
+    void apiSaveQuestNote(trimmedQuestId, normalizedNote, profileId || undefined).catch(() => null);
+  }
+
   async importSettingsBackup(payload: QuestBoardBackupPayloadV1): Promise<void> {
     const nextQuestPins = normalizePinList(payload.pins.pinnedQuestIds);
     const nextHideoutPins = normalizeHideoutPinList(payload.pins.pinnedHideoutTargets);
@@ -1474,6 +1601,13 @@ class AppStore {
     writeLocalPins(profileId, nextQuestPins);
     writeLocalHideoutPins(profileId, nextHideoutPins);
     writeLocalCraftPins(profileId, nextCraftPins);
+
+    const nextNotes =
+      payload.notes !== undefined ? normalizeQuestNotesMap(payload.notes) : undefined;
+    if (nextNotes !== undefined) {
+      this.noteMutationSeq++;
+      writeLocalNotes(profileId, nextNotes);
+    }
 
     const nextPriority: AllocationPriorityMode =
       payload.preferences.allocationPriority === "hideout_first" ? "hideout_first" : "quests_first";
@@ -1487,6 +1621,7 @@ class AppStore {
       pinnedCraftIds: new Set(nextCraftPins),
       allocationPriority: nextPriority,
       includeRepeatablesInItems: nextIncludeRepeatables,
+      ...(nextNotes !== undefined ? { questNotes: nextNotes } : {}),
     });
 
     await updatePins({
@@ -1495,6 +1630,10 @@ class AppStore {
       pinnedHideoutTargets: nextHideoutPins,
       pinnedCraftIds: nextCraftPins,
     });
+
+    if (nextNotes !== undefined) {
+      await apiReplaceQuestNotes(nextNotes, profileId || undefined);
+    }
 
     if (payload.questVisibility && Object.keys(payload.questVisibility).length > 0) {
       await this.saveQuestVisibility(payload.questVisibility);
@@ -1538,9 +1677,11 @@ class AppStore {
       pinnedQuestIds: new Set(readLocalPins(profileId)),
       pinnedHideoutTargets: new Set(readLocalHideoutPins(profileId)),
       pinnedCraftIds: new Set(readLocalCraftPins(profileId)),
+      questNotes: readLocalNotes(profileId),
       repeatableQuests: [],
       categoryCounts: {},
       loadout: null,
+      ownedKeys: [],
       achievementsProgress: null,
       recapEvents: readStoredRecapFeed(profileId),
       unreadRecapCount: 0,
@@ -1562,6 +1703,7 @@ class AppStore {
         pinnedQuestIds: new Set(readLocalPins(resolvedId)),
         pinnedHideoutTargets: new Set(readLocalHideoutPins(resolvedId)),
         pinnedCraftIds: new Set(readLocalCraftPins(resolvedId)),
+        questNotes: readLocalNotes(resolvedId),
         recapEvents: readStoredRecapFeed(resolvedId),
         unreadRecapCount: 0,
         dismissedQuestRaidSignature: null,

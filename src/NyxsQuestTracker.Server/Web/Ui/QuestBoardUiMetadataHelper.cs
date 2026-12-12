@@ -469,6 +469,14 @@ internal static class QuestBoardUiMetadataHelper
             {
                 AddTpl(reward.SourceItemTpl);
             }
+
+            if (quest.RequiredKeys is { Count: > 0 })
+            {
+                foreach (var keyReq in quest.RequiredKeys)
+                {
+                    AddTpl(keyReq.TemplateId);
+                }
+            }
         }
 
         if (hideoutCatalog is not null)

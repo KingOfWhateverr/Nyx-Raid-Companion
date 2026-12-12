@@ -18,8 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Features
 
-- **Dashboard & Raid Prep:** Recommended next raid ranking, map synergies, weapon/time conflict alerts, and
+- **Dashboard & Raid Prep:** Recommended next raid ranking, map synergies, weapon/time conflict alerts, **Keys to Bring**
+  readiness (`In Pouch`, `In Stash`, `Missing`, remaining uses, and trader offers via `Assets/quest-keys.json`), and
   **Required Exfils & Transits** covering paid V-Ex fees, transit chains, and slot/world-event requirements.
+- **Personal Quest Notes & Task Filtering:** Per-profile persistent notes (`data/notes.json` via
+  `/questboard/api/settings/notes`), collapsible quest detail note editor, **`Has Note`** / **`Modded`** filter
+  toggles, and Settings JSON backup/restore integration.
 - **Live Loadout Checker & Equipped-on-PMC Protection:** Live inspection of equipped weapons/mods, worn gear, carried
   cargo, `QuestRaidItems`, and `QuestStashItems`, plus `equippedCount` Safe-to-Sell surplus protection so items worn on
   your PMC or mounted on equipped weapons are never flagged as sellable surplus.

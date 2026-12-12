@@ -961,6 +961,25 @@ const po: TranslationDictionary = {
   "ops.mapSynergyTitle": "Abrir Preparação para {map}",
   "ops.expiringSoon": "Expira em breve · {duration}",
   "ops.objectivesProgress": "{ready}/{total} prontos",
+
+  "keys.title": "Chaves para levar ({count})",
+  "keys.detailHeading": "Chaves necessárias ({count})",
+  "keys.none": "Nenhuma chave de sala trancada necessária para missões ativas neste mapa.",
+  "keys.statusInPouch": "Na bolsa",
+  "keys.statusInStash": "No estoque ({count})",
+  "keys.statusMissing": "Faltando",
+  "keys.optional": "Opcional",
+  "keys.usesRemaining": "{remaining}/{max} usos",
+  "notes.heading": "Nota pessoal",
+  "notes.addPrompt": "Adicionar nota pessoal",
+  "notes.placeholder":
+    "Escreva lembretes, dicas de spawn, chaves ou notas de mods para esta missão…",
+  "notes.save": "Salvar",
+  "notes.clear": "Limpar",
+  "notes.saved": "Salvo",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Nota",
+  "notes.hasNoteFilter": "Com nota",
 };
 
 export default po;

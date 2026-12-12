@@ -64,7 +64,8 @@ public sealed record QuestBranchDto(
     [property: JsonPropertyName("failConditions")] IReadOnlyList<QuestConditionNodeDto> FailConditions,
     [property: JsonPropertyName("failRules")] IReadOnlyList<QuestFailRuleDto> FailRules,
     [property: JsonPropertyName("event")] QuestEventMetadataDto? Event = null,
-    [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false
+    [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false,
+    [property: JsonPropertyName("requiredKeys"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<QuestKeyRequirementDto>? RequiredKeys = null
 );
 
 public sealed record QuestConditionNodeDto(

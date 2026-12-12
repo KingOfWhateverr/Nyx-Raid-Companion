@@ -960,6 +960,25 @@ const cz: TranslationDictionary = {
   "ops.mapSynergyTitle": "Otevřít Přípravu na raid pro {map}",
   "ops.expiringSoon": "Brzy vyprší · {duration}",
   "ops.objectivesProgress": "{ready}/{total} připraveno",
+
+  "keys.title": "Klíče s sebou ({count})",
+  "keys.detailHeading": "Požadované klíče ({count})",
+  "keys.none": "Pro aktivní úkoly na této mapě nejsou potřeba žádné klíče od zamčených místností.",
+  "keys.statusInPouch": "V brašně",
+  "keys.statusInStash": "Ve skrýši ({count})",
+  "keys.statusMissing": "Chybí",
+  "keys.optional": "Volitelné",
+  "keys.usesRemaining": "{remaining}/{max} použití",
+  "notes.heading": "Osobní poznámka",
+  "notes.addPrompt": "Přidat osobní poznámku",
+  "notes.placeholder":
+    "Napiš připomínky, tipy ke spawnu, klíče nebo poznámky k modům pro tento úkol…",
+  "notes.save": "Uložit",
+  "notes.clear": "Vymazat",
+  "notes.saved": "Uloženo",
+  "notes.charCount": "{count}/{max}",
+  "notes.badge": "Poznámka",
+  "notes.hasNoteFilter": "S poznámkou",
 };
 
 export default cz;

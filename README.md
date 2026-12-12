@@ -13,18 +13,20 @@ inside `NyxsQuestTracker-Server.dll`.
 ## Key Features
 
 - **Dashboard (Overview & Raid Prep, Required Items, Hideout, Gunsmith, Skills, Achievements, Traders & Kappa):**
-  Recommended next raid ranking, map synergies & weapon/time conflict alerts, **Required Exfils & Transits** (paid
-  V-Ex fees, transit chains, and slot/world-event rules), live **Pre-Raid Loadout Checker** against equipped
-  weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (quests, Hideout stages, and pinned crafts),
-  **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)` items, `Hide Completed` /
-  `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks), shared Quest vs.
-  Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
+  Recommended next raid ranking, map synergies & weapon/time conflict alerts, **Keys to Bring** readiness (`In Pouch`
+  / `In Stash` / `Missing`, remaining uses, and trader buy/barter hints backed by `Assets/quest-keys.json`),
+  **Required Exfils & Transits** (paid V-Ex fees, transit chains, and slot/world-event rules), live **Pre-Raid Loadout
+  Checker** against equipped weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (quests, Hideout
+  stages, and pinned crafts), **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)`
+  items, `Hide Completed` / `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks),
+  shared Quest vs. Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
   **Equipped-on-PMC** surplus protection (`equippedCount` protecting worn gear and equipped weapon attachments), and a
   **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
-  Gunsmith, and `Ctrl+K` search), live **Achievements** tracking (via `/questboard/api/achievements` &
+  Gunsmith, quest keys, and `Ctrl+K` search), live **Achievements** tracking (via `/questboard/api/achievements` &
   `/questboard/api/achievements/version`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
 - **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
-  breakdowns with quick Raid Prep jump, and full quest + achievement reward reverse-lookup (`Unlocks`).
+  breakdowns with quick Raid Prep jump, per-quest **Personal Notes** (`data/notes.json`) with **`Has Note`** and
+  **`Modded`** quick filters, and full quest + achievement reward reverse-lookup (`Unlocks`).
 - **Quest Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
   Lightkeeper/Kappa/BTR/choice-fork tracking, choice-fork & trader-derank pre-hand-in warnings, live `AvailableAfter`
   time-gate countdowns, and **Daily/Weekly Operational Triage** for active repeatable quests.
@@ -77,7 +79,7 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
   of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/questboard`.
 - **Runtime Data Files:** All user state files stay confined inside
   `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`locale.json`, `quest-visibility.json`,
-  `profile-selection.json`, `pins.json`, `event-quests.json`).
+  `profile-selection.json`, `pins.json`, `notes.json`, `event-quests.json`).
 
 ## Uninstallation
 

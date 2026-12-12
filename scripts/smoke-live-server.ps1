@@ -381,6 +381,48 @@ finally {
 }
 Write-CheckPass -Label 'POST /questboard/api/settings/pins restore' -Detail 'original pins restored'
 
+# 7b. GET + POST /questboard/api/settings/notes round-trip (restore original notes afterwards)
+$origNotesResp = Invoke-JsonGet -PathAndQuery '/questboard/api/settings/notes'
+Assert-Condition -Condition ($null -ne $origNotesResp.PSObject.Properties['ok'] -and $origNotesResp.ok -eq $true) -Message 'GET /questboard/api/settings/notes did not return ok=true.'
+
+$notesProfileId = [string]$origNotesResp.profileId
+$notesQuery = if ([string]::IsNullOrWhiteSpace($notesProfileId)) { '/questboard/api/settings/notes' } else { "/questboard/api/settings/notes?profileId=$([Uri]::EscapeDataString($notesProfileId))" }
+$origNotesMap = @{}
+if ($null -ne $origNotesResp.notes) {
+  foreach ($prop in $origNotesResp.notes.PSObject.Properties) {
+    $origNotesMap[$prop.Name] = [string]$prop.Value
+  }
+}
+
+try {
+  $notePayload = @{
+    questId = 'smoke_note_q'
+    note    = 'Bring Machinery key'
+  }
+  if (-not [string]::IsNullOrWhiteSpace($notesProfileId)) {
+    $notePayload['profileId'] = $notesProfileId
+  }
+
+  $postNoteResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/notes' -BodyObject $notePayload
+  Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /questboard/api/settings/notes did not return ok=true.'
+
+  $roundTripNotes = Invoke-JsonGet -PathAndQuery $notesQuery
+  Assert-Condition -Condition ([string]$roundTripNotes.notes.PSObject.Properties['smoke_note_q'].Value -eq 'Bring Machinery key') -Message 'notes round-trip did not contain smoke_note_q note.'
+  Write-CheckPass -Label 'GET/POST /questboard/api/settings/notes round-trip' -Detail "profileId=$notesProfileId"
+}
+finally {
+  $restoreNotesPayload = @{
+    notes = $origNotesMap
+  }
+  if (-not [string]::IsNullOrWhiteSpace($notesProfileId)) {
+    $restoreNotesPayload['profileId'] = $notesProfileId
+  }
+
+  $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/notes' -BodyObject $restoreNotesPayload
+  Assert-Condition -Condition ($null -ne $restoreNotesResp.PSObject.Properties['ok'] -and $restoreNotesResp.ok -eq $true) -Message 'Failed to restore original notes in finally block.'
+}
+Write-CheckPass -Label 'POST /questboard/api/settings/notes restore' -Detail 'original notes restored'
+
 # 8. Optional admin rebuild + status polling
 if ($SkipRebuild) {
   Write-Host '[SKIP] POST /questboard/api/admin/rebuild (-SkipRebuild specified)' -ForegroundColor Yellow
