@@ -45,7 +45,7 @@ That runs:
 ## Formatting and linting
 
 - C# formatting is enforced by `dotnet format` in CI.
-- Web SPA formatting and linting are enforced by Biome (`npm run lint` / `npm run format` in `src/NyxsQuestTracker.Web`).
+- Web SPA formatting and linting are enforced by Biome (`npm run lint` / `npm run format` in `src/NyxRaidCompanion.Web`).
 - PowerShell scripts under `scripts/` are checked for syntax errors and `PSScriptAnalyzer` findings (when available).
 - Markdown is linted by `markdownlint-cli2`.
 
@@ -63,7 +63,7 @@ pwsh -File .\scripts\tasks.ps1 -Task lint -Fix
 
 ## Tooling and packaging notes
 
-- Dev-only quest database audit tooling lives under `tools/NyxsQuestTracker.DataAudit/` and is never packaged into
+- Dev-only quest database audit tooling lives under `tools/NyxRaidCompanion.DataAudit/` and is never packaged into
   `dist/`.
 - Release packaging (`scripts/package-mod.ps1`) verifies required assemblies and JSON assets inside the zip, rejects
   forbidden `.js`/`.ts`/`.tsx`/`.jsx`/`.css`/`.map`/`.pdb` entries on disk, and writes a companion `.zip.sha256`

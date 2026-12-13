@@ -1,14 +1,14 @@
 <#+
 .SYNOPSIS
-  Runs live-server HTTP smoke checks against a running SPT server with Nyx's Quest Tracker loaded.
+  Runs live-server HTTP smoke checks against a running SPT server with Nyx Raid Companion loaded.
 
 .DESCRIPTION
-  Verifies Quest Board availability, HTML shell and immutable ETag/304 asset caching,
-  /questboard/api/meta (traders, Ground Zero exfils including Sandbox_VExit, traderOffers,
-  pmcLevelCumulativeXp), /questboard/api/index (apiVersion "1.0.0", Burning Rubber Sandbox_VExit),
-  all five conditional versioned endpoints (status, items, hideout, skills, achievements),
-  the /questboard/api/settings/pins round-trip with guaranteed restore, and an optional
-  /questboard/api/admin/rebuild completion check.
+  Verifies Raid Board availability, HTML shell and immutable ETag/304 asset caching,
+  /raidboard/api/meta (traders, Ground Zero exfils including Sandbox_VExit, traderOffers,
+  pmcLevelCumulativeXp), /raidboard/api/index (apiVersion "1.0.0", Burning Rubber Sandbox_VExit),
+  unified /raidboard/api/versions and all five conditional versioned endpoints (status, items,
+  hideout, skills, achievements), the /raidboard/api/settings/pins and /raidboard/api/settings/notes
+  round-trips with guaranteed restore, and an optional /raidboard/api/admin/rebuild completion check.
 
 .PARAMETER BaseUrl
   Base URL of the running SPT server. Defaults to https://127.0.0.1:6969.
@@ -17,7 +17,7 @@
   Per-request HTTP timeout in seconds. Defaults to 15.
 
 .PARAMETER SkipRebuild
-  Skip the POST /questboard/api/admin/rebuild and status polling check.
+  Skip the POST /raidboard/api/admin/rebuild and status polling check.
 
 .EXAMPLE
   pwsh -File .\scripts\smoke-live-server.ps1
@@ -191,30 +191,30 @@ function Get-ObjectiveNodesRecursive {
   return $collected
 }
 
-Write-Host "Running Quest Board live-server smoke checks against $trimmedBase ..." -ForegroundColor Cyan
+Write-Host "Running Nyx Raid Companion live-server smoke checks against $trimmedBase ..." -ForegroundColor Cyan
 
-# 1. GET /questboard/ping
-$ping = Invoke-JsonGet -PathAndQuery '/questboard/ping'
-Assert-Condition -Condition ($null -ne $ping.PSObject.Properties['ok'] -and $ping.ok -eq $true) -Message '/questboard/ping did not return ok=true.'
-Write-CheckPass -Label 'GET /questboard/ping' -Detail 'ok=true'
+# 1. GET /raidboard/ping
+$ping = Invoke-JsonGet -PathAndQuery '/raidboard/ping'
+Assert-Condition -Condition ($null -ne $ping.PSObject.Properties['ok'] -and $ping.ok -eq $true) -Message '/raidboard/ping did not return ok=true.'
+Write-CheckPass -Label 'GET /raidboard/ping' -Detail 'ok=true'
 
-# 2. GET /questboard
+# 2. GET /raidboard
 $uiResp = Invoke-WebRequest `
-  -Uri "$trimmedBase/questboard" `
+  -Uri "$trimmedBase/raidboard" `
   -Method Get `
   -Headers $defaultHeaders `
   -TimeoutSec $TimeoutSec `
   -SkipCertificateCheck
-Assert-Condition -Condition ([int]$uiResp.StatusCode -eq 200) -Message "GET /questboard returned status $([int]$uiResp.StatusCode), expected 200."
+Assert-Condition -Condition ([int]$uiResp.StatusCode -eq 200) -Message "GET /raidboard returned status $([int]$uiResp.StatusCode), expected 200."
 $htmlBody = [string]$uiResp.Content
-Assert-Condition -Condition ($htmlBody -match '<div\s+id="app">') -Message 'GET /questboard HTML does not contain <div id="app">.'
-Write-CheckPass -Label 'GET /questboard' -Detail 'HTTP 200, #app mount present'
+Assert-Condition -Condition ($htmlBody -match '<div\s+id="app">') -Message 'GET /raidboard HTML does not contain <div id="app">.'
+Write-CheckPass -Label 'GET /raidboard' -Detail 'HTTP 200, #app mount present'
 
-# 3. Embedded CSS/JS assets + ETag + If-None-Match -> 304
-$cssMatch = [regex]::Match($htmlBody, '(/questboard/css/site\.css[^"''\s>]*)')
-Assert-Condition -Condition $cssMatch.Success -Message 'Could not extract /questboard/css/site.css URL from HTML shell.'
-$jsMatch = [regex]::Match($htmlBody, '(/questboard/js/app\.js[^"''\s>]*)')
-Assert-Condition -Condition $jsMatch.Success -Message 'Could not extract /questboard/js/app.js URL from HTML shell.'
+# 3. Canonical embedded CSS/JS assets + ETag + If-None-Match -> 304
+$cssMatch = [regex]::Match($htmlBody, '(/raidboard/assets/app\.css[^"''\s>]*)')
+Assert-Condition -Condition $cssMatch.Success -Message 'Could not extract /raidboard/assets/app.css URL from HTML shell.'
+$jsMatch = [regex]::Match($htmlBody, '(/raidboard/assets/app\.js[^"''\s>]*)')
+Assert-Condition -Condition $jsMatch.Success -Message 'Could not extract /raidboard/assets/app.js URL from HTML shell.'
 
 foreach ($assetPath in @($cssMatch.Groups[1].Value, $jsMatch.Groups[1].Value)) {
   $assetResp = Invoke-WebRequest `
@@ -245,103 +245,98 @@ foreach ($assetPath in @($cssMatch.Groups[1].Value, $jsMatch.Groups[1].Value)) {
   Write-CheckPass -Label "GET $assetPath" -Detail "200 + ETag $etag -> 304"
 }
 
-# 4. GET /questboard/api/meta
-$meta = Invoke-JsonGet -PathAndQuery '/questboard/api/meta'
+# 4. GET /raidboard/api/meta
+$meta = Invoke-JsonGet -PathAndQuery '/raidboard/api/meta'
 $tradersCount = @($meta.traders).Count
 $mapsCount = @($meta.maps).Count
-Assert-Condition -Condition ($tradersCount -gt 0) -Message '/questboard/api/meta traders array is empty.'
-Assert-Condition -Condition ($mapsCount -gt 0) -Message '/questboard/api/meta maps array is empty.'
+Assert-Condition -Condition ($tradersCount -gt 0) -Message '/raidboard/api/meta traders array is empty.'
+Assert-Condition -Condition ($mapsCount -gt 0) -Message '/raidboard/api/meta maps array is empty.'
 
 $sandboxMap = @($meta.maps | Where-Object { $_.mapId -eq 'sandbox' }) | Select-Object -First 1
-Assert-Condition -Condition ($null -ne $sandboxMap) -Message '/questboard/api/meta is missing Ground Zero (sandbox).'
+Assert-Condition -Condition ($null -ne $sandboxMap) -Message '/raidboard/api/meta is missing Ground Zero (sandbox).'
 $sandboxExfils = @($sandboxMap.exfils)
 Assert-Condition -Condition ($sandboxExfils.Count -gt 0) -Message 'Ground Zero (sandbox) exfils array is empty.'
 $hasSandboxVEx = @($sandboxExfils | Where-Object { $_.exitName -eq 'Sandbox_VExit' }).Count -gt 0
 Assert-Condition -Condition $hasSandboxVEx -Message 'Ground Zero (sandbox) exfils does not include Sandbox_VExit.'
 
-Assert-Condition -Condition ($null -ne $meta.PSObject.Properties['traderOffers']) -Message '/questboard/api/meta is missing traderOffers property.'
+Assert-Condition -Condition ($null -ne $meta.PSObject.Properties['traderOffers']) -Message '/raidboard/api/meta is missing traderOffers property.'
 $traderOfferKeysCount = @($meta.traderOffers.PSObject.Properties).Count
-Assert-Condition -Condition ($traderOfferKeysCount -gt 0) -Message '/questboard/api/meta traderOffers has no keys.'
+Assert-Condition -Condition ($traderOfferKeysCount -gt 0) -Message '/raidboard/api/meta traderOffers has no keys.'
 
 $xpThresholdsCount = @($meta.pmcLevelCumulativeXp).Count
-Assert-Condition -Condition ($xpThresholdsCount -gt 0) -Message '/questboard/api/meta pmcLevelCumulativeXp is empty.'
-Write-CheckPass -Label 'GET /questboard/api/meta' -Detail "traders=$tradersCount, maps=$mapsCount, sandboxExfils=$($sandboxExfils.Count), traderOffers=$traderOfferKeysCount, xpLevels=$xpThresholdsCount"
+Assert-Condition -Condition ($xpThresholdsCount -gt 0) -Message '/raidboard/api/meta pmcLevelCumulativeXp is empty.'
+Write-CheckPass -Label 'GET /raidboard/api/meta' -Detail "traders=$tradersCount, maps=$mapsCount, sandboxExfils=$($sandboxExfils.Count), traderOffers=$traderOfferKeysCount, xpLevels=$xpThresholdsCount"
 
-# 5. GET /questboard/api/index
-$index = Invoke-JsonGet -PathAndQuery '/questboard/api/index'
-Assert-Condition -Condition ([string]$index.apiVersion -eq '1.0.0') -Message "/questboard/api/index apiVersion was '$($index.apiVersion)', expected '1.0.0'."
+# 5. GET /raidboard/api/index
+$index = Invoke-JsonGet -PathAndQuery '/raidboard/api/index'
+Assert-Condition -Condition ([string]$index.apiVersion -eq '1.0.0') -Message "/raidboard/api/index apiVersion was '$($index.apiVersion)', expected '1.0.0'."
 $indexTradersCount = @($index.traders).Count
-Assert-Condition -Condition ($indexTradersCount -gt 0) -Message '/questboard/api/index traders array is empty.'
+Assert-Condition -Condition ($indexTradersCount -gt 0) -Message '/raidboard/api/index traders array is empty.'
 
 $allIndexedQuests = @($index.traders | ForEach-Object { @($_.quests) })
 $burningRubber = @($allIndexedQuests | Where-Object {
     ($null -ne $_.PSObject.Properties['questName'] -and $_.questName -eq 'Burning Rubber') -or
     ($null -ne $_.PSObject.Properties['title'] -and $_.title -eq 'Burning Rubber')
   }) | Select-Object -First 1
-Assert-Condition -Condition ($null -ne $burningRubber) -Message 'Could not find Burning Rubber quest in /questboard/api/index.'
+Assert-Condition -Condition ($null -ne $burningRubber) -Message 'Could not find Burning Rubber quest in /raidboard/api/index.'
 
 $burningNodes = Get-ObjectiveNodesRecursive -Nodes $burningRubber.objectives
 $hasBurningVEx = @($burningNodes | Where-Object {
     $null -ne $_.PSObject.Properties['exitName'] -and $_.exitName -eq 'Sandbox_VExit'
   }).Count -gt 0
 Assert-Condition -Condition $hasBurningVEx -Message 'Burning Rubber does not have an objective with exitName=Sandbox_VExit.'
-Write-CheckPass -Label 'GET /questboard/api/index' -Detail "apiVersion=1.0.0, traders=$indexTradersCount, Burning Rubber exitName=Sandbox_VExit"
+Write-CheckPass -Label 'GET /raidboard/api/index' -Detail "apiVersion=1.0.0, traders=$indexTradersCount, Burning Rubber exitName=Sandbox_VExit"
 
-# 6. Conditional known*Version checks across all 5 versioned endpoints
-$statusVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/status/version'
-Assert-Condition -Condition ([string]$statusVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/status/version apiVersion was '$($statusVersionDto.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$statusVersionDto.statusVersion)) -Message 'statusVersion is missing.'
-$statusCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$statusVersionDto.statusVersion))
-Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.0.0') -Message "/questboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $statusCond.PSObject.Properties['unchanged'] -and $statusCond.unchanged -eq $true) -Message '/questboard/api/status did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/status/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
+# 6. Unified /raidboard/api/versions + conditional known*Version checks across all 5 endpoints
+$versionsDto = Invoke-JsonGet -PathAndQuery '/raidboard/api/versions'
+Assert-Condition -Condition ([string]$versionsDto.apiVersion -eq '1.0.0') -Message "/raidboard/api/versions apiVersion was '$($versionsDto.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.indexVersion)) -Message 'indexVersion is missing from /raidboard/api/versions.'
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.statusVersion)) -Message 'statusVersion is missing from /raidboard/api/versions.'
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.itemsVersion)) -Message 'itemsVersion is missing from /raidboard/api/versions.'
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.hideoutVersion)) -Message 'hideoutVersion is missing from /raidboard/api/versions.'
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.skillsVersion)) -Message 'skillsVersion is missing from /raidboard/api/versions.'
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.achievementsVersion)) -Message 'achievementsVersion is missing from /raidboard/api/versions.'
+Write-CheckPass -Label 'GET /raidboard/api/versions' -Detail "apiVersion=1.0.0, profileId=$($versionsDto.profileId)"
 
-$itemsVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/items/version'
-Assert-Condition -Condition ([string]$itemsVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/items/version apiVersion was '$($itemsVersionDto.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$itemsVersionDto.itemsVersion)) -Message 'itemsVersion is missing.'
-$itemsCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/items?knownItemsVersion={0}" -f [Uri]::EscapeDataString([string]$itemsVersionDto.itemsVersion))
-Assert-Condition -Condition ([string]$itemsCond.apiVersion -eq '1.0.0') -Message "/questboard/api/items?knownItemsVersion apiVersion was '$($itemsCond.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $itemsCond.PSObject.Properties['unchanged'] -and $itemsCond.unchanged -eq $true) -Message '/questboard/api/items did not return unchanged=true.'
-$itemsFull = Invoke-JsonGet -PathAndQuery '/questboard/api/items'
-Assert-Condition -Condition ([string]$itemsFull.apiVersion -eq '1.0.0') -Message "/questboard/api/items apiVersion was '$($itemsFull.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ([int]$itemsFull.trackedTemplateCount -gt 0) -Message '/questboard/api/items trackedTemplateCount is 0.'
-Write-CheckPass -Label 'GET /questboard/api/items/version + conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, trackedTemplateCount=$($itemsFull.trackedTemplateCount)"
+$statusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.statusVersion))
+Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.0.0') -Message "/raidboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $statusCond.PSObject.Properties['unchanged'] -and $statusCond.unchanged -eq $true) -Message '/raidboard/api/status did not return unchanged=true.'
+Write-CheckPass -Label 'GET /raidboard/api/status conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
-$hideoutVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/hideout/version'
-Assert-Condition -Condition ([string]$hideoutVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/hideout/version apiVersion was '$($hideoutVersionDto.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$hideoutVersionDto.hideoutVersion)) -Message 'hideoutVersion is missing.'
-$hideoutCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/hideout?knownHideoutVersion={0}" -f [Uri]::EscapeDataString([string]$hideoutVersionDto.hideoutVersion))
-Assert-Condition -Condition ([string]$hideoutCond.apiVersion -eq '1.0.0') -Message "/questboard/api/hideout apiVersion was '$($hideoutCond.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $hideoutCond.PSObject.Properties['unchanged'] -and $hideoutCond.unchanged -eq $true) -Message '/questboard/api/hideout did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/hideout/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
+$itemsCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/items?knownItemsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.itemsVersion))
+Assert-Condition -Condition ([string]$itemsCond.apiVersion -eq '1.0.0') -Message "/raidboard/api/items?knownItemsVersion apiVersion was '$($itemsCond.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $itemsCond.PSObject.Properties['unchanged'] -and $itemsCond.unchanged -eq $true) -Message '/raidboard/api/items did not return unchanged=true.'
+$itemsFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/items'
+Assert-Condition -Condition ([string]$itemsFull.apiVersion -eq '1.0.0') -Message "/raidboard/api/items apiVersion was '$($itemsFull.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ([int]$itemsFull.trackedTemplateCount -gt 0) -Message '/raidboard/api/items trackedTemplateCount is 0.'
+Write-CheckPass -Label 'GET /raidboard/api/items conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, trackedTemplateCount=$($itemsFull.trackedTemplateCount)"
 
-$skillsVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/skills/version'
-Assert-Condition -Condition ([string]$skillsVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/skills/version apiVersion was '$($skillsVersionDto.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$skillsVersionDto.skillsVersion)) -Message 'skillsVersion is missing.'
-$skillsCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/skills?knownSkillsVersion={0}" -f [Uri]::EscapeDataString([string]$skillsVersionDto.skillsVersion))
-Assert-Condition -Condition ([string]$skillsCond.apiVersion -eq '1.0.0') -Message "/questboard/api/skills apiVersion was '$($skillsCond.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $skillsCond.PSObject.Properties['unchanged'] -and $skillsCond.unchanged -eq $true) -Message '/questboard/api/skills did not return unchanged=true.'
-Write-CheckPass -Label 'GET /questboard/api/skills/version + conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
+$hideoutCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/hideout?knownHideoutVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.hideoutVersion))
+Assert-Condition -Condition ([string]$hideoutCond.apiVersion -eq '1.0.0') -Message "/raidboard/api/hideout apiVersion was '$($hideoutCond.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $hideoutCond.PSObject.Properties['unchanged'] -and $hideoutCond.unchanged -eq $true) -Message '/raidboard/api/hideout did not return unchanged=true.'
+Write-CheckPass -Label 'GET /raidboard/api/hideout conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
-$achVersionDto = Invoke-JsonGet -PathAndQuery '/questboard/api/achievements/version'
-Assert-Condition -Condition ([string]$achVersionDto.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements/version apiVersion was '$($achVersionDto.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$achVersionDto.achievementsVersion)) -Message 'achievementsVersion is missing.'
-$achCond = Invoke-JsonGet -PathAndQuery ("/questboard/api/achievements?knownAchievementsVersion={0}" -f [Uri]::EscapeDataString([string]$achVersionDto.achievementsVersion))
-Assert-Condition -Condition ([string]$achCond.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements?knownAchievementsVersion apiVersion was '$($achCond.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $achCond.PSObject.Properties['unchanged'] -and $achCond.unchanged -eq $true) -Message '/questboard/api/achievements did not return unchanged=true.'
-$achFull = Invoke-JsonGet -PathAndQuery '/questboard/api/achievements'
-Assert-Condition -Condition ([string]$achFull.apiVersion -eq '1.0.0') -Message "/questboard/api/achievements apiVersion was '$($achFull.apiVersion)', expected '1.0.0'."
-Assert-Condition -Condition ($null -ne $achFull.summary -and [int]$achFull.summary.total -gt 0) -Message '/questboard/api/achievements summary.total is 0.'
-Write-CheckPass -Label 'GET /questboard/api/achievements/version + conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, total=$($achFull.summary.total)"
+$skillsCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/skills?knownSkillsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.skillsVersion))
+Assert-Condition -Condition ([string]$skillsCond.apiVersion -eq '1.0.0') -Message "/raidboard/api/skills apiVersion was '$($skillsCond.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $skillsCond.PSObject.Properties['unchanged'] -and $skillsCond.unchanged -eq $true) -Message '/raidboard/api/skills did not return unchanged=true.'
+Write-CheckPass -Label 'GET /raidboard/api/skills conditional' -Detail 'apiVersion=1.0.0, unchanged=true'
 
-# 7. /questboard/api/settings/pins round-trip with guaranteed restore
-$origPins = Invoke-JsonGet -PathAndQuery '/questboard/api/settings/pins'
+$achCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/achievements?knownAchievementsVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.achievementsVersion))
+Assert-Condition -Condition ([string]$achCond.apiVersion -eq '1.0.0') -Message "/raidboard/api/achievements?knownAchievementsVersion apiVersion was '$($achCond.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $achCond.PSObject.Properties['unchanged'] -and $achCond.unchanged -eq $true) -Message '/raidboard/api/achievements did not return unchanged=true.'
+$achFull = Invoke-JsonGet -PathAndQuery '/raidboard/api/achievements'
+Assert-Condition -Condition ([string]$achFull.apiVersion -eq '1.0.0') -Message "/raidboard/api/achievements apiVersion was '$($achFull.apiVersion)', expected '1.0.0'."
+Assert-Condition -Condition ($null -ne $achFull.summary -and [int]$achFull.summary.total -gt 0) -Message '/raidboard/api/achievements summary.total is 0.'
+Write-CheckPass -Label 'GET /raidboard/api/achievements conditional + full' -Detail "apiVersion=1.0.0, unchanged=true, total=$($achFull.summary.total)"
+
+# 7. /raidboard/api/settings/pins round-trip with guaranteed restore
+$origPins = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/pins'
 $pinsProfileId = [string]$origPins.profileId
 $pinsQuery = if ([string]::IsNullOrWhiteSpace($pinsProfileId)) {
-  '/questboard/api/settings/pins'
+  '/raidboard/api/settings/pins'
 }
 else {
-  '/questboard/api/settings/pins?profileId=' + [Uri]::EscapeDataString($pinsProfileId)
+  '/raidboard/api/settings/pins?profileId=' + [Uri]::EscapeDataString($pinsProfileId)
 }
 $origQuestIds = ConvertTo-StringArray -Value $origPins.pinnedQuestIds
 $origHideoutTargets = ConvertTo-StringArray -Value $origPins.pinnedHideoutTargets
@@ -357,14 +352,14 @@ try {
     $testPayload['profileId'] = $pinsProfileId
   }
 
-  $postPinsResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/pins' -BodyObject $testPayload
-  Assert-Condition -Condition ($null -ne $postPinsResp.PSObject.Properties['ok'] -and $postPinsResp.ok -eq $true) -Message 'POST /questboard/api/settings/pins did not return ok=true.'
+  $postPinsResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $testPayload
+  Assert-Condition -Condition ($null -ne $postPinsResp.PSObject.Properties['ok'] -and $postPinsResp.ok -eq $true) -Message 'POST /raidboard/api/settings/pins did not return ok=true.'
 
   $roundTripPins = Invoke-JsonGet -PathAndQuery $pinsQuery
   Assert-Condition -Condition ('smoke_q' -in @($roundTripPins.pinnedQuestIds)) -Message 'pinnedQuestIds round-trip did not contain smoke_q.'
   Assert-Condition -Condition ('1:1' -in @($roundTripPins.pinnedHideoutTargets)) -Message 'pinnedHideoutTargets round-trip did not contain 1:1.'
   Assert-Condition -Condition ('smoke_c' -in @($roundTripPins.pinnedCraftIds)) -Message 'pinnedCraftIds round-trip did not contain smoke_c.'
-  Write-CheckPass -Label 'GET/POST /questboard/api/settings/pins round-trip' -Detail "profileId=$pinsProfileId"
+  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/pins round-trip' -Detail "profileId=$pinsProfileId"
 }
 finally {
   $restorePayload = @{
@@ -376,17 +371,17 @@ finally {
     $restorePayload['profileId'] = $pinsProfileId
   }
 
-  $restoreResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/pins' -BodyObject $restorePayload
+  $restoreResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $restorePayload
   Assert-Condition -Condition ($null -ne $restoreResp.PSObject.Properties['ok'] -and $restoreResp.ok -eq $true) -Message 'Failed to restore original pins in finally block.'
 }
-Write-CheckPass -Label 'POST /questboard/api/settings/pins restore' -Detail 'original pins restored'
+Write-CheckPass -Label 'POST /raidboard/api/settings/pins restore' -Detail 'original pins restored'
 
-# 7b. GET + POST /questboard/api/settings/notes round-trip (restore original notes afterwards)
-$origNotesResp = Invoke-JsonGet -PathAndQuery '/questboard/api/settings/notes'
-Assert-Condition -Condition ($null -ne $origNotesResp.PSObject.Properties['ok'] -and $origNotesResp.ok -eq $true) -Message 'GET /questboard/api/settings/notes did not return ok=true.'
+# 7b. GET + POST /raidboard/api/settings/notes round-trip (restore original notes afterwards)
+$origNotesResp = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/notes'
+Assert-Condition -Condition ($null -ne $origNotesResp.PSObject.Properties['ok'] -and $origNotesResp.ok -eq $true) -Message 'GET /raidboard/api/settings/notes did not return ok=true.'
 
 $notesProfileId = [string]$origNotesResp.profileId
-$notesQuery = if ([string]::IsNullOrWhiteSpace($notesProfileId)) { '/questboard/api/settings/notes' } else { "/questboard/api/settings/notes?profileId=$([Uri]::EscapeDataString($notesProfileId))" }
+$notesQuery = if ([string]::IsNullOrWhiteSpace($notesProfileId)) { '/raidboard/api/settings/notes' } else { "/raidboard/api/settings/notes?profileId=$([Uri]::EscapeDataString($notesProfileId))" }
 $origNotesMap = @{}
 if ($null -ne $origNotesResp.notes) {
   foreach ($prop in $origNotesResp.notes.PSObject.Properties) {
@@ -403,12 +398,12 @@ try {
     $notePayload['profileId'] = $notesProfileId
   }
 
-  $postNoteResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/notes' -BodyObject $notePayload
-  Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /questboard/api/settings/notes did not return ok=true.'
+  $postNoteResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $notePayload
+  Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /raidboard/api/settings/notes did not return ok=true.'
 
   $roundTripNotes = Invoke-JsonGet -PathAndQuery $notesQuery
   Assert-Condition -Condition ([string]$roundTripNotes.notes.PSObject.Properties['smoke_note_q'].Value -eq 'Bring Machinery key') -Message 'notes round-trip did not contain smoke_note_q note.'
-  Write-CheckPass -Label 'GET/POST /questboard/api/settings/notes round-trip' -Detail "profileId=$notesProfileId"
+  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/notes round-trip' -Detail "profileId=$notesProfileId"
 }
 finally {
   $restoreNotesPayload = @{
@@ -418,25 +413,25 @@ finally {
     $restoreNotesPayload['profileId'] = $notesProfileId
   }
 
-  $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/questboard/api/settings/notes' -BodyObject $restoreNotesPayload
+  $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $restoreNotesPayload
   Assert-Condition -Condition ($null -ne $restoreNotesResp.PSObject.Properties['ok'] -and $restoreNotesResp.ok -eq $true) -Message 'Failed to restore original notes in finally block.'
 }
-Write-CheckPass -Label 'POST /questboard/api/settings/notes restore' -Detail 'original notes restored'
+Write-CheckPass -Label 'POST /raidboard/api/settings/notes restore' -Detail 'original notes restored'
 
 # 8. Optional admin rebuild + status polling
 if ($SkipRebuild) {
-  Write-Host '[SKIP] POST /questboard/api/admin/rebuild (-SkipRebuild specified)' -ForegroundColor Yellow
+  Write-Host '[SKIP] POST /raidboard/api/admin/rebuild (-SkipRebuild specified)' -ForegroundColor Yellow
 }
 else {
-  $rebuildResp = Invoke-JsonPost -PathAndQuery '/questboard/api/admin/rebuild'
-  Assert-Condition -Condition ($null -ne $rebuildResp.PSObject.Properties['ok'] -and $rebuildResp.ok -eq $true) -Message 'POST /questboard/api/admin/rebuild did not return ok=true.'
+  $rebuildResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/admin/rebuild'
+  Assert-Condition -Condition ($null -ne $rebuildResp.PSObject.Properties['ok'] -and $rebuildResp.ok -eq $true) -Message 'POST /raidboard/api/admin/rebuild did not return ok=true.'
 
   $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
   $ready = $false
   $lastState = ''
   while ($stopwatch.Elapsed.TotalSeconds -le 15) {
-    $statusResp = Invoke-JsonGet -PathAndQuery '/questboard/api/admin/rebuild/status'
-    Assert-Condition -Condition ($null -ne $statusResp.PSObject.Properties['ok'] -and $statusResp.ok -eq $true) -Message 'GET /questboard/api/admin/rebuild/status did not return ok=true.'
+    $statusResp = Invoke-JsonGet -PathAndQuery '/raidboard/api/admin/rebuild/status'
+    Assert-Condition -Condition ($null -ne $statusResp.PSObject.Properties['ok'] -and $statusResp.ok -eq $true) -Message 'GET /raidboard/api/admin/rebuild/status did not return ok=true.'
 
     $lastState = [string]$statusResp.state.state
     if ($lastState -eq 'Ready') {
@@ -452,7 +447,7 @@ else {
   }
 
   Assert-Condition -Condition $ready -Message "Timed out waiting 15s for rebuild status Ready (last state: '$lastState')."
-  Write-CheckPass -Label 'POST /questboard/api/admin/rebuild + status' -Detail ("Ready in {0:N2}s" -f $stopwatch.Elapsed.TotalSeconds)
+  Write-CheckPass -Label 'POST /raidboard/api/admin/rebuild + status' -Detail ("Ready in {0:N2}s" -f $stopwatch.Elapsed.TotalSeconds)
 }
 
 Write-Host ("All {0} live-server smoke checks passed." -f $passedCount) -ForegroundColor Green

@@ -26,9 +26,9 @@ coverage*.info
 
 # Node / Vite / Web SPA
 **/node_modules/
-src/NyxsQuestTracker.Server/Web/Ui/Dist/
-src/NyxsQuestTracker.Web/dist/
-src/NyxsQuestTracker.Web/.vite/
+src/NyxRaidCompanion.Server/Web/Ui/Dist/
+src/NyxRaidCompanion.Web/dist/
+src/NyxRaidCompanion.Web/.vite/
 npm-debug.log*
 yarn-*.log*
 pnpm-debug.log*
@@ -47,7 +47,7 @@ samples/
 .env
 .env.*
 
-# NQT transient / OS files
+# NRC transient / OS files
 dist/
 tmp/
 **/Baselines/*.candidate

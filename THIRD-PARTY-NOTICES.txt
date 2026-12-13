@@ -1,8 +1,8 @@
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 ===========================================
 
-Nyx's Quest Tracker embeds a pre-built Quest Board web application inside
-NyxsQuestTracker-Server.dll. The compiled frontend bundle incorporates
+Nyx Raid Companion embeds a pre-built Raid Board web application inside
+NyxRaidCompanion-Server.dll. The compiled frontend bundle incorporates
 components from the following third-party open-source projects, all licensed
 under the MIT License:
 
@@ -44,4 +44,4 @@ Note on Host Framework Dependencies:
 Compile-time and runtime references to SPT Server assemblies (SPTarkov.* /
 SPTushonka.*) and Microsoft ASP.NET Core / SemanticVersioning libraries are
 provided by the user's installed SPT server host and are not redistributed
-inside the Nyx's Quest Tracker release archive.
+inside the Nyx Raid Companion release archive.

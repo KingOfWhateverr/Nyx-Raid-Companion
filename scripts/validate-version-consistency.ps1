@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 [xml]$buildProperties = Get-Content -Raw -Path (Join-Path $repoRoot 'Directory.Build.props')
 $packageConfig = Get-Content -Raw -Path (Join-Path $repoRoot 'build.json') | ConvertFrom-Json
-$webPackageJson = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxsQuestTracker.Web\package.json') | ConvertFrom-Json
+$webPackageJson = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxRaidCompanion.Web\package.json') | ConvertFrom-Json
 
 $canonicalModVersion = [string]$buildProperties.Project.PropertyGroup.NyxModVersion
 $canonicalSptVersion = [string]$buildProperties.Project.PropertyGroup.NyxSptVersion
@@ -35,7 +35,7 @@ if ($packagedSptVersion -ne $canonicalSptVersion) {
 }
 
 if ($webModVersion -ne $canonicalModVersion) {
-  $mismatches += "src/NyxsQuestTracker.Web/package.json version '$webModVersion' does not match NyxModVersion '$canonicalModVersion'."
+  $mismatches += "src/NyxRaidCompanion.Web/package.json version '$webModVersion' does not match NyxModVersion '$canonicalModVersion'."
 }
 
 if ($mismatches.Count -gt 0) {

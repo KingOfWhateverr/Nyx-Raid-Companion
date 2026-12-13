@@ -1,10 +1,12 @@
-# Nyx's Quest Tracker
+# Nyx Raid Companion
 
-Nyx's Quest Tracker is a standalone SPT server mod written in C# on .NET 10 with an interactive Quest Board web UI.
+By [KingofWhateverr](https://github.com/KingOfWhateverr/Nyx-Raid-Companion).
+
+Nyx Raid Companion is a standalone SPT server mod written in C# on .NET 10 with an interactive Raid Board web UI.
 
 It reads quest, Hideout, skill, item, and live profile data directly from SPT in memory, exposes read-only progression
-endpoints inside the SPT server host (`https://127.0.0.1:6969/questboard`), and serves the UI from embedded resources
-inside `NyxsQuestTracker-Server.dll`.
+endpoints inside the SPT server host (`https://127.0.0.1:6969/raidboard`), and serves the UI from embedded resources
+inside `NyxRaidCompanion-Server.dll`.
 
 - Zero external mod dependencies
 - Zero modifications to core SPT database files or the in-game version watermark
@@ -22,8 +24,8 @@ inside `NyxsQuestTracker-Server.dll`.
   shared Quest vs. Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
   **Equipped-on-PMC** surplus protection (`equippedCount` protecting worn gear and equipped weapon attachments), and a
   **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
-  Gunsmith, quest keys, and `Ctrl+K` search), live **Achievements** tracking (via `/questboard/api/achievements` &
-  `/questboard/api/achievements/version`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
+  Gunsmith, quest keys, and `Ctrl+K` search), live **Achievements** tracking (via `/raidboard/api/achievements` &
+  `/raidboard/api/versions`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
 - **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
   breakdowns with quick Raid Prep jump, per-quest **Personal Notes** (`data/notes.json`) with **`Has Note`** and
   **`Modded`** quick filters, and full quest + achievement reward reverse-lookup (`Unlocks`).
@@ -37,10 +39,10 @@ inside `NyxsQuestTracker-Server.dll`.
   construction countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains,
   **Craftable in Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and
   **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, `?` keyboard-shortcuts overlay,
-  Settings JSON Backup/Restore (`nyxs-quest-tracker-backup` v1), **17 SPT locales**, and a responsive layout for desktops,
+  Settings JSON Backup/Restore (`nyx-raid-companion-backup` v1), **17 SPT locales**, and a responsive layout for desktops,
   vertical side-monitors, tablets, and phones.
 
-The top bar organizes the Quest Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
+The top bar organizes the Raid Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
 **Settings**.
 
 ## Requirements & Compatibility
@@ -52,16 +54,16 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
 
 ## Installation
 
-1. Download the release archive (`nyxsquesttracker-<version>.zip`) without password protection.
+1. Download the release archive (`nyxraidcompanion-<version>.zip`) without password protection.
 2. Extract the archive directly into your SPT installation root directory so the mod files land under:
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/NyxsQuestTracker-Server.dll`
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/NyxsQuestTracker-Core.dll`
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/Assets/`
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/LICENSE`
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/THIRD-PARTY-NOTICES.txt`
-   - `SPT_Runtime/user/mods/NyxsQuestTracker/README.md`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/NyxRaidCompanion-Server.dll`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/NyxRaidCompanion-Core.dll`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/Assets/`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/LICENSE`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/THIRD-PARTY-NOTICES.txt`
+   - `SPT_Runtime/user/mods/NyxRaidCompanion/README.md`
 3. Start the SPT Server (`SPT.Server.exe`).
-4. Open [https://127.0.0.1:6969/questboard](https://127.0.0.1:6969/questboard) in your browser and accept the local
+4. Open [https://127.0.0.1:6969/raidboard](https://127.0.0.1:6969/raidboard) in your browser and accept the local
    self-signed certificate prompt if prompted.
 
 ## Basic Usage & Configuration
@@ -70,27 +72,27 @@ The top bar organizes the Quest Board into four primary views: **Dashboard**, **
   automatically every few seconds while the SPT server is running.
 - **Pinning Goals:** Pin quests from **Tasks** or **Quest Tree**, or pin Hideout upgrades and crafts
   (`pinnedCraftIds`) under **Dashboard -> Hideout** or **Craftable Suggestions**. Pins are saved per profile in your
-  browser and on disk at `SPT_Runtime/user/mods/NyxsQuestTracker/data/pins.json`.
+  browser and on disk at `SPT_Runtime/user/mods/NyxRaidCompanion/data/pins.json`.
 - **Settings Tab & Shortcuts:** Switch among the 17 SPT-supported languages, configure seasonal event quest
-  visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyxs-quest-tracker-backup` v1), trigger
+  visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyx-raid-companion-backup` v1), trigger
   an index rebuild if you add/update other quest or Hideout mods, or press `?` anywhere for keyboard shortcuts.
 - **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
-  the Quest Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
-  of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/questboard`.
+  the Raid Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
+  of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/raidboard`.
 - **Runtime Data Files:** All user state files stay confined inside
-  `SPT_Runtime/user/mods/NyxsQuestTracker/data/` (`locale.json`, `quest-visibility.json`,
+  `SPT_Runtime/user/mods/NyxRaidCompanion/data/` (`locale.json`, `quest-visibility.json`,
   `profile-selection.json`, `pins.json`, `notes.json`, `event-quests.json`).
 
 ## Uninstallation
 
 1. Stop the SPT Server.
-2. Delete the `SPT_Runtime/user/mods/NyxsQuestTracker/` folder.
+2. Delete the `SPT_Runtime/user/mods/NyxRaidCompanion/` folder.
 
 ## Support
 
 If you hit an issue, please include:
 
-- Your SPT version and Nyx's Quest Tracker version (`build.json` / Top Bar or `/questboard/api/meta`)
+- Your SPT version and Nyx Raid Companion version (`build.json` / Top Bar or `/raidboard/api/meta`)
 - Relevant lines from `SPT_Runtime/user/logs/` and any browser console/network errors
 - Your mod list (especially mods that alter quests, traders, or Hideout FIR rules)
 
@@ -104,20 +106,20 @@ If you hit an issue, please include:
 
 ## Repository layout (Development)
 
-- `src/NyxsQuestTracker.Server/` - SPT mod entrypoints, quest/profile indexing, runtime map resolution, ASP.NET
+- `src/NyxRaidCompanion.Server/` - SPT mod entrypoints, quest/profile indexing, runtime map resolution, ASP.NET
   controller REST API, and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)
-- `src/NyxsQuestTracker.Core/` - SPT-free domain logic, condition flattener, and DTOs
-- `src/NyxsQuestTracker.Web/` - Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into `<EmbeddedResource>`
-  bundles (`Web/Ui/Dist/app.js` and `app.css`) inside `NyxsQuestTracker-Server.dll`
+- `src/NyxRaidCompanion.Core/` - SPT-free domain logic, condition flattener, and DTOs
+- `src/NyxRaidCompanion.Web/` - Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into `<EmbeddedResource>`
+  bundles (`Web/Ui/Dist/app.js` and `app.css`) inside `NyxRaidCompanion-Server.dll`
 - `docs/` - focused notes on development workflow, API routes, data shapes, conditions, rewards, and edge cases
 - `scripts/` - local build, validation, quest data audit, packaging, and cleanup scripts
-- `tools/` - dev-only tooling (`NyxsQuestTracker.DataAudit`), never packaged into `dist/`
+- `tools/` - dev-only tooling (`NyxRaidCompanion.DataAudit`), never packaged into `dist/`
 
 If you are trying to find route ownership, start with:
 
-- `src/NyxsQuestTracker.Server/Web/Controllers/`
-- `src/NyxsQuestTracker.Server/Web/Endpoints/`
-- `src/NyxsQuestTracker.Server/Web/Endpoints/QuestBoardRoutes.cs`
+- `src/NyxRaidCompanion.Server/Web/Controllers/`
+- `src/NyxRaidCompanion.Server/Web/Endpoints/`
+- `src/NyxRaidCompanion.Server/Web/Endpoints/RaidBoardRoutes.cs`
 
 ## Build and validation
 
@@ -149,7 +151,7 @@ pwsh -File .\scripts\tasks.ps1 -Task release -Configuration Release -NoDeploy -W
 pwsh -File .\scripts\tasks.ps1 -Task clean
 
 # Dev-only quest data audit against an SPT install or database directory
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT 4.1" -ReportOut .\tmp\spt-audit
+pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
 
 # Live-server HTTP smoke checks against a running SPT server (add -SkipRebuild to skip rebuild polling)
 pwsh -File .\scripts\smoke-live-server.ps1
@@ -166,36 +168,36 @@ A few details that matter:
 - `release` runs the verification checks before publishing the server project, writing a packaged mod zip and `.sha256`
   checksum to `dist/`, and validating the archive contents.
 - Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
-  `NYX_SPT_MODFOLDER` is optional and defaults to `NyxsQuestTracker`.
+  `NYX_SPT_MODFOLDER` is optional and defaults to `NyxRaidCompanion`.
 - You can test the mod headlessly by launching `SPT.Server.exe` directly (no EFT client or SPT Launcher required),
-  opening `https://127.0.0.1:6969/questboard`, querying `/questboard/api/*`, or running
+  opening `https://127.0.0.1:6969/raidboard`, querying `/raidboard/api/*`, or running
   `pwsh -File .\scripts\smoke-live-server.ps1`.
 
-Local Quest Board root:
+Local Raid Board root:
 
-- `https://127.0.0.1:6969/questboard`
+- `https://127.0.0.1:6969/raidboard`
 
 ## Where to start reading
 
 Read these first if you are opening the repo cold:
 
-- `docs/DEVELOPMENT.md` - local environment, headless testing, and build/deploy setup
-- `docs/API.md` - HTTP routes, mutation rules, and request limits
-- `docs/DATA_FORMATS.md` - main DTO, condition flattening, map resolution, and file shapes
+- `docs/development.md` - local environment, headless testing, and build/deploy setup
+- `docs/api.md` - HTTP routes, mutation rules, and request limits
+- `docs/data-formats.md` - main DTO, condition flattening, map resolution, and file shapes
 - `docs/conditions.md` - quest condition handling notes
 - `docs/rewards.md` - reward modeling and display notes
-- [CHANGELOG.md](./CHANGELOG.md) - release history for SPT 4.1 (`0.1.0`) and SPT 5.0 prereleases (`0.2.0-pre.1`)
+- [CHANGELOG.md](./CHANGELOG.md) - release history for SPT 4.1
 
 If you are changing routes, UI metadata, or request handling, read the files in
-`src/NyxsQuestTracker.Server/Web/Controllers/` and `src/NyxsQuestTracker.Server/Web/Endpoints/`
+`src/NyxRaidCompanion.Server/Web/Controllers/` and `src/NyxRaidCompanion.Server/Web/Endpoints/`
 before changing docs.
 
 ## Important project constraints
 
-- The Quest Board UI is a Vite + TypeScript + Preact SPA (`src/NyxsQuestTracker.Web`) compiled into embedded resources
-  (`app.js` / `app.css`) inside `NyxsQuestTracker-Server.dll` and served by `Web/Ui/EmbeddedWebAssets.cs`.
+- The Raid Board UI is a Vite + TypeScript + Preact SPA (`src/NyxRaidCompanion.Web`) compiled into embedded resources
+  (`app.js` / `app.css`) inside `NyxRaidCompanion-Server.dll` and served by `Web/Ui/EmbeddedWebAssets.cs`.
 - Endpoint routing lives in the ASP.NET C# host used by SPT.
-- `NyxsQuestTracker.Core` should stay free of direct SPT runtime references.
+- `NyxRaidCompanion.Core` should stay free of direct SPT runtime references.
 - Packaged mod output must not include `.js` or `.ts` files on disk. SPT mod validation rejects them.
 
 ## Branches and releases

@@ -1,0 +1,351 @@
+import type { JSX } from "preact";
+import { useMemo } from "preact/hooks";
+import {
+  buildGlobalPinnedLootList,
+  buildPinnedCraftSummaries,
+  parseHideoutPinKey,
+} from "../domain/hideoutIntel";
+import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import { formatNumber } from "../i18n";
+import { useTranslation } from "../i18n/useTranslation";
+import { appStore, useAppStore } from "../state/store";
+import type {
+  HideoutAreaProgressDto,
+  HideoutProgressResponseDto,
+  RequiredItemInventoryStackDto,
+} from "../types/api";
+import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
+
+export interface GlobalPinnedLootPanelProps {
+  questIndex: BuiltQuestIndex;
+  statusMaps: LiveStatusMaps;
+  inventoryStacks: readonly RequiredItemInventoryStackDto[];
+  hideoutProgress: HideoutProgressResponseDto | null;
+}
+
+export function GlobalPinnedLootPanel({
+  questIndex,
+  statusMaps,
+  inventoryStacks,
+  hideoutProgress,
+}: GlobalPinnedLootPanelProps): JSX.Element | null {
+  const { locale, t } = useTranslation();
+  const state = useAppStore();
+
+  const items = useMemo(
+    () =>
+      buildGlobalPinnedLootList(
+        questIndex,
+        statusMaps,
+        inventoryStacks,
+        hideoutProgress,
+        state.pinnedQuestIds,
+        state.pinnedHideoutTargets,
+        state.repeatableQuests,
+        state.pinnedCraftIds,
+        hideoutProgress
+      ),
+    [
+      questIndex,
+      statusMaps,
+      inventoryStacks,
+      hideoutProgress,
+      state.pinnedQuestIds,
+      state.pinnedHideoutTargets,
+      state.repeatableQuests,
+      state.pinnedCraftIds,
+    ]
+  );
+
+  const pinnedCraftSummaries = useMemo(
+    () => buildPinnedCraftSummaries(state.pinnedCraftIds, hideoutProgress, questIndex, statusMaps),
+    [state.pinnedCraftIds, hideoutProgress, questIndex, statusMaps]
+  );
+
+  const pinnedHideoutChips = useMemo(() => {
+    const areaByType = new Map<number, HideoutAreaProgressDto>();
+    for (const area of hideoutProgress?.areas ?? []) {
+      areaByType.set(area.type, area);
+    }
+
+    const chips: Array<{
+      key: string;
+      areaType: number;
+      level: number;
+      label: string;
+      canUpgradeNow: boolean;
+      isBuilt: boolean;
+    }> = [];
+
+    for (const rawKey of state.pinnedHideoutTargets) {
+      const parsed = parseHideoutPinKey(rawKey);
+      if (!parsed) continue;
+      const area = areaByType.get(parsed.areaType);
+      const areaName = area?.name ?? `Station ${parsed.areaType}`;
+      const isBuilt = Boolean(area && area.currentLevel >= parsed.level);
+      const canUpgradeNow = Boolean(
+        area && !isBuilt && parsed.level === area.currentLevel + 1 && area.canUpgradeNow
+      );
+      chips.push({
+        key: rawKey,
+        areaType: parsed.areaType,
+        level: parsed.level,
+        label: `${areaName} Lv.${parsed.level}`,
+        canUpgradeNow,
+        isBuilt,
+      });
+    }
+
+    chips.sort((a, b) => a.label.localeCompare(b.label));
+    return chips;
+  }, [state.pinnedHideoutTargets, hideoutProgress]);
+
+  if (
+    state.pinnedQuestIds.size === 0 &&
+    state.pinnedHideoutTargets.size === 0 &&
+    state.pinnedCraftIds.size === 0 &&
+    items.length === 0
+  ) {
+    return null;
+  }
+
+  return (
+    <section class="nrc-global-loot-panel" aria-label={t("globalLoot.title")}>
+      <div class="nrc-global-loot-head">
+        <div class="nrc-global-loot-title">
+          <strong>{t("globalLoot.title")}</strong>
+          <span class="nrc-tag-row nrc-mono">
+            {pinnedHideoutChips.length > 0 && (
+              <span class="nrc-tag">
+                {t("globalLoot.hideoutPinsCount", {
+                  count: formatNumber(pinnedHideoutChips.length, locale),
+                })}
+              </span>
+            )}
+            {state.pinnedCraftIds.size > 0 && (
+              <span class="nrc-tag">
+                {t("globalLoot.craftPinsCount", {
+                  count: formatNumber(state.pinnedCraftIds.size, locale),
+                })}
+              </span>
+            )}
+            <span class="nrc-tag">
+              {t("globalLoot.itemsCount", {
+                count: formatNumber(items.length, locale),
+              })}
+            </span>
+          </span>
+        </div>
+
+        <div class="nrc-tag-row">
+          {state.pinnedHideoutTargets.size > 0 && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.clearPinnedHideoutTargets()}
+            >
+              {t("globalLoot.clearHideoutPins")}
+            </button>
+          )}
+          {state.pinnedCraftIds.size > 0 && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.clearPinnedCrafts()}
+            >
+              {t("globalLoot.clearCraftPins")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div class="nrc-global-loot-body">
+        {(pinnedHideoutChips.length > 0 || pinnedCraftSummaries.length > 0) && (
+          <div class="nrc-global-hideout-chips">
+            {pinnedHideoutChips.map((chip) => (
+              <div
+                key={chip.key}
+                class={`nrc-global-hideout-chip ${chip.canUpgradeNow ? "is-ready" : ""}`}
+              >
+                <button
+                  type="button"
+                  class="nrc-global-hideout-chip-btn"
+                  onClick={() => appStore.setDashboardTab("hideout")}
+                >
+                  <span>{chip.label}</span>
+                  {chip.canUpgradeNow && (
+                    <span class="nrc-global-ready-badge">{t("globalLoot.readyToBuild")}</span>
+                  )}
+                  {chip.isBuilt && <span class="nrc-global-built-badge">{t("hideout.built")}</span>}
+                </button>
+                <button
+                  type="button"
+                  class="nrc-global-unpin-btn"
+                  aria-label={t("globalLoot.unpinAria", { target: chip.label })}
+                  title={t("globalLoot.unpinAria", { target: chip.label })}
+                  onClick={() => appStore.togglePinHideout(chip.areaType, chip.level)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+
+            {pinnedCraftSummaries.map((craft) => {
+              const statusClass =
+                craft.isReadyToCollect || craft.canCraftNow
+                  ? "is-ready"
+                  : craft.stationLocked || !craft.questUnlocked
+                    ? "is-locked"
+                    : "is-missing";
+              const statusLabel = craft.isReadyToCollect
+                ? t("hideout.readyToCollect")
+                : craft.canCraftNow
+                  ? t("globalLoot.craftable")
+                  : craft.stationLocked || !craft.questUnlocked
+                    ? t("globalLoot.craftLocked")
+                    : t("globalLoot.craftMissing", {
+                        count: formatNumber(craft.missingIngredientCount, locale),
+                      });
+              const chipLabel = `${craft.areaName} · ${craft.title}`;
+              return (
+                <div
+                  key={`craft-${craft.recipeId}`}
+                  class={`nrc-global-hideout-chip nrc-global-craft-chip ${statusClass}`}
+                >
+                  <button
+                    type="button"
+                    class="nrc-global-hideout-chip-btn"
+                    onClick={() => appStore.setDashboardTab("hideout")}
+                  >
+                    <span class={`nrc-craft-dot ${statusClass}`} aria-hidden="true" />
+                    <span>
+                      {chipLabel}
+                      {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
+                    </span>
+                    <span class={`nrc-global-craft-status ${statusClass}`}>{statusLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nrc-global-unpin-btn"
+                    aria-label={t("globalLoot.unpinAria", { target: chipLabel })}
+                    title={t("globalLoot.unpinAria", { target: chipLabel })}
+                    onClick={() => appStore.togglePinCraft(craft.recipeId)}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {items.length === 0 ? (
+          <p class="nrc-text-muted nrc-text-sm">{t("globalLoot.emptyForPinned")}</p>
+        ) : (
+          <div class="nrc-table-wrap">
+            <table class="nrc-table nrc-global-loot-table">
+              <thead>
+                <tr>
+                  <th>{t("globalLoot.colItem")}</th>
+                  <th class="nrc-text-right">{t("globalLoot.colNeeded")}</th>
+                  <th class="nrc-text-right">{t("globalLoot.colInStash")}</th>
+                  <th class="nrc-text-right">{t("globalLoot.colShortage")}</th>
+                  <th>{t("globalLoot.colSources")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const rowKey = `${item.templateId}|${item.requiresFoundInRaid ? 1 : 0}`;
+                  return (
+                    <tr key={rowKey} class={item.shortage === 0 ? "is-satisfied" : ""}>
+                      <td>
+                        <div class="nrc-global-loot-item-cell">
+                          <span class="nrc-global-loot-item-name">{item.label}</span>
+                          {item.requiresFoundInRaid && (
+                            <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                              {t("common.fir")}
+                            </span>
+                          )}
+                          {item.shortage > 0 && item.craftSuggestions.length > 0 && (
+                            <CraftSuggestionsBadge suggestions={item.craftSuggestions} compact />
+                          )}
+                        </div>
+                      </td>
+                      <td class="nrc-mono nrc-text-right">{formatNumber(item.needed, locale)}</td>
+                      <td class="nrc-mono nrc-text-right">{formatNumber(item.inStash, locale)}</td>
+                      <td class="nrc-mono nrc-text-right">
+                        {item.shortage === 0 ? (
+                          <span class="nrc-covered-badge">{t("globalLoot.shortageDone")}</span>
+                        ) : (
+                          <span class="nrc-shortage-badge">
+                            -{formatNumber(item.shortage, locale)}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <div class="nrc-tag-row">
+                          {item.sources.map((src) => {
+                            if (src.kind === "hideout") {
+                              return (
+                                <button
+                                  key={`hideout-${src.id}`}
+                                  type="button"
+                                  class={`nrc-link-chip is-hideout ${src.canUpgradeNow ? "is-ready" : ""}`}
+                                  onClick={() => appStore.setDashboardTab("hideout")}
+                                >
+                                  {src.label}
+                                  {src.canUpgradeNow ? ` · ${t("globalLoot.readyToBuild")}` : ""}
+                                </button>
+                              );
+                            }
+                            if (src.kind === "craft") {
+                              const title = src.title ?? src.label;
+                              const badgeLabel = src.areaName
+                                ? t("globalLoot.craftSourceLabel", { area: src.areaName, title })
+                                : t("globalLoot.craftSourceSimple", { title });
+                              return (
+                                <button
+                                  key={`craft-${src.id}-${src.isTool ? "tool" : "mat"}`}
+                                  type="button"
+                                  class={`nrc-link-chip is-craft ${src.canCraftNow ? "is-ready" : ""}`}
+                                  onClick={() => appStore.setDashboardTab("hideout")}
+                                >
+                                  <span>{badgeLabel}</span>
+                                  {src.isTool && (
+                                    <span class="nrc-craft-tool-tag">{t("craft.toolTag")}</span>
+                                  )}
+                                </button>
+                              );
+                            }
+                            const canOpen = questIndex.questById.has(src.id);
+                            if (canOpen) {
+                              return (
+                                <button
+                                  key={`quest-${src.id}`}
+                                  type="button"
+                                  class="nrc-link-chip"
+                                  onClick={() => appStore.openQuestDrawer(src.id)}
+                                >
+                                  {src.label}
+                                </button>
+                              );
+                            }
+                            return (
+                              <span key={`quest-${src.id}`} class="nrc-tag">
+                                {src.label}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

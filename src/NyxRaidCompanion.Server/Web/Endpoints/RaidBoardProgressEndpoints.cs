@@ -1,0 +1,252 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using NyxRaidCompanion.Core;
+using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Achievements;
+using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Items;
+using NyxRaidCompanion.Server.Skills;
+using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Util;
+using SPTarkov.Server.Core.Models.Utils;
+
+namespace NyxRaidCompanion.Server.Web.Endpoints;
+
+internal static class RaidBoardProgressEndpoints
+{
+    internal static async Task HandleProfilesAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var provider = context.RequestServices.GetRequiredService<ProfileCatalogProvider>();
+            var dto = provider.Build();
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Profiles endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "profiles_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleVersionsAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var services = context.RequestServices;
+            var resolver = services.GetRequiredService<SelectedPmcProfileResolver>();
+            var resolved = resolver.Resolve(ReadProfileId(context), out var selected);
+            var tree = services.GetRequiredService<QuestIndexProvider>().GetOrBuildTree(selected);
+            var dto = new RaidBoardVersionsResponseDto(
+                RaidBoardVersions.ApiVersion,
+                tree.IndexVersion,
+                resolved.ProfileId,
+                services.GetRequiredService<ProfileQuestStatusSnapshotProvider>().BuildStatusVersion(resolved, tree).StatusVersion,
+                services.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>().BuildVersion(resolved, tree).ItemsVersion,
+                services.GetRequiredService<ProfileHideoutProgressSnapshotProvider>().BuildVersion(resolved, tree).HideoutVersion,
+                services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
+                services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Versions endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "versions_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleStatusAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownStatusVersion = ReadKnownStatusVersion(context);
+
+            var provider = context.RequestServices.GetRequiredService<ProfileQuestStatusSnapshotProvider>();
+            var prepared = provider.PrepareStatusSnapshot(profileId);
+            var version = ProfileQuestStatusSnapshotProvider.BuildStatusVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownStatusVersion)
+                && string.Equals(version.StatusVersion, knownStatusVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(provider.BuildUnchangedStatus(version));
+                return;
+            }
+
+            var dto = provider.BuildStatusSnapshot(prepared);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Status endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "status_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleItemsAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownItemsVersion = ReadKnownItemsVersion(context);
+
+            var provider = context.RequestServices.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileRequiredItemInventorySnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownItemsVersion)
+                && string.Equals(version.ItemsVersion, knownItemsVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(ProfileRequiredItemInventorySnapshotProvider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = ProfileRequiredItemInventorySnapshotProvider.Build(prepared);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Required items endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "items_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleHideoutAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownHideoutVersion = ReadKnownHideoutVersion(context);
+
+            var provider = context.RequestServices.GetRequiredService<ProfileHideoutProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileHideoutProgressSnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownHideoutVersion)
+                && string.Equals(version.HideoutVersion, knownHideoutVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = provider.Build(prepared);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Hideout endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "hideout_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleSkillsAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownSkillsVersion = ReadKnownSkillsVersion(context);
+
+            var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileSkillProgressSnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownSkillsVersion)
+                && string.Equals(version.SkillsVersion, knownSkillsVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = provider.Build(prepared);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Skills endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "skills_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    internal static async Task HandleAchievementsAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    {
+        try
+        {
+            var profileId = ReadProfileId(context);
+            var knownAchievementsVersion = ReadKnownAchievementsVersion(context);
+
+            var provider = context.RequestServices.GetRequiredService<ProfileAchievementProgressSnapshotProvider>();
+            var prepared = provider.PrepareSnapshot(profileId);
+            var version = ProfileAchievementProgressSnapshotProvider.BuildVersion(prepared);
+
+            if (!string.IsNullOrWhiteSpace(knownAchievementsVersion)
+                && string.Equals(version.AchievementsVersion, knownAchievementsVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(provider.BuildUnchanged(version));
+                return;
+            }
+
+            var dto = provider.Build(prepared);
+
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(dto);
+        }
+        catch (Exception ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "Achievements endpoint", ex);
+            context.Response.StatusCode = 500;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "achievements_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
+        }
+    }
+
+    private static string? ReadProfileId(HttpContext context)
+        => context.Request.Query["profileId"].FirstOrDefault();
+
+    private static string? ReadKnownStatusVersion(HttpContext context)
+        => context.Request.Query["knownStatusVersion"].FirstOrDefault();
+
+    private static string? ReadKnownHideoutVersion(HttpContext context)
+        => context.Request.Query["knownHideoutVersion"].FirstOrDefault();
+
+    private static string? ReadKnownSkillsVersion(HttpContext context)
+        => context.Request.Query["knownSkillsVersion"].FirstOrDefault();
+
+    private static string? ReadKnownItemsVersion(HttpContext context)
+        => context.Request.Query["knownItemsVersion"].FirstOrDefault();
+
+    private static string? ReadKnownAchievementsVersion(HttpContext context)
+        => context.Request.Query["knownAchievementsVersion"].FirstOrDefault();
+}

@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- SPT loads this assembly into its existing host; this project is not a standalone app. -->
+    <OutputType>Library</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
+
+    <TargetFramework>net10.0</TargetFramework>
+
+    <!-- Prevent implicit static web asset discovery; Web UI bundles are embedded resources inside the assembly. -->
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <AddRazorSupportForMvc>false</AddRazorSupportForMvc>
+    <RazorCompileOnBuild>false</RazorCompileOnBuild>
+    <RazorCompileOnPublish>false</RazorCompileOnPublish>
+
+    <RootNamespace>NyxRaidCompanion</RootNamespace>
+    <AssemblyName>NyxRaidCompanion-Server</AssemblyName>
+    <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</AssemblyVersion>
+    <FileVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</FileVersion>
+    <Version>$(NyxModVersion)</Version>
+    <Title>Nyx Raid Companion</Title>
+    <Authors>KingofWhateverr</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NyxRaidCompanion.Core\NyxRaidCompanion.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Assets\quest-map-overrides.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Assets\event-quests.master.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Assets\quest-keys.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SPTushonka.Common" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTushonka.DI" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTushonka.Server.Core" Version="$(NyxSptVersion)" />
+    <PackageReference Include="SPTushonka.Server.Web" Version="$(NyxSptVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="NyxSptVersion" Value="$(NyxSptVersion)" />
+    <AssemblyMetadata Include="NyxSptVersionRange" Value="$(NyxSptVersionRange)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\Ui\Dist\app.js" LogicalName="NyxRaidCompanion.Web.app.js" />
+    <EmbeddedResource Include="Web\Ui\Dist\app.css" LogicalName="NyxRaidCompanion.Web.app.css" />
+  </ItemGroup>
+
+  <Target Name="EnsureWebBundleBuilt"
+          BeforeTargets="BeforeBuild"
+          Condition="!Exists('Web\Ui\Dist\app.js') Or !Exists('Web\Ui\Dist\app.css')">
+    <Exec Condition="!Exists('..\NyxRaidCompanion.Web\node_modules')"
+          WorkingDirectory="..\NyxRaidCompanion.Web"
+          Command="npm ci --no-audit --no-fund" />
+    <Exec WorkingDirectory="..\NyxRaidCompanion.Web"
+          Command="npm run build" />
+  </Target>
+
+  <!--
+    Do not deploy *.js or *.ts files under the mod folder.
+    SPT's ModValidator rejects those extensions anywhere in the package.
+  -->
+</Project>
