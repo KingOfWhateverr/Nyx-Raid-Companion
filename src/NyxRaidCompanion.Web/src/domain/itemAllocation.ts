@@ -1,23 +1,24 @@
 import type {
   HideoutProgressResponseDto,
-  QuestItemRequirementDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  TaskItemRequirementDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   extractMapIdsFromRef,
   flattenObjectives,
-  type GunsmithQuestEntry,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  type GunsmithTaskEntry,
+  getTaskDisplayTitle,
+  getTaskStatus,
   isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
+  isTaskFailedStatus,
   type LiveStatusMaps,
-} from "./questIndex";
+} from "./taskIndex";
 
 export type AllocationSourceTier = "active" | "available" | "locked" | "hideout";
 
@@ -31,10 +32,10 @@ export interface ItemQualifierInfo {
 export interface ItemAllocationCommitment {
   id: string;
   groupKey: string;
-  source: "quest" | "hideout";
+  source: "task" | "hideout";
   tier: AllocationSourceTier;
-  questId: string | null;
-  questTitle: string;
+  taskId: string | null;
+  taskTitle: string;
   traderId: string | null;
   traderName: string;
   objectiveId: string;
@@ -50,7 +51,7 @@ export interface ItemAllocationCommitment {
   remainingNeeded: number;
   allocatedFromStash: number;
   shortage: number;
-  questStatus: QuestStatus | null;
+  taskStatus: TaskStatus | null;
 }
 
 export interface ItemAllocationGroup {
@@ -63,12 +64,12 @@ export interface ItemAllocationGroup {
   hasFirRequirement: boolean;
   hasKappaRequirement: boolean;
   hasActiveRequirement: boolean;
-  hasQuestSource: boolean;
+  hasTaskSource: boolean;
   hasHideoutSource: boolean;
   totalNeeded: number;
   firNeeded: number;
   nonFirNeeded: number;
-  questNeeded: number;
+  taskNeeded: number;
   hideoutNeeded: number;
   isContended: boolean;
   inStashTotal: number;
@@ -84,13 +85,13 @@ export interface ItemAllocationGroup {
 }
 
 export interface ItemAllocationOptions {
-  priorityMode?: "quests_first" | "hideout_first";
-  sourceFilter?: "all" | "quests" | "hideout";
+  priorityMode?: "tasks_first" | "hideout_first";
+  sourceFilter?: "all" | "tasks" | "hideout";
   nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
-  repeatableQuests?: readonly RepeatableQuestDto[];
+  repeatableTasks?: readonly RepeatableTaskDto[];
   pinnedOnly?: boolean;
-  pinnedQuestIds?: ReadonlySet<string>;
+  pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
 }
 
@@ -149,7 +150,7 @@ function qualifierKey(req: ItemQualifierInfo): string {
   return `${req.dogtagLevel ?? ""}|${req.minDurability ?? ""}|${req.maxDurability ?? ""}|${req.isEncoded ? "1" : "0"}`;
 }
 
-function buildRequirementSignature(req: QuestItemRequirementDto): string {
+function buildRequirementSignature(req: TaskItemRequirementDto): string {
   const tpls = (req.targetItemTpls ?? [])
     .map((t) => t.trim().toLowerCase())
     .filter(Boolean)
@@ -242,23 +243,23 @@ export interface RawObjectiveItemInput {
   objectiveId: string;
   objectiveType: string;
   conditionText: string;
-  requirement: QuestItemRequirementDto;
+  requirement: TaskItemRequirementDto;
   isHandIn: boolean;
   isComplete: boolean;
   currentProgress: number;
   mapId?: string | null;
 }
 
-export interface PairedQuestRequirement {
-  questId: string;
-  questTitle: string;
+export interface PairedTaskRequirement {
+  taskId: string;
+  taskTitle: string;
   traderId: string;
   traderName: string;
-  questStatus: QuestStatus;
+  taskStatus: TaskStatus;
   isKappaRequired: boolean;
   isRepeatable: boolean;
   signature: string;
-  requirement: QuestItemRequirementDto;
+  requirement: TaskItemRequirementDto;
   objectiveId: string;
   objectiveType: string;
   conditionText: string;
@@ -269,16 +270,16 @@ export interface PairedQuestRequirement {
   mapId: string | null;
 }
 
-export function pairObjectiveItemsForQuest(
-  questId: string,
-  questTitle: string,
+export function pairObjectiveItemsForTask(
+  taskId: string,
+  taskTitle: string,
   traderId: string,
   traderName: string,
-  questStatus: QuestStatus,
+  taskStatus: TaskStatus,
   isKappaRequired: boolean,
   isRepeatable: boolean,
   rawItems: readonly RawObjectiveItemInput[]
-): PairedQuestRequirement[] {
+): PairedTaskRequirement[] {
   const bySig = new Map<string, Array<RawObjectiveItemInput & { signature: string }>>();
   const seenObjectiveItemKeys = new Set<string>();
 
@@ -286,7 +287,7 @@ export function pairObjectiveItemsForQuest(
     const req = item.requirement;
     if (
       !req ||
-      req.isQuestItem === true ||
+      req.isTaskItem === true ||
       req.quantity <= 0 ||
       !req.targetItemTpls ||
       req.targetItemTpls.length === 0
@@ -305,7 +306,7 @@ export function pairObjectiveItemsForQuest(
     bySig.set(sig, list);
   }
 
-  const results: PairedQuestRequirement[] = [];
+  const results: PairedTaskRequirement[] = [];
   for (const [signature, items] of bySig.entries()) {
     const handIns = items.filter((item) => item.isHandIn);
     const nonHandIns = items.filter((item) => !item.isHandIn);
@@ -323,7 +324,7 @@ export function pairObjectiveItemsForQuest(
     }
 
     let alreadyHandedOver = 0;
-    if (questStatus === QuestStatus.Success) {
+    if (taskStatus === TaskStatus.Success) {
       alreadyHandedOver = totalRequired;
     } else if (handIns.length > 0) {
       for (const h of handIns) {
@@ -349,11 +350,11 @@ export function pairObjectiveItemsForQuest(
     const mapId = items.find((i) => i.mapId)?.mapId ?? null;
 
     results.push({
-      questId,
-      questTitle,
+      taskId,
+      taskTitle,
       traderId,
       traderName,
-      questStatus,
+      taskStatus,
       isKappaRequired,
       isRepeatable,
       signature,
@@ -372,25 +373,25 @@ export function pairObjectiveItemsForQuest(
   return results;
 }
 
-export function collectDedupedQuestRequirements(
-  index: BuiltQuestIndex,
+export function collectDedupedTaskRequirements(
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options: ItemAllocationOptions,
   includeAvailableRepeatables = false
-): PairedQuestRequirement[] {
-  const results: PairedQuestRequirement[] = [];
+): PairedTaskRequirement[] {
+  const results: PairedTaskRequirement[] = [];
   const pinnedOnly = options.pinnedOnly ?? false;
-  const pinnedQuestIds = options.pinnedQuestIds;
+  const pinnedTaskIds = options.pinnedTaskIds;
 
-  for (const quest of index.allQuests) {
-    if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) {
+  for (const task of index.allTasks) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
       continue;
     }
 
-    const questStatus = getQuestStatus(quest.questId, statusMaps);
+    const taskStatus = getTaskStatus(task.taskId, statusMaps);
     const flat =
-      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
-    const completedSet = statusMaps?.completedConditionIdsByQuestId.get(quest.questId);
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+    const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
 
     const rawItems: RawObjectiveItemInput[] = [];
     for (const { node: obj } of flat) {
@@ -404,10 +405,10 @@ export function collectDedupedQuestRequirements(
       for (const req of obj.requiredItems ?? []) {
         rawItems.push({
           objectiveId: obj.objectiveId,
-          objectiveType: obj.questType || "",
+          objectiveType: obj.taskType || "",
           conditionText: obj.conditionText || "",
           requirement: req,
-          isHandIn: isHandInObjectiveType(obj.questType),
+          isHandIn: isHandInObjectiveType(obj.taskType),
           isComplete,
           currentProgress,
           mapId,
@@ -417,15 +418,15 @@ export function collectDedupedQuestRequirements(
 
     if (rawItems.length === 0) continue;
 
-    const traderMeta = index.traderById.get(quest.traderId);
+    const traderMeta = index.traderById.get(task.traderId);
     results.push(
-      ...pairObjectiveItemsForQuest(
-        quest.questId,
-        getQuestDisplayTitle(quest),
-        quest.traderId,
-        traderMeta?.name ?? quest.traderId,
-        questStatus,
-        index.kappaRequiredIds.has(quest.questId),
+      ...pairObjectiveItemsForTask(
+        task.taskId,
+        getTaskDisplayTitle(task),
+        task.traderId,
+        traderMeta?.name ?? task.traderId,
+        taskStatus,
+        index.kappaRequiredIds.has(task.taskId),
         false,
         rawItems
       )
@@ -433,14 +434,14 @@ export function collectDedupedQuestRequirements(
   }
 
   if (options.includeRepeatables !== false) {
-    for (const rq of options.repeatableQuests ?? []) {
+    for (const rq of options.repeatableTasks ?? []) {
       const isIncluded =
-        isQuestActiveStatus(rq.status) ||
-        (includeAvailableRepeatables && isQuestAvailableStatus(rq.status));
+        isTaskActiveStatus(rq.status) ||
+        (includeAvailableRepeatables && isTaskAvailableStatus(rq.status));
       if (!isIncluded) {
         continue;
       }
-      if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) {
+      if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) {
         continue;
       }
 
@@ -465,8 +466,8 @@ export function collectDedupedQuestRequirements(
       if (rawItems.length === 0) continue;
 
       const traderName = rq.traderName || (index.traderById.get(rq.traderId)?.name ?? rq.traderId);
-      const paired = pairObjectiveItemsForQuest(
-        rq.questId,
+      const paired = pairObjectiveItemsForTask(
+        rq.taskId,
         rq.title,
         rq.traderId,
         traderName,
@@ -486,15 +487,15 @@ export function collectDedupedQuestRequirements(
   return results;
 }
 
-function tierForQuestStatus(status: QuestStatus): AllocationSourceTier {
-  if (isQuestActiveStatus(status)) return "active";
-  if (isQuestAvailableStatus(status)) return "available";
+function tierForTaskStatus(status: TaskStatus): AllocationSourceTier {
+  if (isTaskActiveStatus(status)) return "active";
+  if (isTaskAvailableStatus(status)) return "available";
   return "locked";
 }
 
 function tierRank(
   commitment: Pick<ItemAllocationCommitment, "tier" | "isNextHideoutStage">,
-  priorityMode: "quests_first" | "hideout_first"
+  priorityMode: "tasks_first" | "hideout_first"
 ): number {
   if (priorityMode === "hideout_first") {
     if (commitment.tier === "hideout") {
@@ -532,18 +533,18 @@ function qualifierSpecificity(q: ItemQualifierInfo): number {
 }
 
 /**
- * Aggregates quest & hideout item requirements and allocates player stash inventory
- * according to `priorityMode` ("quests_first" or "hideout_first"),
+ * Aggregates task & hideout item requirements and allocates player stash inventory
+ * according to `priorityMode` ("tasks_first" or "hideout_first"),
  * prioritizing Found-in-Raid commitments out of FIR stash first.
  */
 export function buildItemAllocations(
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   hideoutProgress: HideoutProgressResponseDto | null | undefined,
   options: ItemAllocationOptions = {}
 ): ItemAllocationResult {
-  const priorityMode = options.priorityMode ?? "quests_first";
+  const priorityMode = options.priorityMode ?? "tasks_first";
   const sourceFilter = options.sourceFilter ?? "all";
   const pinnedOnly = options.pinnedOnly ?? false;
   const nextHideoutStageOnly = options.nextHideoutStageOnly ?? false;
@@ -584,10 +585,10 @@ export function buildItemAllocations(
     return existing;
   };
 
-  // 1. Collect deduplicated quest + optional repeatable quest item commitments
+  // 1. Collect deduplicated task + optional repeatable task item commitments
   if (sourceFilter !== "hideout") {
-    const questReqs = collectDedupedQuestRequirements(index, statusMaps, options);
-    for (const req of questReqs) {
+    const taskReqs = collectDedupedTaskRequirements(index, statusMaps, options);
+    for (const req of taskReqs) {
       const tpls = req.requirement.targetItemTpls.map((t) => t.trim()).filter(Boolean);
       const labels = (req.requirement.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
       const qualifiers: ItemQualifierInfo = {
@@ -600,12 +601,12 @@ export function buildItemAllocations(
       const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
 
       group.commitments.push({
-        id: `${req.isRepeatable ? "repeatable" : "quest"}|${req.questId}|${req.signature}`,
+        id: `${req.isRepeatable ? "repeatable" : "task"}|${req.taskId}|${req.signature}`,
         groupKey: req.signature,
-        source: "quest",
-        tier: tierForQuestStatus(req.questStatus),
-        questId: req.questId,
-        questTitle: req.questTitle,
+        source: "task",
+        tier: tierForTaskStatus(req.taskStatus),
+        taskId: req.taskId,
+        taskTitle: req.taskTitle,
         traderId: req.traderId,
         traderName: req.traderName,
         objectiveId: req.objectiveId,
@@ -619,13 +620,139 @@ export function buildItemAllocations(
         remainingNeeded: req.remainingNeeded,
         allocatedFromStash: 0,
         shortage: req.remainingNeeded,
-        questStatus: req.questStatus,
+        taskStatus: req.taskStatus,
       });
+    }
+
+    // 1b. Scan unfinished tasks' weaponAssembly objectives (Gunsmith weapons + required mod parts).
+    // Note: requiredCategoryIds are intentionally excluded here because generic category IDs lack
+    // weapon compatibility metadata and would falsely lock unrelated parts in stash.
+    const ownedTplSet = new Set<string>();
+    for (const stack of inventoryStacks ?? []) {
+      const tpl = stack.templateId?.trim().toLowerCase();
+      if (tpl && stack.count > 0) {
+        ownedTplSet.add(tpl);
+      }
+    }
+
+    const emptyQualifiers: ItemQualifierInfo = {
+      dogtagLevel: null,
+      minDurability: null,
+      maxDurability: null,
+      isEncoded: false,
+    };
+
+    for (const task of index.allTasks) {
+      if (pinnedOnly && !options.pinnedTaskIds?.has(task.taskId)) {
+        continue;
+      }
+
+      const taskStatus = getTaskStatus(task.taskId, statusMaps);
+      if (taskStatus === TaskStatus.Success || isTaskFailedStatus(taskStatus)) {
+        continue;
+      }
+
+      const flat =
+        index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+      const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
+      const traderMeta = index.traderById.get(task.traderId);
+      const traderName = traderMeta?.name ?? task.traderId;
+      const taskTitle = getTaskDisplayTitle(task);
+      const isKappaRequired = index.kappaRequiredIds.has(task.taskId);
+      const tier = tierForTaskStatus(taskStatus);
+
+      for (const { node: obj } of flat) {
+        const spec = obj.weaponAssembly;
+        if (!spec) {
+          continue;
+        }
+        const live = statusMaps?.objectiveById.get(obj.objectiveId);
+        const isComplete =
+          live?.state === ObjectiveProgressState.Complete ||
+          Boolean(obj.conditionId && completedSet?.has(obj.conditionId));
+        if (isComplete) {
+          continue;
+        }
+
+        const addWeaponAssemblyItem = (tpl: string, label: string, role: "base" | "part") => {
+          const reqDto: TaskItemRequirementDto = {
+            targetItemTpls: [tpl],
+            targetItemLabels: [label],
+            quantity: 1,
+            foundInRaid: false,
+            targetMatch: "AnyOf",
+          };
+          const sig = buildRequirementSignature(reqDto);
+          const group = ensureGroup(
+            sig,
+            [tpl],
+            [label],
+            emptyQualifiers,
+            obj.conditionText || label
+          );
+          group.commitments.push({
+            id: `task|${task.taskId}|weaponAssembly|${obj.objectiveId}|${role}|${sig}`,
+            groupKey: sig,
+            source: "task",
+            tier,
+            taskId: task.taskId,
+            taskTitle,
+            traderId: task.traderId,
+            traderName,
+            objectiveId: obj.objectiveId,
+            objectiveType: obj.taskType || "WeaponAssembly",
+            isKappaRequired,
+            isNextHideoutStage: false,
+            isRepeatable: false,
+            foundInRaid: false,
+            totalRequired: 1,
+            alreadyHandedOver: 0,
+            remainingNeeded: 1,
+            allocatedFromStash: 0,
+            shortage: 1,
+            taskStatus,
+          });
+        };
+
+        // Base weapon: reserve 1 owned variant if present, otherwise the primary first variant
+        const baseVariants: Array<{ tpl: string; label: string }> = [];
+        const seenBaseLower = new Set<string>();
+        const targetTpls = spec.targetItemTpls ?? [];
+        for (let i = 0; i < targetTpls.length; i++) {
+          const tpl = targetTpls[i]?.trim();
+          const lower = tpl?.toLowerCase();
+          if (tpl && lower && !seenBaseLower.has(lower)) {
+            seenBaseLower.add(lower);
+            const label = spec.targetItemLabels?.[i]?.trim() || tpl;
+            baseVariants.push({ tpl, label });
+          }
+        }
+        if (baseVariants.length === 1) {
+          addWeaponAssemblyItem(baseVariants[0].tpl, baseVariants[0].label, "base");
+        } else if (baseVariants.length > 1) {
+          const chosenBase =
+            baseVariants.find((v) => ownedTplSet.has(v.tpl.toLowerCase())) ?? baseVariants[0];
+          addWeaponAssemblyItem(chosenBase.tpl, chosenBase.label, "base");
+        }
+
+        // Required mod parts: 1 non-FIR demand each
+        const seenPartsLower = new Set<string>();
+        const partTpls = spec.containsItemTpls ?? [];
+        for (let i = 0; i < partTpls.length; i++) {
+          const tpl = partTpls[i]?.trim();
+          const lower = tpl?.toLowerCase();
+          if (tpl && lower && !seenPartsLower.has(lower)) {
+            seenPartsLower.add(lower);
+            const label = spec.containsItemLabels?.[i]?.trim() || tpl;
+            addWeaponAssemblyItem(tpl, label, "part");
+          }
+        }
+      }
     }
   }
 
   // 2. Collect upcoming hideout item requirements
-  if (sourceFilter !== "quests") {
+  if (sourceFilter !== "tasks") {
     for (const area of hideoutProgress?.areas ?? []) {
       const stages =
         area.upcomingStages && area.upcomingStages.length > 0
@@ -681,8 +808,8 @@ export function buildItemAllocations(
             groupKey: sig,
             source: "hideout",
             tier: "hideout",
-            questId: null,
-            questTitle: `${area.name} Lv.${stage.level}`,
+            taskId: null,
+            taskTitle: `${area.name} Lv.${stage.level}`,
             traderId: null,
             traderName: "Hideout",
             objectiveId: `hideout:${area.type}:${stage.level}:${reqIdx}`,
@@ -697,7 +824,7 @@ export function buildItemAllocations(
             remainingNeeded: needed,
             allocatedFromStash: 0,
             shortage: needed,
-            questStatus: null,
+            taskStatus: null,
           });
         }
       }
@@ -746,7 +873,7 @@ export function buildItemAllocations(
       return a.commitment.isNextHideoutStage ? -1 : 1;
     }
 
-    return a.commitment.questTitle.localeCompare(b.commitment.questTitle);
+    return a.commitment.taskTitle.localeCompare(b.commitment.taskTitle);
   });
 
   for (const { commitment, meta } of allCommitments) {
@@ -814,13 +941,13 @@ export function buildItemAllocations(
     const sortedCommitments = [...meta.commitments].sort(
       (a, b) =>
         tierRank(a, priorityMode) - tierRank(b, priorityMode) ||
-        a.questTitle.localeCompare(b.questTitle)
+        a.taskTitle.localeCompare(b.taskTitle)
     );
 
     let totalNeeded = 0;
     let firNeeded = 0;
     let nonFirNeeded = 0;
-    let questNeeded = 0;
+    let taskNeeded = 0;
     let hideoutNeeded = 0;
     let allocatedTotal = 0;
     let shortageTotal = 0;
@@ -832,7 +959,7 @@ export function buildItemAllocations(
       totalNeeded += c.remainingNeeded;
       if (c.foundInRaid) firNeeded += c.remainingNeeded;
       else nonFirNeeded += c.remainingNeeded;
-      if (c.source === "quest") questNeeded += c.remainingNeeded;
+      if (c.source === "task") taskNeeded += c.remainingNeeded;
       else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
       allocatedTotal += c.allocatedFromStash;
       shortageTotal += c.shortage;
@@ -844,7 +971,7 @@ export function buildItemAllocations(
     }
 
     const isCurrency = meta.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase()));
-    const isContended = questNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0;
+    const isContended = taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0;
 
     groups.push({
       key: meta.key,
@@ -858,12 +985,12 @@ export function buildItemAllocations(
       hasActiveRequirement: sortedCommitments.some(
         (c) => c.tier === "active" && c.remainingNeeded > 0
       ),
-      hasQuestSource: sortedCommitments.some((c) => c.source === "quest"),
+      hasTaskSource: sortedCommitments.some((c) => c.source === "task"),
       hasHideoutSource: sortedCommitments.some((c) => c.source === "hideout"),
       totalNeeded,
       firNeeded,
       nonFirNeeded,
-      questNeeded,
+      taskNeeded,
       hideoutNeeded,
       isContended,
       inStashTotal,
@@ -893,7 +1020,7 @@ export function buildItemAllocations(
 }
 
 export function computeGunsmithReadiness(
-  entry: Pick<GunsmithQuestEntry, "objectives">,
+  entry: Pick<GunsmithTaskEntry, "objectives">,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   categoryCounts: Readonly<Record<string, RequiredItemCategoryCountDto>> | null | undefined
 ): GunsmithReadinessResult {

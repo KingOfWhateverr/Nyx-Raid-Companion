@@ -15,13 +15,13 @@ public static partial class ConditionFlattener
         string path,
         int depth,
         LocationHints inheritedHints,
-        List<QuestIndexObjectiveLeafDto> leaves,
+        List<TaskIndexObjectiveLeafDto> leaves,
         IDictionary<string, int> unknownConditionTypesOut)
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
-            throw new QuestDataBoundsException(
-                message: "Quest condition node is not a JSON object.",
+            throw new TaskDataBoundsException(
+                message: "Task condition node is not a JSON object.",
                 conditionType: null,
                 path: path,
                 rawJsonExcerpt: node.GetRawText());
@@ -30,8 +30,8 @@ public static partial class ConditionFlattener
         var nodeType = TryGetString(node, "conditionType");
         if (string.IsNullOrWhiteSpace(nodeType))
         {
-            throw new QuestDataBoundsException(
-                message: "Quest condition node is missing required 'conditionType'.",
+            throw new TaskDataBoundsException(
+                message: "Task condition node is missing required 'conditionType'.",
                 conditionType: null,
                 path: path,
                 rawJsonExcerpt: node.GetRawText());
@@ -57,7 +57,7 @@ public static partial class ConditionFlattener
             // Best-effort synthetic text for condition shapes that often lack locale strings
             // (especially fail conditions like TraderStanding).
             var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHints);
-            leaves.Add(new QuestIndexObjectiveLeafDto(
+            leaves.Add(new TaskIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
                 ConditionGuid: null,
@@ -79,7 +79,8 @@ public static partial class ConditionFlattener
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
                 WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
-                RaidConstraints: ExtractStandaloneRaidConstraints(node, nodeType)
+                RaidConstraints: ExtractStandaloneRaidConstraints(node, nodeType),
+                LiveCondition: ReadLiveCondition(node, nodeType)
             ));
             return;
         }
@@ -185,7 +186,9 @@ public static partial class ConditionFlattener
             }
 
             var requiredCount = ExtractRequiredCount(node, primaryChildType ?? nodeType);
-            var requiredItems = ExtractItemRequirements(node, nodeType);
+            var requiredItems = children
+                .SelectMany(child => ExtractItemRequirements(child, TryGetString(child, "conditionType") ?? string.Empty) ?? [])
+                .ToArray();
             var effectiveHintsForLeaf = effectiveHints
                 .MergeFillOnly(siblingLocationFill)
                 .MergeFillOnly(siblingChildHintFill)
@@ -194,7 +197,7 @@ public static partial class ConditionFlattener
             // Best-effort synthetic label for CounterCreator roots (often used for raid-outcome fail rules).
             var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHintsForLeaf);
 
-            leaves.Add(new QuestIndexObjectiveLeafDto(
+            leaves.Add(new TaskIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
                 ConditionGuid: null,
@@ -210,13 +213,13 @@ public static partial class ConditionFlattener
                 BotRoles: botRolesFill,
                 ObjectiveText: syntheticText,
                 RequiredCount: requiredCount,
-                RequiredItems: requiredItems,
+                RequiredItems: requiredItems.Length == 0 ? null : requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
                 WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
-                RaidConstraints: ExtractCounterCreatorRaidConstraints(children)
+                RaidConstraints: ExtractCounterCreatorRaidConstraints([node, .. children])
             ));
 
             return;

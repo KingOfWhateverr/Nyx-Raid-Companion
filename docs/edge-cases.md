@@ -11,9 +11,9 @@ When the source data is incomplete, prefer a visible limitation over a polished 
 
 ### Zone, exfil, and map resolution
 
-Some quests point at zones, exfils, quest items, or place identifiers that do not resolve unambiguously from SPT
-`LocationTable` signals, `Assets/quest-map-overrides.json`, quest `location`, sibling inference, or guarded English
-locale hints (read via `TryGetEnglishGlobalLocaleValue` regardless of active UI locale). Those spatial or quest-item
+Some tasks point at zones, exfils, task items, or place identifiers that do not resolve unambiguously from SPT
+`LocationTable` signals, `Assets/task-map-overrides.json`, task `location`, sibling inference, or guarded English
+locale hints (read via `TryGetEnglishGlobalLocaleValue` regardless of active UI locale). Those spatial or task-item
 objectives intentionally stay `Unresolved` instead of guessing.
 
 `SptMapExfilCatalog` merges `Exits` and `SecretExits` per concrete map, preferring `CountPVE` when positive (falling back
@@ -35,10 +35,10 @@ schemes or root parents are skipped rather than guessed.
 
 ### Choice forks and trader derank risks
 
-Multi-choice quest forks (such as *Chemical - Part 4* / *Out of Curiosity* / *Big Customer*) fail sibling quests upon
+Multi-choice task forks (such as *Chemical - Part 4* / *Out of Curiosity* / *Big Customer*) fail sibling tasks upon
 hand-in and can apply negative `TraderStanding` deltas. `evaluateTraderDerankRisks` warns before hand-in when
 `standing + standingDelta < minStanding` for the trader's current loyalty level, and `buildChoiceForkMap` links
-`TraderStandingRestore` recovery quests when present.
+`TraderStandingRestore` recovery tasks when present.
 
 ### Item durability and qualifiers
 
@@ -49,7 +49,7 @@ falling back to `upd.Repairable.MaxDurability`, clamped to `[0, 100]`.
 
 ### Condition display asymmetry
 
-Different quests can describe similar gameplay requirements with different raw condition shapes. Normalize where it
+Different tasks can describe similar gameplay requirements with different raw condition shapes. Normalize where it
 is safe, but do not flatten away meaningful structural differences.
 
 ### Profile-derived progress
@@ -59,6 +59,6 @@ families. Progress derivation should stay conservative when certainty is low.
 
 ## Non-goals
 
-- full semantic reconstruction of every SPT quest condition
+- full semantic reconstruction of every SPT task condition
 - perfect localization for every unresolved source identifier
 - hiding every ambiguous case behind a polished but potentially wrong label

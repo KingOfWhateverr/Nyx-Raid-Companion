@@ -1,28 +1,30 @@
 import { BACKUP_SCHEMA, BACKUP_VERSION } from "../state/storageVersions";
-import type { QuestVisibilitySettingsDto, UpdateQuestVisibilityRequestDto } from "../types/api";
+import type { TaskVisibilitySettingsDto, UpdateTaskVisibilityRequestDto } from "../types/api";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 
 export { BACKUP_SCHEMA, BACKUP_VERSION };
 export const MAX_BACKUP_PINS_PER_LIST = 500;
 
-export interface RaidBoardBackupPayloadV1 {
+export interface RaidBoardBackupPayloadV2 {
   schema: typeof BACKUP_SCHEMA;
   version: typeof BACKUP_VERSION;
   exportedAtUtc: string;
   profileId: string;
   profileNickname?: string;
   pins: {
-    pinnedQuestIds: string[];
+    pinnedTaskIds: string[];
     pinnedHideoutTargets: string[];
     pinnedCraftIds: string[];
   };
   preferences: {
-    allocationPriority: "quests_first" | "hideout_first";
+    allocationPriority: "tasks_first" | "hideout_first";
     includeRepeatablesInItems: boolean;
   };
-  questVisibility?: UpdateQuestVisibilityRequestDto | null;
+  taskVisibility?: UpdateTaskVisibilityRequestDto | null;
   notes?: Record<string, string>;
 }
+
+export type RaidBoardBackupPayload = RaidBoardBackupPayloadV2;
 
 export type SettingsBackupParseError =
   | "invalid_json"
@@ -31,19 +33,19 @@ export type SettingsBackupParseError =
   | "invalid_payload";
 
 export type SettingsBackupParseResult =
-  | { ok: true; data: RaidBoardBackupPayloadV1 }
+  | { ok: true; data: RaidBoardBackupPayloadV2 }
   | { ok: false; error: SettingsBackupParseError };
 
 export interface BuildSettingsBackupInput {
   selectedProfileId?: string;
   activeProfile?: { profileId?: string | null; nickname?: string | null } | null;
-  pinnedQuestIds: ReadonlySet<string> | readonly string[];
+  pinnedTaskIds: ReadonlySet<string> | readonly string[];
   pinnedHideoutTargets: ReadonlySet<string> | readonly string[];
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
-  allocationPriority: "quests_first" | "hideout_first";
+  allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
-  questVisibility?: QuestVisibilitySettingsDto | UpdateQuestVisibilityRequestDto | null;
-  questNotes?: Record<string, string>;
+  taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
+  taskNotes?: Record<string, string>;
   exportedAtUtc?: string;
 }
 
@@ -86,16 +88,16 @@ function normalizeHideoutTargetArray(values: Iterable<string>): string[] {
 }
 
 function extractVisibilityDto(
-  vis: QuestVisibilitySettingsDto | UpdateQuestVisibilityRequestDto | null | undefined
-): UpdateQuestVisibilityRequestDto | null {
+  vis: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null | undefined
+): UpdateTaskVisibilityRequestDto | null {
   if (!vis) return null;
-  const out: UpdateQuestVisibilityRequestDto = {};
+  const out: UpdateTaskVisibilityRequestDto = {};
 
   if (isEventVisibilityMode(vis.christmasMode)) out.christmasMode = vis.christmasMode;
   if (isEventVisibilityMode(vis.halloweenMode)) out.halloweenMode = vis.halloweenMode;
   if (isEventVisibilityMode(vis.mortarStrikesMode)) out.mortarStrikesMode = vis.mortarStrikesMode;
   if (isEventVisibilityMode(vis.otherEventsMode)) out.otherEventsMode = vis.otherEventsMode;
-  if (typeof vis.showArenaQuests === "boolean") out.showArenaQuests = vis.showArenaQuests;
+  if (typeof vis.showArenaTasks === "boolean") out.showArenaTasks = vis.showArenaTasks;
 
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -110,21 +112,21 @@ function normalizeNotesRecord(
   if (!source) return undefined;
   const normalized: Record<string, string> = {};
   let count = 0;
-  for (const [rawQuestId, rawNote] of Object.entries(source)) {
-    const questId = rawQuestId.trim();
-    if (!questId || typeof rawNote !== "string") continue;
+  for (const [rawTaskId, rawNote] of Object.entries(source)) {
+    const taskId = rawTaskId.trim();
+    if (!taskId || typeof rawNote !== "string") continue;
     const note = rawNote.trim().slice(0, 1000);
     if (!note) continue;
-    normalized[questId] = note;
+    normalized[taskId] = note;
     count++;
     if (count >= MAX_BACKUP_PINS_PER_LIST) break;
   }
   return normalized;
 }
 
-function parseQuestVisibilityField(
+function parseTaskVisibilityField(
   raw: unknown
-): { ok: true; value: UpdateQuestVisibilityRequestDto | null | undefined } | { ok: false } {
+): { ok: true; value: UpdateTaskVisibilityRequestDto | null | undefined } | { ok: false } {
   if (raw === undefined || raw === null) {
     return { ok: true, value: raw };
   }
@@ -132,7 +134,7 @@ function parseQuestVisibilityField(
     return { ok: false };
   }
 
-  const out: UpdateQuestVisibilityRequestDto = {};
+  const out: UpdateTaskVisibilityRequestDto = {};
   const modeKeys = [
     "christmasMode",
     "halloweenMode",
@@ -148,11 +150,12 @@ function parseQuestVisibilityField(
     }
   }
 
-  if (raw.showArenaQuests !== undefined) {
-    if (typeof raw.showArenaQuests !== "boolean") {
+  const rawShowArena = raw.showArenaTasks !== undefined ? raw.showArenaTasks : raw.showArenaQuests;
+  if (rawShowArena !== undefined) {
+    if (typeof rawShowArena !== "boolean") {
       return { ok: false };
     }
-    out.showArenaQuests = raw.showArenaQuests;
+    out.showArenaTasks = rawShowArena;
   }
 
   return { ok: true, value: Object.keys(out).length > 0 ? out : null };
@@ -160,10 +163,10 @@ function parseQuestVisibilityField(
 
 export function buildSettingsBackupPayload(
   state: BuildSettingsBackupInput
-): RaidBoardBackupPayloadV1 {
+): RaidBoardBackupPayloadV2 {
   const profileId = (state.activeProfile?.profileId || state.selectedProfileId || "").trim();
   const profileNickname = state.activeProfile?.nickname?.trim();
-  const normalizedNotes = normalizeNotesRecord(state.questNotes);
+  const normalizedNotes = normalizeNotesRecord(state.taskNotes);
 
   return {
     schema: BACKUP_SCHEMA,
@@ -172,16 +175,16 @@ export function buildSettingsBackupPayload(
     profileId,
     ...(profileNickname ? { profileNickname } : {}),
     pins: {
-      pinnedQuestIds: normalizeStringPinArray(state.pinnedQuestIds),
+      pinnedTaskIds: normalizeStringPinArray(state.pinnedTaskIds),
       pinnedHideoutTargets: normalizeHideoutTargetArray(state.pinnedHideoutTargets),
       pinnedCraftIds: normalizeStringPinArray(state.pinnedCraftIds),
     },
     preferences: {
       allocationPriority:
-        state.allocationPriority === "hideout_first" ? "hideout_first" : "quests_first",
+        state.allocationPriority === "hideout_first" ? "hideout_first" : "tasks_first",
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
     },
-    questVisibility: extractVisibilityDto(state.questVisibility),
+    taskVisibility: extractVisibilityDto(state.taskVisibility),
     ...(normalizedNotes && Object.keys(normalizedNotes).length > 0
       ? { notes: normalizedNotes }
       : {}),
@@ -208,7 +211,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "unsupported_schema" };
   }
 
-  if (parsed.version !== BACKUP_VERSION) {
+  if (parsed.version !== 1 && parsed.version !== BACKUP_VERSION) {
     return { ok: false, error: "unsupported_version" };
   }
 
@@ -232,11 +235,14 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const rawQuestPins = parsed.pins.pinnedQuestIds;
+  const rawTaskPins =
+    parsed.version === 1
+      ? (parsed.pins.pinnedTaskIds ?? parsed.pins.pinnedQuestIds)
+      : (parsed.pins.pinnedTaskIds ?? parsed.pins.pinnedQuestIds);
   const rawHideoutPins = parsed.pins.pinnedHideoutTargets;
   const rawCraftPins = parsed.pins.pinnedCraftIds;
   if (
-    !validateStringArray(rawQuestPins) ||
+    !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
     !validateStringArray(rawCraftPins)
   ) {
@@ -248,7 +254,12 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   }
 
   const rawPriority = parsed.preferences.allocationPriority;
-  if (rawPriority !== "quests_first" && rawPriority !== "hideout_first") {
+  let normalizedPriority: "tasks_first" | "hideout_first";
+  if (rawPriority === "hideout_first") {
+    normalizedPriority = "hideout_first";
+  } else if (rawPriority === "tasks_first" || rawPriority === "quests_first") {
+    normalizedPriority = "tasks_first";
+  } else {
     return { ok: false, error: "invalid_payload" };
   }
 
@@ -257,7 +268,9 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const visParsed = parseQuestVisibilityField(parsed.questVisibility);
+  const rawVisibility =
+    parsed.taskVisibility !== undefined ? parsed.taskVisibility : parsed.questVisibility;
+  const visParsed = parseTaskVisibilityField(rawVisibility);
   if (!visParsed.ok) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -291,15 +304,15 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
       profileId: parsed.profileId.trim(),
       ...(profileNickname ? { profileNickname } : {}),
       pins: {
-        pinnedQuestIds: normalizeStringPinArray(rawQuestPins),
+        pinnedTaskIds: normalizeStringPinArray(rawTaskPins),
         pinnedHideoutTargets: normalizeHideoutTargetArray(rawHideoutPins),
         pinnedCraftIds: normalizeStringPinArray(rawCraftPins),
       },
       preferences: {
-        allocationPriority: rawPriority,
+        allocationPriority: normalizedPriority,
         includeRepeatablesInItems: rawIncludeRepeatables,
       },
-      ...(visParsed.value !== undefined ? { questVisibility: visParsed.value } : {}),
+      ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),
       ...(parsedNotes !== undefined ? { notes: parsedNotes } : {}),
     },
   };

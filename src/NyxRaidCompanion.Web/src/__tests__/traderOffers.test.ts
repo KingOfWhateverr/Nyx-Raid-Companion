@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildChoiceForkMap, collectQuestDerankRisks } from "../domain/progressionIntel";
-import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
+import { buildChoiceForkMap, collectTaskDerankRisks } from "../domain/progressionIntel";
+import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls, formatTraderOfferCostSummary } from "../domain/traderOffers";
 import type {
-  QuestBranchDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
   TraderItemOfferDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
@@ -27,15 +27,15 @@ const DOGTAG_BEAR_TPL = "59f32bb586f774757e1e8442";
 const CPU_TPL = "573477e124597737dd42e191";
 const TARGET_ITEM_TPL = "5991b51486f77447b112d44f";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -45,7 +45,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -59,7 +59,7 @@ function makeTraderStatus(
   standing: number,
   unlocked = true,
   disabled = false
-): QuestStatusTraderInfoDto {
+): TaskStatusTraderInfoDto {
   return {
     traderId,
     loyaltyLevel,
@@ -72,18 +72,18 @@ function makeTraderStatus(
 }
 
 function makeBaseIndex() {
-  const qPraporStart = makeQuest({
-    questId: "q-bp-depot",
+  const qPraporStart = makeTask({
+    taskId: "q-bp-depot",
     title: "BP Depot",
     traderId: PRAPOR_ID,
   });
-  const qMechanicDone = makeQuest({
-    questId: "q-gunsmith-1",
+  const qMechanicDone = makeTask({
+    taskId: "q-gunsmith-1",
     title: "Gunsmith - Part 1",
     traderId: MECHANIC_ID,
   });
-  const qSkierLocked = makeQuest({
-    questId: "q-skier-lock",
+  const qSkierLocked = makeTask({
+    taskId: "q-skier-lock",
     title: "Informed Means Armed",
     traderId: SKIER_ID,
   });
@@ -92,7 +92,7 @@ function makeBaseIndex() {
     modVersion: "4.1.0",
     indexVersion: "offers-test-1",
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "collector",
+    collectorTaskId: "collector",
     traders: [
       { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0 },
       { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1 },
@@ -105,20 +105,20 @@ function makeBaseIndex() {
     specialItemTpls: [],
   };
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion: "offers-test-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
-    stats: { traderCount: 6, questCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
+    stats: { traderCount: 6, taskCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
     traders: [
-      { traderId: PRAPOR_ID, name: "Prapor", quests: [qPraporStart] },
-      { traderId: MECHANIC_ID, name: "Mechanic", quests: [qMechanicDone] },
-      { traderId: SKIER_ID, name: "Skier", quests: [qSkierLocked] },
+      { traderId: PRAPOR_ID, name: "Prapor", tasks: [qPraporStart] },
+      { traderId: MECHANIC_ID, name: "Mechanic", tasks: [qMechanicDone] },
+      { traderId: SKIER_ID, name: "Skier", tasks: [qSkierLocked] },
     ],
   };
 
-  return buildQuestIndex(tree, meta);
+  return buildTaskIndex(tree, meta);
 }
 
 describe("traderOffers domain", () => {
@@ -205,29 +205,29 @@ describe("traderOffers domain", () => {
 
   describe("evaluateTraderOffersForTpls", () => {
     it("classifies readiness states and sorts deterministically by readiness, cash-before-barter, LL, and price", () => {
-      const questIndex = makeBaseIndex();
+      const taskIndex = makeBaseIndex();
       const statusMaps = buildLiveStatusMaps([
         {
-          questId: "q-bp-depot",
-          status: QuestStatus.Started,
+          taskId: "q-bp-depot",
+          status: TaskStatus.Started,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-gunsmith-1",
-          status: QuestStatus.Success,
+          taskId: "q-gunsmith-1",
+          status: TaskStatus.Success,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-skier-lock",
-          status: QuestStatus.AvailableForStart,
+          taskId: "q-skier-lock",
+          status: TaskStatus.AvailableForStart,
           completedConditionIds: [],
           objectives: [],
         },
       ]);
 
-      const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
         [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.3, true, false)],
         [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 2, 0.3, true, false)],
         [SKIER_ID, makeTraderStatus(SKIER_ID, 2, 0.3, true, false)],
@@ -254,7 +254,7 @@ describe("traderOffers domain", () => {
           isBarter: false,
           costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 12000, isCurrency: true }],
         },
-        // 4) quest_locked (Skier requires q-skier-lock Completed, currently only AvailableForStart)
+        // 4) task_locked (Skier requires q-skier-lock Completed, currently only AvailableForStart)
         {
           assortId: "assort-skier",
           itemTpl: TARGET_ITEM_TPL,
@@ -263,7 +263,7 @@ describe("traderOffers domain", () => {
           loyaltyLevel: 1,
           isBarter: false,
           costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 14000, isCurrency: true }],
-          requiredQuestId: "q-skier-lock",
+          requiredTaskId: "q-skier-lock",
         },
         // 3) loyalty_locked (Peacekeeper is LL1, offer needs LL3)
         {
@@ -294,7 +294,7 @@ describe("traderOffers domain", () => {
           loyaltyLevel: 1,
           isBarter: true,
           costs: [{ templateId: HDD_TPL, label: "HDD", count: 2, isCurrency: false }],
-          requiredQuestId: "q-gunsmith-1",
+          requiredTaskId: "q-gunsmith-1",
         },
         // 1b) available_now cash expensive (Prapor LL1 ₽25,000, requires q-bp-depot Started [met via stage="Started"])
         {
@@ -305,8 +305,8 @@ describe("traderOffers domain", () => {
           loyaltyLevel: 1,
           isBarter: false,
           costs: [{ templateId: ROUBLES_TPL, label: "Roubles", count: 25000, isCurrency: true }],
-          requiredQuestId: "q-bp-depot",
-          requiredQuestStage: "Started",
+          requiredTaskId: "q-bp-depot",
+          requiredTaskStage: "Started",
         },
         // 1a) available_now cash cheapest (Therapist LL1 ₽16,500)
         {
@@ -322,7 +322,7 @@ describe("traderOffers domain", () => {
 
       const evaluated = evaluateTraderOffersForTpls([TARGET_ITEM_TPL], {
         traderOffers: { [TARGET_ITEM_TPL]: offers },
-        questIndex,
+        taskIndex,
         statusMaps,
         traderStatusById,
         inventoryStacks,
@@ -335,16 +335,16 @@ describe("traderOffers domain", () => {
         ["assort-mech-barter", "available_now"],
         ["assort-therapist-barter", "missing_barter_mats"],
         ["assort-pk", "loyalty_locked"],
-        ["assort-skier", "quest_locked"],
+        ["assort-skier", "task_locked"],
         ["assort-jaeger", "trader_locked"],
       ]);
 
       const skierOffer = evaluated.find((e) => e.offer.assortId === "assort-skier")!;
-      expect(skierOffer.questMet).toBe(false);
-      expect(skierOffer.requiredQuestTitle).toBe("Informed Means Armed");
+      expect(skierOffer.taskMet).toBe(false);
+      expect(skierOffer.requiredTaskTitle).toBe("Informed Means Armed");
 
       const praporOffer = evaluated.find((e) => e.offer.assortId === "assort-prapor-expensive")!;
-      expect(praporOffer.questMet).toBe(true);
+      expect(praporOffer.taskMet).toBe(true);
       expect(praporOffer.primaryCostText).toBe("₽25,000");
 
       const mechOffer = evaluated.find((e) => e.offer.assortId === "assort-mech-barter")!;
@@ -358,9 +358,9 @@ describe("traderOffers domain", () => {
     });
 
     it("enforces dogtagMinLevel while ignoring FIR on barter inventory matching, and deduplicates multi-TPL queries", () => {
-      const questIndex = makeBaseIndex();
+      const taskIndex = makeBaseIndex();
       const statusMaps = buildLiveStatusMaps([]);
-      const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
         [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.25, true, false)],
         [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 2, 0.25, true, false)],
       ]);
@@ -398,7 +398,7 @@ describe("traderOffers domain", () => {
           // Same assortId+traderId+itemTpl appearing under second TPL bucket should dedupe
           "tpl-armor-b": [sharedOffer],
         },
-        questIndex,
+        taskIndex,
         statusMaps,
         traderStatusById,
         inventoryStacks: stacksInsufficientTags,
@@ -416,7 +416,7 @@ describe("traderOffers domain", () => {
       // Adding a 2nd non-FIR Lv 22 tag fulfills the barter despite foundInRaid: false
       const secondPass = evaluateTraderOffersForTpls(["tpl-armor-a"], {
         traderOffers: { "tpl-armor-a": [sharedOffer] },
-        questIndex,
+        taskIndex,
         statusMaps,
         traderStatusById,
         inventoryStacks: [
@@ -433,10 +433,10 @@ describe("traderOffers domain", () => {
     });
   });
 
-  describe("collectQuestDerankRisks", () => {
+  describe("collectTaskDerankRisks", () => {
     it("combines direct reward/fail derank risks with choice-fork victim fail-reward derank risks", () => {
-      const qSkierChem4 = makeQuest({
-        questId: "q-chem4",
+      const qSkierChem4 = makeTask({
+        taskId: "q-chem4",
         title: "Chemical - Part 4",
         traderId: SKIER_ID,
         rewards: [
@@ -451,19 +451,19 @@ describe("traderOffers domain", () => {
         failRules: [
           {
             rootConditionId: "fr-1",
-            rootConditionType: "Quest",
-            category: "QuestConsequence",
-            triggerKind: "QuestStatus",
-            effectKind: "FailQuest",
-            effectScope: "Quest",
-            targetQuestId: "q-out-of-curiosity",
+            rootConditionType: "Task",
+            category: "TaskConsequence",
+            triggerKind: "TaskStatus",
+            effectKind: "FailTask",
+            effectScope: "Task",
+            targetTaskId: "q-out-of-curiosity",
             targetStatuses: [4],
           },
         ],
       });
 
-      const qTherapistOutOfCuriosity = makeQuest({
-        questId: "q-out-of-curiosity",
+      const qTherapistOutOfCuriosity = makeTask({
+        taskId: "q-out-of-curiosity",
         title: "Out of Curiosity",
         traderId: THERAPIST_ID,
         // Failing Out of Curiosity (e.g. by completing Chemical - Part 4) triggers Therapist rep loss
@@ -479,12 +479,12 @@ describe("traderOffers domain", () => {
         failRules: [
           {
             rootConditionId: "fr-2",
-            rootConditionType: "Quest",
-            category: "QuestConsequence",
-            triggerKind: "QuestStatus",
-            effectKind: "FailQuest",
-            effectScope: "Quest",
-            targetQuestId: "q-chem4",
+            rootConditionType: "Task",
+            category: "TaskConsequence",
+            triggerKind: "TaskStatus",
+            effectKind: "FailTask",
+            effectScope: "Task",
+            targetTaskId: "q-chem4",
             targetStatuses: [4],
           },
         ],
@@ -494,7 +494,7 @@ describe("traderOffers domain", () => {
         modVersion: "4.1.0",
         indexVersion: "collect-derank-1",
         indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-        collectorQuestId: "collector",
+        collectorTaskId: "collector",
         traders: [
           {
             traderId: PRAPOR_ID,
@@ -532,46 +532,46 @@ describe("traderOffers domain", () => {
         specialItemTpls: [],
       };
 
-      const tree: QuestTreeIndexResponseDto = {
+      const tree: TaskTreeIndexResponseDto = {
         apiVersion: "1.0.0",
         indexVersion: "collect-derank-1",
         generatedAtUtc: "2026-01-01T00:00:00Z",
         buildDurationMs: 1,
-        stats: { traderCount: 3, questCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
+        stats: { traderCount: 3, taskCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
         traders: [
-          { traderId: THERAPIST_ID, name: "Therapist", quests: [qTherapistOutOfCuriosity] },
-          { traderId: SKIER_ID, name: "Skier", quests: [qSkierChem4] },
+          { traderId: THERAPIST_ID, name: "Therapist", tasks: [qTherapistOutOfCuriosity] },
+          { traderId: SKIER_ID, name: "Skier", tasks: [qSkierChem4] },
         ],
       };
 
-      const questIndex = buildQuestIndex(tree, meta);
+      const taskIndex = buildTaskIndex(tree, meta);
       const statusMaps = buildLiveStatusMaps([
         {
-          questId: "q-chem4",
-          status: QuestStatus.Started,
+          taskId: "q-chem4",
+          status: TaskStatus.Started,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-out-of-curiosity",
-          status: QuestStatus.Started,
+          taskId: "q-out-of-curiosity",
+          status: TaskStatus.Started,
           completedConditionIds: [],
           objectives: [],
         },
       ]);
 
-      const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
         [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.25)],
         [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 3, 0.32)],
         [SKIER_ID, makeTraderStatus(SKIER_ID, 2, 0.25)],
       ]);
 
-      const forkMap = buildChoiceForkMap(questIndex, statusMaps, traderStatusById);
+      const forkMap = buildChoiceForkMap(taskIndex, statusMaps, traderStatusById);
       const chemFork = forkMap.get("q-chem4")!;
       expect(chemFork).toBeDefined();
 
       // Without choiceFork: only direct reward risk on Prapor
-      const directOnly = collectQuestDerankRisks(qSkierChem4, questIndex, traderStatusById, null);
+      const directOnly = collectTaskDerankRisks(qSkierChem4, taskIndex, traderStatusById, null);
       expect(directOnly).toHaveLength(1);
       expect(directOnly[0]).toMatchObject({
         traderId: PRAPOR_ID,
@@ -581,7 +581,7 @@ describe("traderOffers domain", () => {
       });
 
       // With choiceFork: includes direct reward risk on Prapor AND victim fail risk on Therapist!
-      const combined = collectQuestDerankRisks(qSkierChem4, questIndex, traderStatusById, chemFork);
+      const combined = collectTaskDerankRisks(qSkierChem4, taskIndex, traderStatusById, chemFork);
       expect(combined).toHaveLength(2);
       expect(combined.find((r) => r.traderId === PRAPOR_ID)).toMatchObject({
         source: "reward",

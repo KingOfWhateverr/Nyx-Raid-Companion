@@ -8,7 +8,7 @@ namespace NyxRaidCompanion.Server.Localization;
 public sealed class SptDisplayNameResolver
 {
     private readonly SptLocaleCatalog _catalog;
-    private readonly QuestLocaleTextResolver _questLocale;
+    private readonly TaskLocaleTextResolver _taskLocale;
     private readonly ItemDisplayNameResolver _itemDisplayNames;
     private readonly TraderDisplayNameResolver _traderDisplayNames;
     private readonly CustomizationDisplayNameResolver _customizationDisplayNames;
@@ -16,14 +16,14 @@ public sealed class SptDisplayNameResolver
 
     public SptDisplayNameResolver(
         SptLocaleCatalog catalog,
-        QuestLocaleTextResolver questLocale,
+        TaskLocaleTextResolver taskLocale,
         ItemDisplayNameResolver itemDisplayNames,
         TraderDisplayNameResolver traderDisplayNames,
         CustomizationDisplayNameResolver customizationDisplayNames,
         AchievementDisplayNameResolver achievementDisplayNames)
     {
         _catalog = catalog;
-        _questLocale = questLocale;
+        _taskLocale = taskLocale;
         _itemDisplayNames = itemDisplayNames;
         _traderDisplayNames = traderDisplayNames;
         _customizationDisplayNames = customizationDisplayNames;
@@ -50,8 +50,8 @@ public sealed class SptDisplayNameResolver
     public IReadOnlyList<string> ItemNamesOrTpls(IReadOnlyList<string> itemTpls)
         => _itemDisplayNames.ItemNamesOrTpls(itemTpls);
 
-    public bool IsQuestItemTpl(string? itemTpl)
-        => _itemDisplayNames.IsQuestItemTpl(itemTpl);
+    public bool IsTaskItemTpl(string? itemTpl)
+        => _itemDisplayNames.IsTaskItemTpl(itemTpl);
 
     public bool IsSpecialItemTpl(string? itemTpl)
         => _itemDisplayNames.IsSpecialItemTpl(itemTpl);
@@ -68,15 +68,15 @@ public sealed class SptDisplayNameResolver
     public string AchievementDescriptionOrEmpty(string achievementId)
         => _achievementDisplayNames.AchievementDescriptionOrEmpty(achievementId);
 
-    public string QuestNameOrId(string questId, string? nameOrLocaleKey)
-        => _questLocale.QuestNameOrId(questId, nameOrLocaleKey);
+    public string TaskNameOrId(string taskId, string? nameOrLocaleKey)
+        => _taskLocale.TaskNameOrId(taskId, nameOrLocaleKey);
 
-    public string? ObjectiveTextOrNull(string questId, string? conditionId)
-        => _questLocale.ObjectiveTextOrNull(questId, conditionId);
+    public string? ObjectiveTextOrNull(string taskId, string? conditionId)
+        => _taskLocale.ObjectiveTextOrNull(taskId, conditionId);
 
     public (string? LocaleKey, string? Text) ResolveObjectiveLocaleBestEffort(string? conditionId)
-        => _questLocale.ResolveObjectiveLocaleBestEffort(conditionId);
+        => _taskLocale.ResolveObjectiveLocaleBestEffort(conditionId);
 
-    public (string? LocaleKey, string? Text) ResolveObjectiveLocale(string questId, string? conditionId)
-        => _questLocale.ResolveObjectiveLocale(questId, conditionId);
+    public (string? LocaleKey, string? Text) ResolveObjectiveLocale(string taskId, string? conditionId)
+        => _taskLocale.ResolveObjectiveLocale(taskId, conditionId);
 }

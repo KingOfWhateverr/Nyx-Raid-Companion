@@ -1,33 +1,33 @@
 import type {
-  QuestItemRequirementDto,
-  RepeatableQuestDto,
-  RepeatableQuestObjectiveDto,
+  RepeatableTaskDto,
+  RepeatableTaskObjectiveDto,
   RequiredItemInventoryStackDto,
+  TaskItemRequirementDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   type ItemQualifierInfo,
   isHandInObjectiveType,
-  pairObjectiveItemsForQuest,
+  pairObjectiveItemsForTask,
   type RawObjectiveItemInput,
   stackMatchesQualifiers,
 } from "./itemAllocation";
 import {
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   extractMapIdsFromRef,
   flattenObjectives,
-  getQuestStatus,
+  getTaskStatus,
   isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
   resolveBtrActiveFamilyMember,
-} from "./questIndex";
+} from "./taskIndex";
 
 export const EXPIRING_SOON_THRESHOLD_SECONDS = 7200;
 
-export interface RepeatableQuestTriageItem {
-  quest: RepeatableQuestDto;
+export interface RepeatableTaskTriageItem {
+  task: RepeatableTaskDto;
   isInstantTurnIn: boolean;
   readyObjectivesCount: number;
   totalObjectivesCount: number;
@@ -37,18 +37,18 @@ export interface RepeatableQuestTriageItem {
   remainingSeconds: number;
   synergyMapIds: string[];
   synergyMapNames: string[];
-  synergyStoryQuestCount: number;
+  synergyStoryTaskCount: number;
   primaryMapId: string | null;
 }
 
-function isRepeatableObjectiveComplete(obj: RepeatableQuestObjectiveDto): boolean {
+function isRepeatableObjectiveComplete(obj: RepeatableTaskObjectiveDto): boolean {
   if (obj.state === ObjectiveProgressState.Complete) {
     return true;
   }
   return obj.requiredCount > 0 && obj.currentCount >= obj.requiredCount;
 }
 
-function buildQualifiers(req: QuestItemRequirementDto): ItemQualifierInfo {
+function buildQualifiers(req: TaskItemRequirementDto): ItemQualifierInfo {
   return {
     dogtagLevel: req.dogtagLevel ?? null,
     minDurability: req.minDurability ?? null,
@@ -58,12 +58,12 @@ function buildQualifiers(req: QuestItemRequirementDto): ItemQualifierInfo {
 }
 
 function isSingleRequirementCoveredInStacks(
-  req: QuestItemRequirementDto,
+  req: TaskItemRequirementDto,
   currentProgress: number,
   fallbackRequiredCount: number,
   inventoryStacks: readonly RequiredItemInventoryStackDto[]
 ): boolean {
-  if (!req || req.isQuestItem === true) {
+  if (!req || req.isTaskItem === true) {
     return false;
   }
   const tpls = (req.targetItemTpls ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
@@ -96,7 +96,7 @@ function isSingleRequirementCoveredInStacks(
 }
 
 function evaluateObjectiveCoverage(
-  rq: RepeatableQuestDto,
+  rq: RepeatableTaskDto,
   inventoryStacks: readonly RequiredItemInventoryStackDto[]
 ): {
   isInstantTurnIn: boolean;
@@ -111,7 +111,7 @@ function evaluateObjectiveCoverage(
 
   let readyObjectivesCount = 0;
   let allIncompleteHaveItems = true;
-  let hasInvalidQuestItemReq = false;
+  let hasInvalidTaskItemReq = false;
   const rawItems: RawObjectiveItemInput[] = [];
 
   for (const obj of objectives) {
@@ -140,9 +140,9 @@ function evaluateObjectiveCoverage(
     }
 
     for (const req of obj.requiredItems ?? []) {
-      if (req.isQuestItem === true) {
+      if (req.isTaskItem === true) {
         if (!complete) {
-          hasInvalidQuestItemReq = true;
+          hasInvalidTaskItemReq = true;
         }
         continue;
       }
@@ -152,7 +152,7 @@ function evaluateObjectiveCoverage(
         }
         continue;
       }
-      const normalizedReq: QuestItemRequirementDto =
+      const normalizedReq: TaskItemRequirementDto =
         req.quantity > 0 ? req : { ...req, quantity: Math.max(0, obj.requiredCount) };
       if (normalizedReq.quantity <= 0) {
         if (!complete) {
@@ -173,14 +173,14 @@ function evaluateObjectiveCoverage(
     }
   }
 
-  if (!allIncompleteHaveItems || hasInvalidQuestItemReq) {
+  if (!allIncompleteHaveItems || hasInvalidTaskItemReq) {
     return { isInstantTurnIn: false, readyObjectivesCount, totalObjectivesCount };
   }
 
-  // Verify simultaneous coverage across all paired item requirements using a quest-local pool
+  // Verify simultaneous coverage across all paired item requirements using a task-local pool
   // (FIR requirements reserve FIR stacks first; non-FIR requirements consume non-FIR first).
-  const paired = pairObjectiveItemsForQuest(
-    rq.questId,
+  const paired = pairObjectiveItemsForTask(
+    rq.taskId,
     rq.title,
     rq.traderId,
     rq.traderName,
@@ -246,38 +246,37 @@ function evaluateObjectiveCoverage(
 }
 
 function buildActiveStoryMapCoverage(
-  questIndex: BuiltQuestIndex | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined
 ): {
-  activeStoryQuestsByMap: Map<string, Set<string>>;
-  allActiveRaidStoryQuestIds: Set<string>;
+  activeStoryTasksByMap: Map<string, Set<string>>;
+  allActiveRaidStoryTaskIds: Set<string>;
 } {
-  const activeStoryQuestsByMap = new Map<string, Set<string>>();
-  const allActiveRaidStoryQuestIds = new Set<string>();
-  if (!questIndex) {
-    return { activeStoryQuestsByMap, allActiveRaidStoryQuestIds };
+  const activeStoryTasksByMap = new Map<string, Set<string>>();
+  const allActiveRaidStoryTaskIds = new Set<string>();
+  if (!taskIndex) {
+    return { activeStoryTasksByMap, allActiveRaidStoryTaskIds };
   }
 
-  for (const quest of questIndex.allQuests) {
-    const btrFamily = questIndex.btrFamilyByQuestId.get(quest.questId);
+  for (const task of taskIndex.allTasks) {
+    const btrFamily = taskIndex.btrFamilyByTaskId.get(task.taskId);
     if (btrFamily) {
       const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
       if (activeMember) {
-        if (quest.questId !== activeMember) continue;
-      } else if (quest.questId !== btrFamily.summaryQuestId) {
+        if (task.taskId !== activeMember) continue;
+      } else if (task.taskId !== btrFamily.summaryTaskId) {
         continue;
       }
     }
 
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (!isQuestActiveStatus(status)) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (!isTaskActiveStatus(status)) {
       continue;
     }
 
-    const completedSet = statusMaps?.completedConditionIdsByQuestId.get(quest.questId);
+    const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
     const flat =
-      questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     const incompleteMaps = new Set<string>();
     const allMaps = new Set<string>();
@@ -301,67 +300,67 @@ function buildActiveStoryMapCoverage(
       }
     }
 
-    const questMaps =
+    const taskMaps =
       incompleteMaps.size > 0
         ? incompleteMaps
-        : status === QuestStatus.AvailableForFinish
+        : status === TaskStatus.AvailableForFinish
           ? allMaps
           : incompleteMaps;
 
-    if (questMaps.size === 0) {
+    if (taskMaps.size === 0) {
       continue;
     }
 
-    allActiveRaidStoryQuestIds.add(quest.questId);
-    for (const mid of questMaps) {
-      let set = activeStoryQuestsByMap.get(mid);
+    allActiveRaidStoryTaskIds.add(task.taskId);
+    for (const mid of taskMaps) {
+      let set = activeStoryTasksByMap.get(mid);
       if (!set) {
         set = new Set<string>();
-        activeStoryQuestsByMap.set(mid, set);
+        activeStoryTasksByMap.set(mid, set);
       }
-      set.add(quest.questId);
+      set.add(task.taskId);
     }
   }
 
-  return { activeStoryQuestsByMap, allActiveRaidStoryQuestIds };
+  return { activeStoryTasksByMap, allActiveRaidStoryTaskIds };
 }
 
-export function evaluateRepeatableQuestsTriage(
-  repeatableQuests: readonly RepeatableQuestDto[] | null | undefined,
-  questIndex: BuiltQuestIndex | null | undefined,
+export function evaluateRepeatableTasksTriage(
+  repeatableTasks: readonly RepeatableTaskDto[] | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   nowUnix: number = Math.floor(Date.now() / 1000)
-): RepeatableQuestTriageItem[] {
-  if (!repeatableQuests || repeatableQuests.length === 0) {
+): RepeatableTaskTriageItem[] {
+  if (!repeatableTasks || repeatableTasks.length === 0) {
     return [];
   }
 
   const stacks = inventoryStacks ?? [];
-  const { activeStoryQuestsByMap, allActiveRaidStoryQuestIds } = buildActiveStoryMapCoverage(
-    questIndex,
+  const { activeStoryTasksByMap, allActiveRaidStoryTaskIds } = buildActiveStoryMapCoverage(
+    taskIndex,
     statusMaps
   );
 
   const sortMapIds = (mapIds: Iterable<string>): string[] => {
     return Array.from(mapIds).sort((a, b) => {
       const countDiff =
-        (activeStoryQuestsByMap.get(b)?.size ?? 0) - (activeStoryQuestsByMap.get(a)?.size ?? 0);
+        (activeStoryTasksByMap.get(b)?.size ?? 0) - (activeStoryTasksByMap.get(a)?.size ?? 0);
       if (countDiff !== 0) return countDiff;
-      const orderA = questIndex?.mapById.get(a)?.order ?? Number.MAX_SAFE_INTEGER;
-      const orderB = questIndex?.mapById.get(b)?.order ?? Number.MAX_SAFE_INTEGER;
+      const orderA = taskIndex?.mapById.get(a)?.order ?? Number.MAX_SAFE_INTEGER;
+      const orderB = taskIndex?.mapById.get(b)?.order ?? Number.MAX_SAFE_INTEGER;
       if (orderA !== orderB) return orderA - orderB;
-      const nameA = questIndex?.mapById.get(a)?.name ?? a;
-      const nameB = questIndex?.mapById.get(b)?.name ?? b;
+      const nameA = taskIndex?.mapById.get(a)?.name ?? a;
+      const nameB = taskIndex?.mapById.get(b)?.name ?? b;
       return nameA.localeCompare(nameB);
     });
   };
 
-  const results: RepeatableQuestTriageItem[] = [];
+  const results: RepeatableTaskTriageItem[] = [];
 
-  for (const rq of repeatableQuests) {
-    const isActive = isQuestActiveStatus(rq.status);
-    const isAvailable = isQuestAvailableStatus(rq.status);
+  for (const rq of repeatableTasks) {
+    const isActive = isTaskActiveStatus(rq.status);
+    const isAvailable = isTaskAvailableStatus(rq.status);
     if (!isActive && !isAvailable) {
       continue;
     }
@@ -395,39 +394,39 @@ export function evaluateRepeatableQuestsTriage(
     const rqConcreteMaps =
       rqIncompleteMaps.size > 0
         ? rqIncompleteMaps
-        : rq.status === QuestStatus.AvailableForFinish
+        : rq.status === TaskStatus.AvailableForFinish
           ? rqAllMaps
           : rqIncompleteMaps;
 
     let synergyMapIds: string[];
-    let synergyStoryQuestCount: number;
+    let synergyStoryTaskCount: number;
     let primaryMapId: string | null;
 
     if (rqConcreteMaps.size > 0) {
       const union = new Set<string>();
       const sharedMaps: string[] = [];
       for (const mid of rqConcreteMaps) {
-        const questsOnMap = activeStoryQuestsByMap.get(mid);
-        if (questsOnMap && questsOnMap.size > 0) {
+        const tasksOnMap = activeStoryTasksByMap.get(mid);
+        if (tasksOnMap && tasksOnMap.size > 0) {
           sharedMaps.push(mid);
-          for (const qid of questsOnMap) {
-            union.add(qid);
+          for (const tid of tasksOnMap) {
+            union.add(tid);
           }
         }
       }
-      synergyStoryQuestCount = union.size;
+      synergyStoryTaskCount = union.size;
       synergyMapIds = sortMapIds(sharedMaps);
       primaryMapId = synergyMapIds[0] ?? sortMapIds(rqConcreteMaps)[0] ?? null;
     } else {
-      synergyStoryQuestCount = allActiveRaidStoryQuestIds.size;
-      synergyMapIds = synergyStoryQuestCount > 0 ? sortMapIds(activeStoryQuestsByMap.keys()) : [];
+      synergyStoryTaskCount = allActiveRaidStoryTaskIds.size;
+      synergyMapIds = synergyStoryTaskCount > 0 ? sortMapIds(activeStoryTasksByMap.keys()) : [];
       primaryMapId = synergyMapIds[0] ?? null;
     }
 
-    const synergyMapNames = synergyMapIds.map((id) => questIndex?.mapById.get(id)?.name ?? id);
+    const synergyMapNames = synergyMapIds.map((id) => taskIndex?.mapById.get(id)?.name ?? id);
 
     results.push({
-      quest: rq,
+      task: rq,
       isInstantTurnIn,
       readyObjectivesCount,
       totalObjectivesCount,
@@ -437,7 +436,7 @@ export function evaluateRepeatableQuestsTriage(
       remainingSeconds,
       synergyMapIds,
       synergyMapNames,
-      synergyStoryQuestCount,
+      synergyStoryTaskCount,
       primaryMapId,
     });
   }
@@ -449,23 +448,21 @@ export function evaluateRepeatableQuestsTriage(
     if (a.isActive !== b.isActive) {
       return a.isActive ? -1 : 1;
     }
-    if (a.synergyStoryQuestCount !== b.synergyStoryQuestCount) {
-      return b.synergyStoryQuestCount - a.synergyStoryQuestCount;
+    if (a.synergyStoryTaskCount !== b.synergyStoryTaskCount) {
+      return b.synergyStoryTaskCount - a.synergyStoryTaskCount;
     }
     const endA =
-      a.quest.endTimeUnix !== null && a.quest.endTimeUnix !== undefined && a.quest.endTimeUnix > 0
-        ? a.quest.endTimeUnix
+      a.task.endTimeUnix !== null && a.task.endTimeUnix !== undefined && a.task.endTimeUnix > 0
+        ? a.task.endTimeUnix
         : Number.MAX_SAFE_INTEGER;
     const endB =
-      b.quest.endTimeUnix !== null && b.quest.endTimeUnix !== undefined && b.quest.endTimeUnix > 0
-        ? b.quest.endTimeUnix
+      b.task.endTimeUnix !== null && b.task.endTimeUnix !== undefined && b.task.endTimeUnix > 0
+        ? b.task.endTimeUnix
         : Number.MAX_SAFE_INTEGER;
     if (endA !== endB) {
       return endA - endB;
     }
-    return (
-      a.quest.title.localeCompare(b.quest.title) || a.quest.questId.localeCompare(b.quest.questId)
-    );
+    return a.task.title.localeCompare(b.task.title) || a.task.taskId.localeCompare(b.task.taskId);
   });
 
   return results;

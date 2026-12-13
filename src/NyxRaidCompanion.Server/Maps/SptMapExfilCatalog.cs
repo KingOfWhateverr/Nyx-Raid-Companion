@@ -104,7 +104,7 @@ public sealed class SptMapExfilCatalog
             string? requiredItemLabel = null;
             int? requiredItemCount = null;
 
-            if (string.Equals(passageRequirement, "TransferItem", StringComparison.OrdinalIgnoreCase))
+            if (IsItemRequirement(passageRequirement))
             {
                 requiredItemTpl = string.IsNullOrWhiteSpace(exit.Id) ? null : exit.Id.Trim();
                 requiredItemLabel = !string.IsNullOrWhiteSpace(requiredItemTpl)
@@ -115,6 +115,10 @@ public sealed class SptMapExfilCatalog
                 if (rawCount is > 0)
                 {
                     requiredItemCount = rawCount;
+                }
+                else if (requiredItemTpl is not null)
+                {
+                    requiredItemCount = 1;
                 }
             }
 
@@ -135,11 +139,9 @@ public sealed class SptMapExfilCatalog
                 RequirementTip: requirementTip,
                 EligibleForPmc: eligibleForPmc);
 
-            if (!byExitName.TryGetValue(exitName, out var existing)
-                || GetRequirementPriority(candidate.PassageRequirement) > GetRequirementPriority(existing.PassageRequirement))
-            {
-                byExitName[exitName] = candidate;
-            }
+            byExitName[exitName] = byExitName.TryGetValue(exitName, out var existing)
+                ? MergeExitRequirements(existing, candidate)
+                : candidate;
         }
 
         if (byExitName.Count == 0)
@@ -257,14 +259,50 @@ public sealed class SptMapExfilCatalog
         return null;
     }
 
-    private static int GetRequirementPriority(string? passageRequirement)
+    private static MapExfilDto MergeExitRequirements(MapExfilDto existing, MapExfilDto candidate)
     {
-        if (string.Equals(passageRequirement, "TransferItem", StringComparison.OrdinalIgnoreCase))
+        var primary = existing;
+        var secondary = candidate;
+        if (GetRequirementPriority(candidate.PassageRequirement) > GetRequirementPriority(existing.PassageRequirement))
         {
-            return 2;
+            (primary, secondary) = (candidate, existing);
         }
 
-        return IsNoneRequirement(passageRequirement) ? 0 : 1;
+        var sameItem = primary.RequiredItemTpl is null
+            || string.Equals(primary.RequiredItemTpl, secondary.RequiredItemTpl, StringComparison.OrdinalIgnoreCase);
+        var requirements = (existing.Requirements ?? [AsRequirement(existing)])
+            .Append(AsRequirement(candidate))
+            .Where(static requirement => !IsNoneRequirement(requirement.PassageRequirement)
+                || requirement.RequiredSlot is not null || requirement.RequirementTip is not null)
+            .Distinct()
+            .ToArray();
+        return primary with
+        {
+            RequiredItemTpl = primary.RequiredItemTpl ?? secondary.RequiredItemTpl,
+            RequiredItemLabel = primary.RequiredItemLabel ?? (sameItem ? secondary.RequiredItemLabel : null),
+            RequiredItemCount = primary.RequiredItemCount ?? (sameItem ? secondary.RequiredItemCount : null),
+            RequiredSlot = primary.RequiredSlot ?? secondary.RequiredSlot,
+            RequirementTip = primary.RequirementTip ?? secondary.RequirementTip,
+            EligibleForPmc = secondary.EligibleForPmc == true ? true : primary.EligibleForPmc ?? secondary.EligibleForPmc,
+            Requirements = requirements.Length > 1 ? requirements : null,
+        };
+    }
+
+    private static MapExfilRequirementDto AsRequirement(MapExfilDto exfil)
+        => new(exfil.PassageRequirement, exfil.RequiredItemTpl, exfil.RequiredItemLabel, exfil.RequiredItemCount,
+            exfil.RequiredSlot, exfil.RequirementTip);
+
+    private static bool IsItemRequirement(string? passageRequirement)
+        => passageRequirement is "TransferItem" or "SecretTransferItem" or "HasItem" or "WearsItem";
+
+    private static int GetRequirementPriority(string? passageRequirement)
+    {
+        return passageRequirement switch
+        {
+            "TransferItem" or "SecretTransferItem" => 3,
+            "HasItem" or "WearsItem" => 2,
+            _ => IsNoneRequirement(passageRequirement) ? 0 : 1,
+        };
     }
 
     private static bool IsNoneRequirement(string? passageRequirement)

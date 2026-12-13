@@ -5,26 +5,37 @@ import {
   buildPinnedCraftSummaries,
   parseHideoutPinKey,
 } from "../domain/hideoutIntel";
-import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
 import { formatNumber } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type {
   HideoutAreaProgressDto,
   HideoutProgressResponseDto,
+  ItemHandbookEntryDto,
   RequiredItemInventoryStackDto,
 } from "../types/api";
 import { CraftSuggestionsBadge } from "./CraftSuggestionsBadge";
 
+function getHandbookIconUrl(
+  itemHandbook: Record<string, ItemHandbookEntryDto> | undefined,
+  tpl: string | null | undefined
+): string | null {
+  if (!itemHandbook || !tpl) return null;
+  const trimmed = tpl.trim();
+  if (!trimmed) return null;
+  return itemHandbook[trimmed]?.iconUrl ?? itemHandbook[trimmed.toLowerCase()]?.iconUrl ?? null;
+}
+
 export interface GlobalPinnedLootPanelProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   inventoryStacks: readonly RequiredItemInventoryStackDto[];
   hideoutProgress: HideoutProgressResponseDto | null;
 }
 
 export function GlobalPinnedLootPanel({
-  questIndex,
+  taskIndex,
   statusMaps,
   inventoryStacks,
   hideoutProgress,
@@ -35,31 +46,31 @@ export function GlobalPinnedLootPanel({
   const items = useMemo(
     () =>
       buildGlobalPinnedLootList(
-        questIndex,
+        taskIndex,
         statusMaps,
         inventoryStacks,
         hideoutProgress,
-        state.pinnedQuestIds,
+        state.pinnedTaskIds,
         state.pinnedHideoutTargets,
-        state.repeatableQuests,
+        state.repeatableTasks,
         state.pinnedCraftIds,
         hideoutProgress
       ),
     [
-      questIndex,
+      taskIndex,
       statusMaps,
       inventoryStacks,
       hideoutProgress,
-      state.pinnedQuestIds,
+      state.pinnedTaskIds,
       state.pinnedHideoutTargets,
-      state.repeatableQuests,
+      state.repeatableTasks,
       state.pinnedCraftIds,
     ]
   );
 
   const pinnedCraftSummaries = useMemo(
-    () => buildPinnedCraftSummaries(state.pinnedCraftIds, hideoutProgress, questIndex, statusMaps),
-    [state.pinnedCraftIds, hideoutProgress, questIndex, statusMaps]
+    () => buildPinnedCraftSummaries(state.pinnedCraftIds, hideoutProgress, taskIndex, statusMaps),
+    [state.pinnedCraftIds, hideoutProgress, taskIndex, statusMaps]
   );
 
   const pinnedHideoutChips = useMemo(() => {
@@ -101,7 +112,7 @@ export function GlobalPinnedLootPanel({
   }, [state.pinnedHideoutTargets, hideoutProgress]);
 
   if (
-    state.pinnedQuestIds.size === 0 &&
+    state.pinnedTaskIds.size === 0 &&
     state.pinnedHideoutTargets.size === 0 &&
     state.pinnedCraftIds.size === 0 &&
     items.length === 0
@@ -194,14 +205,14 @@ export function GlobalPinnedLootPanel({
               const statusClass =
                 craft.isReadyToCollect || craft.canCraftNow
                   ? "is-ready"
-                  : craft.stationLocked || !craft.questUnlocked
+                  : craft.stationLocked || !craft.taskUnlocked
                     ? "is-locked"
                     : "is-missing";
               const statusLabel = craft.isReadyToCollect
                 ? t("hideout.readyToCollect")
                 : craft.canCraftNow
                   ? t("globalLoot.craftable")
-                  : craft.stationLocked || !craft.questUnlocked
+                  : craft.stationLocked || !craft.taskUnlocked
                     ? t("globalLoot.craftLocked")
                     : t("globalLoot.craftMissing", {
                         count: formatNumber(craft.missingIngredientCount, locale),
@@ -256,10 +267,22 @@ export function GlobalPinnedLootPanel({
               <tbody>
                 {items.map((item) => {
                   const rowKey = `${item.templateId}|${item.requiresFoundInRaid ? 1 : 0}`;
+                  const iconUrl = getHandbookIconUrl(state.meta?.itemHandbook, item.templateId);
                   return (
                     <tr key={rowKey} class={item.shortage === 0 ? "is-satisfied" : ""}>
                       <td>
                         <div class="nrc-global-loot-item-cell">
+                          {iconUrl && (
+                            <img
+                              class="nrc-item-icon"
+                              src={iconUrl}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = "none";
+                              }}
+                            />
+                          )}
                           <span class="nrc-global-loot-item-name">{item.label}</span>
                           {item.requiresFoundInRaid && (
                             <span class="nrc-fir-badge" title={t("tooltip.fir")}>
@@ -317,21 +340,21 @@ export function GlobalPinnedLootPanel({
                                 </button>
                               );
                             }
-                            const canOpen = questIndex.questById.has(src.id);
+                            const canOpen = taskIndex.taskById.has(src.id);
                             if (canOpen) {
                               return (
                                 <button
-                                  key={`quest-${src.id}`}
+                                  key={`task-${src.id}`}
                                   type="button"
                                   class="nrc-link-chip"
-                                  onClick={() => appStore.openQuestDrawer(src.id)}
+                                  onClick={() => appStore.openTaskDrawer(src.id)}
                                 >
                                   {src.label}
                                 </button>
                               );
                             }
                             return (
-                              <span key={`quest-${src.id}`} class="nrc-tag">
+                              <span key={`task-${src.id}`} class="nrc-tag">
                                 {src.label}
                               </span>
                             );

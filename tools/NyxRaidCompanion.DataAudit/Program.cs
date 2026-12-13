@@ -17,8 +17,8 @@ internal static class Program
     private static int Main(string[] args)
     {
         string? sptDbArg = null;
-        var overridesPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "quest-map-overrides.json");
-        var eventsPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "event-quests.master.json");
+        var overridesPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "task-map-overrides.json");
+        var eventsPath = Path.Combine("src", "NyxRaidCompanion.Server", "Assets", "event-tasks.master.json");
         string? reportOut = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -88,15 +88,15 @@ internal static class Program
             return 1;
         }
 
-        var overrides = TryDeserializeFile<QuestMapOverrideFileDto>(overridesPath);
-        var events = TryDeserializeFile<EventQuestCatalogFileDto>(eventsPath);
+        var overrides = TryDeserializeFile<TaskMapOverrideFileDto>(overridesPath);
+        var events = TryDeserializeFile<EventTaskCatalogFileDto>(eventsPath);
 
-        var result = QuestDatabaseAuditAnalyzer.Analyze(
+        var result = TaskDatabaseAuditAnalyzer.Analyze(
             resolvedDbPath,
             overrides,
             events);
 
-        var markdown = QuestDatabaseAuditAnalyzer.FormatMarkdownReport(result.Report);
+        var markdown = TaskDatabaseAuditAnalyzer.FormatMarkdownReport(result.Report);
         if (!string.IsNullOrWhiteSpace(reportOut))
         {
             var outBase = Path.GetFullPath(reportOut);

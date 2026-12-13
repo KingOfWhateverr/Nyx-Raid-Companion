@@ -1,0 +1,342 @@
+/* Responsive Breakpoint Ladder */
+
+/* Ultrawide / 1440p+ */
+@media (min-width: 2200px) {
+  .nrc-app-main {
+    max-width: 1960px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .nrc-app-main.is-tree,
+  .nrc-app-main:has(> .nrc-tree-view) {
+    max-width: none;
+    margin: 0;
+  }
+}
+
+/* Laptop / 1280x800 / Half-1440p */
+@media (max-width: 1360px) {
+  .nrc-topbar {
+    gap: 8px;
+    padding: 7px 10px;
+  }
+  .nrc-topbar-left,
+  .nrc-topbar-right {
+    gap: 6px;
+  }
+  .nrc-brand-text {
+    font-size: 13px;
+  }
+  .nrc-nav-tab {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .nrc-search-trigger {
+    max-width: 172px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .nrc-search-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nrc-profile-select {
+    max-width: 135px;
+  }
+  .nrc-lang-select {
+    max-width: 120px;
+  }
+  .nrc-bytrader-layout {
+    grid-template-columns: 205px minmax(260px, 320px) minmax(0, 1fr);
+  }
+  .nrc-items-split,
+  .nrc-gunsmith-split,
+  .nrc-hideout-split,
+  .nrc-skills-split {
+    grid-template-columns: minmax(245px, 315px) minmax(0, 1fr);
+  }
+  .nrc-kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  }
+  .nrc-raidprep-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nrc-ach-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  }
+}
+
+/* Vertical 1080x1920 Side Monitor / Tablet */
+@media (max-width: 1080px) {
+  .nrc-topbar {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .nrc-topbar-left,
+  .nrc-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .nrc-search-trigger {
+    max-width: none;
+  }
+  .nrc-bytrader-layout,
+  .nrc-items-split,
+  .nrc-gunsmith-split,
+  .nrc-hideout-split,
+  .nrc-skills-split {
+    grid-template-columns: 1fr;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+  }
+  .nrc-trader-rail,
+  .nrc-list-pane {
+    max-height: 360px;
+    border-right: none;
+    border-bottom: 1px solid var(--nrc-border-default);
+  }
+  .nrc-trader-rail {
+    max-height: 240px;
+  }
+  .nrc-detail-pane {
+    overflow: visible;
+    flex: 0 0 auto;
+  }
+  .nrc-detail-pane-scroll {
+    overflow-y: visible;
+  }
+  .nrc-raidprep-workspace > * {
+    grid-column: 1 / -1;
+  }
+  .nrc-app-main,
+  .nrc-tasks-body,
+  .nrc-dashboard-body {
+    overflow-y: auto;
+  }
+  .nrc-gunsmith-specs-grid,
+  .nrc-raidprep-grid {
+    grid-template-columns: 1fr;
+  }
+  .nrc-tree-viewport {
+    min-height: 60vh;
+  }
+  .nrc-items-toolbar-row,
+  .nrc-catalog-toolbar,
+  .nrc-tree-toolbar {
+    gap: 6px;
+  }
+  .nrc-item-source-slot {
+    flex-basis: 100%;
+  }
+  .nrc-ops-row-top {
+    gap: 6px;
+  }
+}
+
+/* Small Tablet / Portrait */
+@media (max-width: 768px) {
+  .nrc-search-trigger-label {
+    display: none;
+  }
+  .nrc-topbar-left,
+  .nrc-topbar-right {
+    justify-content: flex-start;
+  }
+  .nrc-overview-tab,
+  .nrc-achievements-tab,
+  .nrc-maps-view,
+  .nrc-catalog-view,
+  .nrc-settings-view,
+  .nrc-detail-pane-scroll {
+    padding: 12px;
+  }
+  .nrc-ach-grid {
+    grid-template-columns: 1fr;
+  }
+  .nrc-trader-offer-row {
+    gap: 4px 8px;
+  }
+}
+
+/* Phone Companion 390x844 */
+@media (max-width: 640px) {
+  .nrc-topbar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .nrc-nav {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .nrc-nav-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 36px;
+  }
+  .nrc-topbar-right {
+    gap: 6px;
+  }
+  .nrc-profile-box {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .nrc-profile-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 135px;
+  }
+  .nrc-lang-select {
+    min-width: 0;
+    max-width: 112px;
+  }
+  .nrc-subtabs {
+    padding: 6px 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .nrc-subtab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 36px;
+  }
+  .nrc-btn-primary,
+  .nrc-btn-secondary,
+  .nrc-seg-btn,
+  .nrc-search-trigger,
+  .nrc-shortcuts-trigger,
+  .nrc-sync-pill,
+  .nrc-recap-trigger,
+  .nrc-input,
+  .nrc-select {
+    min-height: 36px;
+  }
+  .nrc-shortcuts-trigger {
+    min-width: 36px;
+  }
+  .nrc-segmented {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .nrc-seg-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .nrc-toggle-chip {
+    white-space: normal;
+    max-width: 100%;
+    min-height: 32px;
+  }
+  .nrc-kpi-grid,
+  .nrc-command-center-grid,
+  .nrc-trader-progress-grid,
+  .nrc-kappa-grid,
+  .nrc-task-cards-grid,
+  .nrc-checklist-groups,
+  .nrc-settings-grid,
+  .nrc-detail-links-grid,
+  .nrc-fork-grid,
+  .nrc-forecast-rows-inline,
+  .nrc-item-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .nrc-recap-popover {
+    position: fixed;
+    top: 58px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 75vh;
+  }
+  .nrc-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: none;
+  }
+  .nrc-modal-backdrop {
+    padding: 10px 8px;
+  }
+  .nrc-command-modal,
+  .nrc-shortcuts-modal {
+    width: calc(100vw - 16px);
+    max-height: 90vh;
+  }
+  .nrc-shortcut-row,
+  .nrc-ops-row-top {
+    flex-wrap: wrap;
+  }
+  .nrc-command-results {
+    max-height: calc(90vh - 96px);
+  }
+  .nrc-command-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .nrc-command-item-meta {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .nrc-command-footer {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  :is(.nrc-craft-popover, .nrc-table-wrap .nrc-craft-popover) {
+    min-width: 0;
+    width: min(320px, calc(100vw - 48px));
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    right: auto;
+    position-area: none;
+    justify-self: auto;
+    margin-block: 0;
+    translate: -50% -50%;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+  .nrc-trader-offers-card {
+    padding: 5px 6px;
+  }
+  .nrc-trader-offer-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .nrc-trader-offer-meta {
+    width: 100%;
+  }
+  .nrc-trader-offers-more {
+    min-height: 28px;
+  }
+  .nrc-choice-fork-pill {
+    white-space: normal;
+    max-width: 100%;
+  }
+  .nrc-settings-kv > div {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .nrc-settings-kv > div > :last-child {
+    text-align: left;
+  }
+  .nrc-tree-legend {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .nrc-item-detail-head {
+    flex-direction: column;
+  }
+  .nrc-table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+}

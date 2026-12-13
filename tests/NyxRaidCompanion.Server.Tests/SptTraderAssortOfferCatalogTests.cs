@@ -56,7 +56,66 @@ public sealed class SptTraderAssortOfferCatalogTests
     private const string UnrelatedAssortTpl = "57347ca924597744596b4e71";
 
     [Fact]
-    public void CatalogIsRegisteredAsSingletonAndMapsCashBarterDogtagsLoyaltyAndQuestAssort()
+    public void CashOffersUseHandbookOrFallbackRatesForRaidAndExfilLookups()
+    {
+        const string rubOfferId = "600000000000000000000081";
+        const string usdOfferId = "600000000000000000000082";
+        const string euroOfferId = "600000000000000000000083";
+        var traders = new TradersTable
+        {
+            [new MongoId(PraporId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(PraporId) },
+                Dialogue = [],
+                QuestAssort = [],
+                Assort = new TraderAssort
+                {
+                    Items = [
+                        new Item { Id = new MongoId(rubOfferId), Template = new MongoId(TargetItemTpl), ParentId = "hideout" },
+                        new Item { Id = new MongoId(usdOfferId), Template = new MongoId(TargetItemTpl), ParentId = "hideout" },
+                        new Item { Id = new MongoId(euroOfferId), Template = new MongoId(GunsmithModTpl), ParentId = "hideout" },
+                    ],
+                    BarterScheme = new Dictionary<MongoId, List<List<BarterScheme>>>
+                    {
+                        [new MongoId(rubOfferId)] = [[new BarterScheme { Template = new MongoId(RoublesTpl), Count = 95000 }]],
+                        [new MongoId(usdOfferId)] = [[new BarterScheme { Template = new MongoId(DollarsTpl), Count = 1000 }]],
+                        [new MongoId(euroOfferId)] = [[new BarterScheme { Template = new MongoId(EurosTpl), Count = 50 }]],
+                    },
+                },
+            },
+        };
+        var constraints = new TaskRaidConstraintsDto(WeaponModGroups: [[GunsmithModTpl]]);
+        var fallback = new SptTraderAssortOfferCatalog(traders, static id => id, static id => id);
+        var offers = fallback.GetOffersByTemplateIds(raidConstraints: [constraints], exfilRequiredItemTpls: [TargetItemTpl]);
+        Assert.Equal([rubOfferId, usdOfferId], offers[TargetItemTpl].Select(static offer => offer.AssortId));
+        Assert.Equal(euroOfferId, Assert.Single(offers[GunsmithModTpl]).AssortId);
+
+        var templates = new TemplateTable
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = [],
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = new HandbookBase { Categories = [], Items = [new HandbookItem { Id = new MongoId(DollarsTpl), Price = 90 }] },
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!,
+        };
+        var handbook = new SptTraderAssortOfferCatalog(traders, static id => id, static id => id, templates: templates);
+        var normalized = handbook.GetOffersByTemplateIds(new HashSet<string> { TargetItemTpl })[TargetItemTpl];
+        Assert.Equal([usdOfferId, rubOfferId], normalized.Select(static offer => offer.AssortId));
+        Assert.Equal(90000d, normalized[0].RoubleEquivalent);
+    }
+
+    [Fact]
+    public void CatalogIsRegisteredAsSingletonAndMapsCashBarterDogtagsLoyaltyAndTaskAssort()
     {
         var injectable = typeof(SptTraderAssortOfferCatalog).GetCustomAttribute<Injectable>();
         Assert.NotNull(injectable);
@@ -70,9 +129,9 @@ public sealed class SptTraderAssortOfferCatalogTests
         const string childModAssortId = "600000000000000000000006";
         const string failStageAssortId = "600000000000000000000007";
 
-        const string questOne = "700000000000000000000001";
-        const string questTwo = "700000000000000000000002";
-        const string questThree = "700000000000000000000003";
+        const string taskOne = "700000000000000000000001";
+        const string taskTwo = "700000000000000000000002";
+        const string taskThree = "700000000000000000000003";
 
         var traders = new TradersTable
         {
@@ -84,16 +143,16 @@ public sealed class SptTraderAssortOfferCatalogTests
                 {
                     ["started"] = new Dictionary<MongoId, MongoId>
                     {
-                        [new MongoId(roublesAssortId)] = new MongoId(questOne),
+                        [new MongoId(roublesAssortId)] = new MongoId(taskOne),
                     },
                     ["success"] = new Dictionary<MongoId, MongoId>
                     {
                         // Duplicate assortId across started + success must prefer "success".
-                        [new MongoId(roublesAssortId)] = new MongoId(questTwo),
+                        [new MongoId(roublesAssortId)] = new MongoId(taskTwo),
                     },
                     ["fail"] = new Dictionary<MongoId, MongoId>
                     {
-                        [new MongoId(failStageAssortId)] = new MongoId(questThree),
+                        [new MongoId(failStageAssortId)] = new MongoId(taskThree),
                     },
                 },
                 Assort = new TraderAssort
@@ -107,7 +166,7 @@ public sealed class SptTraderAssortOfferCatalogTests
                             ParentId = "hideout",
                             Upd = new Upd { BuyRestrictionMax = 3 },
                         },
-                        // Child attachment inside preset weapon: must NOT be indexed as a standalone offer.
+                        // This attachment should point to the complete weapon offer.
                         new Item
                         {
                             Id = new MongoId(childModAssortId),
@@ -260,15 +319,18 @@ public sealed class SptTraderAssortOfferCatalogTests
             });
 
         var allOffers = catalog.GetOffersByTemplateIds();
-        Assert.False(allOffers.ContainsKey(GunsmithModTpl));
+        var bundledOffer = Assert.Single(allOffers[GunsmithModTpl]);
+        Assert.Equal(GunsmithBaseTpl, bundledOffer.BundleItemTpl);
+        Assert.Equal(roublesAssortId, bundledOffer.AssortId);
+        Assert.Equal(42001d, bundledOffer.RoubleEquivalent);
 
         var weaponOffers = allOffers[GunsmithBaseTpl];
         var weaponOffer = Assert.Single(weaponOffers);
         Assert.False(weaponOffer.IsBarter);
         Assert.Equal(2, weaponOffer.LoyaltyLevel);
         Assert.Equal(3, weaponOffer.BuyRestrictionMax);
-        Assert.Equal(questTwo, weaponOffer.RequiredQuestId);
-        Assert.Equal("success", weaponOffer.RequiredQuestStage);
+        Assert.Equal(taskTwo, weaponOffer.RequiredTaskId);
+        Assert.Equal("success", weaponOffer.RequiredTaskStage);
         Assert.Equal(42001, Assert.Single(weaponOffer.Costs).Count);
         Assert.True(weaponOffer.Costs[0].IsCurrency);
 
@@ -292,12 +354,12 @@ public sealed class SptTraderAssortOfferCatalogTests
         Assert.Equal(1, targetOffers[2].LoyaltyLevel);
         Assert.False(Assert.Single(targetOffers[2].Costs).IsCurrency);
 
-        // Fail-stage quest barter is LL1, quest-locked (sorts after unlocked LL1 GP coin, before LL2 dogtag barter).
+        // Fail-stage task barter is LL1, task-locked (sorts after unlocked LL1 GP coin, before LL2 dogtag barter).
         Assert.Equal(PraporId, targetOffers[3].TraderId);
         Assert.True(targetOffers[3].IsBarter);
         Assert.Equal(1, targetOffers[3].LoyaltyLevel);
-        Assert.Equal(questThree, targetOffers[3].RequiredQuestId);
-        Assert.Equal("fail", targetOffers[3].RequiredQuestStage);
+        Assert.Equal(taskThree, targetOffers[3].RequiredTaskId);
+        Assert.Equal("fail", targetOffers[3].RequiredTaskStage);
         Assert.Null(targetOffers[3].BuyRestrictionMax);
         Assert.Equal(2, Assert.Single(targetOffers[3].Costs).Count);
 
@@ -307,7 +369,7 @@ public sealed class SptTraderAssortOfferCatalogTests
         Assert.Equal(RefId, dogtagOffer.TraderId);
         Assert.True(dogtagOffer.IsBarter);
         Assert.Equal(2, dogtagOffer.LoyaltyLevel);
-        Assert.Null(dogtagOffer.RequiredQuestId);
+        Assert.Null(dogtagOffer.RequiredTaskId);
         Assert.Equal(2, dogtagOffer.Costs.Count);
         Assert.Equal(DogtagBearTpl, dogtagOffer.Costs[0].TemplateId);
         Assert.Equal(4, dogtagOffer.Costs[0].Count);
@@ -332,7 +394,7 @@ public sealed class SptTraderAssortOfferCatalogTests
         var loyalties = new Dictionary<MongoId, int>();
 
         // Create 8 distinct offers plus 2 duplicate offers on Prapor & Therapist for TargetItemTpl.
-        // Duplicate 1 & 2: identical TraderId + LL1 + no quest + 50000 Roubles -> must collapse to 1.
+        // Duplicate 1 & 2: identical TraderId + LL1 + no task + 50000 Roubles -> must collapse to 1.
         items.Add(new Item { Id = new MongoId("610000000000000000000001"), Template = new MongoId(TargetItemTpl), ParentId = "hideout" });
         items.Add(new Item { Id = new MongoId("610000000000000000000002"), Template = new MongoId(TargetItemTpl), ParentId = "hideout" });
         schemes[new MongoId("610000000000000000000001")] = [[new BarterScheme { Template = new MongoId(RoublesTpl), Count = 50000 }]];
@@ -560,7 +622,7 @@ public sealed class SptTraderAssortOfferCatalogTests
         var productionCatalog = new HideoutProductionCatalogFileService(hideoutTable, jsonUtil);
 
         var tree = BuildSampleTree();
-        var indexState = new QuestIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
+        var indexState = new TaskIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
 
         // When traderAssortOffers is null, traderOffers is an empty dictionary.
         var nullOfferJson = JsonSerializer.Serialize(
@@ -580,7 +642,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             Assert.Empty(traderOffersEl.EnumerateObject());
         }
 
-        // With live catalogs wired, all quest + gunsmith + reward + starting + hideout + craft TPLs are included,
+        // With live catalogs wired, all task + gunsmith + reward + starting + hideout + craft TPLs are included,
         // and untracked assort TPLs are excluded.
         var populatedJson = JsonSerializer.Serialize(
             RaidBoardUiMetadataHelper.BuildMetaPayload(
@@ -620,15 +682,15 @@ public sealed class SptTraderAssortOfferCatalogTests
         Assert.Equal(1, offerCatalog.GetOffersByTemplateIds()[TargetItemTpl][0].LoyaltyLevel);
 
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
+        var runtimeState = new TaskIndexRuntimeState();
+        var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
+        var taskIndexProvider = new TaskIndexProvider(runtimeState, null!, warmupService);
 
         var services = new ServiceCollection();
         services.AddSingleton(offerCatalog);
         services.AddSingleton(hideoutCatalog);
         services.AddSingleton(productionCatalog);
-        services.AddSingleton(questIndexProvider);
+        services.AddSingleton(taskIndexProvider);
         using var provider = services.BuildServiceProvider();
 
         try
@@ -642,13 +704,13 @@ public sealed class SptTraderAssortOfferCatalogTests
         }
         finally
         {
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
         }
     }
 
-    private static QuestTreeIndexResponseDto BuildSampleTree()
+    private static TaskTreeIndexResponseDto BuildSampleTree()
     {
-        var weaponAssembly = new QuestWeaponAssemblyRequirementDto(
+        var weaponAssembly = new TaskWeaponAssemblyRequirementDto(
             TargetItemTpls: [GunsmithBaseTpl],
             ContainsItemTpls: [GunsmithModTpl],
             RequiredCategoryIds: [],
@@ -664,19 +726,19 @@ public sealed class SptTraderAssortOfferCatalogTests
             MuzzleVelocity: null,
             EmptyTacticalSlot: null);
 
-        var objectiveNode = new QuestConditionNodeDto(
+        var objectiveNode = new TaskConditionNodeDto(
             ObjectiveId: "q1:c1",
             ConditionId: "c1",
             RootConditionId: "c1",
-            QuestId: "q1",
+            TaskId: "q1",
             Map: null,
-            QuestType: "PickUp",
-            TargetQuestId: null,
+            TaskType: "PickUp",
+            TargetTaskId: null,
             ConditionText: "Hand over item",
             RequiredCount: 1,
             RequiredItems:
             [
-                new QuestItemRequirementDto(
+                new TaskItemRequirementDto(
                     TargetItemTpls: [TargetItemTpl],
                     TargetItemLabels: ["Target Item"],
                     Quantity: 1,
@@ -690,35 +752,35 @@ public sealed class SptTraderAssortOfferCatalogTests
             Children: [],
             WeaponAssembly: weaponAssembly);
 
-        var branch = new QuestBranchDto(
-            QuestId: "q1",
-            QuestName: "Sample Quest",
-            Title: "Sample Quest",
+        var branch = new TaskBranchDto(
+            TaskId: "q1",
+            TaskName: "Sample Task",
+            Title: "Sample Task",
             TraderId: PraporId,
             MinLevel: 1,
             RequiredSide: "any",
-            PrerequisiteQuestIds: [],
+            PrerequisiteTaskIds: [],
             StartRequirements: [],
-            Rewards: [new QuestRewardDto("Item", "Reward Item", 1, RewardItemTpl)],
-            StartingItems: [new QuestRewardDto("Item", "Starting Item", 1, StartingItemTpl)],
+            Rewards: [new TaskRewardDto("Item", "Reward Item", 1, RewardItemTpl)],
+            StartingItems: [new TaskRewardDto("Item", "Starting Item", 1, StartingItemTpl)],
             FailRewards: [],
             CompletionState: "Available",
             AcceptDelaySecondsMin: null,
             AcceptDelaySecondsMax: null,
             LeadsTo: [],
             UnlockedBy: [],
-            LinkedOtherTraderQuests: [],
+            LinkedOtherTraderTasks: [],
             Objectives: [objectiveNode],
             FailConditions: [],
             FailRules: []);
 
-        return new QuestTreeIndexResponseDto(
-            ApiVersion: "1.0.0",
+        return new TaskTreeIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: "idx-offers",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
-            Stats: new QuestTreeIndexStatsDto(1, 1, 1, 0),
-            Traders: [new QuestTreeTraderDto(PraporId, "Prapor", [branch])]);
+            Stats: new TaskTreeIndexStatsDto(1, 1, 1, 0),
+            Traders: [new TaskTreeTraderDto(PraporId, "Prapor", [branch])]);
     }
 
     private static (SptLocaleCatalog Catalog, SptDisplayNameResolver DisplayNames, TradersTable Traders) CreateLocalizationAndTraderContext()
@@ -817,10 +879,10 @@ public sealed class SptTraderAssortOfferCatalogTests
             LocationServices = null!,
         });
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNames = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -832,12 +894,12 @@ public sealed class SptTraderAssortOfferCatalogTests
     [Fact]
     public async Task HandleLocalePostInvalidatesTraderOfferCatalogAndUpdatesLocalizedLabels()
     {
-        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nqt-offer-locale-{Guid.NewGuid():N}");
+        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nrc-offer-locale-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
+        var runtimeState = new TaskIndexRuntimeState();
+        var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
+        var taskIndexProvider = new TaskIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -923,10 +985,10 @@ public sealed class SptTraderAssortOfferCatalogTests
             };
             var itemTemplates = new SptItemTemplateCatalog(templatesTable);
             var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var questLocale = new QuestLocaleTextResolver(localeCatalog);
+            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
             var displayNameResolver = new SptDisplayNameResolver(
                 localeCatalog,
-                questLocale,
+                taskLocale,
                 new ItemDisplayNameResolver(localeCatalog, itemTemplates),
                 new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -959,11 +1021,11 @@ public sealed class SptTraderAssortOfferCatalogTests
             services.AddSingleton(settingsStore);
             services.AddSingleton(discovery);
             services.AddSingleton(localeCatalog);
-            services.AddSingleton(new TraderQuestAssortUnlockIndex(logger, traderLocale, displayNameResolver, tradersTable, templatesTable, phraseCatalog));
-            services.AddSingleton(new TraderQuestServiceUnlockIndex(logger, new TraderServiceCatalog(tradersTable), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNameResolver, phraseCatalog));
-            services.AddSingleton(new HideoutQuestProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
+            services.AddSingleton(new TraderTaskAssortUnlockIndex(logger, traderLocale, displayNameResolver, tradersTable, templatesTable, phraseCatalog));
+            services.AddSingleton(new TraderTaskServiceUnlockIndex(logger, new TraderServiceCatalog(tradersTable), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNameResolver, phraseCatalog));
+            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])), new HideoutLocaleResolver(localeCatalog), displayNameResolver));
             services.AddSingleton(new RaidBoardSnapshotCache());
-            services.AddSingleton(questIndexProvider);
+            services.AddSingleton(taskIndexProvider);
             services.AddSingleton(offerCatalog);
             using var provider = services.BuildServiceProvider();
 
@@ -976,7 +1038,7 @@ public sealed class SptTraderAssortOfferCatalogTests
             context.Response.Body = new MemoryStream();
 
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(context, logger);
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
 
             Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
 
@@ -986,7 +1048,7 @@ public sealed class SptTraderAssortOfferCatalogTests
         }
         finally
         {
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
             if (Directory.Exists(tempDirectory))
             {
                 Directory.Delete(tempDirectory, recursive: true);

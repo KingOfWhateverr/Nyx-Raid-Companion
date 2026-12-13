@@ -41,7 +41,7 @@ public sealed class InternalVersioningAndSchemasTests
     [Fact]
     public void StoresLoadLegacyFilesWithoutSchemaVersionAndSerializeSchemaVersion1()
     {
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-schema-compat-{Guid.NewGuid():N}");
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-schema-compat-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
@@ -86,14 +86,14 @@ public sealed class InternalVersioningAndSchemasTests
     }
 
     [Fact]
-    public void QuestMapOverrideCatalogWarnsOnUnsupportedFutureVersionWhileLoadingBestEffort()
+    public void TaskMapOverrideCatalogWarnsOnUnsupportedFutureVersionWhileLoadingBestEffort()
     {
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-map-override-ver-{Guid.NewGuid():N}");
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-map-override-ver-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
         {
-            var overridesPath = IOPath.Combine(tempDir, "quest-map-overrides.json");
+            var overridesPath = IOPath.Combine(tempDir, "task-map-overrides.json");
             File.WriteAllText(
                 overridesPath,
                 """
@@ -109,7 +109,7 @@ public sealed class InternalVersioningAndSchemasTests
                 """);
 
             var logger = CapturingWarningLoggerProxy.Create(out var warnings);
-            var catalog = new QuestMapOverrideCatalog(logger, overridesPath);
+            var catalog = new TaskMapOverrideCatalog(logger, overridesPath);
 
             Assert.True(catalog.TryResolveScoped("q1", "c1", out var scopedMaps));
             Assert.Equal(["bigmap"], scopedMaps);
@@ -119,7 +119,7 @@ public sealed class InternalVersioningAndSchemasTests
             var warning = Assert.Single(warnings);
             Assert.Contains("99", warning, StringComparison.Ordinal);
             Assert.Contains(
-                RaidBoardVersions.Schemas.QuestMapOverrides.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                RaidBoardVersions.Schemas.TaskMapOverrides.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 warning,
                 StringComparison.Ordinal);
         }
@@ -135,7 +135,7 @@ public sealed class InternalVersioningAndSchemasTests
     [Fact]
     public void AllSnapshotProvidersAndIndexBuildersEmitUnifiedApiVersion100()
     {
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-unified-api-ver-{Guid.NewGuid():N}");
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-unified-api-ver-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
@@ -168,11 +168,11 @@ public sealed class InternalVersioningAndSchemasTests
 
             var itemCatalog = new SptItemTemplateCatalog(templates);
             var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var questLocale = new QuestLocaleTextResolver(localeCatalog);
+            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
             var traderCatalog = new SptTraderCatalog(traders);
             var displayNames = new SptDisplayNameResolver(
                 localeCatalog,
-                questLocale,
+                taskLocale,
                 new ItemDisplayNameResolver(localeCatalog, itemCatalog),
                 new TraderDisplayNameResolver(traderCatalog),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -181,9 +181,9 @@ public sealed class InternalVersioningAndSchemasTests
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var skillDisplayNames = new SkillDisplayNameResolver(displayNames);
-            var rewardExtractor = new QuestIndexRewardExtractor(displayNames, traderLocale, hideoutLocale, skillDisplayNames);
+            var rewardExtractor = new TaskIndexRewardExtractor(displayNames, traderLocale, hideoutLocale, skillDisplayNames);
 
-            var questConfig = new QuestConfig
+            var taskConfig = new QuestConfig
             {
                 MailRedeemTimeHours = [],
                 UsecOnlyQuests = [],
@@ -197,75 +197,75 @@ public sealed class InternalVersioningAndSchemasTests
                 LocationIdMap = [],
             };
 
-            var runtimeState = new QuestIndexRuntimeState();
+            var runtimeState = new TaskIndexRuntimeState();
             var assigner = new ObjectiveMapAssigner(
                 new ObjectiveMapTables(
-                    QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                    TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
                     SptLocationMapSignalCatalog.CreateForTests(),
                     mapLocale),
                 mapLocale);
             var hideoutProductionCatalog = new HideoutProductionCatalogFileService(hideout, jsonUtil);
-            var productionUnlockIndex = new HideoutQuestProductionUnlockIndex(logger, hideoutProductionCatalog, hideoutLocale, displayNames);
-            var indexBuilder = new QuestIndexBuilder(
+            var productionUnlockIndex = new HideoutTaskProductionUnlockIndex(logger, hideoutProductionCatalog, hideoutLocale, displayNames);
+            var indexBuilder = new TaskIndexBuilder(
                 jsonUtil: jsonUtil,
                 profileSelection: null!,
-                questVisibility: new QuestVisibilityStore(logger, IOPath.Combine(tempDir, "quest-visibility.json")),
+                taskVisibility: new TaskVisibilityStore(logger, IOPath.Combine(tempDir, "task-visibility.json")),
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
-                questConfig: new SptQuestConfigProvider(questConfig),
+                taskConfig: new SptTaskConfigProvider(taskConfig),
                 objectiveMapAssigner: assigner,
-                eventQuestCatalogFile: new EventQuestCatalogFileService(logger, questConfig),
+                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(taskConfig)),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
-                questAssortUnlockIndex: null!,
-                questServiceUnlockIndex: null!,
+                taskAssortUnlockIndex: null!,
+                taskServiceUnlockIndex: null!,
                 hideoutLocale: hideoutLocale,
-                questProductionUnlockIndex: productionUnlockIndex,
-                questSourceReader: null!,
+                taskProductionUnlockIndex: productionUnlockIndex,
+                taskSourceReader: null!,
                 rewardExtractor: rewardExtractor,
                 logger: logger,
                 displayNameResolver: displayNames);
 
-            var treeBuilder = new QuestIndexTreeBuilder(
+            var treeBuilder = new TaskIndexTreeBuilder(
                 rewardExtractor,
-                new TraderQuestAssortUnlockIndex(traders, templates, static _ => "Trader", static id => id, static id => id),
-                new TraderQuestServiceUnlockIndex(new TraderServiceCatalog(traders), static _ => "Trader", static (s, _) => s),
+                new TraderTaskAssortUnlockIndex(traders, templates, static _ => "Trader", static id => id, static id => id),
+                new TraderTaskServiceUnlockIndex(new TraderServiceCatalog(traders), static _ => "Trader", static (s, _) => s),
                 productionUnlockIndex);
-            var buildPipeline = new QuestIndexBuildPipeline(
+            var buildPipeline = new TaskIndexBuildPipeline(
                 runtimeState,
                 indexBuilder,
                 treeBuilder,
                 logger);
-            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
-            var indexProvider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
+            var warmupService = new TaskIndexWarmupService(runtimeState, buildPipeline, logger);
+            var indexProvider = new TaskIndexProvider(runtimeState, buildPipeline, warmupService);
 
-            var indexDto = new QuestIndexResponseDto(
-                ApiVersion: QuestIndexProvider.CurrentApiVersion,
-                IndexVersion: QuestIndexBuilder.ComputeContentHash(RaidBoardVersions.ApiVersion, new QuestIndexStatsDto(0, 0, 0), []),
+            var indexDto = new TaskIndexResponseDto(
+                ApiVersion: TaskIndexProvider.CurrentApiVersion,
+                IndexVersion: TaskIndexBuilder.ComputeContentHash(RaidBoardVersions.ApiVersion, new TaskIndexStatsDto(0, 0, 0), []),
                 GeneratedAtUtc: DateTimeOffset.UnixEpoch.ToString("O"),
                 BuildDurationMs: 37,
-                Stats: new QuestIndexStatsDto(0, 0, 0),
-                Quests: []);
+                Stats: new TaskIndexStatsDto(0, 0, 0),
+                Tasks: []);
             runtimeState.StoreSuccessfulBuild(
                 indexDto,
                 indexDto.IndexVersion,
                 indexBuilder.GetCurrentFilterSignature());
             var treeDto = buildPipeline.GetOrBuildTree();
-            Assert.Equal("1.0.0", indexDto.ApiVersion);
-            Assert.Equal("1.0.0", treeDto.ApiVersion);
+            Assert.Equal("1.1.0", indexDto.ApiVersion);
+            Assert.Equal("1.1.0", treeDto.ApiVersion);
             Assert.Equal(indexDto.IndexVersion, treeDto.IndexVersion);
             Assert.True(treeDto.BuildDurationMs >= indexDto.BuildDurationMs);
             Assert.True(buildPipeline.TryPrewarmTree());
             Assert.Same(treeDto, indexProvider.GetOrBuildTree());
-            Assert.False(new QuestIndexBuildPipeline(runtimeState, indexBuilder, null!, logger).TryPrewarmTree());
+            Assert.False(new TaskIndexBuildPipeline(runtimeState, indexBuilder, null!, logger).TryPrewarmTree());
 
             var profileResolver = CreateEmptyProfileResolver(logger, IOPath.Combine(tempDir, "profile-selection.json"));
             var snapshotCache = new RaidBoardSnapshotCache();
 
             // /api/status
-            var statusProvider = new ProfileQuestStatusSnapshotProvider(
+            var statusProvider = new ProfileTaskStatusSnapshotProvider(
                 profileResolver,
                 indexProvider,
-                new QuestStatusVersionCache(),
+                new TaskStatusVersionCache(),
                 snapshotCache,
                 jsonUtil,
                 assigner,
@@ -277,9 +277,9 @@ public sealed class InternalVersioningAndSchemasTests
             var statusVer = statusProvider.BuildStatusVersion();
             var statusUnchanged = statusProvider.BuildUnchangedStatus(statusVer);
             var statusFull = statusProvider.BuildStatusSnapshot();
-            Assert.Equal("1.0.0", statusVer.ApiVersion);
-            Assert.Equal("1.0.0", statusUnchanged.ApiVersion);
-            Assert.Equal("1.0.0", statusFull.ApiVersion);
+            Assert.Equal("1.1.0", statusVer.ApiVersion);
+            Assert.Equal("1.1.0", statusUnchanged.ApiVersion);
+            Assert.Equal("1.1.0", statusFull.ApiVersion);
 
             // /api/items
             var hideoutCatalog = new HideoutCatalogFileService(hideout, jsonUtil);
@@ -295,9 +295,9 @@ public sealed class InternalVersioningAndSchemasTests
             var itemsVer = itemsProvider.BuildVersion();
             var itemsUnchanged = ProfileRequiredItemInventorySnapshotProvider.BuildUnchanged(itemsVer);
             var itemsFull = itemsProvider.Build();
-            Assert.Equal("1.0.0", itemsVer.ApiVersion);
-            Assert.Equal("1.0.0", itemsUnchanged.ApiVersion);
-            Assert.Equal("1.0.0", itemsFull.ApiVersion);
+            Assert.Equal("1.1.0", itemsVer.ApiVersion);
+            Assert.Equal("1.1.0", itemsUnchanged.ApiVersion);
+            Assert.Equal("1.1.0", itemsFull.ApiVersion);
 
             // /api/hideout
             var hideoutProvider = new ProfileHideoutProgressSnapshotProvider(
@@ -311,23 +311,23 @@ public sealed class InternalVersioningAndSchemasTests
             var hideoutVer = hideoutProvider.BuildVersion();
             var hideoutUnchanged = hideoutProvider.BuildUnchanged(hideoutVer);
             var hideoutFull = hideoutProvider.Build();
-            Assert.Equal("1.0.0", hideoutVer.ApiVersion);
-            Assert.Equal("1.0.0", hideoutUnchanged.ApiVersion);
-            Assert.Equal("1.0.0", hideoutFull.ApiVersion);
+            Assert.Equal("1.1.0", hideoutVer.ApiVersion);
+            Assert.Equal("1.1.0", hideoutUnchanged.ApiVersion);
+            Assert.Equal("1.1.0", hideoutFull.ApiVersion);
 
             // /api/skills
             var skillsProvider = new ProfileSkillProgressSnapshotProvider(
                 profileResolver,
                 indexProvider,
-                new QuestSkillRequirementCatalog(templates, jsonUtil),
+                new TaskSkillRequirementCatalog(templates, jsonUtil),
                 skillDisplayNames,
                 snapshotCache);
             var skillsVer = skillsProvider.BuildVersion();
             var skillsUnchanged = skillsProvider.BuildUnchanged(skillsVer);
             var skillsFull = skillsProvider.Build();
-            Assert.Equal("1.0.0", skillsVer.ApiVersion);
-            Assert.Equal("1.0.0", skillsUnchanged.ApiVersion);
-            Assert.Equal("1.0.0", skillsFull.ApiVersion);
+            Assert.Equal("1.1.0", skillsVer.ApiVersion);
+            Assert.Equal("1.1.0", skillsUnchanged.ApiVersion);
+            Assert.Equal("1.1.0", skillsFull.ApiVersion);
 
             // /api/achievements
             var achievementCatalog = new SptAchievementCatalog(templates, jsonUtil, displayNames, rewardExtractor, mapLocale);
@@ -340,9 +340,9 @@ public sealed class InternalVersioningAndSchemasTests
             var achVer = achievementsProvider.BuildVersion();
             var achUnchanged = achievementsProvider.BuildUnchanged(achVer);
             var achFull = achievementsProvider.Build();
-            Assert.Equal("1.0.0", achVer.ApiVersion);
-            Assert.Equal("1.0.0", achUnchanged.ApiVersion);
-            Assert.Equal("1.0.0", achFull.ApiVersion);
+            Assert.Equal("1.1.0", achVer.ApiVersion);
+            Assert.Equal("1.1.0", achUnchanged.ApiVersion);
+            Assert.Equal("1.1.0", achFull.ApiVersion);
         }
         finally
         {

@@ -42,33 +42,18 @@ public static partial class ConditionFlattener
 
     private static double? TryGetDouble(JsonElement obj, string propertyName)
     {
-        if (obj.ValueKind != JsonValueKind.Object)
+        if (!TryGet(obj, propertyName, out var value))
         {
             return null;
         }
 
-        if (obj.TryGetProperty(propertyName, out var value))
+        return value.ValueKind switch
         {
-            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var dv))
-            {
-                return dv;
-            }
-        }
-
-        // Allow pascal-case fallbacks for callers that pass camelCase.
-        var alt = propertyName.Length > 0
-            ? char.ToUpperInvariant(propertyName[0]) + propertyName[1..]
-            : propertyName;
-
-        if (obj.TryGetProperty(alt, out value))
-        {
-            if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var dv))
-            {
-                return dv;
-            }
-        }
-
-        return null;
+            JsonValueKind.Number when value.TryGetDouble(out var number) && double.IsFinite(number) => number,
+            JsonValueKind.String when double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                && double.IsFinite(number) => number,
+            _ => null,
+        };
     }
 
     /// <summary>

@@ -8,9 +8,9 @@
 .NOTES
   Tasks
     build   : restore, format, Markdown lint, Web SPA lint/format, typecheck and build, then build
-    lint    : restore, format, PowerShell lint, Markdown lint, Web SPA lint/format, typecheck and build, then build with deploy disabled
-    ci      : restore, format, PowerShell lint, Markdown lint, Web SPA lint, typecheck, test, and build, Release build, then test
-    release : restore, format, PowerShell lint, Markdown lint, Web SPA lint, typecheck, test, and build, build, test, publish, then package
+    lint    : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint/format, typecheck and build, then build with deploy disabled
+    ci      : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and build, Release build, then test
+    release : restore, format, PowerShell lint, i18n consistency, Markdown lint, Web SPA lint, typecheck, test, and build, build, test, publish, then package
     clean   : clean only (delegates to scripts/clean-working-tree.ps1)
 
 .EXAMPLE
@@ -320,6 +320,13 @@ function Invoke-VersionConsistencyValidation {
   Assert-NativeCommandSucceeded -CommandName 'version consistency validation' -ExitCode $LASTEXITCODE
 }
 
+function Invoke-I18nConsistencyValidation {
+  $i18nScript = Join-Path $PSScriptRoot 'check-i18n-consistency.ps1'
+  Write-Step -TaskName $Task -CommandLine "pwsh -NoProfile -File $i18nScript"
+  pwsh -NoProfile -File $i18nScript | Out-Host
+  Assert-NativeCommandSucceeded -CommandName 'i18n consistency validation' -ExitCode $LASTEXITCODE
+}
+
 function Invoke-BuildAndTest {
   param(
     [Parameter(Mandatory = $true)]
@@ -447,6 +454,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-PowerShellLint -RepoRoot $repoRoot
+      Invoke-I18nConsistencyValidation
       Invoke-MarkdownLint -Fix:$Fix
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore:(-not $SkipRestore)
@@ -456,6 +464,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution
       Invoke-Format -Solution $solution
       Invoke-PowerShellLint -RepoRoot $repoRoot
+      Invoke-I18nConsistencyValidation
       Invoke-MarkdownLint
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors -RunTests -NoRestore
@@ -465,6 +474,7 @@ try {
       Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
       Invoke-PowerShellLint -RepoRoot $repoRoot
+      Invoke-I18nConsistencyValidation
       Invoke-MarkdownLint
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
       Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests -NoRestore:(-not $SkipRestore)

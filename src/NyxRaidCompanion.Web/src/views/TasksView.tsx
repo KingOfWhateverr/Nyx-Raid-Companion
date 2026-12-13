@@ -1,25 +1,25 @@
 import type { JSX } from "preact";
-import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import type { TasksMode } from "../state/router";
 import { appStore } from "../state/store";
-import type { QuestStatusTraderInfoDto } from "../types/api";
+import type { TaskStatusTraderInfoDto } from "../types/api";
 import { ByMapView } from "./ByMapView";
 import { ByTraderView } from "./ByTraderView";
 import { UnlocksView } from "./UnlocksView";
 
 interface TasksViewProps {
   mode: TasksMode;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
-  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  traderStatusById: Map<string, TaskStatusTraderInfoDto>;
   selectedTraderId: string | null;
   selectedMapId: string | null;
 }
 
 export function TasksView({
   mode,
-  questIndex,
+  taskIndex,
   statusMaps,
   traderStatusById,
   selectedTraderId,
@@ -53,20 +53,16 @@ export function TasksView({
       <div class="nrc-tasks-body">
         {mode === "trader" && (
           <ByTraderView
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={traderStatusById}
             selectedTraderId={selectedTraderId}
           />
         )}
         {mode === "map" && (
-          <ByMapView
-            questIndex={questIndex}
-            statusMaps={statusMaps}
-            selectedMapId={selectedMapId}
-          />
+          <ByMapView taskIndex={taskIndex} statusMaps={statusMaps} selectedMapId={selectedMapId} />
         )}
-        {mode === "unlocks" && <UnlocksView questIndex={questIndex} statusMaps={statusMaps} />}
+        {mode === "unlocks" && <UnlocksView taskIndex={taskIndex} statusMaps={statusMaps} />}
       </div>
     </div>
   );

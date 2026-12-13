@@ -1,17 +1,17 @@
 import { getBcp47LocaleTag } from "../i18n";
 import type {
-  QuestStatusTraderInfoDto,
   RequiredItemInventoryStackDto,
+  TaskStatusTraderInfoDto,
   TraderItemOfferDto,
   TraderOfferCostItemDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 import {
-  type BuiltQuestIndex,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  type BuiltTaskIndex,
+  getTaskDisplayTitle,
+  getTaskStatus,
   type LiveStatusMaps,
-} from "./questIndex";
+} from "./taskIndex";
 
 const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
 const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
@@ -21,7 +21,7 @@ export type TraderOfferReadiness =
   | "available_now"
   | "missing_barter_mats"
   | "loyalty_locked"
-  | "quest_locked"
+  | "task_locked"
   | "trader_locked";
 
 export interface EvaluatedTraderOfferCost {
@@ -42,8 +42,8 @@ export interface EvaluatedTraderOffer {
   readiness: TraderOfferReadiness;
   traderUnlocked: boolean;
   loyaltyMet: boolean;
-  questMet: boolean;
-  requiredQuestTitle: string | null;
+  taskMet: boolean;
+  requiredTaskTitle: string | null;
   canAffordBarter: boolean;
   costSummaries: EvaluatedTraderOfferCost[];
   primaryCostText: string;
@@ -52,9 +52,9 @@ export interface EvaluatedTraderOffer {
 
 export interface EvaluateTraderOffersOptions {
   traderOffers?: Record<string, TraderItemOfferDto[]> | null;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps?: LiveStatusMaps | null;
-  traderStatusById?: ReadonlyMap<string, QuestStatusTraderInfoDto> | null;
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null;
   localeCode?: string | null;
 }
@@ -63,7 +63,7 @@ const READINESS_RANK: Record<TraderOfferReadiness, number> = {
   available_now: 0,
   missing_barter_mats: 1,
   loyalty_locked: 2,
-  quest_locked: 3,
+  task_locked: 3,
   trader_locked: 4,
 };
 
@@ -134,8 +134,8 @@ export function formatTraderOfferCostSummary(
 
 function resolveTraderStatus(
   traderId: string,
-  traderStatusById?: ReadonlyMap<string, QuestStatusTraderInfoDto> | null
-): QuestStatusTraderInfoDto | undefined {
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null
+): TaskStatusTraderInfoDto | undefined {
   if (!traderStatusById || traderStatusById.size === 0) {
     return undefined;
   }
@@ -152,13 +152,13 @@ function resolveTraderStatus(
   return undefined;
 }
 
-function resolveTraderColor(traderId: string, questIndex: BuiltQuestIndex): string {
-  const direct = questIndex.traderColorById.get(traderId);
+function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string {
+  const direct = taskIndex.traderColorById.get(traderId);
   if (direct) {
     return direct;
   }
   const norm = traderId.trim().toLowerCase();
-  for (const [id, color] of questIndex.traderColorById.entries()) {
+  for (const [id, color] of taskIndex.traderColorById.entries()) {
     if (id.trim().toLowerCase() === norm) {
       return color;
     }
@@ -166,33 +166,33 @@ function resolveTraderColor(traderId: string, questIndex: BuiltQuestIndex): stri
   return "#64748b";
 }
 
-function isQuestUnlockMet(
-  requiredQuestId: string | null | undefined,
-  requiredQuestStage: string | null | undefined,
-  questIndex: BuiltQuestIndex,
+function isTaskUnlockMet(
+  requiredTaskId: string | null | undefined,
+  requiredTaskStage: string | null | undefined,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined
-): { questMet: boolean; requiredQuestTitle: string | null } {
-  const qid = requiredQuestId?.trim();
-  if (!qid) {
-    return { questMet: true, requiredQuestTitle: null };
+): { taskMet: boolean; requiredTaskTitle: string | null } {
+  const tid = requiredTaskId?.trim();
+  if (!tid) {
+    return { taskMet: true, requiredTaskTitle: null };
   }
 
-  const quest = questIndex.questById.get(qid);
-  const requiredQuestTitle = quest ? getQuestDisplayTitle(quest) : qid;
-  const status = getQuestStatus(qid, statusMaps);
-  const stageLower = (requiredQuestStage ?? "").trim().toLowerCase();
+  const task = taskIndex.taskById.get(tid);
+  const requiredTaskTitle = task ? getTaskDisplayTitle(task) : tid;
+  const status = getTaskStatus(tid, statusMaps);
+  const stageLower = (requiredTaskStage ?? "").trim().toLowerCase();
 
   if (stageLower === "started" || stageLower === "accept" || stageLower === "onaccept") {
-    const questMet =
-      status === QuestStatus.Started ||
-      status === QuestStatus.AvailableForFinish ||
-      status === QuestStatus.Success;
-    return { questMet, requiredQuestTitle };
+    const taskMet =
+      status === TaskStatus.Started ||
+      status === TaskStatus.AvailableForFinish ||
+      status === TaskStatus.Success;
+    return { taskMet, requiredTaskTitle };
   }
 
   return {
-    questMet: status === QuestStatus.Success,
-    requiredQuestTitle,
+    taskMet: status === TaskStatus.Success,
+    requiredTaskTitle,
   };
 }
 
@@ -240,7 +240,7 @@ export function evaluateTraderOffersForTpls(
   tpls: readonly string[],
   options: EvaluateTraderOffersOptions
 ): EvaluatedTraderOffer[] {
-  const { traderOffers, questIndex, statusMaps, traderStatusById, inventoryStacks, localeCode } =
+  const { traderOffers, taskIndex, statusMaps, traderStatusById, inventoryStacks, localeCode } =
     options;
   if (!traderOffers || tpls.length === 0) {
     return [];
@@ -285,10 +285,10 @@ export function evaluateTraderOffersForTpls(
     const currentLoyaltyLevel = traderStatus ? traderStatus.loyaltyLevel : 1;
     const loyaltyMet = currentLoyaltyLevel >= offer.loyaltyLevel;
 
-    const { questMet, requiredQuestTitle } = isQuestUnlockMet(
-      offer.requiredQuestId,
-      offer.requiredQuestStage,
-      questIndex,
+    const { taskMet, requiredTaskTitle } = isTaskUnlockMet(
+      offer.requiredTaskId,
+      offer.requiredTaskStage,
+      taskIndex,
       statusMaps
     );
 
@@ -316,8 +316,8 @@ export function evaluateTraderOffersForTpls(
       readiness = "trader_locked";
     } else if (!loyaltyMet) {
       readiness = "loyalty_locked";
-    } else if (!questMet) {
-      readiness = "quest_locked";
+    } else if (!taskMet) {
+      readiness = "task_locked";
     } else if (offer.isBarter && !canAffordBarter) {
       readiness = "missing_barter_mats";
     } else {
@@ -325,7 +325,7 @@ export function evaluateTraderOffersForTpls(
     }
 
     const resolvedTraderName =
-      offer.traderName?.trim() || questIndex.traderById.get(offer.traderId)?.name || offer.traderId;
+      offer.traderName?.trim() || taskIndex.traderById.get(offer.traderId)?.name || offer.traderId;
     const normalizedOffer =
       resolvedTraderName === offer.traderName
         ? offer
@@ -336,12 +336,12 @@ export function evaluateTraderOffersForTpls(
       readiness,
       traderUnlocked,
       loyaltyMet,
-      questMet,
-      requiredQuestTitle,
+      taskMet,
+      requiredTaskTitle,
       canAffordBarter,
       costSummaries,
       primaryCostText: formatTraderOfferCostSummary(rawCosts, localeCode),
-      traderColor: resolveTraderColor(offer.traderId, questIndex),
+      traderColor: resolveTraderColor(offer.traderId, taskIndex),
     };
   });
 

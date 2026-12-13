@@ -56,7 +56,7 @@ public static class MapIdentityRegistry
     // Exposed so server-side catalogs can reuse this alias table without copying it.
     public static IReadOnlyDictionary<string, string> AliasToCanonicalId => s_aliasToCanonicalId;
 
-    // MongoId-style location ids appear in some quest data and in some SPT location DB folders.
+    // MongoId-style location ids appear in some task data and in some SPT location DB folders.
     private static readonly IReadOnlyDictionary<string, string> s_mongoIdToCanonicalId =
         new ReadOnlyDictionary<string, string>(
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

@@ -113,7 +113,7 @@ const it: TranslationDictionary = {
   "boot.msgConnecting": "Connessione al server SPT e caricamento metadati…",
   "boot.msgWarming": "Costruzione indice missioni SPT…",
   "boot.msgLoadingIndex": "Caricamento catalogo missioni ({version})…",
-  "boot.msgLoadingLive": "Sincronizzazione profilo, deposito, rifugio e abilità…",
+  "boot.msgLoadingLive": "Sincronizzazione profilo, scorta, rifugio e abilità…",
   "boot.msgError": "Impossibile inizializzare Nyx Raid Companion",
 
   "search.dialogAria": "Cerca missioni",
@@ -261,7 +261,7 @@ const it: TranslationDictionary = {
     " Attiva 'Includi missioni disponibili' per vedere i prossimi incarichi.",
   "maps.bringIntoRaid": "Porta nel raid ({count})",
   "maps.noBringItems": "Nessun marcatore, razzo o oggetto da piazzare necessario.",
-  "maps.stashCount": "Deposito: {count}",
+  "maps.stashCount": "Scorta: {count}",
   "maps.constraintWeapon": "Arma",
   "maps.constraintKey": "Chiave",
   "maps.constraintSpecial": "Oggetto speciale",
@@ -310,12 +310,12 @@ const it: TranslationDictionary = {
   "dashboard.noItemsHint": "Prova a deselezionare 'Solo mancanti' o 'Solo FIR'.",
   "dashboard.ready": "Pronto",
   "dashboard.needCount": "Servono {count}",
-  "dashboard.stashCount": "Deposito {count}",
+  "dashboard.stashCount": "Scorta {count}",
   "dashboard.stashFirSuffix": " ({count} FIR)",
   "dashboard.selectItem": "Seleziona un oggetto",
   "dashboard.dogtagLv": "Piastrina Liv {level}+",
   "dashboard.totalNeeded": "Totale richiesto",
-  "dashboard.inStashFirTotal": "Nel deposito (FIR / Totale)",
+  "dashboard.inStashFirTotal": "Nella scorta (FIR / Totale)",
   "dashboard.allocated": "Allocato",
   "dashboard.shortage": "Mancante",
   "dashboard.allocationBreakdown":
@@ -360,7 +360,7 @@ const it: TranslationDictionary = {
 
   "settings.profileTitle": "Profilo PMC attivo",
   "settings.profileDesc":
-    "Seleziona il profilo SPT tracciato per stato, deposito, rifugio e abilità.",
+    "Seleziona il profilo SPT per monitorare stato, scorta, rifugio e abilità.",
   "settings.profileLabel": "Profilo",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtri visibilità missioni",
@@ -403,15 +403,15 @@ const it: TranslationDictionary = {
   "pin.clearPins": "Cancella fissate ({count})",
   "pin.countBadge": "{count} fissate",
 
-  "repeatable.heading": "Missioni operative ({count})",
+  "repeatable.heading": "Incarichi operativi ({count})",
   "repeatable.daily": "Giornaliera",
   "repeatable.weekly": "Settimanale",
   "repeatable.scav": "Op. Scav",
-  "repeatable.other": "Operativa",
+  "repeatable.other": "Incarico operativo",
   "repeatable.expiresIn": "Scade tra {duration}",
   "repeatable.expired": "Scaduta",
   "repeatable.xpReward": "+{xp} ESP",
-  "repeatable.countBadge": "{count} op",
+  "repeatable.countBadge": "{count} oper.",
 
   "timegate.unlocksIn": "Sblocco tra {duration}",
   "timegate.readyToUnlock": "Pronta allo sblocco",
@@ -448,7 +448,7 @@ const it: TranslationDictionary = {
   "maps.lootInRaid": "Bottino / oggetti in raid ({count})",
   "maps.noLootItems": "Nessun oggetto missione o bottino FIR su questa mappa.",
   "maps.firLootTag": "Bottino FIR",
-  "maps.questItemTag": "Oggetto missione",
+  "maps.questItemTag": "Oggetto della missione",
   "maps.synergiesTitle": "Sinergie doppie e conflitti di equipaggiamento",
   "maps.synergyBadge": "Sinergia",
   "maps.conflictBadge": "Conflitto",
@@ -530,7 +530,7 @@ const it: TranslationDictionary = {
   "recap.kindProgress": "Progresso",
   "recap.kindFirDelta": "+{delta} FIR",
   "recap.kindFir": "Trovato in raid",
-  "recap.kindQuestItem": "Oggetto missione",
+  "recap.kindQuestItem": "Oggetto della missione",
 
   "loadout.title": "Verifica equipaggiamento pre-raid",
   "loadout.overallReady": "Equipaggiamento pronto",
@@ -563,7 +563,7 @@ const it: TranslationDictionary = {
   "handIn.readyInStash": "Pronto alla consegna in scorta",
 
   "overview.handInReadyTitle": "Pronti alla consegna in scorta ({count})",
-  "overview.questStorageTitle": "Deposito oggetti missione",
+  "overview.questStorageTitle": "Scorta degli oggetti della missione",
   "overview.inRaidPouchHeading": "Tasca in raid (A rischio)",
   "overview.offRaidStashHeading": "Scorta missioni fuori raid (Al sicuro)",
   "overview.recentRecapTitle": "Riepilogo recente ({count})",
@@ -646,10 +646,10 @@ const it: TranslationDictionary = {
 
   "search.itemsHeading": "Oggetti",
 
-  "topbar.navDashboard": "Dashboard",
+  "topbar.navDashboard": "Panoramica",
   "topbar.navTasks": "Missioni",
 
-  "dashboard.tabsAria": "Sezioni dashboard",
+  "dashboard.tabsAria": "Sezioni della panoramica",
   "dashboard.tabOverview": "Panoramica e Preparazione Raid",
   "dashboard.tabAchievements": "Obiettivi",
   "dashboard.tabTradersKappa": "Mercanti e Kappa",
@@ -759,7 +759,7 @@ const it: TranslationDictionary = {
   "dashboard.sharedBadge": "Condiviso (M+R)",
   "dashboard.sharedTooltip": "Necessario sia per le missioni che per i potenziamenti del rifugio",
   "dashboard.craftSourceTag": "Produzione",
-  "dashboard.acceptedItemsHeading": "Oggetti accettati ({total} · {owned} nel deposito)",
+  "dashboard.acceptedItemsHeading": "Oggetti accettati ({total} · {owned} nella scorta)",
   "dashboard.acceptedShowAll": "Mostra tutti i {count} oggetti accettati",
   "dashboard.acceptedShowFewer": "Mostra meno",
   "dashboard.acceptedSearchPlaceholder": "Filtra oggetti accettati…",
@@ -817,7 +817,7 @@ const it: TranslationDictionary = {
 
   "dashboard.surplusOnly": "Eccesso / Vendibili",
   "dashboard.surplusEmptyHint":
-    "Nessun oggetto in eccesso o vendibile trovato nel deposito per i filtri attivi.",
+    "Nessun oggetto in eccesso o vendibile trovato nella scorta per i filtri attivi.",
   "dashboard.nextLoyaltyLine": "Prossimo LL{level}:",
   "dashboard.nextLoyaltyLv": "Lv {level}",
   "dashboard.nextLoyaltyRep": "Rep. {rep}",
@@ -851,7 +851,7 @@ const it: TranslationDictionary = {
   "traderOffer.showMore": "Mostra altro ({count})",
   "traderOffer.showFewer": "Mostra meno",
   "traderOffer.nonFirWarning":
-    "Gli oggetti acquistati o barattati non sono Trovato in raid — utilizzabili per Armaiolo, Rifugio e baratti, non per consegne FIR",
+    "Gli oggetti acquistati o barattati non hanno lo stato «Trovato in raid». Si possono usare per Armaiolo, Rifugio e baratti, ma non per le missioni che richiedono quello stato.",
   "fork.choiceForkFails": "Scelta alternativa · Fallisce {count}",
   "fork.failsTooltip": "Completare questa missione fa fallire: {quests}",
 
@@ -904,7 +904,7 @@ const it: TranslationDictionary = {
   "settings.shortcutsTitle": "Scorciatoie da tastiera",
   "settings.shortcutsDesc": "Comandi rapidi da tastiera nella bacheca dei raid.",
 
-  "ops.cardTitle": "Missioni operative (Giornaliere e Settimanali) ({count})",
+  "ops.cardTitle": "Incarichi operativi (giornalieri e settimanali) ({count})",
   "ops.instantTurnIn": "Consegna immediata",
   "ops.mapSynergy": "Sinergia mappa (+{count})",
   "ops.mapSynergyTitle": "Apri Preparazione raid per {map}",
@@ -915,7 +915,7 @@ const it: TranslationDictionary = {
   "keys.detailHeading": "Chiavi richieste ({count})",
   "keys.none": "Nessuna chiave per stanze chiuse richiesta per le missioni attive su questa mappa.",
   "keys.statusInPouch": "In tasca",
-  "keys.statusInStash": "In deposito ({count})",
+  "keys.statusInStash": "In scorta ({count})",
   "keys.statusMissing": "Mancante",
   "keys.optional": "Opzionale",
   "keys.usesRemaining": "{remaining}/{max} usi",
@@ -929,6 +929,35 @@ const it: TranslationDictionary = {
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Nota",
   "notes.hasNoteFilter": "Con nota",
+
+  "topbar.navRaidPrep": "Preparazione raid",
+  "topbar.navStashHideout": "Scorta e Rifugio",
+  "topbar.navDossier": "Fascicolo",
+  "dossier.tabsAria": "Sezioni del fascicolo",
+  "stash.tabsAria": "Sezioni Scorta e Rifugio",
+  "raidPrep.allClear":
+    "Tutto libero — nessuna chiave, regola equipaggiamento o oggetto speciale di estrazione richiesto",
+  "raidPrep.exfilReadiness": "Idoneità estrazione",
+  "raidPrep.briefingShow": "Mostra rapporto del mercante",
+  "raidPrep.briefingHide": "Nascondi rapporto del mercante",
+  "hideout.craftPaused": "In pausa (Senza energia)",
+  "hideout.stageProgress": "Livello {current} / {max}",
+  "hideout.unpinChain": "Rimuovi percorso",
+  "hideout.reqKindTraderLoyalty": "Fedeltà mercante",
+  "hideout.reqKindTraderUnlock": "Sblocco mercante",
+  "hideout.reqKindTaskComplete": "Missione completata",
+  "items.sortDefault": "Ordine: Priorità",
+  "items.sortRubValue": "Ordine: Valore ₽ più alto",
+  "items.futureNeedCallout": "+{count} altri necessari per missioni/livelli futuri",
+  "items.switchToAllRemaining": "Passa a Tutto il rimanente",
+  "items.surplusValueEst": "~{value}",
+  "items.stashGeneric": "Scorta {count}",
+  "catalog.hideUnlocked": "Nascondi sbloccati",
+  "catalog.showMoreUnlocks": "Mostra altro ({count})",
+  "achievements.unobtainableBadge": "Evento archiviato",
+  "tree.fitWholeTree": "Adatta intero albero",
+  "search.operationalHeading": "Incarichi operativi",
+  "search.hideoutHeading": "Moduli rifugio e produzioni",
 };
 
 export default it;

@@ -3,6 +3,7 @@ using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Status;
 using Xunit;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Core.Tests;
 
@@ -43,7 +44,7 @@ public sealed class RaidConstraintsAndDeriverTests
         Assert.Equal(2, constraints.EquipmentGroups!.Count);
         Assert.Equal(["helmet-a"], constraints.EquipmentGroups[0]);
         Assert.Equal(["vest-a", "vest-b"], constraints.EquipmentGroups[1]);
-        Assert.Equal(new QuestNumericComparisonDto(">=", 100), constraints.Distance);
+        Assert.Equal(new TaskNumericComparisonDto(">=", 100), constraints.Distance);
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed class RaidConstraintsAndDeriverTests
         Assert.Equal(2, constraints.EquipmentGroups!.Count);
         Assert.Equal(["ushanka"], constraints.EquipmentGroups[0]);
         Assert.Equal(["scav-vest", "ushanka"], constraints.EquipmentGroups[1]);
-        Assert.Equal(new QuestNumericComparisonDto(">=", 45), constraints.Distance);
+        Assert.Equal(new TaskNumericComparisonDto(">=", 45), constraints.Distance);
     }
 
     [Fact]
@@ -543,38 +544,104 @@ public sealed class RaidConstraintsAndDeriverTests
     }
 
     [Fact]
-    public void DeriveForwardsProfileExperienceAvailableAfterUnlockUnixAndRepeatableQuests()
+    public void CounterCreatorPreservesRaidFiltersAndItemObjectives()
     {
-        var projection = new QuestStatusProjection(
-            IndexVersion: "index-v1",
-            Quests:
+        using var doc = JsonDocument.Parse("""
             [
-                new QuestStatusProjectionQuest(
+                {
+                    "id":"raid", "conditionType":"CounterCreator", "value":2, "oneSessionOnly":true,
+                    "counter":{"id":"counter","conditions":[
+                        {"id":"kill","conditionType":"Kills","bodyPart":["Head"],"weaponCaliber":["Caliber545x39"],
+                         "distance":{"compareMethod":">=","value":25},"healthEffect":["Pain"]},
+                        {"id":"range","conditionType":"Shots","distance":{"compareMethod":"<","value":75},"buff":"Stim"},
+                        {"id":"exit","conditionType":"ExitStatus","status":["Transit"]},
+                        {"id":"flare","conditionType":"LaunchFlare","target":["flare-tpl"]}
+                    ]}
+                },
+                {"id":"beacon","conditionType":"PlaceBeacon","target":"marker-tpl","plantTime":12.5},
+                {"id":"use","conditionType":"UseItem","target":"med-tpl","value":3}
+            ]
+            """);
+        var objectives = ConditionFlattener.BuildObjectives(doc.RootElement.EnumerateArray().ToArray(), new Dictionary<string, int>());
+        var raid = Assert.Single(objectives[0].Leaves);
+        var constraints = Assert.IsType<TaskRaidConstraintsDto>(raid.RaidConstraints);
+        Assert.True(constraints.OneSessionOnly);
+        Assert.Equal(["Head"], constraints.BodyParts);
+        Assert.Equal(["Caliber545x39"], constraints.WeaponCalibers);
+        Assert.Equal(["Pain", "Stim"], constraints.HealthEffects?.Select(static effect => effect.GetString()));
+        Assert.Equal(new TaskNumericComparisonDto(">=", 25), constraints.DistanceMin);
+        Assert.Equal(new TaskNumericComparisonDto("<", 75), constraints.DistanceMax);
+        Assert.Equal(["Transit"], constraints.ExitStatuses);
+        Assert.Equal("flare-tpl", Assert.Single(Assert.Single(raid.RequiredItems!).TargetItemTpls));
+        Assert.Equal(12.5, Assert.Single(objectives[1].Leaves).RaidConstraints?.PlantTimeSeconds);
+        var used = Assert.Single(Assert.Single(objectives[2].Leaves).RequiredItems!);
+        Assert.Equal(["med-tpl"], used.TargetItemTpls);
+        Assert.Equal(3, used.Quantity);
+    }
+
+    [Fact]
+    public void DeriveUsesLiveValuesWithFractionalThresholdsAndHonorsExistingCounters()
+    {
+        var projection = new TaskStatusProjection("index", [
+            new TaskStatusProjectionTask("task", [
+                new TaskStatusProjectionObjective("standing", "standing", "TraderStanding", 0),
+                new TaskStatusProjectionObjective("loyalty", "loyalty", "TraderLoyalty", 3),
+                new TaskStatusProjectionObjective("hideout", "hideout", "HideoutArea", 2)
+            ])
+        ], 1, 3);
+
+        var response = TaskStatusDeriver.Derive(
+            projection, "api", "version", DateTimeOffset.UnixEpoch, "profile", "Nyx", "Usec", 10, [],
+            new Dictionary<string, TaskStatus> { ["task"] = TaskStatus.Started },
+            new Dictionary<string, IReadOnlyCollection<string>>(),
+            new Dictionary<string, int> { ["loyalty"] = 0 },
+            resolveLiveProgress: (_, condition) => condition switch
+            {
+                "standing" => TaskLiveProgress.Evaluate(0.25, 0.5, ">="),
+                "loyalty" => TaskLiveProgress.Evaluate(3, 3, ">="),
+                _ => TaskLiveProgress.Evaluate(2, 2, ">="),
+            });
+
+        var objectives = Assert.Single(response.Tasks).Objectives;
+        Assert.Equal(new TaskStatusObjectiveProgressDto(0.25, 0.5, 50), objectives[0].Progress);
+        Assert.Equal(new TaskStatusObjectiveProgressDto(0, 3, 0), objectives[1].Progress);
+        Assert.Equal(ObjectiveProgressState.InProgress, objectives[1].State);
+        Assert.Equal(ObjectiveProgressState.Complete, objectives[2].State);
+    }
+
+    [Fact]
+    public void DeriveForwardsProfileExperienceAvailableAfterUnlockUnixAndRepeatableTasks()
+    {
+        var projection = new TaskStatusProjection(
+            IndexVersion: "index-v1",
+            Tasks:
+            [
+                new TaskStatusProjectionTask(
                     "q-delayed",
-                    [new QuestStatusProjectionObjective("q-delayed.obj", "c-delayed", "VisitPlace", 0)]),
-                new QuestStatusProjectionQuest(
+                    [new TaskStatusProjectionObjective("q-delayed.obj", "c-delayed", "VisitPlace", 0)]),
+                new TaskStatusProjectionTask(
                     "q-started",
-                    [new QuestStatusProjectionObjective("q-started.obj", "c-started", "Kills", 2)]),
-                new QuestStatusProjectionQuest(
+                    [new TaskStatusProjectionObjective("q-started.obj", "c-started", "Kills", 2)]),
+                new TaskStatusProjectionTask(
                     "q-zero-delay",
-                    [new QuestStatusProjectionObjective("q-zero.obj", "c-zero", "VisitPlace", 0)])
+                    [new TaskStatusProjectionObjective("q-zero.obj", "c-zero", "VisitPlace", 0)])
             ],
-            QuestCount: 3,
+            TaskCount: 3,
             ObjectiveCount: 3);
 
-        var repeatable = new RepeatableQuestDto(
-            QuestId: "rep-daily-1",
+        var repeatable = new RepeatableTaskDto(
+            TaskId: "rep-daily-1",
             Category: "daily",
             TraderId: "54cb50c76803fa8b248b4571",
             TraderName: "Prapor",
             Title: "Eliminate Scavs",
-            Status: QuestStatus.Started,
+            Status: TaskStatus.Started,
             EndTimeUnix: 1_700_100_000L,
             XpReward: 4500,
-            Rewards: [new QuestRewardDto("Experience", "+4,500 XP", 4500)],
+            Rewards: [new TaskRewardDto("Experience", "+4,500 XP", 4500)],
             Objectives:
             [
-                new RepeatableQuestObjectiveDto(
+                new RepeatableTaskObjectiveDto(
                     ObjectiveId: "rep-daily-1:c1",
                     ConditionId: "c1",
                     ConditionType: "Kills",
@@ -585,56 +652,56 @@ public sealed class RaidConstraintsAndDeriverTests
                     State: ObjectiveProgressState.InProgress)
             ]);
 
-        var result = QuestStatusDeriver.Derive(
+        var result = TaskStatusDeriver.Derive(
             projection: projection,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-v1",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "Nyx",
             profileSide: "Usec",
             profileLevel: 25,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["q-delayed"] = QuestStatus.AvailableAfter,
-                ["q-started"] = QuestStatus.Started,
-                ["q-zero-delay"] = QuestStatus.AvailableAfter
+                ["q-delayed"] = TaskStatus.AvailableAfter,
+                ["q-started"] = TaskStatus.Started,
+                ["q-zero-delay"] = TaskStatus.AvailableAfter
             },
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
             profileExperience: 987_654L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
                 ["q-delayed"] = 1_700_005_000L,
                 ["q-started"] = 1_700_009_000L,
                 ["q-zero-delay"] = 0L
             },
-            repeatableQuests: [repeatable]);
+            repeatableTasks: [repeatable]);
 
         Assert.Equal(987_654L, result.Profile.Experience);
-        Assert.Equal(1_700_005_000L, result.Quests.Single(q => q.QuestId == "q-delayed").AvailableAfterUnlockUnix);
-        Assert.Null(result.Quests.Single(q => q.QuestId == "q-started").AvailableAfterUnlockUnix);
-        Assert.Null(result.Quests.Single(q => q.QuestId == "q-zero-delay").AvailableAfterUnlockUnix);
-        var forwardedRepeatable = Assert.Single(result.RepeatableQuests!);
+        Assert.Equal(1_700_005_000L, result.Tasks.Single(q => q.TaskId == "q-delayed").AvailableAfterUnlockUnix);
+        Assert.Null(result.Tasks.Single(q => q.TaskId == "q-started").AvailableAfterUnlockUnix);
+        Assert.Null(result.Tasks.Single(q => q.TaskId == "q-zero-delay").AvailableAfterUnlockUnix);
+        var forwardedRepeatable = Assert.Single(result.RepeatableTasks!);
         Assert.Equal(repeatable, forwardedRepeatable);
 
-        var defaultResult = QuestStatusDeriver.Derive(
+        var defaultResult = TaskStatusDeriver.Derive(
             projection: projection,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-default",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "Nyx",
             profileSide: "Usec",
             profileLevel: 25,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase),
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase),
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
 
         Assert.Equal(0L, defaultResult.Profile.Experience);
-        Assert.Null(defaultResult.RepeatableQuests);
-        Assert.All(defaultResult.Quests, q => Assert.Null(q.AvailableAfterUnlockUnix));
+        Assert.Null(defaultResult.RepeatableTasks);
+        Assert.All(defaultResult.Tasks, q => Assert.Null(q.AvailableAfterUnlockUnix));
     }
 }

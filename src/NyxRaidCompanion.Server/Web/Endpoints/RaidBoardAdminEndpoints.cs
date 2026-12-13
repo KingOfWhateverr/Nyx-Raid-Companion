@@ -23,7 +23,7 @@ internal static class RaidBoardAdminEndpoints
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
 
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             var started = provider.TryKickoffRebuildAsync("manual");
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -49,7 +49,7 @@ internal static class RaidBoardAdminEndpoints
     {
         try
         {
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             context.Response.Headers["Cache-Control"] = "no-store";
             var state = RaidBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
             await context.Response.WriteAsJsonAsync(new

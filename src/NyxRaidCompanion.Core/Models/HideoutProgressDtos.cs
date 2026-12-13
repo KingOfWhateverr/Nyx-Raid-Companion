@@ -7,7 +7,7 @@ public sealed record HideoutProgressResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile,
     [property: JsonPropertyName("areas")] IReadOnlyList<HideoutAreaProgressDto> Areas,
     [property: JsonPropertyName("hideoutFirPolicy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HideoutFirPolicy = null,
     [property: JsonPropertyName("craftRecipes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HideoutCraftRecipeDto>? CraftRecipes = null,
@@ -17,14 +17,14 @@ public sealed record HideoutProgressVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record HideoutProgressUnchangedResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("unchanged")] bool Unchanged,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record HideoutAreaProgressDto(
     [property: JsonPropertyName("type")] int Type,
@@ -61,7 +61,8 @@ public sealed record HideoutCraftIngredientDto(
     [property: JsonPropertyName("count")] int Count,
     [property: JsonPropertyName("isTool")] bool IsTool,
     [property: JsonPropertyName("requiresFoundInRaid")] bool RequiresFoundInRaid,
-    [property: JsonPropertyName("inStashCount")] int InStashCount);
+    [property: JsonPropertyName("inStashCount")] int InStashCount,
+    [property: JsonPropertyName("inActiveCraftCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InActiveCraftCount = 0);
 
 public sealed record HideoutCraftRecipeDto(
     [property: JsonPropertyName("recipeId")] string RecipeId,
@@ -72,8 +73,10 @@ public sealed record HideoutCraftRecipeDto(
     [property: JsonPropertyName("endProductLabel")] string EndProductLabel,
     [property: JsonPropertyName("count")] int Count,
     [property: JsonPropertyName("productionTimeSeconds")] int ProductionTimeSeconds,
-    [property: JsonPropertyName("requiredQuestIds")] IReadOnlyList<string> RequiredQuestIds,
-    [property: JsonPropertyName("ingredients")] IReadOnlyList<HideoutCraftIngredientDto> Ingredients);
+    [property: JsonPropertyName("requiredTaskIds")] IReadOnlyList<string> RequiredTaskIds,
+    [property: JsonPropertyName("ingredients")] IReadOnlyList<HideoutCraftIngredientDto> Ingredients,
+    [property: JsonPropertyName("isLocked"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsLocked = false,
+    [property: JsonPropertyName("isUnlocked"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsUnlocked = false);
 
 public sealed record HideoutActiveCraftDto(
     [property: JsonPropertyName("recipeId")] string RecipeId,
@@ -88,4 +91,6 @@ public sealed record HideoutActiveCraftDto(
     [property: JsonPropertyName("isReadyToCollect")] bool IsReadyToCollect,
     [property: JsonPropertyName("isContinuous")] bool IsContinuous,
     [property: JsonPropertyName("isScavCase")] bool IsScavCase,
-    [property: JsonPropertyName("isCultistCircle")] bool IsCultistCircle);
+    [property: JsonPropertyName("isCultistCircle")] bool IsCultistCircle,
+    [property: JsonPropertyName("isPaused"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsPaused = false,
+    [property: JsonPropertyName("remainingSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RemainingSeconds = null);

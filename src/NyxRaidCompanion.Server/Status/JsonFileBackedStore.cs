@@ -81,7 +81,7 @@ internal static class JsonFileBackedStore
         }
     }
 
-    public static void Save<T>(string path, T value, Func<T?, T?>? sanitize = null)
+    public static void Save<T>(string path, T value, Func<T?, T?>? sanitize = null, bool overwrite = true)
         where T : class
     {
         var dto = sanitize is null ? value : sanitize(value);
@@ -91,6 +91,6 @@ internal static class JsonFileBackedStore
         }
 
         var json = JsonSerializer.Serialize(dto, WriteOptions);
-        AtomicFileWriter.WriteAllText(path, json);
+        AtomicFileWriter.WriteAllText(path, json, overwrite);
     }
 }

@@ -3,27 +3,38 @@ import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
 import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { LiveAlertsBar } from "./components/LiveAlertsBar";
-import { QuestDetailDrawer } from "./components/QuestDetailDrawer";
 import { BootScreen } from "./components/StatusViews";
+import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
+import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
 import { DashboardView } from "./views/DashboardView";
-import { QuestTreeView } from "./views/QuestTreeView";
 import { SettingsView } from "./views/SettingsView";
 import { TasksView } from "./views/TasksView";
+import { TaskTreeView } from "./views/TaskTreeView";
+
+const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
+  "1": "raid-prep",
+  "2": "tasks",
+  "3": "tree",
+  "4": "stash",
+  "5": "dossier",
+  "6": "settings",
+};
 
 export function App(): JSX.Element {
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const activeDrawerTaskId = state.route.task;
 
   useEffect(() => {
     appStore.start();
     return () => appStore.destroy();
   }, []);
 
-  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts)
+  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'6' (Views)
   useEffect(() => {
     const isEditableTarget = (target: HTMLElement | null) =>
       Boolean(
@@ -62,17 +73,26 @@ export function App(): JSX.Element {
         e.preventDefault();
         setSearchOpen(false);
         setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (!searchOpen && !shortcutsOpen && !activeDrawerTaskId) {
+        const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
+        if (targetView) {
+          e.preventDefault();
+          appStore.setView(targetView);
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [searchOpen, shortcutsOpen, activeDrawerTaskId]);
 
-  if (state.bootPhase !== "ready" || !state.questIndex) {
+  if (state.bootPhase !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
   }
 
-  const { route, questIndex, statusMaps } = state;
+  const { route, taskIndex, statusMaps } = state;
 
   return (
     <div class="nrc-app-shell">
@@ -91,13 +111,14 @@ export function App(): JSX.Element {
         onRecapOpenChange={setRecapOpen}
         suppressRecapEscape={searchOpen || shortcutsOpen}
       />
-      <LiveAlertsBar state={state} />
+      {route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
 
       <main class={`nrc-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
-        {route.view === "dashboard" && (
+        {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
           <DashboardView
+            mode={route.view}
             tab={route.tab}
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={state.traderStatusById}
             inventoryStacks={state.inventoryStacks}
@@ -109,7 +130,7 @@ export function App(): JSX.Element {
         {route.view === "tasks" && (
           <TasksView
             mode={route.mode}
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={state.traderStatusById}
             selectedTraderId={route.trader}
@@ -118,12 +139,12 @@ export function App(): JSX.Element {
         )}
 
         {route.view === "tree" && (
-          <QuestTreeView
-            questIndex={questIndex}
+          <TaskTreeView
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             selectedTraderId={route.trader}
-            focusQuestId={route.focus}
-            selectedDrawerQuestId={route.quest}
+            focusTaskId={route.focus}
+            selectedDrawerTaskId={route.task}
             suppressHotkeys={searchOpen || recapOpen || shortcutsOpen}
             onOpenSearch={() => {
               setShortcutsOpen(false);
@@ -143,16 +164,16 @@ export function App(): JSX.Element {
         )}
       </main>
 
-      <QuestDetailDrawer
-        questId={route.quest}
-        questIndex={questIndex}
+      <TaskDetailDrawer
+        taskId={route.task}
+        taskIndex={taskIndex}
         statusMaps={statusMaps}
         suppressEscape={searchOpen || recapOpen || shortcutsOpen}
       />
 
       <CommandSearchModal
         open={searchOpen}
-        questIndex={questIndex}
+        taskIndex={taskIndex}
         statusMaps={statusMaps}
         onClose={() => setSearchOpen(false)}
       />

@@ -1,15 +1,15 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { QuestStatusBadge } from "../../components/StatusViews";
+import { TaskStatusBadge } from "../../components/StatusViews";
 import {
-  getQuestStatus,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  getTaskStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
-} from "../../domain/questIndex";
+} from "../../domain/taskIndex";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore } from "../../state/store";
-import type { SkillProgressGroupDto, SkillRequirementProgressDto } from "../../types/api";
+import type { SkillProgressGroupDto, SkillProgressTaskRequirementDto } from "../../types/api";
 import { clampPercent } from "./dashboardUtils";
 
 export interface SkillsTabProps {
@@ -21,7 +21,7 @@ export interface SkillsTabProps {
 
 function isSkillRequirementMet(
   skill: SkillProgressGroupDto,
-  req: SkillRequirementProgressDto
+  req: SkillProgressTaskRequirementDto
 ): boolean {
   if (skill.currentLevel >= req.requiredLevel) {
     return true;
@@ -45,8 +45,8 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
             return false;
           }
           if (activeAvailableOnly) {
-            const st = getQuestStatus(req.questId, statusMaps);
-            if (!isQuestActiveStatus(st) && !isQuestAvailableStatus(st)) {
+            const st = getTaskStatus(req.taskId, statusMaps);
+            if (!isTaskActiveStatus(st) && !isTaskAvailableStatus(st)) {
               return false;
             }
           }
@@ -117,7 +117,7 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
             )}
           </div>
         </div>
-        <div class="nrc-quest-list-scroll">
+        <div class="nrc-task-list-scroll">
           {filteredSkills.length === 0 ? (
             <div class="nrc-empty-state">
               <strong>{t("dashboard.skillsEmptyFiltered")}</strong>
@@ -138,11 +138,11 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                   key={g.skillId}
                   type="button"
                   aria-pressed={active}
-                  class={`nrc-quest-row ${active ? "is-active" : ""}`}
+                  class={`nrc-task-row ${active ? "is-active" : ""}`}
                   onClick={() => setSelectedSkillId(g.skillId)}
                 >
-                  <div class="nrc-quest-row-top">
-                    <span class="nrc-quest-row-title">{g.skillName}</span>
+                  <div class="nrc-task-row-top">
+                    <span class="nrc-task-row-title">{g.skillName}</span>
                     <span class="nrc-mono nrc-text-xs">
                       {g.isElite
                         ? t("dashboard.elite")
@@ -152,7 +152,7 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                   <div class="nrc-progress-track is-thin">
                     <div class="nrc-progress-fill" style={{ width: `${pct}%` }} />
                   </div>
-                  <div class="nrc-quest-row-meta nrc-text-xs nrc-text-muted">
+                  <div class="nrc-task-row-meta nrc-text-xs nrc-text-muted">
                     <span>
                       {t("dashboard.questRequirementsCount", {
                         count: visibleRequirements.length,
@@ -180,7 +180,7 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
         ) : (
           <div class="nrc-detail-pane-scroll">
             <div class="nrc-detail-hero">
-              <div class="nrc-quest-row-top">
+              <div class="nrc-task-row-top">
                 <h3 class="nrc-detail-title">{activeEntry.group.skillName}</h3>
                 <span class="nrc-tag">
                   {activeEntry.group.isElite
@@ -231,7 +231,7 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                   </thead>
                   <tbody>
                     {activeEntry.visibleRequirements.map((req, idx) => {
-                      const status = getQuestStatus(req.questId, statusMaps);
+                      const status = getTaskStatus(req.taskId, statusMaps);
                       const pct = clampPercent(
                         activeEntry.group.currentXp,
                         req.requiredTotalXp,
@@ -239,14 +239,14 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                       );
 
                       return (
-                        <tr key={`${req.questId}-${idx}`}>
+                        <tr key={`${req.taskId}-${idx}`}>
                           <td>
                             <button
                               type="button"
                               class="nrc-link-btn"
-                              onClick={() => appStore.openQuestDrawer(req.questId)}
+                              onClick={() => appStore.openTaskDrawer(req.taskId)}
                             >
-                              {req.questTitle}
+                              {req.taskTitle}
                             </button>
                           </td>
                           <td>{req.traderName}</td>
@@ -254,10 +254,10 @@ export function SkillsTab({ skillGroups, statusMaps, locale, t }: SkillsTabProps
                             {t("common.levelShort", { level: req.requiredLevel })}
                           </td>
                           <td>
-                            <QuestStatusBadge status={status} compact />
+                            <TaskStatusBadge status={status} compact />
                           </td>
                           <td>
-                            <div class="nrc-quest-row-progress">
+                            <div class="nrc-task-row-progress">
                               <div class="nrc-progress-track is-thin">
                                 <div
                                   class={`nrc-progress-fill ${pct >= 100 ? "is-complete" : ""}`}

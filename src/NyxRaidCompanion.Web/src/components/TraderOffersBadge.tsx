@@ -10,7 +10,7 @@ export interface TraderOffersBadgeProps {
   requiresFir?: boolean;
   compact?: boolean;
   maxVisible?: number;
-  onOpenQuest?: (questId: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
 function getReadinessDisplay(
@@ -34,10 +34,10 @@ function getReadinessDisplay(
         label: t("traderOffer.needsLl", { level: item.offer.loyaltyLevel }),
         cssClass: "is-locked",
       };
-    case "quest_locked":
+    case "task_locked":
       return {
         label: t("traderOffer.questLocked"),
-        cssClass: "is-quest-locked",
+        cssClass: "is-task-locked",
       };
     case "trader_locked":
       return {
@@ -53,8 +53,8 @@ function getRowCardClass(readiness: TraderOfferReadiness): string {
       return "is-ready";
     case "missing_barter_mats":
       return "is-warn";
-    case "quest_locked":
-      return "is-quest-locked";
+    case "task_locked":
+      return "is-task-locked";
     case "loyalty_locked":
     case "trader_locked":
       return "is-locked";
@@ -66,7 +66,7 @@ export function TraderOffersBadge({
   requiresFir = false,
   compact = false,
   maxVisible = 3,
-  onOpenQuest,
+  onOpenTask,
 }: TraderOffersBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -91,7 +91,7 @@ export function TraderOffersBadge({
         {visibleOffers.map((item) => {
           const { offer } = item;
           const readinessDisplay = getReadinessDisplay(item, t);
-          const reqQuestId = offer.requiredQuestId?.trim() || null;
+          const reqTaskId = offer.requiredTaskId?.trim() || null;
           const barterTitle =
             offer.isBarter && item.costSummaries.length > 0
               ? item.costSummaries
@@ -143,20 +143,20 @@ export function TraderOffersBadge({
                   </span>
                 )}
 
-                {!item.questMet && reqQuestId && (
+                {!item.taskMet && reqTaskId && (
                   <button
                     type="button"
-                    class="nrc-link-chip nrc-trader-offer-quest"
+                    class="nrc-link-chip nrc-trader-offer-task"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (onOpenQuest) {
-                        onOpenQuest(reqQuestId);
+                      if (onOpenTask) {
+                        onOpenTask(reqTaskId);
                       } else {
-                        appStore.openQuestDrawer(reqQuestId);
+                        appStore.openTaskDrawer(reqTaskId);
                       }
                     }}
                   >
-                    {item.requiredQuestTitle ?? reqQuestId}
+                    {item.requiredTaskTitle ?? reqTaskId}
                   </button>
                 )}
               </div>

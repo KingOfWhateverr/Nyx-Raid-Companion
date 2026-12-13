@@ -13,8 +13,8 @@ public sealed class SptSeasonalEventVisibilityResolver
 
     public SptSeasonalEventVisibilityResolver(
         SeasonalEventService seasonalEventService,
-        SptQuestConfigProvider questConfigProvider)
-        : this(() => ReadFromSpt(seasonalEventService, questConfigProvider))
+        SptTaskConfigProvider taskConfigProvider)
+        : this(() => ReadFromSpt(seasonalEventService, taskConfigProvider))
     {
     }
 
@@ -24,38 +24,38 @@ public sealed class SptSeasonalEventVisibilityResolver
         _stateReader = stateReader;
     }
 
-    public EffectiveQuestVisibilitySnapshot Resolve(QuestVisibilityStore.QuestVisibilitySettingsDto settings)
+    public EffectiveTaskVisibilitySnapshot Resolve(TaskVisibilityStore.TaskVisibilitySettingsDto settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return Resolve(settings, _stateReader());
     }
 
-    public static EffectiveQuestVisibilitySnapshot Resolve(
-        QuestVisibilityStore.QuestVisibilitySettingsDto settings,
+    public static EffectiveTaskVisibilitySnapshot Resolve(
+        TaskVisibilityStore.TaskVisibilitySettingsDto settings,
         SptSeasonalState sptState)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(sptState);
 
-        var normalizedSettings = new QuestVisibilityStore.QuestVisibilitySettingsDto(
-            schemaVersion: RaidBoardVersions.Schemas.QuestVisibility,
+        var normalizedSettings = new TaskVisibilityStore.TaskVisibilitySettingsDto(
+            schemaVersion: RaidBoardVersions.Schemas.TaskVisibility,
             christmasMode: settings.ChristmasMode,
             halloweenMode: settings.HalloweenMode,
             mortarStrikesMode: settings.MortarStrikesMode,
             otherEventsMode: settings.OtherEventsMode,
-            showArenaQuests: settings.ShowArenaQuests);
+            showArenaTasks: settings.ShowArenaTasks);
 
-        var effective = new ResolvedQuestVisibility(
+        var effective = new ResolvedTaskVisibility(
             Christmas: ResolveMode(normalizedSettings.ChristmasMode, sptState.ChristmasActive),
             Halloween: ResolveMode(normalizedSettings.HalloweenMode, sptState.HalloweenActive),
-            MortarStrikes: ResolveMode(normalizedSettings.MortarStrikesMode, sptState.ShowNonSeasonalEventQuests),
-            OtherEvents: ResolveMode(normalizedSettings.OtherEventsMode, sptState.ShowNonSeasonalEventQuests),
-            Arena: normalizedSettings.ShowArenaQuests);
+            MortarStrikes: ResolveMode(normalizedSettings.MortarStrikesMode, sptState.ShowNonSeasonalEventTasks),
+            OtherEvents: ResolveMode(normalizedSettings.OtherEventsMode, sptState.ShowNonSeasonalEventTasks),
+            Arena: normalizedSettings.ShowArenaTasks);
 
-        return new EffectiveQuestVisibilitySnapshot(normalizedSettings, effective, sptState);
+        return new EffectiveTaskVisibilitySnapshot(normalizedSettings, effective, sptState);
     }
 
-    public static ResolvedQuestVisibility ResolveWithoutSpt(QuestVisibilityStore.QuestVisibilitySettingsDto settings)
+    public static ResolvedTaskVisibility ResolveWithoutSpt(TaskVisibilityStore.TaskVisibilitySettingsDto settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return Resolve(settings, new SptSeasonalState(false, false, false, false)).Effective;
@@ -71,18 +71,18 @@ public sealed class SptSeasonalEventVisibilityResolver
 
     private static SptSeasonalState ReadFromSpt(
         SeasonalEventService? seasonalEventService,
-        SptQuestConfigProvider? questConfigProvider)
+        SptTaskConfigProvider? taskConfigProvider)
     {
         var automaticDetectionEnabled = SafeRead(() => seasonalEventService?.IsAutomaticEventDetectionEnabled() ?? false);
         var christmasActive = SafeRead(() => seasonalEventService?.ChristmasEventEnabled() ?? false);
         var halloweenActive = SafeRead(() => seasonalEventService?.HalloweenEventEnabled() ?? false);
-        var showNonSeasonalEventQuests = SafeRead(() => questConfigProvider?.GetOrLoad()?.ShowNonSeasonalEventQuests ?? false);
+        var showNonSeasonalEventTasks = SafeRead(() => taskConfigProvider?.GetOrLoad()?.ShowNonSeasonalEventTasks ?? false);
 
         return new SptSeasonalState(
             AutomaticDetectionEnabled: automaticDetectionEnabled,
             ChristmasActive: christmasActive,
             HalloweenActive: halloweenActive,
-            ShowNonSeasonalEventQuests: showNonSeasonalEventQuests);
+            ShowNonSeasonalEventTasks: showNonSeasonalEventTasks);
     }
 
     private static bool SafeRead(Func<bool> reader)
@@ -103,16 +103,16 @@ public sealed record SptSeasonalState(
     bool AutomaticDetectionEnabled,
     bool ChristmasActive,
     bool HalloweenActive,
-    bool ShowNonSeasonalEventQuests);
+    bool ShowNonSeasonalEventTasks);
 
-public sealed record ResolvedQuestVisibility(
+public sealed record ResolvedTaskVisibility(
     bool Christmas,
     bool Halloween,
     bool MortarStrikes,
     bool OtherEvents,
     bool Arena);
 
-public sealed record EffectiveQuestVisibilitySnapshot(
-    QuestVisibilityStore.QuestVisibilitySettingsDto Configured,
-    ResolvedQuestVisibility Effective,
+public sealed record EffectiveTaskVisibilitySnapshot(
+    TaskVisibilityStore.TaskVisibilitySettingsDto Configured,
+    ResolvedTaskVisibility Effective,
     SptSeasonalState SptState);

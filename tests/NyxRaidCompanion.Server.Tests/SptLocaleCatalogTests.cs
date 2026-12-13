@@ -13,14 +13,14 @@ public sealed class SptLocaleCatalogTests
     {
         var english = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["quest.name"] = "English quest",
-            ["quest.description"] = "English description"
+            ["task.name"] = "English task",
+            ["task.description"] = "English description"
         };
 
         var snapshot = SptLocaleCatalog.CopyLocaleDictionary(english);
 
-        Assert.Equal("English quest", snapshot["QUEST.NAME"]);
-        Assert.Equal("English description", snapshot["quest.description"]);
+        Assert.Equal("English task", snapshot["TASK.NAME"]);
+        Assert.Equal("English description", snapshot["task.description"]);
     }
 
     [Fact]

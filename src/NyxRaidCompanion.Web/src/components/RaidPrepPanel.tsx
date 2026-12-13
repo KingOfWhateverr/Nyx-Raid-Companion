@@ -7,48 +7,55 @@ import {
 } from "../domain/liveLoadout";
 import {
   buildChoiceForkMap,
-  collectQuestDerankRisks,
+  collectTaskDerankRisks,
   formatUnlockCountdown,
-  getChoiceComparisonForQuest,
+  getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
-import {
-  type BuiltQuestIndex,
-  extractMapIdsFromRef,
-  flattenObjectives,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
-  type LiveStatusMaps,
-  normalizeMapBucketId,
-} from "../domain/questIndex";
 import {
   buildRaidPrepSummary,
   objectiveMatchesMap,
   type RaidPrepConstraintKind,
+  type RaidPrepExfilReadinessItem,
   type RaidPrepExfilRequirement,
+  type RaidPrepOptions,
 } from "../domain/raidPrep";
+import {
+  type BuiltTaskIndex,
+  extractMapIdsFromRef,
+  flattenObjectives,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isNonRaidMapId,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
+  type LiveStatusMaps,
+  normalizeMapBucketId,
+} from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
-import type { RequiredItemInventoryStackDto } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import type {
+  CashBalancesDto,
+  ItemHandbookEntryDto,
+  PmcLoadoutSnapshotDto,
+  RequiredItemInventoryStackDto,
+} from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   ChoiceForkBadge,
   DerankRiskBadge,
   formatHourPad,
-  PinQuestButton,
-  QuestStatusBadge,
+  PinTaskButton,
   RaidConstraintsPills,
   RepeatableCategoryBadge,
+  TaskStatusBadge,
 } from "./StatusViews";
 import { TraderOffersBadge } from "./TraderOffersBadge";
 
 export interface RaidPrepPanelProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   inventoryStacks: readonly RequiredItemInventoryStackDto[];
   selectedMapId: string | null;
@@ -56,6 +63,17 @@ export interface RaidPrepPanelProps {
   onIncludeAvailableChange: (includeAvailable: boolean) => void;
   pinnedOnly: boolean;
   onPinnedOnlyChange: (pinnedOnly: boolean) => void;
+  hideMapStrip?: boolean;
+}
+
+function getHandbookIconUrl(
+  itemHandbook: Record<string, ItemHandbookEntryDto> | undefined,
+  tpl: string | null | undefined
+): string | null {
+  if (!itemHandbook || !tpl) return null;
+  const trimmed = tpl.trim();
+  if (!trimmed) return null;
+  return itemHandbook[trimmed]?.iconUrl ?? itemHandbook[trimmed.toLowerCase()]?.iconUrl ?? null;
 }
 
 const FIND_EXTRACT_TYPES = new Set([
@@ -75,7 +93,7 @@ const LOADOUT_CHECK_STATUS_ORDER: Record<LoadoutCheckStatus, number> = {
 };
 
 export function RaidPrepPanel({
-  questIndex,
+  taskIndex,
   statusMaps,
   inventoryStacks,
   selectedMapId,
@@ -83,20 +101,21 @@ export function RaidPrepPanel({
   onIncludeAvailableChange,
   pinnedOnly,
   onPinnedOnlyChange,
+  hideMapStrip = false,
 }: RaidPrepPanelProps): JSX.Element | null {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const pinnedQuestIds = state.pinnedQuestIds;
-  const repeatableQuests = state.repeatableQuests;
+  const pinnedTaskIds = state.pinnedTaskIds;
+  const repeatableTasks = state.repeatableTasks;
 
   const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(questIndex, statusMaps, state.traderStatusById),
-    [questIndex, statusMaps, state.traderStatusById]
+    () => buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById),
+    [taskIndex, statusMaps, state.traderStatusById]
   );
 
   const raidMaps = useMemo(
-    () => questIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
-    [questIndex.maps]
+    () => taskIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
+    [taskIndex.maps]
   );
 
   const rawNormalized = normalizeMapBucketId(selectedMapId);
@@ -115,8 +134,8 @@ export function RaidPrepPanel({
       {
         activeObj: number;
         availableObj: number;
-        pinnedQuests: Set<string>;
-        repeatableQuests: Set<string>;
+        pinnedTasks: Set<string>;
+        repeatableTasks: Set<string>;
       }
     >();
     const ensureBucket = (mid: string) => {
@@ -125,8 +144,8 @@ export function RaidPrepPanel({
         bucket = {
           activeObj: 0,
           availableObj: 0,
-          pinnedQuests: new Set(),
-          repeatableQuests: new Set(),
+          pinnedTasks: new Set(),
+          repeatableTasks: new Set(),
         };
         counts.set(mid, bucket);
       }
@@ -137,17 +156,17 @@ export function RaidPrepPanel({
       ensureBucket(m.mapId);
     }
 
-    for (const quest of questIndex.allQuests) {
-      const status = getQuestStatus(quest.questId, statusMaps);
-      const isActive = isQuestActiveStatus(status);
-      const isAvail = isQuestAvailableStatus(status);
+    for (const task of taskIndex.allTasks) {
+      const status = getTaskStatus(task.taskId, statusMaps);
+      const isActive = isTaskActiveStatus(status);
+      const isAvail = isTaskAvailableStatus(status);
       if (!isActive && !isAvail) continue;
 
-      const isPinned = pinnedQuestIds.has(quest.questId);
-      const completedSet = statusMaps.completedConditionIdsByQuestId.get(quest.questId);
+      const isPinned = pinnedTaskIds.has(task.taskId);
+      const completedSet = statusMaps.completedConditionIdsByTaskId.get(task.taskId);
       const flat =
-        questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-        flattenObjectives(quest.objectives);
+        taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+        flattenObjectives(task.objectives);
 
       for (const { node, isLeaf } of flat) {
         if (!isLeaf && !node.requiredItems?.length) continue;
@@ -156,7 +175,7 @@ export function RaidPrepPanel({
 
         const live = statusMaps.objectiveById.get(node.objectiveId);
         const objIncomplete =
-          status !== QuestStatus.Success &&
+          status !== TaskStatus.Success &&
           live?.state !== ObjectiveProgressState.Complete &&
           !(node.conditionId && completedSet?.has(node.conditionId));
         if (!objIncomplete) continue;
@@ -167,82 +186,96 @@ export function RaidPrepPanel({
           if (isActive) bucket.activeObj++;
           else if (isAvail) bucket.availableObj++;
           if (isPinned) {
-            bucket.pinnedQuests.add(quest.questId);
+            bucket.pinnedTasks.add(task.taskId);
           }
         }
       }
     }
 
-    for (const rq of repeatableQuests) {
-      if (!isQuestActiveStatus(rq.status) && !isQuestAvailableStatus(rq.status)) continue;
-      const isPinned = pinnedQuestIds.has(rq.questId);
+    for (const rq of repeatableTasks) {
+      if (!isTaskActiveStatus(rq.status) && !isTaskAvailableStatus(rq.status)) continue;
+      const isPinned = pinnedTaskIds.has(rq.taskId);
       for (const obj of rq.objectives) {
         if (obj.state === ObjectiveProgressState.Complete) continue;
         for (const mid of extractMapIdsFromRef(obj.map)) {
           if (isNonRaidMapId(mid)) continue;
           const bucket = ensureBucket(mid);
-          if (isQuestActiveStatus(rq.status)) {
-            bucket.repeatableQuests.add(rq.questId);
+          if (isTaskActiveStatus(rq.status)) {
+            bucket.repeatableTasks.add(rq.taskId);
             bucket.activeObj++;
           } else {
             bucket.availableObj++;
           }
           if (isPinned) {
-            bucket.pinnedQuests.add(rq.questId);
+            bucket.pinnedTasks.add(rq.taskId);
           }
         }
       }
     }
 
     return counts;
-  }, [raidMaps, questIndex, statusMaps, pinnedQuestIds, repeatableQuests]);
+  }, [raidMaps, taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]);
 
   const raidPrep = useMemo(() => {
     if (!normalizedSelected) return null;
-    return buildRaidPrepSummary(normalizedSelected, questIndex, statusMaps, inventoryStacks, {
+    const options: RaidPrepOptions & {
+      loadout?: PmcLoadoutSnapshotDto | null;
+      cashBalances?: CashBalancesDto | null;
+    } = {
       includeAvailable,
       pinnedOnly,
-      pinnedQuestIds,
-      repeatableQuests,
+      pinnedTaskIds,
+      repeatableTasks,
       ownedKeys: state.ownedKeys,
-    });
+      loadout: state.loadout,
+      cashBalances: state.cashBalances,
+    };
+    return buildRaidPrepSummary(
+      normalizedSelected,
+      taskIndex,
+      statusMaps,
+      inventoryStacks,
+      options
+    );
   }, [
     normalizedSelected,
-    questIndex,
+    taskIndex,
     statusMaps,
     inventoryStacks,
     includeAvailable,
     pinnedOnly,
-    pinnedQuestIds,
-    repeatableQuests,
+    pinnedTaskIds,
+    repeatableTasks,
     state.ownedKeys,
+    state.loadout,
+    state.cashBalances,
   ]);
 
   const loadoutEval: RaidLoadoutEvaluation | null = useMemo(() => {
     if (!normalizedSelected) return null;
     return evaluateRaidLoadout(
       normalizedSelected,
-      questIndex,
+      taskIndex,
       statusMaps,
       inventoryStacks,
       state.loadout,
       {
         includeAvailable,
         pinnedOnly,
-        pinnedQuestIds,
-        repeatableQuests,
+        pinnedTaskIds,
+        repeatableTasks,
       }
     );
   }, [
     normalizedSelected,
-    questIndex,
+    taskIndex,
     statusMaps,
     inventoryStacks,
     state.loadout,
     includeAvailable,
     pinnedOnly,
-    pinnedQuestIds,
-    repeatableQuests,
+    pinnedTaskIds,
+    repeatableTasks,
   ]);
 
   const sortedLoadoutChecks = useMemo(() => {
@@ -250,7 +283,7 @@ export function RaidPrepPanel({
     return [...loadoutEval.checks].sort(
       (a, b) =>
         LOADOUT_CHECK_STATUS_ORDER[a.status] - LOADOUT_CHECK_STATUS_ORDER[b.status] ||
-        a.questTitle.localeCompare(b.questTitle) ||
+        a.taskTitle.localeCompare(b.taskTitle) ||
         a.label.localeCompare(b.label)
     );
   }, [loadoutEval]);
@@ -263,21 +296,21 @@ export function RaidPrepPanel({
         key: string;
         label: string;
         totalNeeded: number;
-        quests: Array<{ questId: string; title: string; isRepeatable?: boolean }>;
+        tasks: Array<{ taskId: string; title: string; isRepeatable?: boolean }>;
       }
     >();
 
-    for (const quest of questIndex.allQuests) {
-      const status = getQuestStatus(quest.questId, statusMaps);
+    for (const task of taskIndex.allTasks) {
+      const status = getTaskStatus(task.taskId, statusMaps);
       const included =
-        isQuestActiveStatus(status) || (includeAvailable && isQuestAvailableStatus(status));
+        isTaskActiveStatus(status) || (includeAvailable && isTaskAvailableStatus(status));
       if (!included) continue;
-      if (pinnedOnly && !pinnedQuestIds.has(quest.questId)) continue;
+      if (pinnedOnly && !pinnedTaskIds.has(task.taskId)) continue;
 
-      const completedSet = statusMaps.completedConditionIdsByQuestId.get(quest.questId);
+      const completedSet = statusMaps.completedConditionIdsByTaskId.get(task.taskId);
       const flat =
-        questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-        flattenObjectives(quest.objectives);
+        taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+        flattenObjectives(task.objectives);
       for (const { node } of flat) {
         if (!objectiveMatchesMap(node.map, normalizedSelected)) continue;
         const live = statusMaps.objectiveById.get(node.objectiveId);
@@ -287,11 +320,11 @@ export function RaidPrepPanel({
         ) {
           continue;
         }
-        const qType = (node.questType ?? "").trim().toLowerCase();
-        if (!FIND_EXTRACT_TYPES.has(qType)) continue;
+        const tType = (node.taskType ?? "").trim().toLowerCase();
+        if (!FIND_EXTRACT_TYPES.has(tType)) continue;
 
         for (const req of node.requiredItems ?? []) {
-          if (!req.foundInRaid || req.isQuestItem === true) continue;
+          if (!req.foundInRaid || req.isTaskItem === true) continue;
           const label =
             req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
           if (!label) continue;
@@ -301,13 +334,13 @@ export function RaidPrepPanel({
             key,
             label,
             totalNeeded: 0,
-            quests: [],
+            tasks: [],
           };
           existing.totalNeeded += needed;
-          if (!existing.quests.some((q) => q.questId === quest.questId)) {
-            existing.quests.push({
-              questId: quest.questId,
-              title: getQuestDisplayTitle(quest),
+          if (!existing.tasks.some((q) => q.taskId === task.taskId)) {
+            existing.tasks.push({
+              taskId: task.taskId,
+              title: getTaskDisplayTitle(task),
             });
           }
           mapItems.set(key, existing);
@@ -315,20 +348,20 @@ export function RaidPrepPanel({
       }
     }
 
-    for (const rq of repeatableQuests) {
+    for (const rq of repeatableTasks) {
       const included =
-        isQuestActiveStatus(rq.status) || (includeAvailable && isQuestAvailableStatus(rq.status));
+        isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
       if (!included) continue;
-      if (pinnedOnly && !pinnedQuestIds.has(rq.questId)) continue;
+      if (pinnedOnly && !pinnedTaskIds.has(rq.taskId)) continue;
 
       for (const obj of rq.objectives) {
         if (!objectiveMatchesMap(obj.map, normalizedSelected)) continue;
         if (obj.state === ObjectiveProgressState.Complete) continue;
-        const qType = (obj.conditionType ?? "").trim().toLowerCase();
-        if (!FIND_EXTRACT_TYPES.has(qType)) continue;
+        const tType = (obj.conditionType ?? "").trim().toLowerCase();
+        if (!FIND_EXTRACT_TYPES.has(tType)) continue;
 
         for (const req of obj.requiredItems ?? []) {
-          if (!req.foundInRaid || req.isQuestItem === true) continue;
+          if (!req.foundInRaid || req.isTaskItem === true) continue;
           const label =
             req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
           if (!label) continue;
@@ -338,12 +371,12 @@ export function RaidPrepPanel({
             key,
             label,
             totalNeeded: 0,
-            quests: [],
+            tasks: [],
           };
           existing.totalNeeded += needed;
-          if (!existing.quests.some((q) => q.questId === rq.questId)) {
-            existing.quests.push({
-              questId: rq.questId,
+          if (!existing.tasks.some((q) => q.taskId === rq.taskId)) {
+            existing.tasks.push({
+              taskId: rq.taskId,
               title: rq.title,
               isRepeatable: true,
             });
@@ -356,12 +389,12 @@ export function RaidPrepPanel({
     return Array.from(mapItems.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [
     normalizedSelected,
-    questIndex,
+    taskIndex,
     statusMaps,
     includeAvailable,
     pinnedOnly,
-    pinnedQuestIds,
-    repeatableQuests,
+    pinnedTaskIds,
+    repeatableTasks,
   ]);
 
   if (!activeRaidMap || !normalizedSelected) {
@@ -412,15 +445,19 @@ export function RaidPrepPanel({
   };
 
   const activeMapName = activeRaidMap.name ?? normalizedSelected;
-  const totalLootCount = (raidPrep?.questItemsToExtract.length ?? 0) + firLootItems.length;
-  const hasPrepObjectives = Boolean(
+  const exfilReadiness: readonly RaidPrepExfilReadinessItem[] = raidPrep?.exfilReadiness ?? [];
+  const totalLootCount = (raidPrep?.taskItemsToExtract.length ?? 0) + firLootItems.length;
+  const hasLeftPrepItems = Boolean(
     raidPrep &&
       (raidPrep.bringIntoRaid.length > 0 ||
         raidPrep.requiredKeys.length > 0 ||
         raidPrep.loadoutRequirements.length > 0 ||
         raidPrep.exfilRequirements.length > 0 ||
-        totalLootCount > 0 ||
-        raidPrep.actionChecklist.length > 0)
+        totalLootCount > 0)
+  );
+  const hasPrepObjectives = Boolean(
+    raidPrep &&
+      (hasLeftPrepItems || exfilReadiness.length > 0 || raidPrep.actionChecklist.length > 0)
   );
   const hasSynergyOrConflict = Boolean(
     raidPrep &&
@@ -430,61 +467,88 @@ export function RaidPrepPanel({
         raidPrep.hasTimeWindowConflict)
   );
 
+  const exfilReadinessBadge = (entry: RaidPrepExfilReadinessItem) => {
+    switch (entry.status) {
+      case "ready":
+        return {
+          label: t("loadout.statusReady"),
+          cssClass: "is-ready is-pouch",
+        };
+      case "missing":
+        return {
+          label: t("keys.statusMissing"),
+          cssClass: "is-missing",
+        };
+      case "blocked":
+        return {
+          label: t("loadout.statusForbidden"),
+          cssClass: "is-blocked is-forbidden",
+        };
+      default:
+        return {
+          label: entry.checks[0]?.passageRequirement || t("event.special"),
+          cssClass: "is-info",
+        };
+    }
+  };
+
   return (
     <section class="nrc-raidprep-panel">
       {/* Compact Raid Map Selector Strip */}
-      <div
-        class="nrc-raidprep-map-strip"
-        role="group"
-        aria-label={t("dashboard.raidPrepMapStripAria")}
-      >
-        {raidMaps.map((m) => {
-          const c = mapObjectiveCounts.get(m.mapId) ?? {
-            activeObj: 0,
-            availableObj: 0,
-            pinnedQuests: new Set<string>(),
-            repeatableQuests: new Set<string>(),
-          };
-          const isActive = m.mapId === normalizedSelected;
-          const isDimmed = c.activeObj === 0 && c.availableObj === 0;
-          const pinnedCount = c.pinnedQuests.size;
-          const repCount = c.repeatableQuests.size;
+      {!hideMapStrip && (
+        <div
+          class="nrc-raidprep-map-strip"
+          role="group"
+          aria-label={t("dashboard.raidPrepMapStripAria")}
+        >
+          {raidMaps.map((m) => {
+            const c = mapObjectiveCounts.get(m.mapId) ?? {
+              activeObj: 0,
+              availableObj: 0,
+              pinnedTasks: new Set<string>(),
+              repeatableTasks: new Set<string>(),
+            };
+            const isActive = m.mapId === normalizedSelected;
+            const isDimmed = c.activeObj === 0 && c.availableObj === 0;
+            const pinnedCount = c.pinnedTasks.size;
+            const repCount = c.repeatableTasks.size;
 
-          return (
-            <button
-              key={m.mapId}
-              type="button"
-              class={`nrc-raidprep-map-pill ${isActive ? "is-active" : ""} ${isDimmed ? "is-dimmed" : ""}`}
-              aria-pressed={isActive}
-              onClick={() => appStore.selectMap(m.mapId)}
-            >
-              <span class="nrc-raidprep-map-name">{m.name}</span>
-              <span class="nrc-raidprep-map-badges nrc-mono">
-                {c.activeObj > 0 && (
-                  <span class="nrc-badge-active">
-                    {t("maps.activeBadge", { count: c.activeObj })}
-                  </span>
-                )}
-                {c.availableObj > 0 && (
-                  <span class="nrc-badge-avail">
-                    {t("maps.availBadge", { count: c.availableObj })}
-                  </span>
-                )}
-                {pinnedCount > 0 && (
-                  <span class="nrc-map-pin-pill">
-                    {t("pin.countBadge", { count: pinnedCount })}
-                  </span>
-                )}
-                {repCount > 0 && (
-                  <span class="nrc-badge-rep">
-                    {t("repeatable.countBadge", { count: repCount })}
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            return (
+              <button
+                key={m.mapId}
+                type="button"
+                class={`nrc-raidprep-map-pill ${isActive ? "is-active" : ""} ${isDimmed ? "is-dimmed" : ""}`}
+                aria-pressed={isActive}
+                onClick={() => appStore.selectMap(m.mapId)}
+              >
+                <span class="nrc-raidprep-map-name">{m.name}</span>
+                <span class="nrc-raidprep-map-badges nrc-mono">
+                  {c.activeObj > 0 && (
+                    <span class="nrc-badge-active">
+                      {t("maps.activeBadge", { count: c.activeObj })}
+                    </span>
+                  )}
+                  {c.availableObj > 0 && (
+                    <span class="nrc-badge-avail">
+                      {t("maps.availBadge", { count: c.availableObj })}
+                    </span>
+                  )}
+                  {pinnedCount > 0 && (
+                    <span class="nrc-map-pin-pill">
+                      {t("pin.countBadge", { count: pinnedCount })}
+                    </span>
+                  )}
+                  {repCount > 0 && (
+                    <span class="nrc-badge-rep">
+                      {t("repeatable.countBadge", { count: repCount })}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Raid Prep Header (always expanded) */}
       <div class="nrc-raidprep-head">
@@ -493,8 +557,8 @@ export function RaidPrepPanel({
           {raidPrep && (
             <span class="nrc-mono nrc-text-muted">
               {includeAvailable
-                ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.questCount })
-                : t("maps.raidPrepCountActive", { count: raidPrep.questCount })}
+                ? t("maps.raidPrepCountActiveAvail", { count: raidPrep.taskCount })
+                : t("maps.raidPrepCountActive", { count: raidPrep.taskCount })}
             </span>
           )}
         </div>
@@ -508,13 +572,13 @@ export function RaidPrepPanel({
             />
             <span>{t("pin.pinnedOnly")}</span>
           </label>
-          {pinnedQuestIds.size > 0 && (
+          {pinnedTaskIds.size > 0 && (
             <button
               type="button"
               class="nrc-btn nrc-btn-xs"
-              onClick={() => appStore.clearPinnedQuests()}
+              onClick={() => appStore.clearPinnedTasks()}
             >
-              {t("pin.clearPins", { count: pinnedQuestIds.size })}
+              {t("pin.clearPins", { count: pinnedTaskIds.size })}
             </button>
           )}
           <label class="nrc-toggle-chip">
@@ -603,10 +667,10 @@ export function RaidPrepPanel({
                       <div class="nrc-loadout-checks">
                         {sortedLoadoutChecks.map((check) => {
                           const badge = checkStatusBadge(check.status);
-                          const canOpenQuest = questIndex.questById.has(check.questId);
+                          const canOpenTask = taskIndex.taskById.has(check.taskId);
                           const isCountCheck =
                             check.kind === "bring_item" ||
-                            check.kind === "quest_item" ||
+                            check.kind === "task_item" ||
                             check.kind === "exfil_fee";
 
                           return (
@@ -617,16 +681,16 @@ export function RaidPrepPanel({
 
                               <div class="nrc-loadout-check-body">
                                 <div class="nrc-loadout-check-top">
-                                  {canOpenQuest ? (
+                                  {canOpenTask ? (
                                     <button
                                       type="button"
                                       class="nrc-link-btn"
-                                      onClick={() => appStore.openQuestDrawer(check.questId)}
+                                      onClick={() => appStore.openTaskDrawer(check.taskId)}
                                     >
-                                      <strong>{check.questTitle}</strong>
+                                      <strong>{check.taskTitle}</strong>
                                     </button>
                                   ) : (
-                                    <strong>{check.questTitle}</strong>
+                                    <strong>{check.taskTitle}</strong>
                                   )}
                                   <span class="nrc-text-muted nrc-text-xs">{check.traderName}</span>
                                   {check.kind === "exfil_fee" && (
@@ -665,11 +729,11 @@ export function RaidPrepPanel({
                                           })}
                                         </span>
                                       )}
-                                      {(check.inQuestStashCount ?? 0) > 0 && (
+                                      {(check.inTaskStashCount ?? 0) > 0 && (
                                         <span class="nrc-tag">
                                           {t("loadout.inQuestStashCount", {
                                             count: formatNumber(
-                                              check.inQuestStashCount ?? 0,
+                                              check.inTaskStashCount ?? 0,
                                               locale
                                             ),
                                           })}
@@ -723,589 +787,699 @@ export function RaidPrepPanel({
               </div>
             )}
 
-            {/* Double-Dip Synergies & Loadout Conflicts */}
+            {/* 2-Column Tactical Prep Grid */}
             {raidPrep && hasPrepObjectives ? (
               <>
-                {hasSynergyOrConflict && (
-                  <div class="nrc-prep-card nrc-prep-card-wide nrc-synergy-card">
-                    <h3 class="nrc-prep-card-title">{t("maps.synergiesTitle")}</h3>
+                {/* Left Column: Keys, Bring Into Raid / Loadout Rules, Loot, Exfil Readiness */}
+                <div
+                  class="nrc-raidprep-col nrc-raidprep-col-left"
+                  style={{ display: "grid", gap: "12px", alignContent: "start" }}
+                >
+                  {!hasLeftPrepItems ? (
+                    <div class="nrc-prep-card nrc-prep-all-clear" role="status">
+                      <span>{t("raidPrep.allClear")}</span>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Keys to Bring */}
+                      {raidPrep.requiredKeys.length > 0 && (
+                        <div class="nrc-prep-card">
+                          <h3 class="nrc-prep-card-title">
+                            {t("keys.title", { count: raidPrep.requiredKeys.length })}
+                          </h3>
+                          <ul class="nrc-prep-list nrc-keys-list">
+                            {raidPrep.requiredKeys.map((req) => {
+                              const keyIconUrl = getHandbookIconUrl(
+                                state.meta?.itemHandbook,
+                                req.templateId
+                              );
+                              const keyOffers =
+                                req.status === "missing"
+                                  ? evaluateTraderOffersForTpls([req.templateId], {
+                                      traderOffers: state.meta?.traderOffers,
+                                      taskIndex,
+                                      statusMaps,
+                                      traderStatusById: state.traderStatusById,
+                                      inventoryStacks,
+                                      localeCode: locale,
+                                    })
+                                  : [];
+                              const statusPill =
+                                req.status === "ready_in_pouch"
+                                  ? { className: "is-pouch", text: t("keys.statusInPouch") }
+                                  : req.status === "in_stash"
+                                    ? {
+                                        className: "is-stash",
+                                        text: t("keys.statusInStash", {
+                                          count: formatNumber(req.inStashCount, locale),
+                                        }),
+                                      }
+                                    : { className: "is-missing", text: t("keys.statusMissing") };
 
-                    {raidPrep.daytimeWindows.length > 0 && (
-                      <div
-                        class={`nrc-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
-                      >
-                        <span>
-                          {t("maps.timeWindowBanner", {
-                            windows: raidPrep.daytimeWindows
-                              .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
-                              .join(" · "),
-                          })}
-                        </span>
-                        {raidPrep.hasTimeWindowConflict && (
-                          <span class="nrc-warn-text nrc-mono">
-                            {t("maps.timeWindowConflictBanner")}
+                              return (
+                                <li key={req.templateId} class="nrc-prep-item">
+                                  <div class="nrc-prep-item-top">
+                                    <span class="nrc-prep-item-label">
+                                      {keyIconUrl && (
+                                        <img
+                                          class="nrc-item-icon"
+                                          src={keyIconUrl}
+                                          alt=""
+                                          loading="lazy"
+                                          onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display =
+                                              "none";
+                                          }}
+                                        />
+                                      )}
+                                      <span>{req.label}</span>
+                                      {req.room && (
+                                        <span class="nrc-text-muted nrc-text-xs">
+                                          {" "}
+                                          · {req.room}
+                                        </span>
+                                      )}
+                                      {req.optional && (
+                                        <span class="nrc-tag">{t("keys.optional")}</span>
+                                      )}
+                                    </span>
+                                    <div class="nrc-tag-row">
+                                      {req.remainingUses !== null && req.maxUses !== null && (
+                                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                          {t("keys.usesRemaining", {
+                                            remaining: formatNumber(req.remainingUses, locale),
+                                            max: formatNumber(req.maxUses, locale),
+                                          })}
+                                        </span>
+                                      )}
+                                      <span
+                                        class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}
+                                      >
+                                        {statusPill.text}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div class="nrc-prep-item-tasks">
+                                    {req.tasks.map((q) =>
+                                      taskIndex.taskById.has(q.taskId) ? (
+                                        <button
+                                          key={q.taskId}
+                                          type="button"
+                                          class="nrc-link-chip"
+                                          onClick={() => appStore.openTaskDrawer(q.taskId)}
+                                        >
+                                          {q.title}
+                                        </button>
+                                      ) : (
+                                        <span key={q.taskId} class="nrc-tag">
+                                          {q.title}
+                                        </span>
+                                      )
+                                    )}
+                                  </div>
+                                  {keyOffers.length > 0 && (
+                                    <div class="nrc-prep-item-offers">
+                                      <TraderOffersBadge offers={keyOffers} compact />
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Bring Into Raid */}
+                      {raidPrep.bringIntoRaid.length > 0 && (
+                        <div class="nrc-prep-card">
+                          <h3 class="nrc-prep-card-title">
+                            {t("maps.bringIntoRaid", { count: raidPrep.bringIntoRaid.length })}
+                          </h3>
+                          <ul class="nrc-prep-list">
+                            {raidPrep.bringIntoRaid.map((item) => {
+                              const itemIconUrl = getHandbookIconUrl(
+                                state.meta?.itemHandbook,
+                                item.tpl
+                              );
+                              const itemOffers =
+                                !item.isExfilFee && item.tpl
+                                  ? evaluateTraderOffersForTpls([item.tpl], {
+                                      traderOffers: state.meta?.traderOffers,
+                                      taskIndex,
+                                      statusMaps,
+                                      traderStatusById: state.traderStatusById,
+                                      inventoryStacks,
+                                      localeCode: locale,
+                                    })
+                                  : [];
+                              return (
+                                <li key={item.key} class="nrc-prep-item">
+                                  <div class="nrc-prep-item-top">
+                                    <span class="nrc-prep-item-label">
+                                      {itemIconUrl && (
+                                        <img
+                                          class="nrc-item-icon"
+                                          src={itemIconUrl}
+                                          alt=""
+                                          loading="lazy"
+                                          onError={(e) => {
+                                            (e.currentTarget as HTMLImageElement).style.display =
+                                              "none";
+                                          }}
+                                        />
+                                      )}
+                                      <strong class="nrc-mono">
+                                        {formatNumber(item.totalNeeded, locale)}×
+                                      </strong>{" "}
+                                      {item.label}
+                                      {item.isExfilFee && (
+                                        <span class="nrc-tag nrc-tag-vex" title={t("tooltip.vex")}>
+                                          {item.exfilNames && item.exfilNames.length > 0
+                                            ? t("raidPrep.vexFeeWithNames", {
+                                                exfils: item.exfilNames.join(", "),
+                                              })
+                                            : item.note || t("raidPrep.vexFeeTag")}
+                                        </span>
+                                      )}
+                                      {item.isSpecialItem && (
+                                        <span class="nrc-tag nrc-tag-event is-event">
+                                          {t("event.special")}
+                                        </span>
+                                      )}
+                                    </span>
+                                    {item.tpl && (
+                                      <span
+                                        class={`nrc-mono nrc-text-xs ${item.inStashCount >= item.totalNeeded ? "nrc-ok-text" : "nrc-warn-text"}`}
+                                      >
+                                        {t("maps.stashCount", {
+                                          count: formatNumber(item.inStashCount, locale),
+                                        })}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div class="nrc-prep-item-tasks">
+                                    {item.tasks.map((q) => {
+                                      const canOpen = taskIndex.taskById.has(q.taskId);
+                                      return canOpen ? (
+                                        <button
+                                          key={q.taskId}
+                                          type="button"
+                                          class="nrc-link-chip"
+                                          onClick={() => appStore.openTaskDrawer(q.taskId)}
+                                        >
+                                          {q.title} ({formatNumber(q.count, locale)}×)
+                                        </button>
+                                      ) : (
+                                        <span key={q.taskId} class="nrc-tag">
+                                          {q.title} ({formatNumber(q.count, locale)}×)
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                  {itemOffers.length > 0 && (
+                                    <div class="nrc-prep-item-offers">
+                                      <TraderOffersBadge offers={itemOffers} compact />
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Required Gear & Weapons / Loadout Rules */}
+                      {raidPrep.loadoutRequirements.length > 0 && (
+                        <div class="nrc-prep-card">
+                          <h3 class="nrc-prep-card-title">
+                            {t("maps.requiredGear", { count: raidPrep.loadoutRequirements.length })}
+                          </h3>
+                          <ul class="nrc-prep-list">
+                            {raidPrep.loadoutRequirements.map((req, idx) => (
+                              <li key={`${req.kind}-${idx}`} class="nrc-prep-item">
+                                <div class="nrc-prep-item-top">
+                                  <span class="nrc-prep-item-label">
+                                    <span class="nrc-tag">{constraintKindLabel(req.kind)}</span>{" "}
+                                    <span>{req.summary}</span>
+                                  </span>
+                                </div>
+                                <div class="nrc-prep-item-tasks">
+                                  {req.tasks.map((q) => {
+                                    const canOpen = taskIndex.taskById.has(q.taskId);
+                                    return canOpen ? (
+                                      <button
+                                        key={q.taskId}
+                                        type="button"
+                                        class="nrc-link-chip"
+                                        onClick={() => appStore.openTaskDrawer(q.taskId)}
+                                      >
+                                        {q.title}
+                                      </button>
+                                    ) : (
+                                      <span key={q.taskId} class="nrc-tag">
+                                        {q.title}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Loot / Acquire In Raid */}
+                      {totalLootCount > 0 && (
+                        <div class="nrc-prep-card">
+                          <h3 class="nrc-prep-card-title">
+                            {t("maps.lootInRaid", { count: totalLootCount })}
+                          </h3>
+                          <ul class="nrc-prep-list">
+                            {raidPrep.taskItemsToExtract.map((item) => (
+                              <li key={`qi-${item.key}`} class="nrc-prep-item">
+                                <div class="nrc-prep-item-top">
+                                  <span class="nrc-prep-item-label">
+                                    <strong class="nrc-mono">
+                                      {formatNumber(item.totalNeeded, locale)}×
+                                    </strong>{" "}
+                                    {item.label}{" "}
+                                    <span class="nrc-tag nrc-tag-kappa">
+                                      {t("maps.questItemTag")}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div class="nrc-prep-item-tasks">
+                                  {item.tasks.map((q) => {
+                                    const canOpen = taskIndex.taskById.has(q.taskId);
+                                    return canOpen ? (
+                                      <button
+                                        key={q.taskId}
+                                        type="button"
+                                        class="nrc-link-chip"
+                                        onClick={() => appStore.openTaskDrawer(q.taskId)}
+                                      >
+                                        {q.title}
+                                      </button>
+                                    ) : (
+                                      <span key={q.taskId} class="nrc-tag">
+                                        {q.title}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </li>
+                            ))}
+                            {firLootItems.map((item) => (
+                              <li key={`fir-${item.key}`} class="nrc-prep-item">
+                                <div class="nrc-prep-item-top">
+                                  <span class="nrc-prep-item-label">
+                                    <strong class="nrc-mono">
+                                      {formatNumber(item.totalNeeded, locale)}×
+                                    </strong>{" "}
+                                    {item.label}{" "}
+                                    <span class="nrc-fir-badge" title={t("tooltip.fir")}>
+                                      {t("maps.firLootTag")}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div class="nrc-prep-item-tasks">
+                                  {item.tasks.map((q) =>
+                                    q.isRepeatable || !taskIndex.taskById.has(q.taskId) ? (
+                                      <span key={q.taskId} class="nrc-tag">
+                                        {q.title}
+                                      </span>
+                                    ) : (
+                                      <button
+                                        key={q.taskId}
+                                        type="button"
+                                        class="nrc-link-chip"
+                                        onClick={() => appStore.openTaskDrawer(q.taskId)}
+                                      >
+                                        {q.title}
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Required Exfils & Transits */}
+                      {raidPrep.exfilRequirements.length > 0 && (
+                        <div class="nrc-prep-card">
+                          <h3 class="nrc-prep-card-title">
+                            {t("raidPrep.requiredExfilsTitle", {
+                              count: raidPrep.exfilRequirements.length,
+                            })}
+                          </h3>
+                          <ul class="nrc-prep-list">
+                            {raidPrep.exfilRequirements.map((exfil: RaidPrepExfilRequirement) => {
+                              const hasDistinctRawName =
+                                Boolean(exfil.exitName) &&
+                                exfil.exitName.trim().toLowerCase() !==
+                                  exfil.displayName.trim().toLowerCase();
+                              const feeLabel =
+                                exfil.requiredItemCount > 0 && exfil.requiredItemLabel
+                                  ? `${formatNumber(exfil.requiredItemCount, locale)} ${exfil.requiredItemLabel}`
+                                  : "";
+                              const reqLower = (exfil.passageRequirement ?? "")
+                                .trim()
+                                .toLowerCase();
+                              const slot = exfil.requiredSlot?.trim() || "";
+                              let passageTag: string | null = null;
+                              let passageClass = "";
+
+                              if (reqLower === "empty" || (slot && reqLower === "requiredslot")) {
+                                if (reqLower === "empty" && slot.toLowerCase() === "backpack") {
+                                  passageTag = t("raidPrep.noBackpack");
+                                } else if (reqLower === "empty" && slot) {
+                                  passageTag = t("raidPrep.emptySlot", { slot });
+                                } else if (reqLower === "empty") {
+                                  passageTag = t("raidPrep.badgeEmptySlot");
+                                } else {
+                                  passageTag = t("raidPrep.requiredSlot", { slot });
+                                }
+                                passageClass = "is-slot";
+                              } else if (slot) {
+                                passageTag = t("raidPrep.requiredSlot", { slot });
+                                passageClass = "is-slot";
+                              } else if (reqLower === "scavcooperation") {
+                                passageTag = t("raidPrep.badgeScavCoop");
+                                passageClass = "is-coop";
+                              } else if (reqLower === "train") {
+                                passageTag = t("raidPrep.badgeTrain");
+                                passageClass = "is-train";
+                              } else if (reqLower === "timer") {
+                                passageTag = t("raidPrep.badgeTimer");
+                                passageClass = "is-timer";
+                              } else if (reqLower === "worldevent") {
+                                passageTag = t("raidPrep.badgeWorldEvent");
+                                passageClass = "is-event";
+                              } else if (
+                                reqLower &&
+                                reqLower !== "none" &&
+                                reqLower !== "transferitem" &&
+                                reqLower !== "transit"
+                              ) {
+                                passageTag = exfil.passageRequirement;
+                              }
+
+                              return (
+                                <li key={exfil.key} class="nrc-prep-item">
+                                  <div class="nrc-prep-item-top">
+                                    <span class="nrc-prep-item-label nrc-exfil-item-label">
+                                      <strong>{exfil.displayName}</strong>
+                                      {hasDistinctRawName && (
+                                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                          ({exfil.exitName})
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span class="nrc-tag-row">
+                                      {exfil.isPaidVex && (
+                                        <span class="nrc-tag nrc-tag-vex" title={t("tooltip.vex")}>
+                                          {feeLabel
+                                            ? t("raidPrep.badgePaidVexWithFee", { fee: feeLabel })
+                                            : t("raidPrep.badgePaidVex")}
+                                        </span>
+                                      )}
+                                      {exfil.isTransit && (
+                                        <span class="nrc-tag nrc-tag-transit">
+                                          {t("raidPrep.badgeTransit")}
+                                        </span>
+                                      )}
+                                      {passageTag && (
+                                        <span class={`nrc-tag nrc-tag-passage ${passageClass}`}>
+                                          {passageTag}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  {exfil.requirementTip && (
+                                    <p class="nrc-text-muted nrc-text-xs nrc-exfil-tip">
+                                      {exfil.requirementTip}
+                                    </p>
+                                  )}
+                                  {exfil.taskIds.length > 0 && (
+                                    <div class="nrc-prep-item-tasks">
+                                      {exfil.taskIds.map((tid, tIdx) => {
+                                        const title = exfil.taskTitles[tIdx] ?? tid;
+                                        return taskIndex.taskById.has(tid) ? (
+                                          <button
+                                            key={tid}
+                                            type="button"
+                                            class="nrc-link-chip"
+                                            onClick={() => appStore.openTaskDrawer(tid)}
+                                          >
+                                            {title}
+                                          </button>
+                                        ) : (
+                                          <span key={tid} class="nrc-tag">
+                                            {title}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Exfil Readiness (conditional map extracts) */}
+                  {exfilReadiness.length > 0 && (
+                    <div class="nrc-prep-card nrc-exfil-readiness-card">
+                      <h3 class="nrc-prep-card-title">{t("raidPrep.exfilReadiness")}</h3>
+                      <ul class="nrc-prep-list">
+                        {exfilReadiness.map((entry, idx) => {
+                          const badge = exfilReadinessBadge(entry);
+                          const hasDistinctRaw =
+                            Boolean(entry.exitName) &&
+                            entry.exitName.trim().toLowerCase() !==
+                              entry.displayName.trim().toLowerCase();
+
+                          return (
+                            <li
+                              key={`${entry.exitName}-${idx}`}
+                              class={`nrc-prep-item is-${entry.status}`}
+                            >
+                              <div class="nrc-prep-item-top">
+                                <span class="nrc-prep-item-label nrc-exfil-item-label">
+                                  <strong>{entry.displayName}</strong>
+                                  {hasDistinctRaw && (
+                                    <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                                      ({entry.exitName})
+                                    </span>
+                                  )}
+                                </span>
+                                <span class="nrc-tag-row">
+                                  <span class={`nrc-tag nrc-exfil-status-badge ${badge.cssClass}`}>
+                                    {badge.label}
+                                  </span>
+                                </span>
+                              </div>
+                              {entry.checks.length > 0 && (
+                                <ul class="nrc-exfil-checks">
+                                  {entry.checks.map((check, cIdx) => (
+                                    <li
+                                      key={`${check.passageRequirement}-${check.label}-${cIdx}`}
+                                      class="nrc-text-muted nrc-text-xs nrc-exfil-tip"
+                                    >
+                                      <strong>{check.label}:</strong> {check.detail}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              {entry.requirementTips.map((tip, tIdx) => (
+                                <p
+                                  key={`tip-${tIdx}`}
+                                  class="nrc-text-muted nrc-text-xs nrc-exfil-tip"
+                                >
+                                  {tip}
+                                </p>
+                              ))}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Column: Map Synergy / Conflict callouts + Active/Pinned & Operational Tasks */}
+                <div
+                  class="nrc-raidprep-col nrc-raidprep-col-right"
+                  style={{ display: "grid", gap: "12px", alignContent: "start" }}
+                >
+                  {hasSynergyOrConflict && (
+                    <div class="nrc-prep-card nrc-synergy-card">
+                      <h3 class="nrc-prep-card-title">{t("maps.synergiesTitle")}</h3>
+
+                      {raidPrep.daytimeWindows.length > 0 && (
+                        <div
+                          class={`nrc-time-banner ${raidPrep.hasTimeWindowConflict ? "is-conflict" : ""}`}
+                        >
+                          <span>
+                            {t("maps.timeWindowBanner", {
+                              windows: raidPrep.daytimeWindows
+                                .map((w) => `${formatHourPad(w.from)}–${formatHourPad(w.to)}`)
+                                .join(" · "),
+                            })}
                           </span>
-                        )}
-                      </div>
-                    )}
-
-                    {raidPrep.loadoutConflicts.length > 0 && (
-                      <div class="nrc-synergy-list">
-                        {raidPrep.loadoutConflicts.map((conflict, idx) => (
-                          <div key={`${conflict.kind}-${idx}`} class="nrc-conflict-row">
-                            <span class="nrc-tag nrc-tag-derank">{t("maps.conflictBadge")}</span>
-                            <span>{conflict.summary}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {raidPrep.synergyClusters.length > 0 && (
-                      <div class="nrc-synergy-list">
-                        {raidPrep.synergyClusters.map((cluster) => (
-                          <div key={cluster.id} class="nrc-synergy-row">
-                            <span class="nrc-tag nrc-tag-synergy">{t("maps.synergyBadge")}</span>
-                            <strong>{cluster.summary}</strong>
-                            <span class="nrc-text-muted nrc-text-xs">
-                              {cluster.questTitles.join(" · ")}
+                          {raidPrep.hasTimeWindowConflict && (
+                            <span class="nrc-warn-text nrc-mono">
+                              {t("maps.timeWindowConflictBanner")}
                             </span>
-                          </div>
-                        ))}
+                          )}
+                        </div>
+                      )}
+
+                      {raidPrep.loadoutConflicts.length > 0 && (
+                        <div class="nrc-synergy-list">
+                          {raidPrep.loadoutConflicts.map((conflict, idx) => (
+                            <div key={`${conflict.kind}-${idx}`} class="nrc-conflict-row">
+                              <span class="nrc-tag nrc-tag-derank">{t("maps.conflictBadge")}</span>
+                              <span>{conflict.summary}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {raidPrep.synergyClusters.length > 0 && (
+                        <div class="nrc-synergy-list">
+                          {raidPrep.synergyClusters.map((cluster) => (
+                            <div key={cluster.id} class="nrc-synergy-row">
+                              <span class="nrc-tag nrc-tag-synergy">{t("maps.synergyBadge")}</span>
+                              <strong>{cluster.summary}</strong>
+                              <span class="nrc-text-muted nrc-text-xs">
+                                {cluster.taskTitles.join(" · ")}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
+                  <div class="nrc-prep-card">
+                    <h3 class="nrc-prep-card-title">
+                      {t("maps.actionChecklist", { count: raidPrep.actionChecklist.length })}
+                    </h3>
+                    {raidPrep.actionChecklist.length === 0 ? (
+                      <p class="nrc-text-muted nrc-text-sm">{t("maps.noActionObjs")}</p>
+                    ) : (
+                      <div class="nrc-checklist-groups">
+                        {raidPrep.actionChecklist.map((group) => {
+                          const expiry = group.isRepeatable
+                            ? formatUnlockCountdown(group.endTimeUnix)
+                            : "";
+                          const taskObj = !group.isRepeatable
+                            ? taskIndex.taskById.get(group.taskId)
+                            : undefined;
+                          const fork = taskObj
+                            ? getChoiceComparisonForTask(taskObj.taskId, choiceForkMap)
+                            : null;
+                          const derankRisks = taskObj
+                            ? collectTaskDerankRisks(
+                                taskObj,
+                                taskIndex,
+                                state.traderStatusById,
+                                fork
+                              )
+                            : [];
+                          const hasWarnings = Boolean(fork || derankRisks.length > 0);
+                          return (
+                            <div
+                              key={group.taskId}
+                              class={`nrc-checklist-task ${group.isRepeatable ? "is-repeatable" : ""}`}
+                            >
+                              <div class="nrc-checklist-task-head">
+                                {group.isRepeatable ? (
+                                  <span class="nrc-trader-inline">
+                                    <span
+                                      class="nrc-trader-dot"
+                                      style={{ backgroundColor: group.traderColor }}
+                                    />
+                                    <strong>{group.title}</strong>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    class="nrc-link-btn"
+                                    onClick={() => appStore.openTaskDrawer(group.taskId)}
+                                  >
+                                    <span
+                                      class="nrc-trader-dot"
+                                      style={{ backgroundColor: group.traderColor }}
+                                    />
+                                    <strong>{group.title}</strong>
+                                  </button>
+                                )}
+                                <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
+                                {group.isRepeatable && (
+                                  <RepeatableCategoryBadge
+                                    category={group.repeatableCategory}
+                                    compact
+                                  />
+                                )}
+                                {expiry && (
+                                  <span class="nrc-timegate-pill">
+                                    {t("repeatable.expiresIn", { duration: expiry })}
+                                  </span>
+                                )}
+                                <TaskStatusBadge status={group.status} compact />
+                                <span class="nrc-checklist-pin">
+                                  <PinTaskButton
+                                    taskId={group.taskId}
+                                    pinned={pinnedTaskIds.has(group.taskId)}
+                                    compact
+                                  />
+                                </span>
+                              </div>
+                              {hasWarnings && (
+                                <div class="nrc-task-warning-row">
+                                  <ChoiceForkBadge taskId={group.taskId} fork={fork} compact />
+                                  <DerankRiskBadge risks={derankRisks} compact />
+                                </div>
+                              )}
+                              <ul class="nrc-checklist-objs">
+                                {group.objectives.map((obj) => (
+                                  <li key={obj.objectiveId} class="nrc-checklist-obj">
+                                    <span class="nrc-tag">
+                                      {formatObjectiveTypeLabel(obj.taskType, locale)}
+                                    </span>
+                                    <div class="nrc-checklist-obj-body">
+                                      <span class="nrc-checklist-obj-text">{obj.text}</span>
+                                      <div class="nrc-obj-tags">
+                                        <RaidConstraintsPills
+                                          constraints={obj.raidConstraints}
+                                          daytimeFrom={obj.daytimeFrom}
+                                          daytimeTo={obj.daytimeTo}
+                                        />
+                                      </div>
+                                    </div>
+                                    {obj.required > 1 && (
+                                      <span class="nrc-mono nrc-text-muted">
+                                        {formatNumber(obj.current, locale)}/
+                                        {formatNumber(obj.required, locale)}
+                                      </span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-                )}
-
-                {/* Bring Into Raid */}
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("maps.bringIntoRaid", { count: raidPrep.bringIntoRaid.length })}
-                  </h3>
-                  {raidPrep.bringIntoRaid.length === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("maps.noBringItems")}</p>
-                  ) : (
-                    <ul class="nrc-prep-list">
-                      {raidPrep.bringIntoRaid.map((item) => {
-                        const itemOffers =
-                          !item.isExfilFee && item.tpl
-                            ? evaluateTraderOffersForTpls([item.tpl], {
-                                traderOffers: state.meta?.traderOffers,
-                                questIndex,
-                                statusMaps,
-                                traderStatusById: state.traderStatusById,
-                                inventoryStacks,
-                                localeCode: locale,
-                              })
-                            : [];
-                        return (
-                          <li key={item.key} class="nrc-prep-item">
-                            <div class="nrc-prep-item-top">
-                              <span class="nrc-prep-item-label">
-                                <strong class="nrc-mono">
-                                  {formatNumber(item.totalNeeded, locale)}×
-                                </strong>{" "}
-                                {item.label}
-                                {item.isExfilFee && (
-                                  <span class="nrc-tag nrc-tag-vex" title={t("tooltip.vex")}>
-                                    {item.exfilNames && item.exfilNames.length > 0
-                                      ? t("raidPrep.vexFeeWithNames", {
-                                          exfils: item.exfilNames.join(", "),
-                                        })
-                                      : item.note || t("raidPrep.vexFeeTag")}
-                                  </span>
-                                )}
-                                {item.isSpecialItem && (
-                                  <span class="nrc-tag nrc-tag-event is-event">
-                                    {t("event.special")}
-                                  </span>
-                                )}
-                              </span>
-                              {item.tpl && (
-                                <span
-                                  class={`nrc-mono nrc-text-xs ${item.inStashCount >= item.totalNeeded ? "nrc-ok-text" : "nrc-warn-text"}`}
-                                >
-                                  {t("maps.stashCount", {
-                                    count: formatNumber(item.inStashCount, locale),
-                                  })}
-                                </span>
-                              )}
-                            </div>
-                            <div class="nrc-prep-item-quests">
-                              {item.quests.map((q) => {
-                                const canOpen = questIndex.questById.has(q.questId);
-                                return canOpen ? (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nrc-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title} ({formatNumber(q.count, locale)}×)
-                                  </button>
-                                ) : (
-                                  <span key={q.questId} class="nrc-tag">
-                                    {q.title} ({formatNumber(q.count, locale)}×)
-                                  </span>
-                                );
-                              })}
-                            </div>
-                            {itemOffers.length > 0 && (
-                              <div class="nrc-prep-item-offers">
-                                <TraderOffersBadge offers={itemOffers} compact />
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Keys to Bring */}
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("keys.title", { count: raidPrep.requiredKeys.length })}
-                  </h3>
-                  {raidPrep.requiredKeys.length === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("keys.none")}</p>
-                  ) : (
-                    <ul class="nrc-prep-list nrc-keys-list">
-                      {raidPrep.requiredKeys.map((req) => {
-                        const keyOffers =
-                          req.status === "missing"
-                            ? evaluateTraderOffersForTpls([req.templateId], {
-                                traderOffers: state.meta?.traderOffers,
-                                questIndex,
-                                statusMaps,
-                                traderStatusById: state.traderStatusById,
-                                inventoryStacks,
-                                localeCode: locale,
-                              })
-                            : [];
-                        const statusPill =
-                          req.status === "ready_in_pouch"
-                            ? { className: "is-pouch", text: t("keys.statusInPouch") }
-                            : req.status === "in_stash"
-                              ? {
-                                  className: "is-stash",
-                                  text: t("keys.statusInStash", {
-                                    count: formatNumber(req.inStashCount, locale),
-                                  }),
-                                }
-                              : { className: "is-missing", text: t("keys.statusMissing") };
-
-                        return (
-                          <li key={req.templateId} class="nrc-prep-item">
-                            <div class="nrc-prep-item-top">
-                              <span class="nrc-prep-item-label">
-                                <span>{req.label}</span>
-                                {req.room && (
-                                  <span class="nrc-text-muted nrc-text-xs"> · {req.room}</span>
-                                )}
-                                {req.optional && <span class="nrc-tag">{t("keys.optional")}</span>}
-                              </span>
-                              <div class="nrc-tag-row">
-                                {req.remainingUses !== null && req.maxUses !== null && (
-                                  <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                    {t("keys.usesRemaining", {
-                                      remaining: formatNumber(req.remainingUses, locale),
-                                      max: formatNumber(req.maxUses, locale),
-                                    })}
-                                  </span>
-                                )}
-                                <span
-                                  class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}
-                                >
-                                  {statusPill.text}
-                                </span>
-                              </div>
-                            </div>
-                            <div class="nrc-prep-item-quests">
-                              {req.quests.map((q) =>
-                                questIndex.questById.has(q.questId) ? (
-                                  <button
-                                    key={q.questId}
-                                    type="button"
-                                    class="nrc-link-chip"
-                                    onClick={() => appStore.openQuestDrawer(q.questId)}
-                                  >
-                                    {q.title}
-                                  </button>
-                                ) : (
-                                  <span key={q.questId} class="nrc-tag">
-                                    {q.title}
-                                  </span>
-                                )
-                              )}
-                            </div>
-                            {keyOffers.length > 0 && (
-                              <div class="nrc-prep-item-offers">
-                                <TraderOffersBadge offers={keyOffers} compact />
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Required Gear & Weapons */}
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("maps.requiredGear", { count: raidPrep.loadoutRequirements.length })}
-                  </h3>
-                  {raidPrep.loadoutRequirements.length === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("maps.noRequiredGear")}</p>
-                  ) : (
-                    <ul class="nrc-prep-list">
-                      {raidPrep.loadoutRequirements.map((req, idx) => (
-                        <li key={`${req.kind}-${idx}`} class="nrc-prep-item">
-                          <div class="nrc-prep-item-top">
-                            <span class="nrc-prep-item-label">
-                              <span class="nrc-tag">{constraintKindLabel(req.kind)}</span>{" "}
-                              <span>{req.summary}</span>
-                            </span>
-                          </div>
-                          <div class="nrc-prep-item-quests">
-                            {req.quests.map((q) => {
-                              const canOpen = questIndex.questById.has(q.questId);
-                              return canOpen ? (
-                                <button
-                                  key={q.questId}
-                                  type="button"
-                                  class="nrc-link-chip"
-                                  onClick={() => appStore.openQuestDrawer(q.questId)}
-                                >
-                                  {q.title}
-                                </button>
-                              ) : (
-                                <span key={q.questId} class="nrc-tag">
-                                  {q.title}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Loot / Acquire In Raid */}
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("maps.lootInRaid", { count: totalLootCount })}
-                  </h3>
-                  {totalLootCount === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("maps.noLootItems")}</p>
-                  ) : (
-                    <ul class="nrc-prep-list">
-                      {raidPrep.questItemsToExtract.map((item) => (
-                        <li key={`qi-${item.key}`} class="nrc-prep-item">
-                          <div class="nrc-prep-item-top">
-                            <span class="nrc-prep-item-label">
-                              <strong class="nrc-mono">
-                                {formatNumber(item.totalNeeded, locale)}×
-                              </strong>{" "}
-                              {item.label}{" "}
-                              <span class="nrc-tag nrc-tag-kappa">{t("maps.questItemTag")}</span>
-                            </span>
-                          </div>
-                          <div class="nrc-prep-item-quests">
-                            {item.quests.map((q) => {
-                              const canOpen = questIndex.questById.has(q.questId);
-                              return canOpen ? (
-                                <button
-                                  key={q.questId}
-                                  type="button"
-                                  class="nrc-link-chip"
-                                  onClick={() => appStore.openQuestDrawer(q.questId)}
-                                >
-                                  {q.title}
-                                </button>
-                              ) : (
-                                <span key={q.questId} class="nrc-tag">
-                                  {q.title}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </li>
-                      ))}
-                      {firLootItems.map((item) => (
-                        <li key={`fir-${item.key}`} class="nrc-prep-item">
-                          <div class="nrc-prep-item-top">
-                            <span class="nrc-prep-item-label">
-                              <strong class="nrc-mono">
-                                {formatNumber(item.totalNeeded, locale)}×
-                              </strong>{" "}
-                              {item.label}{" "}
-                              <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                                {t("maps.firLootTag")}
-                              </span>
-                            </span>
-                          </div>
-                          <div class="nrc-prep-item-quests">
-                            {item.quests.map((q) =>
-                              q.isRepeatable || !questIndex.questById.has(q.questId) ? (
-                                <span key={q.questId} class="nrc-tag">
-                                  {q.title}
-                                </span>
-                              ) : (
-                                <button
-                                  key={q.questId}
-                                  type="button"
-                                  class="nrc-link-chip"
-                                  onClick={() => appStore.openQuestDrawer(q.questId)}
-                                >
-                                  {q.title}
-                                </button>
-                              )
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Required Exfils & Transits */}
-                <div class="nrc-prep-card">
-                  <h3 class="nrc-prep-card-title">
-                    {t("raidPrep.requiredExfilsTitle", {
-                      count: raidPrep.exfilRequirements.length,
-                    })}
-                  </h3>
-                  {raidPrep.exfilRequirements.length === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("raidPrep.noExfilRequirements")}</p>
-                  ) : (
-                    <ul class="nrc-prep-list">
-                      {raidPrep.exfilRequirements.map((exfil: RaidPrepExfilRequirement) => {
-                        const hasDistinctRawName =
-                          Boolean(exfil.exitName) &&
-                          exfil.exitName.trim().toLowerCase() !==
-                            exfil.displayName.trim().toLowerCase();
-                        const feeLabel =
-                          exfil.requiredItemCount > 0 && exfil.requiredItemLabel
-                            ? `${formatNumber(exfil.requiredItemCount, locale)} ${exfil.requiredItemLabel}`
-                            : "";
-                        const reqLower = (exfil.passageRequirement ?? "").trim().toLowerCase();
-                        const slot = exfil.requiredSlot?.trim() || "";
-                        let passageTag: string | null = null;
-                        let passageClass = "";
-
-                        if (reqLower === "empty" || (slot && reqLower === "requiredslot")) {
-                          if (reqLower === "empty" && slot.toLowerCase() === "backpack") {
-                            passageTag = t("raidPrep.noBackpack");
-                          } else if (reqLower === "empty" && slot) {
-                            passageTag = t("raidPrep.emptySlot", { slot });
-                          } else if (reqLower === "empty") {
-                            passageTag = t("raidPrep.badgeEmptySlot");
-                          } else {
-                            passageTag = t("raidPrep.requiredSlot", { slot });
-                          }
-                          passageClass = "is-slot";
-                        } else if (slot) {
-                          passageTag = t("raidPrep.requiredSlot", { slot });
-                          passageClass = "is-slot";
-                        } else if (reqLower === "scavcooperation") {
-                          passageTag = t("raidPrep.badgeScavCoop");
-                          passageClass = "is-coop";
-                        } else if (reqLower === "train") {
-                          passageTag = t("raidPrep.badgeTrain");
-                          passageClass = "is-train";
-                        } else if (reqLower === "timer") {
-                          passageTag = t("raidPrep.badgeTimer");
-                          passageClass = "is-timer";
-                        } else if (reqLower === "worldevent") {
-                          passageTag = t("raidPrep.badgeWorldEvent");
-                          passageClass = "is-event";
-                        } else if (
-                          reqLower &&
-                          reqLower !== "none" &&
-                          reqLower !== "transferitem" &&
-                          reqLower !== "transit"
-                        ) {
-                          passageTag = exfil.passageRequirement;
-                        }
-
-                        return (
-                          <li key={exfil.key} class="nrc-prep-item">
-                            <div class="nrc-prep-item-top">
-                              <span class="nrc-prep-item-label nrc-exfil-item-label">
-                                <strong>{exfil.displayName}</strong>
-                                {hasDistinctRawName && (
-                                  <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                                    ({exfil.exitName})
-                                  </span>
-                                )}
-                              </span>
-                              <span class="nrc-tag-row">
-                                {exfil.isPaidVex && (
-                                  <span class="nrc-tag nrc-tag-vex" title={t("tooltip.vex")}>
-                                    {feeLabel
-                                      ? t("raidPrep.badgePaidVexWithFee", { fee: feeLabel })
-                                      : t("raidPrep.badgePaidVex")}
-                                  </span>
-                                )}
-                                {exfil.isTransit && (
-                                  <span class="nrc-tag nrc-tag-transit">
-                                    {t("raidPrep.badgeTransit")}
-                                  </span>
-                                )}
-                                {passageTag && (
-                                  <span class={`nrc-tag nrc-tag-passage ${passageClass}`}>
-                                    {passageTag}
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                            {exfil.requirementTip && (
-                              <p class="nrc-text-muted nrc-text-xs nrc-exfil-tip">
-                                {exfil.requirementTip}
-                              </p>
-                            )}
-                            {exfil.questIds.length > 0 && (
-                              <div class="nrc-prep-item-quests">
-                                {exfil.questIds.map((qid, qIdx) => {
-                                  const title = exfil.questTitles[qIdx] ?? qid;
-                                  return questIndex.questById.has(qid) ? (
-                                    <button
-                                      key={qid}
-                                      type="button"
-                                      class="nrc-link-chip"
-                                      onClick={() => appStore.openQuestDrawer(qid)}
-                                    >
-                                      {title}
-                                    </button>
-                                  ) : (
-                                    <span key={qid} class="nrc-tag">
-                                      {title}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Action Checklist (Active + optional Available + Active/Available Repeatables) */}
-                <div class="nrc-prep-card nrc-prep-card-wide">
-                  <h3 class="nrc-prep-card-title">
-                    {t("maps.actionChecklist", { count: raidPrep.actionChecklist.length })}
-                  </h3>
-                  {raidPrep.actionChecklist.length === 0 ? (
-                    <p class="nrc-text-muted nrc-text-sm">{t("maps.noActionObjs")}</p>
-                  ) : (
-                    <div class="nrc-checklist-groups">
-                      {raidPrep.actionChecklist.map((group) => {
-                        const expiry = group.isRepeatable
-                          ? formatUnlockCountdown(group.endTimeUnix)
-                          : "";
-                        const questObj = !group.isRepeatable
-                          ? questIndex.questById.get(group.questId)
-                          : undefined;
-                        const fork = questObj
-                          ? getChoiceComparisonForQuest(questObj.questId, choiceForkMap)
-                          : null;
-                        const derankRisks = questObj
-                          ? collectQuestDerankRisks(
-                              questObj,
-                              questIndex,
-                              state.traderStatusById,
-                              fork
-                            )
-                          : [];
-                        const hasWarnings = Boolean(fork || derankRisks.length > 0);
-                        return (
-                          <div
-                            key={group.questId}
-                            class={`nrc-checklist-quest ${group.isRepeatable ? "is-repeatable" : ""}`}
-                          >
-                            <div class="nrc-checklist-quest-head">
-                              {group.isRepeatable ? (
-                                <span class="nrc-trader-inline">
-                                  <span
-                                    class="nrc-trader-dot"
-                                    style={{ backgroundColor: group.traderColor }}
-                                  />
-                                  <strong>{group.title}</strong>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  class="nrc-link-btn"
-                                  onClick={() => appStore.openQuestDrawer(group.questId)}
-                                >
-                                  <span
-                                    class="nrc-trader-dot"
-                                    style={{ backgroundColor: group.traderColor }}
-                                  />
-                                  <strong>{group.title}</strong>
-                                </button>
-                              )}
-                              <span class="nrc-text-muted nrc-text-xs">{group.traderName}</span>
-                              {group.isRepeatable && (
-                                <RepeatableCategoryBadge
-                                  category={group.repeatableCategory}
-                                  compact
-                                />
-                              )}
-                              {expiry && (
-                                <span class="nrc-timegate-pill">
-                                  {t("repeatable.expiresIn", { duration: expiry })}
-                                </span>
-                              )}
-                              <QuestStatusBadge status={group.status} compact />
-                              <span class="nrc-checklist-pin">
-                                <PinQuestButton
-                                  questId={group.questId}
-                                  pinned={pinnedQuestIds.has(group.questId)}
-                                  compact
-                                />
-                              </span>
-                            </div>
-                            {hasWarnings && (
-                              <div class="nrc-quest-warning-row">
-                                <ChoiceForkBadge questId={group.questId} fork={fork} compact />
-                                <DerankRiskBadge risks={derankRisks} compact />
-                              </div>
-                            )}
-                            <ul class="nrc-checklist-objs">
-                              {group.objectives.map((obj) => (
-                                <li key={obj.objectiveId} class="nrc-checklist-obj">
-                                  <span class="nrc-tag">
-                                    {formatObjectiveTypeLabel(obj.questType, locale)}
-                                  </span>
-                                  <div class="nrc-checklist-obj-body">
-                                    <span class="nrc-checklist-obj-text">{obj.text}</span>
-                                    <div class="nrc-obj-tags">
-                                      <RaidConstraintsPills
-                                        constraints={obj.raidConstraints}
-                                        daytimeFrom={obj.daytimeFrom}
-                                        daytimeTo={obj.daytimeTo}
-                                      />
-                                    </div>
-                                  </div>
-                                  {obj.required > 1 && (
-                                    <span class="nrc-mono nrc-text-muted">
-                                      {formatNumber(obj.current, locale)}/
-                                      {formatNumber(obj.required, locale)}
-                                    </span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               </>
             ) : (

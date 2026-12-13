@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace NyxRaidCompanion.Core.Models;
@@ -11,4 +12,13 @@ public sealed record MapExfilDto(
     [property: JsonPropertyName("requiredItemCount")] int? RequiredItemCount = null,
     [property: JsonPropertyName("requiredSlot")] string? RequiredSlot = null,
     [property: JsonPropertyName("requirementTip")] string? RequirementTip = null,
-    [property: JsonPropertyName("eligibleForPmc")] bool? EligibleForPmc = null);
+    [property: JsonPropertyName("eligibleForPmc")] bool? EligibleForPmc = null,
+    [property: JsonPropertyName("requirements"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MapExfilRequirementDto>? Requirements = null);
+
+public sealed record MapExfilRequirementDto(
+    [property: JsonPropertyName("passageRequirement")] string? PassageRequirement,
+    [property: JsonPropertyName("requiredItemTpl")] string? RequiredItemTpl,
+    [property: JsonPropertyName("requiredItemLabel")] string? RequiredItemLabel,
+    [property: JsonPropertyName("requiredItemCount")] int? RequiredItemCount,
+    [property: JsonPropertyName("requiredSlot")] string? RequiredSlot,
+    [property: JsonPropertyName("requirementTip")] string? RequirementTip);

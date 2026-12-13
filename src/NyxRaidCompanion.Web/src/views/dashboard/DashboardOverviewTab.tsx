@@ -1,43 +1,42 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { GlobalPinnedLootPanel } from "../../components/GlobalPinnedLootPanel";
-import { IconPin } from "../../components/Icons";
-import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar";
+import { IconLock, IconPin } from "../../components/Icons";
+import { formatTaskInventoryActionLabel } from "../../components/LiveAlertsBar";
 import { RecapEventList } from "../../components/PostRaidRecapPopover";
-import { RaidPrepPanel } from "../../components/RaidPrepPanel";
 import {
   ChoiceForkBadge,
   DerankRiskBadge,
-  PinQuestButton,
-  QuestStatusBadge,
+  PinTaskButton,
   RepeatableCategoryBadge,
+  TaskStatusBadge,
 } from "../../components/StatusViews";
+import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
 import { buildDashboardCraftingAvailability, parseHideoutPinKey } from "../../domain/hideoutIntel";
 import {
-  analyzeQuestInventory,
+  analyzeTaskInventory,
   findHandInReadyObjectives,
   type PostRaidRecapEvent,
 } from "../../domain/liveLoadout";
 import {
   buildChoiceForkMap,
   buildXpMilestoneForecast,
-  collectQuestDerankRisks,
+  collectTaskDerankRisks,
   formatUnlockCountdown,
-  getChoiceComparisonForQuest,
+  getChoiceComparisonForTask,
 } from "../../domain/progressionIntel";
-import {
-  type BuiltQuestIndex,
-  formatRewardAmount,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isNonRaidMapId,
-  isQuestActiveStatus,
-  type LiveStatusMaps,
-  normalizeMapBucketId,
-} from "../../domain/questIndex";
 import { rankRecommendedRaidMaps } from "../../domain/raidPrep";
-import { evaluateRepeatableQuestsTriage } from "../../domain/repeatableTriage";
+import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
+import {
+  type BuiltTaskIndex,
+  formatRewardAmount,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  getTraderAccessState,
+  isTaskActiveStatus,
+  type LiveStatusMaps,
+} from "../../domain/taskIndex";
 import { formatNumber, type Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -47,20 +46,27 @@ import type {
   HideoutAreaProgressDto,
   HideoutProgressResponseDto,
   PmcLoadoutSnapshotDto,
-  QuestStatusProfileDto,
-  RepeatableQuestDto,
+  RaidBoardMetaTraderDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskStatusProfileDto,
 } from "../../types/api";
-import { QuestStatus } from "../../types/api";
-import { clampPercent, formatCountdown } from "./dashboardUtils";
+import { TaskStatus } from "../../types/api";
+import {
+  clampPercent,
+  computeNextLoyaltyGap,
+  formatCountdown,
+  formatTraderSalesCompact,
+} from "./dashboardUtils";
 
 export interface DashboardOverviewTabProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   pmcLevelCumulativeXp?: readonly number[] | null;
-  activeProfile?: QuestStatusProfileDto | null;
-  repeatableQuests?: readonly RepeatableQuestDto[];
-  pinnedQuestIds?: ReadonlySet<string>;
+  activeProfile?: TaskStatusProfileDto | null;
+  repeatableTasks?: readonly RepeatableTaskDto[];
+  pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
   pinnedCraftIds?: ReadonlySet<string>;
   hideoutProgress?: HideoutProgressResponseDto | null;
@@ -73,12 +79,12 @@ export interface DashboardOverviewTabProps {
 }
 
 export function DashboardOverviewTab({
-  questIndex,
+  taskIndex,
   statusMaps,
   pmcLevelCumulativeXp,
   activeProfile,
-  repeatableQuests,
-  pinnedQuestIds,
+  repeatableTasks,
+  pinnedTaskIds,
   pinnedHideoutTargets,
   pinnedCraftIds,
   hideoutProgress,
@@ -86,17 +92,16 @@ export function DashboardOverviewTab({
   loadout,
   recapEvents,
   achievementsProgress,
-  selectedMapId,
   t,
 }: DashboardOverviewTabProps): JSX.Element {
   const { locale } = useTranslation();
   const state = useAppStore();
-  const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
-  const raidPrepRef = useRef<HTMLDivElement>(null);
   const effectivePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
-  const effectiveRepeatables = repeatableQuests ?? state.repeatableQuests;
+  const effectiveRepeatables = repeatableTasks ?? state.repeatableTasks;
   const effectiveInventoryStacks = inventoryStacks ?? state.inventoryStacks;
-  const effectivePinnedQuestIds = pinnedQuestIds ?? state.pinnedQuestIds;
+  const effectivePinnedTaskIds = pinnedTaskIds ?? state.pinnedTaskIds;
+  const effectiveProfile = activeProfile ?? state.activeProfile;
+  const playerLevel = effectiveProfile?.level ?? 1;
   const activeCraftsRaw = hideoutProgress?.activeCrafts ?? [];
   const hasRunningCraftTimer = useMemo(
     () =>
@@ -121,11 +126,36 @@ export function DashboardOverviewTab({
     return () => window.clearInterval(timer);
   }, [hasRunningCraftTimer, hasRepeatableExpiryTimer]);
 
-  const scrollToRaidPrep = () => {
-    window.setTimeout(() => {
-      raidPrepRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 30);
-  };
+  const traderMetaById = useMemo(() => {
+    const map = new Map<string, RaidBoardMetaTraderDto>();
+    for (const metaTrader of taskIndex.traders) {
+      map.set(metaTrader.traderId, metaTrader);
+    }
+    for (const metaTrader of state.meta?.traders ?? []) {
+      map.set(metaTrader.traderId, metaTrader);
+    }
+    return map;
+  }, [taskIndex.traders, state.meta?.traders]);
+
+  const { traderStatsById, tasksByTraderId } = useMemo(() => {
+    const map = new Map<string, { total: number; complete: number; active: number }>();
+    const qMap = new Map<string, TaskBranchDto[]>();
+    for (const tr of taskIndex.traders) {
+      map.set(tr.traderId, { total: 0, complete: 0, active: 0 });
+      qMap.set(tr.traderId, []);
+    }
+    for (const q of taskIndex.allTasks) {
+      const status = getTaskStatus(q.taskId, statusMaps);
+      const tb = map.get(q.traderId);
+      if (tb) {
+        tb.total++;
+        if (status === TaskStatus.Success) tb.complete++;
+        else if (isTaskActiveStatus(status)) tb.active++;
+      }
+      qMap.get(q.traderId)?.push(q);
+    }
+    return { traderStatsById: map, tasksByTraderId: qMap };
+  }, [taskIndex, statusMaps]);
 
   const summary = useMemo(() => {
     let total = 0;
@@ -135,17 +165,17 @@ export function DashboardOverviewTab({
     let kappaTotal = 0;
     let kappaComplete = 0;
 
-    for (const q of questIndex.allQuests) {
+    for (const q of taskIndex.allTasks) {
       total++;
-      const status = getQuestStatus(q.questId, statusMaps);
-      const isDone = status === QuestStatus.Success;
+      const status = getTaskStatus(q.taskId, statusMaps);
+      const isDone = status === TaskStatus.Success;
       if (isDone) complete++;
-      else if (isQuestActiveStatus(status)) active++;
-      else if (status === QuestStatus.AvailableForStart || status === QuestStatus.AvailableAfter) {
+      else if (isTaskActiveStatus(status)) active++;
+      else if (status === TaskStatus.AvailableForStart || status === TaskStatus.AvailableAfter) {
         available++;
       }
 
-      if (questIndex.kappaRequiredIds.has(q.questId)) {
+      if (taskIndex.kappaRequiredIds.has(q.taskId)) {
         kappaTotal++;
         if (isDone) kappaComplete++;
       }
@@ -161,7 +191,7 @@ export function DashboardOverviewTab({
       kappaComplete,
       kappaPct: clampPercent(kappaComplete, kappaTotal),
     };
-  }, [questIndex, statusMaps]);
+  }, [taskIndex, statusMaps]);
 
   const achSummary = achievementsProgress?.summary ?? {
     total: 0,
@@ -181,76 +211,76 @@ export function DashboardOverviewTab({
         level: activeProfile?.level ?? 1,
         experience: activeProfile?.experience ?? 0,
         pmcLevelCumulativeXp,
-        questIndex,
+        taskIndex,
         statusMaps,
-        repeatableQuests,
+        repeatableTasks,
       }),
-    [activeProfile, pmcLevelCumulativeXp, questIndex, statusMaps, repeatableQuests]
+    [activeProfile, pmcLevelCumulativeXp, taskIndex, statusMaps, repeatableTasks]
   );
 
   const pinnedRecommendedMaps = useMemo(() => {
-    if (!pinnedQuestIds || pinnedQuestIds.size === 0) return [];
-    return rankRecommendedRaidMaps(questIndex, statusMaps, {
-      pinnedQuestIds,
-      repeatableQuests,
-      includeAvailable: includeAvailableInPrep,
+    if (!pinnedTaskIds || pinnedTaskIds.size === 0) return [];
+    return rankRecommendedRaidMaps(taskIndex, statusMaps, {
+      pinnedTaskIds,
+      repeatableTasks,
+      includeAvailable: false,
       pinnedOnly: true,
     })
       .filter(
         (m) =>
-          m.pinnedQuestCount > 0 &&
-          (m.score > 0 || m.activeQuestCount > 0 || m.availableQuestCount > 0)
+          m.pinnedTaskCount > 0 &&
+          (m.score > 0 || m.activeTaskCount > 0 || m.availableTaskCount > 0)
       )
       .slice(0, 4);
-  }, [questIndex, statusMaps, pinnedQuestIds, repeatableQuests, includeAvailableInPrep]);
+  }, [taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]);
 
   const recommendedMaps = useMemo(
     () =>
-      rankRecommendedRaidMaps(questIndex, statusMaps, {
-        pinnedQuestIds,
-        repeatableQuests,
-        includeAvailable: includeAvailableInPrep,
+      rankRecommendedRaidMaps(taskIndex, statusMaps, {
+        pinnedTaskIds,
+        repeatableTasks,
+        includeAvailable: false,
         pinnedOnly: false,
       })
-        .filter((m) => m.score > 0 || m.activeQuestCount > 0 || m.availableQuestCount > 0)
+        .filter((m) => m.score > 0 || m.activeTaskCount > 0 || m.availableTaskCount > 0)
         .slice(0, 4),
-    [questIndex, statusMaps, pinnedQuestIds, repeatableQuests, includeAvailableInPrep]
+    [taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]
   );
 
-  const pinnedQuests = useMemo(() => {
-    if (!pinnedQuestIds || pinnedQuestIds.size === 0) return [];
+  const pinnedTasks = useMemo(() => {
+    if (!pinnedTaskIds || pinnedTaskIds.size === 0) return [];
     const list: Array<{
-      questId: string;
+      taskId: string;
       title: string;
       traderName: string;
       traderColor: string;
-      status: QuestStatus;
+      status: TaskStatus;
     }> = [];
-    for (const qid of pinnedQuestIds) {
-      const q = questIndex.questById.get(qid);
+    for (const tid of pinnedTaskIds) {
+      const q = taskIndex.taskById.get(tid);
       if (q) {
         list.push({
-          questId: q.questId,
-          title: getQuestDisplayTitle(q),
-          traderName: questIndex.traderById.get(q.traderId)?.name ?? q.traderId,
-          traderColor: questIndex.traderColorById.get(q.traderId) ?? "#64748b",
-          status: getQuestStatus(q.questId, statusMaps),
+          taskId: q.taskId,
+          title: getTaskDisplayTitle(q),
+          traderName: taskIndex.traderById.get(q.traderId)?.name ?? q.traderId,
+          traderColor: taskIndex.traderColorById.get(q.traderId) ?? "#64748b",
+          status: getTaskStatus(q.taskId, statusMaps),
         });
       } else {
-        const rq = repeatableQuests?.find((r) => r.questId === qid);
+        const rq = repeatableTasks?.find((r) => r.taskId === tid);
         if (rq) {
           list.push({
-            questId: rq.questId,
+            taskId: rq.taskId,
             title: rq.title,
             traderName: rq.traderName,
-            traderColor: questIndex.traderColorById.get(rq.traderId) ?? "#64748b",
+            traderColor: taskIndex.traderColorById.get(rq.traderId) ?? "#64748b",
             status: rq.status,
           });
         }
       }
     }
     return list;
-  }, [pinnedQuestIds, questIndex, statusMaps, repeatableQuests]);
+  }, [pinnedTaskIds, taskIndex, statusMaps, repeatableTasks]);
 
   const pinnedHideoutEntries = useMemo(() => {
     if (!pinnedHideoutTargets || pinnedHideoutTargets.size === 0) return [];
@@ -301,24 +331,24 @@ export function DashboardOverviewTab({
     () =>
       buildDashboardCraftingAvailability({
         hideoutProgress: hideoutProgress ?? null,
-        questIndex,
+        taskIndex,
         statusMaps,
         inventoryStacks: inventoryStacks ?? [],
-        pinnedQuestIds,
+        pinnedTaskIds,
         pinnedHideoutTargets,
         pinnedCraftIds: effectivePinnedCraftIds,
-        repeatableQuests,
+        repeatableTasks,
         nowUnix,
       }),
     [
       hideoutProgress,
-      questIndex,
+      taskIndex,
       statusMaps,
       inventoryStacks,
-      pinnedQuestIds,
+      pinnedTaskIds,
       pinnedHideoutTargets,
       effectivePinnedCraftIds,
-      repeatableQuests,
+      repeatableTasks,
       nowUnix,
     ]
   );
@@ -327,61 +357,44 @@ export function DashboardOverviewTab({
 
   const handInSummary = useMemo(
     () =>
-      findHandInReadyObjectives(questIndex, statusMaps, inventoryStacks ?? [], loadout, {
-        repeatableQuests,
+      findHandInReadyObjectives(taskIndex, statusMaps, inventoryStacks ?? [], loadout, {
+        repeatableTasks,
       }),
-    [questIndex, statusMaps, inventoryStacks, loadout, repeatableQuests]
+    [taskIndex, statusMaps, inventoryStacks, loadout, repeatableTasks]
   );
 
   const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(questIndex, statusMaps, state.traderStatusById),
-    [questIndex, statusMaps, state.traderStatusById]
+    () => buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById),
+    [taskIndex, statusMaps, state.traderStatusById]
   );
 
-  const questInventory = useMemo(
-    () => analyzeQuestInventory(loadout, questIndex, statusMaps, repeatableQuests),
-    [loadout, questIndex, statusMaps, repeatableQuests]
+  const taskInventory = useMemo(
+    () => analyzeTaskInventory(loadout, taskIndex, statusMaps, repeatableTasks),
+    [loadout, taskIndex, statusMaps, repeatableTasks]
   );
 
   const repeatableTriageItems = useMemo(
     () =>
-      evaluateRepeatableQuestsTriage(
+      evaluateRepeatableTasksTriage(
         effectiveRepeatables,
-        questIndex,
+        taskIndex,
         statusMaps,
         effectiveInventoryStacks,
         nowUnix
       ),
-    [effectiveRepeatables, questIndex, statusMaps, effectiveInventoryStacks, nowUnix]
+    [effectiveRepeatables, taskIndex, statusMaps, effectiveInventoryStacks, nowUnix]
   );
 
-  const hasQuestStorage =
-    questInventory.raidItems.length > 0 || questInventory.stashItems.length > 0;
+  const hasTaskStorage = taskInventory.raidItems.length > 0 || taskInventory.stashItems.length > 0;
   const recentRecapEvents = (recapEvents ?? []).slice(0, 8);
   const showIntelGrid =
     hideoutReadyCount > 0 ||
     handInSummary.alerts.length > 0 ||
-    hasQuestStorage ||
+    hasTaskStorage ||
     recentRecapEvents.length > 0;
 
   const levelPct = Math.round(xpForecast.currentLevelProgress01 * 100);
-  const totalPinnedCount = pinnedQuests.length + pinnedHideoutEntries.length;
-
-  const raidMaps = useMemo(
-    () => questIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
-    [questIndex.maps]
-  );
-  const normalizedSelected = normalizeMapBucketId(selectedMapId);
-  const validRaidSelected = normalizedSelected
-    ? (raidMaps.find((m) => m.mapId.toLowerCase() === normalizedSelected.toLowerCase())?.mapId ??
-      null)
-    : null;
-  const effectiveRaidPrepMapId =
-    validRaidSelected ??
-    (state.raidPrepPinnedOnly ? pinnedRecommendedMaps[0]?.mapId : undefined) ??
-    recommendedMaps[0]?.mapId ??
-    raidMaps[0]?.mapId ??
-    null;
+  const totalPinnedCount = pinnedTasks.length + pinnedHideoutEntries.length;
 
   return (
     <div class="nrc-overview-tab">
@@ -411,11 +424,11 @@ export function DashboardOverviewTab({
             <div class="nrc-progress-fill is-gold" style={{ width: `${summary.kappaPct}%` }} />
           </div>
           <div class="nrc-kpi-actions">
-            {questIndex.questById.has(questIndex.collectorQuestId) && (
+            {taskIndex.taskById.has(taskIndex.collectorTaskId) && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
-                onClick={() => appStore.focusQuestPath(questIndex.collectorQuestId)}
+                onClick={() => appStore.focusTaskPath(taskIndex.collectorTaskId)}
               >
                 {t("dashboard.focusKappaPath")}
               </button>
@@ -441,13 +454,15 @@ export function DashboardOverviewTab({
               {t("dashboard.availableSummary", { count: summary.available })}
             </span>
           </strong>
-          {raidMaps.length > 0 && (
-            <div class="nrc-kpi-actions">
-              <button type="button" class="nrc-btn nrc-btn-xs" onClick={scrollToRaidPrep}>
-                {t("overview.jumpToRaidPrep")}
-              </button>
-            </div>
-          )}
+          <div class="nrc-kpi-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.setView("raid-prep")}
+            >
+              {t("overview.jumpToRaidPrep")}
+            </button>
+          </div>
         </div>
 
         <div class="nrc-kpi-card">
@@ -510,7 +525,7 @@ export function DashboardOverviewTab({
             <span class="nrc-ok-text">{t("dashboard.readyTurnInXp")}</span>
             <span>
               {t("dashboard.xpQuestsSummary", {
-                count: xpForecast.readyQuestCount,
+                count: xpForecast.readyTaskCount,
                 xp: formatNumber(xpForecast.readyXp, locale),
                 level: xpForecast.projectedReadyLevel,
               })}
@@ -520,7 +535,7 @@ export function DashboardOverviewTab({
             <span class="nrc-gold-text">{t("dashboard.activeInProgressXp")}</span>
             <span>
               {t("dashboard.xpQuestsSummary", {
-                count: xpForecast.inProgressQuestCount,
+                count: xpForecast.inProgressTaskCount,
                 xp: formatNumber(xpForecast.inProgressXp, locale),
                 level: xpForecast.projectedActiveLevel,
               })}
@@ -618,14 +633,14 @@ export function DashboardOverviewTab({
               </div>
               <div class="nrc-mini-list">
                 {handInSummary.alerts.map((alert) => {
-                  const color = questIndex.traderColorById.get(alert.traderId) ?? "#64748b";
-                  const canOpen = !alert.isRepeatable && questIndex.questById.has(alert.questId);
-                  const questObj = canOpen ? questIndex.questById.get(alert.questId) : undefined;
-                  const fork = questObj
-                    ? getChoiceComparisonForQuest(questObj.questId, choiceForkMap)
+                  const color = taskIndex.traderColorById.get(alert.traderId) ?? "#64748b";
+                  const canOpen = !alert.isRepeatable && taskIndex.taskById.has(alert.taskId);
+                  const taskObj = canOpen ? taskIndex.taskById.get(alert.taskId) : undefined;
+                  const fork = taskObj
+                    ? getChoiceComparisonForTask(taskObj.taskId, choiceForkMap)
                     : null;
-                  const derankRisks = questObj
-                    ? collectQuestDerankRisks(questObj, questIndex, state.traderStatusById, fork)
+                  const derankRisks = taskObj
+                    ? collectTaskDerankRisks(taskObj, taskIndex, state.traderStatusById, fork)
                     : [];
                   const hasWarnings = Boolean(fork || derankRisks.length > 0);
                   return (
@@ -639,12 +654,12 @@ export function DashboardOverviewTab({
                           <button
                             type="button"
                             class="nrc-link-btn nrc-mini-row-title"
-                            onClick={() => appStore.openQuestDrawer(alert.questId)}
+                            onClick={() => appStore.openTaskDrawer(alert.taskId)}
                           >
-                            {alert.questTitle}
+                            {alert.taskTitle}
                           </button>
                         ) : (
-                          <span class="nrc-mini-row-title">{alert.questTitle}</span>
+                          <span class="nrc-mini-row-title">{alert.taskTitle}</span>
                         )}
                         <span class="nrc-tag nrc-tag-handin is-compact">{t("handIn.badge")}</span>
                       </div>
@@ -662,7 +677,7 @@ export function DashboardOverviewTab({
                       </div>
                       {hasWarnings && (
                         <div class="nrc-handin-row-warnings">
-                          <ChoiceForkBadge questId={alert.questId} fork={fork} compact />
+                          <ChoiceForkBadge taskId={alert.taskId} fork={fork} compact />
                           <DerankRiskBadge risks={derankRisks} compact />
                         </div>
                       )}
@@ -673,23 +688,23 @@ export function DashboardOverviewTab({
             </section>
           )}
 
-          {hasQuestStorage && (
+          {hasTaskStorage && (
             <section class="nrc-forecast-card">
               <h3 class="nrc-section-heading">{t("overview.questStorageTitle")}</h3>
 
-              {questInventory.raidItems.length > 0 && (
+              {taskInventory.raidItems.length > 0 && (
                 <div class="nrc-storage-group is-risk">
                   <div class="nrc-storage-group-head">
                     <strong>{t("overview.inRaidPouchHeading")}</strong>
-                    <span class="nrc-mono nrc-text-xs">{questInventory.raidItems.length}</span>
+                    <span class="nrc-mono nrc-text-xs">{taskInventory.raidItems.length}</span>
                   </div>
                   <div class="nrc-mini-list">
-                    {questInventory.raidItems.map((item) => {
-                      const primaryQuest = item.linkedQuests[0] ?? null;
+                    {taskInventory.raidItems.map((item) => {
+                      const primaryTask = item.linkedTasks[0] ?? null;
                       const canOpen = Boolean(
-                        primaryQuest &&
-                          !primaryQuest.isRepeatable &&
-                          questIndex.questById.has(primaryQuest.questId)
+                        primaryTask &&
+                          !primaryTask.isRepeatable &&
+                          taskIndex.taskById.has(primaryTask.taskId)
                       );
                       return (
                         <div key={item.itemId || item.templateId} class="nrc-storage-row">
@@ -698,28 +713,28 @@ export function DashboardOverviewTab({
                             <span
                               class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
                             >
-                              {formatQuestInventoryActionLabel(
+                              {formatTaskInventoryActionLabel(
                                 item.recommendedAction,
-                                primaryQuest,
+                                primaryTask,
                                 t,
                                 true
                               )}
                             </span>
                           </div>
-                          {primaryQuest &&
+                          {primaryTask &&
                             (canOpen ? (
                               <button
                                 type="button"
                                 class="nrc-link-btn nrc-text-xs"
-                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
+                                onClick={() => appStore.openTaskDrawer(primaryTask.taskId)}
                               >
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                                {primaryTask.taskTitle}
+                                {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
                               </button>
                             ) : (
                               <span class="nrc-text-muted nrc-text-xs">
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                                {primaryTask.taskTitle}
+                                {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
                               </span>
                             ))}
                         </div>
@@ -729,19 +744,19 @@ export function DashboardOverviewTab({
                 </div>
               )}
 
-              {questInventory.stashItems.length > 0 && (
+              {taskInventory.stashItems.length > 0 && (
                 <div class="nrc-storage-group is-safe">
                   <div class="nrc-storage-group-head">
                     <strong>{t("overview.offRaidStashHeading")}</strong>
-                    <span class="nrc-mono nrc-text-xs">{questInventory.stashItems.length}</span>
+                    <span class="nrc-mono nrc-text-xs">{taskInventory.stashItems.length}</span>
                   </div>
                   <div class="nrc-mini-list">
-                    {questInventory.stashItems.map((item) => {
-                      const primaryQuest = item.linkedQuests[0] ?? null;
+                    {taskInventory.stashItems.map((item) => {
+                      const primaryTask = item.linkedTasks[0] ?? null;
                       const canOpen = Boolean(
-                        primaryQuest &&
-                          !primaryQuest.isRepeatable &&
-                          questIndex.questById.has(primaryQuest.questId)
+                        primaryTask &&
+                          !primaryTask.isRepeatable &&
+                          taskIndex.taskById.has(primaryTask.taskId)
                       );
                       return (
                         <div key={item.itemId || item.templateId} class="nrc-storage-row">
@@ -750,28 +765,28 @@ export function DashboardOverviewTab({
                             <span
                               class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
                             >
-                              {formatQuestInventoryActionLabel(
+                              {formatTaskInventoryActionLabel(
                                 item.recommendedAction,
-                                primaryQuest,
+                                primaryTask,
                                 t,
                                 false
                               )}
                             </span>
                           </div>
-                          {primaryQuest &&
+                          {primaryTask &&
                             (canOpen ? (
                               <button
                                 type="button"
                                 class="nrc-link-btn nrc-text-xs"
-                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
+                                onClick={() => appStore.openTaskDrawer(primaryTask.taskId)}
                               >
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                                {primaryTask.taskTitle}
+                                {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
                               </button>
                             ) : (
                               <span class="nrc-text-muted nrc-text-xs">
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
+                                {primaryTask.taskTitle}
+                                {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
                               </span>
                             ))}
                         </div>
@@ -799,8 +814,8 @@ export function DashboardOverviewTab({
               </div>
               <RecapEventList
                 events={recentRecapEvents}
-                questIndex={questIndex}
-                onOpenQuest={(questId) => appStore.openQuestDrawer(questId)}
+                taskIndex={taskIndex}
+                onOpenTask={(taskId) => appStore.openTaskDrawer(taskId)}
                 compact
               />
             </section>
@@ -808,7 +823,7 @@ export function DashboardOverviewTab({
         </div>
       )}
 
-      {/* c2. Operational Quests (Dailies & Weeklies) Triage */}
+      {/* c2. Operational Tasks (Dailies & Weeklies) Triage */}
       {repeatableTriageItems.length > 0 && (
         <section class="nrc-forecast-card nrc-ops-triage-card">
           <div class="nrc-forecast-head">
@@ -825,12 +840,12 @@ export function DashboardOverviewTab({
           </div>
           <div class="nrc-ops-list">
             {repeatableTriageItems.map((item) => {
-              const rq = item.quest;
-              const traderColor = questIndex.traderColorById.get(rq.traderId) ?? "#64748b";
+              const rq = item.task;
+              const traderColor = taskIndex.traderColorById.get(rq.traderId) ?? "#64748b";
               const traderName =
-                rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+                rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
               const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-              const isPinned = effectivePinnedQuestIds.has(rq.questId);
+              const isPinned = effectivePinnedTaskIds.has(rq.taskId);
               const targetMapId = item.primaryMapId;
               const nonXpRewards = rq.rewards
                 .filter((r) => r.type.trim().toLowerCase() !== "experience")
@@ -838,7 +853,7 @@ export function DashboardOverviewTab({
 
               return (
                 <div
-                  key={rq.questId}
+                  key={rq.taskId}
                   class={`nrc-ops-row ${item.isInstantTurnIn ? "is-instant" : ""}`}
                 >
                   <div class="nrc-ops-row-top">
@@ -854,7 +869,7 @@ export function DashboardOverviewTab({
                           {t("ops.instantTurnIn")}
                         </span>
                       )}
-                      {item.synergyStoryQuestCount > 0 && targetMapId && (
+                      {item.synergyStoryTaskCount > 0 && targetMapId && (
                         <button
                           type="button"
                           class="nrc-tag nrc-tag-synergy is-compact nrc-ops-synergy-btn"
@@ -863,15 +878,14 @@ export function DashboardOverviewTab({
                           })}
                           onClick={() => {
                             appStore.openRaidPrepForMap(targetMapId);
-                            scrollToRaidPrep();
                           }}
                         >
-                          {t("ops.mapSynergy", { count: item.synergyStoryQuestCount })}
+                          {t("ops.mapSynergy", { count: item.synergyStoryTaskCount })}
                           {item.synergyMapNames[0] ? ` · ${item.synergyMapNames[0]}` : ""}
                         </button>
                       )}
-                      <QuestStatusBadge status={rq.status} compact />
-                      <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={rq.status} compact />
+                      <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
                     </div>
                   </div>
 
@@ -906,7 +920,7 @@ export function DashboardOverviewTab({
                         const disp = formatRewardDisplay(r, locale);
                         const amt = formatRewardAmount(r, locale);
                         return (
-                          <span key={`${rq.questId}-r-${idx}`} class="nrc-tag">
+                          <span key={`${rq.taskId}-r-${idx}`} class="nrc-tag">
                             {amt ? `${amt} ` : ""}
                             {disp.label}
                           </span>
@@ -945,28 +959,28 @@ export function DashboardOverviewTab({
             </div>
           ) : (
             <div class="nrc-mini-list">
-              {pinnedQuests.map((pq) => {
-                const isMainQuest = questIndex.questById.has(pq.questId);
+              {pinnedTasks.map((pq) => {
+                const isMainTask = taskIndex.taskById.has(pq.taskId);
                 return (
                   <div
-                    key={pq.questId}
+                    key={pq.taskId}
                     role="button"
                     tabIndex={0}
                     class="nrc-mini-row"
                     onClick={() => {
-                      if (isMainQuest) appStore.openQuestDrawer(pq.questId);
+                      if (isMainTask) appStore.openTaskDrawer(pq.taskId);
                     }}
                     onKeyDown={(e) => {
-                      if ((e.key === "Enter" || e.key === " ") && isMainQuest) {
+                      if ((e.key === "Enter" || e.key === " ") && isMainTask) {
                         e.preventDefault();
-                        appStore.openQuestDrawer(pq.questId);
+                        appStore.openTaskDrawer(pq.taskId);
                       }
                     }}
                   >
                     <span class="nrc-trader-dot" style={{ backgroundColor: pq.traderColor }} />
                     <span class="nrc-mini-row-title">{pq.title}</span>
-                    <QuestStatusBadge status={pq.status} compact />
-                    <PinQuestButton questId={pq.questId} pinned compact />
+                    <TaskStatusBadge status={pq.status} compact />
+                    <PinTaskButton taskId={pq.taskId} pinned compact />
                   </div>
                 );
               })}
@@ -1034,15 +1048,12 @@ export function DashboardOverviewTab({
                   const next = !state.raidPrepPinnedOnly;
                   if (next) {
                     const topPinnedMap = pinnedRecommendedMaps[0];
-                    if (
-                      topPinnedMap &&
-                      !pinnedRecommendedMaps.some((m) => m.mapId === effectiveRaidPrepMapId)
-                    ) {
+                    if (topPinnedMap) {
                       appStore.openRaidPrepForMap(topPinnedMap.mapId, { pinnedOnly: true });
                     } else {
                       appStore.setRaidPrepPinnedOnly(true);
+                      appStore.setView("raid-prep");
                     }
-                    scrollToRaidPrep();
                   } else {
                     appStore.setRaidPrepPinnedOnly(false);
                   }
@@ -1059,22 +1070,21 @@ export function DashboardOverviewTab({
                   class="nrc-mini-row"
                   onClick={() => {
                     appStore.openRaidPrepForMap(rec.mapId, { pinnedOnly: true });
-                    scrollToRaidPrep();
                   }}
                 >
                   <span class="nrc-rec-rank nrc-mono">#{idx + 1}</span>
                   <span class="nrc-mini-row-title">{rec.mapName}</span>
                   <span class="nrc-mono nrc-text-xs nrc-gold-text">
-                    {t("pin.countBadge", { count: rec.pinnedQuestCount })}
+                    {t("pin.countBadge", { count: rec.pinnedTaskCount })}
                   </span>
                   {rec.activeObjectiveCount > 0 && (
                     <span class="nrc-mono nrc-text-xs nrc-badge-active">
                       {t("maps.recObjectives", { count: rec.activeObjectiveCount })}
                     </span>
                   )}
-                  {rec.availableQuestCount > 0 && (
+                  {rec.availableTaskCount > 0 && (
                     <span class="nrc-mono nrc-text-xs nrc-badge-avail">
-                      {t("maps.availBadge", { count: rec.availableQuestCount })}
+                      {t("maps.availBadge", { count: rec.availableTaskCount })}
                     </span>
                   )}
                 </button>
@@ -1099,7 +1109,6 @@ export function DashboardOverviewTab({
                   class="nrc-mini-row"
                   onClick={() => {
                     appStore.openRaidPrepForMap(rec.mapId, { pinnedOnly: false });
-                    scrollToRaidPrep();
                   }}
                 >
                   <span class="nrc-rec-rank nrc-mono">#{idx + 1}</span>
@@ -1109,14 +1118,14 @@ export function DashboardOverviewTab({
                       {t("maps.recObjectives", { count: rec.activeObjectiveCount })}
                     </span>
                   )}
-                  {rec.availableQuestCount > 0 && (
+                  {rec.availableTaskCount > 0 && (
                     <span class="nrc-mono nrc-text-xs nrc-badge-avail">
-                      {t("maps.availBadge", { count: rec.availableQuestCount })}
+                      {t("maps.availBadge", { count: rec.availableTaskCount })}
                     </span>
                   )}
-                  {rec.pinnedQuestCount > 0 && (
+                  {rec.pinnedTaskCount > 0 && (
                     <span class="nrc-mono nrc-text-xs nrc-gold-text">
-                      {t("pin.countBadge", { count: rec.pinnedQuestCount })}
+                      {t("pin.countBadge", { count: rec.pinnedTaskCount })}
                     </span>
                   )}
                   {rec.synergyCount > 0 && (
@@ -1240,8 +1249,8 @@ export function DashboardOverviewTab({
                           level: pc.requiredAreaLevel,
                         })}
                       </span>
-                    ) : !pc.questUnlocked ? (
-                      <span class="nrc-craft-status is-quest-locked">
+                    ) : !pc.taskUnlocked ? (
+                      <span class="nrc-craft-status is-task-locked">
                         {t("overview.craftQuestLocked")}
                       </span>
                     ) : (
@@ -1322,8 +1331,8 @@ export function DashboardOverviewTab({
                           <span class="nrc-craft-status is-blocked">
                             {t("overview.craftStationLv", { level: need.requiredAreaLevel })}
                           </span>
-                        ) : !need.questUnlocked ? (
-                          <span class="nrc-craft-status is-quest-locked">
+                        ) : !need.taskUnlocked ? (
+                          <span class="nrc-craft-status is-task-locked">
                             {t("overview.craftQuestLocked")}
                           </span>
                         ) : (
@@ -1352,27 +1361,113 @@ export function DashboardOverviewTab({
         )}
       </section>
 
-      {/* e. Global Pinned Loot Goals */}
+      {/* e. Trader Loyalty & Standing Summary */}
+      {taskIndex.traders.length > 0 && (
+        <section class="nrc-section-block">
+          <div class="nrc-forecast-head">
+            <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.setDashboardTab("kappa")}
+            >
+              {t("dashboard.openTradersKappa")}
+            </button>
+          </div>
+          <div class="nrc-trader-progress-grid">
+            {taskIndex.traders.map((trader) => {
+              const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
+              const stats = traderStatsById.get(trader.traderId) ?? {
+                total: 0,
+                complete: 0,
+                active: 0,
+              };
+              const pct = clampPercent(stats.complete, stats.total);
+              const info = state.traderStatusById.get(trader.traderId);
+              const traderMeta = traderMetaById.get(trader.traderId) ?? trader;
+              const access = getTraderAccessState(
+                trader.traderId,
+                tasksByTraderId.get(trader.traderId) ?? [],
+                taskIndex,
+                statusMaps,
+                state.traderStatusById,
+                playerLevel
+              );
+              const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
+              const loyaltyGap = !accessDisplay.isHardLocked
+                ? computeNextLoyaltyGap(info, traderMeta.loyaltyThresholds, playerLevel)
+                : null;
+              const salesCurrencyKey = traderMeta.slug || trader.traderId;
+
+              return (
+                <button
+                  key={trader.traderId}
+                  type="button"
+                  class={`nrc-trader-prog-card ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
+                  onClick={() =>
+                    appStore.navigate({ view: "tasks", mode: "trader", trader: trader.traderId })
+                  }
+                >
+                  <div class="nrc-trader-prog-head">
+                    <TraderAvatar
+                      traderId={trader.traderId}
+                      name={trader.name}
+                      avatarUrl={trader.avatarUrl}
+                      color={color}
+                      size={32}
+                      locked={accessDisplay.isHardLocked}
+                    />
+                    <div class="nrc-trader-prog-title">
+                      <strong>{trader.name}</strong>
+                      <div class="nrc-mono nrc-text-xs nrc-text-muted nrc-trader-prog-sub">
+                        {accessDisplay.isHardLocked ? (
+                          <span class="nrc-ll-badge is-locked">
+                            <IconLock size={10} /> {accessDisplay.badgeText}
+                          </span>
+                        ) : (
+                          <span>
+                            {info
+                              ? `${info.loyaltyLevel >= 4 ? t("dashboard.llMax") : `LL${info.loyaltyLevel}`} · ${t("dashboard.traderRep", { rep: info.standing.toFixed(2) })}`
+                              : t("dashboard.traderStatusFallback")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span class="nrc-mono nrc-trader-prog-pct">{pct}%</span>
+                  </div>
+                  <div class="nrc-progress-track">
+                    <div
+                      class="nrc-progress-fill"
+                      style={{ width: `${pct}%`, backgroundColor: color }}
+                    />
+                  </div>
+                  {loyaltyGap && info && !loyaltyGap.isMaxLevel && (
+                    <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs nrc-text-muted">
+                      {t("dashboard.nextLoyaltyLine", { level: loyaltyGap.nextLoyaltyLevel })}{" "}
+                      {!loyaltyGap.levelMet &&
+                        t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}{" "}
+                      {!loyaltyGap.salesMet &&
+                        formatTraderSalesCompact(loyaltyGap.salesGap, salesCurrencyKey)}{" "}
+                      {!loyaltyGap.standingMet &&
+                        t("dashboard.nextLoyaltyRep", {
+                          rep: loyaltyGap.requiredStanding.toFixed(2),
+                        })}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* f. Global Pinned Loot Goals */}
       <GlobalPinnedLootPanel
-        questIndex={questIndex}
+        taskIndex={taskIndex}
         statusMaps={statusMaps}
         inventoryStacks={inventoryStacks ?? []}
         hideoutProgress={hideoutProgress ?? null}
       />
-
-      {/* f. Raid Prep Panel */}
-      <div ref={raidPrepRef} id="nrc-raid-prep-anchor">
-        <RaidPrepPanel
-          questIndex={questIndex}
-          statusMaps={statusMaps}
-          inventoryStacks={inventoryStacks ?? []}
-          selectedMapId={effectiveRaidPrepMapId}
-          includeAvailable={includeAvailableInPrep}
-          onIncludeAvailableChange={setIncludeAvailableInPrep}
-          pinnedOnly={state.raidPrepPinnedOnly}
-          onPinnedOnlyChange={(v) => appStore.setRaidPrepPinnedOnly(v)}
-        />
-      </div>
     </div>
   );
 }

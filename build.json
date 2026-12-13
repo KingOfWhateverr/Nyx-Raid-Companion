@@ -1,16 +1,19 @@
 {
   "info": {
     "name": "nyxraidcompanion",
-    "version": "1.0.0",
+    "version": "1.0.0-bc.1",
     "spt": "4.1.6"
   },
   "dest": {
-    "server": "SPT_Runtime/user/mods/NyxRaidCompanion/"
+    "server": "SPT_Runtime/user/mods/NyxRaidCompanion/",
+    "serverAssets": "SPT_Runtime/user/mods/NyxRaidCompanion/Assets/"
   },
   "files": {
     "src/NyxRaidCompanion.Server/bin/Release/net10.0/NyxRaidCompanion-Server.dll": "server",
     "src/NyxRaidCompanion.Server/bin/Release/net10.0/NyxRaidCompanion-Core.dll": "server",
-    "src/NyxRaidCompanion.Server/bin/Release/net10.0/Assets": "server",
+    "src/NyxRaidCompanion.Server/bin/Release/net10.0/Assets/event-tasks.master.json": "serverAssets",
+    "src/NyxRaidCompanion.Server/bin/Release/net10.0/Assets/task-keys.json": "serverAssets",
+    "src/NyxRaidCompanion.Server/bin/Release/net10.0/Assets/task-map-overrides.json": "serverAssets",
     "LICENSE": "server",
     "THIRD-PARTY-NOTICES.txt": "server",
     "README.md": "server"

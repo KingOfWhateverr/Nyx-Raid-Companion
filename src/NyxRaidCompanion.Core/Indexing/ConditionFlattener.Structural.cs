@@ -68,15 +68,15 @@ public static partial class ConditionFlattener
             return "Counter-based failure condition";
         }
 
-        if (nodeType.Equals("LeaveItemAtLocation", StringComparison.OrdinalIgnoreCase))
+        if (IsPlantItemConditionType(nodeType))
         {
             var zoneId = (effectiveHints.ZoneId ?? TryGetString(node, "zoneId"))?.Trim();
             var target = (effectiveHints.Target ?? TryGetString(node, "target"))?.Trim();
-            var plantTime = TryGetInt(node, "plantTime");
+            var plantTime = TryGetDouble(node, "plantTime");
 
             var itemPart = !string.IsNullOrWhiteSpace(target) ? target : "(Unknown item)";
             var zonePart = !string.IsNullOrWhiteSpace(zoneId) ? zoneId : "(Unknown zone)";
-            var timePart = plantTime.HasValue && plantTime.Value > 0 ? $" (plant {plantTime.Value}s)" : string.Empty;
+            var timePart = plantTime.HasValue && plantTime.Value > 0 ? $" (plant {plantTime.Value.ToString("0.##", CultureInfo.InvariantCulture)}s)" : string.Empty;
 
             return $"Leave {itemPart} at {zonePart}{timePart}";
         }
@@ -86,7 +86,7 @@ public static partial class ConditionFlattener
 
     private static void TrackUnknown(string conditionType, IDictionary<string, int> unknownConditionTypesOut)
     {
-        if (QuestConditionTypes.Known.Contains(conditionType))
+        if (TaskConditionTypes.Known.Contains(conditionType))
         {
             return;
         }

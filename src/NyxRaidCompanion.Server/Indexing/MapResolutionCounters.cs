@@ -11,7 +11,7 @@ public sealed class MapResolutionCounters
     public int ResolvedByAlias { get; private set; }
     public int ResolvedByTarget { get; private set; }
 
-    public void Observe(QuestIndexObjectiveLeafDto leaf)
+    public void Observe(TaskIndexObjectiveLeafDto leaf)
     {
         var map = leaf.Map;
         if (map is null || map.Source is MapSource.Unresolved or MapSource.CatalogUnavailable)

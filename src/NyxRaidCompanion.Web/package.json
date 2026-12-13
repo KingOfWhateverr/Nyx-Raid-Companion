@@ -1,6 +1,6 @@
 {
   "name": "nyx-raid-companion-web",
-  "version": "1.0.0",
+  "version": "1.0.0-bc.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,8 +12,8 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^1.1.4",
-    "preact": "^10.25.4"
+    "@dagrejs/dagre": "^1.1.8",
+    "preact": "^10.29.8"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

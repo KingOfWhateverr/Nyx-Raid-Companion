@@ -1,4 +1,4 @@
-import type { QuestEventMetadataDto, QuestRewardDto } from "../types/api";
+import type { TaskEventMetadataDto, TaskRewardDto } from "../types/api";
 import { t } from "./index";
 import type { TranslationKey } from "./types";
 
@@ -53,8 +53,8 @@ function getEventCategoryLabel(
   }
 }
 
-function getQuestEventCategories(
-  event: QuestEventMetadataDto | null | undefined
+function getTaskEventCategories(
+  event: TaskEventMetadataDto | null | undefined
 ): CanonicalEventCategory[] {
   if (!event) return [];
   const raw = event.categories ?? [];
@@ -75,11 +75,11 @@ function getQuestEventCategories(
 }
 
 export function getEventBadgeDisplay(
-  event: QuestEventMetadataDto | null | undefined,
+  event: TaskEventMetadataDto | null | undefined,
   localeCode?: string | null
 ): EventBadgeDisplay | null {
   if (!event) return null;
-  const categories = getQuestEventCategories(event);
+  const categories = getTaskEventCategories(event);
   const primaryCategory = categories[0] ?? "event";
   const label = categories.map((cat) => getEventCategoryLabel(cat, localeCode)).join(" · ");
 
@@ -107,6 +107,8 @@ const REWARD_TYPE_KEYS: Record<string, TranslationKey> = {
   achievement: "reward.achievement",
   skill: "reward.skill",
   questunlock: "reward.questUnlock",
+  taskunlock: "reward.questUnlock",
+  task: "reward.questUnlock",
   webpromocode: "reward.webPromoCode",
   notificationpopup: "reward.notificationPopup",
 };
@@ -124,7 +126,7 @@ export function formatRewardTypeLabel(
 const LEGACY_ON_ACCEPT_SUFFIX_RE = /\s*\(on accept\)\s*$/i;
 
 export function formatRewardDisplay(
-  reward: Pick<QuestRewardDto, "type" | "label" | "sourceItemTpl" | "stage">,
+  reward: Pick<TaskRewardDto, "type" | "label" | "sourceItemTpl" | "stage">,
   localeCode?: string | null
 ): { typeLabel: string; label: string; isOnAccept: boolean } {
   const rawLabel = (reward.label ?? "").trim();
@@ -177,6 +179,7 @@ const OBJECTIVE_TYPE_KEYS: Record<string, TranslationKey> = {
   survive: "objectiveType.survive",
   level: "objectiveType.level",
   quest: "objectiveType.quest",
+  task: "objectiveType.quest",
   useitem: "objectiveType.useItem",
   health: "objectiveType.health",
   heal: "objectiveType.health",
@@ -188,10 +191,10 @@ const OBJECTIVE_TYPE_KEYS: Record<string, TranslationKey> = {
 };
 
 export function formatObjectiveTypeLabel(
-  questType: string | null | undefined,
+  taskType: string | null | undefined,
   localeCode?: string | null
 ): string {
-  const raw = (questType ?? "").trim();
+  const raw = (taskType ?? "").trim();
   if (!raw) return t(localeCode, "objectiveType.completion");
   const key = OBJECTIVE_TYPE_KEYS[raw.toLowerCase()];
   return key ? t(localeCode, key) : raw;

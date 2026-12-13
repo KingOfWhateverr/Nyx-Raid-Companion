@@ -1,11 +1,12 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
   buildPinnedCraftSummaries,
   evaluateGroupKeepVerdict,
   findCraftSuggestionsForTpls,
+  type ItemKeepVerdict,
   makeHideoutPinKey,
 } from "../../domain/hideoutIntel";
 import {
@@ -18,20 +19,21 @@ import {
   isHandInObjectiveType,
   stackMatchesQualifiers,
 } from "../../domain/itemAllocation";
-import type { BuiltQuestIndex, LiveStatusMaps } from "../../domain/questIndex";
+import type { BuiltTaskIndex, LiveStatusMaps } from "../../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
 import {
   type HideoutAreaProgressDto,
   type HideoutProgressResponseDto,
-  QuestStatus,
+  type ItemHandbookEntryDto,
   type RequiredItemInventoryStackDto,
+  TaskStatus,
 } from "../../types/api";
 import { clampPercent } from "./dashboardUtils";
 
 export interface RequiredItemsTabProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   inventoryStacks: readonly RequiredItemInventoryStackDto[];
   hideoutProgress: HideoutProgressResponseDto | null;
@@ -40,8 +42,52 @@ export interface RequiredItemsTabProps {
 }
 
 type ItemsScope = "now" | "all" | "pinned";
-type ItemsSource = "all" | "quests" | "hideout";
+type ItemsSource = "all" | "tasks" | "hideout";
 type ItemsTypeFilter = "all" | "items" | "currency";
+type ItemsSortMode = "default" | "rub_value";
+
+function ItemIcon({
+  iconUrl,
+  alt = "",
+}: {
+  iconUrl?: string | null;
+  alt?: string;
+}): JSX.Element | null {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [iconUrl]);
+  if (!iconUrl || failed) return null;
+  return (
+    <img
+      src={iconUrl}
+      alt={alt}
+      class="nrc-item-icon"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function resolveGroupHandbookInfo(
+  group: Pick<ItemAllocationGroup, "targetItemTpls">,
+  handbookByTpl: ReadonlyMap<string, ItemHandbookEntryDto>
+): { iconUrl: string | null; priceRub: number } {
+  let iconUrl: string | null = null;
+  let priceRub = 0;
+  for (const rawTpl of group.targetItemTpls) {
+    const entry = handbookByTpl.get(rawTpl.trim().toLowerCase());
+    if (!entry) continue;
+    if (!iconUrl && entry.iconUrl) {
+      iconUrl = entry.iconUrl;
+    }
+    if (priceRub <= 0 && entry.priceRub > 0) {
+      priceRub = entry.priceRub;
+    }
+    if (iconUrl && priceRub > 0) break;
+  }
+  return { iconUrl, priceRub };
+}
 
 function isStageConstructibleOrUnlocked(area: HideoutAreaProgressDto, stageIdx: number): boolean {
   if (stageIdx !== 0 || area.isConstructing) {
@@ -77,7 +123,7 @@ function recomputeGroupFromCommitments(
   let totalNeeded = 0;
   let firNeeded = 0;
   let nonFirNeeded = 0;
-  let questNeeded = 0;
+  let taskNeeded = 0;
   let hideoutNeeded = 0;
   let allocatedTotal = 0;
   let shortageTotal = 0;
@@ -89,7 +135,7 @@ function recomputeGroupFromCommitments(
     totalNeeded += c.remainingNeeded;
     if (c.foundInRaid) firNeeded += c.remainingNeeded;
     else nonFirNeeded += c.remainingNeeded;
-    if (c.source === "quest") questNeeded += c.remainingNeeded;
+    if (c.source === "task") taskNeeded += c.remainingNeeded;
     else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
     allocatedTotal += c.allocatedFromStash;
     shortageTotal += c.shortage;
@@ -110,14 +156,14 @@ function recomputeGroupFromCommitments(
     hasFirRequirement: commitments.some((c) => c.foundInRaid && c.remainingNeeded > 0),
     hasKappaRequirement: commitments.some((c) => c.isKappaRequired),
     hasActiveRequirement: commitments.some((c) => c.tier === "active" && c.remainingNeeded > 0),
-    hasQuestSource: commitments.some((c) => c.source === "quest"),
+    hasTaskSource: commitments.some((c) => c.source === "task"),
     hasHideoutSource: commitments.some((c) => c.source === "hideout"),
     totalNeeded,
     firNeeded,
     nonFirNeeded,
-    questNeeded,
+    taskNeeded,
     hideoutNeeded,
-    isContended: questNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
+    isContended: taskNeeded > 0 && hideoutNeeded > 0 && shortageTotal > 0,
     inStashTotal: base.inStashTotal,
     inStashFir: base.inStashFir,
     equippedTotal: base.equippedTotal,
@@ -132,7 +178,7 @@ function recomputeGroupFromCommitments(
 }
 
 export function RequiredItemsTab({
-  questIndex,
+  taskIndex,
   statusMaps,
   inventoryStacks,
   hideoutProgress,
@@ -142,8 +188,8 @@ export function RequiredItemsTab({
   const state = useAppStore();
   const allocationPriority = state.allocationPriority;
   const includeRepeatables = state.includeRepeatablesInItems;
-  const repeatableQuests = state.repeatableQuests;
-  const pinnedQuestIds = state.pinnedQuestIds;
+  const repeatableTasks = state.repeatableTasks;
+  const pinnedTaskIds = state.pinnedTaskIds;
   const pinnedHideoutTargets = state.pinnedHideoutTargets;
   const pinnedCraftIds = state.pinnedCraftIds;
 
@@ -155,9 +201,11 @@ export function RequiredItemsTab({
   const [shortageOnly, setShortageOnly] = useState(false);
   const [surplusOnly, setSurplusOnly] = useState(false);
   const [sharedOnly, setSharedOnly] = useState(false);
+  const [sortMode, setSortMode] = useState<ItemsSortMode>("default");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [acceptedExpanded, setAcceptedExpanded] = useState(false);
   const [acceptedSearch, setAcceptedSearch] = useState("");
+  const listScrollRef = useRef<HTMLDivElement>(null);
 
   const handleSourceChange = (nextSource: ItemsSource) => {
     setSourceFilter(nextSource);
@@ -174,6 +222,7 @@ export function RequiredItemsTab({
     setShortageOnly(false);
     setSurplusOnly(false);
     setSharedOnly(false);
+    setSortMode("default");
     setSearch("");
   };
 
@@ -185,6 +234,7 @@ export function RequiredItemsTab({
     shortageOnly ||
     surplusOnly ||
     sharedOnly ||
+    sortMode !== "default" ||
     search.trim().length > 0;
 
   const stashCountsByTpl = useMemo(() => {
@@ -209,7 +259,7 @@ export function RequiredItemsTab({
   }, [inventoryStacks]);
 
   const scopedHideoutProgress = useMemo<HideoutProgressResponseDto | null>(() => {
-    if (sourceFilter === "quests" || !hideoutProgress) {
+    if (sourceFilter === "tasks" || !hideoutProgress) {
       return null;
     }
     if (scope === "all") {
@@ -248,47 +298,47 @@ export function RequiredItemsTab({
 
   const baseAllocation = useMemo(
     () =>
-      buildItemAllocations(questIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
+      buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
         priorityMode: allocationPriority,
         sourceFilter,
         nextHideoutStageOnly: false,
         includeRepeatables,
-        repeatableQuests,
+        repeatableTasks,
         pinnedOnly: scope === "pinned",
-        pinnedQuestIds,
+        pinnedTaskIds,
         pinnedHideoutTargets,
       }),
     [
-      questIndex,
+      taskIndex,
       statusMaps,
       inventoryStacks,
       scopedHideoutProgress,
       allocationPriority,
       sourceFilter,
       includeRepeatables,
-      repeatableQuests,
+      repeatableTasks,
       scope,
-      pinnedQuestIds,
+      pinnedTaskIds,
       pinnedHideoutTargets,
     ]
   );
 
   const fullAllocation = useMemo(
     () =>
-      buildItemAllocations(questIndex, statusMaps, inventoryStacks, hideoutProgress, {
+      buildItemAllocations(taskIndex, statusMaps, inventoryStacks, hideoutProgress, {
         priorityMode: allocationPriority,
         sourceFilter: "all",
         nextHideoutStageOnly: false,
         includeRepeatables: true,
-        repeatableQuests,
+        repeatableTasks,
         pinnedOnly: false,
       }),
-    [questIndex, statusMaps, inventoryStacks, hideoutProgress, allocationPriority, repeatableQuests]
+    [taskIndex, statusMaps, inventoryStacks, hideoutProgress, allocationPriority, repeatableTasks]
   );
 
   const pinnedCraftSummaries = useMemo(
-    () => buildPinnedCraftSummaries(pinnedCraftIds, hideoutProgress, questIndex, statusMaps),
-    [pinnedCraftIds, hideoutProgress, questIndex, statusMaps]
+    () => buildPinnedCraftSummaries(pinnedCraftIds, hideoutProgress, taskIndex, statusMaps),
+    [pinnedCraftIds, hideoutProgress, taskIndex, statusMaps]
   );
 
   const scopedGroups = useMemo(() => {
@@ -303,9 +353,7 @@ export function RequiredItemsTab({
         return (
           c.tier === "active" ||
           c.tier === "available" ||
-          (c.questId !== null &&
-            pinnedQuestIds.has(c.questId) &&
-            c.questStatus !== QuestStatus.Success)
+          (c.taskId !== null && pinnedTaskIds.has(c.taskId) && c.taskStatus !== TaskStatus.Success)
         );
       });
       if (keptCommitments.length === 0) continue;
@@ -324,7 +372,7 @@ export function RequiredItemsTab({
     }
 
     // Merge pinned craft ingredients when hideout/crafts are in scope
-    if (sourceFilter !== "quests" && pinnedCraftSummaries.length > 0) {
+    if (sourceFilter !== "tasks" && pinnedCraftSummaries.length > 0) {
       const craftModifiedKeys = new Set<string>();
 
       for (const craft of pinnedCraftSummaries) {
@@ -375,8 +423,8 @@ export function RequiredItemsTab({
             groupKey: targetGroup.key,
             source: "hideout",
             tier: "hideout",
-            questId: null,
-            questTitle: `${craft.areaName}: ${craft.title}`,
+            taskId: null,
+            taskTitle: `${craft.areaName}: ${craft.title}`,
             traderId: null,
             traderName: t("dashboard.craftSourceTag"),
             objectiveId: `craft:${craft.recipeId}:${idx}`,
@@ -389,7 +437,7 @@ export function RequiredItemsTab({
             remainingNeeded: ing.count,
             allocatedFromStash: 0,
             shortage: ing.count,
-            questStatus: null,
+            taskStatus: null,
           });
           craftModifiedKeys.add(targetGroup.key);
         }
@@ -432,7 +480,7 @@ export function RequiredItemsTab({
   }, [
     baseAllocation.groups,
     scope,
-    pinnedQuestIds,
+    pinnedTaskIds,
     sourceFilter,
     pinnedCraftSummaries,
     stashCountsByTpl,
@@ -449,24 +497,50 @@ export function RequiredItemsTab({
     return { all: scopedGroups.length, items, currency };
   }, [scopedGroups]);
 
+  const handbookByTpl = useMemo(() => {
+    const map = new Map<string, ItemHandbookEntryDto>();
+    for (const [tpl, entry] of Object.entries(state.meta?.itemHandbook ?? {})) {
+      const norm = tpl.trim().toLowerCase();
+      if (norm && entry) map.set(norm, entry);
+    }
+    return map;
+  }, [state.meta?.itemHandbook]);
+
+  const { verdictByKey, surplusValueByKey } = useMemo(() => {
+    const verdicts = new Map<string, ItemKeepVerdict>();
+    const values = new Map<string, number>();
+    for (const group of scopedGroups) {
+      const verdict = evaluateGroupKeepVerdict(group, fullAllocation, inventoryStacks);
+      verdicts.set(group.key, verdict);
+      if (verdict.surplusTotal > 0) {
+        const { priceRub } = resolveGroupHandbookInfo(group, handbookByTpl);
+        values.set(group.key, verdict.surplusTotal * priceRub);
+      } else {
+        values.set(group.key, 0);
+      }
+    }
+    return { verdictByKey: verdicts, surplusValueByKey: values };
+  }, [scopedGroups, fullAllocation, inventoryStacks, handbookByTpl]);
+
   const surplusGroupKeys = useMemo(() => {
     if (!surplusOnly) return null;
     const keys = new Set<string>();
     for (const group of scopedGroups) {
-      const verdict = evaluateGroupKeepVerdict(group, fullAllocation, inventoryStacks);
+      const verdict = verdictByKey.get(group.key);
       if (
-        verdict.surplusTotal > 0 ||
-        (verdict.verdict === "safe_to_sell" && verdict.inStashTotal > 0)
+        verdict &&
+        (verdict.surplusTotal > 0 ||
+          (verdict.verdict === "safe_to_sell" && verdict.inStashTotal > 0))
       ) {
         keys.add(group.key);
       }
     }
     return keys;
-  }, [surplusOnly, scopedGroups, fullAllocation, inventoryStacks]);
+  }, [surplusOnly, scopedGroups, verdictByKey]);
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return scopedGroups.filter((g) => {
+    const list = scopedGroups.filter((g) => {
       if (typeFilter === "items" && g.isCurrency) return false;
       if (typeFilter === "currency" && !g.isCurrency) return false;
       if (firOnly && !g.hasFirRequirement) return false;
@@ -476,11 +550,25 @@ export function RequiredItemsTab({
       if (q) {
         const matchTitle = g.title.toLowerCase().includes(q);
         const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
-        const matchCommit = g.commitments.some((c) => c.questTitle.toLowerCase().includes(q));
+        const matchCommit = g.commitments.some((c) => c.taskTitle.toLowerCase().includes(q));
         if (!matchTitle && !matchLabels && !matchCommit) return false;
       }
       return true;
     });
+
+    if (sortMode === "rub_value") {
+      return [...list].sort((a, b) => {
+        const valA = surplusValueByKey.get(a.key) ?? 0;
+        const valB = surplusValueByKey.get(b.key) ?? 0;
+        if (valB !== valA) return valB - valA;
+        const surpA = verdictByKey.get(a.key)?.surplusTotal ?? 0;
+        const surpB = verdictByKey.get(b.key)?.surplusTotal ?? 0;
+        if (surpB !== surpA) return surpB - surpA;
+        return a.title.localeCompare(b.title);
+      });
+    }
+
+    return list;
   }, [
     scopedGroups,
     search,
@@ -491,14 +579,97 @@ export function RequiredItemsTab({
     surplusGroupKeys,
     sharedOnly,
     sourceFilter,
+    sortMode,
+    surplusValueByKey,
+    verdictByKey,
+  ]);
+
+  const hasMatchesInAllScope = useMemo(() => {
+    if (scope !== "now" || filteredGroups.length > 0) return false;
+    const q = search.trim().toLowerCase();
+    return fullAllocation.groups.some((g) => {
+      if (sourceFilter === "tasks" && !g.hasTaskSource) return false;
+      if (sourceFilter === "hideout" && !g.hasHideoutSource) return false;
+      if (typeFilter === "items" && g.isCurrency) return false;
+      if (typeFilter === "currency" && !g.isCurrency) return false;
+      if (firOnly && !g.hasFirRequirement) return false;
+      if (shortageOnly && g.shortageTotal <= 0) return false;
+      if (sharedOnly && sourceFilter === "all" && !g.isContended) return false;
+      if (q) {
+        const matchTitle = g.title.toLowerCase().includes(q);
+        const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
+        const matchCommit = g.commitments.some((c) => c.taskTitle.toLowerCase().includes(q));
+        if (!matchTitle && !matchLabels && !matchCommit) return false;
+      }
+      return true;
+    });
+  }, [
+    scope,
+    filteredGroups.length,
+    fullAllocation.groups,
+    sourceFilter,
+    typeFilter,
+    firOnly,
+    shortageOnly,
+    sharedOnly,
+    search,
   ]);
 
   useEffect(() => {
+    const targetTpl = state.selectedItemTpl;
+    if (!targetTpl) return;
+    const normTarget = targetTpl.trim().toLowerCase();
+    if (!normTarget) {
+      appStore.clearSelectedItem();
+      return;
+    }
+
+    const matchesTarget = (g: ItemAllocationGroup) =>
+      g.targetItemTpls.some((tpl) => tpl.trim().toLowerCase() === normTarget);
+
+    const matchInFiltered = filteredGroups.find(matchesTarget);
+    if (matchInFiltered) {
+      setSelectedKey(matchInFiltered.key);
+      appStore.clearSelectedItem();
+      return;
+    }
+
+    const matchInScoped = scopedGroups.find(matchesTarget);
+    if (matchInScoped) {
+      setSearch("");
+      setTypeFilter("all");
+      setFirOnly(false);
+      setShortageOnly(false);
+      setSurplusOnly(false);
+      setSharedOnly(false);
+      return;
+    }
+
+    const matchInFull = fullAllocation.groups.find(matchesTarget);
+    if (matchInFull) {
+      setScope("all");
+      setSourceFilter("all");
+      setSearch("");
+      setTypeFilter("all");
+      setFirOnly(false);
+      setShortageOnly(false);
+      setSurplusOnly(false);
+      setSharedOnly(false);
+      return;
+    }
+
+    appStore.clearSelectedItem();
+  }, [state.selectedItemTpl, filteredGroups, scopedGroups, fullAllocation.groups]);
+
+  useEffect(() => {
+    if (state.selectedItemTpl) {
+      return;
+    }
     if (selectedKey && filteredGroups.some((g) => g.key === selectedKey)) {
       return;
     }
     setSelectedKey(filteredGroups[0]?.key ?? null);
-  }, [filteredGroups, selectedKey]);
+  }, [filteredGroups, selectedKey, state.selectedItemTpl]);
 
   const activeGroup: ItemAllocationGroup | null =
     filteredGroups.find((g) => g.key === selectedKey) ?? filteredGroups[0] ?? null;
@@ -518,16 +689,16 @@ export function RequiredItemsTab({
     return findCraftSuggestionsForTpls(
       activeGroup.targetItemTpls,
       hideoutProgress,
-      questIndex,
+      taskIndex,
       statusMaps
     );
-  }, [activeGroup, hideoutProgress, questIndex, statusMaps]);
+  }, [activeGroup, hideoutProgress, taskIndex, statusMaps]);
 
   const traderOffers = useMemo(() => {
     if (!activeGroup || activeGroup.targetItemTpls.length === 0) return [];
     return evaluateTraderOffersForTpls(activeGroup.targetItemTpls, {
       traderOffers: state.meta?.traderOffers,
-      questIndex,
+      taskIndex,
       statusMaps,
       traderStatusById: state.traderStatusById,
       inventoryStacks,
@@ -536,7 +707,7 @@ export function RequiredItemsTab({
   }, [
     activeGroup,
     state.meta?.traderOffers,
-    questIndex,
+    taskIndex,
     statusMaps,
     state.traderStatusById,
     inventoryStacks,
@@ -700,9 +871,9 @@ export function RequiredItemsTab({
             </button>
             <button
               type="button"
-              class={`nrc-seg-btn ${sourceFilter === "quests" ? "is-active" : ""}`}
-              aria-pressed={sourceFilter === "quests"}
-              onClick={() => handleSourceChange("quests")}
+              class={`nrc-seg-btn ${sourceFilter === "tasks" ? "is-active" : ""}`}
+              aria-pressed={sourceFilter === "tasks"}
+              onClick={() => handleSourceChange("tasks")}
             >
               {t("dashboard.sourceQuestsShort")}
             </button>
@@ -719,9 +890,9 @@ export function RequiredItemsTab({
           <div class="nrc-segmented" role="group" aria-label={t("dashboard.priorityQuestsFirst")}>
             <button
               type="button"
-              class={`nrc-seg-btn ${allocationPriority === "quests_first" ? "is-active" : ""}`}
-              aria-pressed={allocationPriority === "quests_first"}
-              onClick={() => appStore.setAllocationPriority("quests_first")}
+              class={`nrc-seg-btn ${allocationPriority === "tasks_first" ? "is-active" : ""}`}
+              aria-pressed={allocationPriority === "tasks_first"}
+              onClick={() => appStore.setAllocationPriority("tasks_first")}
             >
               {t("dashboard.priorityQuestsFirst")}
             </button>
@@ -734,6 +905,16 @@ export function RequiredItemsTab({
               {t("dashboard.priorityHideoutFirst")}
             </button>
           </div>
+
+          <select
+            class="nrc-select"
+            aria-label={t("items.sortDefault")}
+            value={sortMode}
+            onChange={(e) => setSortMode(e.currentTarget.value as ItemsSortMode)}
+          >
+            <option value="default">{t("items.sortDefault")}</option>
+            <option value="rub_value">{t("items.sortRubValue")}</option>
+          </select>
 
           {hasFilterOverrides && (
             <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
@@ -836,21 +1017,34 @@ export function RequiredItemsTab({
 
       <div class="nrc-split-shell nrc-items-split">
         <div class="nrc-list-pane nrc-items-list-pane">
-          <div class="nrc-quest-list-scroll">
+          <div class="nrc-task-list-scroll" ref={listScrollRef}>
             {filteredGroups.length === 0 ? (
               <div class="nrc-empty-state">
                 <strong>{t("dashboard.noItemsMatch")}</strong>
                 <p>{surplusOnly ? t("dashboard.surplusEmptyHint") : t("dashboard.noItemsHint")}</p>
-                {hasFilterOverrides && (
-                  <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
-                    {t("dashboard.resetFilters")}
-                  </button>
-                )}
+                <div class="nrc-tag-row">
+                  {scope === "now" && hasMatchesInAllScope && (
+                    <button
+                      type="button"
+                      class="nrc-btn nrc-btn-primary nrc-btn-xs"
+                      onClick={() => setScope("all")}
+                    >
+                      {t("items.switchToAllRemaining")}
+                    </button>
+                  )}
+                  {hasFilterOverrides && (
+                    <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
+                      {t("dashboard.resetFilters")}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               filteredGroups.map((group) => {
                 const coveredPct = clampPercent(group.allocatedTotal, group.totalNeeded, 100);
                 const active = group.key === activeGroup?.key;
+                const handbookInfo = resolveGroupHandbookInfo(group, handbookByTpl);
+                const surplusValueRub = surplusValueByKey.get(group.key) ?? 0;
 
                 return (
                   <button
@@ -859,8 +1053,11 @@ export function RequiredItemsTab({
                     class={`nrc-item-row ${active ? "is-active" : ""} ${group.shortageTotal === 0 ? "is-covered" : ""}`}
                     onClick={() => setSelectedKey(group.key)}
                   >
-                    <div class="nrc-quest-row-top">
-                      <span class="nrc-quest-row-title">{group.title}</span>
+                    <div class="nrc-task-row-top">
+                      <span class="nrc-task-row-title">
+                        <ItemIcon iconUrl={handbookInfo.iconUrl} />
+                        {group.title}
+                      </span>
                       <div class="nrc-tag-row">
                         {isHandInReadyGroup(group) && (
                           <span class="nrc-tag nrc-tag-handin is-compact">
@@ -893,20 +1090,28 @@ export function RequiredItemsTab({
                         })}
                       </span>
                       <span>
-                        {t("dashboard.stashCount", {
-                          count: formatNumber(group.inStashTotal, locale),
-                        })}
-                        {group.inStashFir > 0
-                          ? t("dashboard.stashFirSuffix", {
-                              count: formatNumber(group.inStashFir, locale),
+                        {group.firNeeded === 0
+                          ? t("items.stashGeneric", {
+                              count: formatNumber(group.inStashTotal, locale),
                             })
-                          : ""}
+                          : `${t("dashboard.stashCount", {
+                              count: formatNumber(group.inStashTotal, locale),
+                            })}${t("dashboard.stashFirSuffix", {
+                              count: formatNumber(group.inStashFir, locale),
+                            })}`}
                       </span>
+                      {surplusValueRub > 0 && (
+                        <span class="nrc-ok-text">
+                          {t("items.surplusValueEst", {
+                            value: `₽${formatNumber(Math.round(surplusValueRub), locale)}`,
+                          })}
+                        </span>
+                      )}
                     </div>
                     {group.isContended && (
                       <div class="nrc-contended-split nrc-mono">
                         {t("dashboard.contendedSplit", {
-                          quest: formatNumber(group.questNeeded, locale),
+                          quest: formatNumber(group.taskNeeded, locale),
                           hideout: formatNumber(group.hideoutNeeded, locale),
                           stash: formatNumber(group.inStashFir, locale),
                         })}
@@ -934,11 +1139,16 @@ export function RequiredItemsTab({
             <div class="nrc-detail-pane-scroll">
               <div class="nrc-item-detail-head">
                 <div>
-                  <h3 class="nrc-detail-title">{activeGroup.title}</h3>
+                  <h3 class="nrc-detail-title">
+                    <ItemIcon
+                      iconUrl={resolveGroupHandbookInfo(activeGroup, handbookByTpl).iconUrl}
+                    />
+                    {activeGroup.title}
+                  </h3>
                   {activeGroup.isContended && (
                     <p class="nrc-warn-text nrc-text-sm nrc-mono">
                       {t("dashboard.contendedSplit", {
-                        quest: formatNumber(activeGroup.questNeeded, locale),
+                        quest: formatNumber(activeGroup.taskNeeded, locale),
                         hideout: formatNumber(activeGroup.hideoutNeeded, locale),
                         stash: formatNumber(activeGroup.inStashFir, locale),
                       })}
@@ -1127,6 +1337,26 @@ export function RequiredItemsTab({
                             })}
                           </span>
                         )}
+                        {(surplusValueByKey.get(activeGroup.key) ?? 0) > 0 && (
+                          <span class="nrc-ok-text">
+                            {t("items.surplusValueEst", {
+                              value: `₽${formatNumber(
+                                Math.round(surplusValueByKey.get(activeGroup.key) ?? 0),
+                                locale
+                              )}`,
+                            })}
+                          </span>
+                        )}
+                        {scope === "now" && keepVerdict.totalNeeded > activeGroup.totalNeeded && (
+                          <span class="nrc-text-secondary">
+                            {t("items.futureNeedCallout", {
+                              count: formatNumber(
+                                keepVerdict.totalNeeded - activeGroup.totalNeeded,
+                                locale
+                              ),
+                            })}
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1167,23 +1397,23 @@ export function RequiredItemsTab({
                   </thead>
                   <tbody>
                     {activeGroup.commitments.map((c) => {
-                      const commitmentQuestId = c.questId;
+                      const commitmentTaskId = c.taskId;
                       return (
                         <tr key={c.id}>
                           <td>
                             <span class={`nrc-tier-pill is-${c.tier}`}>{tierLabel(c.tier)}</span>
                           </td>
                           <td>
-                            {commitmentQuestId && !c.isRepeatable ? (
+                            {commitmentTaskId && !c.isRepeatable ? (
                               <button
                                 type="button"
                                 class="nrc-link-btn"
-                                onClick={() => appStore.openQuestDrawer(commitmentQuestId)}
+                                onClick={() => appStore.openTaskDrawer(commitmentTaskId)}
                               >
-                                {c.questTitle}
+                                {c.taskTitle}
                               </button>
                             ) : (
-                              <span>{c.questTitle}</span>
+                              <span>{c.taskTitle}</span>
                             )}
                           </td>
                           <td>{c.source === "hideout" ? c.traderName : c.traderName}</td>

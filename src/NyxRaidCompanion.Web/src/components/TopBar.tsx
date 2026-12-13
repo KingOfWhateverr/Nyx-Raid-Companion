@@ -1,16 +1,18 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { getBcp47LocaleTag, type TranslationKey } from "../i18n";
+import { formatNumber, getBcp47LocaleTag, type TranslationKey } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import type { AppView } from "../state/router";
 import { type AppStoreState, appStore } from "../state/store";
 import {
   IconActivity,
+  IconCrosshair,
   IconDashboard,
   IconSearch,
   IconSettings,
   IconTasks,
   IconTree,
+  IconTrophy,
 } from "./Icons";
 import { PostRaidRecapPopover } from "./PostRaidRecapPopover";
 
@@ -30,12 +32,22 @@ const NAV_ITEMS: Array<{
   renderIcon: () => JSX.Element;
 }> = [
   {
-    view: "dashboard",
-    labelKey: "topbar.navDashboard",
-    renderIcon: () => <IconDashboard size={15} />,
+    view: "raid-prep",
+    labelKey: "topbar.navRaidPrep",
+    renderIcon: () => <IconCrosshair size={15} />,
   },
   { view: "tasks", labelKey: "topbar.navTasks", renderIcon: () => <IconTasks size={15} /> },
   { view: "tree", labelKey: "topbar.navTree", renderIcon: () => <IconTree size={15} /> },
+  {
+    view: "stash",
+    labelKey: "topbar.navStashHideout",
+    renderIcon: () => <IconDashboard size={15} />,
+  },
+  {
+    view: "dossier",
+    labelKey: "topbar.navDossier",
+    renderIcon: () => <IconTrophy size={15} />,
+  },
   {
     view: "settings",
     labelKey: "topbar.navSettings",
@@ -112,6 +124,8 @@ export function TopBar({
           : t("topbar.syncRetrying");
 
   const formattedSyncTime = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt, locale) : "";
+  const rawSideLower = (activeProfile?.side || "").trim().toLowerCase();
+  const sideSlug = rawSideLower === "usec" || rawSideLower === "bear" ? rawSideLower : null;
 
   return (
     <header class="nrc-topbar">
@@ -119,7 +133,7 @@ export function TopBar({
         <button
           type="button"
           class="nrc-brand-btn"
-          onClick={() => appStore.setView("dashboard")}
+          onClick={() => appStore.setView("raid-prep")}
           title={t("topbar.brandTitle")}
         >
           <span class="nrc-brand-mark">NRC</span>
@@ -194,10 +208,30 @@ export function TopBar({
           </select>
           {activeProfile && (
             <div class="nrc-profile-pill">
+              {sideSlug && (
+                <img
+                  class="nrc-profile-faction-crest"
+                  src={`/raidboard/assets/factions/${sideSlug}`}
+                  alt={activeProfile.side}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = "none";
+                  }}
+                />
+              )}
               <span class="nrc-profile-side">{(activeProfile.side || "PMC").toUpperCase()}</span>
               <span class="nrc-profile-lvl">
                 {t("common.levelShort", { level: activeProfile.level })}
               </span>
+            </div>
+          )}
+          {state.cashBalances !== null && (
+            <div
+              class="nrc-profile-cash-strip nrc-mono"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
+              <span>${formatNumber(state.cashBalances.usd, locale)}</span>
+              <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
             </div>
           )}
         </div>
@@ -245,10 +279,10 @@ export function TopBar({
           {recapOpen && (
             <PostRaidRecapPopover
               events={state.recapEvents}
-              questIndex={state.questIndex}
+              taskIndex={state.taskIndex}
               onClose={() => setRecapOpen(false)}
-              onOpenQuest={(questId) => {
-                appStore.openQuestDrawer(questId);
+              onOpenTask={(taskId) => {
+                appStore.openTaskDrawer(taskId);
                 setRecapOpen(false);
               }}
               onClear={() => appStore.clearRecapEvents()}

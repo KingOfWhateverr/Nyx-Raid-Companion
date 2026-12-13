@@ -3,7 +3,8 @@
 import { h, render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TopBar } from "../components/TopBar";
-import { appStore } from "../state/store";
+import { ALLOC_PRIORITY_KEY } from "../state/storageVersions";
+import { appStore, normalizeAllocationPriority } from "../state/store";
 import type { RaidBoardVersionsResponseDto } from "../types/api";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
@@ -51,7 +52,7 @@ function createMockFetch(
         modVersion: "1.0.0",
         indexVersion: "idx-poll-1",
         indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-        collectorQuestId: "collector-1",
+        collectorTaskId: "collector-1",
         localeCode: "en",
         traders: [{ traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 1 }],
         maps: [{ mapId: "customs", name: "Customs", order: 1, isSynthetic: false }],
@@ -77,8 +78,8 @@ function createMockFetch(
         indexVersion: "idx-poll-1",
         generatedAtUtc: "2026-06-15T12:00:00Z",
         buildDurationMs: 5,
-        stats: { traderCount: 1, questCount: 0, leafCount: 0, unresolvedLeafCount: 0 },
-        traders: [{ traderId: PRAPOR_ID, name: "Prapor", quests: [] }],
+        stats: { traderCount: 1, taskCount: 0, leafCount: 0, unresolvedLeafCount: 0 },
+        traders: [{ traderId: PRAPOR_ID, name: "Prapor", tasks: [] }],
       });
     }
     if (path === "/raidboard/api/versions") {
@@ -91,7 +92,7 @@ function createMockFetch(
         statusVersion: statusVersionRef.value,
         generatedAtUtc: "2026-06-15T12:00:00Z",
         stats: {
-          questCount: 0,
+          taskCount: 0,
           objectiveCount: 0,
           completeObjectiveCount: 0,
           inProgressObjectiveCount: 0,
@@ -99,8 +100,8 @@ function createMockFetch(
         },
         profile,
         traders: [],
-        quests: [],
-        repeatableQuests: [],
+        tasks: [],
+        repeatableTasks: [],
       });
     }
     if (path === "/raidboard/api/items") {
@@ -155,8 +156,8 @@ function createMockFetch(
         achievements: [],
       });
     }
-    if (path === "/raidboard/api/settings/quest-visibility") {
-      return jsonResponse({ showArenaQuests: true });
+    if (path === "/raidboard/api/settings/task-visibility") {
+      return jsonResponse({ showArenaTasks: true });
     }
     if (path === "/raidboard/api/settings/locale") {
       return jsonResponse({
@@ -170,7 +171,7 @@ function createMockFetch(
       return jsonResponse({
         ok: true,
         profileId: profile.profileId,
-        pinnedQuestIds: [],
+        pinnedTaskIds: [],
         pinnedHideoutTargets: [],
         pinnedCraftIds: [],
       });
@@ -334,5 +335,18 @@ describe("AppStore unified version polling & idle re-render suppression", () => 
 
     const fallbackTitle = container.querySelector(".nrc-sync-pill")?.getAttribute("title") ?? "";
     expect(fallbackTitle).toBeTruthy();
+  });
+
+  it("normalizes legacy quests_first allocationPriority from localStorage and helper to tasks_first", async () => {
+    expect(normalizeAllocationPriority("quests_first")).toBe("tasks_first");
+    expect(normalizeAllocationPriority("tasks_first")).toBe("tasks_first");
+    expect(normalizeAllocationPriority("hideout_first")).toBe("hideout_first");
+    expect(normalizeAllocationPriority("unexpected")).toBe("tasks_first");
+
+    vi.resetModules();
+    window.localStorage.setItem(ALLOC_PRIORITY_KEY, "quests_first");
+    const freshStoreMod = await import("../state/store");
+    expect(freshStoreMod.appStore.getState().allocationPriority).toBe("tasks_first");
+    freshStoreMod.appStore.destroy();
   });
 });

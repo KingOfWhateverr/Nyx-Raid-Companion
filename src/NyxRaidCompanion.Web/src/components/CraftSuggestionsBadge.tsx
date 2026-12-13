@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
-import { formatDurationSeconds } from "../domain/questIndex";
+import { formatDurationSeconds } from "../domain/taskIndex";
 import { formatNumber } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
@@ -32,6 +32,9 @@ export interface CraftSuggestionsBadgeProps {
   pinnedCraftIds?: ReadonlySet<string>;
 }
 
+const CLOSE_CRAFT_POPOVERS_EVENT = "nrc:close-craft-popovers";
+let nextCraftPopoverId = 0;
+
 export function CraftSuggestionsBadge({
   suggestions,
   compact = false,
@@ -40,6 +43,52 @@ export function CraftSuggestionsBadge({
   const { locale, t } = useTranslation();
   const state = useAppStore();
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const instanceIdRef = useRef<number | null>(null);
+  if (instanceIdRef.current === null) {
+    instanceIdRef.current = ++nextCraftPopoverId;
+  }
+
+  useEffect(() => {
+    const onCloseAll = (e: Event) => {
+      const custom = e as CustomEvent<number | undefined>;
+      if (custom.detail !== instanceIdRef.current) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener(CLOSE_CRAFT_POPOVERS_EVENT, onCloseAll);
+    return () => window.removeEventListener(CLOSE_CRAFT_POPOVERS_EVENT, onCloseAll);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onOutsidePointer = (e: Event) => {
+      const target = e.target as Node | null;
+      if (anchorRef.current && target && anchorRef.current.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    const onEscapeCapture = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        setOpen(false);
+      }
+    };
+
+    window.addEventListener("mousedown", onOutsidePointer);
+    window.addEventListener("pointerdown", onOutsidePointer);
+    window.addEventListener("keydown", onEscapeCapture, true);
+    return () => {
+      window.removeEventListener("mousedown", onOutsidePointer);
+      window.removeEventListener("pointerdown", onOutsidePointer);
+      window.removeEventListener("keydown", onEscapeCapture, true);
+    };
+  }, [open]);
 
   if (!suggestions || suggestions.length === 0) {
     return null;
@@ -48,9 +97,13 @@ export function CraftSuggestionsBadge({
   const activePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
   const anyCanCraft = suggestions.some((s) => s.canCraftNow);
   const pillLabel = anyCanCraft ? t("craft.craftNow") : t("craft.craftable");
+  const activeCrafts = state.hideoutProgress?.activeCrafts ?? [];
 
   return (
-    <span class={`nrc-craft-wrap ${compact ? "is-compact" : ""}`}>
+    <span
+      ref={anchorRef}
+      class={`nrc-craft-wrap nrc-craft-popover-anchor ${compact ? "is-compact" : ""}`}
+    >
       <button
         type="button"
         class={`nrc-craft-pill ${anyCanCraft ? "is-ready" : "is-locked"} ${compact ? "is-compact" : ""}`}
@@ -58,7 +111,14 @@ export function CraftSuggestionsBadge({
         aria-label={t("craft.toggleAria")}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          if (!open) {
+            window.dispatchEvent(
+              new CustomEvent(CLOSE_CRAFT_POPOVERS_EVENT, { detail: instanceIdRef.current })
+            );
+            setOpen(true);
+          } else {
+            setOpen(false);
+          }
         }}
       >
         <span>{pillLabel}</span>
@@ -73,16 +133,14 @@ export function CraftSuggestionsBadge({
           aria-label={t("craft.toggleAria")}
           class="nrc-craft-popover"
           onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              setOpen(false);
-            }
-          }}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {suggestions.map((s) => {
             const duration = formatDurationSeconds(s.productionTimeSeconds);
             const isPinned = isCraftRecipePinned(activePinnedCraftIds, s.recipeId);
+            const matchingActiveCraft = activeCrafts.find(
+              (c) => c.recipeId?.trim().toLowerCase() === s.recipeId.trim().toLowerCase()
+            );
             return (
               <div
                 key={s.recipeId}
@@ -128,23 +186,30 @@ export function CraftSuggestionsBadge({
                     </span>
                   )}
 
-                  {!s.questUnlocked && s.missingQuestIds.length > 0 && (
-                    <span class="nrc-craft-status is-quest-locked">
+                  {!s.taskUnlocked && s.missingTaskIds.length > 0 ? (
+                    <span class="nrc-craft-status is-task-locked">
                       <span>{t("craft.unlockedBy")}:</span>
-                      {s.missingQuestIds.map((qid, idx) => (
+                      {s.missingTaskIds.map((tid, idx) => (
                         <button
-                          key={qid}
+                          key={tid}
                           type="button"
-                          class="nrc-link-btn nrc-craft-quest-link"
+                          class="nrc-link-btn nrc-craft-task-link"
                           onClick={(e) => {
                             e.stopPropagation();
-                            appStore.openQuestDrawer(qid);
+                            appStore.openTaskDrawer(tid);
                           }}
                         >
-                          {s.missingQuestTitles[idx] ?? qid}
+                          {s.missingTaskTitles[idx] ?? tid}
                         </button>
                       ))}
                     </span>
+                  ) : s.recipe.isLocked ? (
+                    <span class="nrc-craft-status is-task-locked">
+                      {t("overview.craftQuestLocked")}
+                    </span>
+                  ) : null}
+                  {matchingActiveCraft?.isPaused && (
+                    <span class="nrc-craft-status is-blocked">{t("hideout.craftPaused")}</span>
                   )}
                 </div>
 

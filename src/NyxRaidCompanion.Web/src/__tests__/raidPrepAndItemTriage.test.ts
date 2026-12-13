@@ -2,13 +2,8 @@ import { describe, expect, it } from "vitest";
 import { evaluateGroupKeepVerdict, evaluateItemKeepVerdict } from "../domain/hideoutIntel";
 import { buildItemAllocations, computeGunsmithReadiness } from "../domain/itemAllocation";
 import {
-  buildLiveStatusMaps,
-  buildQuestIndex,
-  type GunsmithQuestEntry,
-} from "../domain/questIndex";
-import {
   EXPIRING_SOON_THRESHOLD_SECONDS,
-  evaluateRepeatableQuestsTriage,
+  evaluateRepeatableTasksTriage,
 } from "../domain/repeatableTriage";
 import {
   BACKUP_SCHEMA,
@@ -17,15 +12,16 @@ import {
   MAX_BACKUP_PINS_PER_LIST,
   parseSettingsBackupJson,
 } from "../domain/settingsBackup";
+import { buildLiveStatusMaps, buildTaskIndex, type GunsmithTaskEntry } from "../domain/taskIndex";
 import type {
-  QuestBranchDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
@@ -39,15 +35,15 @@ const GRIP_TPL = "5a7c147ce899ef001503ffb5";
 const MUZZLE_TPL = "5a7c14a0e899ef001503ffb7";
 const STOCK_CAT_ID = "55818a594bdc2db9688b456a";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -57,7 +53,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -65,12 +61,12 @@ function makeQuest(
   };
 }
 
-function makeIndex(quests: QuestBranchDto[]) {
+function makeIndex(tasks: TaskBranchDto[]) {
   const meta: RaidBoardMetaDto = {
     modVersion: "4.1.0",
     indexVersion: "tracks2to4-1",
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "q-collector",
+    collectorTaskId: "q-collector",
     traders: [
       { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null },
       { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
@@ -90,36 +86,36 @@ function makeIndex(quests: QuestBranchDto[]) {
     specialItemTpls: [],
   };
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion: "tracks2to4-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
     stats: {
       traderCount: 2,
-      questCount: quests.length,
-      leafCount: quests.length,
+      taskCount: tasks.length,
+      leafCount: tasks.length,
       unresolvedLeafCount: 0,
     },
     traders: [
       {
         traderId: PRAPOR_ID,
         name: "Prapor",
-        quests: quests.filter((q) => q.traderId === PRAPOR_ID),
+        tasks: tasks.filter((q) => q.traderId === PRAPOR_ID),
       },
       {
         traderId: THERAPIST_ID,
         name: "Therapist",
-        quests: quests.filter((q) => q.traderId === THERAPIST_ID),
+        tasks: tasks.filter((q) => q.traderId === THERAPIST_ID),
       },
     ],
   };
 
-  return buildQuestIndex(tree, meta);
+  return buildTaskIndex(tree, meta);
 }
 
 describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () => {
-  it("protects a single equipped copy (count=1, equippedCount=1, 0 quest need) from sell advice", () => {
+  it("protects a single equipped copy (count=1, equippedCount=1, 0 task need) from sell advice", () => {
     const index = makeIndex([]);
     const statusMaps = buildLiveStatusMaps([]);
     const stacks: RequiredItemInventoryStackDto[] = [
@@ -138,7 +134,7 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
     expect(verdict.verdict).toBe("keep");
   });
 
-  it("marks only the extra unequipped copy as surplus when count=2, equippedCount=1, 0 quest need", () => {
+  it("marks only the extra unequipped copy as surplus when count=2, equippedCount=1, 0 task need", () => {
     const index = makeIndex([]);
     const statusMaps = buildLiveStatusMaps([]);
     const stacks: RequiredItemInventoryStackDto[] = [
@@ -169,9 +165,9 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
     expect(unequippedVerdict.verdict).toBe("safe_to_sell");
   });
 
-  it("tracks equippedTotal/equippedFir on groups and protects worn extras when quest needs exist", () => {
-    const q = makeQuest({
-      questId: "q-gasan",
+  it("tracks equippedTotal/equippedFir on groups and protects worn extras when task needs exist", () => {
+    const q = makeTask({
+      taskId: "q-gasan",
       title: "Sanitary Standards",
       traderId: THERAPIST_ID,
       objectives: [
@@ -179,10 +175,10 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
           objectiveId: "obj-gasan",
           conditionId: "c-gasan",
           rootConditionId: "c-gasan",
-          questId: "q-gasan",
+          taskId: "q-gasan",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over Gas analyzer",
           requiredCount: 1,
           requiredItems: [
@@ -205,13 +201,13 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
     const index = makeIndex([q]);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-gasan",
-        status: QuestStatus.Started,
+        taskId: "q-gasan",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
-    // 1 FIR in stash (allocated to quest) + 1 non-FIR equipped on PMC -> 0 safe to sell
+    // 1 FIR in stash (allocated to task) + 1 non-FIR equipped on PMC -> 0 safe to sell
     const stacks: RequiredItemInventoryStackDto[] = [
       { templateId: GASAN_TPL, count: 1, foundInRaid: true },
       { templateId: GASAN_TPL, count: 1, foundInRaid: false, equippedCount: 1 },
@@ -242,16 +238,16 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
   });
 
   it("exposes baseWeaponEquipped and partEquippedByTpl accurately on GunsmithReadinessResult", () => {
-    const entry: Pick<GunsmithQuestEntry, "objectives"> = {
+    const entry: Pick<GunsmithTaskEntry, "objectives"> = {
       objectives: [
         {
           objectiveId: "obj-gs",
           conditionId: "c-gs",
           rootConditionId: "c-gs",
-          questId: "gs-test",
+          taskId: "gs-test",
           map: null,
-          questType: "WeaponAssembly",
-          targetQuestId: null,
+          taskType: "WeaponAssembly",
+          targetTaskId: null,
           conditionText: "Modify MP-133",
           requiredCount: 1,
           requiredItems: null,
@@ -315,22 +311,22 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
 });
 
 describe("Portable Settings Backup (settingsBackup)", () => {
-  it("round-trips payload preserving normalized pins, preferences, and questVisibility", () => {
+  it("round-trips payload preserving normalized pins, preferences, and taskVisibility", () => {
     const built = buildSettingsBackupPayload({
       selectedProfileId: "pmc-1",
       activeProfile: { profileId: "pmc-1", nickname: "BearOps" },
-      pinnedQuestIds: new Set([" q-1 ", "Q-1", "q-2"]),
+      pinnedTaskIds: new Set([" q-1 ", "Q-1", "q-2"]),
       pinnedHideoutTargets: new Set([" 10 : 2 ", "10:02", "invalid", "5:0", "3:1"]),
       pinnedCraftIds: [" craft-a ", "CRAFT-A", "craft-b"],
       allocationPriority: "hideout_first",
       includeRepeatablesInItems: false,
       exportedAtUtc: "2026-12-10T12:00:00.000Z",
-      questVisibility: {
+      taskVisibility: {
         christmasMode: "show",
         halloweenMode: "hide",
         mortarStrikesMode: "auto",
         otherEventsMode: "auto",
-        showArenaQuests: false,
+        showArenaTasks: false,
       },
     });
 
@@ -339,7 +335,7 @@ describe("Portable Settings Backup (settingsBackup)", () => {
     expect(built.profileId).toBe("pmc-1");
     expect(built.profileNickname).toBe("BearOps");
     expect(built.pins).toEqual({
-      pinnedQuestIds: ["q-1", "q-2"],
+      pinnedTaskIds: ["q-1", "q-2"],
       pinnedHideoutTargets: ["10:2", "3:1"],
       pinnedCraftIds: ["craft-a", "craft-b"],
     });
@@ -347,12 +343,12 @@ describe("Portable Settings Backup (settingsBackup)", () => {
       allocationPriority: "hideout_first",
       includeRepeatablesInItems: false,
     });
-    expect(built.questVisibility).toEqual({
+    expect(built.taskVisibility).toEqual({
       christmasMode: "show",
       halloweenMode: "hide",
       mortarStrikesMode: "auto",
       otherEventsMode: "auto",
-      showArenaQuests: false,
+      showArenaTasks: false,
     });
 
     const parsed = parseSettingsBackupJson(JSON.stringify(built));
@@ -364,10 +360,10 @@ describe("Portable Settings Backup (settingsBackup)", () => {
   it("rejects invalid JSON, unsupported schema/version, and missing or invalid required fields", () => {
     const valid = buildSettingsBackupPayload({
       selectedProfileId: "pmc-1",
-      pinnedQuestIds: ["q-1"],
+      pinnedTaskIds: ["q-1"],
       pinnedHideoutTargets: ["10:2"],
       pinnedCraftIds: ["c-1"],
-      allocationPriority: "quests_first",
+      allocationPriority: "tasks_first",
       includeRepeatablesInItems: true,
       exportedAtUtc: "2026-12-10T12:00:00.000Z",
     });
@@ -380,7 +376,7 @@ describe("Portable Settings Backup (settingsBackup)", () => {
       error: "unsupported_schema",
     });
 
-    expect(parseSettingsBackupJson(JSON.stringify({ ...valid, version: 2 }))).toEqual({
+    expect(parseSettingsBackupJson(JSON.stringify({ ...valid, version: 3 }))).toEqual({
       ok: false,
       error: "unsupported_version",
     });
@@ -405,7 +401,7 @@ describe("Portable Settings Backup (settingsBackup)", () => {
       parseSettingsBackupJson(
         JSON.stringify({
           ...valid,
-          pins: { ...valid.pins, pinnedQuestIds: ["q-1", 42] },
+          pins: { ...valid.pins, pinnedTaskIds: ["q-1", 42] },
         })
       )
     ).toEqual({ ok: false, error: "invalid_payload" });
@@ -432,14 +428,14 @@ describe("Portable Settings Backup (settingsBackup)", () => {
       parseSettingsBackupJson(
         JSON.stringify({
           ...valid,
-          questVisibility: { christmasMode: "invalid-mode" },
+          taskVisibility: { christmasMode: "invalid-mode" },
         })
       )
     ).toEqual({ ok: false, error: "invalid_payload" });
   });
 
   it("deduplicates, normalizes, and caps pin arrays at MAX_BACKUP_PINS_PER_LIST", () => {
-    const manyQuests = Array.from({ length: 550 }, (_, idx) => `q-${idx}`);
+    const manyTasks = Array.from({ length: 550 }, (_, idx) => `q-${idx}`);
     const manyHideout = Array.from({ length: 550 }, (_, idx) => `${idx}:1`);
     const manyCrafts = Array.from({ length: 550 }, (_, idx) => `craft-${idx}`);
 
@@ -449,12 +445,12 @@ describe("Portable Settings Backup (settingsBackup)", () => {
       exportedAtUtc: "2026-12-10T12:00:00.000Z",
       profileId: " pmc-cap ",
       pins: {
-        pinnedQuestIds: [" dup-q ", "DUP-Q", "", ...manyQuests],
+        pinnedTaskIds: [" dup-q ", "DUP-Q", "", ...manyTasks],
         pinnedHideoutTargets: [" 10 : 02 ", "10:2", "bad", "4:0", ...manyHideout],
         pinnedCraftIds: [" dup-c ", "DUP-C", "  ", ...manyCrafts],
       },
       preferences: {
-        allocationPriority: "quests_first",
+        allocationPriority: "tasks_first",
         includeRepeatablesInItems: true,
       },
     });
@@ -464,8 +460,8 @@ describe("Portable Settings Backup (settingsBackup)", () => {
     if (!parsed.ok) return;
 
     expect(parsed.data.profileId).toBe("pmc-cap");
-    expect(parsed.data.pins.pinnedQuestIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
-    expect(parsed.data.pins.pinnedQuestIds[0]).toBe("dup-q");
+    expect(parsed.data.pins.pinnedTaskIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
+    expect(parsed.data.pins.pinnedTaskIds[0]).toBe("dup-q");
     expect(parsed.data.pins.pinnedHideoutTargets).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
     expect(parsed.data.pins.pinnedHideoutTargets[0]).toBe("10:2");
     expect(parsed.data.pins.pinnedCraftIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
@@ -477,13 +473,13 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
   const nowUnix = 1_700_000_000;
 
   function makeRepeatable(
-    partial: Partial<RepeatableQuestDto> & Pick<RepeatableQuestDto, "questId" | "title">
-  ): RepeatableQuestDto {
+    partial: Partial<RepeatableTaskDto> & Pick<RepeatableTaskDto, "taskId" | "title">
+  ): RepeatableTaskDto {
     return {
       category: "Daily",
       traderId: PRAPOR_ID,
       traderName: "Prapor",
-      status: QuestStatus.Started,
+      status: TaskStatus.Started,
       endTimeUnix: nowUnix + 10000,
       xpReward: 5000,
       rewards: [],
@@ -497,7 +493,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     const statusMaps = buildLiveStatusMaps([]);
 
     const rqReady = makeRepeatable({
-      questId: "rq-ready",
+      taskId: "rq-ready",
       title: "Ready Hand-In",
       objectives: [
         {
@@ -534,7 +530,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqMissingFir = makeRepeatable({
-      questId: "rq-nonfir",
+      taskId: "rq-nonfir",
       title: "Missing FIR",
       objectives: [
         {
@@ -560,7 +556,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqMissingQty = makeRepeatable({
-      questId: "rq-qty",
+      taskId: "rq-qty",
       title: "Missing Quantity",
       objectives: [
         {
@@ -586,7 +582,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqMissingDurability = makeRepeatable({
-      questId: "rq-dur",
+      taskId: "rq-dur",
       title: "Low Durability Armor",
       objectives: [
         {
@@ -619,7 +615,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       { templateId: ARMOR_TPL, count: 1, foundInRaid: true, durabilityPercent: 60 }, // < 80%
     ];
 
-    const triaged = evaluateRepeatableQuestsTriage(
+    const triaged = evaluateRepeatableTasksTriage(
       [rqMissingFir, rqMissingQty, rqMissingDurability, rqReady],
       index,
       statusMaps,
@@ -627,7 +623,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       nowUnix
     );
 
-    const byId = new Map(triaged.map((item) => [item.quest.questId, item]));
+    const byId = new Map(triaged.map((item) => [item.task.taskId, item]));
     expect(byId.get("rq-ready")?.isInstantTurnIn).toBe(true);
     expect(byId.get("rq-ready")?.readyObjectivesCount).toBe(2);
     expect(byId.get("rq-ready")?.totalObjectivesCount).toBe(2);
@@ -643,7 +639,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       ...stacks.slice(0, 3),
       { templateId: ARMOR_TPL, count: 1, foundInRaid: true, durabilityPercent: 85 },
     ];
-    const repairedTriage = evaluateRepeatableQuestsTriage(
+    const repairedTriage = evaluateRepeatableTasksTriage(
       [rqMissingDurability],
       index,
       statusMaps,
@@ -654,7 +650,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
 
     // Quest-local pool contention: two distinct objectives needing the same item fail simultaneous check
     const rqContended = makeRepeatable({
-      questId: "rq-contended",
+      taskId: "rq-contended",
       title: "Two Armor Objectives",
       objectives: [
         {
@@ -701,7 +697,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     const singleArmorPool: RequiredItemInventoryStackDto[] = [
       { templateId: ARMOR_TPL, count: 1, foundInRaid: true, durabilityPercent: 90 },
     ];
-    const contendedTriage = evaluateRepeatableQuestsTriage(
+    const contendedTriage = evaluateRepeatableTasksTriage(
       [rqContended],
       index,
       statusMaps,
@@ -712,9 +708,9 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     expect(contendedTriage[0]?.isInstantTurnIn).toBe(false);
   });
 
-  it("computes synergyStoryQuestCount for concrete maps and AnyLocation against active story quests", () => {
-    const qCustoms1 = makeQuest({
-      questId: "q-customs-1",
+  it("computes synergyStoryTaskCount for concrete maps and AnyLocation against active story tasks", () => {
+    const qCustoms1 = makeTask({
+      taskId: "q-customs-1",
       title: "Customs Task 1",
       traderId: PRAPOR_ID,
       objectives: [
@@ -722,10 +718,10 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
           objectiveId: "oc1",
           conditionId: "cc1",
           rootConditionId: "cc1",
-          questId: "q-customs-1",
+          taskId: "q-customs-1",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kill",
-          targetQuestId: null,
+          taskType: "Kill",
+          targetTaskId: null,
           conditionText: "Eliminate scavs on Customs",
           requiredCount: 5,
           requiredItems: null,
@@ -737,8 +733,8 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
         },
       ],
     });
-    const qCustoms2 = makeQuest({
-      questId: "q-customs-2",
+    const qCustoms2 = makeTask({
+      taskId: "q-customs-2",
       title: "Customs Task 2",
       traderId: THERAPIST_ID,
       objectives: [
@@ -746,10 +742,10 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
           objectiveId: "oc2a",
           conditionId: "cc2a",
           rootConditionId: "cc2a",
-          questId: "q-customs-2",
+          taskId: "q-customs-2",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Explore",
-          targetQuestId: null,
+          taskType: "Explore",
+          targetTaskId: null,
           conditionText: "Visit dorms",
           requiredCount: 1,
           requiredItems: null,
@@ -763,10 +759,10 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
           objectiveId: "oc2b",
           conditionId: "cc2b",
           rootConditionId: "cc2b",
-          questId: "q-customs-2",
+          taskId: "q-customs-2",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Extract",
-          targetQuestId: null,
+          taskType: "Extract",
+          targetTaskId: null,
           conditionText: "Extract Customs",
           requiredCount: 1,
           requiredItems: null,
@@ -778,8 +774,8 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
         },
       ],
     });
-    const qWoodsActive = makeQuest({
-      questId: "q-woods-1",
+    const qWoodsActive = makeTask({
+      taskId: "q-woods-1",
       title: "Woods Task",
       traderId: PRAPOR_ID,
       objectives: [
@@ -787,10 +783,10 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
           objectiveId: "ow1",
           conditionId: "cw1",
           rootConditionId: "cw1",
-          questId: "q-woods-1",
+          taskId: "q-woods-1",
           map: { id: "woods", name: "Woods", source: "LocationId" },
-          questType: "Explore",
-          targetQuestId: null,
+          taskType: "Explore",
+          targetTaskId: null,
           conditionText: "Scout lumber mill",
           requiredCount: 1,
           requiredItems: null,
@@ -802,9 +798,9 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
         },
       ],
     });
-    // Non-active quests (AvailableForStart & Success) must NOT inflate synergy counts
-    const qCustomsAvailable = makeQuest({
-      questId: "q-customs-avail",
+    // Non-active tasks (AvailableForStart & Success) must NOT inflate synergy counts
+    const qCustomsAvailable = makeTask({
+      taskId: "q-customs-avail",
       title: "Not Accepted Yet",
       traderId: PRAPOR_ID,
       objectives: [
@@ -812,10 +808,10 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
           objectiveId: "oca",
           conditionId: "cca",
           rootConditionId: "cca",
-          questId: "q-customs-avail",
+          taskId: "q-customs-avail",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Explore",
-          targetQuestId: null,
+          taskType: "Explore",
+          targetTaskId: null,
           conditionText: "Visit big red",
           requiredCount: 1,
           requiredItems: null,
@@ -831,33 +827,33 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     const index = makeIndex([qCustoms1, qCustoms2, qWoodsActive, qCustomsAvailable]);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-customs-1",
-        status: QuestStatus.Started,
+        taskId: "q-customs-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-customs-2",
-        status: QuestStatus.AvailableForFinish,
+        taskId: "q-customs-2",
+        status: TaskStatus.AvailableForFinish,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-woods-1",
-        status: QuestStatus.Started,
+        taskId: "q-woods-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-customs-avail",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-customs-avail",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
     const rqCustoms = makeRepeatable({
-      questId: "rq-customs",
+      taskId: "rq-customs",
       title: "Customs Daily",
       objectives: [
         {
@@ -874,7 +870,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqAnyLocation = makeRepeatable({
-      questId: "rq-any",
+      taskId: "rq-any",
       title: "Any Location Weekly",
       category: "Weekly",
       objectives: [
@@ -891,23 +887,23 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       ],
     });
 
-    const triaged = evaluateRepeatableQuestsTriage(
+    const triaged = evaluateRepeatableTasksTriage(
       [rqCustoms, rqAnyLocation],
       index,
       statusMaps,
       [],
       nowUnix
     );
-    const byId = new Map(triaged.map((item) => [item.quest.questId, item]));
+    const byId = new Map(triaged.map((item) => [item.task.taskId, item]));
 
     const customsRes = byId.get("rq-customs")!;
-    expect(customsRes.synergyStoryQuestCount).toBe(2);
+    expect(customsRes.synergyStoryTaskCount).toBe(2);
     expect(customsRes.synergyMapIds).toEqual(["bigmap"]);
     expect(customsRes.synergyMapNames).toEqual(["Customs"]);
     expect(customsRes.primaryMapId).toBe("bigmap");
 
     const anyRes = byId.get("rq-any")!;
-    expect(anyRes.synergyStoryQuestCount).toBe(3); // 2 Customs + 1 Woods active story quests
+    expect(anyRes.synergyStoryTaskCount).toBe(3); // 2 Customs + 1 Woods active story tasks
     expect(anyRes.synergyMapIds).toEqual(["bigmap", "woods"]); // Customs (2) sorted before Woods (1)
     expect(anyRes.primaryMapId).toBe("bigmap");
   });
@@ -917,7 +913,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     const statusMaps = buildLiveStatusMaps([]);
 
     const rqBoundarySoon = makeRepeatable({
-      questId: "rq-soon-boundary",
+      taskId: "rq-soon-boundary",
       title: "B Expiring at 7200s",
       endTimeUnix: nowUnix + EXPIRING_SOON_THRESHOLD_SECONDS,
       objectives: [
@@ -935,7 +931,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqJustOutside = makeRepeatable({
-      questId: "rq-outside",
+      taskId: "rq-outside",
       title: "C Expiring at 7201s",
       endTimeUnix: nowUnix + EXPIRING_SOON_THRESHOLD_SECONDS + 1,
       objectives: [
@@ -953,7 +949,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqExpired = makeRepeatable({
-      questId: "rq-expired",
+      taskId: "rq-expired",
       title: "D Already Expired",
       endTimeUnix: nowUnix - 60,
       objectives: [
@@ -971,9 +967,9 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqInstantLaterExpiry = makeRepeatable({
-      questId: "rq-instant-later",
+      taskId: "rq-instant-later",
       title: "A Instant Turn-In",
-      status: QuestStatus.AvailableForStart,
+      status: TaskStatus.AvailableForStart,
       endTimeUnix: nowUnix + 50_000,
       objectives: [
         {
@@ -999,9 +995,9 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
     });
 
     const rqCompleted = makeRepeatable({
-      questId: "rq-done",
+      taskId: "rq-done",
       title: "Completed Repeatable",
-      status: QuestStatus.Success,
+      status: TaskStatus.Success,
       endTimeUnix: nowUnix + 1000,
       objectives: [],
     });
@@ -1010,7 +1006,7 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       { templateId: SALEWA_TPL, count: 1, foundInRaid: true },
     ];
 
-    const triaged = evaluateRepeatableQuestsTriage(
+    const triaged = evaluateRepeatableTasksTriage(
       [rqJustOutside, rqExpired, rqBoundarySoon, rqInstantLaterExpiry, rqCompleted],
       index,
       statusMaps,
@@ -1018,14 +1014,14 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
       nowUnix
     );
 
-    expect(triaged.map((t) => t.quest.questId)).toEqual([
+    expect(triaged.map((t) => t.task.taskId)).toEqual([
       "rq-instant-later",
       "rq-expired",
       "rq-soon-boundary",
       "rq-outside",
     ]);
 
-    const byId = new Map(triaged.map((t) => [t.quest.questId, t]));
+    const byId = new Map(triaged.map((t) => [t.task.taskId, t]));
     expect(byId.get("rq-soon-boundary")?.isExpiringSoon).toBe(true);
     expect(byId.get("rq-soon-boundary")?.remainingSeconds).toBe(7200);
 

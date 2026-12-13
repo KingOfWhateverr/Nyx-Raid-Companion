@@ -1,13 +1,13 @@
 {
   "indexVersion": "fixture-index",
-  "quests": [
+  "tasks": [
     {
-      "questId": "quest-a",
+      "taskId": "task-a",
       "objectives": [
         {
-          "objectiveId": "quest-a.kill",
+          "objectiveId": "task-a.kill",
           "conditionId": "condition-kill",
-          "questType": "Kills",
+          "taskType": "Kills",
           "requiredCount": 5
         }
       ]

@@ -39,7 +39,7 @@ public sealed class ProfileSelectionService
     {
         lock (_gate)
         {
-            // Quest visibility follows the global selection even when polling another PMC.
+            // Task visibility follows the global selection even when polling another PMC.
             var profiles = _getProfiles();
             selected = ResolveSelectedCore(profiles);
             return !string.Equals(selected.ProfileId, requestedProfileId?.Trim(), StringComparison.OrdinalIgnoreCase)

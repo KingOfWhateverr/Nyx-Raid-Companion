@@ -39,6 +39,22 @@ public sealed class RaidBoardUiController : ControllerBase
     public Task WriteAchievementIconAsync()
         => RaidBoardUiEndpoints.WriteAchievementIconAsync(HttpContext);
 
+    [HttpGet("assets/tasks/{taskId}")]
+    public Task WriteTaskImageAsync()
+        => RaidBoardUiEndpoints.WriteTaskImageAsync(HttpContext);
+
+    [HttpGet("assets/handbook/{iconFile}")]
+    public Task WriteHandbookIconAsync()
+        => RaidBoardUiEndpoints.WriteHandbookIconAsync(HttpContext);
+
+    [HttpGet("assets/factions/{side}")]
+    public Task WriteFactionCrestAsync()
+        => RaidBoardUiEndpoints.WriteFactionCrestAsync(HttpContext);
+
+    [HttpGet("assets/hideout/{iconName}")]
+    public Task WriteHideoutIconAsync()
+        => RaidBoardUiEndpoints.WriteHideoutIconAsync(HttpContext);
+
     [HttpGet("api/meta")]
     public Task WriteMetaAsync()
         => RaidBoardUiEndpoints.WriteMetaAsync(HttpContext, _logger);

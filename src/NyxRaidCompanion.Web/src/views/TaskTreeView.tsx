@@ -1,0 +1,1376 @@
+import type { JSX } from "preact";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { IconClock, IconCrosshair, IconLock, IconSearch } from "../components/Icons";
+import {
+  DerankRiskBadge,
+  PinTaskButton,
+  TaskStatusBadge,
+  TimeGateBadge,
+} from "../components/StatusViews";
+import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
+import {
+  type CrossTraderPortalChip,
+  type DagNodeLayout,
+  type FocusScope,
+  layoutFocusSubgraph,
+  layoutTraderTree,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+} from "../domain/dagLayout";
+import {
+  computeTargetPathCost,
+  evaluateTraderDerankRisks,
+  type MilestonePresetId,
+  resolveMilestonePreset,
+  type TraderDerankWarning,
+} from "../domain/progressionIntel";
+import {
+  type BuiltTaskIndex,
+  getObjectiveProgressSummary,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  getTraderAccessState,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
+  type LiveStatusMaps,
+} from "../domain/taskIndex";
+import { getEventBadgeDisplay } from "../i18n/labels";
+import { useTranslation } from "../i18n/useTranslation";
+import { appStore, useAppStore } from "../state/store";
+import { type TaskBranchDto, TaskStatus } from "../types/api";
+
+interface TaskTreeViewProps {
+  taskIndex: BuiltTaskIndex;
+  statusMaps: LiveStatusMaps;
+  selectedTraderId: string | null;
+  focusTaskId: string | null;
+  selectedDrawerTaskId: string | null;
+  suppressHotkeys?: boolean;
+  onOpenSearch: () => void;
+}
+
+interface TransformState {
+  x: number;
+  y: number;
+  k: number;
+}
+
+const MIN_SCALE = 0.16;
+const MAX_SCALE = 2.2;
+
+export function TaskTreeView({
+  taskIndex,
+  statusMaps,
+  selectedTraderId,
+  focusTaskId,
+  selectedDrawerTaskId,
+  suppressHotkeys = false,
+  onOpenSearch,
+}: TaskTreeViewProps): JSX.Element {
+  const { locale, t } = useTranslation();
+  const state = useAppStore();
+  const pinnedTaskIds = state.pinnedTaskIds;
+  const traderStatusById = state.traderStatusById;
+  const playerLevel = state.activeProfile?.level ?? 1;
+
+  const mode: "trader" | "focus" = focusTaskId ? "focus" : "trader";
+  const activeTraderId =
+    selectedTraderId && taskIndex.traderById.has(selectedTraderId)
+      ? selectedTraderId
+      : (taskIndex.traders[0]?.traderId ?? "");
+
+  const [focusScope, setFocusScope] = useState<FocusScope>("remaining");
+  const [includeDownstream, setIncludeDownstream] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(false);
+  const [dimCompleted, setDimCompleted] = useState(true);
+  const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
+  const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
+  const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 0.85 });
+  const [isPanning, setIsPanning] = useState(false);
+  const treeHighlightedTaskId = state.treeHighlightedTaskId;
+
+  // Clear pinned preset automatically if all pins are removed
+  useEffect(() => {
+    if (activePreset === "pinned" && pinnedTaskIds.size === 0) {
+      setActivePreset(null);
+    }
+  }, [activePreset, pinnedTaskIds.size]);
+
+  // Keep preset in sync if user manually focuses a non-preset task
+  useEffect(() => {
+    if (!focusTaskId) return;
+    if (activePreset === "kappa" && focusTaskId === taskIndex.collectorTaskId) return;
+    if (activePreset === "lightkeeper" && focusTaskId === taskIndex.lightkeeperUnlockTaskId) {
+      return;
+    }
+    if (activePreset !== null) {
+      setActivePreset(null);
+    }
+  }, [focusTaskId, activePreset, taskIndex.collectorTaskId, taskIndex.lightkeeperUnlockTaskId]);
+
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const transformRef = useRef<TransformState>(transform);
+  transformRef.current = transform;
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  // Trader counts and tasks for the top trader strip
+  const { traderStats, tasksByTraderId } = useMemo(() => {
+    const map = new Map<string, { total: number; complete: number; active: number }>();
+    const qMap = new Map<string, TaskBranchDto[]>();
+    for (const trader of taskIndex.traders) {
+      map.set(trader.traderId, { total: 0, complete: 0, active: 0 });
+      qMap.set(trader.traderId, []);
+    }
+    for (const task of taskIndex.allTasks) {
+      const bucket = map.get(task.traderId);
+      if (bucket) {
+        bucket.total++;
+        const status = getTaskStatus(task.taskId, statusMaps);
+        if (status === TaskStatus.Success) bucket.complete++;
+        else if (isTaskActiveStatus(status)) bucket.active++;
+      }
+      qMap.get(task.traderId)?.push(task);
+    }
+    return { traderStats: map, tasksByTraderId: qMap };
+  }, [taskIndex, statusMaps]);
+
+  const layout = useMemo(() => {
+    if (mode === "focus" && focusTaskId) {
+      return layoutFocusSubgraph(taskIndex, focusTaskId, statusMaps, {
+        scope: focusScope,
+        includeDownstream,
+        nodeWidth: NODE_WIDTH,
+        nodeHeight: NODE_HEIGHT + 6,
+      });
+    }
+    return layoutTraderTree(taskIndex, activeTraderId, statusMaps, {
+      hideCompleted,
+      nodeWidth: NODE_WIDTH,
+      baseNodeHeight: NODE_HEIGHT,
+    });
+  }, [
+    mode,
+    focusTaskId,
+    activeTraderId,
+    taskIndex,
+    statusMaps,
+    focusScope,
+    includeDownstream,
+    hideCompleted,
+  ]);
+
+  const presetResolution = useMemo(() => {
+    if (!activePreset) return null;
+    return resolveMilestonePreset(activePreset, taskIndex, {
+      pinnedTaskIds,
+      statusMaps,
+    });
+  }, [activePreset, taskIndex, pinnedTaskIds, statusMaps]);
+
+  const activePathCost = useMemo(() => {
+    const targets =
+      presetResolution && presetResolution.targetTaskIds.length > 0
+        ? presetResolution.targetTaskIds
+        : mode === "focus" && focusTaskId
+          ? [focusTaskId]
+          : [];
+    if (targets.length === 0) return null;
+    return computeTargetPathCost(targets, taskIndex, statusMaps, traderStatusById, playerLevel);
+  }, [presetResolution, mode, focusTaskId, taskIndex, statusMaps, traderStatusById, playerLevel]);
+
+  const derankRisksByTaskId = useMemo(() => {
+    const map = new Map<string, TraderDerankWarning[]>();
+    for (const node of layout.nodes) {
+      const risks = evaluateTraderDerankRisks(node.task, taskIndex, traderStatusById, "both");
+      if (risks.length > 0) {
+        map.set(node.taskId, risks);
+      }
+    }
+    return map;
+  }, [layout.nodes, taskIndex, traderStatusById]);
+
+  // Connected neighbor highlight set when hovering or selecting a node
+  const highlightedIds = useMemo(() => {
+    const target = hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId;
+    if (!target || !layout.nodeById.has(target)) return null;
+    const set = new Set<string>([target]);
+    for (const edge of layout.edges) {
+      if (edge.sourceTaskId === target) set.add(edge.targetTaskId);
+      if (edge.targetTaskId === target) set.add(edge.sourceTaskId);
+    }
+    return set;
+  }, [hoveredTaskId, selectedDrawerTaskId, treeHighlightedTaskId, layout]);
+
+  const presetMatchesInView = useMemo(() => {
+    if (!presetResolution || mode !== "trader") return false;
+    return layout.nodes.some((n) => presetResolution.chainTaskIds.has(n.taskId));
+  }, [presetResolution, mode, layout.nodes]);
+
+  const fitToViewport = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el || layout.width <= 0 || layout.height <= 0) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+
+    const pad = 28;
+    const scaleX = (vw - pad * 2) / layout.width;
+    const scaleY = (vh - pad * 2) / layout.height;
+    const nextK = Math.max(MIN_SCALE, Math.min(1.05, Math.min(scaleX, scaleY)));
+    const scaledW = layout.width * nextK;
+    const scaledH = layout.height * nextK;
+    const x = Math.round((vw - scaledW) / 2);
+    const y = Math.round((vh - scaledH) / 2);
+    setTransform({ x, y, k: nextK });
+  }, [layout.width, layout.height]);
+
+  const resetZoom100 = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) {
+      setTransform({ x: 24, y: 24, k: 1 });
+      return;
+    }
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    const x = layout.width < vw ? Math.round((vw - layout.width) / 2) : 28;
+    const y = layout.height < vh ? Math.round((vh - layout.height) / 2) : 28;
+    setTransform({ x, y, k: 1 });
+  }, [layout.width, layout.height]);
+
+  const centerOnActive = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el || layout.nodes.length === 0) return;
+    const candidates = layout.nodes.filter((n) => {
+      if (mode === "focus" && n.isFocusTarget) return true;
+      return isTaskActiveStatus(n.status) || isTaskAvailableStatus(n.status);
+    });
+    const targets = candidates.length > 0 ? candidates : layout.nodes;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of targets) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    const bw = Math.max(240, maxX - minX);
+    const bh = Math.max(120, maxY - minY);
+    const pad = 48;
+    const k = Math.max(
+      MIN_SCALE,
+      Math.min(1.1, Math.min((vw - pad * 2) / bw, (vh - pad * 2) / bh))
+    );
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    setTransform({
+      x: Math.round(vw / 2 - cx * k),
+      y: Math.round(vh / 2 - cy * k),
+      k,
+    });
+  }, [layout.nodes, mode]);
+
+  const zoomAroundCenter = useCallback((factor: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const cx = el.clientWidth / 2;
+    const cy = el.clientHeight / 2;
+    setTransform((prev) => {
+      const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
+      const ratio = nextK / prev.k;
+      return {
+        x: cx - (cx - prev.x) * ratio,
+        y: cy - (cy - prev.y) * ratio,
+        k: nextK,
+      };
+    });
+  }, []);
+
+  const centerOnNode = useCallback((node: DagNodeLayout, zoomLevel = 0.85) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+    const k = Math.max(0.78, Math.min(MAX_SCALE, zoomLevel));
+    const cx = node.x + node.width / 2;
+    const cy = node.y + node.height / 2;
+    setTransform({
+      x: Math.round(vw / 2 - cx * k),
+      y: Math.round(vh / 2 - cy * k),
+      k,
+    });
+  }, []);
+
+  const centerInitialCamera = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el || layout.width <= 0 || layout.height <= 0 || layout.nodes.length === 0) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+
+    const explicitTarget =
+      (treeHighlightedTaskId ? layout.nodeById.get(treeHighlightedTaskId) : undefined) ??
+      (focusTaskId ? layout.nodeById.get(focusTaskId) : undefined);
+
+    if (explicitTarget) {
+      centerOnNode(explicitTarget, 0.85);
+      return;
+    }
+
+    const pad = 28;
+    const scaleX = (vw - pad * 2) / layout.width;
+    const scaleY = (vh - pad * 2) / layout.height;
+    const fitScale = Math.min(scaleX, scaleY);
+
+    if (fitScale >= 0.78) {
+      const nextK = Math.min(1.0, fitScale);
+      const scaledW = layout.width * nextK;
+      const scaledH = layout.height * nextK;
+      setTransform({
+        x: Math.round((vw - scaledW) / 2),
+        y: Math.round((vh - scaledH) / 2),
+        k: nextK,
+      });
+      return;
+    }
+
+    const activeOrAvailable =
+      layout.nodes.find((n) => isTaskActiveStatus(n.status) || isTaskAvailableStatus(n.status)) ??
+      layout.nodes[0];
+    centerOnNode(activeOrAvailable, 0.85);
+  }, [layout, treeHighlightedTaskId, focusTaskId, centerOnNode]);
+
+  // Auto-center at readable zoom (>= 0.78) when trader / mode / focus / scope / downstream / hideCompleted changes
+  const layoutFitKey = `${mode}|${activeTraderId}|${focusTaskId ?? ""}|${focusScope}|${includeDownstream ? 1 : 0}|${hideCompleted ? 1 : 0}`;
+  useLayoutEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      centerInitialCamera();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [layoutFitKey, centerInitialCamera]);
+
+  // Re-center when treeHighlightedTaskId is explicitly set to a visible node
+  useLayoutEffect(() => {
+    if (!treeHighlightedTaskId) return;
+    const targetNode = layout.nodeById.get(treeHighlightedTaskId);
+    if (!targetNode) return;
+    const raf = window.requestAnimationFrame(() => {
+      centerOnNode(targetNode, 0.85);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [treeHighlightedTaskId, layout.nodeById, centerOnNode]);
+
+  // Keyboard shortcuts: +, -, F, C, Esc
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (selectedDrawerTaskId || suppressHotkeys) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomAroundCenter(1.18);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        zoomAroundCenter(1 / 1.18);
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        fitToViewport();
+      } else if (e.key === "c" || e.key === "C") {
+        e.preventDefault();
+        centerOnActive();
+      } else if (e.key === "Escape" && mode === "focus") {
+        e.preventDefault();
+        appStore.navigate({ focus: null });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    selectedDrawerTaskId,
+    suppressHotkeys,
+    mode,
+    fitToViewport,
+    centerOnActive,
+    zoomAroundCenter,
+  ]);
+
+  const handleWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const el = viewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+
+    setTransform((prev) => {
+      const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
+      const ratio = nextK / prev.k;
+      return {
+        x: mx - (mx - prev.x) * ratio,
+        y: my - (my - prev.y) * ratio,
+        k: nextK,
+      };
+    });
+  };
+
+  const handlePointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select")) return;
+
+    const el = viewportRef.current;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2 && el) {
+      const pts = Array.from(activePointersRef.current.values());
+      const rect = el.getBoundingClientRect();
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      pinchRef.current = {
+        dist: Math.hypot(dx, dy),
+        midX: (pts[0].x + pts[1].x) / 2 - rect.left,
+        midY: (pts[0].y + pts[1].y) / 2 - rect.top,
+      };
+      dragRef.current.active = false;
+      setIsPanning(false);
+      return;
+    }
+
+    pinchRef.current = null;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: transformRef.current.x,
+      origY: transformRef.current.y,
+    };
+    setIsPanning(true);
+  };
+
+  const handlePointerMove = (e: PointerEvent) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointersRef.current.size === 2 && pinchRef.current && viewportRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const rect = viewportRef.current.getBoundingClientRect();
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+      const prevPinch = pinchRef.current;
+
+      if (dist > 4 && prevPinch.dist > 4) {
+        const factor = dist / prevPinch.dist;
+        const panDx = midX - prevPinch.midX;
+        const panDy = midY - prevPinch.midY;
+        setTransform((prev) => {
+          const nextK = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.k * factor));
+          const ratio = nextK / prev.k;
+          return {
+            x: midX - (midX - (prev.x + panDx)) * ratio,
+            y: midY - (midY - (prev.y + panDy)) * ratio,
+            k: nextK,
+          };
+        });
+      }
+      pinchRef.current = { dist, midX, midY };
+      return;
+    }
+
+    if (!dragRef.current.active) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+      dragRef.current.moved = true;
+    }
+    setTransform((prev) => ({
+      ...prev,
+      x: dragRef.current.origX + dx,
+      y: dragRef.current.origY + dy,
+    }));
+  };
+
+  const handlePointerUp = (e: PointerEvent) => {
+    const wasSingleDragClick =
+      dragRef.current.active && !dragRef.current.moved && activePointersRef.current.size <= 1;
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      dragRef.current.active = false;
+      setIsPanning(false);
+      if (wasSingleDragClick) {
+        appStore.clearTreeHighlight();
+      }
+    }
+  };
+
+  const handlePortalChipClick = (e: MouseEvent, chip: CrossTraderPortalChip) => {
+    e.stopPropagation();
+    if (e.shiftKey) {
+      appStore.focusTaskPath(chip.taskId);
+      return;
+    }
+    appStore.navigate({
+      view: "tree",
+      trader: chip.traderId,
+      focus: null,
+      task: chip.taskId,
+    });
+  };
+
+  const focusTask = focusTaskId ? (taskIndex.taskById.get(focusTaskId) ?? null) : null;
+  const collectorAvailable = taskIndex.taskById.has(taskIndex.collectorTaskId);
+  const lkAvailable = Boolean(taskIndex.lightkeeperUnlockTaskId);
+  const hasActiveFilters =
+    hideCompleted ||
+    !dimCompleted ||
+    activePreset !== null ||
+    (mode === "focus" && (focusScope !== "remaining" || includeDownstream));
+
+  const resetFilters = () => {
+    setHideCompleted(false);
+    setDimCompleted(true);
+    setFocusScope("remaining");
+    setIncludeDownstream(false);
+    setActivePreset(null);
+  };
+
+  const isPresetActive = (preset: MilestonePresetId): boolean =>
+    activePreset === preset ||
+    (preset === "kappa" && mode === "focus" && focusTaskId === taskIndex.collectorTaskId) ||
+    (preset === "lightkeeper" &&
+      mode === "focus" &&
+      Boolean(taskIndex.lightkeeperUnlockTaskId) &&
+      focusTaskId === taskIndex.lightkeeperUnlockTaskId);
+
+  const handleSelectPreset = (preset: MilestonePresetId) => {
+    if (isPresetActive(preset)) {
+      setActivePreset(null);
+      if (mode === "focus") {
+        appStore.navigate({ focus: null });
+      }
+      return;
+    }
+
+    setActivePreset(preset);
+
+    if (preset === "kappa" && collectorAvailable) {
+      appStore.focusTaskPath(taskIndex.collectorTaskId);
+      return;
+    }
+    if (preset === "lightkeeper" && taskIndex.lightkeeperUnlockTaskId) {
+      appStore.focusTaskPath(taskIndex.lightkeeperUnlockTaskId);
+      return;
+    }
+
+    const res = resolveMilestonePreset(preset, taskIndex, { pinnedTaskIds, statusMaps });
+    const hasMatchInCurrentTrader =
+      mode === "trader" &&
+      taskIndex.allTasks.some(
+        (q) => q.traderId === activeTraderId && res.chainTaskIds.has(q.taskId)
+      );
+
+    if (!hasMatchInCurrentTrader && res.targetTaskIds.length > 0) {
+      const preferredTargetId =
+        res.targetTaskIds.find((id) => getTaskStatus(id, statusMaps) !== TaskStatus.Success) ??
+        res.targetTaskIds[0];
+      const targetTask = taskIndex.taskById.get(preferredTargetId);
+      if (targetTask) {
+        appStore.navigate({
+          view: "tree",
+          trader: targetTask.traderId,
+          focus: null,
+        });
+        return;
+      }
+    }
+
+    if (mode === "focus") {
+      appStore.navigate({ focus: null });
+    }
+  };
+
+  const presetLabel = (preset: MilestonePresetId): string => {
+    switch (preset) {
+      case "kappa":
+        return t("tree.presetKappa");
+      case "lightkeeper":
+        return t("tree.presetLightkeeper");
+      case "gunsmith":
+        return t("tree.presetGunsmith");
+      case "btr":
+        return t("tree.presetBtr");
+      case "labyrinth":
+        return t("tree.presetLabyrinth");
+      case "pinned":
+        return t("tree.presetPinned", { count: pinnedTaskIds.size });
+    }
+  };
+
+  const renderNodeCard = (node: DagNodeLayout) => {
+    const status = node.status;
+    const isComplete = status === TaskStatus.Success;
+    const isActive = isTaskActiveStatus(status);
+    const isAvailable = isTaskAvailableStatus(status);
+    const isKappa = taskIndex.kappaRequiredIds.has(node.taskId);
+    const isPinned = pinnedTaskIds.has(node.taskId);
+    const unlockUnix =
+      status === TaskStatus.AvailableAfter
+        ? statusMaps.availableAfterUnlockUnixByTaskId.get(node.taskId)
+        : null;
+    const derankRisks = derankRisksByTaskId.get(node.taskId) ?? [];
+    const eventBadge = getEventBadgeDisplay(node.task.event, locale);
+    const progress = getObjectiveProgressSummary(
+      node.task,
+      statusMaps,
+      taskIndex.flattenedObjectivesByTaskId.get(node.taskId)
+    );
+
+    const isPresetMatch = Boolean(presetResolution?.chainTaskIds.has(node.taskId));
+    const isPresetTarget = Boolean(presetResolution?.targetTaskIds.includes(node.taskId));
+    const dimmedByPreset = presetMatchesInView && !isPresetMatch;
+    const dimmedByToggle = dimCompleted && isComplete && !node.isFocusTarget;
+    const dimmedByHover = highlightedIds !== null && !highlightedIds.has(node.taskId);
+    const isDimmed = dimmedByToggle || dimmedByHover || (highlightedIds === null && dimmedByPreset);
+    const isSelected = selectedDrawerTaskId === node.taskId;
+    const isTreeHighlighted = treeHighlightedTaskId === node.taskId;
+
+    const statusClass = isComplete
+      ? "is-complete"
+      : isActive
+        ? "is-active"
+        : isAvailable
+          ? "is-available"
+          : "is-locked";
+
+    return (
+      <div
+        key={node.taskId}
+        class={`nrc-dag-node ${statusClass} ${node.isFocusTarget || isPresetTarget ? "is-focus-target" : ""} ${isPresetMatch ? "is-preset-match" : ""} ${isSelected ? "is-selected" : ""} ${isTreeHighlighted ? "nrc-tree-node--highlighted is-highlighted" : ""} ${isDimmed ? "is-dimmed" : ""}`}
+        style={{
+          left: `${node.x}px`,
+          top: `${node.y}px`,
+          width: `${node.width}px`,
+          height: `${node.height}px`,
+          borderLeftColor: node.traderColor,
+        }}
+        onMouseEnter={() => setHoveredTaskId(node.taskId)}
+        onMouseLeave={() => setHoveredTaskId((cur) => (cur === node.taskId ? null : cur))}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (dragRef.current.moved) return;
+          if (treeHighlightedTaskId && treeHighlightedTaskId !== node.taskId) {
+            appStore.clearTreeHighlight();
+          }
+          appStore.openTaskDrawer(node.taskId);
+        }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (treeHighlightedTaskId && treeHighlightedTaskId !== node.taskId) {
+              appStore.clearTreeHighlight();
+            }
+            appStore.openTaskDrawer(node.taskId);
+          }
+        }}
+      >
+        <div class="nrc-dag-node-head">
+          <span class="nrc-dag-node-title" title={node.title}>
+            {node.title}
+          </span>
+          <PinTaskButton taskId={node.taskId} pinned={isPinned} compact />
+          <TaskStatusBadge status={status} compact />
+        </div>
+
+        <div class="nrc-dag-node-meta">
+          {mode === "focus" && (
+            <span class="nrc-dag-trader-pill" style={{ color: node.traderColor }}>
+              {node.traderName}
+            </span>
+          )}
+          {node.task.minLevel !== null && (
+            <span class="nrc-mono nrc-text-muted">
+              {t("common.levelPlus", { level: node.task.minLevel })}
+            </span>
+          )}
+          {isKappa && (
+            <span class="nrc-mini-tag is-kappa" title={t("common.kappa")}>
+              {t("common.kappaShort")}
+            </span>
+          )}
+          {node.task.isModded && (
+            <span class="nrc-mini-tag is-mod" title={t("common.modded")}>
+              {t("common.moddedShort")}
+            </span>
+          )}
+          <TimeGateBadge unlockUnix={unlockUnix} compact />
+          <DerankRiskBadge risks={derankRisks} compact />
+          {eventBadge && (
+            <span
+              class={`nrc-mini-tag nrc-tag-event ${eventBadge.cssClass}`}
+              title={eventBadge.label}
+            >
+              {eventBadge.label}
+            </span>
+          )}
+          {progress.total > 0 && (
+            <span class="nrc-dag-obj-count nrc-mono">
+              {progress.completed}/{progress.total}
+            </span>
+          )}
+        </div>
+
+        {progress.total > 0 && (
+          <div class="nrc-dag-progress-bar">
+            <div
+              class={`nrc-dag-progress-fill ${isComplete ? "is-complete" : ""}`}
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+        )}
+
+        {node.incomingCrossTraders.mode !== "none" && (
+          <div class="nrc-portal-row">
+            {node.incomingCrossTraders.mode === "chips"
+              ? node.incomingCrossTraders.chips.map((chip) => (
+                  <button
+                    key={`in-${chip.taskId}`}
+                    type="button"
+                    class="nrc-portal-chip"
+                    style={{ borderColor: chip.traderColor }}
+                    title={t("tree.prereqPortalTitle", {
+                      trader: chip.traderName,
+                      title: chip.title,
+                    })}
+                    onClick={(e) => handlePortalChipClick(e, chip)}
+                  >
+                    <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
+                    <span class="nrc-portal-title">{chip.title}</span>
+                  </button>
+                ))
+              : node.incomingCrossTraders.hub && (
+                  <button
+                    type="button"
+                    class="nrc-portal-hub"
+                    title={t("tree.focusUpstreamTitle")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      appStore.focusTaskPath(node.taskId);
+                    }}
+                  >
+                    ←{" "}
+                    {t("tree.hubPrereqs", {
+                      completed: node.incomingCrossTraders.hub.completedCount,
+                      total: node.incomingCrossTraders.hub.totalCount,
+                    })}
+                  </button>
+                )}
+          </div>
+        )}
+
+        {node.outgoingCrossTraders.mode !== "none" && (
+          <div class="nrc-portal-row">
+            {node.outgoingCrossTraders.mode === "chips"
+              ? node.outgoingCrossTraders.chips.map((chip) => (
+                  <button
+                    key={`out-${chip.taskId}`}
+                    type="button"
+                    class="nrc-portal-chip"
+                    style={{ borderColor: chip.traderColor }}
+                    title={t("tree.unlockPortalTitle", {
+                      trader: chip.traderName,
+                      title: chip.title,
+                    })}
+                    onClick={(e) => handlePortalChipClick(e, chip)}
+                  >
+                    <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
+                    <span class="nrc-portal-title">{chip.title}</span>
+                  </button>
+                ))
+              : node.outgoingCrossTraders.hub && (
+                  <button
+                    type="button"
+                    class="nrc-portal-hub"
+                    title={t("tree.focusDownstreamTitle")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIncludeDownstream(true);
+                      appStore.focusTaskPath(node.taskId);
+                    }}
+                  >
+                    →{" "}
+                    {t("tree.hubUnlocks", {
+                      completed: node.outgoingCrossTraders.hub.completedCount,
+                      total: node.outgoingCrossTraders.hub.totalCount,
+                    })}
+                  </button>
+                )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const localizedNotice = layout.truncatedByCap
+    ? t("tree.focusCapNotice", {
+        shown: layout.nodes.length,
+        total: layout.totalAncestorCount,
+        cap: 220,
+      })
+    : layout.notice
+      ? t("tree.focusNotFound")
+      : null;
+
+  return (
+    <div class="nrc-tree-view">
+      {/* Trader Bar */}
+      <div class="nrc-trader-bar" role="tablist" aria-label={t("tree.tablistAria")}>
+        {taskIndex.traders.map((trader) => {
+          const stats = traderStats.get(trader.traderId) ?? { total: 0, complete: 0, active: 0 };
+          const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
+          const isSelected = mode === "trader" && trader.traderId === activeTraderId;
+          const access = getTraderAccessState(
+            trader.traderId,
+            tasksByTraderId.get(trader.traderId) ?? [],
+            taskIndex,
+            statusMaps,
+            traderStatusById,
+            playerLevel
+          );
+          const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
+
+          return (
+            <button
+              key={trader.traderId}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              class={`nrc-trader-pill ${isSelected ? "is-active" : ""} ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
+              style={{ "--trader-color": color } as JSX.CSSProperties}
+              title={
+                accessDisplay.isHardLocked || accessDisplay.isTasksLocked
+                  ? accessDisplay.detailText
+                  : undefined
+              }
+              onClick={() =>
+                appStore.navigate({
+                  view: "tree",
+                  trader: trader.traderId,
+                  focus: null,
+                })
+              }
+            >
+              <TraderAvatar
+                traderId={trader.traderId}
+                name={trader.name}
+                avatarUrl={trader.avatarUrl}
+                color={color}
+                size={22}
+                locked={accessDisplay.isHardLocked}
+              />
+              <span class="nrc-trader-pill-name">{trader.name}</span>
+              <span class="nrc-trader-pill-counts nrc-mono">
+                {accessDisplay.isHardLocked && (
+                  <span class="nrc-ll-badge is-locked">
+                    <IconLock size={9} /> {accessDisplay.badgeText}
+                  </span>
+                )}
+                {accessDisplay.isTasksLocked && (
+                  <span class="nrc-tasks-locked-pill is-tasks-locked">
+                    {accessDisplay.badgeText}
+                  </span>
+                )}
+                {stats.active > 0 && (
+                  <span class="nrc-count-active" title={t("tree.activeQuestsTitle")}>
+                    {stats.active}
+                  </span>
+                )}
+                <span>
+                  {stats.complete}/{stats.total}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Mode & Controls Toolbar */}
+      <div class="nrc-tree-toolbar">
+        <div class="nrc-toolbar-group">
+          <div class="nrc-segmented" role="group" aria-label={t("tree.modeAria")}>
+            <button
+              type="button"
+              class={`nrc-seg-btn ${mode === "trader" ? "is-active" : ""}`}
+              aria-pressed={mode === "trader"}
+              onClick={() => appStore.navigate({ focus: null })}
+            >
+              {t("tree.traderTree")}
+            </button>
+            <button
+              type="button"
+              class={`nrc-seg-btn ${mode === "focus" ? "is-active" : ""}`}
+              aria-pressed={mode === "focus"}
+              onClick={() => {
+                if (focusTaskId) return;
+                const fallbackId =
+                  selectedDrawerTaskId ??
+                  (collectorAvailable ? taskIndex.collectorTaskId : null) ??
+                  layout.nodes[0]?.taskId ??
+                  taskIndex.allTasks[0]?.taskId;
+                if (fallbackId) {
+                  appStore.focusTaskPath(fallbackId);
+                }
+              }}
+            >
+              {t("tree.focusPath")}
+            </button>
+          </div>
+
+          <div class="nrc-preset-strip">
+            {collectorAvailable && (
+              <button
+                type="button"
+                aria-pressed={isPresetActive("kappa")}
+                class={`nrc-btn nrc-btn-xs ${isPresetActive("kappa") ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("kappa")}
+                title={t("tree.focusKappaTitle")}
+              >
+                {t("tree.presetKappa")}
+              </button>
+            )}
+
+            {lkAvailable && taskIndex.lightkeeperUnlockTaskId && (
+              <button
+                type="button"
+                aria-pressed={isPresetActive("lightkeeper")}
+                class={`nrc-btn nrc-btn-xs ${isPresetActive("lightkeeper") ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("lightkeeper")}
+                title={t("tree.focusLightkeeperTitle")}
+              >
+                {t("tree.presetLightkeeper")}
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-pressed={isPresetActive("gunsmith")}
+              class={`nrc-btn nrc-btn-xs ${isPresetActive("gunsmith") ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("gunsmith")}
+            >
+              {t("tree.presetGunsmith")}
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isPresetActive("btr")}
+              class={`nrc-btn nrc-btn-xs ${isPresetActive("btr") ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("btr")}
+            >
+              {t("tree.presetBtr")}
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isPresetActive("labyrinth")}
+              class={`nrc-btn nrc-btn-xs ${isPresetActive("labyrinth") ? "is-highlight" : ""}`}
+              onClick={() => handleSelectPreset("labyrinth")}
+            >
+              {t("tree.presetLabyrinth")}
+            </button>
+
+            {pinnedTaskIds.size > 0 && (
+              <button
+                type="button"
+                aria-pressed={isPresetActive("pinned")}
+                class={`nrc-btn nrc-btn-xs ${isPresetActive("pinned") ? "is-highlight" : ""}`}
+                onClick={() => handleSelectPreset("pinned")}
+              >
+                {t("tree.presetPinned", { count: pinnedTaskIds.size })}
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={onOpenSearch}
+            title={t("tree.pickQuestTitle")}
+          >
+            <IconSearch size={13} />
+            <span>{t("tree.pickQuest")}</span>
+          </button>
+        </div>
+
+        {(mode === "focus" && focusTask) || activePreset ? (
+          <div class="nrc-toolbar-group">
+            {mode === "focus" && focusTask ? (
+              <span class="nrc-focus-badge">
+                <IconCrosshair size={13} />
+                <strong>{getTaskDisplayTitle(focusTask)}</strong>
+              </span>
+            ) : activePreset ? (
+              <span class="nrc-focus-badge">
+                <IconCrosshair size={13} />
+                <strong>{t("tree.presetLabel", { name: presetLabel(activePreset) })}</strong>
+              </span>
+            ) : null}
+
+            {activePathCost && (
+              <span class="nrc-pathcost-pill nrc-mono">
+                {t("pathCost.summary", {
+                  count: activePathCost.remainingTaskCount,
+                  level: activePathCost.maxMinLevel || playerLevel,
+                  hours: Math.round((activePathCost.criticalPathTimeGateSeconds / 3600) * 10) / 10,
+                })}
+                {activePathCost.unmetTraderRequirements.length > 0 && (
+                  <span class="nrc-warn-text">
+                    {" · "}
+                    {activePathCost.unmetTraderRequirements
+                      .slice(0, 2)
+                      .map((r) =>
+                        r.kind === "loyalty"
+                          ? t("pathCost.unmetTraderLl", {
+                              trader: r.traderName,
+                              current: r.currentValue,
+                              required: r.requiredValue,
+                            })
+                          : t("pathCost.unmetTraderRep", {
+                              trader: r.traderName,
+                              current: r.currentValue.toFixed(2),
+                              required: r.requiredValue.toFixed(2),
+                            })
+                      )
+                      .join(", ")}
+                  </span>
+                )}
+              </span>
+            )}
+
+            {activePreset && mode === "trader" && (
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => setActivePreset(null)}
+              >
+                {t("tree.clearPreset")}
+              </button>
+            )}
+
+            {mode === "focus" && focusTask && (
+              <>
+                <div class="nrc-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
+                  <button
+                    type="button"
+                    class={`nrc-seg-btn ${focusScope === "remaining" ? "is-active" : ""}`}
+                    aria-pressed={focusScope === "remaining"}
+                    onClick={() => setFocusScope("remaining")}
+                  >
+                    {t("tree.remaining")}
+                  </button>
+                  <button
+                    type="button"
+                    class={`nrc-seg-btn ${focusScope === "all" ? "is-active" : ""}`}
+                    aria-pressed={focusScope === "all"}
+                    onClick={() => setFocusScope("all")}
+                  >
+                    {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                  </button>
+                </div>
+                <label class="nrc-toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={includeDownstream}
+                    onChange={(e) => setIncludeDownstream(e.currentTarget.checked)}
+                  />
+                  <span>{t("tree.downstream")}</span>
+                </label>
+              </>
+            )}
+          </div>
+        ) : null}
+
+        <div class="nrc-toolbar-group nrc-toolbar-right">
+          {mode === "trader" && (
+            <label class="nrc-toggle-chip">
+              <input
+                type="checkbox"
+                checked={hideCompleted}
+                onChange={(e) => setHideCompleted(e.currentTarget.checked)}
+              />
+              <span>{t("tree.hideCompleted")}</span>
+            </label>
+          )}
+          <label class="nrc-toggle-chip">
+            <input
+              type="checkbox"
+              checked={dimCompleted}
+              onChange={(e) => setDimCompleted(e.currentTarget.checked)}
+            />
+            <span>{t("tree.dimCompleted")}</span>
+          </label>
+          {hasActiveFilters && (
+            <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
+              {t("tree.resetFilters")}
+            </button>
+          )}
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={fitToViewport}
+            title={t("tree.fitTitle")}
+          >
+            {t("tree.fitWholeTree")}
+          </button>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={resetZoom100}
+            title={t("tree.zoom100Title")}
+          >
+            100%
+          </button>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={centerOnActive}
+            title={t("tree.centerActiveTitle")}
+          >
+            {t("tree.centerActive")}
+          </button>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={() => zoomAroundCenter(1 / 1.18)}
+            title={t("tree.zoomOutTitle")}
+            aria-label={t("tree.zoomOutAria")}
+          >
+            −
+          </button>
+          <span class="nrc-mono nrc-zoom-readout">{Math.round(transform.k * 100)}%</span>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            onClick={() => zoomAroundCenter(1.18)}
+            title={t("tree.zoomInTitle")}
+            aria-label={t("tree.zoomInAria")}
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      {localizedNotice && (
+        <div class="nrc-tree-notice">
+          <span>{localizedNotice}</span>
+          {focusScope === "all" && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => setFocusScope("remaining")}
+            >
+              {t("tree.switchToRemaining")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Interactive Pan/Zoom Stage */}
+      <div
+        ref={viewportRef}
+        class={`nrc-tree-viewport ${isPanning ? "is-panning" : ""}`}
+        style={{ touchAction: "none" }}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+      >
+        {layout.nodes.length === 0 ? (
+          <div class="nrc-empty-state">
+            <strong>{t("tree.emptyTitle")}</strong>
+            <p>{mode === "focus" ? t("tree.emptyFocus") : t("tree.emptyTrader")}</p>
+            <div class="nrc-tag-row">
+              {mode === "focus" && focusScope === "remaining" && (
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => setFocusScope("all")}
+                >
+                  {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                </button>
+              )}
+              {hasActiveFilters && (
+                <button type="button" class="nrc-btn nrc-btn-xs" onClick={resetFilters}>
+                  {t("tree.resetFilters")}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div
+            class="nrc-tree-stage"
+            style={{
+              width: `${layout.width}px`,
+              height: `${layout.height}px`,
+              transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.k})`,
+            }}
+          >
+            <svg
+              class="nrc-tree-svg"
+              aria-hidden="true"
+              width={layout.width}
+              height={layout.height}
+              viewBox={`0 0 ${layout.width} ${layout.height}`}
+            >
+              <defs>
+                <marker
+                  id="nrc-arrow-complete"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#5e7290" />
+                </marker>
+                <marker
+                  id="nrc-arrow-accept"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d4a64a" />
+                </marker>
+                <marker
+                  id="nrc-arrow-fail"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#ef4444" />
+                </marker>
+                <marker
+                  id="nrc-arrow-highlight"
+                  viewBox="0 0 10 10"
+                  refX="8.5"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#f5c96a" />
+                </marker>
+              </defs>
+
+              {layout.edges.map((edge) => {
+                const targetFocus = hoveredTaskId ?? selectedDrawerTaskId ?? treeHighlightedTaskId;
+                const isEdgeHighlighted =
+                  targetFocus !== null &&
+                  (edge.sourceTaskId === targetFocus || edge.targetTaskId === targetFocus);
+
+                const srcNode = layout.nodeById.get(edge.sourceTaskId);
+                const isCompletedEdge =
+                  dimCompleted && srcNode?.status === TaskStatus.Success && !isEdgeHighlighted;
+                const isDimmedEdge =
+                  (highlightedIds !== null && !isEdgeHighlighted) || isCompletedEdge;
+
+                const markerId = isEdgeHighlighted
+                  ? "url(#nrc-arrow-highlight)"
+                  : edge.styleKind === "accept"
+                    ? "url(#nrc-arrow-accept)"
+                    : edge.styleKind === "fail"
+                      ? "url(#nrc-arrow-fail)"
+                      : "url(#nrc-arrow-complete)";
+
+                return (
+                  <g
+                    key={edge.id}
+                    class={`nrc-edge-group is-${edge.styleKind} ${isEdgeHighlighted ? "is-highlighted" : ""} ${isDimmedEdge ? "is-dimmed" : ""}`}
+                  >
+                    <path d={edge.pathD} class="nrc-edge-path" marker-end={markerId} />
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Timegate edge pills rendered crisply in HTML layer */}
+            {layout.edges
+              .filter((edge) => Boolean(edge.timegateLabel))
+              .map((edge) => (
+                <div
+                  key={`tg-${edge.id}`}
+                  class="nrc-edge-timegate"
+                  style={{
+                    left: `${edge.labelPoint.x}px`,
+                    top: `${edge.labelPoint.y}px`,
+                  }}
+                  title={t("tree.availableAfter", { duration: edge.timegateLabel })}
+                >
+                  <IconClock size={10} />
+                  <span>{edge.timegateLabel}</span>
+                </div>
+              ))}
+
+            {/* HTML Quest Cards */}
+            {layout.nodes.map(renderNodeCard)}
+          </div>
+        )}
+
+        {/* Edge Legend Overlay */}
+        <section class="nrc-tree-legend" aria-label={t("tree.legendAria")}>
+          <span class="nrc-legend-item">
+            <span class="nrc-legend-line is-complete" /> {t("trigger.onComplete")}
+          </span>
+          <span class="nrc-legend-item">
+            <span class="nrc-legend-line is-accept" /> {t("trigger.onAccept")}
+          </span>
+          <span class="nrc-legend-item">
+            <span class="nrc-legend-line is-fail" /> {t("trigger.onFail")}
+          </span>
+          <span class="nrc-legend-item">
+            <IconClock size={11} /> {t("tree.legendTimegate")}
+          </span>
+        </section>
+      </div>
+    </div>
+  );
+}

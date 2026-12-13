@@ -36,7 +36,7 @@ public sealed class SptItemTemplateCatalogTests
         Assert.Equal("Fallback item name", metadata.Name);
         Assert.Equal("Fallback short name", metadata.ShortName);
         Assert.Equal("internal_item_name", metadata.InternalName);
-        Assert.True(metadata.QuestItem);
+        Assert.True(metadata.TaskItem);
         Assert.True(metadata.HasStorageGrid);
     }
 

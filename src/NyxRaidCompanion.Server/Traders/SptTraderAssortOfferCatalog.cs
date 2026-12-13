@@ -20,19 +20,20 @@ public sealed class SptTraderAssortOfferCatalog
 {
     private const int MaxOffersPerTemplate = 6;
 
-    private static readonly FrozenSet<string> StandardCurrencyTemplateIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, double> FallbackCurrencyRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
     {
-        "5449016a4bdc2d6f028b456f", // Roubles
-        "5696686a4bdc2da3298b456a", // Dollars
-        "569668774bdc2da2298b4568", // Euros
-    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        ["5449016a4bdc2d6f028b456f"] = 1, // Roubles
+        ["5696686a4bdc2da3298b456a"] = 120, // Dollars
+        ["569668774bdc2da2298b4568"] = 135, // Euros
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly string[] QuestAssortStagePriority = ["success", "started", "fail"];
+    private static readonly string[] TaskAssortStagePriority = ["success", "started", "fail"];
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> EmptyOffers =
         new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
 
     private readonly TradersTable _traders;
+    private readonly TemplateTable? _templates;
     private readonly Func<string, string> _traderNameResolver;
     private readonly Func<string, string> _itemNameResolver;
     private readonly Action<string> _logError;
@@ -46,13 +47,15 @@ public sealed class SptTraderAssortOfferCatalog
         TraderLocaleResolver traderLocale,
         SptDisplayNameResolver displayNameResolver,
         TradersTable traders,
-        ServerPhraseCatalog? phraseCatalog = null)
+        ServerPhraseCatalog? phraseCatalog = null,
+        TemplateTable? templates = null)
         : this(
             traders,
             traderLocale.GetNickname,
             displayNameResolver.ItemNameOrTpl,
             message => logger.Error(message),
-            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode,
+            templates)
     {
     }
 
@@ -61,13 +64,15 @@ public sealed class SptTraderAssortOfferCatalog
         Func<string, string> traderNameResolver,
         Func<string, string> itemNameResolver,
         Action<string>? logError = null,
-        Func<string>? localeCodeProvider = null)
+        Func<string>? localeCodeProvider = null,
+        TemplateTable? templates = null)
     {
         ArgumentNullException.ThrowIfNull(traders);
         ArgumentNullException.ThrowIfNull(traderNameResolver);
         ArgumentNullException.ThrowIfNull(itemNameResolver);
 
         _traders = traders;
+        _templates = templates;
         _traderNameResolver = traderNameResolver;
         _itemNameResolver = itemNameResolver;
         _logError = logError ?? (_ => { });
@@ -75,21 +80,39 @@ public sealed class SptTraderAssortOfferCatalog
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> GetOffersByTemplateIds(
-        IReadOnlySet<string>? filterTemplateIds = null)
+        IReadOnlySet<string>? filterTemplateIds = null,
+        IEnumerable<TaskRaidConstraintsDto>? raidConstraints = null,
+        IEnumerable<string>? exfilRequiredItemTpls = null)
     {
         var cache = EnsureBuilt();
-        if (filterTemplateIds is null)
+        if (filterTemplateIds is null && raidConstraints is null && exfilRequiredItemTpls is null)
         {
             return cache.OffersByItemTpl;
         }
 
-        if (filterTemplateIds.Count == 0 || cache.OffersByItemTpl.Count == 0)
+        if (cache.OffersByItemTpl.Count == 0)
         {
             return EmptyOffers;
         }
 
+        var tracked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (filterTemplateIds is not null)
+        {
+            tracked.UnionWith(filterTemplateIds);
+        }
+
+        tracked.UnionWith(exfilRequiredItemTpls ?? []);
+        foreach (var constraints in raidConstraints ?? [])
+        {
+            tracked.UnionWith(constraints.WeaponTpls ?? []);
+            foreach (var group in (constraints.WeaponModGroups ?? []).Concat(constraints.EquipmentGroups ?? []))
+            {
+                tracked.UnionWith(group);
+            }
+        }
+
         var filtered = new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var rawTpl in filterTemplateIds)
+        foreach (var rawTpl in tracked)
         {
             if (string.IsNullOrWhiteSpace(rawTpl))
             {
@@ -151,6 +174,7 @@ public sealed class SptTraderAssortOfferCatalog
     private CacheSnapshot BuildIndex(string activeLocale)
     {
         var rawOffersByTpl = new Dictionary<string, List<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
+        var currencyRates = ReadCurrencyRates();
 
         foreach (var (tableTraderId, trader) in _traders)
         {
@@ -167,7 +191,7 @@ public sealed class SptTraderAssortOfferCatalog
 
             try
             {
-                CollectTraderOffers(rawOffersByTpl, traderId, trader);
+                CollectTraderOffers(rawOffersByTpl, traderId, trader, currencyRates);
             }
             catch (Exception ex)
             {
@@ -184,8 +208,8 @@ public sealed class SptTraderAssortOfferCatalog
             var ordered = rawOffers
                 .OrderBy(static offer => offer.IsBarter ? 1 : 0)
                 .ThenBy(static offer => offer.LoyaltyLevel)
-                .ThenBy(static offer => string.IsNullOrWhiteSpace(offer.RequiredQuestId) ? 0 : 1)
-                .ThenBy(static offer => offer.Costs.Sum(static cost => (long)cost.Count))
+                .ThenBy(static offer => string.IsNullOrWhiteSpace(offer.RequiredTaskId) ? 0 : 1)
+                .ThenBy(static offer => offer.RoubleEquivalent ?? offer.Costs.Sum(static cost => (long)cost.Count))
                 .ThenBy(static offer => offer.TraderName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(static offer => offer.TraderId, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(static offer => offer.AssortId, StringComparer.OrdinalIgnoreCase);
@@ -218,7 +242,8 @@ public sealed class SptTraderAssortOfferCatalog
     private void CollectTraderOffers(
         Dictionary<string, List<TraderItemOfferDto>> rawOffersByTpl,
         string traderId,
-        Trader trader)
+        Trader trader,
+        Dictionary<string, double> currencyRates)
     {
         var assort = trader.Assort;
         if (assort?.Items is null || assort.BarterScheme is null || assort.Items.Count == 0 || assort.BarterScheme.Count == 0)
@@ -226,7 +251,10 @@ public sealed class SptTraderAssortOfferCatalog
             return;
         }
 
-        var questRequirementsByAssortId = BuildQuestAssortLookup(trader.QuestAssort);
+        var childrenByParentId = assort.Items
+            .Where(static item => item is not null && !IsRootAssortItem(item.ParentId))
+            .ToLookup(static item => item.ParentId!, StringComparer.OrdinalIgnoreCase);
+        var taskRequirementsByAssortId = BuildTaskAssortLookup(trader.QuestAssort);
         var resolvedTraderName = _traderNameResolver(traderId);
         var traderName = string.IsNullOrWhiteSpace(resolvedTraderName) ? traderId : resolvedTraderName;
 
@@ -261,14 +289,15 @@ public sealed class SptTraderAssortOfferCatalog
                 ? item.Upd.BuyRestrictionMax
                 : null;
 
-            string? requiredQuestId = null;
-            string? requiredQuestStage = null;
-            if (questRequirementsByAssortId.TryGetValue(assortIdStr, out var questRequirement))
+            string? requiredTaskId = null;
+            string? requiredTaskStage = null;
+            if (taskRequirementsByAssortId.TryGetValue(assortIdStr, out var taskRequirement))
             {
-                requiredQuestId = questRequirement.QuestId;
-                requiredQuestStage = questRequirement.Stage;
+                requiredTaskId = taskRequirement.TaskId;
+                requiredTaskStage = taskRequirement.Stage;
             }
 
+            var bundleMods = CollectBundledMods(assortIdStr, childrenByParentId);
             foreach (var schemeRow in schemes)
             {
                 if (schemeRow is null || schemeRow.Count == 0)
@@ -293,7 +322,7 @@ public sealed class SptTraderAssortOfferCatalog
                     var resolvedItemLabel = _itemNameResolver(costTpl);
                     var label = string.IsNullOrWhiteSpace(resolvedItemLabel) ? costTpl : resolvedItemLabel;
                     var count = NormalizeCostCount(entry.Count);
-                    var isCurrency = StandardCurrencyTemplateIds.Contains(costTpl);
+                    var isCurrency = currencyRates.ContainsKey(costTpl);
                     int? dogtagMinLevel = entry.Level is > 0 ? entry.Level : null;
                     string? dogtagSide = entry.Side is not null ? entry.Side.Value.ToString() : null;
 
@@ -320,55 +349,118 @@ public sealed class SptTraderAssortOfferCatalog
                     LoyaltyLevel: loyaltyLevel,
                     IsBarter: isBarter,
                     Costs: costs,
-                    RequiredQuestId: requiredQuestId,
-                    RequiredQuestStage: requiredQuestStage,
-                    BuyRestrictionMax: buyRestrictionMax);
+                    RequiredTaskId: requiredTaskId,
+                    RequiredTaskStage: requiredTaskStage,
+                    BuyRestrictionMax: buyRestrictionMax,
+                    RoubleEquivalent: isBarter ? null : costs.Sum(cost => cost.Count * currencyRates[cost.TemplateId]));
 
-                if (!rawOffersByTpl.TryGetValue(itemTpl, out var itemOffers))
+                AddOffer(offer);
+                foreach (var modTpl in bundleMods)
                 {
-                    itemOffers = [];
-                    rawOffersByTpl[itemTpl] = itemOffers;
+                    if (!string.Equals(modTpl, itemTpl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddOffer(offer with
+                        {
+                            ItemTpl = modTpl,
+                            BundleItemTpl = itemTpl,
+                            BundleItemLabel = _itemNameResolver(itemTpl),
+                        });
+                    }
                 }
-
-                itemOffers.Add(offer);
             }
+        }
+
+        void AddOffer(TraderItemOfferDto offer)
+        {
+            if (!rawOffersByTpl.TryGetValue(offer.ItemTpl, out var itemOffers))
+            {
+                itemOffers = [];
+                rawOffersByTpl[offer.ItemTpl] = itemOffers;
+            }
+
+            itemOffers.Add(offer);
         }
     }
 
-    private static Dictionary<string, (string QuestId, string Stage)> BuildQuestAssortLookup(
-        Dictionary<string, Dictionary<MongoId, MongoId>>? questAssort)
+    private Dictionary<string, double> ReadCurrencyRates()
     {
-        var lookup = new Dictionary<string, (string QuestId, string Stage)>(StringComparer.OrdinalIgnoreCase);
-        if (questAssort is null || questAssort.Count == 0)
+        var rates = new Dictionary<string, double>(FallbackCurrencyRates, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _templates?.Handbook?.Items ?? [])
+        {
+            var tpl = item.Id.ToString();
+            if (rates.TryGetValue(tpl, out var rate) && rate != 1d && item.Price is > 0 && double.IsFinite(item.Price.Value))
+            {
+                rates[tpl] = item.Price.Value;
+            }
+        }
+
+        return rates;
+    }
+
+    private static HashSet<string> CollectBundledMods(string rootId, ILookup<string, Item> childrenByParentId)
+    {
+        var mods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootId };
+        var pending = new Stack<string>();
+        pending.Push(rootId);
+        while (pending.TryPop(out var id))
+        {
+            foreach (var child in childrenByParentId[id])
+            {
+                var slot = child.SlotId;
+                if (child.Id.IsEmpty || slot?.StartsWith("patron_in_weapon", StringComparison.OrdinalIgnoreCase) == true
+                    || string.Equals(slot, "cartridges", StringComparison.OrdinalIgnoreCase)
+                    || !visited.Add(child.Id.ToString()))
+                {
+                    continue;
+                }
+
+                if (!child.Template.IsEmpty && (string.IsNullOrEmpty(slot) || slot.StartsWith("mod_", StringComparison.OrdinalIgnoreCase)))
+                {
+                    mods.Add(child.Template.ToString());
+                }
+
+                pending.Push(child.Id.ToString());
+            }
+        }
+
+        return mods;
+    }
+
+    private static Dictionary<string, (string TaskId, string Stage)> BuildTaskAssortLookup(
+        Dictionary<string, Dictionary<MongoId, MongoId>>? taskAssort)
+    {
+        var lookup = new Dictionary<string, (string TaskId, string Stage)>(StringComparer.OrdinalIgnoreCase);
+        if (taskAssort is null || taskAssort.Count == 0)
         {
             return lookup;
         }
 
         // Prefer "success" over "started" and "fail" when the same assortId appears in multiple stages.
-        foreach (var stage in QuestAssortStagePriority)
+        foreach (var stage in TaskAssortStagePriority)
         {
-            foreach (var (rawStage, mappings) in questAssort)
+            foreach (var (rawStage, mappings) in taskAssort)
             {
                 if (mappings is null || !string.Equals(rawStage?.Trim(), stage, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                foreach (var (assortId, questId) in mappings)
+                foreach (var (assortId, taskId) in mappings)
                 {
-                    if (assortId.IsEmpty || questId.IsEmpty)
+                    if (assortId.IsEmpty || taskId.IsEmpty)
                     {
                         continue;
                     }
 
                     var assortIdStr = assortId.ToString().Trim();
-                    var questIdStr = questId.ToString().Trim();
-                    if (assortIdStr.Length == 0 || questIdStr.Length == 0)
+                    var taskIdStr = taskId.ToString().Trim();
+                    if (assortIdStr.Length == 0 || taskIdStr.Length == 0)
                     {
                         continue;
                     }
 
-                    lookup.TryAdd(assortIdStr, (questIdStr, stage));
+                    lookup.TryAdd(assortIdStr, (taskIdStr, stage));
                 }
             }
         }
@@ -408,7 +500,7 @@ public sealed class SptTraderAssortOfferCatalog
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{offer.TraderId.ToLowerInvariant()}|{offer.LoyaltyLevel}|{offer.RequiredQuestId?.ToLowerInvariant() ?? string.Empty}|{costSignature}");
+            $"{offer.TraderId.ToLowerInvariant()}|{offer.LoyaltyLevel}|{offer.RequiredTaskId?.ToLowerInvariant() ?? string.Empty}|{costSignature}|{offer.BundleItemTpl}|{offer.RequiredTaskStage}");
     }
 
     private static string ResolveTraderId(MongoId tableTraderId, Trader trader)

@@ -44,12 +44,12 @@ internal static class RaidBoardProgressEndpoints
             var services = context.RequestServices;
             var resolver = services.GetRequiredService<SelectedPmcProfileResolver>();
             var resolved = resolver.Resolve(ReadProfileId(context), out var selected);
-            var tree = services.GetRequiredService<QuestIndexProvider>().GetOrBuildTree(selected);
+            var tree = services.GetRequiredService<TaskIndexProvider>().GetOrBuildTree(selected);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,
                 resolved.ProfileId,
-                services.GetRequiredService<ProfileQuestStatusSnapshotProvider>().BuildStatusVersion(resolved, tree).StatusVersion,
+                services.GetRequiredService<ProfileTaskStatusSnapshotProvider>().BuildStatusVersion(resolved, tree).StatusVersion,
                 services.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>().BuildVersion(resolved, tree).ItemsVersion,
                 services.GetRequiredService<ProfileHideoutProgressSnapshotProvider>().BuildVersion(resolved, tree).HideoutVersion,
                 services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
@@ -74,9 +74,9 @@ internal static class RaidBoardProgressEndpoints
             var profileId = ReadProfileId(context);
             var knownStatusVersion = ReadKnownStatusVersion(context);
 
-            var provider = context.RequestServices.GetRequiredService<ProfileQuestStatusSnapshotProvider>();
+            var provider = context.RequestServices.GetRequiredService<ProfileTaskStatusSnapshotProvider>();
             var prepared = provider.PrepareStatusSnapshot(profileId);
-            var version = ProfileQuestStatusSnapshotProvider.BuildStatusVersion(prepared);
+            var version = ProfileTaskStatusSnapshotProvider.BuildStatusVersion(prepared);
 
             if (!string.IsNullOrWhiteSpace(knownStatusVersion)
                 && string.Equals(version.StatusVersion, knownStatusVersion, StringComparison.OrdinalIgnoreCase))

@@ -19,6 +19,9 @@ public sealed record TraderItemOfferDto(
     [property: JsonPropertyName("loyaltyLevel")] int LoyaltyLevel,
     [property: JsonPropertyName("isBarter")] bool IsBarter,
     [property: JsonPropertyName("costs")] IReadOnlyList<TraderOfferCostItemDto> Costs,
-    [property: JsonPropertyName("requiredQuestId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequiredQuestId = null,
-    [property: JsonPropertyName("requiredQuestStage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequiredQuestStage = null,
-    [property: JsonPropertyName("buyRestrictionMax"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? BuyRestrictionMax = null);
+    [property: JsonPropertyName("requiredTaskId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequiredTaskId = null,
+    [property: JsonPropertyName("requiredTaskStage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RequiredTaskStage = null,
+    [property: JsonPropertyName("buyRestrictionMax"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? BuyRestrictionMax = null,
+    [property: JsonPropertyName("roubleEquivalent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RoubleEquivalent = null,
+    [property: JsonPropertyName("bundleItemTpl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleItemTpl = null,
+    [property: JsonPropertyName("bundleItemLabel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleItemLabel = null);

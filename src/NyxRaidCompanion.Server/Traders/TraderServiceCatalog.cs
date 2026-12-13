@@ -45,10 +45,10 @@ public sealed class TraderServiceCatalog
                     continue;
                 }
 
-                var completedQuests = (service.Requirements?.CompletedQuests ?? [])
-                    .Where(static questId => !string.IsNullOrWhiteSpace(questId))
+                var completedTasks = (service.Requirements?.CompletedQuests ?? [])
+                    .Where(static taskId => !string.IsNullOrWhiteSpace(taskId))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(static questId => questId, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(static taskId => taskId, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
 
                 var itemsToReceive = (service.ItemsToReceive ?? [])
@@ -60,7 +60,7 @@ public sealed class TraderServiceCatalog
                 results.Add(new TraderServiceDefinition(
                     TraderId: traderId,
                     ServiceType: serviceType.ToString(),
-                    CompletedQuestIds: completedQuests,
+                    CompletedTaskIds: completedTasks,
                     ItemsToReceive: itemsToReceive));
             }
         }
@@ -75,5 +75,5 @@ public sealed class TraderServiceCatalog
 public sealed record TraderServiceDefinition(
     string TraderId,
     string ServiceType,
-    IReadOnlyList<string> CompletedQuestIds,
+    IReadOnlyList<string> CompletedTaskIds,
     IReadOnlyList<string> ItemsToReceive);

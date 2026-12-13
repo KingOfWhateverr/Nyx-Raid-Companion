@@ -190,5 +190,5 @@ public sealed record ItemTemplateLocaleMetadata(
     string? Name,
     string? ShortName,
     string? InternalName,
-    bool QuestItem,
+    bool TaskItem,
     bool HasStorageGrid);

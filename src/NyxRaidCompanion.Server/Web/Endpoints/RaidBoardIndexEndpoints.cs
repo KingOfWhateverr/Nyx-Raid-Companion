@@ -13,7 +13,7 @@ internal static class RaidBoardIndexEndpoints
     {
         try
         {
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             context.Response.Headers["Cache-Control"] = "no-store";
             if (provider.IsIndexBuildInProgress && !provider.TryGetCached(out _))
             {

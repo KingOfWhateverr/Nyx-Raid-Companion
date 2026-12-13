@@ -71,7 +71,7 @@ const fr: TranslationDictionary = {
   "objectiveType.useItem": "Utiliser objet",
   "objectiveType.health": "Santé",
   "objectiveType.repair": "Réparer",
-  "objectiveType.shots": "Combat",
+  "objectiveType.shots": "Tirs",
   "objectiveType.hideout": "Planque",
 
   "trigger.onComplete": "À la complétion",
@@ -402,15 +402,15 @@ const fr: TranslationDictionary = {
   "pin.clearPins": "Effacer ({count})",
   "pin.countBadge": "{count} épinglées",
 
-  "repeatable.heading": "Quêtes opérationnelles ({count})",
+  "repeatable.heading": "Tâches opérationnelles ({count})",
   "repeatable.daily": "Quotidienne",
   "repeatable.weekly": "Hebdomadaire",
   "repeatable.scav": "Op. Scav",
-  "repeatable.other": "Opérationnelle",
+  "repeatable.other": "Tâche opérationnelle",
   "repeatable.expiresIn": "Expire dans {duration}",
   "repeatable.expired": "Expirée",
   "repeatable.xpReward": "+{xp} EXP",
-  "repeatable.countBadge": "{count} op",
+  "repeatable.countBadge": "{count} op.",
 
   "timegate.unlocksIn": "Débloquée dans {duration}",
   "timegate.readyToUnlock": "Prête à débloquer",
@@ -565,7 +565,7 @@ const fr: TranslationDictionary = {
   "overview.handInReadyTitle": "Prêts à rendre en réserve ({count})",
   "overview.questStorageTitle": "Stockage des objets de quête",
   "overview.inRaidPouchHeading": "Pochette en raid (À risque)",
-  "overview.offRaidStashHeading": "Réserve de quête hors-raid (En sécurité)",
+  "overview.offRaidStashHeading": "Réserve d'objets de quête (hors raid)",
   "overview.recentRecapTitle": "Bilan récent ({count})",
   "overview.hideoutReadyTitle": "Planque & fabrications prêtes ({count})",
   "overview.openHideout": "Ouvrir la Planque",
@@ -634,14 +634,14 @@ const fr: TranslationDictionary = {
 
   "verdict.heading": "Vendre ou garder ?",
   "verdict.keepAll": "Tout garder — requis pour quêtes/Planque",
-  "verdict.surplusCount": "Surplus : {count} vendable(s)",
+  "verdict.surplusCount": "Excédent : {count} vendable(s)",
   "verdict.safeToSellCount": "Vendable sans risque : {count} unités",
   "verdict.safeToSellNone": "Vendable sans risque — aucun besoin restant",
   "verdict.breakdown":
     "Requis {needed} ({firNeeded} FIR, {nonFirNeeded} hors-FIR) · Réserve {stash} ({stashFir} FIR, {stashNonFir} hors-FIR)",
   "verdict.surplusBreakdown": "Excédent : {surplusFir} FIR · {surplusNonFir} hors-FIR",
   "verdict.chipKeep": "Garder",
-  "verdict.chipSurplus": "Surplus ×{count}",
+  "verdict.chipSurplus": "Excédent ×{count}",
   "verdict.chipSell": "Vendre",
 
   "search.itemsHeading": "Objets",
@@ -817,9 +817,9 @@ const fr: TranslationDictionary = {
   "dashboard.skillsEmptyFiltered": "Aucune compétence requise ne correspond aux filtres.",
   "dashboard.skillsResetFilters": "Réinitialiser filtres",
 
-  "dashboard.surplusOnly": "Surplus / Vendable sans risque",
+  "dashboard.surplusOnly": "Excédent / Vendable sans risque",
   "dashboard.surplusEmptyHint":
-    "Aucun objet en surplus ou vendable sans risque trouvé dans la réserve pour les filtres actifs.",
+    "Aucun objet en excédent ou vendable sans risque trouvé dans la réserve pour les filtres actifs.",
   "dashboard.nextLoyaltyLine": "Prochain LL{level} :",
   "dashboard.nextLoyaltyLv": "Nv {level}",
   "dashboard.nextLoyaltyRep": "Rép. {rep}",
@@ -853,7 +853,7 @@ const fr: TranslationDictionary = {
   "traderOffer.showMore": "Afficher plus ({count})",
   "traderOffer.showFewer": "Afficher moins",
   "traderOffer.nonFirWarning":
-    "Les objets achetés ou troqués ne sont pas Trouvé en raid — utilisables pour Armurerie, Planque et trocs, pas pour les quêtes FIR",
+    "Les objets achetés ou troqués n'ont pas le statut « Trouvé en raid ». Ils peuvent servir à l'Armurerie, à la Planque et aux trocs, mais ne peuvent pas être remis pour les quêtes qui exigent ce statut.",
   "fork.choiceForkFails": "Choix exclusif · Échoue {count}",
   "fork.failsTooltip": "Terminer cette quête fait échouer : {quests}",
 
@@ -906,7 +906,7 @@ const fr: TranslationDictionary = {
   "settings.shortcutsTitle": "Raccourcis clavier",
   "settings.shortcutsDesc": "Raccourcis clavier sur tout le tableau des raids.",
 
-  "ops.cardTitle": "Quêtes opérationnelles (Quotidiennes & Hebdomadaires) ({count})",
+  "ops.cardTitle": "Tâches opérationnelles (quotidiennes et hebdomadaires) ({count})",
   "ops.instantTurnIn": "Remise immédiate",
   "ops.mapSynergy": "Synergie carte (+{count})",
   "ops.mapSynergyTitle": "Ouvrir Préparation sur {map}",
@@ -931,6 +931,35 @@ const fr: TranslationDictionary = {
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Note",
   "notes.hasNoteFilter": "Avec note",
+
+  "topbar.navRaidPrep": "Préparation de raid",
+  "topbar.navStashHideout": "Réserve & Planque",
+  "topbar.navDossier": "Dossier PMC",
+  "dossier.tabsAria": "Sections du dossier",
+  "stash.tabsAria": "Sections Réserve et Planque",
+  "raidPrep.allClear":
+    "Rien à signaler — aucune clé, règle d'équipement ou objet d'extraction requis",
+  "raidPrep.exfilReadiness": "État des extractions",
+  "raidPrep.briefingShow": "Afficher le briefing du marchand",
+  "raidPrep.briefingHide": "Masquer le briefing du marchand",
+  "hideout.craftPaused": "En pause (Pas de courant)",
+  "hideout.stageProgress": "Niveau {current} / {max}",
+  "hideout.unpinChain": "Désépingler la chaîne",
+  "hideout.reqKindTraderLoyalty": "Loyauté du marchand",
+  "hideout.reqKindTraderUnlock": "Déblocage marchand",
+  "hideout.reqKindTaskComplete": "Quête terminée",
+  "items.sortDefault": "Tri : Priorité",
+  "items.sortRubValue": "Tri : Plus grande valeur ₽",
+  "items.futureNeedCallout": "+{count} requis pour les quêtes/niveaux à venir",
+  "items.switchToAllRemaining": "Passer à Tout le restant",
+  "items.surplusValueEst": "~{value}",
+  "items.stashGeneric": "Réserve {count}",
+  "catalog.hideUnlocked": "Masquer débloqués",
+  "catalog.showMoreUnlocks": "Afficher plus ({count})",
+  "achievements.unobtainableBadge": "Événement archivé",
+  "tree.fitWholeTree": "Ajuster tout l'arbre",
+  "search.operationalHeading": "Tâches opérationnelles",
+  "search.hideoutHeading": "Modules de planque & fabrications",
 };
 
 export default fr;

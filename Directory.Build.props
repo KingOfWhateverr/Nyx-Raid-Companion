@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Canonical mod/SPT versions. Runtime metadata and package references consume these values. -->
-    <NyxModVersion>1.0.0</NyxModVersion>
+    <NyxModVersion>1.0.0-bc.1</NyxModVersion>
     <NyxSptVersion>4.1.6</NyxSptVersion>
     <NyxSptVersionRange>~4.1.6</NyxSptVersionRange>
 
@@ -14,6 +14,10 @@
     <!-- Enable modern C# defaults across the solution. -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
 
     <!-- Keep analyzer coverage focused on determinism/readability rather than broad performance churn. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>

@@ -26,13 +26,14 @@ Wrapper scripts `pwsh -File .\scripts\ci.ps1` and `pwsh -File .\scripts\release.
   `npm run format` with `-Fix`), `npm run typecheck`, and `npm run build` in `src/NyxRaidCompanion.Web`, and runs
   `dotnet build`.
 - `lint`: runs the same checks as `build` plus PowerShell syntax/lint checks across `scripts/` (with `PSScriptAnalyzer`
-  when installed) and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#, Biome, and Markdown formatting fixes.
+  when installed), `scripts/check-i18n-consistency.ps1`, and deploy disabled (`-NoDeploy`). Pass `-Fix` to apply C#,
+  Biome, and Markdown formatting fixes.
 - `ci`: verify-only Release path that runs version consistency check, restore, formatting check, PowerShell syntax/lint
-  checks, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`, `npm test` (including `happy-dom` mounted UI
-  component tests under `src/NyxRaidCompanion.Web/src/__tests__/`), and `npm run build`, Release `dotnet build`
-  (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
-- `release`: runs the verification checks, `dotnet publish`, and `scripts/package-mod.ps1` to write a validated mod zip
-  and companion `.sha256` checksum to `dist/`.
+  checks, `scripts/check-i18n-consistency.ps1`, Markdown lint, Web SPA Biome (`npm run lint`), `npm run typecheck`,
+  `npm test` (including `happy-dom` mounted UI component tests under `src/NyxRaidCompanion.Web/src/__tests__/`), and
+  `npm run build`, Release `dotnet build` (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+- `release`: runs the verification checks (including `scripts/check-i18n-consistency.ps1`), `dotnet publish`, and
+  `scripts/package-mod.ps1` to write a validated mod zip and companion `.sha256` checksum to `dist/`.
 - `clean`: delegates to `scripts/clean-working-tree.ps1`.
 
 ### Lockfile hygiene (`packages.lock.json`)
@@ -93,7 +94,7 @@ pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -Skip
 
 `scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and immutable `ETag` / `304`
 asset caching, `/raidboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
-`/raidboard/api/index` (`apiVersion: "1.0.0"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
+`/raidboard/api/index` (`apiVersion: "1.1.0"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
 all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/raidboard/api/settings/pins`
 round-trip with cleanup restore, and an optional `/raidboard/api/admin/rebuild` completion check.
 
@@ -108,16 +109,22 @@ Optional HTTP headers:
 - `responsecompressed: 0`
 - `Accept: application/json`
 
-## Quest data audit and flat map overrides
+## Task data audit and flat map overrides
 
 Run the dev-only database audit tool against an SPT database directory or SPT install root to harvest live
-`LocationTable` signals (extracts, boss spawns, loose-loot quest items), read SPT's `SPT_Data/configs/quest.json` event
-quest configuration alongside `Assets/quest-map-overrides.json` and `Assets/event-quests.master.json`, and generate a
+`LocationTable` signals (extracts, boss spawns, loose-loot task items), read SPT's `SPT_Data/configs/quest.json` event
+quest configuration alongside `Assets/task-map-overrides.json` and `Assets/event-tasks.master.json`, and generate a
 compatibility report covering unknown condition types, unknown reward types, unresolved objectives, and unclassified
 event candidates:
 
 ```powershell
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
+pwsh -File .\scripts\audit-task-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
+```
+
+To verify translation key/placeholder parity and localization consistency across all 17 Web SPA translation files:
+
+```powershell
+pwsh -File .\scripts\check-i18n-consistency.ps1
 ```
 
 `NyxRaidCompanion.DataAudit` is a dev-only project under `tools/NyxRaidCompanion.DataAudit/` and is never packaged
@@ -141,21 +148,23 @@ marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases).
 - **Equipped-on-PMC surplus protection:** `RequiredItemInventoryStackDto.equippedCount` tracks items worn in PMC
   equipment slots or attached to equipped weapons (excluding backpack/rig pockets and stash cargo) so surplus
   **Safe to Sell** verdicts protect active raid gear.
-- **Daily/Weekly operational triage:** `repeatableQuests` surfaces active repeatable tasks with expiry timers, XP,
-  rewards, and objective status across Dashboard and Tasks/Quest Tree.
-- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v1 JSON export/import, and
-  pressing `?` in the SPA opens the keyboard-shortcuts reference.
+- **Daily/Weekly operational triage:** `repeatableTasks` surfaces active repeatable tasks with expiry timers, XP,
+  rewards, and objective status across Dashboard and Tasks/Task Tree.
+- **Settings backup & shortcuts:** **Settings** supports portable `nyx-raid-companion-backup` v2 JSON export
+  (and v1 import), and pressing `?` in the SPA opens the keyboard-shortcuts reference.
 
 ## Runtime data files
 
 At runtime, stores under `ModPathResolver.EnsureDataDirectory()` (`data/`) persist mod settings alongside the DLL:
 
-- `data/quest-visibility.json` - 3-state event and Arena quest visibility settings (schema v2 with v1 auto-migration)
+- `data/task-visibility.json` - 3-state event and Arena task visibility settings (schema v2 with v1 auto-migration from
+  legacy `data/quest-visibility.json`)
 - `data/locale.json` - persisted display locale code
 - `data/profile-selection.json` - persisted selected PMC profile ID
-- `data/pins.json` - per-profile pinned quest IDs, Hideout upgrade targets, and craft recipe IDs
-- `data/event-quests.json` - event quest gate overrides and category overrides
+- `data/pins.json` - per-profile pinned task IDs, Hideout upgrade targets, and craft recipe IDs
+- `data/notes.json` - per-profile personal task notes
+- `data/event-tasks.json` - event task gate overrides and category overrides
 
 ## Future Roadmap (Tabled)
 
-- FIKA / multiplayer support and third-party quest framework integrations are tabled for future milestones.
+- FIKA / multiplayer support and third-party task framework integrations are tabled for future milestones.

@@ -45,7 +45,12 @@
   },
   "overrides": [
     {
-      "includes": ["src/__tests__/**/*.ts"],
+      "includes": [
+        "src/__tests__/**/*.ts",
+        "src/__tests__/**/*.tsx",
+        "src/**/__tests__/**/*.tsx",
+        "src/**/*.test.tsx"
+      ],
       "linter": {
         "rules": {
           "style": {

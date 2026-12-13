@@ -52,9 +52,9 @@ function Assert-ArchiveContentsValid {
   $requiredRelativeEntries = @(
     'NyxRaidCompanion-Server.dll',
     'NyxRaidCompanion-Core.dll',
-    'Assets/event-quests.master.json',
-    'Assets/quest-keys.json',
-    'Assets/quest-map-overrides.json',
+    'Assets/event-tasks.master.json',
+    'Assets/task-keys.json',
+    'Assets/task-map-overrides.json',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',
     'README.md'

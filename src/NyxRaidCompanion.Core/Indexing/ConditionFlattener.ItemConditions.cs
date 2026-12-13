@@ -20,10 +20,12 @@ public static partial class ConditionFlattener
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
             && !IsPlantItemConditionType(nodeType)
+            && !IsUseItemConditionType(nodeType)
             && !nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Skill", StringComparison.OrdinalIgnoreCase)
-            && !nodeType.Equals("Level", StringComparison.OrdinalIgnoreCase))
+            && !nodeType.Equals("Level", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("HideoutArea", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -34,7 +36,8 @@ public static partial class ConditionFlattener
                        ?? TryGetInt(node, "loyaltyLevel")
                        ?? TryGetInt(node, "level");
 
-        if (required is null && nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase))
+        if (required is null && (IsUseItemConditionType(nodeType)
+            || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)))
         {
             required = 1;
         }
@@ -42,7 +45,7 @@ public static partial class ConditionFlattener
         return required is > 0 ? required : null;
     }
 
-    private static IReadOnlyList<QuestItemRequirementDto>? ExtractItemRequirements(JsonElement node, string nodeType)
+    private static IReadOnlyList<TaskItemRequirementDto>? ExtractItemRequirements(JsonElement node, string nodeType)
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
@@ -58,7 +61,8 @@ public static partial class ConditionFlattener
             && !nodeType.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemHandover", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase)
-            && !IsPlantItemConditionType(nodeType))
+            && !IsPlantItemConditionType(nodeType)
+            && !IsUseItemConditionType(nodeType))
         {
             return null;
         }
@@ -72,7 +76,7 @@ public static partial class ConditionFlattener
         var qty = TryGetInt(node, "value")
                   ?? TryGetInt(node, "count")
                   ?? TryGetInt(node, "amount")
-                  ?? (nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                  ?? (IsUseItemConditionType(nodeType) || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
 
         if (qty <= 0)
         {
@@ -90,14 +94,14 @@ public static partial class ConditionFlattener
         var rawMaxDurability = TryGetDouble(node, "maxDurability");
         var maxDurability = rawMaxDurability is >= 0 and < 100 ? rawMaxDurability : null;
         // SPT serializes false for ordinary item conditions. Only true is a meaningful
-        // recodable-component constraint in the 4.1 quest catalog.
+        // recodable-component constraint in the 4.1 task catalog.
         bool? isEncoded = TryGetBool(node, "isEncoded") == true ? true : null;
 
         var match = targetTpls.Count == 1 ? "Exact" : "AnyOf";
 
         return new[]
         {
-            new QuestItemRequirementDto(
+            new TaskItemRequirementDto(
                 TargetItemTpls: targetTpls,
                 TargetItemLabels: null,
                 Quantity: qty,
@@ -110,9 +114,14 @@ public static partial class ConditionFlattener
         };
     }
 
+    private static bool IsUseItemConditionType(string nodeType)
+        => nodeType.Equals("UseItem", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("LaunchFlare", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsPlantItemConditionType(string nodeType)
     {
-        return nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
+        return nodeType.Equals("Plant", StringComparison.OrdinalIgnoreCase)
+            || nodeType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
             || nodeType.Equals("LeaveItemAtLocation", StringComparison.OrdinalIgnoreCase)
             || nodeType.Equals("PlaceItem", StringComparison.OrdinalIgnoreCase)
             || nodeType.Equals("LeaveItemAtLocationCondition", StringComparison.OrdinalIgnoreCase);
@@ -140,7 +149,7 @@ public static partial class ConditionFlattener
     }
     private static IReadOnlyList<string> ExtractTargetItemTpls(JsonElement node)
     {
-        if (!node.TryGetProperty("target", out var target))
+        if (!TryGet(node, "target", out var target))
         {
             // Some schemas use "item" or "items".
             if (TryGet(node, "item", out var item))

@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconTrophy } from "../../components/Icons";
-import { type BuiltQuestIndex, formatRewardAmount } from "../../domain/questIndex";
+import { type BuiltTaskIndex, formatRewardAmount } from "../../domain/taskIndex";
 import { formatDateTime, formatNumber, type Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { appStore, useAppStore } from "../../state/store";
@@ -10,7 +10,7 @@ import { clampPercent } from "./dashboardUtils";
 
 export interface AchievementsTabProps {
   achievementsProgress?: AchievementProgressResponseDto | null;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   locale: string;
   t: Translator;
 }
@@ -58,7 +58,7 @@ function AchievementIcon({
 
 export function AchievementsTab({
   achievementsProgress: achievementsProp,
-  questIndex,
+  taskIndex,
   locale,
   t,
 }: AchievementsTabProps): JSX.Element {
@@ -74,12 +74,16 @@ export function AchievementsTab({
   const [revealHidden, setRevealHidden] = useState(false);
   const [rewardsOnly, setRewardsOnly] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const hasFilterOverrides =
     search.trim().length > 0 ||
     statusFilter !== "all" ||
     rarityFilter !== "all" ||
+    sortMode !== "default" ||
     hideUnlocked ||
+    revealHidden ||
     rewardsOnly ||
     customOnly;
 
@@ -87,7 +91,9 @@ export function AchievementsTab({
     setSearch("");
     setStatusFilter("all");
     setRarityFilter("all");
+    setSortMode("default");
     setHideUnlocked(false);
+    setRevealHidden(false);
     setRewardsOnly(false);
     setCustomOnly(false);
   };
@@ -108,6 +114,38 @@ export function AchievementsTab({
     list.sort((a, b) => a.index - b.index || a.name.localeCompare(b.name));
     return list;
   }, [achievementsProgress]);
+
+  useEffect(() => {
+    const targetId = state.selectedAchievementId;
+    if (!targetId || allAchievements.length === 0) return;
+
+    const match = allAchievements.find(
+      (a) => a.achievementId.toLowerCase() === targetId.toLowerCase()
+    );
+    if (match) {
+      setHighlightedId(match.achievementId);
+      if (match.hidden && !match.isUnlocked) {
+        setRevealHidden(true);
+      }
+      setSearch("");
+      setStatusFilter("all");
+      setRarityFilter("all");
+      setHideUnlocked(false);
+      setRewardsOnly(false);
+      setCustomOnly(false);
+    } else {
+      setHighlightedId(targetId);
+    }
+    appStore.clearSelectedAchievement();
+  }, [state.selectedAchievementId, allAchievements]);
+
+  useEffect(() => {
+    if (!highlightedId || !gridRef.current) return;
+    const card = Array.from(
+      gridRef.current.querySelectorAll<HTMLElement>("[data-achievement-id]")
+    ).find((el) => el.dataset.achievementId === highlightedId);
+    card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [highlightedId, allAchievements]);
 
   const filteredAchievements = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -304,25 +342,6 @@ export function AchievementsTab({
           <span>{t("achievements.hideUnlocked")}</span>
         </label>
 
-        <div class="nrc-segmented" role="group" aria-label={t("achievements.sortLabel")}>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "default"}
-            onClick={() => setSortMode("default")}
-          >
-            {t("achievements.sortDefault")}
-          </button>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "progress_desc"}
-            onClick={() => setSortMode("progress_desc")}
-          >
-            {t("achievements.sortClosest")}
-          </button>
-        </div>
-
         <label class="nrc-toggle-chip">
           <input
             type="checkbox"
@@ -332,25 +351,6 @@ export function AchievementsTab({
           <span>{t("achievements.revealHidden")}</span>
         </label>
 
-        <div class="nrc-segmented" role="group" aria-label={t("achievements.sortLabel")}>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "default"}
-            onClick={() => setSortMode("default")}
-          >
-            {t("achievements.sortDefault")}
-          </button>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "progress_desc"}
-            onClick={() => setSortMode("progress_desc")}
-          >
-            {t("achievements.sortClosest")}
-          </button>
-        </div>
-
         <label class="nrc-toggle-chip">
           <input
             type="checkbox"
@@ -359,25 +359,6 @@ export function AchievementsTab({
           />
           <span>{t("achievements.rewardsOnly")}</span>
         </label>
-
-        <div class="nrc-segmented" role="group" aria-label={t("achievements.sortLabel")}>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "default" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "default"}
-            onClick={() => setSortMode("default")}
-          >
-            {t("achievements.sortDefault")}
-          </button>
-          <button
-            type="button"
-            class={`nrc-seg-btn ${sortMode === "progress_desc" ? "is-active" : ""}`}
-            aria-pressed={sortMode === "progress_desc"}
-            onClick={() => setSortMode("progress_desc")}
-          >
-            {t("achievements.sortClosest")}
-          </button>
-        </div>
 
         <label class="nrc-toggle-chip">
           <input
@@ -409,11 +390,12 @@ export function AchievementsTab({
           )}
         </div>
       ) : (
-        <div class="nrc-ach-grid">
+        <div class="nrc-ach-grid" ref={gridRef}>
           {filteredAchievements.map((ach) => {
             const rarity = normalizeRarity(ach.rarity);
             const isMasked = ach.hidden && !ach.isUnlocked && !revealHidden;
             const inProgress = isAchievementInProgress(ach);
+            const isHighlighted = highlightedId === ach.achievementId;
             const displayTitle = isMasked
               ? t("achievements.hiddenLabel")
               : ach.name || ach.achievementId;
@@ -432,7 +414,8 @@ export function AchievementsTab({
             return (
               <article
                 key={ach.achievementId}
-                class={`nrc-ach-card ${ach.isUnlocked ? "is-unlocked" : inProgress ? "is-in-progress" : "is-locked"}`}
+                data-achievement-id={ach.achievementId}
+                class={`nrc-ach-card ${ach.isUnlocked ? "is-unlocked" : inProgress ? "is-in-progress" : "is-locked"} ${isHighlighted ? "is-highlighted" : ""}`}
               >
                 <div class="nrc-ach-head">
                   <div class="nrc-ach-icon-wrap">
@@ -449,6 +432,11 @@ export function AchievementsTab({
                       <span class={`nrc-rarity-badge is-${rarity}`}>{rarityLabel(rarity)}</span>
                       {ach.isCustom && (
                         <span class="nrc-tag nrc-tag-modded">{t("achievements.customBadge")}</span>
+                      )}
+                      {ach.isUnobtainable && (
+                        <span class="nrc-tag nrc-tag-derank">
+                          {t("achievements.unobtainableBadge")}
+                        </span>
                       )}
                       <span class={`nrc-status-badge is-compact ${statusBadge.cls}`}>
                         {statusBadge.label}
@@ -526,17 +514,20 @@ export function AchievementsTab({
                       {ach.rewards.map((reward, idx) => {
                         const disp = formatRewardDisplay(reward, locale);
                         const amt = formatRewardAmount(reward, locale);
-                        const questTpl = reward.sourceItemTpl?.trim();
-                        const isQuestUnlock =
-                          reward.type.toLowerCase() === "questunlock" &&
-                          Boolean(questTpl) &&
-                          questIndex.questById.has(questTpl ?? "");
-                        return isQuestUnlock && questTpl ? (
+                        const taskTpl = (reward.targetTaskId ?? reward.sourceItemTpl)?.trim();
+                        const typeLower = reward.type.toLowerCase();
+                        const isTaskUnlock =
+                          (typeLower === "task" ||
+                            typeLower === "taskunlock" ||
+                            typeLower === "questunlock") &&
+                          Boolean(taskTpl) &&
+                          taskIndex.taskById.has(taskTpl ?? "");
+                        return isTaskUnlock && taskTpl ? (
                           <button
                             key={`${reward.type}-${idx}`}
                             type="button"
                             class="nrc-link-chip"
-                            onClick={() => appStore.openQuestDrawer(questTpl)}
+                            onClick={() => appStore.openTaskDrawer(taskTpl)}
                           >
                             {disp.typeLabel}: {amt ? `${amt} ` : ""}
                             {disp.label}

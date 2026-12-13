@@ -73,11 +73,11 @@ public sealed class RequiredItemsInventoryTests
     }
 
     [Fact]
-    public void RelevantTemplateExtractionTraversesChildrenAndExcludesQuestItems()
+    public void RelevantTemplateExtractionTraversesChildrenAndExcludesTaskItems()
     {
         var nested = Objective(
             "nested",
-            [Requirement("tracked", isQuestItem: false), Requirement("quest-item", isQuestItem: true)]);
+            [Requirement("tracked", isTaskItem: false), Requirement("task-item", isTaskItem: true)]);
         var root = Objective("root", null, [nested]);
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -157,7 +157,7 @@ public sealed class RequiredItemsInventoryTests
     [Fact]
     public void ItemsVersionIsStableAcrossInputOrderingAndChangesWithCounts()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 42);
         var firstStacks = new List<RequiredItemInventoryStackDto>
         {
             new("b", 2, true, DogtagLevel: 25),
@@ -191,9 +191,9 @@ public sealed class RequiredItemsInventoryTests
     }
 
     [Fact]
-    public void ItemsVersionInvalidatesWhenLoadoutOrQuestPouchChangesAndIsOrderIndependent()
+    public void ItemsVersionInvalidatesWhenLoadoutOrTaskPouchChangesAndIsOrderIndependent()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 42);
         var stacks = new RequiredItemInventoryStackDto[] { new("owned", 1, false) };
 
         var loadoutA = new PmcLoadoutSnapshotDto(
@@ -220,21 +220,21 @@ public sealed class RequiredItemsInventoryTests
                 new CarriedLoadoutItemDto("med-1", "Salewa", 2, 1, 1),
                 new CarriedLoadoutItemDto("ammo-1", "5.45 BT", 30, 0, 30),
             ],
-            QuestRaidItems:
+            TaskRaidItems:
             [
-                new QuestInventoryItemDto("qr-1", "q-tpl-1", "Pocket Watch"),
+                new TaskInventoryItemDto("qr-1", "q-tpl-1", "Pocket Watch"),
             ],
-            QuestStashItems:
+            TaskStashItems:
             [
-                new QuestInventoryItemDto("qs-1", "q-tpl-2", "Secure Folder"),
+                new TaskInventoryItemDto("qs-1", "q-tpl-2", "Secure Folder"),
             ]);
 
         var loadoutReordered = new PmcLoadoutSnapshotDto(
             EquippedWeapons: [loadoutA.EquippedWeapons[1], loadoutA.EquippedWeapons[0] with { AttachedMods = [loadoutA.EquippedWeapons[0].AttachedMods[1], loadoutA.EquippedWeapons[0].AttachedMods[0]] }],
             EquippedGear: [loadoutA.EquippedGear[1], loadoutA.EquippedGear[0]],
             CarriedItems: [loadoutA.CarriedItems[1], loadoutA.CarriedItems[0]],
-            QuestRaidItems: loadoutA.QuestRaidItems,
-            QuestStashItems: loadoutA.QuestStashItems);
+            TaskRaidItems: loadoutA.TaskRaidItems,
+            TaskStashItems: loadoutA.TaskStashItems);
 
         var versionA = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, loadoutA);
         var versionReordered = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, loadoutReordered);
@@ -259,22 +259,22 @@ public sealed class RequiredItemsInventoryTests
         var gearChanged = loadoutA with { EquippedGear = [new LoadoutItemRefDto("helm-1", "Helmet", "Headwear")] };
         var carriedChanged = loadoutA with { CarriedItems = [new CarriedLoadoutItemDto("med-1", "Salewa", 2, 2, 1), loadoutA.CarriedItems[1]] };
         var carriedSecuredChanged = loadoutA with { CarriedItems = [new CarriedLoadoutItemDto("med-1", "Salewa", 2, 1, 2), loadoutA.CarriedItems[1]] };
-        var questRaidChanged = loadoutA with { QuestRaidItems = [] };
-        var questStashChanged = loadoutA with { QuestStashItems = [] };
+        var taskRaidChanged = loadoutA with { TaskRaidItems = [] };
+        var taskStashChanged = loadoutA with { TaskStashItems = [] };
 
         Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, weaponChanged));
         Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, weaponModChanged));
         Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, gearChanged));
         Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, carriedChanged));
         Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, carriedSecuredChanged));
-        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, questRaidChanged));
-        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, questStashChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, taskRaidChanged));
+        Assert.NotEqual(versionA, ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(profile, "index", ["owned"], stacks, null, taskStashChanged));
     }
 
     [Fact]
     public void FullAndUnchangedSnapshotsShareVersionIdentityButOnlyFullCarriesCounts()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 42);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 42);
         var version = new RequiredItemInventoryVersionResponseDto(
             "1",
             "index",
@@ -357,7 +357,7 @@ public sealed class RequiredItemsInventoryTests
     {
         const string profileWithRepId = "111111111111111111111101";
         const string profilePlainId = "111111111111111111111102";
-        const string questTpl = "590c2e1186f77425357b6101";
+        const string taskTpl = "590c2e1186f77425357b6101";
         const string craftProductTpl = "590c2e1186f77425357b6102";
         const string craftIngredientTpl = "590c2e1186f77425357b6103";
         const string craftToolTpl = "590c2e1186f77425357b6104";
@@ -366,31 +366,31 @@ public sealed class RequiredItemsInventoryTests
         const string armorTpl = "545cdb794bdc2d3a198b456a";
 
         var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-items-craft-{Guid.NewGuid():N}");
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-items-craft-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
         {
-            var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: $"idx-craft-{Guid.NewGuid():N}",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
-                Stats: new QuestTreeIndexStatsDto(2, 1, 1, 0),
+                Stats: new TaskTreeIndexStatsDto(2, 1, 1, 0),
                 Traders:
                 [
-                    new QuestTreeTraderDto(
+                    new TaskTreeTraderDto(
                         "54cb50c76803fa8b248b4571",
                         "Prapor",
                         [
-                            new QuestBranchDto(
-                                QuestId: "q-craft-check",
-                                QuestName: "q-craft-check",
+                            new TaskBranchDto(
+                                TaskId: "q-craft-check",
+                                TaskName: "q-craft-check",
                                 Title: "Craft Check",
                                 TraderId: "54cb50c76803fa8b248b4571",
                                 MinLevel: 1,
                                 RequiredSide: "any",
-                                PrerequisiteQuestIds: [],
+                                PrerequisiteTaskIds: [],
                                 StartRequirements: [],
                                 Rewards: [],
                                 StartingItems: [],
@@ -400,8 +400,8 @@ public sealed class RequiredItemsInventoryTests
                                 AcceptDelaySecondsMax: null,
                                 LeadsTo: [],
                                 UnlockedBy: [],
-                                LinkedOtherTraderQuests: [],
-                                Objectives: [Objective("obj-1", [Requirement(questTpl, isQuestItem: false), Requirement(armorTpl, isQuestItem: false)])],
+                                LinkedOtherTraderTasks: [],
+                                Objectives: [Objective("obj-1", [Requirement(taskTpl, isTaskItem: false), Requirement(armorTpl, isTaskItem: false)])],
                                 FailConditions: [],
                                 FailRules: []),
                         ]),
@@ -542,7 +542,7 @@ public sealed class RequiredItemsInventoryTests
             };
 
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-            var questIndexProvider = CreateQuestIndexProvider(tree, tempDir, jsonUtil, logger);
+            var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
             var profileResolver = CreateProfileResolver(
                 logger,
                 new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(profileWithRepId) }, CharacterData = new Characters { PmcData = pmcWithRepeatable } },
@@ -554,7 +554,7 @@ public sealed class RequiredItemsInventoryTests
             // Simulate Scoped provider instances across requests.
             var firstProvider = new ProfileRequiredItemInventorySnapshotProvider(
                 profileResolver,
-                questIndexProvider,
+                taskIndexProvider,
                 new ProfileInventoryCounter(),
                 hideoutCatalog,
                 snapshotCache,
@@ -581,7 +581,7 @@ public sealed class RequiredItemsInventoryTests
             // Second Scoped instance reuses cached static TPLs without leaking profile 1's repeatable TPL.
             var secondProvider = new ProfileRequiredItemInventorySnapshotProvider(
                 profileResolver,
-                questIndexProvider,
+                taskIndexProvider,
                 new ProfileInventoryCounter(itemCatalog),
                 hideoutCatalog,
                 snapshotCache,
@@ -767,7 +767,7 @@ public sealed class RequiredItemsInventoryTests
         const string tplEarpiece = "740000000000000000000003";
 
         // Unit check on ComputeItemsVersion directly
-        var profile = new QuestStatusProfileDto(profileId, "Mover", "Usec", 20);
+        var profile = new TaskStatusProfileDto(profileId, "Mover", "Usec", 20);
         var unequippedVersion = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(
             profile,
             "idx",
@@ -783,31 +783,31 @@ public sealed class RequiredItemsInventoryTests
         // End-to-end provider check: moving an armor plate (excluded from Loadout.EquippedGear)
         // or an earpiece from Stash into an equipped slot invalidates ItemsVersion.
         var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nqt-equipped-version-{Guid.NewGuid():N}");
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-equipped-version-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
         {
-            var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: $"idx-eq-{Guid.NewGuid():N}",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
-                Stats: new QuestTreeIndexStatsDto(1, 1, 1, 0),
+                Stats: new TaskTreeIndexStatsDto(1, 1, 1, 0),
                 Traders:
                 [
-                    new QuestTreeTraderDto(
+                    new TaskTreeTraderDto(
                         "54cb50c76803fa8b248b4571",
                         "Prapor",
                         [
-                            new QuestBranchDto(
-                                QuestId: "q-eq-check",
-                                QuestName: "q-eq-check",
+                            new TaskBranchDto(
+                                TaskId: "q-eq-check",
+                                TaskName: "q-eq-check",
                                 Title: "Equipped Check",
                                 TraderId: "54cb50c76803fa8b248b4571",
                                 MinLevel: 1,
                                 RequiredSide: "any",
-                                PrerequisiteQuestIds: [],
+                                PrerequisiteTaskIds: [],
                                 StartRequirements: [],
                                 Rewards: [],
                                 StartingItems: [],
@@ -817,14 +817,14 @@ public sealed class RequiredItemsInventoryTests
                                 AcceptDelaySecondsMax: null,
                                 LeadsTo: [],
                                 UnlockedBy: [],
-                                LinkedOtherTraderQuests: [],
+                                LinkedOtherTraderTasks: [],
                                 Objectives:
                                 [
                                     Objective(
                                         "obj-eq",
                                         [
-                                            Requirement(tplArmorPlate, isQuestItem: false),
-                                            Requirement(tplEarpiece, isQuestItem: false),
+                                            Requirement(tplArmorPlate, isTaskItem: false),
+                                            Requirement(tplEarpiece, isTaskItem: false),
                                         ]),
                                 ],
                                 FailConditions: [],
@@ -863,7 +863,7 @@ public sealed class RequiredItemsInventoryTests
             };
 
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-            var questIndexProvider = CreateQuestIndexProvider(tree, tempDir, jsonUtil, logger);
+            var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
             var profileResolver = CreateProfileResolver(
                 logger,
                 new SptProfile
@@ -874,7 +874,7 @@ public sealed class RequiredItemsInventoryTests
             var snapshotCache = new RaidBoardSnapshotCache();
             var provider = new ProfileRequiredItemInventorySnapshotProvider(
                 profileResolver,
-                questIndexProvider,
+                taskIndexProvider,
                 new ProfileInventoryCounter(),
                 new HideoutCatalogFileService(hideout, jsonUtil),
                 snapshotCache,
@@ -911,6 +911,172 @@ public sealed class RequiredItemsInventoryTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void SnapshotProviderTracksUnlockedProductionRecipesPerProfileAndSumsLiveCashBalances()
+    {
+        const string unlockedProfileId = "333333333333333333333301";
+        const string lockedProfileId = "333333333333333333333302";
+        const string unlockedRecipeId = "730000000000000000000001";
+        const string unlockedProductTpl = "590c2e1186f77425357b6201";
+        const string unlockedIngredientTpl = "590c2e1186f77425357b6202";
+        const string unlockedToolTpl = "590c2e1186f77425357b6203";
+        const string rubTpl = "5449016a4bdc2d6f028b456f";
+        const string usdTpl = "5696686a4bdc2da3298b456a";
+        const string eurTpl = "569668774bdc2da2298b4568";
+
+        var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), $"nrc-items-unlocked-cash-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
+                IndexVersion: $"idx-cash-{Guid.NewGuid():N}",
+                GeneratedAtUtc: "2026-01-01T00:00:00Z",
+                BuildDurationMs: 1,
+                Stats: new TaskTreeIndexStatsDto(0, 0, 0, 0),
+                Traders: []);
+
+            var hideout = new HideoutTable
+            {
+                Areas = [],
+                CustomAreas = [],
+                Customisation = null!,
+                Production = new HideoutProductionData
+                {
+                    Recipes =
+                    [
+                        new HideoutProduction
+                        {
+                            Id = new MongoId(unlockedRecipeId),
+                            AreaType = HideoutAreas.Workbench,
+                            EndProduct = new MongoId(unlockedProductTpl),
+                            Count = 1,
+                            Locked = true,
+                            Requirements =
+                            [
+                                new Requirement { Type = "Item", TemplateId = new MongoId(unlockedIngredientTpl), Count = 2 },
+                                new Requirement { Type = "Tool", TemplateId = new MongoId(unlockedToolTpl) },
+                            ],
+                        },
+                    ],
+                    ScavRecipes = [],
+                    CultistRecipes = [],
+                },
+                Settings = null!,
+                Qte = [],
+            };
+
+            var roubleStack1 = MakeSptItem("900000000000000000000001", rubTpl, null, null, stack: 150_000);
+            var pmcUnlocked = new PmcData
+            {
+                Info = new SptInfo { Nickname = "Unlocked", Side = "Usec", Level = 15 },
+                UnlockedInfo = new UnlockedInfo
+                {
+                    UnlockedProductionRecipe = [new MongoId(unlockedRecipeId)],
+                },
+                Inventory = new BotBaseInventory
+                {
+                    Items =
+                    [
+                        MakeSptItem("900000000000000000000002", unlockedIngredientTpl, null, null, stack: 4, fir: true),
+                        MakeSptItem("900000000000000000000003", unlockedToolTpl, null, null, stack: 1),
+                        roubleStack1,
+                        MakeSptItem("900000000000000000000004", rubTpl, null, null, stack: 50_000),
+                        MakeSptItem("900000000000000000000005", usdTpl, null, null, stack: 1_200),
+                        MakeSptItem("900000000000000000000006", eurTpl, null, null, stack: 350),
+                    ],
+                },
+            };
+
+            var pmcLocked = new PmcData
+            {
+                Info = new SptInfo { Nickname = "Locked", Side = "Bear", Level = 15 },
+                Inventory = new BotBaseInventory
+                {
+                    Items =
+                    [
+                        MakeSptItem("900000000000000000000010", unlockedIngredientTpl, null, null, stack: 4, fir: true),
+                    ],
+                },
+            };
+
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var taskIndexProvider = CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger);
+            var profileResolver = CreateProfileResolver(
+                logger,
+                new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(unlockedProfileId) }, CharacterData = new Characters { PmcData = pmcUnlocked } },
+                new SptProfile { ProfileInfo = new SptProfileInfo { ProfileId = new MongoId(lockedProfileId) }, CharacterData = new Characters { PmcData = pmcLocked } });
+
+            var snapshotCache = new RaidBoardSnapshotCache();
+            var provider = new ProfileRequiredItemInventorySnapshotProvider(
+                profileResolver,
+                taskIndexProvider,
+                new ProfileInventoryCounter(),
+                new HideoutCatalogFileService(hideout, jsonUtil),
+                snapshotCache,
+                jsonUtil: jsonUtil,
+                productionCatalog: new HideoutProductionCatalogFileService(hideout, jsonUtil));
+
+            var unlockedResp = provider.Build(unlockedProfileId);
+            Assert.Equal(3, unlockedResp.TrackedTemplateCount);
+            Assert.Single(unlockedResp.Items, s => s.TemplateId == unlockedIngredientTpl && s.Count == 4 && s.FoundInRaid);
+            Assert.Single(unlockedResp.Items, s => s.TemplateId == unlockedToolTpl && s.Count == 1);
+            Assert.NotNull(unlockedResp.CashBalances);
+            Assert.Equal(200_000, unlockedResp.CashBalances!.Rub);
+            Assert.Equal(1_200, unlockedResp.CashBalances.Usd);
+            Assert.Equal(350, unlockedResp.CashBalances.Eur);
+
+            // Mutating cash updates ItemsVersion
+            roubleStack1.Upd!.StackObjectsCount = 175_000;
+            snapshotCache.Clear();
+            var updatedCashResp = provider.Build(unlockedProfileId);
+            Assert.Equal(225_000, updatedCashResp.CashBalances!.Rub);
+            Assert.NotEqual(unlockedResp.ItemsVersion, updatedCashResp.ItemsVersion);
+
+            // Locked profile must NOT track the unlocked recipe templates from profile 1
+            var lockedResp = provider.Build(lockedProfileId);
+            Assert.Equal(0, lockedResp.TrackedTemplateCount);
+            Assert.Empty(lockedResp.Items);
+            Assert.Equal(new CashBalancesDto(0, 0, 0), lockedResp.CashBalances);
+
+            // Legacy null CashBalances omits field from JSON
+            var legacyResponse = new RequiredItemInventoryResponseDto(
+                "1.1.0", "idx", "ver", "2026-01-01T00:00:00Z",
+                new TaskStatusProfileDto("p", "P", "Usec", 1),
+                0, []);
+            Assert.DoesNotContain("cashBalances", JsonSerializer.Serialize(legacyResponse), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void TaskIndexProviderChecksSideCompatibilityCaseInsensitivelyAndInvalidatesStaticCaches()
+    {
+        var runtimeState = new TaskIndexRuntimeState();
+        var provider = new TaskIndexProvider(runtimeState, null!, null!);
+        var indexDto = new TaskIndexResponseDto("1.1.0", "idx-side", "2026-01-01T00:00:00Z", 0, new TaskIndexStatsDto(0, 0, 0), []);
+
+        runtimeState.StoreSuccessfulBuild(indexDto, "idx-side", "side=usec|locale=en");
+        Assert.True(provider.IsIndexCompatibleWithSide("Usec"));
+        Assert.True(provider.IsIndexCompatibleWithSide("USEC"));
+        Assert.False(provider.IsIndexCompatibleWithSide("Bear"));
+        Assert.False(provider.IsIndexCompatibleWithSide("BEAR"));
+
+        runtimeState.StoreSuccessfulBuild(indexDto, "idx-side", "side=any|locale=en");
+        Assert.True(provider.IsIndexCompatibleWithSide("Usec"));
+        Assert.True(provider.IsIndexCompatibleWithSide("Bear"));
+
+        TaskIndexProvider.InvalidateDependentStaticCaches();
     }
 
     private static void AssertStackCounts(
@@ -969,21 +1135,21 @@ public sealed class RequiredItemsInventoryTests
             },
         };
 
-    private static QuestItemRequirementDto Requirement(string templateId, bool isQuestItem)
-        => new([templateId], [templateId], 1, false, "Exact", isQuestItem);
+    private static TaskItemRequirementDto Requirement(string templateId, bool isTaskItem)
+        => new([templateId], [templateId], 1, false, "Exact", isTaskItem);
 
-    private static QuestConditionNodeDto Objective(
+    private static TaskConditionNodeDto Objective(
         string id,
-        IReadOnlyList<QuestItemRequirementDto>? requirements,
-        List<QuestConditionNodeDto>? children = null)
+        IReadOnlyList<TaskItemRequirementDto>? requirements,
+        List<TaskConditionNodeDto>? children = null)
         => new(
             ObjectiveId: id,
             ConditionId: id,
             RootConditionId: id,
-            QuestId: "quest",
+            TaskId: "task",
             Map: null,
-            QuestType: "HandoverItem",
-            TargetQuestId: null,
+            TaskType: "HandoverItem",
+            TargetTaskId: null,
             ConditionText: null,
             RequiredCount: null,
             RequiredItems: requirements,
@@ -1030,8 +1196,8 @@ public sealed class RequiredItemsInventoryTests
         public bool IsEncoded { get; init; }
     }
 
-    internal static QuestIndexProvider CreateQuestIndexProvider(
-        QuestTreeIndexResponseDto tree,
+    internal static TaskIndexProvider CreateTaskIndexProvider(
+        TaskTreeIndexResponseDto tree,
         string tempDirectory,
         JsonUtil jsonUtil,
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -1060,10 +1226,10 @@ public sealed class RequiredItemsInventoryTests
                 }));
         var itemCatalog = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNameResolver = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, itemCatalog),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -1071,29 +1237,29 @@ public sealed class RequiredItemsInventoryTests
         var mapLocale = new MapLocaleResolver(localeCatalog);
         var traderLocale = new TraderLocaleResolver(localeCatalog);
         var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
-        var rewardExtractor = new QuestIndexRewardExtractor(
+        var rewardExtractor = new TaskIndexRewardExtractor(
             displayNameResolver,
             traderLocale,
             hideoutLocale,
             new SkillDisplayNameResolver(displayNameResolver));
         var assigner = new ObjectiveMapAssigner(
             new ObjectiveMapTables(
-                QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
                 SptLocationMapSignalCatalog.CreateForTests(),
                 mapLocale),
             mapLocale);
 
-        var runtimeState = new QuestIndexRuntimeState();
-        var builder = new QuestIndexBuilder(
+        var runtimeState = new TaskIndexRuntimeState();
+        var builder = new TaskIndexBuilder(
             jsonUtil: jsonUtil,
             profileSelection: selection!,
-            questVisibility: new QuestVisibilityStore(logger, IOPath.Combine(tempDirectory, "quest-visibility.json")),
+            taskVisibility: new TaskVisibilityStore(logger, IOPath.Combine(tempDirectory, "task-visibility.json")),
             seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
-            questConfig: null!,
+            taskConfig: null!,
             objectiveMapAssigner: assigner,
-            eventQuestCatalogFile: new EventQuestCatalogFileService(
+            eventTaskCatalogFile: new EventTaskCatalogFileService(
                 logger,
-                new QuestConfig
+                new SptTaskConfigProvider(new QuestConfig
                 {
                     MailRedeemTimeHours = [],
                     UsecOnlyQuests = [],
@@ -1105,29 +1271,29 @@ public sealed class RequiredItemsInventoryTests
                     EventQuests = [],
                     RepeatableQuests = [],
                     LocationIdMap = [],
-                }),
+                })),
             mapLocale: mapLocale,
             traderLocale: traderLocale,
-            questAssortUnlockIndex: null!,
-            questServiceUnlockIndex: null!,
+            taskAssortUnlockIndex: null!,
+            taskServiceUnlockIndex: null!,
             hideoutLocale: hideoutLocale,
-            questProductionUnlockIndex: null!,
-            questSourceReader: null!,
+            taskProductionUnlockIndex: null!,
+            taskSourceReader: null!,
             rewardExtractor: rewardExtractor,
             logger: logger,
             displayNameResolver: displayNameResolver);
 
-        var buildPipeline = new QuestIndexBuildPipeline(runtimeState, builder, null!, logger);
-        var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
-        var provider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
+        var buildPipeline = new TaskIndexBuildPipeline(runtimeState, builder, null!, logger);
+        var warmupService = new TaskIndexWarmupService(runtimeState, buildPipeline, logger);
+        var provider = new TaskIndexProvider(runtimeState, buildPipeline, warmupService);
 
-        var indexDto = new QuestIndexResponseDto(
-            ApiVersion: "1.0.0",
+        var indexDto = new TaskIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: tree.IndexVersion,
             GeneratedAtUtc: tree.GeneratedAtUtc,
             BuildDurationMs: 0,
-            Stats: new QuestIndexStatsDto(tree.Stats.QuestCount, 0, tree.Stats.LeafCount),
-            Quests: []);
+            Stats: new TaskIndexStatsDto(tree.Stats.TaskCount, 0, tree.Stats.LeafCount),
+            Tasks: []);
 
         runtimeState.StoreSuccessfulBuild(
             indexDto,

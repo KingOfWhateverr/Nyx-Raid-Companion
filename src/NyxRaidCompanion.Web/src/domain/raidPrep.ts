@@ -1,30 +1,34 @@
 import type {
+  CashBalancesDto,
+  LoadoutItemRefDto,
   MapExfilDto,
+  MapExfilRequirementDto,
   MapRefDto,
   OwnedKeyStatusDto,
-  QuestBranchDto,
-  QuestConditionNodeDto,
-  QuestItemRequirementDto,
-  QuestKeyRequirementDto,
-  QuestRaidConstraintsDto,
-  QuestWeaponAssemblyRequirementDto,
-  RepeatableQuestDto,
+  PmcLoadoutSnapshotDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskItemRequirementDto,
+  TaskKeyRequirementDto,
+  TaskRaidConstraintsDto,
+  TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
-import { ObjectiveProgressState, type QuestStatus } from "../types/api";
+import { ObjectiveProgressState, type TaskStatus } from "../types/api";
 import {
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   extractMapIdsFromRef,
   flattenObjectives,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  getTaskDisplayTitle,
+  getTaskStatus,
   isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
   resolveBtrActiveFamilyMember,
-} from "./questIndex";
+} from "./taskIndex";
 
 export interface RaidPrepBringItem {
   key: string;
@@ -37,10 +41,10 @@ export interface RaidPrepBringItem {
   isExfilFee?: boolean;
   note?: string | null;
   exfilNames?: string[];
-  sourceQuestIds?: string[];
-  sourceQuestTitles?: string[];
-  quests: Array<{
-    questId: string;
+  sourceTaskIds?: string[];
+  sourceTaskTitles?: string[];
+  tasks: Array<{
+    taskId: string;
     title: string;
     traderName: string;
     count: number;
@@ -59,8 +63,8 @@ export interface RaidPrepExfilRequirement {
   requirementTip: string | null;
   isPaidVex: boolean;
   isTransit: boolean;
-  questIds: string[];
-  questTitles: string[];
+  taskIds: string[];
+  taskTitles: string[];
   objectiveSummaries: string[];
 }
 
@@ -68,8 +72,8 @@ export interface RaidPrepExtractItem {
   key: string;
   label: string;
   totalNeeded: number;
-  quests: Array<{
-    questId: string;
+  tasks: Array<{
+    taskId: string;
     title: string;
     traderName: string;
     objectiveText: string;
@@ -79,7 +83,7 @@ export interface RaidPrepExtractItem {
 export interface RaidPrepObjectiveAction {
   objectiveId: string;
   conditionId: string;
-  questType: string;
+  taskType: string;
   text: string;
   state: ObjectiveProgressState;
   current: number;
@@ -87,16 +91,16 @@ export interface RaidPrepObjectiveAction {
   percent: number;
   daytimeFrom?: number | null;
   daytimeTo?: number | null;
-  raidConstraints?: QuestRaidConstraintsDto | null;
+  raidConstraints?: TaskRaidConstraintsDto | null;
 }
 
-export interface RaidPrepQuestActionGroup {
-  questId: string;
+export interface RaidPrepTaskActionGroup {
+  taskId: string;
   title: string;
   traderId: string;
   traderName: string;
   traderColor: string;
-  status: QuestStatus;
+  status: TaskStatus;
   objectives: RaidPrepObjectiveAction[];
   isRepeatable?: boolean;
   repeatableCategory?: string;
@@ -109,27 +113,27 @@ export type RaidPrepConstraintKind = "Weapon" | "Key" | "Special Item" | "Equipm
 export interface RaidPrepConstraint {
   kind: RaidPrepConstraintKind;
   summary: string;
-  quests: Array<{ questId: string; title: string }>;
+  tasks: Array<{ taskId: string; title: string }>;
 }
 
 export interface RaidPrepDaytimeWindow {
   from: number;
   to: number;
-  quests: Array<{ questId: string; title: string }>;
+  tasks: Array<{ taskId: string; title: string }>;
 }
 
 export interface MapSynergyCluster {
   id: string;
   kind: "kills" | "night" | "zone";
   summary: string;
-  questIds: string[];
-  questTitles: string[];
+  taskIds: string[];
+  taskTitles: string[];
 }
 
 export interface MapLoadoutConflict {
   kind: "weapon_conflict" | "time_conflict";
   summary: string;
-  questIds: string[];
+  taskIds: string[];
 }
 
 export interface MapSynergyAnalysis {
@@ -150,37 +154,60 @@ export interface RaidPrepKeyRequirement {
   carriedCount: number;
   remainingUses: number | null;
   maxUses: number | null;
-  quests: Array<{
-    questId: string;
+  tasks: Array<{
+    taskId: string;
     title: string;
     traderName: string;
   }>;
 }
 
+export type RaidPrepExfilReadinessStatus = "ready" | "missing" | "blocked" | "info";
+
+export interface RaidPrepExfilReadinessCheck {
+  passageRequirement: string;
+  label: string;
+  status: RaidPrepExfilReadinessStatus;
+  requiredItemTpl: string | null;
+  requiredSlot: string | null;
+  inStashCount: number;
+  detail: string;
+}
+
+export interface RaidPrepExfilReadinessItem {
+  exitName: string;
+  displayName: string;
+  status: RaidPrepExfilReadinessStatus;
+  checks: RaidPrepExfilReadinessCheck[];
+  requirementTips: string[];
+}
+
 export interface RaidPrepSummary {
   mapId: string;
   mapName: string;
-  questCount: number;
-  repeatableQuestCount: number;
+  taskCount: number;
+  repeatableTaskCount: number;
   bringIntoRaid: RaidPrepBringItem[];
   requiredKeys: RaidPrepKeyRequirement[];
-  questItemsToExtract: RaidPrepExtractItem[];
-  actionChecklist: RaidPrepQuestActionGroup[];
+  taskItemsToExtract: RaidPrepExtractItem[];
+  actionChecklist: RaidPrepTaskActionGroup[];
   loadoutRequirements: RaidPrepConstraint[];
   daytimeWindows: RaidPrepDaytimeWindow[];
   hasTimeWindowConflict: boolean;
   synergyClusters: MapSynergyCluster[];
   loadoutConflicts: MapLoadoutConflict[];
   exfilRequirements: RaidPrepExfilRequirement[];
+  exfilReadiness: RaidPrepExfilReadinessItem[];
 }
 
 export interface RaidPrepOptions {
   includeAvailable?: boolean;
   pinnedOnly?: boolean;
-  pinnedQuestIds?: ReadonlySet<string>;
-  repeatableQuests?: readonly RepeatableQuestDto[];
+  pinnedTaskIds?: ReadonlySet<string>;
+  repeatableTasks?: readonly RepeatableTaskDto[];
   mapExfils?: readonly MapExfilDto[] | null;
   ownedKeys?: readonly OwnedKeyStatusDto[];
+  loadout?: PmcLoadoutSnapshotDto | null;
+  cashBalances?: CashBalancesDto | null;
 }
 
 export interface RecommendedMapScore {
@@ -188,12 +215,12 @@ export interface RecommendedMapScore {
   mapName: string;
   bannerUrl: string | null;
   score: number;
-  activeQuestCount: number;
+  activeTaskCount: number;
   activeObjectiveCount: number;
-  availableQuestCount: number;
-  kappaQuestCount: number;
-  pinnedQuestCount: number;
-  repeatableQuestCount: number;
+  availableTaskCount: number;
+  kappaTaskCount: number;
+  pinnedTaskCount: number;
+  repeatableTaskCount: number;
   synergyCount: number;
   hasConflict: boolean;
   reasons: string[];
@@ -262,7 +289,7 @@ export function objectiveMatchesMap(
   return false;
 }
 
-function resolveItemLabel(req: QuestItemRequirementDto): string {
+function resolveItemLabel(req: TaskItemRequirementDto): string {
   const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
   if (labels.length > 0) {
     return Array.from(new Set(labels)).join(" / ");
@@ -280,15 +307,15 @@ function mentionsKeyOrKeycard(text: string | null | undefined): boolean {
 }
 
 function isObjectiveComplete(
-  questId: string,
-  obj: QuestConditionNodeDto,
+  taskId: string,
+  obj: TaskConditionNodeDto,
   statusMaps: LiveStatusMaps | null | undefined
 ): boolean {
   const live = statusMaps?.objectiveById.get(obj.objectiveId);
   if (live?.state === ObjectiveProgressState.Complete) {
     return true;
   }
-  const completedSet = statusMaps?.completedConditionIdsByQuestId.get(questId);
+  const completedSet = statusMaps?.completedConditionIdsByTaskId.get(taskId);
   if (obj.conditionId && completedSet?.has(obj.conditionId)) {
     return true;
   }
@@ -312,28 +339,28 @@ function buildStashLookup(
   return map;
 }
 
-function isQuestIncludedForRaidPrep(
-  quest: QuestBranchDto,
-  status: QuestStatus,
+function isTaskIncludedForRaidPrep(
+  task: TaskBranchDto,
+  status: TaskStatus,
   includeAvailable: boolean,
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined
 ): boolean {
   // Collapse unresolved BTR variant families so identical routes aren't duplicated
-  const btrFamily = index.btrFamilyByQuestId.get(quest.questId);
+  const btrFamily = index.btrFamilyByTaskId.get(task.taskId);
   if (btrFamily) {
     const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
     if (activeMember) {
-      if (quest.questId !== activeMember) return false;
-    } else if (quest.questId !== btrFamily.summaryQuestId) {
+      if (task.taskId !== activeMember) return false;
+    } else if (task.taskId !== btrFamily.summaryTaskId) {
       return false;
     }
   }
 
-  if (isQuestActiveStatus(status)) {
+  if (isTaskActiveStatus(status)) {
     return true;
   }
-  if (includeAvailable && isQuestAvailableStatus(status)) {
+  if (includeAvailable && isTaskAvailableStatus(status)) {
     return true;
   }
   return false;
@@ -392,7 +419,7 @@ function isNightWindow(from: number | null | undefined, to: number | null | unde
 }
 
 function extractDaytimePair(
-  rc: QuestRaidConstraintsDto | null | undefined
+  rc: TaskRaidConstraintsDto | null | undefined
 ): { from: number; to: number } | null {
   if (!rc) return null;
   const hasFrom = typeof rc.daytimeFrom === "number" && Number.isFinite(rc.daytimeFrom);
@@ -465,7 +492,7 @@ export function summarizeConstraintGroups(
   return `${options.slice(0, limit).join(" / ")} (+${remaining})`;
 }
 
-function getAllowedWeaponKeys(rc: QuestRaidConstraintsDto | null | undefined): {
+function getAllowedWeaponKeys(rc: TaskRaidConstraintsDto | null | undefined): {
   keys: Set<string>;
   label: string;
 } | null {
@@ -488,18 +515,18 @@ function getAllowedWeaponKeys(rc: QuestRaidConstraintsDto | null | undefined): {
 }
 
 export function detectMapSynergies(
-  actionChecklist: readonly RaidPrepQuestActionGroup[],
-  objectiveNodesById?: ReadonlyMap<string, QuestConditionNodeDto>
+  actionChecklist: readonly RaidPrepTaskActionGroup[],
+  objectiveNodesById?: ReadonlyMap<string, TaskConditionNodeDto>
 ): MapSynergyAnalysis {
-  const killBuckets = new Map<string, { label: string; quests: Map<string, string> }>();
-  const nightQuests = new Map<string, string>();
-  const zoneBuckets = new Map<string, { label: string; quests: Map<string, string> }>();
+  const killBuckets = new Map<string, { label: string; tasks: Map<string, string> }>();
+  const nightTasks = new Map<string, string>();
+  const zoneBuckets = new Map<string, { label: string; tasks: Map<string, string> }>();
 
-  const questWindows = new Map<
+  const taskWindows = new Map<
     string,
     { title: string; windows: Array<{ from: number; to: number }> }
   >();
-  const questWeaponSets = new Map<
+  const taskWeaponSets = new Map<
     string,
     { title: string; sets: Array<{ keys: Set<string>; label: string }> }
   >();
@@ -509,23 +536,23 @@ export function detectMapSynergies(
       const node = objectiveNodesById?.get(obj.objectiveId);
       const rc = obj.raidConstraints ?? node?.raidConstraints ?? null;
       const text = obj.text || node?.conditionText || "";
-      const qType = obj.questType.trim().toLowerCase();
+      const tType = obj.taskType.trim().toLowerCase();
 
-      if (KILL_OBJECTIVE_TYPES.has(qType)) {
+      if (KILL_OBJECTIVE_TYPES.has(tType)) {
         const target = classifyKillTarget(text);
         let bucket = killBuckets.get(target.key);
         if (!bucket) {
-          bucket = { label: target.label, quests: new Map() };
+          bucket = { label: target.label, tasks: new Map() };
           killBuckets.set(target.key, bucket);
         }
-        bucket.quests.set(group.questId, group.title);
+        bucket.tasks.set(group.taskId, group.title);
 
         const weaponSet = getAllowedWeaponKeys(rc);
         if (weaponSet) {
-          let entry = questWeaponSets.get(group.questId);
+          let entry = taskWeaponSets.get(group.taskId);
           if (!entry) {
             entry = { title: group.title, sets: [] };
-            questWeaponSets.set(group.questId, entry);
+            taskWeaponSets.set(group.taskId, entry);
           }
           entry.sets.push(weaponSet);
         }
@@ -540,10 +567,10 @@ export function detectMapSynergies(
           : extractDaytimePair(rc);
 
       if (daytime) {
-        let winEntry = questWindows.get(group.questId);
+        let winEntry = taskWindows.get(group.taskId);
         if (!winEntry) {
           winEntry = { title: group.title, windows: [] };
-          questWindows.set(group.questId, winEntry);
+          taskWindows.set(group.taskId, winEntry);
         }
         winEntry.windows.push(daytime);
       }
@@ -552,17 +579,17 @@ export function detectMapSynergies(
         (daytime && isNightWindow(daytime.from, daytime.to)) ||
         /\b(at night|nighttime|night\s+raid|22:00|23:00)\b/i.test(text)
       ) {
-        nightQuests.set(group.questId, group.title);
+        nightTasks.set(group.taskId, group.title);
       }
 
       for (const zone of ZONE_PATTERNS) {
         if (zone.pattern.test(text)) {
           let bucket = zoneBuckets.get(zone.id);
           if (!bucket) {
-            bucket = { label: zone.label, quests: new Map() };
+            bucket = { label: zone.label, tasks: new Map() };
             zoneBuckets.set(zone.id, bucket);
           }
-          bucket.quests.set(group.questId, group.title);
+          bucket.tasks.set(group.taskId, group.title);
         }
       }
     }
@@ -571,58 +598,58 @@ export function detectMapSynergies(
   const clusters: MapSynergyCluster[] = [];
 
   for (const [key, bucket] of killBuckets.entries()) {
-    if (bucket.quests.size < 2) continue;
-    const questIds = Array.from(bucket.quests.keys());
-    const questTitles = Array.from(bucket.quests.values());
+    if (bucket.tasks.size < 2) continue;
+    const taskIds = Array.from(bucket.tasks.keys());
+    const taskTitles = Array.from(bucket.tasks.values());
     clusters.push({
       id: `kills:${key}`,
       kind: "kills",
-      summary: `${bucket.label} (${questIds.length} quests)`,
-      questIds,
-      questTitles,
+      summary: `${bucket.label} (${taskIds.length} tasks)`,
+      taskIds,
+      taskTitles,
     });
   }
 
-  if (nightQuests.size >= 2) {
-    const questIds = Array.from(nightQuests.keys());
-    const questTitles = Array.from(nightQuests.values());
+  if (nightTasks.size >= 2) {
+    const taskIds = Array.from(nightTasks.keys());
+    const taskTitles = Array.from(nightTasks.values());
     clusters.push({
       id: "night:window",
       kind: "night",
-      summary: `Night raid window (${questIds.length} quests)`,
-      questIds,
-      questTitles,
+      summary: `Night raid window (${taskIds.length} tasks)`,
+      taskIds,
+      taskTitles,
     });
   }
 
   for (const [zoneId, bucket] of zoneBuckets.entries()) {
-    if (bucket.quests.size < 2) continue;
-    const questIds = Array.from(bucket.quests.keys());
-    const questTitles = Array.from(bucket.quests.values());
+    if (bucket.tasks.size < 2) continue;
+    const taskIds = Array.from(bucket.tasks.keys());
+    const taskTitles = Array.from(bucket.tasks.values());
     clusters.push({
       id: `zone:${zoneId}`,
       kind: "zone",
-      summary: `${bucket.label} (${questIds.length} quests)`,
-      questIds,
-      questTitles,
+      summary: `${bucket.label} (${taskIds.length} tasks)`,
+      taskIds,
+      taskTitles,
     });
   }
 
   const conflicts: MapLoadoutConflict[] = [];
 
-  // Time window conflict check across distinct quests
-  const windowEntries = Array.from(questWindows.entries());
-  const timeConflictQuestIds = new Set<string>();
+  // Time window conflict check across distinct tasks
+  const windowEntries = Array.from(taskWindows.entries());
+  const timeConflictTaskIds = new Set<string>();
   const timeWindowSummaries = new Set<string>();
   for (let i = 0; i < windowEntries.length; i++) {
     for (let j = i + 1; j < windowEntries.length; j++) {
-      const [qidA, entryA] = windowEntries[i];
-      const [qidB, entryB] = windowEntries[j];
+      const [tidA, entryA] = windowEntries[i];
+      const [tidB, entryB] = windowEntries[j];
       for (const wA of entryA.windows) {
         for (const wB of entryB.windows) {
           if (!daytimeWindowsOverlap(wA.from, wA.to, wB.from, wB.to)) {
-            timeConflictQuestIds.add(qidA);
-            timeConflictQuestIds.add(qidB);
+            timeConflictTaskIds.add(tidA);
+            timeConflictTaskIds.add(tidB);
             timeWindowSummaries.add(formatHourRange(wA.from, wA.to));
             timeWindowSummaries.add(formatHourRange(wB.from, wB.to));
           }
@@ -630,22 +657,22 @@ export function detectMapSynergies(
       }
     }
   }
-  if (timeConflictQuestIds.size >= 2) {
+  if (timeConflictTaskIds.size >= 2) {
     conflicts.push({
       kind: "time_conflict",
       summary: `Incompatible raid time windows (${Array.from(timeWindowSummaries).join(" vs ")})`,
-      questIds: Array.from(timeConflictQuestIds),
+      taskIds: Array.from(timeConflictTaskIds),
     });
   }
 
-  // Mutually exclusive weapon requirement conflict check across distinct quests
-  const weaponEntries = Array.from(questWeaponSets.entries());
-  const weaponConflictQuestIds = new Set<string>();
+  // Mutually exclusive weapon requirement conflict check across distinct tasks
+  const weaponEntries = Array.from(taskWeaponSets.entries());
+  const weaponConflictTaskIds = new Set<string>();
   const weaponConflictLabels = new Set<string>();
   for (let i = 0; i < weaponEntries.length; i++) {
     for (let j = i + 1; j < weaponEntries.length; j++) {
-      const [qidA, entryA] = weaponEntries[i];
-      const [qidB, entryB] = weaponEntries[j];
+      const [tidA, entryA] = weaponEntries[i];
+      const [tidB, entryB] = weaponEntries[j];
       for (const sA of entryA.sets) {
         for (const sB of entryB.sets) {
           let intersects = false;
@@ -656,8 +683,8 @@ export function detectMapSynergies(
             }
           }
           if (!intersects) {
-            weaponConflictQuestIds.add(qidA);
-            weaponConflictQuestIds.add(qidB);
+            weaponConflictTaskIds.add(tidA);
+            weaponConflictTaskIds.add(tidB);
             weaponConflictLabels.add(sA.label);
             weaponConflictLabels.add(sB.label);
           }
@@ -665,11 +692,11 @@ export function detectMapSynergies(
       }
     }
   }
-  if (weaponConflictQuestIds.size >= 2) {
+  if (weaponConflictTaskIds.size >= 2) {
     conflicts.push({
       kind: "weapon_conflict",
       summary: `Mutually exclusive weapons (${Array.from(weaponConflictLabels).slice(0, 4).join(" vs ")})`,
-      questIds: Array.from(weaponConflictQuestIds),
+      taskIds: Array.from(weaponConflictTaskIds),
     });
   }
 
@@ -679,13 +706,13 @@ export function detectMapSynergies(
 interface NormalizedPrepObjective {
   objectiveId: string;
   conditionId: string;
-  questType: string;
+  taskType: string;
   conditionText: string;
   exitName?: string | null;
   requiredCount: number | null;
-  requiredItems: QuestItemRequirementDto[] | null;
-  weaponAssembly: QuestWeaponAssemblyRequirementDto | null;
-  raidConstraints: QuestRaidConstraintsDto | null;
+  requiredItems: TaskItemRequirementDto[] | null;
+  weaponAssembly: TaskWeaponAssemblyRequirementDto | null;
+  raidConstraints: TaskRaidConstraintsDto | null;
   currentCount: number;
   requiredProgressCount: number;
   percent: number;
@@ -727,9 +754,9 @@ interface ExfilAccumulator {
   requirementTip: string | null;
   isPaidVex: boolean;
   isTransit: boolean;
-  questIds: string[];
-  questIdSet: Set<string>;
-  questTitles: string[];
+  taskIds: string[];
+  taskIdSet: Set<string>;
+  taskTitles: string[];
   objectiveSummaries: string[];
   objectiveSummarySet: Set<string>;
 }
@@ -738,28 +765,28 @@ function mergeExfilEntry(
   accMap: Map<string, ExfilAccumulator>,
   entry: Omit<
     ExfilAccumulator,
-    "questIds" | "questIdSet" | "questTitles" | "objectiveSummaries" | "objectiveSummarySet"
+    "taskIds" | "taskIdSet" | "taskTitles" | "objectiveSummaries" | "objectiveSummarySet"
   >,
-  questId: string,
-  questTitle: string,
+  taskId: string,
+  taskTitle: string,
   objectiveSummary: string
 ): void {
   let acc = accMap.get(entry.key);
   if (!acc) {
     acc = {
       ...entry,
-      questIds: [],
-      questIdSet: new Set(),
-      questTitles: [],
+      taskIds: [],
+      taskIdSet: new Set(),
+      taskTitles: [],
       objectiveSummaries: [],
       objectiveSummarySet: new Set(),
     };
     accMap.set(entry.key, acc);
   }
-  if (questId && !acc.questIdSet.has(questId)) {
-    acc.questIdSet.add(questId);
-    acc.questIds.push(questId);
-    acc.questTitles.push(questTitle);
+  if (taskId && !acc.taskIdSet.has(taskId)) {
+    acc.taskIdSet.add(taskId);
+    acc.taskIds.push(taskId);
+    acc.taskTitles.push(taskTitle);
   }
   const cleanSummary = objectiveSummary.trim();
   if (cleanSummary) {
@@ -776,7 +803,7 @@ function buildEntryFromMapExfil(
   isTransitHint: boolean
 ): Omit<
   ExfilAccumulator,
-  "questIds" | "questIdSet" | "questTitles" | "objectiveSummaries" | "objectiveSummarySet"
+  "taskIds" | "taskIdSet" | "taskTitles" | "objectiveSummaries" | "objectiveSummarySet"
 > {
   const exitName = exfil.exitName.trim();
   const displayName = exfil.displayName?.trim() || exitName;
@@ -808,19 +835,19 @@ function buildEntryFromMapExfil(
 
 function accumulateObjectiveExfilRequirements(
   obj: {
-    questType: string;
+    taskType: string;
     conditionText: string;
     exitName?: string | null;
   },
-  questId: string,
-  questTitle: string,
+  taskId: string,
+  taskTitle: string,
   mapExfils: readonly MapExfilDto[],
   accMap: Map<string, ExfilAccumulator>
 ): void {
   const rawExitName = obj.exitName?.trim() ?? "";
-  const qType = obj.questType.trim().toLowerCase();
+  const tType = obj.taskType.trim().toLowerCase();
   const text = obj.conditionText.trim();
-  const isTransit = qType === "transit" || /\btransit to\b|\buse the transit\b/i.test(text);
+  const isTransit = tType === "transit" || /\btransit to\b|\buse the transit\b/i.test(text);
 
   // 1. Direct exitName match against mapExfils (or fallback synthesis)
   if (rawExitName) {
@@ -830,13 +857,7 @@ function accumulateObjectiveExfilRequirements(
       mapExfils.find((e) => e.displayName?.trim().toLowerCase() === exitLower);
 
     if (matched) {
-      mergeExfilEntry(
-        accMap,
-        buildEntryFromMapExfil(matched, isTransit),
-        questId,
-        questTitle,
-        text
-      );
+      mergeExfilEntry(accMap, buildEntryFromMapExfil(matched, isTransit), taskId, taskTitle, text);
     } else {
       mergeExfilEntry(
         accMap,
@@ -853,8 +874,8 @@ function accumulateObjectiveExfilRequirements(
           isPaidVex: isVexExitName(rawExitName, ""),
           isTransit,
         },
-        questId,
-        questTitle,
+        taskId,
+        taskTitle,
         text
       );
     }
@@ -863,10 +884,10 @@ function accumulateObjectiveExfilRequirements(
 
   // 2. Heuristic for vehicle extraction objectives when exitName is absent or null
   const isExtractLike =
-    qType === "extract" ||
-    qType === "exitstatus" ||
-    qType === "exitname" ||
-    qType === "pmcextraction" ||
+    tType === "extract" ||
+    tType === "exitstatus" ||
+    tType === "exitname" ||
+    tType === "pmcextraction" ||
     /extract|vehicle|v-?ex|taxi/i.test(text);
   const mentionsVehicle = /vehicle|v-?ex|paid vehicle|taxi/i.test(text);
 
@@ -879,7 +900,7 @@ function accumulateObjectiveExfilRequirements(
           /v-?ex/i.test(e.displayName ?? ""))
     );
     for (const exfil of matchedVex) {
-      mergeExfilEntry(accMap, buildEntryFromMapExfil(exfil, false), questId, questTitle, text);
+      mergeExfilEntry(accMap, buildEntryFromMapExfil(exfil, false), taskId, taskTitle, text);
     }
     if (matchedVex.length > 0) {
       return;
@@ -912,8 +933,8 @@ function accumulateObjectiveExfilRequirements(
         isPaidVex: false,
         isTransit: true,
       },
-      questId,
-      questTitle,
+      taskId,
+      taskTitle,
       text
     );
   }
@@ -935,8 +956,8 @@ function finalizeExfilRequirements(
       requirementTip: acc.requirementTip,
       isPaidVex: acc.isPaidVex,
       isTransit: acc.isTransit,
-      questIds: acc.questIds,
-      questTitles: acc.questTitles,
+      taskIds: acc.taskIds,
+      taskTitles: acc.taskTitles,
       objectiveSummaries: acc.objectiveSummaries,
     }))
     .sort((a, b) => {
@@ -948,7 +969,7 @@ function finalizeExfilRequirements(
 
 export function collectMapExfilRequirements(
   mapId: string,
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options: RaidPrepOptions = {}
 ): RaidPrepExfilRequirement[] {
@@ -959,37 +980,37 @@ export function collectMapExfilRequirements(
 
   const includeAvailable = options.includeAvailable ?? false;
   const pinnedOnly = options.pinnedOnly ?? false;
-  const pinnedQuestIds = options.pinnedQuestIds;
+  const pinnedTaskIds = options.pinnedTaskIds;
   const mapMeta = index.mapById.get(normalizedMap);
   const mapExfils = options.mapExfils ?? mapMeta?.exfils ?? [];
   const accMap = new Map<string, ExfilAccumulator>();
 
-  for (const quest of index.allQuests) {
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (!isQuestIncludedForRaidPrep(quest, status, includeAvailable, index, statusMaps)) {
+  for (const task of index.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (!isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps)) {
       continue;
     }
-    if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
       continue;
     }
 
-    const title = getQuestDisplayTitle(quest);
+    const title = getTaskDisplayTitle(task);
     const flat =
-      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     for (const { node: obj, isLeaf } of flat) {
       if (!objectiveMatchesMap(obj.map, normalizedMap)) continue;
-      if (isObjectiveComplete(quest.questId, obj, statusMaps)) continue;
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) continue;
       if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly && !obj.exitName) {
         continue;
       }
       accumulateObjectiveExfilRequirements(
         {
-          questType: obj.questType ?? "",
+          taskType: obj.taskType ?? "",
           conditionText: obj.conditionText ?? "",
           exitName: obj.exitName ?? null,
         },
-        quest.questId,
+        task.taskId,
         title,
         mapExfils,
         accMap
@@ -997,22 +1018,22 @@ export function collectMapExfilRequirements(
     }
   }
 
-  for (const rq of options.repeatableQuests ?? []) {
+  for (const rq of options.repeatableTasks ?? []) {
     const isIncludedStatus =
-      isQuestActiveStatus(rq.status) || (includeAvailable && isQuestAvailableStatus(rq.status));
+      isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) continue;
-    if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) continue;
+    if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
 
     for (const obj of rq.objectives) {
       if (!objectiveMatchesMap(obj.map, normalizedMap)) continue;
       if (obj.state === ObjectiveProgressState.Complete) continue;
       accumulateObjectiveExfilRequirements(
         {
-          questType: obj.conditionType ?? "",
+          taskType: obj.conditionType ?? "",
           conditionText: obj.text ?? "",
           exitName: null,
         },
-        rq.questId,
+        rq.taskId,
         rq.title,
         mapExfils,
         accMap
@@ -1023,9 +1044,392 @@ export function collectMapExfilRequirements(
   return finalizeExfilRequirements(accMap);
 }
 
+function isConditionalPassageRequirement(req: MapExfilRequirementDto): boolean {
+  const passage = req.passageRequirement?.trim() ?? "";
+  if (passage && passage.toLowerCase() !== "none") {
+    return true;
+  }
+  return Boolean(req.requiredSlot?.trim() || req.requiredItemTpl?.trim());
+}
+
+function evaluateMapExfilReadiness(
+  mapExfils: readonly MapExfilDto[],
+  stashByTpl: ReadonlyMap<string, { total: number; fir: number }>,
+  loadout: PmcLoadoutSnapshotDto | null | undefined,
+  cashBalances: CashBalancesDto | null | undefined
+): RaidPrepExfilReadinessItem[] {
+  const carriedByTpl = new Map<string, number>();
+  const equippedBySlot = new Map<string, LoadoutItemRefDto[]>();
+  const equippedByTpl = new Map<string, LoadoutItemRefDto[]>();
+
+  if (loadout) {
+    for (const item of loadout.carriedItems ?? []) {
+      const tpl = item.templateId?.trim().toLowerCase();
+      if (tpl && item.count > 0) {
+        carriedByTpl.set(tpl, (carriedByTpl.get(tpl) ?? 0) + item.count);
+      }
+    }
+    for (const gear of loadout.equippedGear ?? []) {
+      const slot = gear.slotId?.trim().toLowerCase();
+      if (slot) {
+        const list = equippedBySlot.get(slot) ?? [];
+        list.push(gear);
+        equippedBySlot.set(slot, list);
+      }
+      const tpl = gear.templateId?.trim().toLowerCase();
+      if (tpl) {
+        const list = equippedByTpl.get(tpl) ?? [];
+        list.push(gear);
+        equippedByTpl.set(tpl, list);
+      }
+    }
+  }
+
+  const results: RaidPrepExfilReadinessItem[] = [];
+
+  for (const exfil of mapExfils) {
+    if (exfil.eligibleForPmc === false) {
+      continue;
+    }
+
+    const rawReqs: MapExfilRequirementDto[] =
+      exfil.requirements && exfil.requirements.length > 0
+        ? exfil.requirements
+        : [
+            {
+              passageRequirement: exfil.passageRequirement ?? null,
+              requiredItemTpl: exfil.requiredItemTpl ?? null,
+              requiredItemLabel: exfil.requiredItemLabel ?? null,
+              requiredItemCount: exfil.requiredItemCount ?? null,
+              requiredSlot: exfil.requiredSlot ?? null,
+              requirementTip: exfil.requirementTip ?? null,
+            },
+          ];
+
+    const conditionalReqs = rawReqs.filter(isConditionalPassageRequirement);
+    if (conditionalReqs.length === 0) {
+      continue;
+    }
+
+    const tips: string[] = [];
+    const seenTips = new Set<string>();
+    const addTip = (rawTip: string | null | undefined) => {
+      const clean = rawTip?.trim();
+      if (clean && !seenTips.has(clean.toLowerCase())) {
+        seenTips.add(clean.toLowerCase());
+        tips.push(clean);
+      }
+    };
+    addTip(exfil.requirementTip);
+
+    const checks: RaidPrepExfilReadinessCheck[] = [];
+
+    for (const req of conditionalReqs) {
+      addTip(req.requirementTip);
+      const passageRequirement = req.passageRequirement?.trim() || "None";
+      const passageLower = passageRequirement.toLowerCase();
+      const rawItemTpl = req.requiredItemTpl?.trim() || null;
+      const tplLower = rawItemTpl?.toLowerCase() ?? null;
+      const requiredSlot = req.requiredSlot?.trim() || null;
+      const slotLower = requiredSlot?.toLowerCase() ?? null;
+      const requiredCount = Math.max(1, req.requiredItemCount ?? 1);
+
+      const stashEntry = tplLower ? stashByTpl.get(tplLower) : undefined;
+      const inStashCount =
+        tplLower === ROUBLES_TPL
+          ? Math.max(stashEntry?.total ?? 0, cashBalances?.rub ?? 0)
+          : (stashEntry?.total ?? 0);
+
+      if (passageLower === "transferitem" || passageLower === "secrettransferitem") {
+        const label = resolveExfilItemLabel(tplLower, req.requiredItemLabel) ?? "Required item";
+        if (!tplLower) {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "info",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount: 0,
+            detail: req.requirementTip?.trim() || passageRequirement,
+          });
+          continue;
+        }
+
+        if (tplLower === ROUBLES_TPL) {
+          const carriedCount = loadout ? (carriedByTpl.get(ROUBLES_TPL) ?? 0) : 0;
+          const hasCashCover = cashBalances != null && cashBalances.rub >= requiredCount;
+          if (loadout && carriedCount >= requiredCount) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "ready",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail: `Carrying ${carriedCount} / ${requiredCount} ${label}`,
+            });
+          } else if (hasCashCover) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "ready",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail: `Cash covers ${requiredCount} ${label} fee (${cashBalances.rub} in stash)`,
+            });
+          } else if (!loadout && cashBalances == null) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "info",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail:
+                inStashCount >= requiredCount
+                  ? `${requiredCount} ${label} in stash (loadout unknown)`
+                  : `Requires ${requiredCount} ${label} (loadout unknown)`,
+            });
+          } else {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "missing",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail:
+                inStashCount >= requiredCount
+                  ? `Carry ${requiredCount} ${label} (${inStashCount} in stash)`
+                  : `Missing ${requiredCount} ${label}`,
+            });
+          }
+          continue;
+        }
+
+        // Non-rouble TransferItem / SecretTransferItem (Paracord, flares, secret codes, etc.)
+        if (!loadout) {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "info",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount,
+            detail:
+              inStashCount >= requiredCount
+                ? `${label} in stash (loadout unknown)`
+                : `Requires ${requiredCount}x ${label} (loadout unknown)`,
+          });
+          continue;
+        }
+
+        const carriedCount = carriedByTpl.get(tplLower) ?? 0;
+        if (carriedCount >= requiredCount) {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "ready",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount,
+            detail: `Carrying ${carriedCount} / ${requiredCount} ${label}`,
+          });
+        } else {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "missing",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount,
+            detail:
+              inStashCount >= requiredCount
+                ? `Not carried (${inStashCount} in stash)`
+                : `Missing ${requiredCount}x ${label}`,
+          });
+        }
+        continue;
+      }
+
+      if (passageLower === "hasitem" || passageLower === "wearsitem") {
+        const label =
+          resolveExfilItemLabel(tplLower, req.requiredItemLabel) ??
+          (requiredSlot ? `${requiredSlot} item` : "Required item");
+        if (!loadout) {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "info",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount,
+            detail: `Requires ${label} (loadout unknown)`,
+          });
+          continue;
+        }
+
+        if (slotLower && slotLower !== "none") {
+          const matchedGear = tplLower
+            ? (equippedByTpl.get(tplLower) ?? []).find(
+                (g) => !g.slotId || g.slotId.trim().toLowerCase() === slotLower
+              )
+            : (equippedBySlot.get(slotLower) ?? [])[0];
+          if (matchedGear) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "ready",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail: `Equipped in ${requiredSlot}`,
+            });
+          } else {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "missing",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail:
+                inStashCount > 0
+                  ? `Not equipped in ${requiredSlot} (${inStashCount} in stash)`
+                  : `Missing ${label} in ${requiredSlot}`,
+            });
+          }
+        } else if (tplLower) {
+          const carriedCount = carriedByTpl.get(tplLower) ?? 0;
+          const equippedMatches = (equippedByTpl.get(tplLower) ?? []).length;
+          const totalOnPmc = carriedCount + equippedMatches;
+          if (totalOnPmc >= requiredCount) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "ready",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail: `Carrying ${totalOnPmc} / ${requiredCount} ${label}`,
+            });
+          } else {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "missing",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount,
+              detail:
+                inStashCount >= requiredCount
+                  ? `Not carried (${inStashCount} in stash)`
+                  : `Missing ${requiredCount}x ${label}`,
+            });
+          }
+        } else {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "info",
+            requiredItemTpl: rawItemTpl,
+            requiredSlot,
+            inStashCount,
+            detail: req.requirementTip?.trim() || passageRequirement,
+          });
+        }
+        continue;
+      }
+
+      if (passageLower === "empty") {
+        const label = requiredSlot ? `No ${requiredSlot}` : "Empty slot";
+        if (!loadout || !slotLower) {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "info",
+            requiredItemTpl: null,
+            requiredSlot,
+            inStashCount: 0,
+            detail: requiredSlot
+              ? `${requiredSlot} must be empty (loadout unknown)`
+              : req.requirementTip?.trim() || passageRequirement,
+          });
+          continue;
+        }
+
+        const occupying = equippedBySlot.get(slotLower) ?? [];
+        if (occupying.length > 0) {
+          const occupiedName = occupying[0].label?.trim() || requiredSlot;
+          checks.push({
+            passageRequirement,
+            label,
+            status: "blocked",
+            requiredItemTpl: null,
+            requiredSlot,
+            inStashCount: 0,
+            detail: `Blocked by ${occupiedName} in ${requiredSlot}`,
+          });
+        } else {
+          checks.push({
+            passageRequirement,
+            label,
+            status: "ready",
+            requiredItemTpl: null,
+            requiredSlot,
+            inStashCount: 0,
+            detail: `${requiredSlot} slot is empty`,
+          });
+        }
+        continue;
+      }
+
+      checks.push({
+        passageRequirement,
+        label: req.requirementTip?.trim() || passageRequirement,
+        status: "info",
+        requiredItemTpl: rawItemTpl,
+        requiredSlot,
+        inStashCount,
+        detail: req.requirementTip?.trim() || passageRequirement,
+      });
+    }
+
+    let status: RaidPrepExfilReadinessStatus = "info";
+    if (checks.some((c) => c.status === "blocked")) {
+      status = "blocked";
+    } else if (checks.some((c) => c.status === "missing")) {
+      status = "missing";
+    } else if (checks.length > 0 && checks.every((c) => c.status === "ready")) {
+      status = "ready";
+    }
+
+    results.push({
+      exitName: exfil.exitName.trim(),
+      displayName: exfil.displayName?.trim() || exfil.exitName.trim(),
+      status,
+      checks,
+      requirementTips: tips,
+    });
+  }
+
+  const STATUS_RANK: Record<RaidPrepExfilReadinessStatus, number> = {
+    blocked: 0,
+    missing: 1,
+    ready: 2,
+    info: 3,
+  };
+
+  return results.sort(
+    (a, b) =>
+      STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.displayName.localeCompare(b.displayName)
+  );
+}
+
 export function buildRaidPrepSummary(
   mapId: string,
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   options: RaidPrepOptions = {}
@@ -1037,7 +1441,7 @@ export function buildRaidPrepSummary(
 
   const includeAvailable = options.includeAvailable ?? false;
   const pinnedOnly = options.pinnedOnly ?? false;
-  const pinnedQuestIds = options.pinnedQuestIds;
+  const pinnedTaskIds = options.pinnedTaskIds;
   const stashByTpl = buildStashLookup(inventoryStacks);
   const mapMeta = index.mapById.get(normalizedMap);
   const mapName = mapMeta?.name ?? normalizedMap;
@@ -1057,7 +1461,7 @@ export function buildRaidPrepSummary(
       isSpecialItem: boolean;
       isExfilFee: boolean;
       exfilNames: string[];
-      quests: Map<string, { questId: string; title: string; traderName: string; count: number }>;
+      tasks: Map<string, { taskId: string; title: string; traderName: string; count: number }>;
     }
   >();
 
@@ -1067,9 +1471,9 @@ export function buildRaidPrepSummary(
       key: string;
       label: string;
       totalNeeded: number;
-      quests: Map<
+      tasks: Map<
         string,
-        { questId: string; title: string; traderName: string; objectiveText: string }
+        { taskId: string; title: string; traderName: string; objectiveText: string }
       >;
     }
   >();
@@ -1079,7 +1483,7 @@ export function buildRaidPrepSummary(
     {
       kind: RaidPrepConstraintKind;
       summary: string;
-      quests: Map<string, { questId: string; title: string }>;
+      tasks: Map<string, { taskId: string; title: string }>;
     }
   >();
 
@@ -1088,43 +1492,43 @@ export function buildRaidPrepSummary(
     {
       from: number;
       to: number;
-      quests: Map<string, { questId: string; title: string }>;
+      tasks: Map<string, { taskId: string; title: string }>;
     }
   >();
 
-  const objectiveNodesById = new Map<string, QuestConditionNodeDto>();
-  const actionChecklist: RaidPrepQuestActionGroup[] = [];
-  const matchedQuestIds = new Set<string>();
-  const questKeyMatches: Array<{
-    questId: string;
+  const objectiveNodesById = new Map<string, TaskConditionNodeDto>();
+  const actionChecklist: RaidPrepTaskActionGroup[] = [];
+  const matchedTaskIds = new Set<string>();
+  const taskKeyMatches: Array<{
+    taskId: string;
     title: string;
     traderName: string;
-    keyReq: QuestKeyRequirementDto;
+    keyReq: TaskKeyRequirementDto;
   }> = [];
-  let repeatableQuestCount = 0;
+  let repeatableTaskCount = 0;
 
   const addLoadoutConstraint = (
     kind: RaidPrepConstraintKind,
     summary: string,
-    questId: string,
+    taskId: string,
     title: string
   ) => {
     const key = `${kind}|${summary.toLowerCase()}`;
     let acc = loadoutConstraintMap.get(key);
     if (!acc) {
-      acc = { kind, summary, quests: new Map() };
+      acc = { kind, summary, tasks: new Map() };
       loadoutConstraintMap.set(key, acc);
     }
-    acc.quests.set(questId, { questId, title });
+    acc.tasks.set(taskId, { taskId, title });
   };
 
-  const processQuestObjectives = (
-    questId: string,
+  const processTaskObjectives = (
+    taskId: string,
     title: string,
     traderId: string,
     traderName: string,
     traderColor: string,
-    status: QuestStatus,
+    status: TaskStatus,
     objectives: readonly NormalizedPrepObjective[],
     extra?: {
       isRepeatable?: boolean;
@@ -1132,14 +1536,14 @@ export function buildRaidPrepSummary(
       endTimeUnix?: number | null;
     }
   ) => {
-    const questActions: RaidPrepObjectiveAction[] = [];
+    const taskActions: RaidPrepObjectiveAction[] = [];
 
     for (const obj of objectives) {
-      matchedQuestIds.add(questId);
-      accumulateObjectiveExfilRequirements(obj, questId, title, mapExfils, exfilAccMap);
-      const qType = obj.questType.trim().toLowerCase();
-      const isBringOrPlant = BRING_OR_PLANT_TYPES.has(qType);
-      const isFindOrExtract = FIND_OR_EXTRACT_TYPES.has(qType);
+      matchedTaskIds.add(taskId);
+      accumulateObjectiveExfilRequirements(obj, taskId, title, mapExfils, exfilAccMap);
+      const tType = obj.taskType.trim().toLowerCase();
+      const isBringOrPlant = BRING_OR_PLANT_TYPES.has(tType);
+      const isFindOrExtract = FIND_OR_EXTRACT_TYPES.has(tType);
 
       if (obj.requiredItems && obj.requiredItems.length > 0) {
         for (const req of obj.requiredItems) {
@@ -1177,19 +1581,19 @@ export function buildRaidPrepSummary(
                 isSpecialItem: isSpecial,
                 isExfilFee: false,
                 exfilNames: [],
-                quests: new Map(),
+                tasks: new Map(),
               };
               bringMap.set(key, acc);
             }
             acc.totalNeeded += needed;
-            const prevQ = acc.quests.get(questId);
-            acc.quests.set(questId, {
-              questId,
+            const prevT = acc.tasks.get(taskId);
+            acc.tasks.set(taskId, {
+              taskId,
               title,
               traderName,
-              count: (prevQ?.count ?? 0) + needed,
+              count: (prevT?.count ?? 0) + needed,
             });
-          } else if (isFindOrExtract && req.isQuestItem === true) {
+          } else if (isFindOrExtract && req.isTaskItem === true) {
             const key = label.toLowerCase();
             let acc = extractMap.get(key);
             if (!acc) {
@@ -1197,13 +1601,13 @@ export function buildRaidPrepSummary(
                 key,
                 label,
                 totalNeeded: 0,
-                quests: new Map(),
+                tasks: new Map(),
               };
               extractMap.set(key, acc);
             }
             acc.totalNeeded += needed;
-            acc.quests.set(questId, {
-              questId,
+            acc.tasks.set(taskId, {
+              taskId,
               title,
               traderName,
               objectiveText: obj.conditionText.trim() || label,
@@ -1211,13 +1615,13 @@ export function buildRaidPrepSummary(
           }
 
           if (isSpecial) {
-            addLoadoutConstraint("Special Item", label, questId, title);
+            addLoadoutConstraint("Special Item", label, taskId, title);
           }
         }
       } else if (isBringOrPlant) {
         const label =
           obj.conditionText.trim() ||
-          (qType === "launchflare" ? "Signal flare" : "Marker / plant item");
+          (tType === "launchflare" ? "Signal flare" : "Marker / plant item");
         const needed = obj.remainingQuantity ?? Math.max(1, obj.requiredCount ?? 1);
         const key = label.toLowerCase();
         let acc = bringMap.get(key);
@@ -1232,17 +1636,17 @@ export function buildRaidPrepSummary(
             isSpecialItem: false,
             isExfilFee: false,
             exfilNames: [],
-            quests: new Map(),
+            tasks: new Map(),
           };
           bringMap.set(key, acc);
         }
         acc.totalNeeded += needed;
-        const prevQ = acc.quests.get(questId);
-        acc.quests.set(questId, {
-          questId,
+        const prevT = acc.tasks.get(taskId);
+        acc.tasks.set(taskId, {
+          taskId,
           title,
           traderName,
-          count: (prevQ?.count ?? 0) + needed,
+          count: (prevT?.count ?? 0) + needed,
         });
       }
 
@@ -1250,11 +1654,11 @@ export function buildRaidPrepSummary(
         addLoadoutConstraint(
           "Weapon",
           obj.conditionText.trim() || "Weapon assembly requirement",
-          questId,
+          taskId,
           title
         );
       } else if (mentionsKeyOrKeycard(obj.conditionText) && obj.conditionText) {
-        addLoadoutConstraint("Key", obj.conditionText.trim(), questId, title);
+        addLoadoutConstraint("Key", obj.conditionText.trim(), taskId, title);
       }
 
       const rc = obj.raidConstraints;
@@ -1263,10 +1667,10 @@ export function buildRaidPrepSummary(
         const winKey = `${normalizeHour(daytime.from)}-${normalizeHour(daytime.to)}`;
         let winAcc = daytimeWindowMap.get(winKey);
         if (!winAcc) {
-          winAcc = { from: daytime.from, to: daytime.to, quests: new Map() };
+          winAcc = { from: daytime.from, to: daytime.to, tasks: new Map() };
           daytimeWindowMap.set(winKey, winAcc);
         }
-        winAcc.quests.set(questId, { questId, title });
+        winAcc.tasks.set(taskId, { taskId, title });
       }
 
       if (rc) {
@@ -1274,7 +1678,7 @@ export function buildRaidPrepSummary(
           rc.weaponLabels && rc.weaponLabels.length > 0 ? rc.weaponLabels : (rc.weaponTpls ?? []);
         const cleanWeapons = weaponLabels.map((w) => w.trim()).filter(Boolean);
         if (cleanWeapons.length > 0) {
-          addLoadoutConstraint("Weapon", cleanWeapons.join(" / "), questId, title);
+          addLoadoutConstraint("Weapon", cleanWeapons.join(" / "), taskId, title);
         }
 
         const modGroups =
@@ -1283,7 +1687,7 @@ export function buildRaidPrepSummary(
             : (rc.weaponModGroups ?? []);
         const modSummary = summarizeConstraintGroups(modGroups);
         if (modSummary) {
-          addLoadoutConstraint("Weapon", `Mod: ${modSummary}`, questId, title);
+          addLoadoutConstraint("Weapon", `Mod: ${modSummary}`, taskId, title);
         }
 
         const exModGroups =
@@ -1292,7 +1696,7 @@ export function buildRaidPrepSummary(
             : (rc.weaponModExclusiveGroups ?? []);
         const exModSummary = summarizeConstraintGroups(exModGroups);
         if (exModSummary) {
-          addLoadoutConstraint("Weapon", `Forbidden mods: ${exModSummary}`, questId, title);
+          addLoadoutConstraint("Weapon", `Forbidden mods: ${exModSummary}`, taskId, title);
         }
 
         const eqGroups =
@@ -1301,7 +1705,7 @@ export function buildRaidPrepSummary(
             : (rc.equipmentGroups ?? []);
         const eqSummary = summarizeConstraintGroups(eqGroups);
         if (eqSummary) {
-          addLoadoutConstraint("Equipment", eqSummary, questId, title);
+          addLoadoutConstraint("Equipment", eqSummary, taskId, title);
         }
 
         const exEqGroups =
@@ -1310,27 +1714,27 @@ export function buildRaidPrepSummary(
             : (rc.equipmentExclusiveGroups ?? []);
         const exEqSummary = summarizeConstraintGroups(exEqGroups);
         if (exEqSummary) {
-          addLoadoutConstraint("Equipment", `Forbidden gear: ${exEqSummary}`, questId, title);
+          addLoadoutConstraint("Equipment", `Forbidden gear: ${exEqSummary}`, taskId, title);
         }
 
         if (rc.distance && rc.distance.value > 0) {
           addLoadoutConstraint(
             "Weapon",
             `Distance ${rc.distance.compareMethod} ${rc.distance.value}m`,
-            questId,
+            taskId,
             title
           );
         }
       }
 
-      // Action checklist captures non-pure-handover raid actions (kills, visits, beacons, extracts, quest items)
+      // Action checklist captures non-pure-handover raid actions (kills, visits, beacons, extracts, task items)
       const isPureHandover =
-        qType === "handoveritem" || qType === "itemhandover" || qType === "itemdelivery";
+        tType === "handoveritem" || tType === "itemhandover" || tType === "itemdelivery";
       if (!isPureHandover) {
-        questActions.push({
+        taskActions.push({
           objectiveId: obj.objectiveId,
           conditionId: obj.conditionId,
-          questType: obj.questType || "Objective",
+          taskType: obj.taskType || "Objective",
           text: obj.conditionText.trim() || "Complete objective",
           state: obj.state,
           current: obj.currentCount,
@@ -1343,44 +1747,44 @@ export function buildRaidPrepSummary(
       }
     }
 
-    if (questActions.length > 0) {
+    if (taskActions.length > 0) {
       actionChecklist.push({
-        questId,
+        taskId,
         title,
         traderId,
         traderName,
         traderColor,
         status,
-        objectives: questActions,
-        isPinned: Boolean(pinnedQuestIds?.has(questId)),
+        objectives: taskActions,
+        isPinned: Boolean(pinnedTaskIds?.has(taskId)),
         ...(extra ?? {}),
       });
     }
   };
 
-  for (const quest of index.allQuests) {
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (!isQuestIncludedForRaidPrep(quest, status, includeAvailable, index, statusMaps)) {
+  for (const task of index.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (!isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps)) {
       continue;
     }
-    if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
       continue;
     }
 
-    const title = getQuestDisplayTitle(quest);
-    const traderMeta = index.traderById.get(quest.traderId);
-    const traderName = traderMeta?.name ?? quest.traderId;
-    const traderColor = index.traderColorById.get(quest.traderId) ?? "#64748b";
+    const title = getTaskDisplayTitle(task);
+    const traderMeta = index.traderById.get(task.traderId);
+    const traderName = traderMeta?.name ?? task.traderId;
+    const traderColor = index.traderColorById.get(task.traderId) ?? "#64748b";
 
     const flat =
-      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     const normalizedObjectives: NormalizedPrepObjective[] = [];
 
     for (const { node: obj, isLeaf } of flat) {
       if (!objectiveMatchesMap(obj.map, normalizedMap)) {
         continue;
       }
-      if (isObjectiveComplete(quest.questId, obj, statusMaps)) {
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) {
         continue;
       }
       // If a parent container has children and no requiredItems of its own, only inspect leaves
@@ -1404,7 +1808,7 @@ export function buildRaidPrepSummary(
       normalizedObjectives.push({
         objectiveId: obj.objectiveId,
         conditionId: obj.conditionId,
-        questType: obj.questType ?? "",
+        taskType: obj.taskType ?? "",
         conditionText: obj.conditionText ?? "",
         exitName: obj.exitName ?? null,
         requiredCount: obj.requiredCount,
@@ -1420,10 +1824,10 @@ export function buildRaidPrepSummary(
     }
 
     if (normalizedObjectives.length > 0) {
-      processQuestObjectives(
-        quest.questId,
+      processTaskObjectives(
+        task.taskId,
         title,
-        quest.traderId,
+        task.traderId,
         traderName,
         traderColor,
         status,
@@ -1431,16 +1835,16 @@ export function buildRaidPrepSummary(
       );
     }
 
-    if (quest.requiredKeys && quest.requiredKeys.length > 0) {
-      for (const keyReq of quest.requiredKeys) {
+    if (task.requiredKeys && task.requiredKeys.length > 0) {
+      for (const keyReq of task.requiredKeys) {
         const keyMapNorm = keyReq.mapId ? normalizeMapBucketId(keyReq.mapId) : "";
         const matchesThisMap = keyMapNorm
           ? keyMapNorm === normalizedMap
           : normalizedObjectives.length > 0;
         if (!matchesThisMap) continue;
-        matchedQuestIds.add(quest.questId);
-        questKeyMatches.push({
-          questId: quest.questId,
+        matchedTaskIds.add(task.taskId);
+        taskKeyMatches.push({
+          taskId: task.taskId,
           title,
           traderName,
           keyReq,
@@ -1449,13 +1853,13 @@ export function buildRaidPrepSummary(
     }
   }
 
-  for (const rq of options.repeatableQuests ?? []) {
+  for (const rq of options.repeatableTasks ?? []) {
     const isIncludedStatus =
-      isQuestActiveStatus(rq.status) || (includeAvailable && isQuestAvailableStatus(rq.status));
+      isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) {
       continue;
     }
-    if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) {
+    if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) {
       continue;
     }
 
@@ -1479,7 +1883,7 @@ export function buildRaidPrepSummary(
       normalizedObjectives.push({
         objectiveId: obj.objectiveId,
         conditionId: obj.conditionId,
-        questType: obj.conditionType ?? "",
+        taskType: obj.conditionType ?? "",
         conditionText: obj.text ?? "",
         requiredCount: obj.requiredCount,
         requiredItems: obj.requiredItems ?? null,
@@ -1494,12 +1898,12 @@ export function buildRaidPrepSummary(
     }
 
     if (normalizedObjectives.length > 0) {
-      repeatableQuestCount++;
+      repeatableTaskCount++;
       const repTraderName =
         rq.traderName || (index.traderById.get(rq.traderId)?.name ?? rq.traderId);
-      repeatableTraderById.set(rq.questId, repTraderName);
-      processQuestObjectives(
-        rq.questId,
+      repeatableTraderById.set(rq.taskId, repTraderName);
+      processTaskObjectives(
+        rq.taskId,
         rq.title,
         rq.traderId,
         repTraderName,
@@ -1542,7 +1946,7 @@ export function buildRaidPrepSummary(
         isSpecialItem: index.specialItemTplSet.has(tplLower),
         isExfilFee: false,
         exfilNames: [],
-        quests: new Map(),
+        tasks: new Map(),
       };
       bringMap.set(tplLower, acc);
     }
@@ -1553,26 +1957,26 @@ export function buildRaidPrepSummary(
       acc.exfilNames.push(exfil.displayName);
     }
 
-    for (let i = 0; i < exfil.questIds.length; i++) {
-      const qid = exfil.questIds[i];
-      const qTitle = exfil.questTitles[i] ?? qid;
-      const qMeta = index.questById.get(qid);
-      const traderName = qMeta
-        ? (index.traderById.get(qMeta.traderId)?.name ?? qMeta.traderId)
-        : (repeatableTraderById.get(qid) ?? "Exfil");
-      const prevQ = acc.quests.get(qid);
-      acc.quests.set(qid, {
-        questId: qid,
-        title: qTitle,
+    for (let i = 0; i < exfil.taskIds.length; i++) {
+      const tid = exfil.taskIds[i];
+      const tTitle = exfil.taskTitles[i] ?? tid;
+      const tMeta = index.taskById.get(tid);
+      const traderName = tMeta
+        ? (index.traderById.get(tMeta.traderId)?.name ?? tMeta.traderId)
+        : (repeatableTraderById.get(tid) ?? "Exfil");
+      const prevT = acc.tasks.get(tid);
+      acc.tasks.set(tid, {
+        taskId: tid,
+        title: tTitle,
         traderName,
-        count: (prevQ?.count ?? 0) + exfil.requiredItemCount,
+        count: (prevT?.count ?? 0) + exfil.requiredItemCount,
       });
     }
   }
 
   const bringIntoRaid: RaidPrepBringItem[] = Array.from(bringMap.values())
     .map((item) => {
-      const questsList = Array.from(item.quests.values()).sort((a, b) =>
+      const tasksList = Array.from(item.tasks.values()).sort((a, b) =>
         a.title.localeCompare(b.title)
       );
       const note =
@@ -1588,17 +1992,17 @@ export function buildRaidPrepSummary(
         firInStashCount: item.firInStashCount,
         isSpecialItem: item.isSpecialItem,
         ...(item.isExfilFee ? { isExfilFee: true, exfilNames: item.exfilNames, note } : {}),
-        sourceQuestIds: questsList.map((q) => q.questId),
-        sourceQuestTitles: questsList.map((q) => q.title),
-        quests: questsList,
+        sourceTaskIds: tasksList.map((q) => q.taskId),
+        sourceTaskTitles: tasksList.map((q) => q.title),
+        tasks: tasksList,
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 
-  const questItemsToExtract: RaidPrepExtractItem[] = Array.from(extractMap.values())
+  const taskItemsToExtract: RaidPrepExtractItem[] = Array.from(extractMap.values())
     .map((item) => ({
       ...item,
-      quests: Array.from(item.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
+      tasks: Array.from(item.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -1606,7 +2010,7 @@ export function buildRaidPrepSummary(
     .map((c) => ({
       kind: c.kind,
       summary: c.summary,
-      quests: Array.from(c.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
+      tasks: Array.from(c.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
     }))
     .sort((a, b) => a.kind.localeCompare(b.kind) || a.summary.localeCompare(b.summary));
 
@@ -1614,7 +2018,7 @@ export function buildRaidPrepSummary(
     .map((w) => ({
       from: w.from,
       to: w.to,
-      quests: Array.from(w.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
+      tasks: Array.from(w.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
     }))
     .sort((a, b) => a.from - b.from || a.to - b.to);
 
@@ -1656,11 +2060,11 @@ export function buildRaidPrepSummary(
       label: string;
       rooms: string[];
       optional: boolean;
-      quests: Map<string, { questId: string; title: string; traderName: string }>;
+      tasks: Map<string, { taskId: string; title: string; traderName: string }>;
     }
   >();
 
-  for (const match of questKeyMatches) {
+  for (const match of taskKeyMatches) {
     const tpl = match.keyReq.templateId.trim();
     if (!tpl) continue;
     const tplKey = tpl.toLowerCase();
@@ -1671,7 +2075,7 @@ export function buildRaidPrepSummary(
         label: match.keyReq.label?.trim() || tpl,
         rooms: [],
         optional: Boolean(match.keyReq.optional),
-        quests: new Map(),
+        tasks: new Map(),
       };
       keyAccMap.set(tplKey, acc);
     }
@@ -1682,8 +2086,8 @@ export function buildRaidPrepSummary(
     if (!match.keyReq.optional) {
       acc.optional = false;
     }
-    acc.quests.set(match.questId, {
-      questId: match.questId,
+    acc.tasks.set(match.taskId, {
+      taskId: match.taskId,
       title: match.title,
       traderName: match.traderName,
     });
@@ -1719,7 +2123,7 @@ export function buildRaidPrepSummary(
         carriedCount,
         remainingUses: owned?.remainingUses ?? null,
         maxUses: owned?.maxUses ?? null,
-        quests: Array.from(acc.quests.values()).sort((a, b) => a.title.localeCompare(b.title)),
+        tasks: Array.from(acc.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
       };
     })
     .sort(
@@ -1729,14 +2133,21 @@ export function buildRaidPrepSummary(
         a.label.localeCompare(b.label)
     );
 
+  const exfilReadiness = evaluateMapExfilReadiness(
+    mapExfils,
+    stashByTpl,
+    options.loadout,
+    options.cashBalances
+  );
+
   return {
     mapId: normalizedMap,
     mapName,
-    questCount: matchedQuestIds.size,
-    repeatableQuestCount,
+    taskCount: matchedTaskIds.size,
+    repeatableTaskCount,
     bringIntoRaid,
     requiredKeys,
-    questItemsToExtract,
+    taskItemsToExtract,
     actionChecklist,
     loadoutRequirements,
     daytimeWindows,
@@ -1744,23 +2155,24 @@ export function buildRaidPrepSummary(
     synergyClusters: synergies.clusters,
     loadoutConflicts: synergies.conflicts,
     exfilRequirements,
+    exfilReadiness,
   };
 }
 
 export function rankRecommendedRaidMaps(
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options?: {
-    pinnedQuestIds?: ReadonlySet<string>;
-    repeatableQuests?: readonly RepeatableQuestDto[];
+    pinnedTaskIds?: ReadonlySet<string>;
+    repeatableTasks?: readonly RepeatableTaskDto[];
     includeAvailable?: boolean;
     pinnedOnly?: boolean;
   }
 ): RecommendedMapScore[] {
   const includeAvailable = options?.includeAvailable ?? false;
   const pinnedOnly = options?.pinnedOnly ?? false;
-  const pinnedQuestIds = options?.pinnedQuestIds;
-  const repeatableQuests = options?.repeatableQuests ?? [];
+  const pinnedTaskIds = options?.pinnedTaskIds;
+  const repeatableTasks = options?.repeatableTasks ?? [];
   const results: RecommendedMapScore[] = [];
 
   for (const map of index.maps) {
@@ -1771,98 +2183,97 @@ export function rankRecommendedRaidMaps(
     const prep = buildRaidPrepSummary(map.mapId, index, statusMaps, null, {
       includeAvailable,
       pinnedOnly,
-      pinnedQuestIds,
-      repeatableQuests,
+      pinnedTaskIds,
+      repeatableTasks,
     });
     if (!prep) continue;
 
-    let activeQuestCount = 0;
+    let activeTaskCount = 0;
     let activeObjectiveCount = 0;
-    const kappaQuestIds = new Set<string>();
+    const kappaTaskIds = new Set<string>();
     const pinnedMatchedIds = new Set<string>();
 
     for (const group of prep.actionChecklist) {
-      if (isQuestActiveStatus(group.status)) {
-        activeQuestCount++;
+      if (isTaskActiveStatus(group.status)) {
+        activeTaskCount++;
         activeObjectiveCount += group.objectives.length;
       }
-      if (!group.isRepeatable && index.kappaRequiredIds.has(group.questId)) {
-        kappaQuestIds.add(group.questId);
+      if (!group.isRepeatable && index.kappaRequiredIds.has(group.taskId)) {
+        kappaTaskIds.add(group.taskId);
       }
-      if (pinnedQuestIds?.has(group.questId)) {
-        pinnedMatchedIds.add(group.questId);
+      if (pinnedTaskIds?.has(group.taskId)) {
+        pinnedMatchedIds.add(group.taskId);
       }
     }
 
-    // Also include bring/extract quests not in actionChecklist (e.g., pure handover)
+    // Also include bring/extract tasks not in actionChecklist (e.g., pure handover)
     for (const item of prep.bringIntoRaid) {
-      for (const q of item.quests) {
-        if (index.kappaRequiredIds.has(q.questId)) kappaQuestIds.add(q.questId);
-        if (pinnedQuestIds?.has(q.questId)) pinnedMatchedIds.add(q.questId);
+      for (const q of item.tasks) {
+        if (index.kappaRequiredIds.has(q.taskId)) kappaTaskIds.add(q.taskId);
+        if (pinnedTaskIds?.has(q.taskId)) pinnedMatchedIds.add(q.taskId);
       }
     }
-    for (const item of prep.questItemsToExtract) {
-      for (const q of item.quests) {
-        if (index.kappaRequiredIds.has(q.questId)) kappaQuestIds.add(q.questId);
-        if (pinnedQuestIds?.has(q.questId)) pinnedMatchedIds.add(q.questId);
+    for (const item of prep.taskItemsToExtract) {
+      for (const q of item.tasks) {
+        if (index.kappaRequiredIds.has(q.taskId)) kappaTaskIds.add(q.taskId);
+        if (pinnedTaskIds?.has(q.taskId)) pinnedMatchedIds.add(q.taskId);
       }
     }
 
-    // Count available quests targeting this map even if includeAvailable is false
-    const availableQuestSet = new Set<string>();
-    for (const quest of index.allQuests) {
-      if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) continue;
-      const status = getQuestStatus(quest.questId, statusMaps);
-      if (!isQuestAvailableStatus(status)) continue;
+    // Count available tasks targeting this map even if includeAvailable is false
+    const availableTaskSet = new Set<string>();
+    for (const task of index.allTasks) {
+      if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) continue;
+      const status = getTaskStatus(task.taskId, statusMaps);
+      if (!isTaskAvailableStatus(status)) continue;
       const flat =
-        index.flattenedObjectivesByQuestId.get(quest.questId) ??
-        flattenObjectives(quest.objectives);
+        index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
       for (const { node, isLeaf } of flat) {
         if (!isLeaf && !node.requiredItems?.length && !node.weaponAssembly) continue;
         if (objectiveMatchesMap(node.map, map.mapId)) {
-          availableQuestSet.add(quest.questId);
+          availableTaskSet.add(task.taskId);
           break;
         }
       }
     }
-    for (const rq of repeatableQuests) {
-      if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) continue;
-      if (!isQuestAvailableStatus(rq.status)) continue;
+    for (const rq of repeatableTasks) {
+      if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
+      if (!isTaskAvailableStatus(rq.status)) continue;
       if (rq.objectives.some((o) => objectiveMatchesMap(o.map, map.mapId))) {
-        availableQuestSet.add(rq.questId);
+        availableTaskSet.add(rq.taskId);
       }
     }
 
-    const availableQuestCount = availableQuestSet.size;
-    const kappaQuestCount = kappaQuestIds.size;
-    const pinnedQuestCount = pinnedMatchedIds.size;
-    if (pinnedOnly && pinnedQuestCount === 0) {
+    const availableTaskCount = availableTaskSet.size;
+    const kappaTaskCount = kappaTaskIds.size;
+    const pinnedTaskCount = pinnedMatchedIds.size;
+    if (pinnedOnly && pinnedTaskCount === 0) {
       continue;
     }
-    const repeatableCount = prep.repeatableQuestCount;
+    const repeatableCount = prep.repeatableTaskCount;
     const synergyCount = prep.synergyClusters.length;
     const hasConflict = prep.hasTimeWindowConflict || prep.loadoutConflicts.length > 0;
 
     const rawScore =
       activeObjectiveCount * 10 +
-      activeQuestCount * 15 +
-      kappaQuestCount * 20 +
-      pinnedQuestCount * 25 +
+      activeTaskCount * 15 +
+      kappaTaskCount * 20 +
+      pinnedTaskCount * 25 +
       repeatableCount * 12 +
       synergyCount * 18 +
-      (includeAvailable ? availableQuestCount * 6 : availableQuestCount * 2) -
+      (includeAvailable ? availableTaskCount * 6 : availableTaskCount * 2) -
       (hasConflict ? 5 : 0);
 
     const score = Math.max(0, rawScore);
     const reasons: string[] = [];
-    if (activeQuestCount > 0) {
-      reasons.push(`${activeQuestCount} active (${activeObjectiveCount} obj)`);
+    if (activeTaskCount > 0) {
+      reasons.push(`${activeTaskCount} active (${activeObjectiveCount} obj)`);
     }
-    if (kappaQuestCount > 0) reasons.push(`${kappaQuestCount} Kappa`);
-    if (pinnedQuestCount > 0) reasons.push(`${pinnedQuestCount} pinned`);
+    if (kappaTaskCount > 0) reasons.push(`${kappaTaskCount} Kappa`);
+    if (pinnedTaskCount > 0) reasons.push(`${pinnedTaskCount} pinned`);
     if (repeatableCount > 0) reasons.push(`${repeatableCount} repeatable`);
     if (synergyCount > 0) reasons.push(`${synergyCount} synergies`);
-    if (availableQuestCount > 0) reasons.push(`${availableQuestCount} available`);
+    if (availableTaskCount > 0) reasons.push(`${availableTaskCount} available`);
     if (hasConflict) reasons.push("loadout/time conflict");
 
     results.push({
@@ -1870,12 +2281,12 @@ export function rankRecommendedRaidMaps(
       mapName: map.name,
       bannerUrl: map.bannerUrl ?? null,
       score,
-      activeQuestCount,
+      activeTaskCount,
       activeObjectiveCount,
-      availableQuestCount,
-      kappaQuestCount,
-      pinnedQuestCount,
-      repeatableQuestCount: repeatableCount,
+      availableTaskCount,
+      kappaTaskCount,
+      pinnedTaskCount,
+      repeatableTaskCount: repeatableCount,
       synergyCount,
       hasConflict,
       reasons,
@@ -1885,7 +2296,7 @@ export function rankRecommendedRaidMaps(
   results.sort(
     (a, b) =>
       b.score - a.score ||
-      b.pinnedQuestCount - a.pinnedQuestCount ||
+      b.pinnedTaskCount - a.pinnedTaskCount ||
       b.activeObjectiveCount - a.activeObjectiveCount ||
       a.mapName.localeCompare(b.mapName)
   );

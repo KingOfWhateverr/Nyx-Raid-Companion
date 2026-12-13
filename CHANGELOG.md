@@ -5,7 +5,7 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-12 (Branch `4.1` / SPT `4.1.6`)
+## [1.0.0-bc.1] - 2026-12-13 (Branch `4.1` / SPT `4.1.6`)
 
 ### Changed
 
@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Performance
 
 - Counted inventory and filtered Hideout Found-in-Raid requirements in single passes.
-- Pre-warmed the quest tree during startup.
+- Pre-warmed the task tree during startup.
 
 ### Verification
 
@@ -29,10 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Features
 
 - **Dashboard & Raid Prep:** Recommended next raid ranking, map synergies, weapon/time conflict alerts, **Keys to Bring**
-  readiness (`In Pouch`, `In Stash`, `Missing`, remaining uses, and trader offers via `Assets/quest-keys.json`), and
+  readiness (`In Pouch`, `In Stash`, `Missing`, remaining uses, and trader offers via `Assets/task-keys.json`), and
   **Required Exfils & Transits** covering paid V-Ex fees, transit chains, and slot/world-event requirements.
-- **Personal Quest Notes & Task Filtering:** Per-profile persistent notes (`data/notes.json` via
-  `/raidboard/api/settings/notes`), collapsible quest detail note editor, **`Has Note`** / **`Modded`** filter
+- **Personal Task Notes & Task Filtering:** Per-profile persistent notes (`data/notes.json` via
+  `/raidboard/api/settings/notes`), collapsible task detail note editor, **`Has Note`** / **`Modded`** filter
   toggles, and Settings JSON backup/restore integration.
 - **Live Loadout Checker & Equipped-on-PMC Protection:** Live inspection of equipped weapons/mods, worn gear, carried
   cargo, `QuestRaidItems`, and `QuestStashItems`, plus `equippedCount` Safe-to-Sell surplus protection so items worn on
@@ -41,12 +41,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   construction timers, active crafts (`Ready to Collect`), recursive prerequisite chains, and **Craftable in Hideout**
   suggestions with `pinnedCraftIds` feeding **Global Pinned Loot Goals** and **Crafting Availability**.
 - **Trader Buy & Barter Source Catalog:** Live `traderOffers` lookup across items, Hideout upgrades, Gunsmith parts,
-  and `Ctrl+K` search showing cash prices, barter requirements, loyalty levels, and quest locks.
-- **Proactive Choice-Fork & Derank Warnings:** Pre-hand-in warnings on quest cards and tree nodes for mutually
+  and `Ctrl+K` search showing cash prices, barter requirements, loyalty levels, and task locks.
+- **Proactive Choice-Fork & Derank Warnings:** Pre-hand-in warnings on task cards and tree nodes for mutually
   exclusive choice forks and trader reputation derank impacts.
 - **SPT Achievements & Accurate Trader Task Locks:** Dedicated `/raidboard/api/achievements` tracking with summary
-  tiers, live condition progress, post-raid unlock diffs, and accurate trader-lock explanations across quest views.
-- **Operational Daily/Weekly Triage:** Active repeatable quest tracking (`repeatableQuests`) with expiry timers, XP,
+  tiers, live condition progress, post-raid unlock diffs, and accurate trader-lock explanations across task views.
+- **Operational Daily/Weekly Triage:** Active repeatable task tracking (`repeatableTasks`) with expiry timers, XP,
   rewards, and objective progress for daily and weekly operational tasks.
 - **Portable Backup Export/Import & `?` Shortcuts:** Client JSON backup export/import (`nyx-raid-companion-backup` v1)
   in **Settings** alongside a `?` keyboard-shortcuts reference overlay and `Ctrl+K` global search.

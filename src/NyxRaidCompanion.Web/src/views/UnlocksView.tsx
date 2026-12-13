@@ -1,19 +1,20 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
-import { PinQuestButton, QuestStatusBadge } from "../components/StatusViews";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { PinTaskButton, TaskStatusBadge } from "../components/StatusViews";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
-  type BuiltQuestIndex,
-  getQuestStatusCategory,
+  type BuiltTaskIndex,
+  getTaskStatusCategory,
   type LiveStatusMaps,
-} from "../domain/questIndex";
+} from "../domain/taskIndex";
+import { formatNumber } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 
 interface UnlocksViewProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
 }
 
@@ -25,10 +26,10 @@ function normalizeRarity(raw: string | undefined): "common" | "rare" | "legendar
   return null;
 }
 
-export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.Element {
+export function UnlocksView({ taskIndex, statusMaps }: UnlocksViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const pinnedQuestIds = state.pinnedQuestIds;
+  const pinnedTaskIds = state.pinnedTaskIds;
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -36,14 +37,20 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
   const [rewardTypeFilter, setRewardTypeFilter] = useState("all");
   const [kappaOnly, setKappaOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [hideUnlocked, setHideUnlocked] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(150);
+
+  useEffect(() => {
+    setVisibleLimit(150);
+  }, [search, statusFilter, traderFilter, rewardTypeFilter, kappaOnly, pinnedOnly, hideUnlocked]);
 
   const allUnlockEntries = useMemo(
     () =>
-      buildUnlockSearchEntries(questIndex, statusMaps, {
+      buildUnlockSearchEntries(taskIndex, statusMaps, {
         achievementsProgress: state.achievementsProgress,
         locale,
       }),
-    [questIndex, statusMaps, state.achievementsProgress, locale]
+    [taskIndex, statusMaps, state.achievementsProgress, locale]
   );
 
   const rewardTypeOptions = useMemo(() => {
@@ -58,26 +65,34 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
 
   const filteredUnlocks = useMemo(() => {
     const subset = allUnlockEntries.filter((entry) => {
+      if (hideUnlocked && entry.taskStatus === TaskStatus.Success) return false;
       if (rewardTypeFilter !== "all" && entry.rewardType !== rewardTypeFilter) return false;
       if (traderFilter !== "all" && entry.traderId !== traderFilter) return false;
       if (kappaOnly && !entry.kappaRequired) return false;
-      if (pinnedOnly && (!entry.questId || !pinnedQuestIds.has(entry.questId))) return false;
-      if (statusFilter !== "all" && getQuestStatusCategory(entry.questStatus) !== statusFilter) {
+      if (pinnedOnly && (!entry.taskId || !pinnedTaskIds.has(entry.taskId))) return false;
+      if (statusFilter !== "all" && getTaskStatusCategory(entry.taskStatus) !== statusFilter) {
         return false;
       }
       return true;
     });
-    return searchUnlockEntries(subset, search, 250);
+    return searchUnlockEntries(subset, search, Math.max(1, subset.length));
   }, [
     allUnlockEntries,
+    hideUnlocked,
     rewardTypeFilter,
     traderFilter,
     kappaOnly,
     pinnedOnly,
-    pinnedQuestIds,
+    pinnedTaskIds,
     statusFilter,
     search,
   ]);
+
+  const visibleUnlocks = useMemo(
+    () => filteredUnlocks.slice(0, visibleLimit),
+    [filteredUnlocks, visibleLimit]
+  );
+  const remainingUnlocks = Math.max(0, filteredUnlocks.length - visibleUnlocks.length);
 
   const rarityLabel = (rarity: "common" | "rare" | "legendary"): string => {
     switch (rarity) {
@@ -122,7 +137,7 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
           onChange={(e) => setTraderFilter(e.currentTarget.value)}
         >
           <option value="all">{t("catalog.allTraders")}</option>
-          {questIndex.traders.map((tItem) => (
+          {taskIndex.traders.map((tItem) => (
             <option key={tItem.traderId} value={tItem.traderId}>
               {tItem.name}
             </option>
@@ -161,10 +176,19 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
           <span>{t("common.kappa")}</span>
         </label>
 
+        <label class="nrc-toggle-chip">
+          <input
+            type="checkbox"
+            checked={hideUnlocked}
+            onChange={(e) => setHideUnlocked(e.currentTarget.checked)}
+          />
+          <span>{t("catalog.hideUnlocked")}</span>
+        </label>
+
         <span class="nrc-catalog-count nrc-mono nrc-text-muted">
           {t("catalog.unlocksCountReadout", {
-            shown: filteredUnlocks.length,
-            total: allUnlockEntries.length,
+            shown: formatNumber(visibleUnlocks.length, locale),
+            total: formatNumber(filteredUnlocks.length, locale),
           })}
         </span>
       </div>
@@ -193,7 +217,8 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                       traderFilter !== "all" ||
                       rewardTypeFilter !== "all" ||
                       kappaOnly ||
-                      pinnedOnly) && (
+                      pinnedOnly ||
+                      hideUnlocked) && (
                       <button
                         type="button"
                         class="nrc-btn nrc-btn-xs"
@@ -204,6 +229,7 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                           setRewardTypeFilter("all");
                           setKappaOnly(false);
                           setPinnedOnly(false);
+                          setHideUnlocked(false);
                         }}
                       >
                         {t("dashboard.resetFilters")}
@@ -213,12 +239,12 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                 </td>
               </tr>
             ) : (
-              filteredUnlocks.map((entry) => {
+              visibleUnlocks.map((entry) => {
                 const isAchievement = entry.sourceKind === "achievement";
                 const color = entry.traderId
-                  ? (questIndex.traderColorById.get(entry.traderId) ?? "#64748b")
+                  ? (taskIndex.traderColorById.get(entry.traderId) ?? "#64748b")
                   : "#64748b";
-                const isPinned = !isAchievement && pinnedQuestIds.has(entry.questId);
+                const isPinned = !isAchievement && pinnedTaskIds.has(entry.taskId);
                 const isOnAccept = entry.stage?.trim().toLowerCase() === "started";
                 const achRarity = isAchievement ? normalizeRarity(entry.achievementRarity) : null;
 
@@ -227,16 +253,18 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                     key={entry.id}
                     class="nrc-table-row-clickable"
                     onClick={() =>
-                      isAchievement
-                        ? appStore.setDashboardTab("achievements")
-                        : appStore.openQuestDrawer(entry.questId)
+                      isAchievement && entry.achievementId
+                        ? appStore.openAchievementInDossier(entry.achievementId)
+                        : isAchievement
+                          ? appStore.setDashboardTab("achievements")
+                          : appStore.openTaskDrawer(entry.taskId)
                     }
                   >
                     <td>
                       {isAchievement ? (
                         <span class="nrc-text-muted">—</span>
                       ) : (
-                        <PinQuestButton questId={entry.questId} pinned={isPinned} compact />
+                        <PinTaskButton taskId={entry.taskId} pinned={isPinned} compact />
                       )}
                     </td>
                     <td>
@@ -256,7 +284,7 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                           <span class="nrc-tag nrc-tag-kappa">
                             {t("unlocks.sourceAchievement")}
                           </span>
-                          <span>{entry.questTitle}</span>
+                          <span>{entry.taskTitle}</span>
                           {achRarity && (
                             <span class={`nrc-rarity-badge is-${achRarity}`}>
                               {rarityLabel(achRarity)}
@@ -265,7 +293,7 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                         </div>
                       ) : (
                         <div class="nrc-tag-row">
-                          <span>{entry.questTitle}</span>
+                          <span>{entry.taskTitle}</span>
                           {entry.kappaRequired && (
                             <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
                           )}
@@ -285,14 +313,14 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                     <td>
                       {isAchievement ? (
                         <span
-                          class={`nrc-status-badge is-compact ${entry.questStatus === QuestStatus.Success ? "is-complete" : "is-locked"}`}
+                          class={`nrc-status-badge is-compact ${entry.taskStatus === TaskStatus.Success ? "is-complete" : "is-locked"}`}
                         >
-                          {entry.questStatus === QuestStatus.Success
+                          {entry.taskStatus === TaskStatus.Success
                             ? t("achievements.statusUnlocked")
                             : t("achievements.statusLocked")}
                         </span>
                       ) : (
-                        <QuestStatusBadge status={entry.questStatus} compact />
+                        <TaskStatusBadge status={entry.taskStatus} compact />
                       )}
                     </td>
                     <td class="nrc-text-right">
@@ -302,7 +330,11 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                           class="nrc-btn-ghost-xs"
                           onClick={(e) => {
                             e.stopPropagation();
-                            appStore.setDashboardTab("achievements");
+                            if (entry.achievementId) {
+                              appStore.openAchievementInDossier(entry.achievementId);
+                            } else {
+                              appStore.setDashboardTab("achievements");
+                            }
                           }}
                         >
                           {t("dashboard.tabAchievements")}
@@ -313,7 +345,7 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
                           class="nrc-btn-ghost-xs"
                           onClick={(e) => {
                             e.stopPropagation();
-                            appStore.focusQuestPath(entry.questId);
+                            appStore.focusTaskPath(entry.taskId);
                           }}
                           title={t("catalog.pathTitle")}
                         >
@@ -328,6 +360,20 @@ export function UnlocksView({ questIndex, statusMaps }: UnlocksViewProps): JSX.E
           </tbody>
         </table>
       </div>
+
+      {remainingUnlocks > 0 && (
+        <div class="nrc-catalog-load-more">
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-secondary nrc-btn-xs"
+            onClick={() => setVisibleLimit((prev) => prev + 150)}
+          >
+            {t("catalog.showMoreUnlocks", {
+              count: formatNumber(remainingUnlocks, locale),
+            })}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

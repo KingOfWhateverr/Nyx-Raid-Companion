@@ -6,14 +6,14 @@ namespace NyxRaidCompanion.Server.Util;
 // Shared only by the sequential snapshot factories for one request. Cache hits skip reflection.
 internal sealed class SelectedPmcProfileResult((string ProfileId, object? PmcData) resolved)
 {
-    private QuestStatusProfileDto? _profile;
-    private QuestStatusProfileDto? _profileWithoutExperience;
+    private TaskStatusProfileDto? _profile;
+    private TaskStatusProfileDto? _profileWithoutExperience;
     private IReadOnlyDictionary<string, int>? _skillXp;
 
     internal string ProfileId => resolved.ProfileId;
     internal object? PmcData => resolved.PmcData;
-    internal QuestStatusProfileDto Profile => _profile ??= PmcProfileReader.BuildProfile(ProfileId, PmcData);
-    internal QuestStatusProfileDto ProfileWithoutExperience => _profileWithoutExperience ??= Profile with { Experience = 0 };
+    internal TaskStatusProfileDto Profile => _profile ??= PmcProfileReader.BuildProfile(ProfileId, PmcData);
+    internal TaskStatusProfileDto ProfileWithoutExperience => _profileWithoutExperience ??= Profile with { Experience = 0 };
     internal IReadOnlyDictionary<string, int> SkillXp => _skillXp ??= PmcProfileReader.ExtractSkillXp(PmcData);
     internal ParsedPmcInventory? ParsedInventory { get; private set; }
 
@@ -32,18 +32,18 @@ internal sealed record ParsedInventoryItem(
 
 internal sealed record ParsedPmcInventory(
     string? EquipmentRootId,
-    string? QuestRaidRootId,
-    string? QuestStashRootId,
+    string? TaskRaidRootId,
+    string? TaskStashRootId,
     List<ParsedInventoryItem> Items,
     Dictionary<string, ParsedInventoryItem> ItemsById,
     Dictionary<string, List<ParsedInventoryItem>> ChildrenByParentId);
 
 internal static class PmcProfileReader
 {
-    internal static QuestStatusProfileDto BuildProfile(string profileId, object? pmc)
+    internal static TaskStatusProfileDto BuildProfile(string profileId, object? pmc)
     {
         var info = ProfileValueReader.GetObject(pmc, "Info");
-        return new QuestStatusProfileDto(
+        return new TaskStatusProfileDto(
             profileId ?? string.Empty,
             ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
             ProfileValueReader.GetString(info, "Side") ?? string.Empty,
@@ -174,10 +174,10 @@ internal static class PmcProfileReader
         return skillXpById;
     }
 
-    internal static IReadOnlyList<QuestStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
+    internal static IReadOnlyList<TaskStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
     {
         var tradersInfo = ProfileValueReader.GetObject(pmcData, "TradersInfo");
-        var results = new List<QuestStatusTraderInfoDto>();
+        var results = new List<TaskStatusTraderInfoDto>();
 
         foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(tradersInfo))
         {
@@ -186,7 +186,7 @@ internal static class PmcProfileReader
                 continue;
             }
 
-            results.Add(new QuestStatusTraderInfoDto(
+            results.Add(new TaskStatusTraderInfoDto(
                 TraderId: entry.Key,
                 LoyaltyLevel: ProfileValueReader.GetInt(entry.Value, "LoyaltyLevel"),
                 SalesSum: ProfileValueReader.GetDouble(entry.Value, "SalesSum"),

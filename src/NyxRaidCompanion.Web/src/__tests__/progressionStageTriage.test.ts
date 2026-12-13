@@ -6,26 +6,26 @@ import {
 } from "../domain/hideoutIntel";
 import { buildItemAllocations } from "../domain/itemAllocation";
 import { formatUnlockCountdown } from "../domain/progressionIntel";
+import { buildRaidPrepSummary } from "../domain/raidPrep";
 import {
   buildLiveStatusMaps,
-  buildQuestIndex,
-  getQuestStatus,
-  getQuestStatusCategory,
+  buildTaskIndex,
+  getTaskStatus,
+  getTaskStatusCategory,
   getTraderAccessState,
   LIGHTKEEPER_TRADER_ID,
-} from "../domain/questIndex";
-import { buildRaidPrepSummary } from "../domain/raidPrep";
+} from "../domain/taskIndex";
 import type {
   HideoutProgressResponseDto,
-  QuestBranchDto,
-  QuestConditionNodeDto,
-  QuestStatusQuestDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskStatusTaskDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { computeNextLoyaltyGap, formatTraderSalesCompact } from "../views/dashboard/dashboardUtils";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
@@ -40,15 +40,15 @@ const BOLTS_TPL = "57347c5b245977448d35f6e1";
 const SCREWN_NUTS_TPL = "57347c77245977448d35f6e2";
 const UNUSED_LOOT_TPL = "59e35ef086f7741777737012";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -58,7 +58,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -67,22 +67,22 @@ function makeQuest(
 }
 
 function makeHandoverObjective(
-  questId: string,
+  taskId: string,
   idx: number,
   tpls: string[],
   labels: string[],
   quantity: number,
   foundInRaid = true,
   mapId: string | null = null
-): QuestConditionNodeDto {
+): TaskConditionNodeDto {
   return {
-    objectiveId: `obj-${questId}-${idx}`,
-    conditionId: `cond-${questId}-${idx}`,
-    rootConditionId: `cond-${questId}-${idx}`,
-    questId,
+    objectiveId: `obj-${taskId}-${idx}`,
+    conditionId: `cond-${taskId}-${idx}`,
+    rootConditionId: `cond-${taskId}-${idx}`,
+    taskId,
     map: mapId ? { id: mapId, name: mapId, source: "LocationId" } : null,
-    questType: "HandoverItem",
-    targetQuestId: null,
+    taskType: "HandoverItem",
+    targetTaskId: null,
     conditionText: `Hand over ${labels.join(" / ")}`,
     requiredCount: quantity,
     requiredItems: [
@@ -103,9 +103,9 @@ function makeHandoverObjective(
 }
 
 function makeMetaAndTree(
-  quests: QuestBranchDto[],
+  tasks: TaskBranchDto[],
   extraTraders: RaidBoardMetaDto["traders"] = []
-): { meta: RaidBoardMetaDto; tree: QuestTreeIndexResponseDto } {
+): { meta: RaidBoardMetaDto; tree: TaskTreeIndexResponseDto } {
   const baseTraders: RaidBoardMetaDto["traders"] = [
     {
       traderId: PRAPOR_ID,
@@ -130,7 +130,7 @@ function makeMetaAndTree(
     modVersion: "4.1.6",
     indexVersion: "usability-scale-v1",
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "quest-collector",
+    collectorTaskId: "task-collector",
     traders: baseTraders,
     maps: [
       { mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false },
@@ -140,31 +140,31 @@ function makeMetaAndTree(
     specialItemTpls: [],
   };
 
-  const questsByTrader = new Map<string, QuestBranchDto[]>();
+  const questsByTrader = new Map<string, TaskBranchDto[]>();
   for (const t of baseTraders) {
     questsByTrader.set(t.traderId, []);
   }
-  for (const q of quests) {
+  for (const q of tasks) {
     const arr = questsByTrader.get(q.traderId) ?? [];
     arr.push(q);
     questsByTrader.set(q.traderId, arr);
   }
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion: "usability-scale-v1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 2,
     stats: {
       traderCount: baseTraders.length,
-      questCount: quests.length,
-      leafCount: quests.length,
+      taskCount: tasks.length,
+      leafCount: tasks.length,
       unresolvedLeafCount: 0,
     },
     traders: baseTraders.map((t) => ({
       traderId: t.traderId,
       name: t.name,
-      quests: questsByTrader.get(t.traderId) ?? [],
+      tasks: questsByTrader.get(t.traderId) ?? [],
     })),
   };
 
@@ -173,9 +173,9 @@ function makeMetaAndTree(
 
 describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
   it("matches evaluateGroupKeepVerdict for multi-TPL medicine items with non-FIR copies in stash", () => {
-    const quests = [
-      makeQuest({
-        questId: "q-meds",
+    const tasks = [
+      makeTask({
+        taskId: "q-meds",
         title: "Medicine Supply",
         traderId: THERAPIST_ID,
         objectives: [
@@ -190,12 +190,12 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
         ],
       }),
     ];
-    const { meta, tree } = makeMetaAndTree(quests);
-    const index = buildQuestIndex(tree, meta);
+    const { meta, tree } = makeMetaAndTree(tasks);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-meds",
-        status: QuestStatus.Started,
+        taskId: "q-meds",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -207,7 +207,7 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
     ];
 
     const fullAllocation = buildItemAllocations(index, statusMaps, stacks, null, {
-      priorityMode: "quests_first",
+      priorityMode: "tasks_first",
       sourceFilter: "all",
     });
 
@@ -232,15 +232,15 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
   });
 
   it("applies conservative multi-group fallback (keep > surplus > safe_to_sell) and surplus filtering", () => {
-    const quests = [
-      makeQuest({
-        questId: "q-need-bolts",
+    const tasks = [
+      makeTask({
+        taskId: "q-need-bolts",
         title: "Need Bolts",
         traderId: MECHANIC_ID,
         objectives: [makeHandoverObjective("q-need-bolts", 0, [BOLTS_TPL], ["Bolts"], 4, true)],
       }),
-      makeQuest({
-        questId: "q-multi-bolts",
+      makeTask({
+        taskId: "q-multi-bolts",
         title: "Hardware Bundle",
         traderId: MECHANIC_ID,
         objectives: [
@@ -254,8 +254,8 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
           ),
         ],
       }),
-      makeQuest({
-        questId: "q-done-nuts",
+      makeTask({
+        taskId: "q-done-nuts",
         title: "Completed Nuts",
         traderId: PRAPOR_ID,
         objectives: [
@@ -263,24 +263,24 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
         ],
       }),
     ];
-    const { meta, tree } = makeMetaAndTree(quests);
-    const index = buildQuestIndex(tree, meta);
+    const { meta, tree } = makeMetaAndTree(tasks);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-need-bolts",
-        status: QuestStatus.Started,
+        taskId: "q-need-bolts",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-multi-bolts",
-        status: QuestStatus.Locked,
+        taskId: "q-multi-bolts",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-done-nuts",
-        status: QuestStatus.Success,
+        taskId: "q-done-nuts",
+        status: TaskStatus.Success,
         completedConditionIds: [],
         objectives: [],
       },
@@ -293,7 +293,7 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
     ];
 
     const fullAllocation = buildItemAllocations(index, statusMaps, stacks, null, {
-      priorityMode: "quests_first",
+      priorityMode: "tasks_first",
       sourceFilter: "all",
     });
 
@@ -343,7 +343,7 @@ describe("Trader Next Loyalty Level gap & compact currency formatting", () => {
   ];
 
   it("computes partial vs fully met LL1 -> LL2 gaps accurately", () => {
-    const partialInfo: Pick<QuestStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
+    const partialInfo: Pick<TaskStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
       loyaltyLevel: 1,
       salesSum: 500_000,
       standing: 0.14,
@@ -361,7 +361,7 @@ describe("Trader Next Loyalty Level gap & compact currency formatting", () => {
     expect(partialGap?.standingGap).toBeCloseTo(0.06, 4);
     expect(partialGap?.allMet).toBe(false);
 
-    const metInfo: Pick<QuestStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
+    const metInfo: Pick<TaskStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
       loyaltyLevel: 1,
       salesSum: 800_000,
       standing: 0.2,
@@ -374,7 +374,7 @@ describe("Trader Next Loyalty Level gap & compact currency formatting", () => {
   });
 
   it("handles MAX LL4 capped traders and null/empty thresholds", () => {
-    const maxInfo: Pick<QuestStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
+    const maxInfo: Pick<TaskStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> = {
       loyaltyLevel: 4,
       salesSum: 3_000_000,
       standing: 0.85,
@@ -418,9 +418,9 @@ describe("Trader Next Loyalty Level gap & compact currency formatting", () => {
 });
 
 describe("Wipe-stage scale & edge-case simulations", () => {
-  it("handles mid-game scale: 25 active quests (12 on Customs), 80+ item groups, active craft timer & shortage craft suggestions", () => {
-    const quests: QuestBranchDto[] = [];
-    const statusEntries: QuestStatusQuestDto[] = [];
+  it("handles mid-game scale: 25 active tasks (12 on Customs), 80+ item groups, active craft timer & shortage craft suggestions", () => {
+    const tasks: TaskBranchDto[] = [];
+    const statusEntries: TaskStatusTaskDto[] = [];
     const stacks: RequiredItemInventoryStackDto[] = [];
 
     // Generate 85 distinct item TPLs so allocation produces 80+ item groups
@@ -431,18 +431,18 @@ describe("Wipe-stage scale & edge-case simulations", () => {
     );
 
     for (let qIdx = 0; qIdx < 25; qIdx++) {
-      const questId = `q-mid-${qIdx}`;
+      const taskId = `q-mid-${qIdx}`;
       const isCustoms = qIdx < 12;
       const mapId = isCustoms ? "bigmap" : qIdx % 2 === 0 ? "shoreline" : "woods";
-      const objectives: QuestConditionNodeDto[] = [];
+      const objectives: TaskConditionNodeDto[] = [];
 
-      // Assign 3-4 distinct items per quest to cover all 85 TPLs across 25 active quests
+      // Assign 3-4 distinct items per task to cover all 85 TPLs across 25 active tasks
       for (let itemOffset = 0; itemOffset < 4; itemOffset++) {
         const tplIndex = (qIdx * 4 + itemOffset) % totalItemTpls;
         const tpl = itemTpls[tplIndex];
         objectives.push(
           makeHandoverObjective(
-            questId,
+            taskId,
             itemOffset,
             [tpl],
             [`Midgame Item ${tplIndex}`],
@@ -456,13 +456,13 @@ describe("Wipe-stage scale & edge-case simulations", () => {
       // Add overlapping Dorms kill/time-window objectives on Customs to exercise synergies + conflicts
       if (isCustoms && qIdx < 4) {
         objectives.push({
-          objectiveId: `obj-${questId}-kill`,
-          conditionId: `cond-${questId}-kill`,
-          rootConditionId: `cond-${questId}-kill`,
-          questId,
+          objectiveId: `obj-${taskId}-kill`,
+          conditionId: `cond-${taskId}-kill`,
+          rootConditionId: `cond-${taskId}-kill`,
+          taskId,
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kill",
-          targetQuestId: null,
+          taskType: "Kill",
+          targetTaskId: null,
           conditionText: "Eliminate Scavs around Dorms",
           requiredCount: 5,
           requiredItems: [],
@@ -479,9 +479,9 @@ describe("Wipe-stage scale & edge-case simulations", () => {
         });
       }
 
-      quests.push(
-        makeQuest({
-          questId,
+      tasks.push(
+        makeTask({
+          taskId,
           title: `Midgame Quest ${qIdx}`,
           traderId: qIdx % 2 === 0 ? PRAPOR_ID : THERAPIST_ID,
           minLevel: 10 + (qIdx % 10),
@@ -490,8 +490,8 @@ describe("Wipe-stage scale & edge-case simulations", () => {
       );
 
       statusEntries.push({
-        questId,
-        status: QuestStatus.Started,
+        taskId,
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: objectives.map((o) => ({
           objectiveId: o.objectiveId,
@@ -591,7 +591,7 @@ describe("Wipe-stage scale & edge-case simulations", () => {
           endProductLabel: "Midgame Item 80",
           count: 2,
           productionTimeSeconds: 2400,
-          requiredQuestIds: [],
+          requiredTaskIds: [],
           ingredients: [
             {
               templateId: itemTpls[0],
@@ -606,21 +606,21 @@ describe("Wipe-stage scale & edge-case simulations", () => {
       ],
     };
 
-    const { meta, tree } = makeMetaAndTree(quests);
-    const index = buildQuestIndex(tree, meta);
+    const { meta, tree } = makeMetaAndTree(tasks);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps(statusEntries);
 
-    // 1. Raid Prep summary on Customs (12 overlapping quests)
+    // 1. Raid Prep summary on Customs (12 overlapping tasks)
     const customsPrep = buildRaidPrepSummary("bigmap", index, statusMaps, stacks);
     expect(customsPrep).not.toBeNull();
-    expect(customsPrep!.questCount).toBe(12);
+    expect(customsPrep!.taskCount).toBe(12);
     expect(customsPrep!.hasTimeWindowConflict).toBe(true);
     expect(customsPrep!.loadoutConflicts.length).toBeGreaterThan(0);
     expect(customsPrep!.synergyClusters.length).toBeGreaterThan(0);
 
     // 2. Item allocation across 85 item groups
     const allocation = buildItemAllocations(index, statusMaps, stacks, hideoutProgress, {
-      priorityMode: "quests_first",
+      priorityMode: "tasks_first",
       sourceFilter: "all",
     });
     expect(allocation.itemGroups.length).toBeGreaterThanOrEqual(80);
@@ -644,7 +644,7 @@ describe("Wipe-stage scale & edge-case simulations", () => {
     // 3. Dashboard Crafting Availability (active timer + ready + shortage suggestion)
     const craftAvail = buildDashboardCraftingAvailability({
       hideoutProgress,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       inventoryStacks: stacks,
       nowUnix,
@@ -661,122 +661,122 @@ describe("Wipe-stage scale & edge-case simulations", () => {
     expect(shortageSuggestion?.shortageCount).toBeGreaterThan(0);
   });
 
-  it("handles endgame scale: 200+ completed quests, mixed Active vs Prerequisite-locked Kappa chain, AvailableAfter countdowns & trader locks", () => {
-    const quests: QuestBranchDto[] = [];
-    const statusEntries: QuestStatusQuestDto[] = [];
+  it("handles endgame scale: 200+ completed tasks, mixed Active vs Prerequisite-locked Kappa chain, AvailableAfter countdowns & trader locks", () => {
+    const tasks: TaskBranchDto[] = [];
+    const statusEntries: TaskStatusTaskDto[] = [];
 
-    // 205 completed quests
+    // 205 completed tasks
     for (let i = 0; i < 205; i++) {
-      const questId = `q-done-${i}`;
-      quests.push(
-        makeQuest({
-          questId,
+      const taskId = `q-done-${i}`;
+      tasks.push(
+        makeTask({
+          taskId,
           title: `Completed Quest ${i}`,
           traderId: i % 2 === 0 ? PRAPOR_ID : THERAPIST_ID,
           minLevel: 1 + (i % 40),
         })
       );
       statusEntries.push({
-        questId,
-        status: QuestStatus.Success,
+        taskId,
+        status: TaskStatus.Success,
         completedConditionIds: [],
         objectives: [],
       });
     }
 
     // Kappa prerequisite chain: k1 (Started) -> k2 (AvailableAfter) -> k3 (Locked) -> Collector (Locked)
-    quests.push(
-      makeQuest({
-        questId: "q-kappa-1",
+    tasks.push(
+      makeTask({
+        taskId: "q-kappa-1",
         title: "The Guide",
         traderId: PEACEKEEPER_ID,
         minLevel: 40,
       }),
-      makeQuest({
-        questId: "q-kappa-2",
+      makeTask({
+        taskId: "q-kappa-2",
         title: "Insomnia",
         traderId: PRAPOR_ID,
         minLevel: 42,
-        prerequisiteQuestIds: ["q-kappa-1"],
+        prerequisiteTaskIds: ["q-kappa-1"],
       }),
-      makeQuest({
-        questId: "q-kappa-3",
+      makeTask({
+        taskId: "q-kappa-3",
         title: "Psycho Sniper",
         traderId: MECHANIC_ID,
         minLevel: 44,
-        prerequisiteQuestIds: ["q-kappa-2"],
+        prerequisiteTaskIds: ["q-kappa-2"],
       }),
-      makeQuest({
-        questId: "quest-collector",
+      makeTask({
+        taskId: "task-collector",
         title: "Collector",
         traderId: FENCE_ID,
         minLevel: 48,
-        prerequisiteQuestIds: ["q-kappa-1", "q-kappa-2", "q-kappa-3"],
+        prerequisiteTaskIds: ["q-kappa-1", "q-kappa-2", "q-kappa-3"],
       }),
-      // Lightkeeper quest unlocked later
-      makeQuest({
-        questId: "q-lk-1",
+      // Lightkeeper task unlocked later
+      makeTask({
+        taskId: "q-lk-1",
         title: "Information Source",
         traderId: LIGHTKEEPER_TRADER_ID,
         minLevel: 35,
-        prerequisiteQuestIds: ["q-kappa-1"],
+        prerequisiteTaskIds: ["q-kappa-1"],
       })
     );
 
     const nowUnix = 1_700_000_000;
     statusEntries.push(
       {
-        questId: "q-kappa-1",
-        status: QuestStatus.Started,
+        taskId: "q-kappa-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-kappa-2",
-        status: QuestStatus.AvailableAfter,
+        taskId: "q-kappa-2",
+        status: TaskStatus.AvailableAfter,
         completedConditionIds: [],
         objectives: [],
         availableAfterUnlockUnix: nowUnix + 3665,
       },
       {
-        questId: "q-kappa-3",
-        status: QuestStatus.Locked,
+        taskId: "q-kappa-3",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "quest-collector",
-        status: QuestStatus.Locked,
+        taskId: "task-collector",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-lk-1",
-        status: QuestStatus.Locked,
+        taskId: "q-lk-1",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       }
     );
 
-    const { meta, tree } = makeMetaAndTree(quests, [
+    const { meta, tree } = makeMetaAndTree(tasks, [
       { traderId: LIGHTKEEPER_TRADER_ID, name: "Lightkeeper", slug: "lightkeeper", order: 5 },
     ]);
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps(statusEntries);
 
-    expect(index.allQuests).toHaveLength(210);
+    expect(index.allTasks).toHaveLength(210);
     expect(index.kappaRequiredIds.has("q-kappa-1")).toBe(true);
     expect(index.kappaRequiredIds.has("q-kappa-2")).toBe(true);
     expect(index.kappaRequiredIds.has("q-kappa-3")).toBe(true);
-    expect(index.kappaRequiredIds.has("quest-collector")).toBe(true);
+    expect(index.kappaRequiredIds.has("task-collector")).toBe(true);
 
     // Status partitioning
     let completed = 0;
     let active = 0;
     let available = 0;
     let locked = 0;
-    for (const q of index.allQuests) {
-      const cat = getQuestStatusCategory(getQuestStatus(q.questId, statusMaps));
+    for (const q of index.allTasks) {
+      const cat = getTaskStatusCategory(getTaskStatus(q.taskId, statusMaps));
       if (cat === "complete") completed++;
       else if (cat === "active") active++;
       else if (cat === "available") available++;
@@ -788,13 +788,13 @@ describe("Wipe-stage scale & edge-case simulations", () => {
     expect(locked).toBe(3);
 
     // AvailableAfter unlock countdown (formatUnlockCountdown takes nowMs in milliseconds)
-    const unlockUnix = statusMaps.availableAfterUnlockUnixByQuestId.get("q-kappa-2");
+    const unlockUnix = statusMaps.availableAfterUnlockUnixByTaskId.get("q-kappa-2");
     expect(unlockUnix).toBe(nowUnix + 3665);
     expect(formatUnlockCountdown(unlockUnix, nowUnix * 1000)).toBe("1h 1m");
     expect(formatUnlockCountdown(unlockUnix, (nowUnix + 4000) * 1000)).toBe("");
 
     // Trader lock classification (Lightkeeper locked vs Fence/Prapor unlocked)
-    const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+    const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
       [
         PRAPOR_ID,
         {
@@ -823,7 +823,7 @@ describe("Wipe-stage scale & edge-case simulations", () => {
 
     const lkAccess = getTraderAccessState(
       LIGHTKEEPER_TRADER_ID,
-      index.allQuests.filter((q) => q.traderId === LIGHTKEEPER_TRADER_ID),
+      index.allTasks.filter((q) => q.traderId === LIGHTKEEPER_TRADER_ID),
       index,
       statusMaps,
       traderStatusById,
@@ -833,7 +833,7 @@ describe("Wipe-stage scale & edge-case simulations", () => {
 
     const praporAccess = getTraderAccessState(
       PRAPOR_ID,
-      index.allQuests.filter((q) => q.traderId === PRAPOR_ID),
+      index.allTasks.filter((q) => q.traderId === PRAPOR_ID),
       index,
       statusMaps,
       traderStatusById,

@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import type { BuiltQuestIndex, TraderAccessInfo } from "../domain/questIndex";
+import type { BuiltTaskIndex, TraderAccessInfo } from "../domain/taskIndex";
 import type { Translator } from "../i18n";
 import { IconLock } from "./Icons";
 
@@ -74,7 +74,7 @@ export function TraderAvatar({
 export interface TraderAccessDisplay {
   kind: TraderAccessInfo["kind"];
   isHardLocked: boolean;
-  isQuestsLocked: boolean;
+  isTasksLocked: boolean;
   isPureLevelGate: boolean;
   badgeText: string;
   detailText: string;
@@ -83,45 +83,45 @@ export interface TraderAccessDisplay {
 export function describeTraderAccess(
   traderId: string,
   access: TraderAccessInfo,
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   t: Translator
 ): TraderAccessDisplay {
   const isHardLocked = access.kind === "trader_locked";
-  const isQuestsLocked = access.kind === "quests_locked";
-  const unlockQuest = access.unlockQuestId ? questIndex.questById.get(access.unlockQuestId) : null;
+  const isTasksLocked = access.kind === "tasks_locked";
+  const unlockTask = access.unlockTaskId ? taskIndex.taskById.get(access.unlockTaskId) : null;
   const isPureLevelGate =
-    isQuestsLocked &&
+    isTasksLocked &&
     access.unlockLevel !== null &&
-    (!access.unlockQuestId || unlockQuest?.traderId === traderId);
+    (!access.unlockTaskId || unlockTask?.traderId === traderId);
 
   if (isHardLocked) {
     return {
       kind: access.kind,
       isHardLocked: true,
-      isQuestsLocked: false,
+      isTasksLocked: false,
       isPureLevelGate: false,
       badgeText: t("status.locked"),
-      detailText: access.unlockQuestTitle
-        ? t("traders.unlockViaQuest", { quest: access.unlockQuestTitle })
+      detailText: access.unlockTaskTitle
+        ? t("traders.unlockViaQuest", { quest: access.unlockTaskTitle })
         : access.unlockLevel !== null
           ? t("common.levelPlus", { level: access.unlockLevel })
           : t("status.locked"),
     };
   }
 
-  if (isQuestsLocked) {
+  if (isTasksLocked) {
     const badgeText = isPureLevelGate
       ? t("traders.tasksLevelBadge", { level: access.unlockLevel ?? 1 })
       : t("traders.tasksLockedBadge");
     const detailText = isPureLevelGate
-      ? access.unlockQuestTitle
+      ? access.unlockTaskTitle
         ? t("traders.tasksLevelHint", {
             level: access.unlockLevel ?? 1,
-            quest: access.unlockQuestTitle,
+            quest: access.unlockTaskTitle,
           })
         : badgeText
-      : access.unlockQuestTitle
-        ? t("traders.unlockViaQuest", { quest: access.unlockQuestTitle })
+      : access.unlockTaskTitle
+        ? t("traders.unlockViaQuest", { quest: access.unlockTaskTitle })
         : access.unlockLevel !== null
           ? t("traders.tasksLevelBadge", { level: access.unlockLevel })
           : badgeText;
@@ -129,7 +129,7 @@ export function describeTraderAccess(
     return {
       kind: access.kind,
       isHardLocked: false,
-      isQuestsLocked: true,
+      isTasksLocked: true,
       isPureLevelGate,
       badgeText,
       detailText,
@@ -139,7 +139,7 @@ export function describeTraderAccess(
   return {
     kind: access.kind,
     isHardLocked: false,
-    isQuestsLocked: false,
+    isTasksLocked: false,
     isPureLevelGate: false,
     badgeText: "",
     detailText: "",

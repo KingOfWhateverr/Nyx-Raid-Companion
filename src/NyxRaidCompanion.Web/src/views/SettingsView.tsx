@@ -11,8 +11,8 @@ import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslat
 import { type AppStoreState, appStore } from "../state/store";
 import type {
   EventVisibilityMode,
-  QuestVisibilitySettingsDto,
-  UpdateQuestVisibilityRequestDto,
+  TaskVisibilitySettingsDto,
+  UpdateTaskVisibilityRequestDto,
 } from "../types/api";
 
 interface SettingsViewProps {
@@ -20,17 +20,17 @@ interface SettingsViewProps {
   onOpenShortcuts?: () => void;
 }
 
-const DEFAULT_VISIBILITY: QuestVisibilitySettingsDto = {
+const DEFAULT_VISIBILITY: TaskVisibilitySettingsDto = {
   christmasMode: "auto",
   halloweenMode: "auto",
   mortarStrikesMode: "auto",
   otherEventsMode: "auto",
-  showArenaQuests: true,
+  showArenaTasks: true,
 };
 
 type ModeKey = "christmasMode" | "halloweenMode" | "mortarStrikesMode" | "otherEventsMode";
 
-function resolveMode(vis: QuestVisibilitySettingsDto, modeKey: ModeKey): EventVisibilityMode {
+function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVisibilityMode {
   const mode = vis[modeKey];
   if (mode === "auto" || mode === "show" || mode === "hide") {
     return mode;
@@ -40,7 +40,7 @@ function resolveMode(vis: QuestVisibilitySettingsDto, modeKey: ModeKey): EventVi
 
 export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX.Element {
   const { locale, t } = useTranslation();
-  const vis = state.questVisibility ?? DEFAULT_VISIBILITY;
+  const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
   const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
   const isBuilding = rebuild?.state === "Building";
   const controlsDisabled = state.isUpdatingSettings || isBuilding;
@@ -59,10 +59,10 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     setConfirmClearPins(false);
   }, [state.selectedProfileId]);
 
-  const questPinCount = state.pinnedQuestIds.size;
+  const taskPinCount = state.pinnedTaskIds.size;
   const hideoutPinCount = state.pinnedHideoutTargets.size;
   const craftPinCount = state.pinnedCraftIds.size;
-  const totalPinCount = questPinCount + hideoutPinCount + craftPinCount;
+  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount;
   const shortcutGroups = buildKeyboardShortcutGroups(t);
 
   const handleExportBackup = () => {
@@ -120,7 +120,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
       setBackupFeedback({
         kind: "success",
         text: t("settings.importSuccess", {
-          quests: formatNumber(parsed.data.pins.pinnedQuestIds.length, locale),
+          quests: formatNumber(parsed.data.pins.pinnedTaskIds.length, locale),
           hideout: formatNumber(parsed.data.pins.pinnedHideoutTargets.length, locale),
           crafts: formatNumber(parsed.data.pins.pinnedCraftIds.length, locale),
         }),
@@ -138,8 +138,8 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     }
   };
 
-  const updateVisibility = (patch: Partial<UpdateQuestVisibilityRequestDto>) => {
-    void appStore.saveQuestVisibility(patch);
+  const updateVisibility = (patch: Partial<UpdateTaskVisibilityRequestDto>) => {
+    void appStore.saveTaskVisibility(patch);
   };
 
   const eventControls: Array<{
@@ -164,13 +164,13 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
       modeKey: "mortarStrikesMode",
       labelKey: "settings.visMortar",
       mode: resolveMode(vis, "mortarStrikesMode"),
-      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.mortarStrikes,
+      sptActive: vis.sptState?.showNonSeasonalEventTasks ?? vis.effective?.mortarStrikes,
     },
     {
       modeKey: "otherEventsMode",
       labelKey: "settings.visOtherEvents",
       mode: resolveMode(vis, "otherEventsMode"),
-      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.otherEvents,
+      sptActive: vis.sptState?.showNonSeasonalEventTasks ?? vis.effective?.otherEvents,
     },
   ];
 
@@ -258,9 +258,9 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             <label class="nrc-checkbox-row">
               <input
                 type="checkbox"
-                checked={vis.showArenaQuests}
+                checked={vis.showArenaTasks}
                 disabled={controlsDisabled}
-                onChange={(e) => updateVisibility({ showArenaQuests: e.currentTarget.checked })}
+                onChange={(e) => updateVisibility({ showArenaTasks: e.currentTarget.checked })}
               />
               <span>{t("settings.visArena")}</span>
             </label>
@@ -308,7 +308,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               <span class="nrc-mono">
                 {state.tree
                   ? t("settings.catalogStatsValue", {
-                      quests: formatNumber(state.tree.stats.questCount, locale),
+                      quests: formatNumber(state.tree.stats.taskCount, locale),
                       objectives: formatNumber(state.tree.stats.leafCount, locale),
                       ms: formatNumber(state.tree.buildDurationMs, locale),
                     })
@@ -375,7 +375,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
           <div class="nrc-backup-pin-summary nrc-mono">
             {t("settings.pinCounts", {
-              quests: formatNumber(questPinCount, locale),
+              quests: formatNumber(taskPinCount, locale),
               hideout: formatNumber(hideoutPinCount, locale),
               crafts: formatNumber(craftPinCount, locale),
             })}

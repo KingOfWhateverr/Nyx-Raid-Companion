@@ -42,8 +42,8 @@ internal static class OwnedKeyStatusExtractor
                 keyItem,
                 inventory.ItemsById,
                 inventory.EquipmentRootId,
-                inventory.QuestRaidRootId,
-                inventory.QuestStashRootId);
+                inventory.TaskRaidRootId,
+                inventory.TaskStashRootId);
             if (location == KeyLocation.Ignore)
             {
                 continue;
@@ -100,8 +100,8 @@ internal static class OwnedKeyStatusExtractor
         ParsedInventoryItem item,
         IReadOnlyDictionary<string, ParsedInventoryItem> itemsById,
         string? equipmentRootId,
-        string? questRaidRootId,
-        string? questStashRootId)
+        string? taskRaidRootId,
+        string? taskStashRootId)
     {
         var current = item;
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -114,14 +114,14 @@ internal static class OwnedKeyStatusExtractor
                 return KeyLocation.InStash;
             }
 
-            if (!string.IsNullOrEmpty(questRaidRootId)
-                && string.Equals(parentId, questRaidRootId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(taskRaidRootId)
+                && string.Equals(parentId, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
             {
                 return KeyLocation.Ignore;
             }
 
-            if (!string.IsNullOrEmpty(questStashRootId)
-                && string.Equals(parentId, questStashRootId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(taskStashRootId)
+                && string.Equals(parentId, taskStashRootId, StringComparison.OrdinalIgnoreCase))
             {
                 return KeyLocation.Ignore;
             }

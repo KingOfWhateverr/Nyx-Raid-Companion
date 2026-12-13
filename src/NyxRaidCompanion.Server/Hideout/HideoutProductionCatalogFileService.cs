@@ -190,7 +190,7 @@ public sealed class HideoutProductionCatalogFileService
                 var continuous = TryGetBool(el, "continuous") ?? false;
 
                 var requirements = new List<HideoutProductionRequirementDefinition>();
-                var questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var taskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var requiredAreaLevel = default(int?);
 
                 if (TryGetProperty(el, "requirements", out var reqsEl) && reqsEl.ValueKind == JsonValueKind.Array)
@@ -208,11 +208,11 @@ public sealed class HideoutProductionCatalogFileService
                             continue;
                         }
 
-                        var questId = TryGetString(req, "questId");
-                        if (!string.IsNullOrWhiteSpace(questId)
+                        var taskId = TryGetString(req, "questId");
+                        if (!string.IsNullOrWhiteSpace(taskId)
                             && string.Equals(kind, "QuestComplete", StringComparison.OrdinalIgnoreCase))
                         {
-                            questIds.Add(questId);
+                            taskIds.Add(taskId);
                         }
 
                         var reqAreaType = TryGetInt(req, "areaType");
@@ -229,7 +229,7 @@ public sealed class HideoutProductionCatalogFileService
 
                         requirements.Add(new HideoutProductionRequirementDefinition(
                             kind,
-                            questId,
+                            taskId,
                             reqAreaType,
                             reqLevel,
                             req.Clone()));
@@ -244,7 +244,7 @@ public sealed class HideoutProductionCatalogFileService
                     endProductTpl,
                     count,
                     isLocked,
-                    questIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    taskIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
                     requirements,
                     productionTimeSeconds,
                     continuous));
@@ -375,7 +375,7 @@ public sealed record HideoutProductionRecipeDefinition(
     string? EndProductTpl,
     int? Count,
     bool IsLocked,
-    IReadOnlyList<string> QuestIds,
+    IReadOnlyList<string> TaskIds,
     IReadOnlyList<HideoutProductionRequirementDefinition> Requirements,
     int? ProductionTimeSeconds = null,
     bool Continuous = false);
@@ -384,7 +384,7 @@ public sealed record HideoutProductionRecipeDefinition(
 // need fields we do not normalize yet.
 public sealed record HideoutProductionRequirementDefinition(
     string Kind,
-    string? QuestId,
+    string? TaskId,
     int? AreaType,
     int? RequiredLevel,
     JsonElement Payload);

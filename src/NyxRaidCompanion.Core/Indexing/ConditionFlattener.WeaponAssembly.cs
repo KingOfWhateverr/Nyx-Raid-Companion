@@ -7,7 +7,7 @@ namespace NyxRaidCompanion.Core.Indexing;
 
 public static partial class ConditionFlattener
 {
-    private static QuestWeaponAssemblyRequirementDto? ExtractWeaponAssemblyRequirement(
+    private static TaskWeaponAssemblyRequirementDto? ExtractWeaponAssemblyRequirement(
         JsonElement node,
         string nodeType)
     {
@@ -16,7 +16,7 @@ public static partial class ConditionFlattener
             return null;
         }
 
-        return new QuestWeaponAssemblyRequirementDto(
+        return new TaskWeaponAssemblyRequirementDto(
             TargetItemTpls: ReadStringList(node, "target"),
             ContainsItemTpls: ReadStringList(node, "containsItems"),
             RequiredCategoryIds: ReadStringList(node, "hasItemFromCategory"),
@@ -40,7 +40,7 @@ public static partial class ConditionFlattener
             : Array.Empty<string>();
     }
 
-    private static QuestNumericComparisonDto? ReadComparison(JsonElement node, string propertyName)
+    private static TaskNumericComparisonDto? ReadComparison(JsonElement node, string propertyName)
     {
         if (!TryGet(node, propertyName, out var comparison) || comparison.ValueKind != JsonValueKind.Object)
         {
@@ -51,6 +51,6 @@ public static partial class ConditionFlattener
         var value = TryGetDouble(comparison, "value");
         return string.IsNullOrWhiteSpace(compareMethod) || !value.HasValue
             ? null
-            : new QuestNumericComparisonDto(compareMethod.Trim(), value.Value);
+            : new TaskNumericComparisonDto(compareMethod.Trim(), value.Value);
     }
 }

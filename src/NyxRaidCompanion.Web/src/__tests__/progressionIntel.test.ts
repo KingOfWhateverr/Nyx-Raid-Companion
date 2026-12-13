@@ -6,39 +6,39 @@ import {
   computeTargetPathCost,
   evaluateTraderDerankRisks,
   formatUnlockCountdown,
-  getChoiceComparisonForQuest,
+  getChoiceComparisonForTask,
   resolveMilestonePreset,
   searchUnlockEntries,
 } from "../domain/progressionIntel";
 import {
   BTR_DRIVER_TRADER_ID,
   buildLiveStatusMaps,
-  buildQuestIndex,
+  buildTaskIndex,
   LIGHTKEEPER_TRADER_ID,
-} from "../domain/questIndex";
+} from "../domain/taskIndex";
 import type {
-  QuestBranchDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
+  TaskBranchDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
 const SKIER_ID = "58330581ace78e27b8b10cee";
 const MECHANIC_ID = "5a7c2eca46aef81a7ca2145d";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -48,7 +48,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -60,7 +60,7 @@ function makeTraderStatus(
   traderId: string,
   loyaltyLevel: number,
   standing: number
-): QuestStatusTraderInfoDto {
+): TaskStatusTraderInfoDto {
   return {
     traderId,
     loyaltyLevel,
@@ -73,9 +73,9 @@ function makeTraderStatus(
 }
 
 describe("progressionIntel engine", () => {
-  it("builds 3-way QuestConsequence choice forks and resolves getChoiceComparisonForQuest", () => {
-    const qSkier = makeQuest({
-      questId: "q-chem4",
+  it("builds 3-way TaskConsequence choice forks and resolves getChoiceComparisonForTask", () => {
+    const qSkier = makeTask({
+      taskId: "q-chem4",
       title: "Chemical - Part 4",
       traderId: SKIER_ID,
       rewards: [
@@ -97,8 +97,8 @@ describe("progressionIntel engine", () => {
       leadsTo: [
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-chem4",
-          targetQuestId: "q-skier-followup",
+          sourceTaskId: "q-chem4",
+          targetTaskId: "q-skier-followup",
           targetTraderId: SKIER_ID,
           targetStatuses: [4],
         },
@@ -111,7 +111,7 @@ describe("progressionIntel engine", () => {
           triggerKind: "QuestStatus",
           effectKind: "FailQuest",
           effectScope: "Quest",
-          targetQuestId: "q-out-of-curiosity",
+          targetTaskId: "q-out-of-curiosity",
           targetStatuses: [4],
         },
         {
@@ -121,14 +121,14 @@ describe("progressionIntel engine", () => {
           triggerKind: "QuestStatus",
           effectKind: "FailQuest",
           effectScope: "Quest",
-          targetQuestId: "q-big-customer",
+          targetTaskId: "q-big-customer",
           targetStatuses: [4],
         },
       ],
     });
 
-    const qTherapist = makeQuest({
-      questId: "q-out-of-curiosity",
+    const qTherapist = makeTask({
+      taskId: "q-out-of-curiosity",
       title: "Out of Curiosity",
       traderId: THERAPIST_ID,
       rewards: [
@@ -148,7 +148,7 @@ describe("progressionIntel engine", () => {
           triggerKind: "QuestStatus",
           effectKind: "FailQuest",
           effectScope: "Quest",
-          targetQuestId: "q-chem4",
+          targetTaskId: "q-chem4",
           targetStatuses: [4],
         },
         {
@@ -158,14 +158,14 @@ describe("progressionIntel engine", () => {
           triggerKind: "QuestStatus",
           effectKind: "FailQuest",
           effectScope: "Quest",
-          targetQuestId: "q-big-customer",
+          targetTaskId: "q-big-customer",
           targetStatuses: [4],
         },
       ],
     });
 
-    const qPrapor = makeQuest({
-      questId: "q-big-customer",
+    const qPrapor = makeTask({
+      taskId: "q-big-customer",
       title: "Big Customer",
       traderId: PRAPOR_ID,
       rewards: [
@@ -185,24 +185,24 @@ describe("progressionIntel engine", () => {
           triggerKind: "QuestStatus",
           effectKind: "FailQuest",
           effectScope: "Quest",
-          targetQuestId: "q-chem4",
+          targetTaskId: "q-chem4",
           targetStatuses: [4],
         },
       ],
     });
 
-    const qFollowup = makeQuest({
-      questId: "q-skier-followup",
+    const qFollowup = makeTask({
+      taskId: "q-skier-followup",
       title: "Skier Follow-Up",
       traderId: SKIER_ID,
-      prerequisiteQuestIds: ["q-chem4"],
+      prerequisiteTaskIds: ["q-chem4"],
     });
 
     const meta: RaidBoardMetaDto = {
       modVersion: "4.1.0",
       indexVersion: "fork-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         {
           traderId: PRAPOR_ID,
@@ -220,41 +220,41 @@ describe("progressionIntel engine", () => {
       maps: [],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "fork-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 3, questCount: 4, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 3, taskCount: 4, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: PRAPOR_ID, name: "Prapor", quests: [qPrapor] },
-        { traderId: THERAPIST_ID, name: "Therapist", quests: [qTherapist] },
-        { traderId: SKIER_ID, name: "Skier", quests: [qSkier, qFollowup] },
+        { traderId: PRAPOR_ID, name: "Prapor", tasks: [qPrapor] },
+        { traderId: THERAPIST_ID, name: "Therapist", tasks: [qTherapist] },
+        { traderId: SKIER_ID, name: "Skier", tasks: [qSkier, qFollowup] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-chem4",
-        status: QuestStatus.Started,
+        taskId: "q-chem4",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-out-of-curiosity",
-        status: QuestStatus.Started,
+        taskId: "q-out-of-curiosity",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-big-customer",
-        status: QuestStatus.Started,
+        taskId: "q-big-customer",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
-    const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+    const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
       [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.25)],
       [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 2, 0.3)],
       [SKIER_ID, makeTraderStatus(SKIER_ID, 2, 0.25)],
@@ -263,20 +263,15 @@ describe("progressionIntel engine", () => {
     const forkMap = buildChoiceForkMap(index, statusMaps, traderStatusById);
     expect(forkMap.size).toBe(3);
 
-    const cmpFromMap = getChoiceComparisonForQuest("q-out-of-curiosity", forkMap);
-    const cmpFromIndex = getChoiceComparisonForQuest(
-      "q-chem4",
-      index,
-      statusMaps,
-      traderStatusById
-    );
+    const cmpFromMap = getChoiceComparisonForTask("q-out-of-curiosity", forkMap);
+    const cmpFromIndex = getChoiceComparisonForTask("q-chem4", index, statusMaps, traderStatusById);
     expect(cmpFromMap).not.toBeNull();
     expect(cmpFromIndex).not.toBeNull();
     expect(cmpFromMap!.forkId).toBe(cmpFromIndex!.forkId);
     expect(cmpFromMap!.options).toHaveLength(3);
 
-    const skierOpt = cmpFromMap!.options.find((o) => o.questId === "q-chem4")!;
-    expect(skierOpt.unlocksQuestIds).toEqual(["q-skier-followup"]);
+    const skierOpt = cmpFromMap!.options.find((o) => o.taskId === "q-chem4")!;
+    expect(skierOpt.unlocksTaskIds).toEqual(["q-skier-followup"]);
     expect(skierOpt.standingDeltas).toEqual(
       expect.arrayContaining([
         { traderId: SKIER_ID, traderName: "Skier", delta: 0.1 },
@@ -287,12 +282,12 @@ describe("progressionIntel engine", () => {
     expect(skierOpt.derankRisks[0].traderId).toBe(PRAPOR_ID);
     expect(skierOpt.derankRisks[0].projectedLoyaltyLevel).toBe(1);
 
-    expect(getChoiceComparisonForQuest("q-skier-followup", forkMap)).toBeNull();
+    expect(getChoiceComparisonForTask("q-skier-followup", forkMap)).toBeNull();
   });
 
-  it("evaluates trader derank risks when standing + standingDelta < minStanding and links recovery quests", () => {
-    const qRisky = makeQuest({
-      questId: "q-risky",
+  it("evaluates trader derank risks when standing + standingDelta < minStanding and links recovery tasks", () => {
+    const qRisky = makeTask({
+      taskId: "q-risky",
       title: "Risky Betrayal",
       traderId: SKIER_ID,
       rewards: [
@@ -315,8 +310,8 @@ describe("progressionIntel engine", () => {
       ],
     });
 
-    const qRecovery = makeQuest({
-      questId: "q-trust-regain",
+    const qRecovery = makeTask({
+      taskId: "q-trust-regain",
       title: "Trust Regain",
       traderId: PRAPOR_ID,
       rewards: [
@@ -334,7 +329,7 @@ describe("progressionIntel engine", () => {
       modVersion: "4.1.0",
       indexVersion: "derank-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         {
           traderId: PRAPOR_ID,
@@ -361,20 +356,20 @@ describe("progressionIntel engine", () => {
       maps: [],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "derank-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 2, questCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 2, taskCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: PRAPOR_ID, name: "Prapor", quests: [qRecovery] },
-        { traderId: SKIER_ID, name: "Skier", quests: [qRisky] },
+        { traderId: PRAPOR_ID, name: "Prapor", tasks: [qRecovery] },
+        { traderId: SKIER_ID, name: "Skier", tasks: [qRisky] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
-    const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+    const index = buildTaskIndex(tree, meta);
+    const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
       // Prapor LL3 at 0.36 -> 0.36 - 0.20 = 0.16 (< 0.20 LL2 & < 0.35 LL3 => drops to LL1!)
       [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 3, 0.36)],
       // Skier LL2 at 0.25 -> fail delta -0.15 => 0.10 (< 0.20 => drops to LL1!)
@@ -390,7 +385,7 @@ describe("progressionIntel engine", () => {
     expect(praporWarn.projectedLoyaltyLevel).toBe(1);
     expect(praporWarn.projectedStanding).toBe(0.16);
     expect(praporWarn.requiredMinStanding).toBe(0.35);
-    expect(praporWarn.recoveryQuestIds).toEqual(["q-trust-regain"]);
+    expect(praporWarn.recoveryTaskIds).toEqual(["q-trust-regain"]);
 
     const skierWarn = warnings.find((w) => w.source === "fail")!;
     expect(skierWarn.traderId).toBe(SKIER_ID);
@@ -421,25 +416,25 @@ describe("progressionIntel engine", () => {
       136000, // Lv 17
     ];
 
-    const qReady = makeQuest({
-      questId: "q-ready-xp",
+    const qReady = makeTask({
+      taskId: "q-ready-xp",
       traderId: PRAPOR_ID,
       rewards: [{ type: "Experience", label: "+15000 XP", amount: 15000 }],
     });
-    const qActive = makeQuest({
-      questId: "q-active-xp",
+    const qActive = makeTask({
+      taskId: "q-active-xp",
       traderId: THERAPIST_ID,
       rewards: [{ type: "Experience", label: "+20000 XP", amount: 20000 }],
     });
 
-    const repeatables: RepeatableQuestDto[] = [
+    const repeatables: RepeatableTaskDto[] = [
       {
-        questId: "rep-xp",
+        taskId: "rep-xp",
         category: "Daily",
         traderId: PRAPOR_ID,
         traderName: "Prapor",
         title: "Daily XP",
-        status: QuestStatus.Started,
+        status: TaskStatus.Started,
         endTimeUnix: null,
         xpReward: 5000,
         rewards: [],
@@ -451,7 +446,7 @@ describe("progressionIntel engine", () => {
       modVersion: "4.1.0",
       indexVersion: "xp-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       pmcLevelCumulativeXp,
       traders: [
         {
@@ -478,29 +473,29 @@ describe("progressionIntel engine", () => {
       maps: [],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "xp-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 2, questCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 2, taskCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: PRAPOR_ID, name: "Prapor", quests: [qReady] },
-        { traderId: THERAPIST_ID, name: "Therapist", quests: [qActive] },
+        { traderId: PRAPOR_ID, name: "Prapor", tasks: [qReady] },
+        { traderId: THERAPIST_ID, name: "Therapist", tasks: [qActive] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-ready-xp",
-        status: QuestStatus.AvailableForFinish,
+        taskId: "q-ready-xp",
+        status: TaskStatus.AvailableForFinish,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-active-xp",
-        status: QuestStatus.Started,
+        taskId: "q-active-xp",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -508,14 +503,14 @@ describe("progressionIntel engine", () => {
 
     // Player starts at 72,000 XP -> Level 12 (between 66,000 and 78,000)
     // +15,000 readyXp => 87,000 XP (Level 13, crosses Therapist LL2 @ 13)
-    // +25,000 inProgressXp (20k quest + 5k repeatable) => 112,000 XP (Level 15, crosses Flea Market & Prapor LL2 @ 15)
+    // +25,000 inProgressXp (20k task + 5k repeatable) => 112,000 XP (Level 15, crosses Flea Market & Prapor LL2 @ 15)
     const forecast = buildXpMilestoneForecast({
       level: 12,
       experience: 72000,
       pmcLevelCumulativeXp,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
-      repeatableQuests: repeatables,
+      repeatableTasks: repeatables,
     });
 
     expect(forecast.currentLevel).toBe(12);
@@ -525,12 +520,12 @@ describe("progressionIntel engine", () => {
     expect(forecast.currentLevelProgress01).toBeCloseTo(0.5, 5);
 
     expect(forecast.readyXp).toBe(15000);
-    expect(forecast.readyQuestCount).toBe(1);
+    expect(forecast.readyTaskCount).toBe(1);
     expect(forecast.projectedReadyXp).toBe(87000);
     expect(forecast.projectedReadyLevel).toBe(13);
 
     expect(forecast.inProgressXp).toBe(25000);
-    expect(forecast.inProgressQuestCount).toBe(2);
+    expect(forecast.inProgressTaskCount).toBe(2);
     expect(forecast.projectedActiveXp).toBe(112000);
     expect(forecast.projectedActiveLevel).toBe(15);
 
@@ -566,29 +561,29 @@ describe("progressionIntel engine", () => {
   });
 
   it("computes target path cost: remaining ancestors, maxMinLevel/levelDelta, critical-path time gate, and unmet trader requirements", () => {
-    const qDone = makeQuest({
-      questId: "q-done",
+    const qDone = makeTask({
+      taskId: "q-done",
       traderId: PRAPOR_ID,
       minLevel: 2,
     });
-    const qA = makeQuest({
-      questId: "q-a",
+    const qA = makeTask({
+      taskId: "q-a",
       traderId: PRAPOR_ID,
       minLevel: 10,
-      prerequisiteQuestIds: ["q-done"],
+      prerequisiteTaskIds: ["q-done"],
       acceptDelaySecondsMin: 1800,
     });
-    const qB = makeQuest({
-      questId: "q-b",
+    const qB = makeTask({
+      taskId: "q-b",
       traderId: PRAPOR_ID,
       minLevel: 18,
-      prerequisiteQuestIds: ["q-a"],
+      prerequisiteTaskIds: ["q-a"],
       acceptDelaySecondsMin: 3600,
       unlockedBy: [
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-a",
-          targetQuestId: "q-b",
+          sourceTaskId: "q-a",
+          targetTaskId: "q-b",
           targetTraderId: PRAPOR_ID,
           targetStatuses: [4],
           availableAfterSeconds: 3600,
@@ -598,31 +593,31 @@ describe("progressionIntel engine", () => {
         { kind: "TraderLoyalty", traderId: PRAPOR_ID, compareMethod: ">=", value: 3 },
       ],
     });
-    const qFastSide = makeQuest({
-      questId: "q-fast",
+    const qFastSide = makeTask({
+      taskId: "q-fast",
       traderId: THERAPIST_ID,
       minLevel: 12,
       acceptDelaySecondsMin: 600,
     });
-    const qTarget = makeQuest({
-      questId: "q-target",
+    const qTarget = makeTask({
+      taskId: "q-target",
       traderId: THERAPIST_ID,
       minLevel: 25,
-      prerequisiteQuestIds: ["q-b", "q-fast"],
+      prerequisiteTaskIds: ["q-b", "q-fast"],
       acceptDelaySecondsMin: 7200,
       unlockedBy: [
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-b",
-          targetQuestId: "q-target",
+          sourceTaskId: "q-b",
+          targetTaskId: "q-target",
           targetTraderId: THERAPIST_ID,
           targetStatuses: [4],
           availableAfterSeconds: 7200,
         },
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-fast",
-          targetQuestId: "q-target",
+          sourceTaskId: "q-fast",
+          targetTaskId: "q-target",
           targetTraderId: THERAPIST_ID,
           targetStatuses: [4],
           availableAfterSeconds: 1200,
@@ -637,7 +632,7 @@ describe("progressionIntel engine", () => {
       modVersion: "4.1.0",
       indexVersion: "path-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0 },
         { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1 },
@@ -645,32 +640,32 @@ describe("progressionIntel engine", () => {
       maps: [],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "path-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 2, questCount: 5, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 2, taskCount: 5, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: PRAPOR_ID, name: "Prapor", quests: [qDone, qA, qB] },
-        { traderId: THERAPIST_ID, name: "Therapist", quests: [qFastSide, qTarget] },
+        { traderId: PRAPOR_ID, name: "Prapor", tasks: [qDone, qA, qB] },
+        { traderId: THERAPIST_ID, name: "Therapist", tasks: [qFastSide, qTarget] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const nowUnix = 1_700_000_000;
     const statusMaps = buildLiveStatusMaps([
-      { questId: "q-done", status: QuestStatus.Success, completedConditionIds: [], objectives: [] },
+      { taskId: "q-done", status: TaskStatus.Success, completedConditionIds: [], objectives: [] },
       // Live AvailableAfter countdown of 1000s overrides q-a's static 1800s acceptDelaySecondsMin
       {
-        questId: "q-a",
-        status: QuestStatus.AvailableAfter,
+        taskId: "q-a",
+        status: TaskStatus.AvailableAfter,
         completedConditionIds: [],
         objectives: [],
         availableAfterUnlockUnix: nowUnix + 1000,
       },
     ]);
-    const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+    const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
       [PRAPOR_ID, makeTraderStatus(PRAPOR_ID, 2, 0.25)],
       [THERAPIST_ID, makeTraderStatus(THERAPIST_ID, 2, 0.3)],
     ]);
@@ -685,8 +680,8 @@ describe("progressionIntel engine", () => {
     );
 
     // q-done is completed, so remaining nodes are q-a, q-b, q-fast, q-target
-    expect(breakdown.remainingQuestCount).toBe(4);
-    expect(breakdown.remainingQuestIds.sort()).toEqual(["q-a", "q-b", "q-fast", "q-target"]);
+    expect(breakdown.remainingTaskCount).toBe(4);
+    expect(breakdown.remainingTaskIds.sort()).toEqual(["q-a", "q-b", "q-fast", "q-target"]);
     expect(breakdown.maxMinLevel).toBe(25);
     expect(breakdown.levelDelta).toBe(5);
 
@@ -702,7 +697,7 @@ describe("progressionIntel engine", () => {
         requiredValue: 3,
         currentValue: 2,
         compareMethod: ">=",
-        questIds: ["q-b"],
+        taskIds: ["q-b"],
       },
       {
         traderId: THERAPIST_ID,
@@ -711,40 +706,40 @@ describe("progressionIntel engine", () => {
         requiredValue: 0.4,
         currentValue: 0.3,
         compareMethod: ">=",
-        questIds: ["q-target"],
+        taskIds: ["q-target"],
       },
     ]);
   });
 
   it("resolves all 6 milestone presets (kappa, lightkeeper, gunsmith, btr, labyrinth, pinned)", () => {
-    const qKappaPrereq = makeQuest({ questId: "q-kp", traderId: PRAPOR_ID });
-    const qCollector = makeQuest({
-      questId: "collector",
+    const qKappaPrereq = makeTask({ taskId: "q-kp", traderId: PRAPOR_ID });
+    const qCollector = makeTask({
+      taskId: "collector",
       title: "Collector",
       traderId: PRAPOR_ID,
-      prerequisiteQuestIds: ["q-kp"],
+      prerequisiteTaskIds: ["q-kp"],
     });
-    const qLkPrereq = makeQuest({ questId: "q-lk-pre", traderId: MECHANIC_ID });
-    const qLightkeeper = makeQuest({
-      questId: "q-lk-1",
+    const qLkPrereq = makeTask({ taskId: "q-lk-pre", traderId: MECHANIC_ID });
+    const qLightkeeper = makeTask({
+      taskId: "q-lk-1",
       title: "Information Source",
       traderId: LIGHTKEEPER_TRADER_ID,
-      prerequisiteQuestIds: ["q-lk-pre"],
+      prerequisiteTaskIds: ["q-lk-pre"],
     });
-    const qGunsmith1 = makeQuest({
-      questId: "q-gs-1",
-      questName: "Gunsmith - Part 1",
+    const qGunsmith1 = makeTask({
+      taskId: "q-gs-1",
+      taskName: "Gunsmith - Part 1",
       title: "Gunsmith - Part 1",
       traderId: MECHANIC_ID,
     });
-    const qBtr = makeQuest({
-      questId: "q-btr-1",
+    const qBtr = makeTask({
+      taskId: "q-btr-1",
       title: "BTR Delivery",
       traderId: BTR_DRIVER_TRADER_ID,
-      prerequisiteQuestIds: ["q-kp"],
+      prerequisiteTaskIds: ["q-kp"],
     });
-    const qLabyrinth = makeQuest({
-      questId: "q-lab-1",
+    const qLabyrinth = makeTask({
+      taskId: "q-lab-1",
       title: "Maze Runner",
       traderId: THERAPIST_ID,
       objectives: [
@@ -752,10 +747,10 @@ describe("progressionIntel engine", () => {
           objectiveId: "o-lab",
           conditionId: "c-lab",
           rootConditionId: "c-lab",
-          questId: "q-lab-1",
+          taskId: "q-lab-1",
           map: { id: "labyrinth", name: "The Labyrinth", source: "LocationId" },
-          questType: "VisitPlace",
-          targetQuestId: null,
+          taskType: "VisitPlace",
+          targetTaskId: null,
           conditionText: "Enter The Labyrinth",
           requiredCount: 1,
           requiredItems: null,
@@ -772,7 +767,7 @@ describe("progressionIntel engine", () => {
       modVersion: "4.1.0",
       indexVersion: "preset-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0 },
         { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1 },
@@ -783,53 +778,53 @@ describe("progressionIntel engine", () => {
       maps: [],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "preset-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 5, questCount: 7, leafCount: 1, unresolvedLeafCount: 0 },
+      stats: { traderCount: 5, taskCount: 7, leafCount: 1, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: PRAPOR_ID, name: "Prapor", quests: [qKappaPrereq, qCollector] },
-        { traderId: THERAPIST_ID, name: "Therapist", quests: [qLabyrinth] },
-        { traderId: MECHANIC_ID, name: "Mechanic", quests: [qLkPrereq, qGunsmith1] },
-        { traderId: LIGHTKEEPER_TRADER_ID, name: "Lightkeeper", quests: [qLightkeeper] },
-        { traderId: BTR_DRIVER_TRADER_ID, name: "BTR Driver", quests: [qBtr] },
+        { traderId: PRAPOR_ID, name: "Prapor", tasks: [qKappaPrereq, qCollector] },
+        { traderId: THERAPIST_ID, name: "Therapist", tasks: [qLabyrinth] },
+        { traderId: MECHANIC_ID, name: "Mechanic", tasks: [qLkPrereq, qGunsmith1] },
+        { traderId: LIGHTKEEPER_TRADER_ID, name: "Lightkeeper", tasks: [qLightkeeper] },
+        { traderId: BTR_DRIVER_TRADER_ID, name: "BTR Driver", tasks: [qBtr] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
 
     const kappa = resolveMilestonePreset("kappa", index);
-    expect(kappa.targetQuestIds).toEqual(["collector"]);
-    expect(Array.from(kappa.chainQuestIds).sort()).toEqual(["collector", "q-kp"]);
+    expect(kappa.targetTaskIds).toEqual(["collector"]);
+    expect(Array.from(kappa.chainTaskIds).sort()).toEqual(["collector", "q-kp"]);
 
     const lk = resolveMilestonePreset("lightkeeper", index);
-    expect(lk.targetQuestIds).toEqual(["q-lk-1"]);
-    expect(Array.from(lk.chainQuestIds).sort()).toEqual(["q-lk-1", "q-lk-pre"]);
+    expect(lk.targetTaskIds).toEqual(["q-lk-1"]);
+    expect(Array.from(lk.chainTaskIds).sort()).toEqual(["q-lk-1", "q-lk-pre"]);
 
     const gunsmith = resolveMilestonePreset("gunsmith", index);
-    expect(gunsmith.targetQuestIds).toEqual(["q-gs-1"]);
-    expect(Array.from(gunsmith.chainQuestIds)).toEqual(["q-gs-1"]);
+    expect(gunsmith.targetTaskIds).toEqual(["q-gs-1"]);
+    expect(Array.from(gunsmith.chainTaskIds)).toEqual(["q-gs-1"]);
 
     const btr = resolveMilestonePreset("btr", index);
-    expect(btr.targetQuestIds).toEqual(["q-btr-1"]);
-    expect(Array.from(btr.chainQuestIds).sort()).toEqual(["q-btr-1", "q-kp"]);
+    expect(btr.targetTaskIds).toEqual(["q-btr-1"]);
+    expect(Array.from(btr.chainTaskIds).sort()).toEqual(["q-btr-1", "q-kp"]);
 
     const labyrinth = resolveMilestonePreset("labyrinth", index);
-    expect(labyrinth.targetQuestIds).toEqual(["q-lab-1"]);
-    expect(Array.from(labyrinth.chainQuestIds)).toEqual(["q-lab-1"]);
+    expect(labyrinth.targetTaskIds).toEqual(["q-lab-1"]);
+    expect(Array.from(labyrinth.chainTaskIds)).toEqual(["q-lab-1"]);
 
     const pinned = resolveMilestonePreset("pinned", index, {
-      pinnedQuestIds: new Set(["q-btr-1", "non-existent-id"]),
+      pinnedTaskIds: new Set(["q-btr-1", "non-existent-id"]),
     });
-    expect(pinned.targetQuestIds).toEqual(["q-btr-1"]);
-    expect(Array.from(pinned.chainQuestIds).sort()).toEqual(["q-btr-1", "q-kp"]);
+    expect(pinned.targetTaskIds).toEqual(["q-btr-1"]);
+    expect(Array.from(pinned.chainTaskIds).sort()).toEqual(["q-btr-1", "q-kp"]);
   });
 
   it("builds unlock search entries and supports multi-token + TPL reverse-lookup search", () => {
-    const q1 = makeQuest({
-      questId: "q-punisher-5",
+    const q1 = makeTask({
+      taskId: "q-punisher-5",
       title: "The Punisher - Part 5",
       traderId: PRAPOR_ID,
       rewards: [
@@ -847,11 +842,11 @@ describe("progressionIntel engine", () => {
         },
       ],
     });
-    const q2 = makeQuest({
-      questId: "q-collector",
+    const q2 = makeTask({
+      taskId: "q-collector",
       title: "Collector",
       traderId: PRAPOR_ID,
-      prerequisiteQuestIds: ["q-punisher-5"],
+      prerequisiteTaskIds: ["q-punisher-5"],
       rewards: [
         {
           type: "ProductionScheme",
@@ -862,29 +857,29 @@ describe("progressionIntel engine", () => {
       ],
     });
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
-      traders: [{ traderId: PRAPOR_ID, name: "Prapor", quests: [q1, q2] }],
+      stats: { traderCount: 1, taskCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
+      traders: [{ traderId: PRAPOR_ID, name: "Prapor", tasks: [q1, q2] }],
     };
     const meta: RaidBoardMetaDto = {
       modVersion: "4.1.0",
       indexVersion: "unlock-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "q-collector",
+      collectorTaskId: "q-collector",
       traders: [{ traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0 }],
       maps: [],
       specialItemTpls: [],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-punisher-5",
-        status: QuestStatus.Started,
+        taskId: "q-punisher-5",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -898,12 +893,12 @@ describe("progressionIntel engine", () => {
     // Multi-token search across label + trader
     const multiTokenMatches = searchUnlockEntries(entries, "bp prapor");
     expect(multiTokenMatches).toHaveLength(1);
-    expect(multiTokenMatches[0].questId).toBe("q-punisher-5");
+    expect(multiTokenMatches[0].taskId).toBe("q-punisher-5");
 
     // Template ID reverse-lookup search
     const tplMatches = searchUnlockEntries(entries, "5c0530ee86f774697952d952");
     expect(tplMatches).toHaveLength(1);
-    expect(tplMatches[0].questId).toBe("q-collector");
+    expect(tplMatches[0].taskId).toBe("q-collector");
     expect(tplMatches[0].rewardType).toBe("ProductionScheme");
   });
 

@@ -13,24 +13,29 @@ import {
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
-  type BuiltQuestIndex,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  type BuiltTaskIndex,
+  extractMapIdsFromRef,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isNonRaidMapId,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
-} from "../domain/questIndex";
+} from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber } from "../i18n";
 import { formatRewardTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
+import type { AppView, DashboardTab } from "../state/router";
 import { appStore, useAppStore } from "../state/store";
-import type { RequiredItemInventoryStackDto } from "../types/api";
+import type { RepeatableTaskDto, RequiredItemInventoryStackDto } from "../types/api";
 import { IconSearch } from "./Icons";
-import { EventCategoryBadge, QuestStatusBadge } from "./StatusViews";
+import { EventCategoryBadge, RepeatableCategoryBadge, TaskStatusBadge } from "./StatusViews";
 import { TraderOffersBadge } from "./TraderOffersBadge";
 
 interface CommandSearchModalProps {
   open: boolean;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   onClose: () => void;
 }
@@ -94,7 +99,7 @@ export function resolveSearchItemKeepVerdict(
 
 export function CommandSearchModal({
   open,
-  questIndex,
+  taskIndex,
   statusMaps,
   onClose,
 }: CommandSearchModalProps): JSX.Element | null {
@@ -157,19 +162,19 @@ export function CommandSearchModal({
   }, [open, activeIndex, keyboardNavSeq]);
 
   const allUnlockEntries = useMemo(
-    () => buildUnlockSearchEntries(questIndex, statusMaps),
-    [questIndex, statusMaps]
+    () => buildUnlockSearchEntries(taskIndex, statusMaps),
+    [taskIndex, statusMaps]
   );
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = questIndex.allQuests;
+    const list = taskIndex.allTasks;
     if (!q) {
-      // Show active quests first, then available, up to 24
+      // Show active tasks first, then available, up to 24
       return [...list]
         .sort((a, b) => {
-          const sA = getQuestStatus(a.questId, statusMaps);
-          const sB = getQuestStatus(b.questId, statusMaps);
+          const sA = getTaskStatus(a.taskId, statusMaps);
+          const sB = getTaskStatus(b.taskId, statusMaps);
           const prio = (s: number) => (s === 2 || s === 3 ? 0 : s === 1 || s === 9 ? 1 : 2);
           const pDiff = prio(sA) - prio(sB);
           if (pDiff !== 0) return pDiff;
@@ -178,29 +183,29 @@ export function CommandSearchModal({
         .slice(0, 24);
     }
 
-    const scored: Array<{ quest: (typeof list)[number]; score: number }> = [];
-    for (const quest of list) {
-      const title = getQuestDisplayTitle(quest).toLowerCase();
-      const traderName = (questIndex.traderById.get(quest.traderId)?.name ?? "").toLowerCase();
-      const idLower = quest.questId.toLowerCase();
+    const scored: Array<{ task: (typeof list)[number]; score: number }> = [];
+    for (const task of list) {
+      const title = getTaskDisplayTitle(task).toLowerCase();
+      const traderName = (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase();
+      const idLower = task.taskId.toLowerCase();
 
       if (title === q) {
-        scored.push({ quest, score: 100 });
+        scored.push({ task, score: 100 });
         continue;
       }
       if (title.startsWith(q)) {
-        scored.push({ quest, score: 80 });
+        scored.push({ task, score: 80 });
         continue;
       }
       if (title.includes(q)) {
-        scored.push({ quest, score: 60 });
+        scored.push({ task, score: 60 });
         continue;
       }
       if (traderName.includes(q) || idLower.includes(q)) {
-        scored.push({ quest, score: 40 });
+        scored.push({ task, score: 40 });
         continue;
       }
-      const flat = questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [];
+      const flat = taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? [];
       const hasObjMatch = flat.some(
         ({ node }) =>
           node.conditionText?.toLowerCase().includes(q) ||
@@ -210,18 +215,18 @@ export function CommandSearchModal({
           )
       );
       if (hasObjMatch) {
-        scored.push({ quest, score: 20 });
+        scored.push({ task, score: 20 });
       }
     }
 
-    scored.sort((a, b) => b.score - a.score || (a.quest.minLevel ?? 99) - (b.quest.minLevel ?? 99));
-    return scored.slice(0, 30).map((s) => s.quest);
-  }, [query, questIndex, statusMaps]);
+    scored.sort((a, b) => b.score - a.score || (a.task.minLevel ?? 99) - (b.task.minLevel ?? 99));
+    return scored.slice(0, 30).map((s) => s.task);
+  }, [query, taskIndex, statusMaps]);
 
   const fullAllocation = useMemo(() => {
     if (!open) return null;
     return buildItemAllocations(
-      questIndex,
+      taskIndex,
       statusMaps,
       state.inventoryStacks,
       state.hideoutProgress,
@@ -230,24 +235,24 @@ export function CommandSearchModal({
         sourceFilter: "all",
         nextHideoutStageOnly: false,
         includeRepeatables: true,
-        repeatableQuests: state.repeatableQuests,
+        repeatableTasks: state.repeatableTasks,
         pinnedOnly: false,
       }
     );
   }, [
     open,
-    questIndex,
+    taskIndex,
     statusMaps,
     state.inventoryStacks,
     state.hideoutProgress,
     state.allocationPriority,
-    state.repeatableQuests,
+    state.repeatableTasks,
   ]);
 
   const itemCatalog = useMemo(() => {
     if (!open) return [];
-    const labelMap = buildItemLabelsByTpl(questIndex, {
-      repeatableQuests: state.repeatableQuests,
+    const labelMap = buildItemLabelsByTpl(taskIndex, {
+      repeatableTasks: state.repeatableTasks,
       loadout: state.loadout,
       hideoutProgress: state.hideoutProgress,
     });
@@ -265,8 +270,8 @@ export function CommandSearchModal({
     return Array.from(labelMap.entries()).map(([tpl, label]) => ({ tpl, label }));
   }, [
     open,
-    questIndex,
-    state.repeatableQuests,
+    taskIndex,
+    state.repeatableTasks,
     state.loadout,
     state.hideoutProgress,
     fullAllocation,
@@ -311,7 +316,7 @@ export function CommandSearchModal({
       ...entry,
       traderOffers: evaluateTraderOffersForTpls([entry.tpl], {
         traderOffers: state.meta?.traderOffers,
-        questIndex,
+        taskIndex,
         statusMaps,
         traderStatusById: state.traderStatusById,
         inventoryStacks: state.inventoryStacks,
@@ -324,7 +329,7 @@ export function CommandSearchModal({
     itemCatalog,
     state.inventoryStacks,
     state.meta?.traderOffers,
-    questIndex,
+    taskIndex,
     statusMaps,
     state.traderStatusById,
     locale,
@@ -335,7 +340,202 @@ export function CommandSearchModal({
     return searchUnlockEntries(allUnlockEntries, query, 5);
   }, [allUnlockEntries, query]);
 
-  const totalItems = matches.length + itemMatches.length + unlockMatches.length;
+  const operationalMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const activeRepeatables = (state.repeatableTasks ?? []).filter(
+      (rq) => isTaskActiveStatus(rq.status) || isTaskAvailableStatus(rq.status)
+    );
+    const scored: Array<{ task: RepeatableTaskDto; primaryMapId: string | null; score: number }> =
+      [];
+    for (const rq of activeRepeatables) {
+      const titleLower = rq.title.toLowerCase();
+      const traderLower = (rq.traderName ?? "").toLowerCase();
+      const catLower = (rq.category ?? "").toLowerCase();
+      const objText = rq.objectives
+        .map((o) => `${o.text ?? ""} ${o.map?.name ?? ""}`)
+        .join(" ")
+        .toLowerCase();
+      const haystack = `${titleLower} ${traderLower} ${catLower} ${rq.taskId.toLowerCase()} ${objText}`;
+      if (!tokens.every((tok) => haystack.includes(tok))) continue;
+
+      let score = 0;
+      if (titleLower === q) score += 100;
+      else if (titleLower.startsWith(q)) score += 80;
+      else if (titleLower.includes(q)) score += 60;
+      else score += 30;
+      if (isTaskActiveStatus(rq.status)) score += 20;
+
+      let primaryMapId: string | null = null;
+      for (const obj of rq.objectives ?? []) {
+        const mid = extractMapIdsFromRef(obj.map).find((id) => !isNonRaidMapId(id));
+        if (mid) {
+          primaryMapId = mid;
+          break;
+        }
+      }
+      scored.push({ task: rq, primaryMapId, score });
+    }
+    scored.sort((a, b) => b.score - a.score || a.task.title.localeCompare(b.task.title));
+    return scored.slice(0, 6);
+  }, [query, state.repeatableTasks]);
+
+  const hideoutMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !state.hideoutProgress) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored: Array<{
+      id: string;
+      kind: "area" | "craft";
+      areaType: number;
+      areaName: string;
+      title: string;
+      subtitle: string;
+      score: number;
+    }> = [];
+
+    for (const area of state.hideoutProgress.areas ?? []) {
+      const nameLower = area.name.toLowerCase();
+      const descLower = (area.currentStageDescription ?? "").toLowerCase();
+      const haystack = `${nameLower} ${descLower} hideout`;
+      if (!tokens.every((tok) => haystack.includes(tok))) continue;
+      let score = 100;
+      if (nameLower === q) score += 100;
+      else if (nameLower.startsWith(q)) score += 80;
+      else if (nameLower.includes(q)) score += 60;
+      scored.push({
+        id: `area-${area.type}`,
+        kind: "area",
+        areaType: area.type,
+        areaName: area.name,
+        title: area.name,
+        subtitle: t("hideout.stageProgress", { current: area.currentLevel, max: area.maxLevel }),
+        score,
+      });
+    }
+
+    for (const recipe of state.hideoutProgress.craftRecipes ?? []) {
+      const productLower = recipe.endProductLabel.toLowerCase();
+      const areaLower = recipe.areaName.toLowerCase();
+      const ingText = (recipe.ingredients ?? [])
+        .map((i) => i.label)
+        .join(" ")
+        .toLowerCase();
+      const haystack = `${productLower} ${areaLower} ${ingText} craft`;
+      if (!tokens.every((tok) => haystack.includes(tok))) continue;
+      let score = 0;
+      if (productLower === q) score += 90;
+      else if (productLower.startsWith(q)) score += 70;
+      else if (productLower.includes(q)) score += 50;
+      else score += 20;
+      scored.push({
+        id: `craft-${recipe.recipeId}`,
+        kind: "craft",
+        areaType: recipe.areaType,
+        areaName: recipe.areaName,
+        title: recipe.endProductLabel,
+        subtitle: t("craft.stationLevel", {
+          area: recipe.areaName,
+          level: recipe.requiredAreaLevel,
+        }),
+        score,
+      });
+    }
+
+    scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+    return scored.slice(0, 6);
+  }, [query, state.hideoutProgress, t]);
+
+  const navMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const shortcuts: Array<{
+      id: string;
+      label: string;
+      keywords: string;
+      action: () => void;
+    }> = [
+      {
+        id: "nav-raid-prep",
+        label: t("topbar.navRaidPrep"),
+        keywords: "raid prep maps loadout",
+        action: () => appStore.setView("raid-prep" as AppView),
+      },
+      {
+        id: "nav-tasks",
+        label: t("topbar.navTasks"),
+        keywords: "tasks quests traders unlocks",
+        action: () => appStore.setView("tasks" as AppView),
+      },
+      {
+        id: "nav-tree",
+        label: t("topbar.navTree"),
+        keywords: "task tree graph dependencies",
+        action: () => appStore.setView("tree" as AppView),
+      },
+      {
+        id: "nav-items",
+        label: `${t("topbar.navStashHideout")} · ${t("dashboard.tabItems")}`,
+        keywords: "stash required items sell keep",
+        action: () => appStore.setDashboardTab("items" as DashboardTab),
+      },
+      {
+        id: "nav-hideout",
+        label: `${t("topbar.navStashHideout")} · ${t("dashboard.tabHideout")}`,
+        keywords: "stash hideout stations crafts",
+        action: () => appStore.setDashboardTab("hideout" as DashboardTab),
+      },
+      {
+        id: "nav-gunsmith",
+        label: `${t("topbar.navStashHideout")} · ${t("dashboard.tabGunsmith")}`,
+        keywords: "stash gunsmith builds weapon",
+        action: () => appStore.setDashboardTab("gunsmith" as DashboardTab),
+      },
+      {
+        id: "nav-overview",
+        label: `${t("topbar.navDossier")} · ${t("dashboard.tabOverview")}`,
+        keywords: "dossier overview xp level",
+        action: () => appStore.setDashboardTab("overview" as DashboardTab),
+      },
+      {
+        id: "nav-skills",
+        label: `${t("topbar.navDossier")} · ${t("dashboard.tabSkills")}`,
+        keywords: "dossier skills",
+        action: () => appStore.setDashboardTab("skills" as DashboardTab),
+      },
+      {
+        id: "nav-achievements",
+        label: `${t("topbar.navDossier")} · ${t("dashboard.tabAchievements")}`,
+        keywords: "dossier achievements",
+        action: () => appStore.setDashboardTab("achievements" as DashboardTab),
+      },
+      {
+        id: "nav-kappa",
+        label: `${t("topbar.navDossier")} · ${t("dashboard.tabTradersKappa")}`,
+        keywords: "dossier traders kappa collector",
+        action: () => appStore.setDashboardTab("kappa" as DashboardTab),
+      },
+      {
+        id: "nav-settings",
+        label: t("topbar.navSettings"),
+        keywords: "settings profile backup language",
+        action: () => appStore.setView("settings" as AppView),
+      },
+    ];
+
+    return shortcuts
+      .filter((s) => s.label.toLowerCase().includes(q) || s.keywords.toLowerCase().includes(q))
+      .slice(0, 4);
+  }, [query, t]);
+
+  const totalItems =
+    matches.length +
+    operationalMatches.length +
+    hideoutMatches.length +
+    itemMatches.length +
+    unlockMatches.length +
+    navMatches.length;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -343,16 +543,67 @@ export function CommandSearchModal({
 
   if (!open) return null;
 
-  const activeEntry =
-    activeIndex < matches.length
-      ? { kind: "quest" as const, questId: matches[activeIndex]?.questId ?? "" }
-      : activeIndex < matches.length + itemMatches.length
-        ? { kind: "item" as const }
-        : {
-            kind: "unlock" as const,
-            questId:
-              unlockMatches[activeIndex - matches.length - itemMatches.length]?.questId ?? "",
-          };
+  const openOperationalTask = (rq: RepeatableTaskDto, primaryMapId: string | null) => {
+    if (primaryMapId) {
+      appStore.openRaidPrepForMap(primaryMapId);
+    } else {
+      appStore.navigate({
+        view: "tasks",
+        mode: "trader",
+        trader: rq.traderId || state.route.trader,
+        task: null,
+      });
+    }
+    onClose();
+  };
+
+  type ActiveEntry =
+    | { kind: "task"; taskId: string }
+    | { kind: "operational"; task: RepeatableTaskDto; primaryMapId: string | null }
+    | { kind: "hideout"; areaType: number }
+    | { kind: "item"; tpl: string }
+    | { kind: "unlock"; taskId: string; isAchievement: boolean; achievementId?: string }
+    | { kind: "nav"; action: () => void };
+
+  const resolveActiveEntry = (): ActiveEntry | null => {
+    let offset = 0;
+    if (activeIndex < offset + matches.length) {
+      return { kind: "task", taskId: matches[activeIndex - offset]?.taskId ?? "" };
+    }
+    offset += matches.length;
+    if (activeIndex < offset + operationalMatches.length) {
+      const op = operationalMatches[activeIndex - offset];
+      return op ? { kind: "operational", task: op.task, primaryMapId: op.primaryMapId } : null;
+    }
+    offset += operationalMatches.length;
+    if (activeIndex < offset + hideoutMatches.length) {
+      const ho = hideoutMatches[activeIndex - offset];
+      return ho ? { kind: "hideout", areaType: ho.areaType } : null;
+    }
+    offset += hideoutMatches.length;
+    if (activeIndex < offset + itemMatches.length) {
+      const item = itemMatches[activeIndex - offset];
+      return item ? { kind: "item", tpl: item.tpl } : null;
+    }
+    offset += itemMatches.length;
+    if (activeIndex < offset + unlockMatches.length) {
+      const unlock = unlockMatches[activeIndex - offset];
+      return unlock
+        ? {
+            kind: "unlock",
+            taskId: unlock.taskId,
+            isAchievement: unlock.sourceKind === "achievement",
+            achievementId: unlock.achievementId,
+          }
+        : null;
+    }
+    offset += unlockMatches.length;
+    if (activeIndex < offset + navMatches.length) {
+      const nav = navMatches[activeIndex - offset];
+      return nav ? { kind: "nav", action: nav.action } : null;
+    }
+    return null;
+  };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -375,16 +626,41 @@ export function CommandSearchModal({
     }
     if (e.key === "Enter" && totalItems > 0) {
       e.preventDefault();
-      if (activeEntry.kind === "item") {
-        appStore.setDashboardTab("items");
+      const activeEntry = resolveActiveEntry();
+      if (!activeEntry) return;
+      if (activeEntry.kind === "operational") {
+        openOperationalTask(activeEntry.task, activeEntry.primaryMapId);
+        return;
+      }
+      if (activeEntry.kind === "hideout") {
+        appStore.openHideoutStation(activeEntry.areaType);
         onClose();
         return;
       }
-      if (activeEntry.questId) {
-        if (e.shiftKey) {
-          appStore.focusQuestPath(activeEntry.questId);
+      if (activeEntry.kind === "item") {
+        appStore.openItemInStash(activeEntry.tpl);
+        onClose();
+        return;
+      }
+      if (activeEntry.kind === "nav") {
+        activeEntry.action();
+        onClose();
+        return;
+      }
+      if (activeEntry.kind === "unlock" && activeEntry.isAchievement) {
+        if (activeEntry.achievementId) {
+          appStore.openAchievementInDossier(activeEntry.achievementId);
         } else {
-          appStore.openQuestDrawer(activeEntry.questId);
+          appStore.setDashboardTab("achievements");
+        }
+        onClose();
+        return;
+      }
+      if (activeEntry.taskId) {
+        if (e.shiftKey) {
+          appStore.focusTaskPath(activeEntry.taskId);
+        } else {
+          appStore.openTaskDrawer(activeEntry.taskId);
         }
         onClose();
       }
@@ -430,60 +706,60 @@ export function CommandSearchModal({
         </div>
 
         <div class="nrc-command-results" role="listbox" ref={listRef}>
-          {matches.length === 0 && itemMatches.length === 0 && unlockMatches.length === 0 ? (
+          {totalItems === 0 ? (
             <div class="nrc-empty-inline">{t("search.noMatches", { query })}</div>
           ) : (
             <>
-              {matches.map((quest, idx) => {
-                const trader = questIndex.traderById.get(quest.traderId);
-                const color = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
-                const status = getQuestStatus(quest.questId, statusMaps);
-                const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
+              {matches.map((task, idx) => {
+                const trader = taskIndex.traderById.get(task.traderId);
+                const color = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
+                const status = getTaskStatus(task.taskId, statusMaps);
+                const isKappa = taskIndex.kappaRequiredIds.has(task.taskId);
                 const active = idx === activeIndex;
                 return (
                   <div
-                    key={quest.questId}
+                    key={task.taskId}
                     role="option"
                     tabIndex={-1}
                     aria-selected={active}
                     class={`nrc-command-item ${active ? "is-active" : ""}`}
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => {
-                      appStore.openQuestDrawer(quest.questId);
+                      appStore.openTaskDrawer(task.taskId);
                       onClose();
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        appStore.openQuestDrawer(quest.questId);
+                        appStore.openTaskDrawer(task.taskId);
                         onClose();
                       }
                     }}
                   >
                     <div class="nrc-command-item-main">
                       <span class="nrc-trader-dot" style={{ backgroundColor: color }} />
-                      <span class="nrc-command-title">{getQuestDisplayTitle(quest)}</span>
+                      <span class="nrc-command-title">{getTaskDisplayTitle(task)}</span>
                       {isKappa && <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>}
-                      {quest.isModded && (
+                      {task.isModded && (
                         <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>
                       )}
-                      <EventCategoryBadge event={quest.event} compact />
+                      <EventCategoryBadge event={task.event} compact />
                     </div>
                     <div class="nrc-command-item-meta">
-                      <span class="nrc-text-secondary">{trader?.name ?? quest.traderId}</span>
-                      {quest.minLevel !== null && (
+                      <span class="nrc-text-secondary">{trader?.name ?? task.traderId}</span>
+                      {task.minLevel !== null && (
                         <span class="nrc-mono nrc-text-muted">
-                          {t("common.levelPlus", { level: quest.minLevel })}
+                          {t("common.levelPlus", { level: task.minLevel })}
                         </span>
                       )}
-                      <QuestStatusBadge status={status} compact />
+                      <TaskStatusBadge status={status} compact />
                       <button
                         type="button"
                         class="nrc-btn-ghost-xs"
                         title={t("search.focusPathTitle")}
                         onClick={(e) => {
                           e.stopPropagation();
-                          appStore.focusQuestPath(quest.questId);
+                          appStore.focusTaskPath(task.taskId);
                           onClose();
                         }}
                       >
@@ -494,11 +770,96 @@ export function CommandSearchModal({
                 );
               })}
 
+              {operationalMatches.length > 0 && (
+                <>
+                  <div class="nrc-command-section-head">{t("search.operationalHeading")}</div>
+                  {operationalMatches.map((op, oIdx) => {
+                    const combinedIdx = matches.length + oIdx;
+                    const active = combinedIdx === activeIndex;
+                    return (
+                      <div
+                        key={`op-${op.task.taskId}`}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={active}
+                        class={`nrc-command-item ${active ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(combinedIdx)}
+                        onClick={() => openOperationalTask(op.task, op.primaryMapId)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            openOperationalTask(op.task, op.primaryMapId);
+                          }
+                        }}
+                      >
+                        <div class="nrc-command-item-main">
+                          <RepeatableCategoryBadge category={op.task.category} compact />
+                          <span class="nrc-command-title">{op.task.title}</span>
+                        </div>
+                        <div class="nrc-command-item-meta">
+                          <span class="nrc-text-secondary">{op.task.traderName}</span>
+                          {op.primaryMapId && (
+                            <span class="nrc-tag">
+                              {taskIndex.mapById.get(op.primaryMapId)?.name ?? op.primaryMapId}
+                            </span>
+                          )}
+                          <TaskStatusBadge status={op.task.status} compact />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
+              {hideoutMatches.length > 0 && (
+                <>
+                  <div class="nrc-command-section-head">{t("search.hideoutHeading")}</div>
+                  {hideoutMatches.map((ho, hIdx) => {
+                    const combinedIdx = matches.length + operationalMatches.length + hIdx;
+                    const active = combinedIdx === activeIndex;
+                    return (
+                      <div
+                        key={ho.id}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={active}
+                        class={`nrc-command-item ${active ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(combinedIdx)}
+                        onClick={() => {
+                          appStore.openHideoutStation(ho.areaType);
+                          onClose();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            appStore.openHideoutStation(ho.areaType);
+                            onClose();
+                          }
+                        }}
+                      >
+                        <div class="nrc-command-item-main">
+                          <span class="nrc-reward-type">
+                            {ho.kind === "craft"
+                              ? t("dashboard.craftSourceTag")
+                              : t("objectiveType.hideout")}
+                          </span>
+                          <span class="nrc-command-title">{ho.title}</span>
+                        </div>
+                        <div class="nrc-command-item-meta">
+                          <span class="nrc-text-secondary nrc-mono">{ho.subtitle}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+
               {itemMatches.length > 0 && (
                 <>
                   <div class="nrc-command-section-head">{t("search.itemsHeading")}</div>
                   {itemMatches.map((item, iIdx) => {
-                    const combinedIdx = matches.length + iIdx;
+                    const combinedIdx =
+                      matches.length + operationalMatches.length + hideoutMatches.length + iIdx;
                     const active = combinedIdx === activeIndex;
                     return (
                       <div
@@ -509,13 +870,13 @@ export function CommandSearchModal({
                         class={`nrc-command-item ${item.traderOffers.length > 0 ? "has-offers" : ""} ${active ? "is-active" : ""}`}
                         onMouseEnter={() => setActiveIndex(combinedIdx)}
                         onClick={() => {
-                          appStore.setDashboardTab("items");
+                          appStore.openItemInStash(item.tpl);
                           onClose();
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            appStore.setDashboardTab("items");
+                            appStore.openItemInStash(item.tpl);
                             onClose();
                           }
                         }}
@@ -554,8 +915,8 @@ export function CommandSearchModal({
                               requiresFir={item.verdict.firNeeded > 0}
                               compact
                               maxVisible={2}
-                              onOpenQuest={(qid) => {
-                                appStore.openQuestDrawer(qid);
+                              onOpenTask={(tid) => {
+                                appStore.openTaskDrawer(tid);
                                 onClose();
                               }}
                             />
@@ -571,10 +932,16 @@ export function CommandSearchModal({
                 <>
                   <div class="nrc-command-section-head">{t("search.unlocksHeading")}</div>
                   {unlockMatches.map((unlock, uIdx) => {
-                    const combinedIdx = matches.length + itemMatches.length + uIdx;
+                    const combinedIdx =
+                      matches.length +
+                      operationalMatches.length +
+                      hideoutMatches.length +
+                      itemMatches.length +
+                      uIdx;
                     const active = combinedIdx === activeIndex;
-                    const color = questIndex.traderColorById.get(unlock.traderId) ?? "#64748b";
+                    const color = taskIndex.traderColorById.get(unlock.traderId) ?? "#64748b";
                     const isOnAccept = unlock.stage?.trim().toLowerCase() === "started";
+                    const isAchievement = unlock.sourceKind === "achievement";
 
                     return (
                       <div
@@ -585,13 +952,29 @@ export function CommandSearchModal({
                         class={`nrc-command-item ${active ? "is-active" : ""}`}
                         onMouseEnter={() => setActiveIndex(combinedIdx)}
                         onClick={() => {
-                          appStore.openQuestDrawer(unlock.questId);
+                          if (isAchievement) {
+                            if (unlock.achievementId) {
+                              appStore.openAchievementInDossier(unlock.achievementId);
+                            } else {
+                              appStore.setDashboardTab("achievements");
+                            }
+                          } else {
+                            appStore.openTaskDrawer(unlock.taskId);
+                          }
                           onClose();
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            appStore.openQuestDrawer(unlock.questId);
+                            if (isAchievement) {
+                              if (unlock.achievementId) {
+                                appStore.openAchievementInDossier(unlock.achievementId);
+                              } else {
+                                appStore.setDashboardTab("achievements");
+                              }
+                            } else {
+                              appStore.openTaskDrawer(unlock.taskId);
+                            }
                             onClose();
                           }
                         }}
@@ -608,21 +991,61 @@ export function CommandSearchModal({
                         <div class="nrc-command-item-meta">
                           <span class="nrc-trader-inline nrc-text-secondary">
                             <span class="nrc-trader-dot" style={{ backgroundColor: color }} />
-                            <span>{unlock.questTitle}</span>
+                            <span>{unlock.taskTitle}</span>
                           </span>
-                          <QuestStatusBadge status={unlock.questStatus} compact />
+                          <TaskStatusBadge status={unlock.taskStatus} compact />
                           <button
                             type="button"
                             class="nrc-btn-ghost-xs"
                             title={t("search.focusPathTitle")}
                             onClick={(e) => {
                               e.stopPropagation();
-                              appStore.focusQuestPath(unlock.questId);
+                              appStore.focusTaskPath(unlock.taskId);
                               onClose();
                             }}
                           >
                             {t("common.path")}
                           </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+              {navMatches.length > 0 && (
+                <>
+                  <div class="nrc-command-section-head">{t("topbar.navLabel")}</div>
+                  {navMatches.map((nav, nIdx) => {
+                    const combinedIdx =
+                      matches.length +
+                      operationalMatches.length +
+                      hideoutMatches.length +
+                      itemMatches.length +
+                      unlockMatches.length +
+                      nIdx;
+                    const active = combinedIdx === activeIndex;
+                    return (
+                      <div
+                        key={nav.id}
+                        role="option"
+                        tabIndex={-1}
+                        aria-selected={active}
+                        class={`nrc-command-item ${active ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(combinedIdx)}
+                        onClick={() => {
+                          nav.action();
+                          onClose();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            nav.action();
+                            onClose();
+                          }
+                        }}
+                      >
+                        <div class="nrc-command-item-main">
+                          <span class="nrc-command-title">{nav.label}</span>
                         </div>
                       </div>
                     );

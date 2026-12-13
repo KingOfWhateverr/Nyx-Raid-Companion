@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import type { PostRaidRecapEvent } from "../domain/liveLoadout";
-import type { BuiltQuestIndex } from "../domain/questIndex";
+import type { BuiltTaskIndex } from "../domain/taskIndex";
 import { formatNumber, formatTime, type Translator } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { IconClose } from "./Icons";
@@ -23,15 +23,15 @@ export function getRecapEventBadge(
             : event.title,
         tone: "is-gold",
       };
-    case "quest_completed":
+    case "task_completed":
       return { label: t("recap.kindCompleted"), tone: "is-complete" };
-    case "quest_ready":
+    case "task_ready":
       return { label: t("recap.kindReady"), tone: "is-handin" };
-    case "quest_failed":
+    case "task_failed":
       return { label: t("recap.kindFailed"), tone: "is-failed" };
-    case "quest_started":
+    case "task_started":
       return { label: t("recap.kindStarted"), tone: "is-active" };
-    case "quest_unlocked":
+    case "task_unlocked":
       return { label: t("recap.kindUnlocked"), tone: "is-available" };
     case "objective_completed":
       return { label: t("recap.kindObjDone"), tone: "is-complete" };
@@ -51,7 +51,7 @@ export function getRecapEventBadge(
             : t("recap.kindFir"),
         tone: "is-gold",
       };
-    case "quest_raid_item":
+    case "task_raid_item":
       return { label: t("recap.kindQuestItem"), tone: "is-warn" };
     case "hideout_upgraded":
       return { label: t("recap.kindHideoutUpgraded"), tone: "is-complete" };
@@ -59,18 +59,43 @@ export function getRecapEventBadge(
       return { label: t("recap.kindHideoutReady"), tone: "is-handin" };
     case "craft_ready":
       return { label: t("recap.kindCraftReady"), tone: "is-gold" };
+    default: {
+      const legacyKind = String(event.kind);
+      if (legacyKind === "quest_completed") {
+        return { label: t("recap.kindCompleted"), tone: "is-complete" };
+      }
+      if (legacyKind === "quest_ready") {
+        return { label: t("recap.kindReady"), tone: "is-handin" };
+      }
+      if (legacyKind === "quest_failed") {
+        return { label: t("recap.kindFailed"), tone: "is-failed" };
+      }
+      if (legacyKind === "quest_started") {
+        return { label: t("recap.kindStarted"), tone: "is-active" };
+      }
+      if (legacyKind === "quest_unlocked") {
+        return { label: t("recap.kindUnlocked"), tone: "is-available" };
+      }
+      if (legacyKind === "quest_raid_item") {
+        return { label: t("recap.kindQuestItem"), tone: "is-warn" };
+      }
+      return {
+        label: event.title || t("recap.kindProgress"),
+        tone: "is-active",
+      };
+    }
   }
 }
 
 export function RecapEventList({
   events,
-  questIndex,
-  onOpenQuest,
+  taskIndex,
+  onOpenTask,
   compact = false,
 }: {
   events: readonly PostRaidRecapEvent[];
-  questIndex: BuiltQuestIndex | null;
-  onOpenQuest: (questId: string) => void;
+  taskIndex: BuiltTaskIndex | null;
+  onOpenTask: (taskId: string) => void;
   compact?: boolean;
 }): JSX.Element {
   const { locale, t } = useTranslation();
@@ -79,19 +104,19 @@ export function RecapEventList({
     <div class={`nrc-recap-list ${compact ? "is-compact" : ""}`}>
       {events.map((event) => {
         const badge = getRecapEventBadge(event, t, locale);
-        const canOpenQuest = Boolean(event.questId && questIndex?.questById.has(event.questId));
-        const questId = event.questId;
+        const taskId = event.taskId ?? (event as { questId?: string }).questId;
+        const canOpenTask = Boolean(taskId && taskIndex?.taskById.has(taskId));
 
         return (
           <div key={event.id} class="nrc-recap-row">
             <span class={`nrc-recap-delta-tag nrc-mono ${badge.tone}`}>{badge.label}</span>
             <div class="nrc-recap-row-body">
               <div class="nrc-recap-row-top">
-                {canOpenQuest && questId ? (
+                {canOpenTask && taskId ? (
                   <button
                     type="button"
-                    class="nrc-link-btn nrc-recap-quest-link"
-                    onClick={() => onOpenQuest(questId)}
+                    class="nrc-link-btn nrc-recap-task-link"
+                    onClick={() => onOpenTask(taskId)}
                   >
                     {event.title}
                   </button>
@@ -115,17 +140,17 @@ export function RecapEventList({
 
 interface PostRaidRecapPopoverProps {
   events: readonly PostRaidRecapEvent[];
-  questIndex: BuiltQuestIndex | null;
+  taskIndex: BuiltTaskIndex | null;
   onClose: () => void;
-  onOpenQuest: (questId: string) => void;
+  onOpenTask: (taskId: string) => void;
   onClear: () => void;
 }
 
 export function PostRaidRecapPopover({
   events,
-  questIndex,
+  taskIndex,
   onClose,
-  onOpenQuest,
+  onOpenTask,
   onClear,
 }: PostRaidRecapPopoverProps): JSX.Element {
   const { t } = useTranslation();
@@ -159,7 +184,7 @@ export function PostRaidRecapPopover({
             <p class="nrc-text-muted nrc-text-sm">{t("recap.emptyHint")}</p>
           </div>
         ) : (
-          <RecapEventList events={events} questIndex={questIndex} onOpenQuest={onOpenQuest} />
+          <RecapEventList events={events} taskIndex={taskIndex} onOpenTask={onOpenTask} />
         )}
       </div>
     </div>

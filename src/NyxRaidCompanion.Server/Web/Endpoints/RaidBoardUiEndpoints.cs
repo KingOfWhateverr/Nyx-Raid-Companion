@@ -126,11 +126,55 @@ internal static class RaidBoardUiEndpoints
         await WriteCachedImageAssetAsync(context, asset);
     }
 
+    internal static Task WriteTaskImageAsync(HttpContext context)
+    {
+        var taskId = context.Request.RouteValues["taskId"]?.ToString();
+        var images = context.RequestServices.GetRequiredService<TaskImageResolver>();
+        images.TryGetTaskImageFilePath(taskId, out var filePath);
+        return WriteResolvedImageAssetAsync(context, filePath);
+    }
+
+    internal static Task WriteHandbookIconAsync(HttpContext context)
+    {
+        var iconFile = context.Request.RouteValues["iconFile"]?.ToString();
+        var catalog = context.RequestServices.GetRequiredService<HandbookAssetAndPriceCatalog>();
+        catalog.TryGetHandbookIconFilePath(iconFile, out var filePath);
+        return WriteResolvedImageAssetAsync(context, filePath);
+    }
+
+    internal static Task WriteFactionCrestAsync(HttpContext context)
+    {
+        var side = context.Request.RouteValues["side"]?.ToString();
+        var images = context.RequestServices.GetRequiredService<TaskImageResolver>();
+        images.TryGetFactionCrestFilePath(side, out var filePath);
+        return WriteResolvedImageAssetAsync(context, filePath);
+    }
+
+    internal static Task WriteHideoutIconAsync(HttpContext context)
+    {
+        var iconName = context.Request.RouteValues["iconName"]?.ToString();
+        var catalog = context.RequestServices.GetRequiredService<HandbookAssetAndPriceCatalog>();
+        catalog.TryGetHideoutIconFilePath(iconName, out var filePath);
+        return WriteResolvedImageAssetAsync(context, filePath);
+    }
+
+    private static Task WriteResolvedImageAssetAsync(HttpContext context, string? filePath)
+    {
+        if (!RaidBoardUiMetadataHelper.TryDescribeAssetFile(filePath, out var asset) || asset is null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.Headers["Cache-Control"] = "no-store";
+            return Task.CompletedTask;
+        }
+
+        return WriteCachedImageAssetAsync(context, asset, immutable: true);
+    }
+
     internal static async Task WriteMetaAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
     {
         try
         {
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
@@ -140,6 +184,7 @@ internal static class RaidBoardUiEndpoints
             var traderAssortOffers = context.RequestServices.GetService<SptTraderAssortOfferCatalog>();
             var hideoutCatalog = context.RequestServices.GetService<HideoutCatalogFileService>();
             var productionCatalog = context.RequestServices.GetService<HideoutProductionCatalogFileService>();
+            var handbookCatalog = context.RequestServices.GetService<HandbookAssetAndPriceCatalog>();
 
             var tree = provider.GetOrBuildTree();
             var indexState = provider.GetIndexBuildStateSnapshot();
@@ -156,7 +201,8 @@ internal static class RaidBoardUiEndpoints
                 traderAssortOffers,
                 hideoutCatalog,
                 productionCatalog,
-                context.RequestServices.GetService<QuestKeyCatalog>());
+                context.RequestServices.GetService<TaskKeyCatalog>(),
+                handbookCatalog: handbookCatalog);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(payload, RaidBoardEndpointUtilities.JsonOptions);
@@ -172,14 +218,23 @@ internal static class RaidBoardUiEndpoints
 
     private static async Task WriteCachedImageAssetAsync(
         HttpContext context,
-        RaidBoardUiMetadataHelper.AssetFileDescriptor asset)
+        RaidBoardUiMetadataHelper.AssetFileDescriptor asset,
+        bool immutable = false)
     {
         var etag = $"\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
-        context.Response.Headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800";
+        context.Response.Headers["Cache-Control"] = immutable
+            ? ImmutableCacheControl
+            : "public, max-age=86400, stale-while-revalidate=604800";
         context.Response.Headers.ETag = etag;
         context.Response.Headers.LastModified = asset.LastWriteUtc.ToString("R");
 
-        if (context.Request.Headers.IfNoneMatch.Any(value => string.Equals(value, etag, StringComparison.Ordinal)))
+        var ifNoneMatch = context.Request.Headers.IfNoneMatch;
+        var notModified = immutable
+            ? MatchesIfNoneMatch(ifNoneMatch, etag)
+                || (ifNoneMatch.Count == 0 && context.Request.GetTypedHeaders().IfModifiedSince is { } since
+                    && (asset.LastWriteUtc - since.UtcDateTime).TotalSeconds < 1)
+            : ifNoneMatch.Any(value => string.Equals(value, etag, StringComparison.Ordinal));
+        if (notModified)
         {
             context.Response.StatusCode = StatusCodes.Status304NotModified;
             return;

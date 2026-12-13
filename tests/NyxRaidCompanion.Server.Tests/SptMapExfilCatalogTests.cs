@@ -163,6 +163,36 @@ public sealed class SptMapExfilCatalogTests
     }
 
     [Fact]
+    public void DuplicateExfilsRetainEachItemAndEquipmentRequirement()
+    {
+        const string paracord = "5c12688486f77426843c7d32";
+        const string redRebel = "5c0126f40db834002a125382";
+        var map = new LocationBase
+        {
+            Id = "woods",
+            Exits =
+            [
+                new Exit { Name = "Cliff", PassageRequirement = RequirementState.Empty, RequiredSlot = EquipmentSlots.Backpack },
+                new Exit { Name = "CLIFF", PassageRequirement = RequirementState.HasItem, Id = paracord, RequirementTip = "Bring rope" },
+                new Exit { Name = "Cliff", PassageRequirement = RequirementState.WearsItem, Id = redRebel, RequiredSlot = EquipmentSlots.Scabbard },
+            ],
+            SecretExits = [new Exit { Name = "Boat", PassageRequirement = RequirementState.SecretTransferItem, Id = paracord, Count = 2 }],
+        };
+
+        var exfils = SptMapExfilCatalog.ExtractExfils(map, null, null);
+        var cliff = Assert.Single(exfils, static exfil => exfil.ExitName.Equals("Cliff", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(paracord, cliff.RequiredItemTpl);
+        Assert.Equal("Backpack", cliff.RequiredSlot);
+        Assert.Equal("Bring rope", cliff.RequirementTip);
+        Assert.Equal(3, cliff.Requirements!.Count);
+        Assert.Contains(cliff.Requirements, static requirement => requirement.PassageRequirement == "WearsItem"
+            && requirement.RequiredItemTpl == redRebel && requirement.RequiredSlot == "Scabbard");
+        var boat = Assert.Single(exfils, static exfil => exfil.ExitName == "Boat");
+        Assert.Equal(paracord, boat.RequiredItemTpl);
+        Assert.Equal(2, boat.RequiredItemCount);
+    }
+
+    [Fact]
     public void GetExfilsForMapResolvesCanonicalIdsSandboxHighFallbackAndPopulatesMetaPayload()
     {
         var locales = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -229,18 +259,18 @@ public sealed class SptMapExfilCatalogTests
                 QuestAssort = [],
             },
         };
-        var tree = new QuestTreeIndexResponseDto(
-            ApiVersion: "1.0.0",
+        var tree = new TaskTreeIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: "idx-exfils",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
-            Stats: new QuestTreeIndexStatsDto(1, 0, 0, 0),
-            Traders: [new QuestTreeTraderDto(PraporId, "Prapor", [])]);
+            Stats: new TaskTreeIndexStatsDto(1, 0, 0, 0),
+            Traders: [new TaskTreeTraderDto(PraporId, "Prapor", [])]);
 
         var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
             "0.1.0",
             tree,
-            new QuestIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null),
+            new TaskIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null),
             new MapLocaleResolver(localeCatalog),
             new TraderLocaleResolver(localeCatalog),
             new TraderAvatarResolver(tradersTable, new ImageRouterService(), new FileUtil()),
@@ -314,10 +344,10 @@ public sealed class SptMapExfilCatalogTests
             LocationServices = null!,
         });
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNames = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),

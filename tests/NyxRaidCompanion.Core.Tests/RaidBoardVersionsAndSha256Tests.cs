@@ -10,14 +10,14 @@ public sealed class RaidBoardVersionsAndSha256Tests
     [Fact]
     public void RaidBoardVersionsExposeUnifiedApiVersionAndSchemas()
     {
-        Assert.Equal("1.0.0", RaidBoardVersions.ApiVersion);
-        Assert.Equal("1.0.0", RaidBoardVersions.IndexParserRevision);
+        Assert.Equal("1.1.0", RaidBoardVersions.ApiVersion);
+        Assert.Equal("1.1.0", RaidBoardVersions.IndexParserRevision);
         Assert.Equal(1, RaidBoardVersions.Schemas.Pins);
-        Assert.Equal(2, RaidBoardVersions.Schemas.QuestVisibility);
+        Assert.Equal(2, RaidBoardVersions.Schemas.TaskVisibility);
         Assert.Equal(1, RaidBoardVersions.Schemas.Locale);
         Assert.Equal(1, RaidBoardVersions.Schemas.ProfileSelection);
-        Assert.Equal(3, RaidBoardVersions.Schemas.EventQuestsCatalog);
-        Assert.Equal(1, RaidBoardVersions.Schemas.QuestMapOverrides);
+        Assert.Equal(3, RaidBoardVersions.Schemas.EventTasksCatalog);
+        Assert.Equal(1, RaidBoardVersions.Schemas.TaskMapOverrides);
     }
 
     [Fact]

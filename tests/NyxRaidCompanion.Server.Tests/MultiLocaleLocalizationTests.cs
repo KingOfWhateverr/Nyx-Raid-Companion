@@ -36,35 +36,49 @@ namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class MultiLocaleLocalizationTests
 {
-    private const string QuestId = "111111111111111111111111";
+    private const string TaskId = "111111111111111111111111";
     private const string AssortId = "222222222222222222222222";
     private const string ItemTpl = "333333333333333333333333";
 
     [Theory]
+    [InlineData("en", "Task", "Do not complete the task Alpha", "Do not complete the linked task")]
+    [InlineData("ge", "Aufgabe", "Schließe die Aufgabe Alpha nicht ab", "Schließe die verknüpfte Aufgabe nicht ab")]
+    [InlineData("kr", "임무", "Alpha 임무를 완료하지 마세요", "연결된 임무를 완료하지 마세요")]
+    [InlineData("hu", "Feladat", "Ne teljesítsd a(z) Alpha feladatot", "Ne teljesítsd a kapcsolt feladatot")]
+    [InlineData("ro", "Sarcină", "Nu finaliza sarcina Alpha", "Nu finaliza sarcina asociată")]
+    [InlineData("po", "Tarefa", "Não conclua a tarefa Alpha", "Não conclua a tarefa vinculada")]
+    public void TaskPhrasesMatchTheLocaleGlossary(string locale, string mapLabel, string named, string fallback)
+    {
+        Assert.Equal(mapLabel, ServerPhraseCatalog.Get(locale, "map.task_progress"));
+        Assert.Equal(named, ServerPhraseCatalog.Format(locale, "fail.task_named", "Alpha"));
+        Assert.Equal(fallback, ServerPhraseCatalog.Get(locale, "fail.task_fallback"));
+    }
+
+    [Theory]
     [InlineData("ru", "Русский", "Главный квест")]
     [InlineData("jp", "日本語", "メインタスク")]
-    [InlineData("ge", "Deutsch", "Hauptquest")]
+    [InlineData("ge", "Deutsch", "Hauptaufgabe")]
     [InlineData("ch", "简体中文", "主线任务")]
     public void LocaleCatalogLoadsNonEnglishLocalesWithPerKeyFallbackAndPreservesEnglish(
         string localeCode,
         string languageName,
-        string localizedQuestName)
+        string localizedTaskName)
     {
-        var tempDirectory = CreateTempDirectory("nqt-locale-catalog");
+        var tempDirectory = CreateTempDirectory("nrc-locale-catalog");
         try
         {
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["en"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["quest.main.name"] = "English Main Quest",
-                    ["modded.quest.name"] = "Modded Quest Only In English",
-                    ["quest.blank.desc"] = "English fallback description"
+                    ["task.main.name"] = "English Main Task",
+                    ["modded.task.name"] = "Modded Task Only In English",
+                    ["task.blank.desc"] = "English fallback description"
                 },
                 [localeCode] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["quest.main.name"] = localizedQuestName,
-                    ["quest.blank.desc"] = "   "
+                    ["task.main.name"] = localizedTaskName,
+                    ["task.blank.desc"] = "   "
                 }
             };
             var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -76,17 +90,17 @@ public sealed class MultiLocaleLocalizationTests
             var stack = CreateLocaleStack(localesByCode, languages, initialLocale: localeCode, tempDirectory);
 
             Assert.Equal(localeCode, stack.LocaleCatalog.ActiveLocaleCode);
-            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("quest.main.name", out var mainValue));
-            Assert.Equal(localizedQuestName, mainValue);
+            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("task.main.name", out var mainValue));
+            Assert.Equal(localizedTaskName, mainValue);
 
-            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("modded.quest.name", out var fallbackValue));
-            Assert.Equal("Modded Quest Only In English", fallbackValue);
+            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("modded.task.name", out var fallbackValue));
+            Assert.Equal("Modded Task Only In English", fallbackValue);
 
-            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("quest.blank.desc", out var blankFallback));
+            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("task.blank.desc", out var blankFallback));
             Assert.Equal("English fallback description", blankFallback);
 
-            Assert.True(stack.LocaleCatalog.TryGetEnglishGlobalLocaleValue("quest.main.name", out var englishMain));
-            Assert.Equal("English Main Quest", englishMain);
+            Assert.True(stack.LocaleCatalog.TryGetEnglishGlobalLocaleValue("task.main.name", out var englishMain));
+            Assert.Equal("English Main Task", englishMain);
         }
         finally
         {
@@ -101,7 +115,7 @@ public sealed class MultiLocaleLocalizationTests
         Assert.Equal("bigmap", matchedEnglish);
         Assert.False(MapLocaleTextMatcher.TryMatchSingleCanonicalMap("Убить Диких на Таможне", out _));
 
-        var tempDirectory = CreateTempDirectory("nqt-locale-map");
+        var tempDirectory = CreateTempDirectory("nrc-locale-map");
         try
         {
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -127,9 +141,9 @@ public sealed class MultiLocaleLocalizationTests
 
             // 1. Russian locale: localized display text + English locale-key fallback -> bigmap ("Таможня").
             var ruStack = CreateLocaleStack(localesByCode, languages, initialLocale: "ru", IOPath.Combine(tempDirectory, "ru"));
-            var ruBuilder = CreateQuestIndexBuilderForMapFinalizer(ruStack);
+            var ruBuilder = CreateTaskIndexBuilderForMapFinalizer(ruStack);
 
-            var rawObjective = new QuestIndexObjectiveDto(
+            var rawObjective = new TaskIndexObjectiveDto(
                 RootConditionId: "root1",
                 RootConditionType: "CounterCreator",
                 Leaves:
@@ -160,7 +174,7 @@ public sealed class MultiLocaleLocalizationTests
             var directFinalized = ruBuilder.FinalizeObjectives(
                 "q-customs-direct",
                 "any",
-                [new QuestIndexObjectiveDto("root2", "CounterCreator", [directLeaf])],
+                [new TaskIndexObjectiveDto("root2", "CounterCreator", [directLeaf])],
                 new MapResolutionCounters());
             var resolvedDirect = Assert.Single(Assert.Single(directFinalized).Leaves);
             Assert.Equal("bigmap", resolvedDirect.Map?.Id);
@@ -169,7 +183,7 @@ public sealed class MultiLocaleLocalizationTests
 
             // 2. English locale produces the exact same canonical map ID and source.
             var enStack = CreateLocaleStack(localesByCode, languages, initialLocale: "en", IOPath.Combine(tempDirectory, "en"));
-            var enBuilder = CreateQuestIndexBuilderForMapFinalizer(enStack);
+            var enBuilder = CreateTaskIndexBuilderForMapFinalizer(enStack);
             var enPopulated = enBuilder.PopulateObjectiveTexts("q-customs", [rawObjective], new Dictionary<string, string?>(), isFailObjectiveSet: false);
             var enFinalized = enBuilder.FinalizeObjectives("q-customs", "any", enPopulated, new MapResolutionCounters());
             var enLeaf = Assert.Single(enFinalized).Leaves[0];
@@ -192,7 +206,7 @@ public sealed class MultiLocaleLocalizationTests
         string localeCode,
         string expectedFactoryName)
     {
-        var tempDirectory = CreateTempDirectory($"nqt-meta-locale-{localeCode}");
+        var tempDirectory = CreateTempDirectory($"nrc-meta-locale-{localeCode}");
         try
         {
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -237,23 +251,23 @@ public sealed class MultiLocaleLocalizationTests
             var traderLocale = new TraderLocaleResolver(stack.LocaleCatalog);
             var traderAvatars = new TraderAvatarResolver(stack.Traders, new ImageRouterService(), new FileUtil());
 
-            var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: "idx-locale",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
-                Stats: new QuestTreeIndexStatsDto(6, 0, 0, 0),
+                Stats: new TaskTreeIndexStatsDto(6, 0, 0, 0),
                 Traders:
                 [
-                    new QuestTreeTraderDto(TraderIdentityRegistry.Prapor, "Прапор", []),
-                    new QuestTreeTraderDto(TraderIdentityRegistry.Mechanic, "Механик", []),
-                    new QuestTreeTraderDto(TraderIdentityRegistry.Lightkeeper, "Смотритель", []),
-                    new QuestTreeTraderDto(TraderIdentityRegistry.BtrDriver, "Водитель БТР", []),
-                    new QuestTreeTraderDto(TraderIdentityRegistry.Ref, "Реф", []),
-                    new QuestTreeTraderDto("mod-nonascii-01", "Торговец", [])
+                    new TaskTreeTraderDto(TraderIdentityRegistry.Prapor, "Прапор", []),
+                    new TaskTreeTraderDto(TraderIdentityRegistry.Mechanic, "Механик", []),
+                    new TaskTreeTraderDto(TraderIdentityRegistry.Lightkeeper, "Смотритель", []),
+                    new TaskTreeTraderDto(TraderIdentityRegistry.BtrDriver, "Водитель БТР", []),
+                    new TaskTreeTraderDto(TraderIdentityRegistry.Ref, "Реф", []),
+                    new TaskTreeTraderDto("mod-nonascii-01", "Торговец", [])
                 ]);
 
-            var indexState = new QuestIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
+            var indexState = new TaskIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
             var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
                 "0.1.0",
                 tree,
@@ -302,7 +316,7 @@ public sealed class MultiLocaleLocalizationTests
     [Fact]
     public void TraderLocaleResolverPreservesRussianBtrAndNormalizesRawTokensSafely()
     {
-        var tempDirectory = CreateTempDirectory("nqt-trader-locale");
+        var tempDirectory = CreateTempDirectory("nrc-trader-locale");
         try
         {
             var localesByCode = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -429,11 +443,11 @@ public sealed class MultiLocaleLocalizationTests
     [Fact]
     public async Task HandleLocaleGetAndPostDiscoverLanguagesSwitchCaseInsensitivelyRejectUnsupportedAndInvalidateCaches()
     {
-        var tempDirectory = CreateTempDirectory("nqt-locale-ep");
+        var tempDirectory = CreateTempDirectory("nrc-locale-ep");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
-        var provider = new QuestIndexProvider(runtimeState, null!, warmupService);
+        var runtimeState = new TaskIndexRuntimeState();
+        var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
+        var provider = new TaskIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -444,26 +458,26 @@ public sealed class MultiLocaleLocalizationTests
                     [$"{ItemTpl} Name"] = "Salewa",
                     [$"{TraderIdentityRegistry.Prapor} Nickname"] = "Prapor",
                     ["hideout_area_10_name"] = "Workbench",
-                    ["quest.sample"] = "English Sample"
+                    ["task.sample"] = "English Sample"
                 },
                 ["ru"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     [$"{ItemTpl} Name"] = "Салева",
                     [$"{TraderIdentityRegistry.Prapor} Nickname"] = "Прапор",
                     ["hideout_area_10_name"] = "Верстак",
-                    ["quest.sample"] = "Русский пример"
+                    ["task.sample"] = "Русский пример"
                 },
                 ["jp"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["quest.sample"] = "日本語サンプル"
+                    ["task.sample"] = "日本語サンプル"
                 },
                 ["ge"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["quest.sample"] = "Deutsches Beispiel"
+                    ["task.sample"] = "Deutsches Beispiel"
                 },
                 ["ch"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["quest.sample"] = "中文示例"
+                    ["task.sample"] = "中文示例"
                 }
             };
             var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -489,7 +503,7 @@ public sealed class MultiLocaleLocalizationTests
                 Dialogue = [],
                 QuestAssort = new Dictionary<string, Dictionary<MongoId, MongoId>>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["success"] = new Dictionary<MongoId, MongoId> { [new MongoId(AssortId)] = new MongoId(QuestId) }
+                    ["success"] = new Dictionary<MongoId, MongoId> { [new MongoId(AssortId)] = new MongoId(TaskId) }
                 },
                 Suits = [],
                 Services =
@@ -497,7 +511,7 @@ public sealed class MultiLocaleLocalizationTests
                     new TraderServiceModel
                     {
                         ServiceType = TraderServiceType.CultistsAid,
-                        Requirements = new TraderServiceRequirementsModel { CompletedQuests = [QuestId] }
+                        Requirements = new TraderServiceRequirementsModel { CompletedQuests = [TaskId] }
                     }
                 ]
             };
@@ -519,7 +533,7 @@ public sealed class MultiLocaleLocalizationTests
                             Requirements =
                             [
                                 new Requirement { AreaType = (int)HideoutAreas.Workbench, RequiredLevel = 2, Type = "Area" },
-                                new Requirement { QuestId = new MongoId(QuestId), Type = "QuestComplete" }
+                                new Requirement { QuestId = new MongoId(TaskId), Type = "QuestComplete" }
                             ],
                             EndProduct = new MongoId(ItemTpl),
                             Count = 1
@@ -534,21 +548,21 @@ public sealed class MultiLocaleLocalizationTests
 
             var phraseCatalog = new ServerPhraseCatalog(stack.LocaleCatalog);
             var traderLocale = new TraderLocaleResolver(stack.LocaleCatalog);
-            var assortUnlockIndex = new TraderQuestAssortUnlockIndex(
+            var assortUnlockIndex = new TraderTaskAssortUnlockIndex(
                 logger,
                 traderLocale,
                 stack.DisplayNameResolver,
                 stack.Traders,
                 stack.Templates,
                 phraseCatalog);
-            var serviceUnlockIndex = new TraderQuestServiceUnlockIndex(
+            var serviceUnlockIndex = new TraderTaskServiceUnlockIndex(
                 logger,
                 new TraderServiceCatalog(stack.Traders),
                 new TraderServiceRewardLabelResolver(phraseCatalog),
                 traderLocale,
                 stack.DisplayNameResolver,
                 phraseCatalog);
-            var hideoutProductionUnlockIndex = new HideoutQuestProductionUnlockIndex(
+            var hideoutProductionUnlockIndex = new HideoutTaskProductionUnlockIndex(
                 logger,
                 new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
                 new HideoutLocaleResolver(stack.LocaleCatalog),
@@ -558,13 +572,13 @@ public sealed class MultiLocaleLocalizationTests
             // Prime every cache in "en" prior to switching locale.
             Assert.Equal(
                 "Unlock purchase of Salewa at Prapor LL2",
-                Assert.Single(assortUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(assortUnlockIndex.GetRewardsForTask(TaskId)).Label);
             Assert.Equal(
                 "Unlocks the Prapor service \"Sacred Amulet\"",
-                Assert.Single(serviceUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(serviceUnlockIndex.GetRewardsForTask(TaskId)).Label);
             Assert.Equal(
                 "Unlock craft for Salewa at Workbench level 2",
-                Assert.Single(hideoutProductionUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(hideoutProductionUnlockIndex.GetRewardsForTask(TaskId)).Label);
             var cachedBefore = new object();
             Assert.Same(cachedBefore, snapshotCache.GetOrCreate("status", "p1", TimeSpan.FromMinutes(10), () => cachedBefore));
 
@@ -639,7 +653,7 @@ public sealed class MultiLocaleLocalizationTests
 
             Assert.Equal("ru", stack.SettingsStore.Get().LocaleCode);
             Assert.Equal("ru", stack.LocaleCatalog.ActiveLocaleCode);
-            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("quest.sample", out var refreshedSample));
+            Assert.True(stack.LocaleCatalog.TryGetGlobalLocaleValue("task.sample", out var refreshedSample));
             Assert.Equal("Русский пример", refreshedSample);
 
             var reloadedStore = new LocaleSettingsStore(
@@ -651,13 +665,13 @@ public sealed class MultiLocaleLocalizationTests
 
             Assert.Equal(
                 "Открывает покупку Салева у Прапор LL2",
-                Assert.Single(assortUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(assortUnlockIndex.GetRewardsForTask(TaskId)).Label);
             Assert.Equal(
                 "Открывает услугу Прапор «Священный амулет»",
-                Assert.Single(serviceUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(serviceUnlockIndex.GetRewardsForTask(TaskId)).Label);
             Assert.Equal(
                 "Открывает крафт Салева в Верстак (ур. 2)",
-                Assert.Single(hideoutProductionUnlockIndex.GetRewardsForQuest(QuestId)).Label);
+                Assert.Single(hideoutProductionUnlockIndex.GetRewardsForTask(TaskId)).Label);
 
             var replacement = new object();
             var afterClear = snapshotCache.GetOrCreate("status", "p1", TimeSpan.FromMinutes(10), () => replacement);
@@ -674,7 +688,7 @@ public sealed class MultiLocaleLocalizationTests
     [Fact]
     public async Task HandleLocaleGetFallsBackToEnglishWhenNoLanguagesAreDiscovered()
     {
-        var tempDirectory = CreateTempDirectory("nqt-locale-empty");
+        var tempDirectory = CreateTempDirectory("nrc-locale-empty");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         try
         {
@@ -760,10 +774,10 @@ public sealed class MultiLocaleLocalizationTests
         var itemCatalog = new SptItemTemplateCatalog(templates);
         var traders = new TradersTable();
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNameResolver = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, itemCatalog),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -779,36 +793,36 @@ public sealed class MultiLocaleLocalizationTests
             displayNameResolver);
     }
 
-    private static QuestIndexBuilder CreateQuestIndexBuilderForMapFinalizer(LocaleTestStack stack)
+    private static TaskIndexBuilder CreateTaskIndexBuilderForMapFinalizer(LocaleTestStack stack)
     {
         var mapLocale = new MapLocaleResolver(stack.LocaleCatalog);
         var tables = new ObjectiveMapTables(
-            QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+            TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
             SptLocationMapSignalCatalog.CreateForTests(),
             mapLocale);
         var assigner = new ObjectiveMapAssigner(tables, mapLocale);
 
-        return new QuestIndexBuilder(
+        return new TaskIndexBuilder(
             jsonUtil: null!,
             profileSelection: null!,
-            questVisibility: null!,
+            taskVisibility: null!,
             seasonalVisibility: null!,
-            questConfig: null!,
+            taskConfig: null!,
             objectiveMapAssigner: assigner,
-            eventQuestCatalogFile: null!,
+            eventTaskCatalogFile: null!,
             mapLocale: mapLocale,
             traderLocale: new TraderLocaleResolver(stack.LocaleCatalog),
-            questAssortUnlockIndex: null!,
-            questServiceUnlockIndex: null!,
+            taskAssortUnlockIndex: null!,
+            taskServiceUnlockIndex: null!,
             hideoutLocale: new HideoutLocaleResolver(stack.LocaleCatalog),
-            questProductionUnlockIndex: null!,
-            questSourceReader: null!,
+            taskProductionUnlockIndex: null!,
+            taskSourceReader: null!,
             rewardExtractor: null!,
             logger: stack.Logger,
             displayNameResolver: stack.DisplayNameResolver);
     }
 
-    private static QuestIndexObjectiveLeafDto CreateKillsLeaf(string conditionId)
+    private static TaskIndexObjectiveLeafDto CreateKillsLeaf(string conditionId)
         => new(
             ObjectiveId: $"q:{conditionId}",
             ConditionId: conditionId,

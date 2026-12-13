@@ -39,7 +39,7 @@ public sealed class SptLocationMapSignalCatalog
 
     private readonly object _gate = new();
     private readonly LocationTable? _locationTable;
-    private readonly Func<string?, bool> _isQuestItemTpl;
+    private readonly Func<string?, bool> _isTaskItemTpl;
     private SignalSnapshot? _snapshot;
 
     public SptLocationMapSignalCatalog(
@@ -47,31 +47,31 @@ public sealed class SptLocationMapSignalCatalog
         SptDisplayNameResolver displayNameResolver)
     {
         _locationTable = locationTable;
-        _isQuestItemTpl = displayNameResolver.IsQuestItemTpl;
+        _isTaskItemTpl = displayNameResolver.IsTaskItemTpl;
     }
 
     private SptLocationMapSignalCatalog(SignalSnapshot snapshot)
     {
         _snapshot = snapshot;
-        _isQuestItemTpl = static _ => false;
+        _isTaskItemTpl = static _ => false;
     }
 
     internal static SptLocationMapSignalCatalog CreateForTests(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? extractToMaps = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? bossRoleToMaps = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? questItemTplToMaps = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? taskItemTplToMaps = null)
     {
         return new SptLocationMapSignalCatalog(new SignalSnapshot(
             NormalizeSignalDictionary(extractToMaps),
             NormalizeSignalDictionary(bossRoleToMaps),
-            NormalizeSignalDictionary(questItemTplToMaps)));
+            NormalizeSignalDictionary(taskItemTplToMaps)));
     }
 
     internal static SptLocationMapSignalCatalog CreateFromLocationTableForTests(
         LocationTable locationTable,
-        Func<string?, bool>? isQuestItemTpl = null)
+        Func<string?, bool>? isTaskItemTpl = null)
     {
-        var snapshot = BuildSnapshot(locationTable, isQuestItemTpl ?? (static _ => false));
+        var snapshot = BuildSnapshot(locationTable, isTaskItemTpl ?? (static _ => false));
         return new SptLocationMapSignalCatalog(snapshot);
     }
 
@@ -79,7 +79,7 @@ public sealed class SptLocationMapSignalCatalog
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> BossRoleToMaps => EnsureBuilt().BossRoleToMaps;
 
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> QuestItemTplToMaps => EnsureBuilt().QuestItemTplToMaps;
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TaskItemTplToMaps => EnsureBuilt().TaskItemTplToMaps;
 
     public bool TryGetMapsForExtract(string? extractName, out IReadOnlyList<string> mapIds)
         => TryLookup(EnsureBuilt().ExtractToMaps, extractName, out mapIds);
@@ -87,8 +87,8 @@ public sealed class SptLocationMapSignalCatalog
     public bool TryGetMapsForBossRole(string? role, out IReadOnlyList<string> mapIds)
         => TryLookup(EnsureBuilt().BossRoleToMaps, role, out mapIds);
 
-    public bool TryGetMapsForQuestItemTpl(string? itemTpl, out IReadOnlyList<string> mapIds)
-        => TryLookup(EnsureBuilt().QuestItemTplToMaps, itemTpl, out mapIds);
+    public bool TryGetMapsForTaskItemTpl(string? itemTpl, out IReadOnlyList<string> mapIds)
+        => TryLookup(EnsureBuilt().TaskItemTplToMaps, itemTpl, out mapIds);
 
     private static bool TryLookup(
         IReadOnlyDictionary<string, IReadOnlyList<string>> table,
@@ -132,13 +132,13 @@ public sealed class SptLocationMapSignalCatalog
                 return SignalSnapshot.Empty;
             }
 
-            var built = BuildSnapshot(_locationTable, _isQuestItemTpl);
+            var built = BuildSnapshot(_locationTable, _isTaskItemTpl);
             _snapshot = built;
             return built;
         }
     }
 
-    internal static SignalSnapshot BuildSnapshot(LocationTable locationTable, Func<string?, bool> isQuestItemTpl)
+    internal static SignalSnapshot BuildSnapshot(LocationTable locationTable, Func<string?, bool> isTaskItemTpl)
     {
         var extractSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var bossSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
@@ -172,7 +172,7 @@ public sealed class SptLocationMapSignalCatalog
 
             CollectExtractSignals(location, canonicalMapId, extractSets);
             CollectBossSignals(location, canonicalMapId, bossSets);
-            CollectLooseLootQuestItemSignals(location, canonicalMapId, isQuestItemTpl, itemSets);
+            CollectLooseLootTaskItemSignals(location, canonicalMapId, isTaskItemTpl, itemSets);
         }
 
         return new SignalSnapshot(
@@ -293,10 +293,10 @@ public sealed class SptLocationMapSignalCatalog
         return false;
     }
 
-    private static void CollectLooseLootQuestItemSignals(
+    private static void CollectLooseLootTaskItemSignals(
         Location location,
         string canonicalMapId,
-        Func<string?, bool> isQuestItemTpl,
+        Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
         LooseLoot? looseLoot;
@@ -314,14 +314,14 @@ public sealed class SptLocationMapSignalCatalog
             return;
         }
 
-        ScanSpawnpoints(looseLoot.Spawnpoints, canonicalMapId, isQuestItemTpl, itemSets);
-        ScanSpawnpoints(looseLoot.SpawnpointsForced, canonicalMapId, isQuestItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.Spawnpoints, canonicalMapId, isTaskItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.SpawnpointsForced, canonicalMapId, isTaskItemTpl, itemSets);
     }
 
     private static void ScanSpawnpoints(
         IEnumerable<Spawnpoint>? spawnpoints,
         string canonicalMapId,
-        Func<string?, bool> isQuestItemTpl,
+        Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
         if (spawnpoints is null)
@@ -345,7 +345,7 @@ public sealed class SptLocationMapSignalCatalog
                 }
 
                 var tpl = item.Template.ToString()?.Trim();
-                if (string.IsNullOrWhiteSpace(tpl) || !isQuestItemTpl(tpl))
+                if (string.IsNullOrWhiteSpace(tpl) || !isTaskItemTpl(tpl))
                 {
                     continue;
                 }
@@ -438,7 +438,7 @@ public sealed class SptLocationMapSignalCatalog
     internal sealed record SignalSnapshot(
         IReadOnlyDictionary<string, IReadOnlyList<string>> ExtractToMaps,
         IReadOnlyDictionary<string, IReadOnlyList<string>> BossRoleToMaps,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> QuestItemTplToMaps)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> TaskItemTplToMaps)
     {
         public static SignalSnapshot Empty { get; } = new(
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase),

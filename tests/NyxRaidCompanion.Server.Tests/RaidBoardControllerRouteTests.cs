@@ -57,7 +57,11 @@ public sealed class RaidBoardControllerRouteTests
             "GET /raidboard/assets/app.css",
             "GET /raidboard/assets/app.js",
             "GET /raidboard/assets/achievements/{iconFile}",
+            "GET /raidboard/assets/factions/{side}",
+            "GET /raidboard/assets/handbook/{iconFile}",
+            "GET /raidboard/assets/hideout/{iconName}",
             "GET /raidboard/assets/maps/{bannerFile}",
+            "GET /raidboard/assets/tasks/{taskId}",
             "GET /raidboard/assets/traders/{traderId}",
             "GET /raidboard/ping",
             "GET /raidboard/api/achievements",
@@ -74,6 +78,8 @@ public sealed class RaidBoardControllerRouteTests
             "GET /raidboard/api/settings/pins",
             "POST /raidboard/api/settings/pins",
             "POST /raidboard/api/settings/profile",
+            "GET /raidboard/api/settings/task-visibility",
+            "POST /raidboard/api/settings/task-visibility",
             "GET /raidboard/api/settings/quest-visibility",
             "POST /raidboard/api/settings/quest-visibility",
             "GET /raidboard/api/skills",
@@ -87,17 +93,19 @@ public sealed class RaidBoardControllerRouteTests
             actual.OrderBy(route => route, StringComparer.Ordinal));
     }
 
-    [Fact]
-    public async Task SettingsPinsHttpRoutesBindGetAndPostThroughMvcController()
+    [Theory]
+    [InlineData("pinnedTaskIds")]
+    [InlineData("pinnedQuestIds")]
+    public async Task SettingsPinsHttpRoutesBindGetAndPostThroughMvcController(string pinsProperty)
     {
         const string profileId = "111111111111111111111111";
-        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nqt-pins-route-{Guid.NewGuid():N}");
+        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nrc-pins-route-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, IOPath.Combine(tempDirectory, "pins.json"));
+            var store = new PinnedTasksStore(logger, IOPath.Combine(tempDirectory, "pins.json"));
             var saveServer = new SaveServer(
                 fileUtil: null!,
                 saveLoadRouters: [],
@@ -156,7 +164,7 @@ public sealed class RaidBoardControllerRouteTests
                 provider,
                 HttpMethods.Post,
                 "/raidboard/api/settings/pins",
-                bodyJson: $$"""{"profileId":"{{profileId}}","pinnedQuestIds":["q-route"],"pinnedHideoutTargets":[" 10:2 ","0:1"]}""");
+                bodyJson: $$"""{"profileId":"{{profileId}}","{{pinsProperty}}":["q-route"],"pinnedHideoutTargets":[" 10:2 ","0:1"]}""");
             await pipeline(postContext);
 
             Assert.Equal(StatusCodes.Status200OK, postContext.Response.StatusCode);
@@ -164,7 +172,7 @@ public sealed class RaidBoardControllerRouteTests
             {
                 Assert.True(postDoc.RootElement.GetProperty("ok").GetBoolean());
                 Assert.Equal(profileId, postDoc.RootElement.GetProperty("profileId").GetString());
-                Assert.Equal(["q-route"], ReadStringArray(postDoc.RootElement, "pinnedQuestIds"));
+                Assert.Equal(["q-route"], ReadStringArray(postDoc.RootElement, "pinnedTaskIds"));
                 Assert.Equal(["10:2", "0:1"], ReadStringArray(postDoc.RootElement, "pinnedHideoutTargets"));
             }
 
@@ -181,7 +189,7 @@ public sealed class RaidBoardControllerRouteTests
             {
                 Assert.True(getDoc.RootElement.GetProperty("ok").GetBoolean());
                 Assert.Equal(profileId, getDoc.RootElement.GetProperty("profileId").GetString());
-                Assert.Equal(["q-route"], ReadStringArray(getDoc.RootElement, "pinnedQuestIds"));
+                Assert.Equal(["q-route"], ReadStringArray(getDoc.RootElement, "pinnedTaskIds"));
                 Assert.Equal(["10:2", "0:1"], ReadStringArray(getDoc.RootElement, "pinnedHideoutTargets"));
             }
         }

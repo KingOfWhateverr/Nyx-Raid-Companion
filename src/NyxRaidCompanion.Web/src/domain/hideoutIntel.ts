@@ -5,13 +5,13 @@ import type {
   HideoutCraftRecipeDto,
   HideoutNextStageDto,
   HideoutProgressResponseDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 import {
   buildItemAllocations,
-  collectDedupedQuestRequirements,
+  collectDedupedTaskRequirements,
   getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
@@ -20,13 +20,12 @@ import {
   stackMatchesQualifiers,
 } from "./itemAllocation";
 import {
-  type BuiltQuestIndex,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  type BuiltTaskIndex,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isTaskFailedStatus,
   type LiveStatusMaps,
-} from "./questIndex";
+} from "./taskIndex";
 
 // ---------------------------------------------------------------------------
 // Hideout Pin Key Helpers
@@ -387,7 +386,7 @@ export type KeepVerdictKind = "keep" | "surplus" | "safe_to_sell";
 export interface ItemKeepVerdict {
   tpl: string;
   totalNeeded: number;
-  questNeeded: number;
+  taskNeeded: number;
   hideoutNeeded: number;
   firNeeded: number;
   nonFirNeeded: number;
@@ -413,7 +412,7 @@ function computeKeepVerdict(
   equippedFir = 0
 ): ItemKeepVerdict {
   let totalNeeded = 0;
-  let questNeeded = 0;
+  let taskNeeded = 0;
   let hideoutNeeded = 0;
   let firNeeded = 0;
   let nonFirNeeded = 0;
@@ -425,8 +424,8 @@ function computeKeepVerdict(
       continue;
     }
     totalNeeded += c.remainingNeeded;
-    if (c.source === "quest") {
-      questNeeded += c.remainingNeeded;
+    if (c.source === "task") {
+      taskNeeded += c.remainingNeeded;
     } else if (c.source === "hideout") {
       hideoutNeeded += c.remainingNeeded;
     }
@@ -437,7 +436,7 @@ function computeKeepVerdict(
       nonFirNeeded += c.remainingNeeded;
     }
 
-    const name = c.questTitle.trim();
+    const name = c.taskTitle.trim();
     if (name && !seenLinked.has(name)) {
       seenLinked.add(name);
       linkedNames.push(name);
@@ -447,25 +446,42 @@ function computeKeepVerdict(
   const inStashNonFir = Math.max(0, inStashTotal - inStashFir);
   const clampedEquippedTotal = Math.min(inStashTotal, Math.max(0, equippedTotal));
   const clampedEquippedFir = Math.min(inStashFir, clampedEquippedTotal, Math.max(0, equippedFir));
-  const equippedNonFir = Math.min(
-    inStashNonFir,
-    Math.max(0, clampedEquippedTotal - clampedEquippedFir)
-  );
 
-  const rawSurplusTotal = Math.max(0, inStashTotal - totalNeeded);
-  const surplusTotal = Math.max(0, rawSurplusTotal - clampedEquippedTotal);
-  const equippedProtected = Math.min(rawSurplusTotal, clampedEquippedTotal);
+  // 1. Satisfy firNeeded strictly from owned FIR copies (non-FIR can never satisfy FIR).
+  const remFir = Math.max(0, inStashFir - firNeeded);
+  const firShortfall = Math.max(0, firNeeded - inStashFir);
 
-  const rawSurplusFir = Math.max(0, inStashFir - firNeeded);
-  const surplusFir = Math.max(0, rawSurplusFir - clampedEquippedFir);
-  // Excess non-FIR copies not needed for remaining non-FIR needs (cannot satisfy FIR needs)
-  // and not currently equipped on the PMC.
-  const rawSurplusNonFir = Math.max(0, inStashNonFir - nonFirNeeded);
-  const surplusNonFir = Math.max(0, rawSurplusNonFir - equippedNonFir);
+  // 2. Satisfy nonFirNeeded from owned non-FIR first, then any deficit from remaining FIR.
+  const usedNonFir = Math.min(inStashNonFir, nonFirNeeded);
+  const nonFirDeficit = nonFirNeeded - usedNonFir;
+  const remFirAfter = Math.max(0, remFir - nonFirDeficit);
+  const nonFirShortfall = Math.max(0, nonFirDeficit - remFir);
+  const shortfall = firShortfall + nonFirShortfall;
+
+  // 3. Raw leftovers after fulfilling FIR and non-FIR demands.
+  const rawSurplusNonFir = Math.max(0, inStashNonFir - usedNonFir);
+  const rawSurplusFir = remFirAfter;
+  const rawSurplusTotal = rawSurplusNonFir + rawSurplusFir;
+
+  // 4. Deduct equipped copies from raw non-FIR surplus first, then raw FIR surplus.
+  const deductFromNonFir = Math.min(rawSurplusNonFir, clampedEquippedTotal);
+  const deductFromFir = Math.min(rawSurplusFir, clampedEquippedTotal - deductFromNonFir);
+  const equippedProtected = deductFromNonFir + deductFromFir;
+  const surplusNonFir = rawSurplusNonFir - deductFromNonFir;
+  const surplusFir = rawSurplusFir - deductFromFir;
+  // When all needs are met (shortfall === 0), surplusFir + surplusNonFir === inStashTotal - totalNeeded - equippedProtected.
+  // When a FIR shortfall exists, clamp sellable surplusTotal by (inStashTotal - totalNeeded - equippedProtected)
+  // so items with inStashTotal <= totalNeeded never report sellable surplusTotal > 0 while still exposing
+  // excess non-FIR copies in surplusNonFir.
+  const maxSellableAboveTotalNeed = Math.max(0, inStashTotal - totalNeeded - equippedProtected);
+  const surplusTotal =
+    shortfall > 0
+      ? Math.min(surplusFir + surplusNonFir, maxSellableAboveTotalNeed)
+      : surplusFir + surplusNonFir;
 
   let verdict: KeepVerdictKind;
   if (rawSurplusTotal > 0 && surplusTotal === 0) {
-    // Every "extra" copy is currently equipped on the PMC; never recommend vendoring active gear.
+    // Every extra copy is either protecting a shortfall or currently equipped on the PMC.
     verdict = "keep";
   } else if (
     (totalNeeded === 0 && (inStashTotal === 0 || surplusTotal === inStashTotal)) ||
@@ -481,7 +497,7 @@ function computeKeepVerdict(
   return {
     tpl: primaryTpl,
     totalNeeded,
-    questNeeded,
+    taskNeeded,
     hideoutNeeded,
     firNeeded,
     nonFirNeeded,
@@ -622,9 +638,9 @@ export interface HideoutCraftSuggestion {
   requiredAreaLevel: number;
   stationCurrentLevel: number;
   stationReady: boolean;
-  questUnlocked: boolean;
-  missingQuestIds: string[];
-  missingQuestTitles: string[];
+  taskUnlocked: boolean;
+  missingTaskIds: string[];
+  missingTaskTitles: string[];
   ingredientsReadyCount: number;
   ingredientsTotalCount: number;
   canCraftNow: boolean;
@@ -638,9 +654,9 @@ export interface HideoutCraftSuggestion {
 interface EvaluatedCraftRecipe {
   stationCurrentLevel: number;
   stationReady: boolean;
-  questUnlocked: boolean;
-  missingQuestIds: string[];
-  missingQuestTitles: string[];
+  taskUnlocked: boolean;
+  missingTaskIds: string[];
+  missingTaskTitles: string[];
   ingredientsReadyCount: number;
   ingredientsTotalCount: number;
   missingIngredientCount: number;
@@ -661,30 +677,30 @@ function buildAreaLevelMap(
 function evaluateCraftRecipe(
   recipe: HideoutCraftRecipeDto,
   areaLevelByType: ReadonlyMap<number, number>,
-  questIndex: BuiltQuestIndex | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined
 ): EvaluatedCraftRecipe {
   const stationCurrentLevel = areaLevelByType.get(recipe.areaType) ?? 0;
   const stationReady = stationCurrentLevel >= recipe.requiredAreaLevel;
 
-  const missingQuestIds: string[] = [];
-  const missingQuestTitles: string[] = [];
+  const missingTaskIds: string[] = [];
+  const missingTaskTitles: string[] = [];
   const seenMissingIds = new Set<string>();
 
-  for (const rawQid of recipe.requiredQuestIds ?? []) {
-    const qid = rawQid.trim();
-    if (!qid || seenMissingIds.has(qid)) {
+  for (const rawTid of recipe.requiredTaskIds ?? []) {
+    const tid = rawTid.trim();
+    if (!tid || seenMissingIds.has(tid)) {
       continue;
     }
-    if (getQuestStatus(qid, statusMaps) !== QuestStatus.Success) {
-      seenMissingIds.add(qid);
-      missingQuestIds.push(qid);
-      const quest = questIndex?.questById.get(qid);
-      missingQuestTitles.push(quest ? getQuestDisplayTitle(quest) : qid);
+    if (getTaskStatus(tid, statusMaps) !== TaskStatus.Success) {
+      seenMissingIds.add(tid);
+      missingTaskIds.push(tid);
+      const task = taskIndex?.taskById.get(tid);
+      missingTaskTitles.push(task ? getTaskDisplayTitle(task) : tid);
     }
   }
 
-  const questUnlocked = missingQuestIds.length === 0;
+  const taskUnlocked = missingTaskIds.length === 0;
   const ingredients = recipe.ingredients ?? [];
   const ingredientsTotalCount = ingredients.length;
   const missingIngredients: HideoutCraftIngredientDto[] = [];
@@ -700,14 +716,14 @@ function evaluateCraftRecipe(
 
   const missingIngredientCount = missingIngredients.length;
   const canCraftNow =
-    stationReady && questUnlocked && ingredientsReadyCount === ingredientsTotalCount;
+    stationReady && taskUnlocked && ingredientsReadyCount === ingredientsTotalCount;
 
   return {
     stationCurrentLevel,
     stationReady,
-    questUnlocked,
-    missingQuestIds,
-    missingQuestTitles,
+    taskUnlocked,
+    missingTaskIds,
+    missingTaskTitles,
     ingredientsReadyCount,
     ingredientsTotalCount,
     missingIngredientCount,
@@ -728,9 +744,9 @@ function buildCraftSuggestion(
     requiredAreaLevel: recipe.requiredAreaLevel,
     stationCurrentLevel: evaluated.stationCurrentLevel,
     stationReady: evaluated.stationReady,
-    questUnlocked: evaluated.questUnlocked,
-    missingQuestIds: evaluated.missingQuestIds,
-    missingQuestTitles: evaluated.missingQuestTitles,
+    taskUnlocked: evaluated.taskUnlocked,
+    missingTaskIds: evaluated.missingTaskIds,
+    missingTaskTitles: evaluated.missingTaskTitles,
     ingredientsReadyCount: evaluated.ingredientsReadyCount,
     ingredientsTotalCount: evaluated.ingredientsTotalCount,
     canCraftNow: evaluated.canCraftNow,
@@ -745,7 +761,7 @@ function buildCraftSuggestion(
 export function findCraftSuggestionsForTpls(
   tpls: readonly string[],
   hideoutProgress: HideoutProgressResponseDto | null | undefined,
-  questIndex: BuiltQuestIndex | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined
 ): HideoutCraftSuggestion[];
 export function findCraftSuggestionsForTpls(
@@ -753,7 +769,7 @@ export function findCraftSuggestionsForTpls(
   recipes: readonly HideoutCraftRecipeDto[] | null | undefined,
   stations: readonly HideoutAreaProgressDto[] | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined,
-  questIndex?: BuiltQuestIndex | null
+  taskIndex?: BuiltTaskIndex | null
 ): HideoutCraftSuggestion[];
 export function findCraftSuggestionsForTpls(
   tpls: readonly string[],
@@ -762,9 +778,9 @@ export function findCraftSuggestionsForTpls(
     | readonly HideoutCraftRecipeDto[]
     | null
     | undefined,
-  questIndexOrStations: BuiltQuestIndex | readonly HideoutAreaProgressDto[] | null | undefined,
+  taskIndexOrStations: BuiltTaskIndex | readonly HideoutAreaProgressDto[] | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined,
-  optionalQuestIndex?: BuiltQuestIndex | null
+  optionalTaskIndex?: BuiltTaskIndex | null
 ): HideoutCraftSuggestion[] {
   const normTplSet = new Set(tpls.map((t) => t.trim().toLowerCase()).filter(Boolean));
   const recipes = Array.isArray(hideoutOrRecipes)
@@ -775,13 +791,13 @@ export function findCraftSuggestionsForTpls(
   }
 
   const areas = Array.isArray(hideoutOrRecipes)
-    ? Array.isArray(questIndexOrStations)
-      ? questIndexOrStations
+    ? Array.isArray(taskIndexOrStations)
+      ? taskIndexOrStations
       : []
     : ((hideoutOrRecipes as HideoutProgressResponseDto | null | undefined)?.areas ?? []);
-  const questIndex = Array.isArray(hideoutOrRecipes)
-    ? (optionalQuestIndex ?? null)
-    : ((questIndexOrStations as BuiltQuestIndex | null | undefined) ?? null);
+  const taskIndex = Array.isArray(hideoutOrRecipes)
+    ? (optionalTaskIndex ?? null)
+    : ((taskIndexOrStations as BuiltTaskIndex | null | undefined) ?? null);
 
   const areaLevelByType = buildAreaLevelMap(areas);
   const seenRecipeIds = new Set<string>();
@@ -798,14 +814,14 @@ export function findCraftSuggestionsForTpls(
     }
     seenRecipeIds.add(recipeKey);
 
-    const evaluated = evaluateCraftRecipe(recipe, areaLevelByType, questIndex, statusMaps);
+    const evaluated = evaluateCraftRecipe(recipe, areaLevelByType, taskIndex, statusMaps);
     suggestions.push(buildCraftSuggestion(recipe, evaluated));
   }
 
   suggestions.sort((a, b) => {
     if (a.canCraftNow !== b.canCraftNow) return a.canCraftNow ? -1 : 1;
-    const aUnlocked = a.stationReady && a.questUnlocked;
-    const bUnlocked = b.stationReady && b.questUnlocked;
+    const aUnlocked = a.stationReady && a.taskUnlocked;
+    const bUnlocked = b.stationReady && b.taskUnlocked;
     if (aUnlocked !== bUnlocked) return aUnlocked ? -1 : 1;
     const ratioA =
       a.ingredientsTotalCount > 0 ? a.ingredientsReadyCount / a.ingredientsTotalCount : 1;
@@ -824,18 +840,18 @@ export function findCraftSuggestionsForTpls(
 export function findCraftSuggestionsForItem(
   tpl: string,
   hideoutProgress: HideoutProgressResponseDto | null | undefined,
-  questIndex: BuiltQuestIndex | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined
 ): HideoutCraftSuggestion[] {
-  return findCraftSuggestionsForTpls([tpl], hideoutProgress, questIndex, statusMaps);
+  return findCraftSuggestionsForTpls([tpl], hideoutProgress, taskIndex, statusMaps);
 }
 
 // ---------------------------------------------------------------------------
-// 4. Global Pinned Scavenging Checklist (Hideout + Quests)
+// 4. Global Pinned Scavenging Checklist (Hideout + Tasks)
 // ---------------------------------------------------------------------------
 
 export interface GlobalPinnedLootSource {
-  kind: "hideout" | "quest" | "craft";
+  kind: "hideout" | "task" | "craft";
   id: string;
   label: string;
   title?: string;
@@ -869,9 +885,9 @@ export interface PinnedCraftSummary {
   stationCurrentLevel: number;
   stationUnlocked: boolean;
   stationLocked: boolean;
-  questUnlocked: boolean;
-  missingQuestIds: string[];
-  missingQuestTitles: string[];
+  taskUnlocked: boolean;
+  missingTaskIds: string[];
+  missingTaskTitles: string[];
   canCraftNow: boolean;
   craftableNow: boolean;
   ingredientsReadyCount: number;
@@ -892,13 +908,14 @@ interface LootAccumulator {
   nonToolNeeded: number;
   maxToolNeeded: number;
   fallbackInStash: number;
+  inActiveCraftToolCount: number;
   sources: Map<string, GlobalPinnedLootSource>;
 }
 
 export function buildPinnedCraftSummaries(
   pinnedCraftIds: ReadonlySet<string> | null | undefined,
   hideoutProgress: HideoutProgressResponseDto | null | undefined,
-  questIndex?: BuiltQuestIndex | null,
+  taskIndex?: BuiltTaskIndex | null,
   statusMaps?: LiveStatusMaps | null,
   options?: { nowUnix?: number }
 ): PinnedCraftSummary[] {
@@ -944,7 +961,7 @@ export function buildPinnedCraftSummaries(
     }
     seenRecipeIds.add(normId);
 
-    const evaluated = evaluateCraftRecipe(recipe, areaLevelByType, questIndex, statusMaps);
+    const evaluated = evaluateCraftRecipe(recipe, areaLevelByType, taskIndex, statusMaps);
     const activeState = activeCraftStateById.get(normId);
 
     summaries.push({
@@ -958,9 +975,9 @@ export function buildPinnedCraftSummaries(
       stationCurrentLevel: evaluated.stationCurrentLevel,
       stationUnlocked: evaluated.stationReady,
       stationLocked: !evaluated.stationReady,
-      questUnlocked: evaluated.questUnlocked,
-      missingQuestIds: evaluated.missingQuestIds,
-      missingQuestTitles: evaluated.missingQuestTitles,
+      taskUnlocked: evaluated.taskUnlocked,
+      missingTaskIds: evaluated.missingTaskIds,
+      missingTaskTitles: evaluated.missingTaskTitles,
       canCraftNow: evaluated.canCraftNow,
       craftableNow: evaluated.canCraftNow,
       ingredientsReadyCount: evaluated.ingredientsReadyCount,
@@ -977,8 +994,8 @@ export function buildPinnedCraftSummaries(
   summaries.sort((a, b) => {
     if (a.isReadyToCollect !== b.isReadyToCollect) return a.isReadyToCollect ? -1 : 1;
     if (a.canCraftNow !== b.canCraftNow) return a.canCraftNow ? -1 : 1;
-    const aUnlocked = a.stationUnlocked && a.questUnlocked;
-    const bUnlocked = b.stationUnlocked && b.questUnlocked;
+    const aUnlocked = a.stationUnlocked && a.taskUnlocked;
+    const bUnlocked = b.stationUnlocked && b.taskUnlocked;
     if (aUnlocked !== bUnlocked) return aUnlocked ? -1 : 1;
     if (a.missingIngredientCount !== b.missingIngredientCount) {
       return a.missingIngredientCount - b.missingIngredientCount;
@@ -990,13 +1007,13 @@ export function buildPinnedCraftSummaries(
 }
 
 export function buildGlobalPinnedLootList(
-  questIndex: BuiltQuestIndex | null | undefined,
+  taskIndex: BuiltTaskIndex | null | undefined,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   hideoutProgress: HideoutProgressResponseDto | null | undefined,
-  pinnedQuestIds: ReadonlySet<string> | null | undefined,
+  pinnedTaskIds: ReadonlySet<string> | null | undefined,
   pinnedHideoutTargets: ReadonlySet<string> | null | undefined,
-  repeatableQuests?: readonly RepeatableQuestDto[] | null | undefined,
+  repeatableTasks?: readonly RepeatableTaskDto[] | null | undefined,
   pinnedCraftIds?: ReadonlySet<string> | null | undefined,
   hideoutOverride?: HideoutProgressResponseDto | null | undefined
 ): GlobalPinnedLootItem[] {
@@ -1011,6 +1028,7 @@ export function buildGlobalPinnedLootList(
     needed: number;
     isTool?: boolean;
     fallbackInStash?: number;
+    inActiveCraftCount?: number;
     source: GlobalPinnedLootSource;
   }) => {
     const tpl = params.templateId.trim();
@@ -1029,6 +1047,7 @@ export function buildGlobalPinnedLootList(
         nonToolNeeded: 0,
         maxToolNeeded: 0,
         fallbackInStash: 0,
+        inActiveCraftToolCount: 0,
         sources: new Map(),
       };
       itemsByKey.set(key, acc);
@@ -1036,6 +1055,10 @@ export function buildGlobalPinnedLootList(
 
     if (params.isTool) {
       acc.maxToolNeeded = Math.max(acc.maxToolNeeded, params.needed);
+      const activeToolCount = Math.max(0, params.inActiveCraftCount ?? 0);
+      if (activeToolCount > acc.inActiveCraftToolCount) {
+        acc.inActiveCraftToolCount = activeToolCount;
+      }
     } else {
       acc.nonToolNeeded += params.needed;
     }
@@ -1115,43 +1138,43 @@ export function buildGlobalPinnedLootList(
     }
   }
 
-  // 2. Pinned active/available quests & repeatables
-  if (questIndex && pinnedQuestIds && pinnedQuestIds.size > 0) {
+  // 2. Pinned active/available tasks & repeatables
+  if (taskIndex && pinnedTaskIds && pinnedTaskIds.size > 0) {
     const pinnedLower = new Set<string>();
-    for (const id of pinnedQuestIds) {
+    for (const id of pinnedTaskIds) {
       const norm = id.trim().toLowerCase();
       if (norm) pinnedLower.add(norm);
     }
 
-    const matchedPinnedQuestIds = new Set<string>(pinnedQuestIds);
-    for (const q of questIndex.allQuests) {
-      if (pinnedLower.has(q.questId.toLowerCase())) {
-        matchedPinnedQuestIds.add(q.questId);
+    const matchedPinnedTaskIds = new Set<string>(pinnedTaskIds);
+    for (const q of taskIndex.allTasks) {
+      if (pinnedLower.has(q.taskId.toLowerCase())) {
+        matchedPinnedTaskIds.add(q.taskId);
       }
     }
-    for (const rq of repeatableQuests ?? []) {
-      if (pinnedLower.has(rq.questId.toLowerCase())) {
-        matchedPinnedQuestIds.add(rq.questId);
+    for (const rq of repeatableTasks ?? []) {
+      if (pinnedLower.has(rq.taskId.toLowerCase())) {
+        matchedPinnedTaskIds.add(rq.taskId);
       }
     }
 
-    const questReqs = collectDedupedQuestRequirements(
-      questIndex,
+    const taskReqs = collectDedupedTaskRequirements(
+      taskIndex,
       statusMaps,
       {
         pinnedOnly: true,
-        pinnedQuestIds: matchedPinnedQuestIds,
+        pinnedTaskIds: matchedPinnedTaskIds,
         includeRepeatables: true,
-        repeatableQuests: repeatableQuests ?? [],
+        repeatableTasks: repeatableTasks ?? [],
       },
       true
     );
 
-    for (const req of questReqs) {
+    for (const req of taskReqs) {
       if (req.remainingNeeded <= 0) {
         continue;
       }
-      if (!isQuestActiveStatus(req.questStatus) && !isQuestAvailableStatus(req.questStatus)) {
+      if (req.taskStatus === TaskStatus.Success || isTaskFailedStatus(req.taskStatus)) {
         continue;
       }
 
@@ -1167,9 +1190,9 @@ export function buildGlobalPinnedLootList(
         requiresFoundInRaid: req.foundInRaid,
         needed: req.remainingNeeded,
         source: {
-          kind: "quest",
-          id: req.questId,
-          label: req.questTitle,
+          kind: "task",
+          id: req.taskId,
+          label: req.taskTitle,
           mapId: req.mapId,
         },
       });
@@ -1181,7 +1204,7 @@ export function buildGlobalPinnedLootList(
     const pinnedCrafts = buildPinnedCraftSummaries(
       pinnedCraftIds,
       effectiveHideout,
-      questIndex,
+      taskIndex,
       statusMaps
     );
 
@@ -1198,6 +1221,7 @@ export function buildGlobalPinnedLootList(
           needed: ing.count,
           isTool: ing.isTool === true,
           fallbackInStash: Math.max(0, ing.inStashCount ?? 0),
+          inActiveCraftCount: ing.isTool ? Math.max(0, ing.inActiveCraftCount ?? 0) : 0,
           source: {
             kind: "craft",
             id: summary.recipeId,
@@ -1215,17 +1239,19 @@ export function buildGlobalPinnedLootList(
 
   const results: GlobalPinnedLootItem[] = [];
   for (const acc of itemsByKey.values()) {
-    const needed = acc.nonToolNeeded + acc.maxToolNeeded;
+    const needed = Math.max(acc.maxToolNeeded, acc.nonToolNeeded);
     const stash = stashCounts.get(acc.templateId.toLowerCase());
-    const inStash = stash
+    const stashInInventory = stash
       ? acc.requiresFoundInRaid
         ? stash.fir
         : stash.total
       : acc.fallbackInStash;
+    const activeToolCredit = !acc.requiresFoundInRaid ? acc.inActiveCraftToolCount : 0;
+    const inStash = stashInInventory + activeToolCredit;
     const shortage = Math.max(0, needed - inStash);
     const craftSuggestions =
       shortage > 0
-        ? findCraftSuggestionsForItem(acc.templateId, effectiveHideout, questIndex, statusMaps)
+        ? findCraftSuggestionsForItem(acc.templateId, effectiveHideout, taskIndex, statusMaps)
         : [];
 
     results.push({
@@ -1243,8 +1269,8 @@ export function buildGlobalPinnedLootList(
 
   const sourcePriorityRank = (item: GlobalPinnedLootItem): number => {
     const hasHideoutOrCraft = item.sources.some((s) => s.kind === "hideout" || s.kind === "craft");
-    const hasQuest = item.sources.some((s) => s.kind === "quest");
-    if (hasHideoutOrCraft && hasQuest) return 2;
+    const hasTask = item.sources.some((s) => s.kind === "task");
+    if (hasHideoutOrCraft && hasTask) return 2;
     if (hasHideoutOrCraft) return 1;
     return 0;
   };
@@ -1296,9 +1322,9 @@ export interface DashboardCraftNeedItem {
   stationCurrentLevel: number;
   stationUnlocked: boolean;
   stationLocked: boolean;
-  questUnlocked: boolean;
-  missingQuestIds: string[];
-  missingQuestTitles: string[];
+  taskUnlocked: boolean;
+  missingTaskIds: string[];
+  missingTaskTitles: string[];
   canCraftNow: boolean;
   craftableNow: boolean;
   ingredientsReadyCount: number;
@@ -1312,7 +1338,7 @@ export interface DashboardCraftNeedItem {
   ingredients: HideoutCraftIngredientDto[];
   shortageCount: number;
   neededForLabels: string[];
-  neededForQuestIds: string[];
+  neededForTaskIds: string[];
   isPinned: boolean;
 }
 
@@ -1328,13 +1354,13 @@ export interface DashboardCraftingAvailability {
 
 export interface BuildDashboardCraftingAvailabilityInput {
   hideoutProgress: HideoutProgressResponseDto | null | undefined;
-  questIndex: BuiltQuestIndex | null | undefined;
+  taskIndex: BuiltTaskIndex | null | undefined;
   statusMaps: LiveStatusMaps | null | undefined;
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined;
-  pinnedQuestIds?: ReadonlySet<string> | null;
+  pinnedTaskIds?: ReadonlySet<string> | null;
   pinnedHideoutTargets?: ReadonlySet<string> | null;
   pinnedCraftIds?: ReadonlySet<string> | null;
-  repeatableQuests?: readonly RepeatableQuestDto[] | null;
+  repeatableTasks?: readonly RepeatableTaskDto[] | null;
   nowUnix?: number;
   maxReadyForNeeds?: number;
 }
@@ -1396,16 +1422,16 @@ export function buildDashboardCraftingAvailability(
   const pinnedCrafts = buildPinnedCraftSummaries(
     input.pinnedCraftIds,
     hideoutProgress,
-    input.questIndex,
+    input.taskIndex,
     input.statusMaps,
     { nowUnix }
   );
 
-  // Build shortage index across active/available/pinned quests and next/pinned hideout stages
-  const pinnedQuestLower = new Set<string>();
-  for (const qid of input.pinnedQuestIds ?? []) {
-    const norm = qid.trim().toLowerCase();
-    if (norm) pinnedQuestLower.add(norm);
+  // Build shortage index across active/available/pinned tasks and next/pinned hideout stages
+  const pinnedTaskLower = new Set<string>();
+  for (const tid of input.pinnedTaskIds ?? []) {
+    const norm = tid.trim().toLowerCase();
+    if (norm) pinnedTaskLower.add(norm);
   }
   const pinnedHideoutCanonical = new Set<string>();
   for (const rawKey of input.pinnedHideoutTargets ?? []) {
@@ -1422,8 +1448,8 @@ export function buildDashboardCraftingAvailability(
       commitmentIds: Set<string>;
       labels: string[];
       labelSet: Set<string>;
-      questIds: string[];
-      questIdSet: Set<string>;
+      taskIds: string[];
+      taskIdSet: Set<string>;
     }
   >();
 
@@ -1432,7 +1458,7 @@ export function buildDashboardCraftingAvailability(
     commitmentId: string,
     shortage: number,
     label: string,
-    questId?: string | null
+    taskId?: string | null
   ) => {
     if (!tplLower || shortage <= 0) return;
     let entry = shortageByTpl.get(tplLower);
@@ -1442,8 +1468,8 @@ export function buildDashboardCraftingAvailability(
         commitmentIds: new Set(),
         labels: [],
         labelSet: new Set(),
-        questIds: [],
-        questIdSet: new Set(),
+        taskIds: [],
+        taskIdSet: new Set(),
       };
       shortageByTpl.set(tplLower, entry);
     }
@@ -1456,21 +1482,21 @@ export function buildDashboardCraftingAvailability(
       entry.labelSet.add(cleanLabel);
       entry.labels.push(cleanLabel);
     }
-    if (questId && !entry.questIdSet.has(questId)) {
-      entry.questIdSet.add(questId);
-      entry.questIds.push(questId);
+    if (taskId && !entry.taskIdSet.has(taskId)) {
+      entry.taskIdSet.add(taskId);
+      entry.taskIds.push(taskId);
     }
   };
 
-  if (input.questIndex) {
+  if (input.taskIndex) {
     const allocation = buildItemAllocations(
-      input.questIndex,
+      input.taskIndex,
       input.statusMaps,
       input.inventoryStacks,
       hideoutProgress,
       {
         includeRepeatables: true,
-        repeatableQuests: input.repeatableQuests ?? [],
+        repeatableTasks: input.repeatableTasks ?? [],
       }
     );
 
@@ -1478,13 +1504,13 @@ export function buildDashboardCraftingAvailability(
       for (const c of group.commitments) {
         if (c.shortage <= 0) continue;
 
-        const isQualifyingQuest =
-          c.source === "quest" &&
+        const isQualifyingTask =
+          c.source === "task" &&
           (c.tier === "active" ||
             c.tier === "available" ||
-            (c.questId !== null &&
-              pinnedQuestLower.has(c.questId.toLowerCase()) &&
-              c.questStatus !== QuestStatus.Success));
+            (c.taskId !== null &&
+              pinnedTaskLower.has(c.taskId.toLowerCase()) &&
+              c.taskStatus !== TaskStatus.Success));
 
         const hideoutKey =
           c.hideoutAreaType != null && c.hideoutStageLevel != null
@@ -1494,14 +1520,14 @@ export function buildDashboardCraftingAvailability(
           c.tier === "hideout" &&
           (c.isNextHideoutStage || Boolean(hideoutKey && pinnedHideoutCanonical.has(hideoutKey)));
 
-        if (!isQualifyingQuest && !isQualifyingHideout) {
+        if (!isQualifyingTask && !isQualifyingHideout) {
           continue;
         }
 
         for (const rawTpl of group.targetItemTpls) {
           const tplLower = rawTpl.trim().toLowerCase();
           if (tplLower) {
-            recordShortage(tplLower, c.id, c.shortage, c.questTitle, c.questId);
+            recordShortage(tplLower, c.id, c.shortage, c.taskTitle, c.taskId);
           }
         }
       }
@@ -1559,7 +1585,7 @@ export function buildDashboardCraftingAvailability(
     const evaluated = evaluateCraftRecipe(
       recipe,
       areaLevelByType,
-      input.questIndex,
+      input.taskIndex,
       input.statusMaps
     );
 
@@ -1572,9 +1598,9 @@ export function buildDashboardCraftingAvailability(
       stationCurrentLevel: evaluated.stationCurrentLevel,
       stationUnlocked: evaluated.stationReady,
       stationLocked: !evaluated.stationReady,
-      questUnlocked: evaluated.questUnlocked,
-      missingQuestIds: evaluated.missingQuestIds,
-      missingQuestTitles: evaluated.missingQuestTitles,
+      taskUnlocked: evaluated.taskUnlocked,
+      missingTaskIds: evaluated.missingTaskIds,
+      missingTaskTitles: evaluated.missingTaskTitles,
       canCraftNow: evaluated.canCraftNow,
       craftableNow: evaluated.canCraftNow,
       ingredientsReadyCount: evaluated.ingredientsReadyCount,
@@ -1588,18 +1614,18 @@ export function buildDashboardCraftingAvailability(
       ingredients: recipe.ingredients ?? [],
       shortageCount: shortage.shortageCount,
       neededForLabels: shortage.labels,
-      neededForQuestIds: shortage.questIds,
+      neededForTaskIds: shortage.taskIds,
       isPinned: pinnedCraftLower.has(normId),
     });
   }
 
   needCandidates.sort((a, b) => {
     if (a.canCraftNow !== b.canCraftNow) return a.canCraftNow ? -1 : 1;
-    const aUnlocked = a.stationUnlocked && a.questUnlocked;
-    const bUnlocked = b.stationUnlocked && b.questUnlocked;
+    const aUnlocked = a.stationUnlocked && a.taskUnlocked;
+    const bUnlocked = b.stationUnlocked && b.taskUnlocked;
     if (aUnlocked !== bUnlocked) return aUnlocked ? -1 : 1;
     if (a.stationUnlocked !== b.stationUnlocked) return a.stationUnlocked ? -1 : 1;
-    if (a.questUnlocked !== b.questUnlocked) return a.questUnlocked ? -1 : 1;
+    if (a.taskUnlocked !== b.taskUnlocked) return a.taskUnlocked ? -1 : 1;
     const ratioA =
       a.ingredientsTotalCount > 0 ? a.ingredientsReadyCount / a.ingredientsTotalCount : 1;
     const ratioB =

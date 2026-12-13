@@ -1,4 +1,4 @@
-import type { QuestStatusTraderInfoDto, TraderLoyaltyThresholdDto } from "../../types/api";
+import type { TaskStatusTraderInfoDto, TraderLoyaltyThresholdDto } from "../../types/api";
 
 /** Computes a rounded percentage clamped to [0, 100], returning emptyFallback when total <= 0. */
 export function clampPercent(value: number, total: number, emptyFallback = 0): number {
@@ -60,7 +60,7 @@ export interface NextLoyaltyGap {
 
 /** Computes remaining level, sales, and reputation requirements to reach the next trader loyalty level. */
 export function computeNextLoyaltyGap(
-  info: Pick<QuestStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> | null | undefined,
+  info: Pick<TaskStatusTraderInfoDto, "loyaltyLevel" | "salesSum" | "standing"> | null | undefined,
   thresholds: readonly TraderLoyaltyThresholdDto[] | null | undefined,
   playerLevel: number
 ): NextLoyaltyGap | null {

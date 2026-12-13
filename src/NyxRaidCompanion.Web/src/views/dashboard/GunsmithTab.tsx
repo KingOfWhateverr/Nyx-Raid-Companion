@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
-import { PinQuestButton, QuestStatusBadge } from "../../components/StatusViews";
+import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { findCraftSuggestionsForTpls } from "../../domain/hideoutIntel";
 import {
@@ -9,28 +9,28 @@ import {
   type GunsmithReadinessResult,
 } from "../../domain/itemAllocation";
 import {
-  type BuiltQuestIndex,
-  extractGunsmithQuests,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  type BuiltTaskIndex,
+  extractGunsmithTasks,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
-} from "../../domain/questIndex";
-import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
+} from "../../domain/taskIndex";
+import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
 import {
   ObjectiveProgressState,
-  type QuestNumericComparisonDto,
-  QuestStatus,
-  type QuestWeaponAssemblyRequirementDto,
   type RequiredItemCategoryCountDto,
   type RequiredItemInventoryStackDto,
+  type TaskNumericComparisonDto,
+  TaskStatus,
+  type TaskWeaponAssemblyRequirementDto,
 } from "../../types/api";
 
-function formatComp(c: QuestNumericComparisonDto | null, unit = ""): string {
+function formatComp(c: TaskNumericComparisonDto | null, unit = ""): string {
   if (!c || c.value <= 0) return "";
   return `${c.compareMethod} ${c.value}${unit}`;
 }
@@ -42,11 +42,11 @@ interface BuildSpecConstraint {
 }
 
 function extractTargetBuildSpecs(
-  spec: QuestWeaponAssemblyRequirementDto,
+  spec: TaskWeaponAssemblyRequirementDto,
   t: Translator
 ): BuildSpecConstraint[] {
   const rows: BuildSpecConstraint[] = [];
-  const add = (key: string, label: string, comp: QuestNumericComparisonDto | null, unit = "") => {
+  const add = (key: string, label: string, comp: TaskNumericComparisonDto | null, unit = "") => {
     const val = formatComp(comp, unit);
     if (val) rows.push({ key, label, value: val });
   };
@@ -106,8 +106,38 @@ function ReadinessBadge({
   return <span class={`nrc-readiness-badge is-${readiness.status} nrc-mono`}>{label}</span>;
 }
 
+function GunsmithOffersBlock({
+  offers,
+  locale,
+}: {
+  offers: readonly EvaluatedTraderOffer[];
+  locale: string;
+}): JSX.Element | null {
+  if (offers.length === 0) return null;
+  const bundleOffers = offers.filter((o) => Boolean(o.offer.bundleItemLabel?.trim()));
+  return (
+    <div class="nrc-gunsmith-check-offers">
+      {bundleOffers.length > 0 && (
+        <div class="nrc-tag-row">
+          {bundleOffers.slice(0, 2).map((o) => (
+            <span
+              key={`bundle-${o.offer.traderId}-${o.offer.assortId}`}
+              class="nrc-tag nrc-tag-synergy is-compact"
+            >
+              {o.offer.traderName} LL{formatNumber(o.offer.loyaltyLevel, locale)}:{" "}
+              {o.offer.bundleItemLabel}
+              {o.primaryCostText ? ` (${o.primaryCostText})` : ""}
+            </span>
+          ))}
+        </div>
+      )}
+      <TraderOffersBadge offers={offers} compact />
+    </div>
+  );
+}
+
 export interface GunsmithTabProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[];
   categoryCounts?: Readonly<Record<string, RequiredItemCategoryCountDto>>;
@@ -117,7 +147,7 @@ export interface GunsmithTabProps {
 type ReadinessFilter = "all" | "ready" | "missing";
 
 export function GunsmithTab({
-  questIndex,
+  taskIndex,
   statusMaps,
   inventoryStacks,
   categoryCounts,
@@ -125,75 +155,75 @@ export function GunsmithTab({
 }: GunsmithTabProps): JSX.Element {
   const { locale } = useTranslation();
   const state = useAppStore();
-  const gunsmithQuests = useMemo(() => extractGunsmithQuests(questIndex), [questIndex]);
+  const gunsmithTasks = useMemo(() => extractGunsmithTasks(taskIndex), [taskIndex]);
   const [readinessFilter, setReadinessFilter] = useState<ReadinessFilter>("all");
   const [hideCompleted, setHideCompleted] = useState(true);
   const [hideLocked, setHideLocked] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const assortmentUnlockByTpl = useMemo(() => {
-    const map = new Map<string, { questId: string; questTitle: string }>();
-    for (const q of questIndex.allQuests) {
-      const qTitle = getQuestDisplayTitle(q);
+    const map = new Map<string, { taskId: string; taskTitle: string }>();
+    for (const q of taskIndex.allTasks) {
+      const qTitle = getTaskDisplayTitle(q);
       for (const reward of q.rewards ?? []) {
         if (reward.type.trim().toLowerCase() !== "assortmentunlock") continue;
         const tpl = reward.sourceItemTpl?.trim().toLowerCase();
         if (tpl && !map.has(tpl)) {
-          map.set(tpl, { questId: q.questId, questTitle: qTitle });
+          map.set(tpl, { taskId: q.taskId, taskTitle: qTitle });
         }
       }
     }
     return map;
-  }, [questIndex]);
+  }, [taskIndex]);
 
   const enriched = useMemo(() => {
-    return gunsmithQuests.map((entry) => ({
+    return gunsmithTasks.map((entry) => ({
       entry,
-      status: getQuestStatus(entry.quest.questId, statusMaps),
+      status: getTaskStatus(entry.task.taskId, statusMaps),
       readiness: computeGunsmithReadiness(entry, inventoryStacks, categoryCounts),
     }));
-  }, [gunsmithQuests, statusMaps, inventoryStacks, categoryCounts]);
+  }, [gunsmithTasks, statusMaps, inventoryStacks, categoryCounts]);
 
-  const { nextUpQuestId, hiddenLockedCount } = useMemo(() => {
+  const { nextUpTaskId, hiddenLockedCount } = useMemo(() => {
     if (!hideLocked) {
-      return { nextUpQuestId: null as string | null, hiddenLockedCount: 0 };
+      return { nextUpTaskId: null as string | null, hiddenLockedCount: 0 };
     }
     const hasActiveOrAvailable = enriched.some(
-      (item) => isQuestActiveStatus(item.status) || isQuestAvailableStatus(item.status)
+      (item) => isTaskActiveStatus(item.status) || isTaskAvailableStatus(item.status)
     );
-    const lockedItems = enriched.filter((item) => item.status === QuestStatus.Locked);
+    const lockedItems = enriched.filter((item) => item.status === TaskStatus.Locked);
     if (lockedItems.length === 0) {
-      return { nextUpQuestId: null as string | null, hiddenLockedCount: 0 };
+      return { nextUpTaskId: null as string | null, hiddenLockedCount: 0 };
     }
     if (hasActiveOrAvailable) {
-      return { nextUpQuestId: null as string | null, hiddenLockedCount: lockedItems.length };
+      return { nextUpTaskId: null as string | null, hiddenLockedCount: lockedItems.length };
     }
     const sortedLocked = [...lockedItems].sort((a, b) => {
       const pA = a.entry.partNumber ?? Number.MAX_SAFE_INTEGER;
       const pB = b.entry.partNumber ?? Number.MAX_SAFE_INTEGER;
       if (pA !== pB) return pA - pB;
-      return (a.entry.quest.minLevel ?? 999) - (b.entry.quest.minLevel ?? 999);
+      return (a.entry.task.minLevel ?? 999) - (b.entry.task.minLevel ?? 999);
     });
-    const nextUp = sortedLocked[0]?.entry.quest.questId ?? null;
+    const nextUp = sortedLocked[0]?.entry.task.taskId ?? null;
     return {
-      nextUpQuestId: nextUp,
+      nextUpTaskId: nextUp,
       hiddenLockedCount: Math.max(0, lockedItems.length - (nextUp ? 1 : 0)),
     };
   }, [enriched, hideLocked]);
 
   const visibilityFiltered = useMemo(() => {
     return enriched.filter((item) => {
-      if (hideCompleted && item.status === QuestStatus.Success) return false;
+      if (hideCompleted && item.status === TaskStatus.Success) return false;
       if (
         hideLocked &&
-        item.status === QuestStatus.Locked &&
-        item.entry.quest.questId !== nextUpQuestId
+        item.status === TaskStatus.Locked &&
+        item.entry.task.taskId !== nextUpTaskId
       ) {
         return false;
       }
       return true;
     });
-  }, [enriched, hideCompleted, hideLocked, nextUpQuestId]);
+  }, [enriched, hideCompleted, hideLocked, nextUpTaskId]);
 
   const counts = useMemo(() => {
     let all = 0;
@@ -216,21 +246,21 @@ export function GunsmithTab({
   }, [visibilityFiltered, readinessFilter]);
 
   useEffect(() => {
-    if (selectedId && filtered.some((e) => e.entry.quest.questId === selectedId)) {
+    if (selectedId && filtered.some((e) => e.entry.task.taskId === selectedId)) {
       return;
     }
     const firstActive =
-      filtered.find((e) => isQuestActiveStatus(e.status)) ??
-      filtered.find((e) => isQuestAvailableStatus(e.status)) ??
+      filtered.find((e) => isTaskActiveStatus(e.status)) ??
+      filtered.find((e) => isTaskAvailableStatus(e.status)) ??
       filtered[0];
-    setSelectedId(firstActive?.entry.quest.questId ?? null);
+    setSelectedId(firstActive?.entry.task.taskId ?? null);
   }, [filtered, selectedId]);
 
   const activeItem =
-    filtered.find((e) => e.entry.quest.questId === selectedId) ?? filtered[0] ?? null;
+    filtered.find((e) => e.entry.task.taskId === selectedId) ?? filtered[0] ?? null;
 
   const activeChainIdx = activeItem
-    ? enriched.findIndex((e) => e.entry.quest.questId === activeItem.entry.quest.questId)
+    ? enriched.findIndex((e) => e.entry.task.taskId === activeItem.entry.task.taskId)
     : -1;
   const prevChainItem = activeChainIdx > 0 ? enriched[activeChainIdx - 1] : null;
   const nextChainItem =
@@ -240,23 +270,23 @@ export function GunsmithTab({
 
   const navigateToChainItem = (target: (typeof enriched)[number] | null) => {
     if (!target) return;
-    if (hideCompleted && target.status === QuestStatus.Success) {
+    if (hideCompleted && target.status === TaskStatus.Success) {
       setHideCompleted(false);
     }
     if (
       hideLocked &&
-      target.status === QuestStatus.Locked &&
-      target.entry.quest.questId !== nextUpQuestId
+      target.status === TaskStatus.Locked &&
+      target.entry.task.taskId !== nextUpTaskId
     ) {
       setHideLocked(false);
     }
     if (readinessFilter !== "all") {
       setReadinessFilter("all");
     }
-    setSelectedId(target.entry.quest.questId);
+    setSelectedId(target.entry.task.taskId);
   };
 
-  if (gunsmithQuests.length === 0) {
+  if (gunsmithTasks.length === 0) {
     return (
       <div class="nrc-empty-state">
         <strong>{t("dashboard.noGunsmith")}</strong>
@@ -317,7 +347,7 @@ export function GunsmithTab({
           </div>
         </div>
 
-        <div class="nrc-quest-list-scroll">
+        <div class="nrc-task-list-scroll">
           {filtered.length === 0 ? (
             <div class="nrc-empty-state">
               <strong>{t("dashboard.gunsmithEmptyFiltered")}</strong>
@@ -339,31 +369,31 @@ export function GunsmithTab({
             </div>
           ) : (
             filtered.map(({ entry, status, readiness }) => {
-              const active = entry.quest.questId === activeItem?.entry.quest.questId;
-              const isNextUp = entry.quest.questId === nextUpQuestId;
+              const active = entry.task.taskId === activeItem?.entry.task.taskId;
+              const isNextUp = entry.task.taskId === nextUpTaskId;
               return (
                 <button
-                  key={entry.quest.questId}
+                  key={entry.task.taskId}
                   type="button"
                   aria-pressed={active}
-                  class={`nrc-quest-row ${active ? "is-active" : ""}`}
-                  onClick={() => setSelectedId(entry.quest.questId)}
+                  class={`nrc-task-row ${active ? "is-active" : ""}`}
+                  onClick={() => setSelectedId(entry.task.taskId)}
                 >
-                  <div class="nrc-quest-row-top">
-                    <span class="nrc-quest-row-title">{entry.title}</span>
+                  <div class="nrc-task-row-top">
+                    <span class="nrc-task-row-title">{entry.title}</span>
                     <div class="nrc-tag-row">
                       {isNextUp && (
                         <span class="nrc-tag nrc-tag-timegate is-compact">
                           {t("dashboard.gunsmithNextUp")}
                         </span>
                       )}
-                      <QuestStatusBadge status={status} compact />
+                      <TaskStatusBadge status={status} compact />
                     </div>
                   </div>
-                  <div class="nrc-quest-row-meta nrc-mono">
+                  <div class="nrc-task-row-meta nrc-mono">
                     <span>
-                      {entry.quest.minLevel !== null
-                        ? t("common.levelPlus", { level: entry.quest.minLevel })
+                      {entry.task.minLevel !== null
+                        ? t("common.levelPlus", { level: entry.task.minLevel })
                         : "Lv —"}
                     </span>
                     <ReadinessBadge readiness={readiness} t={t} />
@@ -377,7 +407,7 @@ export function GunsmithTab({
         {hideLocked && hiddenLockedCount > 0 && (
           <div class="nrc-gunsmith-list-footer nrc-text-muted nrc-text-xs">
             <span>
-              {nextUpQuestId
+              {nextUpTaskId
                 ? t("dashboard.gunsmithNextUpNote", { count: hiddenLockedCount })
                 : t("dashboard.gunsmithLockedHiddenNote", { count: hiddenLockedCount })}
             </span>
@@ -409,42 +439,42 @@ export function GunsmithTab({
           <div class="nrc-detail-pane-scroll">
             {/* Build Sheet Header */}
             <div class="nrc-detail-hero">
-              <div class="nrc-quest-row-top">
+              <div class="nrc-task-row-top">
                 <div class="nrc-tag-row">
                   <h3 class="nrc-detail-title">{activeItem.entry.title}</h3>
-                  {activeItem.entry.quest.minLevel !== null && (
+                  {activeItem.entry.task.minLevel !== null && (
                     <span class="nrc-tag nrc-mono">
-                      {t("common.levelPlus", { level: activeItem.entry.quest.minLevel })}
+                      {t("common.levelPlus", { level: activeItem.entry.task.minLevel })}
                     </span>
                   )}
                 </div>
                 <div class="nrc-tag-row">
-                  {activeItem.entry.quest.questId === nextUpQuestId && (
+                  {activeItem.entry.task.taskId === nextUpTaskId && (
                     <span class="nrc-tag nrc-tag-timegate">{t("dashboard.gunsmithNextUp")}</span>
                   )}
                   <ReadinessBadge readiness={activeItem.readiness} t={t} />
-                  <QuestStatusBadge status={activeItem.status} />
+                  <TaskStatusBadge status={activeItem.status} />
                 </div>
               </div>
 
               <div class="nrc-gunsmith-header-bar">
                 <div class="nrc-detail-actions">
-                  <PinQuestButton
-                    questId={activeItem.entry.quest.questId}
-                    pinned={state.pinnedQuestIds.has(activeItem.entry.quest.questId)}
+                  <PinTaskButton
+                    taskId={activeItem.entry.task.taskId}
+                    pinned={state.pinnedTaskIds.has(activeItem.entry.task.taskId)}
                     showLabel
                   />
                   <button
                     type="button"
                     class="nrc-btn nrc-btn-secondary"
-                    onClick={() => appStore.openQuestDrawer(activeItem.entry.quest.questId)}
+                    onClick={() => appStore.openTaskDrawer(activeItem.entry.task.taskId)}
                   >
                     {t("dashboard.gunsmithOpenQuest")}
                   </button>
                   <button
                     type="button"
                     class="nrc-btn nrc-btn-primary"
-                    onClick={() => appStore.focusQuestPath(activeItem.entry.quest.questId)}
+                    onClick={() => appStore.focusTaskPath(activeItem.entry.task.taskId)}
                   >
                     {t("detail.focusPath")}
                   </button>
@@ -476,7 +506,7 @@ export function GunsmithTab({
             {activeItem.entry.objectives.map((obj, idx) => {
               const live = statusMaps.objectiveById.get(obj.objectiveId);
               const done =
-                activeItem.status === QuestStatus.Success ||
+                activeItem.status === TaskStatus.Success ||
                 live?.state === ObjectiveProgressState.Complete;
               const spec = obj.weaponAssembly;
               const objReadiness = spec
@@ -499,6 +529,15 @@ export function GunsmithTab({
                 spec?.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
                   ? spec.requiredCategoryLabels
                   : catIds;
+              const isMultiWeaponOrGroup = weaponLabels.length > 1;
+              const anyBaseWeaponOwned = Boolean(objReadiness?.weaponOwned);
+              const hasTurnInPrepNote = Boolean(
+                spec &&
+                  ((spec.width && spec.width.value > 0) ||
+                    (spec.height && spec.height.value > 0) ||
+                    (spec.weight && spec.weight.value > 0) ||
+                    (spec.emptyTacticalSlot && spec.emptyTacticalSlot.value > 0))
+              );
 
               return (
                 <div key={obj.objectiveId || idx} class="nrc-gunsmith-sheet">
@@ -539,22 +578,27 @@ export function GunsmithTab({
                                       ? (objReadiness.partEquippedByTpl[tpl] ?? 0)
                                       : 0;
                                   const hasIt = owned > 0;
-                                  const craftSuggestions = tpl
-                                    ? findCraftSuggestionsForTpls(
-                                        [tpl],
-                                        state.hideoutProgress,
-                                        questIndex,
-                                        statusMaps
-                                      )
-                                    : [];
-                                  const unlockQuest = tpl
-                                    ? assortmentUnlockByTpl.get(tpl.trim().toLowerCase())
-                                    : undefined;
+                                  const groupSatisfied = isMultiWeaponOrGroup
+                                    ? anyBaseWeaponOwned
+                                    : hasIt;
+                                  const craftSuggestions =
+                                    !groupSatisfied && tpl
+                                      ? findCraftSuggestionsForTpls(
+                                          [tpl],
+                                          state.hideoutProgress,
+                                          taskIndex,
+                                          statusMaps
+                                        )
+                                      : [];
+                                  const unlockTask =
+                                    !groupSatisfied && tpl
+                                      ? assortmentUnlockByTpl.get(tpl.trim().toLowerCase())
+                                      : undefined;
                                   const traderOffers =
-                                    !hasIt && tpl
+                                    !groupSatisfied && tpl
                                       ? evaluateTraderOffersForTpls([tpl], {
                                           traderOffers: state.meta?.traderOffers,
-                                          questIndex,
+                                          taskIndex,
                                           statusMaps,
                                           traderStatusById: state.traderStatusById,
                                           inventoryStacks: inventoryStacks ?? state.inventoryStacks,
@@ -565,29 +609,31 @@ export function GunsmithTab({
                                   return (
                                     <div
                                       key={`w-${tpl || lbl}-${wIdx}`}
-                                      class={`nrc-gunsmith-check-row ${hasIt ? "is-owned" : "is-missing"}`}
+                                      class={`nrc-gunsmith-check-row ${groupSatisfied ? "is-owned" : "is-missing"}`}
                                     >
                                       <span class="nrc-gunsmith-check-main">
-                                        <span class="nrc-mono">{hasIt ? "✓" : "·"}</span>
+                                        <span class="nrc-mono">
+                                          {hasIt || groupSatisfied ? "✓" : "·"}
+                                        </span>
                                         <strong>{lbl}</strong>
                                       </span>
                                       <div class="nrc-tag-row">
-                                        {!hasIt && craftSuggestions.length > 0 && (
+                                        {!groupSatisfied && craftSuggestions.length > 0 && (
                                           <CraftSuggestionsBadge
                                             suggestions={craftSuggestions}
                                             compact
                                           />
                                         )}
-                                        {!hasIt && unlockQuest && (
+                                        {!groupSatisfied && unlockTask && (
                                           <button
                                             type="button"
                                             class="nrc-link-chip"
                                             onClick={() =>
-                                              appStore.openQuestDrawer(unlockQuest.questId)
+                                              appStore.openTaskDrawer(unlockTask.taskId)
                                             }
                                           >
                                             {t("dashboard.gunsmithUnlockVia", {
-                                              quest: unlockQuest.questTitle,
+                                              quest: unlockTask.taskTitle,
                                             })}
                                           </button>
                                         )}
@@ -599,18 +645,22 @@ export function GunsmithTab({
                                           </span>
                                         )}
                                         <span
-                                          class={`nrc-stash-tag nrc-mono ${hasIt ? "is-owned" : "is-missing"}`}
+                                          class={`nrc-stash-tag nrc-mono ${groupSatisfied ? "is-owned" : "is-missing"}`}
                                         >
                                           {t("dashboard.gunsmithOwnedRatio", {
-                                            owned: formatNumber(owned, locale),
+                                            owned: formatNumber(
+                                              groupSatisfied && !hasIt ? 1 : owned,
+                                              locale
+                                            ),
                                             needed: formatNumber(1, locale),
                                           })}
                                         </span>
                                       </div>
-                                      {!hasIt && traderOffers.length > 0 && (
-                                        <div class="nrc-gunsmith-check-offers">
-                                          <TraderOffersBadge offers={traderOffers} compact />
-                                        </div>
+                                      {!groupSatisfied && traderOffers.length > 0 && (
+                                        <GunsmithOffersBlock
+                                          offers={traderOffers}
+                                          locale={locale}
+                                        />
                                       )}
                                     </div>
                                   );
@@ -641,11 +691,11 @@ export function GunsmithTab({
                                       ? findCraftSuggestionsForTpls(
                                           [tpl],
                                           state.hideoutProgress,
-                                          questIndex,
+                                          taskIndex,
                                           statusMaps
                                         )
                                       : [];
-                                  const unlockQuest =
+                                  const unlockTask =
                                     !hasIt && tpl
                                       ? assortmentUnlockByTpl.get(tpl.trim().toLowerCase())
                                       : undefined;
@@ -653,7 +703,7 @@ export function GunsmithTab({
                                     !hasIt && tpl
                                       ? evaluateTraderOffersForTpls([tpl], {
                                           traderOffers: state.meta?.traderOffers,
-                                          questIndex,
+                                          taskIndex,
                                           statusMaps,
                                           traderStatusById: state.traderStatusById,
                                           inventoryStacks: inventoryStacks ?? state.inventoryStacks,
@@ -677,16 +727,16 @@ export function GunsmithTab({
                                             compact
                                           />
                                         )}
-                                        {unlockQuest && (
+                                        {unlockTask && (
                                           <button
                                             type="button"
                                             class="nrc-link-chip"
                                             onClick={() =>
-                                              appStore.openQuestDrawer(unlockQuest.questId)
+                                              appStore.openTaskDrawer(unlockTask.taskId)
                                             }
                                           >
                                             {t("dashboard.gunsmithUnlockVia", {
-                                              quest: unlockQuest.questTitle,
+                                              quest: unlockTask.taskTitle,
                                             })}
                                           </button>
                                         )}
@@ -707,9 +757,10 @@ export function GunsmithTab({
                                         </span>
                                       </div>
                                       {!hasIt && traderOffers.length > 0 && (
-                                        <div class="nrc-gunsmith-check-offers">
-                                          <TraderOffersBadge offers={traderOffers} compact />
-                                        </div>
+                                        <GunsmithOffersBlock
+                                          offers={traderOffers}
+                                          locale={locale}
+                                        />
                                       )}
                                     </div>
                                   );
@@ -763,6 +814,12 @@ export function GunsmithTab({
                         <p class="nrc-gunsmith-stats-note nrc-text-xs">
                           {t("dashboard.gunsmithStatsNotice")}
                         </p>
+                        {hasTurnInPrepNote && (
+                          <p class="nrc-gunsmith-stats-note nrc-text-xs">
+                            Tip: Unload magazine &amp; chamber, fold stock if applicable, and verify
+                            empty tactical slots before turning in.
+                          </p>
+                        )}
 
                         {specConstraints.length === 0 ? (
                           <p class="nrc-text-muted nrc-text-sm">{t("dashboard.gunsmithNoSpecs")}</p>

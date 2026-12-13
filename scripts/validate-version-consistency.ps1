@@ -18,6 +18,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 [xml]$buildProperties = Get-Content -Raw -Path (Join-Path $repoRoot 'Directory.Build.props')
 $packageConfig = Get-Content -Raw -Path (Join-Path $repoRoot 'build.json') | ConvertFrom-Json
 $webPackageJson = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxRaidCompanion.Web\package.json') | ConvertFrom-Json
+$webPackageLock = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxRaidCompanion.Web\package-lock.json') | ConvertFrom-Json -AsHashtable
+$noticesPath = Join-Path $repoRoot 'THIRD-PARTY-NOTICES.txt'
+$noticesText = if (Test-Path -LiteralPath $noticesPath) { Get-Content -Raw -Path $noticesPath } else { '' }
 
 $canonicalModVersion = [string]$buildProperties.Project.PropertyGroup.NyxModVersion
 $canonicalSptVersion = [string]$buildProperties.Project.PropertyGroup.NyxSptVersion
@@ -36,6 +39,33 @@ if ($packagedSptVersion -ne $canonicalSptVersion) {
 
 if ($webModVersion -ne $canonicalModVersion) {
   $mismatches += "src/NyxRaidCompanion.Web/package.json version '$webModVersion' does not match NyxModVersion '$canonicalModVersion'."
+}
+
+if ([string]$webPackageLock.version -ne $canonicalModVersion) {
+  $mismatches += "src/NyxRaidCompanion.Web/package-lock.json version '$($webPackageLock.version)' does not match NyxModVersion '$canonicalModVersion'."
+}
+
+if (-not $noticesText) {
+  $mismatches += "Missing THIRD-PARTY-NOTICES.txt at $noticesPath."
+}
+else {
+  $lockedPackages = $webPackageLock['packages']
+  foreach ($pkgCheck in @(
+      @{ PackageKey = 'node_modules/preact'; Display = 'Preact' },
+      @{ PackageKey = 'node_modules/@dagrejs/dagre'; Display = '@dagrejs/dagre' },
+      @{ PackageKey = 'node_modules/@dagrejs/graphlib'; Display = '@dagrejs/graphlib' }
+    )) {
+    $pkgEntry = $lockedPackages[$pkgCheck.PackageKey]
+    if (-not $pkgEntry -or -not $pkgEntry['version']) {
+      $mismatches += "package-lock.json is missing '$($pkgCheck.PackageKey)'."
+      continue
+    }
+
+    $expectedVer = [string]$pkgEntry['version']
+    if ($noticesText -notmatch ("{0}\s*\(version\s+{1}\b" -f [regex]::Escape($pkgCheck.Display), [regex]::Escape($expectedVer))) {
+      $mismatches += "THIRD-PARTY-NOTICES.txt is missing '$($pkgCheck.Display) (version $expectedVer ...)' matching package-lock.json."
+    }
+  }
 }
 
 if ($mismatches.Count -gt 0) {

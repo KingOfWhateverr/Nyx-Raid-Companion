@@ -4,57 +4,58 @@ These are the data shapes the indexer actually reads and produces.
 
 ## How strict parsing is
 
-- Either parse a quest or objective well enough to index it, or treat it as broken.
+- Either parse a task or objective well enough to index it, or treat it as broken.
 - Keep unknown condition types visible.
 - Do not let parse failures silently change ids, ordering, or resolution state.
 
-## Raw quest objects
+## Raw SPT quest objects
 
-Quests come from the SPT quest database (`QuestDefinitionProjector.Project`):
+Tasks come from the SPT quest database (`TemplateTable.Quests`, projected by `TaskDefinitionProjector.Project`):
 
-- `questId` comes directly from `quest.Id.ToString()` (it is not parsed from a `name` prefix).
-- `questName` (`quest.QuestName ?? questId`) preserves the invariant internal quest name alongside the localized `title`
-  resolved from `quest.Name ?? quest.QuestName ?? questId` via `SptDisplayNameResolver.QuestNameOrId`, so features like
-  frontend Gunsmith part extraction (`extractGunsmithQuests`) still match `"Gunsmith - Part N"` under any language.
+- `taskId` comes directly from `quest.Id.ToString()` (it is not parsed from a `name` prefix).
+- `taskName` (`quest.QuestName ?? taskId`) preserves the invariant internal quest name alongside the localized `title` /
+  `name` resolved from `quest.Name ?? quest.QuestName ?? taskId` via `SptDisplayNameResolver.TaskNameOrId`, so features
+  like frontend Gunsmith part extraction (`extractGunsmithTasks`) still match `"Gunsmith - Part N"` under any language.
 - `traderId` comes from `quest.TraderId.ToString()`.
 - `dbLocation` comes from `quest.Location`.
 - `conditions` supplies `AvailableForStart`, `AvailableForFinish`, and `Fail`.
 
-## Event quest chains
+## Event task chains
 
-SPT's injected `QuestConfig.EventQuests` entries are offer gates, not a complete list of event quests. The indexer
+SPT's injected `QuestConfig.EventQuests` entries are offer gates, not a complete list of event tasks. The indexer
 builds the full prerequisite graph first and marks each gate plus all of its descendants as one event component.
 Overlapping gate closures are kept atomic so category filters cannot show only part of a chain.
 
-Index and tree quest DTOs may include an additive `event` object:
+Index and tree task DTOs may include an additive `event` object (`TaskEventMetadataDto`):
 
-- `isOfferGate`: whether this quest is one of the component's configured gates
-- `gateQuestIds`: every gate that contributes to the component
+- `isOfferGate`: whether this task is one of the component's configured gates
+- `gateTaskIds`: every gate that contributes to the component
 - `categories`: normalized filter tokens such as `general`, `christmas`, `halloween`, or `mortarStrikes`
 
-Index and tree quest DTOs also include an optional `isModded` boolean (`false` omitted by default) derived from
-vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded quests can be tagged in the UI.
+Index and tree task DTOs also include an optional `isModded` boolean (`false` omitted by default) derived from
+vanilla EFT trader IDs and standard 24-hex MongoId heuristics so modded tasks can be tagged in the UI.
 
-`data/event-quests.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
+`data/event-tasks.json` version 3 is an overrides file. `additionalGates` adds mod- or user-defined gates and
 `chainCategoryOverrides` changes the category of an injected chain. Existing version 2 files are never rewritten;
-their quest-id lists are read as category hints and combined with the live SPT gates in memory.
+their task-id lists are read as category hints and combined with the live SPT gates in memory.
 
 ## Event visibility and settings
 
-Event and Arena quest visibility is stored in `data/quest-visibility.json` (`QuestVisibilityStore`, schema version `2`)
-and resolved against live SPT state by `SptSeasonalEventVisibilityResolver`:
+Event and Arena task visibility is stored in `data/task-visibility.json` (`TaskVisibilityStore`, schema version `2`,
+migrating legacy `data/quest-visibility.json` files) and resolved against live SPT state by
+`SptSeasonalEventVisibilityResolver`:
 
 - **Configured fields**: `schemaVersion` (`2`), `christmasMode`, `halloweenMode`, `mortarStrikesMode`,
-  `otherEventsMode`, and `showArenaQuests` (boolean, default `true`).
+  `otherEventsMode`, and `showArenaTasks` (boolean, default `true`).
 - **3-state event modes** (`EventVisibilityModes`): `"auto"` (default), `"show"`, or `"hide"`.
 - **SPT-synced `auto` resolution**: `SptSeasonalEventVisibilityResolver` reads SPT's `SeasonalEventService` and
   `QuestConfig` (`sptState`: `automaticDetectionEnabled`, `christmasActive`, `halloweenActive`,
-  `showNonSeasonalEventQuests`). When a category is set to `"auto"`, `christmasMode` follows `christmasActive`,
+  `showNonSeasonalEventTasks`). When a category is set to `"auto"`, `christmasMode` follows `christmasActive`,
   `halloweenMode` follows `halloweenActive`, and `mortarStrikesMode` / `otherEventsMode` follow
-  `showNonSeasonalEventQuests`.
+  `showNonSeasonalEventTasks`.
 - **Effective filtering**: `effective` (`christmas`, `halloween`, `mortarStrikes`, `otherEvents`, `arena`) is evaluated
-  by `QuestIndexVisibilityFilter`, which requires every category on an indivisible event component to be enabled.
-- **v1 auto-migration**: `QuestVisibilityStore.ParseOrMigrate` automatically migrates legacy v1 boolean payloads
+  by `TaskIndexVisibilityFilter`, which requires every category on an indivisible event component to be enabled.
+- **v1 auto-migration**: `TaskVisibilityStore.ParseOrMigrate` automatically migrates legacy v1 boolean payloads
   (`showAllEventQuests`, `showChristmasEventQuests`, `showHalloweenEventQuests`, `showMortarStrikesEventQuests`,
   `showArenaQuests`) when `schemaVersion < 2` and no v2 `*Mode` fields are present. Legacy default flags
   (`true, true, true, false, true`) map to the schema v2 `"auto"` defaults; custom legacy booleans map to `"show"` or
@@ -64,35 +65,35 @@ and resolved against live SPT state by `SptSeasonalEventVisibilityResolver`:
 
 Version constants are centralized in `RaidBoardVersions` (`NyxRaidCompanion.Core`):
 
-- **HTTP API contract (`RaidBoardVersions.ApiVersion = "1.0.0"`)**: Every versioned endpoint (`index`, `status`,
-  `items`, `hideout`, `skills`, `achievements`) returns `"apiVersion": "1.0.0"`.
-- **Index parser cache revision (`RaidBoardVersions.IndexParserRevision = "1.0.0"`)**: Included inside
-  `QuestIndexBuilder.ComputeContentHash` so parser or tree projection upgrades invalidate `indexVersion` and browser
+- **HTTP API contract (`RaidBoardVersions.ApiVersion = "1.1.0"`)**: Every versioned endpoint (`index`, `status`,
+  `items`, `hideout`, `skills`, `achievements`) returns `"apiVersion": "1.1.0"`.
+- **Index parser cache revision (`RaidBoardVersions.IndexParserRevision = "1.1.0"`)**: Included inside
+  `TaskIndexBuilder.ComputeContentHash` so parser or tree projection upgrades invalidate `indexVersion` and browser
   `sessionStorage` caches cleanly.
 - **Disk store & asset schemas (`RaidBoardVersions.Schemas`)**:
   - `data/pins.json`: `schemaVersion: 1` (`Schemas.Pins`)
-  - `data/notes.json`: `schemaVersion: 1` (`Schemas.QuestNotes`)
-  - `data/quest-visibility.json`: `schemaVersion: 2` (`Schemas.QuestVisibility`)
+  - `data/notes.json`: `schemaVersion: 1` (`Schemas.TaskNotes`)
+  - `data/task-visibility.json`: `schemaVersion: 2` (`Schemas.TaskVisibility`)
   - `data/locale.json`: `schemaVersion: 1` (`Schemas.Locale`; legacy files without `schemaVersion` load cleanly)
   - `data/profile-selection.json`: `schemaVersion: 1` (`Schemas.ProfileSelection`; legacy files load cleanly)
-  - `data/event-quests.json` / `Assets/event-quests.master.json`: `version: 3` (`Schemas.EventQuestsCatalog`)
-  - `Assets/quest-map-overrides.json`: `version: 1` (`Schemas.QuestMapOverrides`; newer versions log a warning and load
+  - `data/event-tasks.json` / `Assets/event-tasks.master.json`: `version: 3` (`Schemas.EventTasksCatalog`)
+  - `Assets/task-map-overrides.json`: `version: 1` (`Schemas.TaskMapOverrides`; newer versions log a warning and load
     best-effort)
-  - `Assets/quest-keys.json`: `version: 1` (`Schemas.QuestKeys`; newer versions log a warning and load best-effort)
+  - `Assets/task-keys.json`: `version: 1` (`Schemas.TaskKeys`; newer versions log a warning and load best-effort)
 
 ## Typed prerequisite and tree edges
 
-The tree index endpoint (`/raidboard/api/index`, `apiVersion: "1.0.0"`) projects prerequisite and fail-link edges as
-`QuestLinkDtoV2` entries in `leadsTo`, `unlockedBy`, and `linkedOtherTraderQuests`:
+The tree index endpoint (`/raidboard/api/index`, `apiVersion: "1.1.0"`) projects prerequisite and fail-link edges as
+`TaskLinkDtoV2` entries in `leadsTo`, `unlockedBy`, and `linkedOtherTraderTasks`:
 
-- `trigger`: inferred from `targetStatuses` by `QuestIndexTreeBuilder.InferTrigger`:
+- `trigger`: inferred from `targetStatuses` by `TaskIndexTreeBuilder.InferTrigger`:
   - `OnComplete` (status `4`)
   - `OnAccept` (status `2` or `3`)
   - `OnFail` (status `5`)
   - `OnAcceptOrComplete` (statuses `2` and `4`)
   - `OnCompleteOrFail` (statuses `4` and `5`)
   - `Unknown` (when statuses are missing/empty or do not match the cases above)
-- `sourceQuestId`, `targetQuestId`, optional `targetTraderId`, and optional `targetStatuses`
+- `sourceTaskId`, `targetTaskId`, optional `targetTraderId`, and optional `targetStatuses`
 - `availableAfterSeconds`: optional integer (omitted when null) populated on prerequisite edges from matching `Quest`
   `startRequirements` (`availableAfter` plus optional `dispersion`)
 
@@ -103,7 +104,7 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
 
 ### Leaves and CounterCreator
 
-- **Leaf**: a condition object that becomes one objective leaf row (`QuestIndexObjectiveLeafDto`).
+- **Leaf**: a condition object that becomes one objective leaf row (`TaskIndexObjectiveLeafDto`).
 - **CounterCreator**: emitted as the objective leaf itself (preserving wrapper structural fields such as `parentId`,
   `index`, and `visibilityConditions`), while mining `counter.conditions[]` children for:
   - primary child `conditionType` (preferring `Kills` when present; otherwise the first non-`Location` child, falling
@@ -114,13 +115,13 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   - `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`
 - Other non-`CounterCreator` containers with child conditions recurse into their children while inheriting location
   hints (`zoneId`, `locationId`, `target`, `exitName`).
-- In the tree index (`/raidboard/api/index`), `QuestConditionNodeDto` also exposes an optional `exitName` field
-  (trimmed, omitted when `null`) alongside `map`, `questType`, `requiredCount`, `requiredItems`, `weaponAssembly`, and
+- In the tree index (`/raidboard/api/index`), `TaskConditionNodeDto` also exposes an optional `exitName` field
+  (trimmed, omitted when `null`) alongside `map`, `taskType`, `requiredCount`, `requiredItems`, `weaponAssembly`, and
   `raidConstraints`.
 
-### Raid constraints (`QuestRaidConstraintsDto`)
+### Raid constraints (`TaskRaidConstraintsDto`)
 
-Objective leaves (and `RepeatableQuestObjectiveDto` items) may include an additive `raidConstraints` object (omitted
+Objective leaves (and `RepeatableTaskObjectiveDto` items) may include an additive `raidConstraints` object (omitted
 when `null`) describing raid-prep and loadout requirements:
 
 - `daytimeFrom` / `daytimeTo`: optional integer raid hour bounds (`0`-`23` / `24`, omitted when both are `0` or absent)
@@ -133,46 +134,46 @@ when `null`) describing raid-prep and loadout requirements:
   `equipmentInclusive`
 - `equipmentExclusiveGroups` / `equipmentExclusiveGroupLabels`: optional nested forbidden gear groups (`string[][]`)
   from `equipmentExclusive`
-- `distance`: optional `QuestNumericComparisonDto` (`{ compareMethod, value }`) when `value > 0`
+- `distance`: optional `TaskNumericComparisonDto` (`{ compareMethod, value }`) when `value > 0`
 
-### Reward attribution (`QuestRewardDto`)
+### Reward attribution (`TaskRewardDto`)
 
-Alongside `type`, `label`, `amount`, `sourceItemTpl`, and `stage` (`"Started"` for on-accept unlocks), `QuestRewardDto`
+Alongside `type`, `label`, `amount`, `sourceItemTpl`, and `stage` (`"Started"` for on-accept unlocks), `TaskRewardDto`
 includes optional fields (omitted when `null`):
 
 - `targetTraderId`: target trader ID for `TraderStanding` and `TraderStandingRestore` rewards (resolved from `target`
-  or `traderId`, falling back to the quest's own trader)
+  or `traderId`, falling back to the task's own trader)
 - `standingDelta`: signed numeric reputation delta (`double?`) from the reward's `value`
 
-### Pinned quests, Hideout stages, and crafts (`data/pins.json`)
+### Pinned tasks, Hideout stages, and crafts (`data/pins.json`)
 
-Per-profile quest, Hideout stage, and craft pins are stored in `data/pins.json` by `PinnedQuestsStore`
-(`PinnedQuestsDocumentDto`, schema version `1`):
+Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` by `PinnedTasksStore`
+(`PinnedTasksDocumentDto`, schema version `1`):
 
 - `schemaVersion`: `1`
-- `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` quest IDs (trimmed, case-insensitive
+- `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` task IDs (trimmed, case-insensitive
   deduplicated, capped at `500` per profile; empty profiles are removed on save)
 - `hideoutByProfileId`: case-insensitive map of `profileId` to normalized `"<areaType>:<level>"` Hideout stage keys
   (`areaType >= 0`, `level >= 1`, trimmed, deduplicated, capped at `500` per profile; empty profiles are removed on save)
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs (trimmed,
   case-insensitive deduplicated, capped at `500` per profile; empty profiles are removed on save)
 
-### Portable client backup (`nyx-raid-companion-backup` v1)
+### Portable client backup (`nyx-raid-companion-backup` v2)
 
-In the **Settings** tab, the Raid Board SPA supports exporting and importing a portable `nyx-raid-companion-backup`
-version `1` JSON file containing client Raid Board settings, view filters, profile pins, and optional `notes`
-(`Record<string, string>`, backwards-compatible when omitted in older backups) so players can migrate or back up
-configurations across browsers and SPT installs.
+In the **Settings** tab, the Raid Board SPA supports exporting `nyx-raid-companion-backup` version `2` JSON files
+(and importing both v2 and legacy v1 backups) containing client Raid Board settings, view filters, profile pins, and
+optional `notes` (`Record<string, string>`, backwards-compatible when omitted in older backups) so players can migrate
+or back up configurations across browsers and SPT installs.
 
-### Quest key requirements (`Assets/quest-keys.json`) & personal notes (`data/notes.json`)
+### Task key requirements (`Assets/task-keys.json`) & personal notes (`data/notes.json`)
 
-- **`Assets/quest-keys.json`** (`version: 1`): maps vanilla `questId` entries to arrays of `{ tpl, mapId, room,
-  optional }` key/keycard objects loaded by `QuestKeyCatalog`, projected onto `QuestBranchDto.requiredKeys` in
+- **`Assets/task-keys.json`** (`version: 1`): maps vanilla `taskId` entries to arrays of `{ tpl, mapId, room,
+  optional }` key/keycard objects loaded by `TaskKeyCatalog`, projected onto `TaskBranchDto.requiredKeys` in
   `/raidboard/api/index`, and matched against PMC Secured Container / carried / stash inventory (`ownedKeys` in
   `/raidboard/api/items`) with remaining key uses calculated from `upd.Key.NumberOfUsages` and
   `MaximumNumberOfUsage`.
-- **`data/notes.json`** (`schemaVersion: 1`): stores `{ profiles: { "<profileId>": { "<questId>": "<note>" } } }`
-  managed by `QuestNotesStore`, trimming whitespace and capping at `500` notes per profile and `1000` characters per
+- **`data/notes.json`** (`schemaVersion: 1`): stores `{ profiles: { "<profileId>": { "<taskId>": "<note>" } } }`
+  managed by `TaskNotesStore`, trimming whitespace and capping at `500` notes per profile and `1000` characters per
   note.
 
 ### Map exfils and trader offers (`/raidboard/api/meta`)
@@ -182,13 +183,13 @@ configurations across browsers and SPT installs.
   `requirementTip`, and `eligibleForPmc`.
 - **`TraderItemOfferDto` (`traderOffers[tpl]`)**: `assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`,
   `isBarter`, `costs` (`TraderOfferCostItemDto[]`: `templateId`, `label`, `count`, `isCurrency`, optional
-  `dogtagMinLevel`, optional `dogtagSide`), optional `requiredQuestId`, optional `requiredQuestStage`, and optional
+  `dogtagMinLevel`, optional `dogtagSide`), optional `requiredTaskId`, optional `requiredTaskStage`, and optional
   `buyRestrictionMax`. Indexed from `TradersTable` by `SptTraderAssortOfferCatalog` (capped at 6 deduplicated offers per
   template) and filtered to tracked item templates.
 
 ### Required items and placement objectives
 
-`ConditionFlattener` extracts `requiredItems` (`QuestItemRequirementDto`) for `HandoverItem`, `FindItem`, `CollectItem`,
+`ConditionFlattener` extracts `requiredItems` (`TaskItemRequirementDto`) for `HandoverItem`, `FindItem`, `CollectItem`,
 `ItemHandover`, `ItemDelivery`, `PlaceBeacon`, `LeaveItemAtLocation`, `PlaceItem`, and `LeaveItemAtLocationCondition`.
 Targets are read from `target` (or `item` / `items` fallbacks) and support strings, arrays, or wrapper objects
 (`List`, `id`, `item`, `value`). Quantity is read from `value` ?? `count` ?? `amount`, and `PlaceBeacon` defaults to
@@ -212,27 +213,27 @@ through `IdSource`.
 
 ## Runtime map resolution
 
-Map resolution combines live SPT `LocationTable` signals, flat overrides, quest `location`, sibling inference, and
-guarded English locale hints in `ObjectiveMapAssigner` and `QuestObjectiveMapFinalizer`:
+Map resolution combines live SPT `LocationTable` signals, flat overrides, task `location`, sibling inference, and
+guarded English locale hints in `ObjectiveMapAssigner` and `TaskObjectiveMapFinalizer`:
 
 1. **Synthetic categories**: `Arena*` -> `Arena`, `HandoverItem` / `ItemHandover` / `ItemDelivery` -> `HandIn`,
    `Skill` -> `Skill`, `Quest` -> `Quest`, `TraderLoyalty` / `TraderStanding` -> `Loyalty`,
    `WeaponAssembly` -> `Gunsmith`, `SellItemToTrader` -> `Sell`, `Equipment` -> `Equipment`, `HideoutArea` -> `Hideout`.
 2. **Explicit condition locations**: `Location` conditions, `ExitStatus.target`, and non-quest-item `locationId`
    constraints.
-3. **Flat overrides (`Assets/quest-map-overrides.json`)**: `QuestMapOverrideCatalog` loads `QuestMapOverrideFileDto`
-   (`version: 1`) with `scopedOverrides` (`"<questId>:<conditionId>"`) taking precedence over `tokenOverrides`
-   (zone ids, exfil names, boss roles, or quest item template ids).
+3. **Flat overrides (`Assets/task-map-overrides.json`)**: `TaskMapOverrideCatalog` loads `TaskMapOverrideFileDto`
+   (`version: 1`) with `scopedOverrides` (`"<taskId>:<conditionId>"`) taking precedence over `tokenOverrides`
+   (zone ids, exfil names, boss roles, or task item template ids).
 4. **Live SPT location signals (`SptLocationMapSignalCatalog`)**: lazily harvests `LocationTable` across playable maps
    for extracts (`Exits`, `SecretExits`, `AllExtracts`), boss and positive-count escort roles (`BossLocationSpawn`),
-   and `LooseLoot` quest-item templates (`Spawnpoints`, `SpawnpointsForced`), narrowing multi-map matches with a
-   single canonical quest `dbLocation` when present.
-5. **Quest-level `dbLocation`**: used when non-empty and not `"any"`.
+   and `LooseLoot` task-item templates (`Spawnpoints`, `SpawnpointsForced`), narrowing multi-map matches with a
+   single canonical `dbLocation` when present.
+5. **Task-level `dbLocation`**: used when non-empty and not `"any"`.
 6. **Parent and sibling inference**: propagates resolved maps through `parentId`, resolves `ExitStatus` from sibling
    `ExitName`, same-objective siblings, `visibilityConditions` prerequisites, adjacent objectives, or a multi-map
-   allow-list (`MultipleMaps` with 3+ candidate maps), and infers un-zoned `Kills` when a quest has a unique concrete
+   allow-list (`MultipleMaps` with 3+ candidate maps), and infers un-zoned `Kills` when a task has a unique concrete
    map (unless text says `"any location"`).
-7. **Guarded `LocaleHint`**: `QuestObjectiveMapFinalizer` fetches invariant English objective text via
+7. **Guarded `LocaleHint`**: `TaskObjectiveMapFinalizer` fetches invariant English objective text via
    `SptDisplayNameResolver.TryGetEnglishGlobalLocaleValue`, and `MapLocaleTextMatcher` matches unambiguous single-map
    English names with word boundaries and `excluding` / `except` guards (skipped for non-quest-item `FindItem` /
    `CollectItem` without `zoneId`). When a locale hint resolves, `ExitStatus` / sibling inference runs again.
@@ -275,7 +276,7 @@ constructing `completeTimeUnix`, `firByTpl`, `totalByTpl`, trader/skill progress
   `templateId` (so progress views join the typed Hideout catalog to profile inventory without parsing labels), and
   optional `areaType` (omitted when `null`, set on `Area` prerequisites).
 - `HideoutCraftRecipeDto`: `recipeId`, `areaType`, `areaName`, `requiredAreaLevel`, `endProductTpl`, `endProductLabel`,
-  `count`, `productionTimeSeconds`, `requiredQuestIds`, and `ingredients` (`HideoutCraftIngredientDto[]`).
+  `count`, `productionTimeSeconds`, `requiredTaskIds`, and `ingredients` (`HideoutCraftIngredientDto[]`).
 - `HideoutCraftIngredientDto`: `templateId`, `label`, `count`, `isTool`, `requiresFoundInRaid`, and `inStashCount`
   (counted from FiR stock when `requiresFoundInRaid` is `true`, otherwise total stash stock).
 - `HideoutActiveCraftDto`: `recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
@@ -290,10 +291,10 @@ Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `gen
 `showProgress`, `progressBarEnabled`, `conditions` as `AchievementConditionProgressDto[]`, and `rewards`). The unified
 `/raidboard/api/versions` endpoint supplies version metadata.
 
-Full quest status responses (`/raidboard/api/status`) include `profile.experience`, optional
-`quests[].availableAfterUnlockUnix`, and optional `repeatableQuests` (`RepeatableQuestDto[]`, omitted when `null`). Each
-`RepeatableQuestDto` carries `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`,
-`xpReward`, `rewards` (`QuestRewardDto[]`), and `objectives` (`RepeatableQuestObjectiveDto[]` with `objectiveId`,
+Full task status responses (`/raidboard/api/status`) include `profile.experience`, optional
+`tasks[].availableAfterUnlockUnix`, and optional `repeatableTasks` (`RepeatableTaskDto[]`, omitted when `null`). Each
+`RepeatableTaskDto` carries `taskId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`,
+`xpReward`, `rewards` (`TaskRewardDto[]`), and `objectives` (`RepeatableTaskObjectiveDto[]` with `objectiveId`,
 `conditionId`, `conditionType`, `text`, `map`, `requiredCount`, `currentCount`, `state`, optional `requiredItems`, and
 optional `raidConstraints`).
 
@@ -301,7 +302,7 @@ Full required-item inventory responses include `apiVersion`, `indexVersion`, `it
 `profile`, `trackedTemplateCount`, `items`, optional `categoryCounts` (`Dictionary<string,
 RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`), and optional `loadout`
 (`PmcLoadoutSnapshotDto`, omitted when `null`). `itemsVersion` incorporates profile metadata, tracked template IDs,
-`items` (including `equippedCount`), `categoryCounts`, and `loadout` so any loadout, equipped-item, or quest-pouch
+`items` (including `equippedCount`), `categoryCounts`, and `loadout` so any loadout, equipped-item, or task-pouch
 change produces a new version token. The `items` array contains only tracked templates with a nonzero inventory count.
 Each entry is a qualifier-aware stack bucket (`RequiredItemInventoryStackDto`):
 
@@ -312,7 +313,7 @@ Each entry is a qualifier-aware stack bucket (`RequiredItemInventoryStackDto`):
 When nonzero, `equippedCount` (omitted when `0`) tracks how many units in that stack bucket are currently worn in PMC
 equipment slots or attached to equipped weapons, without counting items stored in backpack/rig pockets or stash cargo.
 
-When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and quest
+When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and task
 inventories via `PmcLoadoutSnapshotExtractor`:
 
 - `equippedWeapons` (`EquippedWeaponSnapshotDto[]`): `{ slotId, templateId, label, attachedMods }` ordered by slot
@@ -323,13 +324,13 @@ inventories via `PmcLoadoutSnapshotExtractor`:
   plus mounted `mod_*` accessories under `Headwear`, `FaceCover`, or `Eyewear` (excluding armor plates/soft inserts).
 - `carriedItems` (`CarriedLoadoutItemDto[]`): `{ templateId, label, count, firCount, inSecuredContainerCount }` summed
   across `Pockets`, `Backpack`, `SecuredContainer`, and non-armor cargo inside `TacticalVest`.
-- `questRaidItems` (`QuestInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's in-raid quest
+- `taskRaidItems` (`TaskInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's in-raid task
   pouch (`Inventory.QuestRaidItems`).
-- `questStashItems` (`QuestInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's off-raid
-  quest stash (`Inventory.QuestStashItems`).
+- `taskStashItems` (`TaskInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's off-raid
+  task stash (`Inventory.QuestStashItems`).
 
-An omitted tracked template has zero inventory. Tracked templates come from non-quest-item quest requirements (including
-`WeaponAssembly` and active repeatable quests), player-facing Hideout upgrade stages, and unlocked Hideout production
+An omitted tracked template has zero inventory. Tracked templates come from non-quest-item task requirements (including
+`WeaponAssembly` and active repeatable tasks), player-facing Hideout upgrade stages, and unlocked Hideout production
 recipes (`endProductTpl` plus `Item` and `Tool` ingredients). `count` comes from `upd.StackObjectsCount` (or one when
 absent), `foundInRaid` comes from `upd.SpawnedInSession`, dogtag level comes from `upd.Dogtag.Level`, durability is
 normalized as `upd.Repairable.Durability / effectiveMaxDurability` clamped to `[0, 100]` (using
@@ -337,18 +338,18 @@ normalized as `upd.Repairable.Durability / effectiveMaxDurability` clamped to `[
 with `upd.Repairable.MaxDurability` as fallback), and encoded state comes from `upd.RecodableComponent.IsEncoded`.
 The unified `/raidboard/api/versions` endpoint exposes the item version token.
 
-The required-item workspace evaluates quest qualifiers before counting or allocating a bucket. Quest conditions
+The required-item workspace evaluates task qualifiers before counting or allocating a bucket. Task conditions
 with `dogtagLevel`, non-default minimum/maximum durability, or `isEncoded: true` retain those constraints. SPT 4.1
 also serializes `isEncoded: false` on ordinary item conditions; that default is intentionally treated as no encoded
 constraint.
 
 Inventory readiness uses objective state and progress before reporting remaining quantities:
 
-- Completed quests and objectives have zero outstanding units.
+- Completed tasks and objectives have zero outstanding units.
 - Hand-in/delivery progress represents already-submitted stock, so it is subtracted before current inventory is
   allocated.
 - Standalone Find/Collect progress may describe the same stock still in inventory. Readiness therefore uses the
-  greater of quest progress and allocated current stock instead of adding them together.
+  greater of task progress and allocated current stock instead of adding them together.
 - A physical inventory unit is allocated at most once. Found-in-raid requirements reserve matching FiR stock first;
   standard requirements prefer non-FiR stock and then use unreserved FiR stock. Within each class, the allocator
   processes requirements with fewer eligible buckets, more qualifiers, and fewer accepted templates first, with
@@ -356,8 +357,8 @@ Inventory readiness uses objective state and progress before reporting remaining
   any-of item sets.
 
 Each item's detail pane reports its own total needed, matching stash quantity, needed-soon quantity, and already
-handed-in quantity. "Needed soon" includes each trader branch's nearest incomplete quest plus two dependent steps,
-and the next upgrade stage for each Hideout area. The Quests and Hideout source toggles can be combined. If the user
+handed-in quantity. "Needed soon" includes each trader branch's nearest incomplete task plus two dependent steps,
+and the next upgrade stage for each Hideout area. The Tasks and Hideout source toggles can be combined. If the user
 turns off the only active source, the client switches to the other source so one always remains enabled.
 
 FiR and standard requirements with the same templates and qualifiers share one item row. Allocation still treats
@@ -373,16 +374,16 @@ Full 17-language SPT localization is supported across backend indexing and the W
   loads English (`en`) as the base dictionary and overlays non-empty entries from `LocaleService.GetLocaleDb(targetLocale)`
   per key, preserving per-key English fallback for modded or partially translated keys.
 - **Invariant English lookups**: `SptLocaleCatalog.TryGetEnglishGlobalLocaleValue` exposes the un-overlaid English table
-  so `QuestObjectiveMapFinalizer` (`MapLocaleTextMatcher`) and `GlobalLocaleFallbackScanner` remain language-independent.
+  so `TaskObjectiveMapFinalizer` (`MapLocaleTextMatcher`) and `GlobalLocaleFallbackScanner` remain language-independent.
 - **Server phrases (`ServerPhraseCatalog`)**: synthetic map bucket names, reward descriptions, hideout/skill fallbacks,
   and fail-condition text are localized across all 17 languages.
 - **Frontend `src/NyxRaidCompanion.Web/src/i18n/`**:
   - Complete translation tables (`translations/*.ts`) and BCP-47 formatting (`bcp47.ts`) for all 17 SPT locale codes.
-  - Canonical quest status labels (`getQuestStatusLabel`: `Locked`, `Available`, `Time-Gated`, `In Progress`,
+  - Canonical task status labels (`getTaskStatusLabel`: `Locked`, `Available`, `Time-Gated`, `In Progress`,
     `Ready to Turn In`, `Completed`, `Failed`, `Failed (Retry)` in English).
   - Canonical reward type labels (`formatRewardTypeLabel`) and `formatRewardDisplay`, which maps
-    `QuestRewardDto.stage === "Started"` (and strips any legacy `" (On Accept)"` suffix) to a localized `"On Accept"`
+    `TaskRewardDto.stage === "Started"` (and strips any legacy `" (On Accept)"` suffix) to a localized `"On Accept"`
     stage pill (`reward.onAccept`).
   - Distinct event category pills (`getEventBadgeDisplay`: `Christmas`, `Halloween`, `Mortar Strikes`, `Event`).
-  - Gunsmith extraction (`extractGunsmithQuests`) matching invariant `quest.questName` (with `title` fallback) so
+  - Gunsmith extraction (`extractGunsmithTasks`) matching invariant `task.taskName` (with `title` fallback) so
     localized titles display normally without breaking Gunsmith part detection.

@@ -1,0 +1,1247 @@
+.nrc-items-tab {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.nrc-items-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.nrc-shortage-badge {
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-status-failed-bg);
+  border: 1px solid var(--nrc-status-failed-border);
+  color: var(--nrc-status-failed-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+.nrc-covered-badge {
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-status-complete-bg);
+  border: 1px solid var(--nrc-status-complete-border);
+  color: var(--nrc-status-complete-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+.nrc-item-row-metrics {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-item-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.nrc-item-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.nrc-tier-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.nrc-tier-pill.is-active {
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+}
+.nrc-tier-pill.is-available {
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+}
+.nrc-tier-pill.is-locked {
+  background: var(--nrc-status-locked-bg);
+  color: var(--nrc-status-locked-fg);
+}
+.nrc-tier-pill.is-hideout {
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+}
+
+.nrc-contended-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-status-failed-bg);
+  border: 1px solid var(--nrc-status-failed-border);
+  color: var(--nrc-status-failed-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.nrc-contended-split {
+  font-size: 11px;
+  color: var(--nrc-status-failed-fg);
+}
+
+.nrc-readiness-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.nrc-readiness-badge.is-ready {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-readiness-badge.is-partial {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-readiness-badge.is-missing {
+  color: var(--nrc-status-locked-fg);
+  background: var(--nrc-status-locked-bg);
+  border-color: var(--nrc-status-locked-border);
+}
+
+/* Craft Suggestions */
+
+.nrc-craft-wrap,
+.nrc-craft-popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.nrc-craft-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+  color: var(--nrc-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nrc-craft-pill.is-compact {
+  padding: 1px 7px;
+  font-size: 11px;
+}
+.nrc-craft-pill.is-ready {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-craft-pill.is-ready:hover {
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 22%, transparent);
+}
+.nrc-craft-pill.is-locked {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-craft-pill.is-locked:hover {
+  background: var(--nrc-status-active-bg);
+}
+.nrc-craft-count {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.nrc-craft-popover {
+  display: grid;
+  gap: 8px;
+  min-width: 280px;
+  max-width: 380px;
+  padding: 10px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-strong);
+  background: var(--nrc-bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  z-index: 60;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+}
+.nrc-craft-recipe-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+.nrc-craft-recipe-card.is-ready {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-craft-recipe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--nrc-text-heading);
+}
+.nrc-craft-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nrc-craft-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-xs);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.nrc-craft-status.is-ready {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-craft-status.is-blocked {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-craft-status.is-task-locked {
+  color: var(--nrc-gold-bright);
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+}
+.nrc-craft-task-link {
+  font-size: 11px;
+  font-weight: 600;
+}
+.nrc-craft-ing-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.nrc-craft-ing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  padding: 2px 4px;
+  border-radius: var(--nrc-radius-xs);
+  background: rgba(12, 13, 12, 0.5);
+}
+.nrc-craft-ing-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  color: var(--nrc-text-primary);
+}
+.nrc-craft-tool-tag {
+  padding: 0 4px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-status-available-bg);
+  border: 1px solid var(--nrc-status-available-border);
+  color: var(--nrc-status-available-fg);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Global Pinned Loot Panel */
+.nrc-global-loot-panel {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--nrc-radius-lg);
+  border: 1px solid var(--nrc-gold-border);
+  background: var(--nrc-bg-surface);
+  overflow: hidden;
+}
+.nrc-global-loot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--nrc-bg-elevated);
+  border-bottom: 1px solid var(--nrc-border-default);
+  flex-wrap: wrap;
+}
+.nrc-global-loot-body {
+  min-width: 0;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.nrc-global-hideout-chips {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.nrc-global-hideout-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  overflow: hidden;
+}
+.nrc-global-hideout-chip.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+.nrc-global-hideout-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: none;
+  background: transparent;
+  color: var(--nrc-text-heading);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nrc-global-hideout-chip-btn:hover {
+  text-decoration: underline;
+}
+.nrc-global-ready-badge {
+  color: var(--nrc-status-complete-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.nrc-global-built-badge {
+  color: var(--nrc-text-muted-raised);
+  font-size: 11px;
+}
+.nrc-global-unpin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border: none;
+  border-left: 1px solid var(--nrc-status-locked-border);
+  background: transparent;
+  color: var(--nrc-text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.nrc-global-unpin-btn:hover {
+  background: var(--nrc-status-failed-bg);
+  color: var(--nrc-status-failed-fg);
+}
+.nrc-global-loot-table tr.is-satisfied td {
+  color: var(--nrc-text-secondary);
+  background: var(--nrc-bg-base);
+}
+.nrc-global-loot-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nrc-global-loot-item-name {
+  font-weight: 600;
+  color: var(--nrc-text-heading);
+}
+.nrc-link-chip.is-hideout {
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-gold-bright);
+}
+.nrc-link-chip.is-hideout.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+}
+
+/* Hideout Tab Upgrades */
+.nrc-hideout-tab {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.nrc-hideout-top-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--nrc-bg-base);
+  border-bottom: 1px solid var(--nrc-border-default);
+}
+.nrc-hideout-policy-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-text-secondary);
+}
+.nrc-hideout-policy-pill.is-non-fir {
+  color: var(--nrc-status-available-fg);
+  background: var(--nrc-status-available-bg);
+  border-color: var(--nrc-status-available-border);
+}
+.nrc-hideout-policy-pill.is-mixed {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-hideout-policy-pill.is-all-fir {
+  color: var(--nrc-gold-bright);
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+}
+.nrc-active-crafts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-active-crafts-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nrc-gold);
+  white-space: nowrap;
+}
+.nrc-active-crafts-list {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.nrc-active-craft-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  font-size: 12px;
+}
+.nrc-active-craft-chip.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+.nrc-active-craft-product {
+  color: var(--nrc-text-heading);
+}
+.nrc-hideout-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 10px;
+  background: var(--nrc-bg-surface);
+  border-bottom: 1px solid var(--nrc-border-default);
+}
+.nrc-hideout-filter-btn {
+  padding: 3px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-canvas);
+  color: var(--nrc-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+.nrc-hideout-filter-btn:hover {
+  border-color: var(--nrc-border-strong);
+  color: var(--nrc-text-primary);
+}
+.nrc-hideout-filter-btn.is-active {
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-gold-bright);
+  font-weight: 600;
+}
+.nrc-hideout-card.is-ready {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-hideout-card.is-constructing {
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-hideout-stage-section {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.nrc-hideout-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-hideout-stage-title {
+  margin: 0;
+}
+.nrc-hideout-chain {
+  min-width: 0;
+  margin-top: 4px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  overflow: hidden;
+}
+.nrc-hideout-chain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--nrc-bg-elevated);
+  flex-wrap: wrap;
+}
+.nrc-hideout-chain-toggle {
+  font-size: 12px;
+}
+.nrc-hideout-chain-body {
+  min-width: 0;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  border-top: 1px solid var(--nrc-border-default);
+}
+.nrc-hideout-chain-body > div {
+  min-width: 0;
+}
+.nrc-hideout-chain-subhead {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nrc-text-muted);
+  margin-bottom: 5px;
+}
+
+/* Required Items Verdict Banner & Search Verdict Pill */
+.nrc-item-intel-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.nrc-verdict-banner {
+  flex: 1 1 min(320px, 100%);
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+}
+.nrc-verdict-banner.is-keep {
+  border-color: var(--nrc-status-active-border);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 8%, transparent);
+}
+.nrc-verdict-banner.is-surplus {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+}
+.nrc-verdict-banner.is-sell {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+.nrc-verdict-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-verdict-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nrc-text-secondary);
+}
+.nrc-verdict-title {
+  color: var(--nrc-text-heading);
+  font-size: 13px;
+}
+.nrc-verdict-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-item-craft-slot {
+  display: flex;
+  align-items: center;
+}
+.nrc-verdict-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.nrc-verdict-pill.is-keep {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-verdict-pill.is-surplus {
+  color: var(--nrc-status-available-fg);
+  background: var(--nrc-status-available-bg);
+  border-color: var(--nrc-status-available-border);
+}
+.nrc-verdict-pill.is-sell {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+
+.nrc-overview-pinned-subhead {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nrc-text-muted);
+}
+
+/* Global Pinned Loot Crafts & Craft Sources */
+.nrc-global-craft-chip {
+  border-color: var(--nrc-status-available-border);
+  background: color-mix(in srgb, var(--nrc-status-available-fg) 8%, transparent);
+}
+.nrc-global-craft-chip.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+}
+.nrc-global-craft-chip.is-missing {
+  border-color: var(--nrc-status-active-border);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 10%, transparent);
+}
+.nrc-global-craft-chip.is-locked {
+  border-color: var(--nrc-status-locked-border);
+  background: var(--nrc-status-locked-bg);
+}
+.nrc-craft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--nrc-text-muted);
+}
+.nrc-craft-dot.is-ready {
+  background: var(--nrc-status-complete-fg);
+}
+.nrc-craft-dot.is-missing {
+  background: var(--nrc-status-active-fg);
+}
+.nrc-craft-dot.is-locked {
+  background: var(--nrc-text-muted);
+}
+.nrc-global-craft-status {
+  font-size: 11px;
+  font-weight: 700;
+}
+.nrc-global-craft-status.is-ready {
+  color: var(--nrc-status-complete-fg);
+}
+.nrc-global-craft-status.is-missing {
+  color: var(--nrc-status-active-fg);
+}
+.nrc-global-craft-status.is-locked {
+  color: var(--nrc-text-muted);
+}
+.nrc-link-chip.is-craft {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: var(--nrc-status-available-border);
+  color: var(--nrc-status-available-fg);
+}
+.nrc-link-chip.is-craft.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+}
+
+/* Dashboard Crafting Availability Card */
+.nrc-crafting-card {
+  gap: 12px;
+}
+.nrc-craft-kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.nrc-craft-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-base);
+  font-size: 11px;
+}
+.nrc-craft-kpi-pill.is-ready strong {
+  color: var(--nrc-status-complete-fg);
+}
+.nrc-craft-kpi-pill.is-active strong {
+  color: var(--nrc-status-active-fg);
+}
+.nrc-craft-kpi-pill.is-needs strong {
+  color: var(--nrc-status-available-fg);
+}
+.nrc-craft-kpi-pill.is-pinned strong {
+  color: var(--nrc-gold);
+}
+.nrc-crafting-sections {
+  display: grid;
+  gap: 10px;
+}
+.nrc-crafting-subsection {
+  display: grid;
+  gap: 6px;
+}
+.nrc-craft-need-row {
+  flex-wrap: wrap;
+}
+.nrc-craft-need-main {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Required Items Overhaul & Accepted Items */
+.nrc-items-toolbar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nrc-items-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-toggle-chip.is-disabled,
+.nrc-toggle-chip:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.nrc-accepted-items-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+}
+.nrc-accepted-items-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-accepted-items-title {
+  margin: 0;
+}
+.nrc-accepted-search {
+  max-width: 280px;
+  height: 28px;
+  font-size: 12px;
+}
+.nrc-accepted-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nrc-accepted-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-secondary);
+  font-size: 11px;
+}
+.nrc-accepted-chip.is-owned {
+  border-color: var(--nrc-status-complete-border);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 8%, transparent);
+  color: var(--nrc-text-heading);
+}
+.nrc-accepted-owned-badge {
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Hideout Station Header & Station Crafts */
+.nrc-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  text-transform: none;
+}
+.nrc-panel-head-row > span:first-child {
+  text-transform: uppercase;
+}
+.nrc-station-crafts-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--nrc-border-default);
+}
+.nrc-station-crafts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-station-crafts-toolbar .nrc-input {
+  flex: 1 1 200px;
+  height: 30px;
+  font-size: 12px;
+}
+.nrc-station-crafts-list {
+  display: grid;
+  gap: 8px;
+}
+.nrc-station-craft-card {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+}
+.nrc-station-craft-card.is-ready {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-station-craft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-station-craft-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--nrc-text-heading);
+}
+.nrc-station-craft-ings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nrc-station-ing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  font-size: 11px;
+}
+.nrc-station-ing-pill.is-met {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-station-ing-pill.is-missing {
+  border-color: var(--nrc-status-failed-border);
+}
+
+/* Gunsmith 2-Section Build Sheet */
+.nrc-gunsmith-list-footer {
+  padding: 7px 10px;
+  border-top: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  text-align: center;
+}
+.nrc-gunsmith-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-gunsmith-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nrc-gunsmith-sheet {
+  display: grid;
+  gap: 14px;
+}
+.nrc-gunsmith-section {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+}
+.nrc-gunsmith-checklist {
+  display: grid;
+  gap: 10px;
+}
+.nrc-gunsmith-group {
+  display: grid;
+  gap: 6px;
+}
+.nrc-gunsmith-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nrc-text-muted);
+}
+.nrc-gunsmith-check-items {
+  display: grid;
+  gap: 5px;
+}
+.nrc-gunsmith-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+.nrc-gunsmith-check-row.is-owned {
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-gunsmith-check-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--nrc-text-heading);
+}
+.nrc-gunsmith-stats-note {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-status-available-border);
+  background: color-mix(in srgb, var(--nrc-status-available-fg) 8%, transparent);
+  color: var(--nrc-text-secondary);
+}
+.nrc-gunsmith-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nrc-gunsmith-spec-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+
+/* Trader Offers & Choice-Fork Safety Badges */
+.nrc-trader-offers-card {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: rgba(18, 20, 18, 0.72);
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.nrc-trader-offers-card.is-compact {
+  padding: 5px 7px;
+  gap: 4px;
+}
+.nrc-trader-offers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nrc-text-secondary);
+}
+.nrc-trader-offers-list {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.nrc-trader-offer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 4px 7px;
+  border-radius: var(--nrc-radius-xs);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+  font-size: 11px;
+  min-width: 0;
+}
+.nrc-trader-offer-row.is-ready {
+  border-color: var(--nrc-status-complete-border);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 6%, transparent);
+}
+.nrc-trader-offer-row.is-warn {
+  border-color: var(--nrc-status-active-border);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 5%, transparent);
+}
+.nrc-trader-offer-row.is-task-locked {
+  border-color: var(--nrc-gold-border);
+}
+.nrc-trader-offer-row.is-locked {
+  background: var(--nrc-bg-base);
+}
+.nrc-trader-offer-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.nrc-trader-offer-trader {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--nrc-text-heading);
+}
+.nrc-trader-offer-ll {
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-xs);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+}
+.nrc-trader-offer-ll.is-met {
+  color: var(--nrc-text-secondary);
+}
+.nrc-trader-offer-ll.is-unmet {
+  color: var(--nrc-status-active-fg);
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+}
+.nrc-trader-offer-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.nrc-trader-offer-type {
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+}
+.nrc-trader-offer-type.is-cash {
+  color: var(--nrc-status-available-fg);
+  background: var(--nrc-status-available-bg);
+  border-color: var(--nrc-status-available-border);
+}
+.nrc-trader-offer-type.is-barter {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-trader-offer-price {
+  color: var(--nrc-text-heading);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nrc-trader-offer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nrc-trader-offer-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.nrc-trader-offer-status.is-ready {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-trader-offer-status.is-warn {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-trader-offer-status.is-task-locked {
+  color: var(--nrc-gold-bright);
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold-border);
+}
+.nrc-trader-offer-status.is-locked {
+  color: var(--nrc-status-locked-fg);
+  background: var(--nrc-status-locked-bg);
+  border-color: var(--nrc-status-locked-border);
+}
+.nrc-trader-offer-limit {
+  font-size: 11px;
+  color: var(--nrc-text-muted-raised);
+}
+.nrc-trader-offer-task {
+  font-size: 11px;
+}
+.nrc-trader-offer-mats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-basis: 100%;
+}
+.nrc-trader-offer-mat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  border: 1px solid var(--nrc-border-subtle);
+  background: rgba(12, 13, 12, 0.55);
+}
+.nrc-trader-offer-mat-pill.is-met {
+  color: var(--nrc-status-complete-fg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-trader-offer-mat-pill.is-missing {
+  color: var(--nrc-status-active-fg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-trader-offers-more {
+  justify-self: start;
+  padding: 1px 6px;
+  border: none;
+  background: transparent;
+  color: var(--nrc-gold);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nrc-trader-offers-more:hover {
+  text-decoration: underline;
+}
+.nrc-trader-offers-fir-note {
+  font-size: 11px;
+  color: var(--nrc-status-active-fg);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 8%, transparent);
+  border: 1px solid var(--nrc-status-active-border);
+  border-radius: var(--nrc-radius-xs);
+  padding: 3px 6px;
+}
+
+/* Equipped-on-PMC Protection Indicators */
+.nrc-equipped-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  width: fit-content;
+}
+.nrc-verdict-protected-note {
+  color: var(--nrc-status-available-fg);
+  font-weight: 600;
+}
+/* Keep the overlay visible when its trigger is inside a scrolling table. */
+@supports (anchor-scope: --nrc-craft-trigger) and (position-area: block-end) {
+  .nrc-table-wrap :is(.nrc-craft-wrap, .nrc-craft-popover-anchor) {
+    anchor-scope: --nrc-craft-trigger;
+    anchor-name: --nrc-craft-trigger;
+  }
+
+  .nrc-table-wrap .nrc-craft-popover {
+    position: fixed;
+    position-anchor: --nrc-craft-trigger;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    inset: auto;
+    justify-self: end;
+    margin-block: 4px;
+    max-height: min(420px, 60dvh);
+    overflow-y: auto;
+  }
+}

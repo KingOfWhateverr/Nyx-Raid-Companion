@@ -37,19 +37,19 @@ public sealed class SeasonalEventVisibilityTests
         bool expectedOther,
         bool expectedArena)
     {
-        var settings = new QuestVisibilityStore.QuestVisibilitySettingsDto(
+        var settings = new TaskVisibilityStore.TaskVisibilitySettingsDto(
             schemaVersion: 2,
             christmasMode: christmasMode,
             halloweenMode: halloweenMode,
             mortarStrikesMode: mortarMode,
             otherEventsMode: otherMode,
-            showArenaQuests: showArena);
+            showArenaTasks: showArena);
 
         var sptState = new SptSeasonalState(
             AutomaticDetectionEnabled: true,
             ChristmasActive: christmasActive,
             HalloweenActive: halloweenActive,
-            ShowNonSeasonalEventQuests: showNonSeasonal);
+            ShowNonSeasonalEventTasks: showNonSeasonal);
 
         var resolver = new SptSeasonalEventVisibilityResolver(() => sptState);
         var instanceSnapshot = resolver.Resolve(settings);
@@ -68,13 +68,13 @@ public sealed class SeasonalEventVisibilityTests
     [Fact]
     public void ResolveWithoutSptTreatsAutoAsHiddenAndShowAsVisible()
     {
-        var settings = new QuestVisibilityStore.QuestVisibilitySettingsDto(
+        var settings = new TaskVisibilityStore.TaskVisibilitySettingsDto(
             schemaVersion: 2,
             christmasMode: EventVisibilityModes.Auto,
             halloweenMode: EventVisibilityModes.Show,
             mortarStrikesMode: EventVisibilityModes.Hide,
             otherEventsMode: EventVisibilityModes.Auto,
-            showArenaQuests: false);
+            showArenaTasks: false);
 
         var effective = SptSeasonalEventVisibilityResolver.ResolveWithoutSpt(settings);
 
@@ -98,19 +98,19 @@ public sealed class SeasonalEventVisibilityTests
             }
             """;
 
-        var migrated = QuestVisibilityStore.ParseOrMigrate(legacyDefaultJson);
-        var emptyMigrated = QuestVisibilityStore.ParseOrMigrate("{}");
+        var migrated = TaskVisibilityStore.ParseOrMigrate(legacyDefaultJson);
+        var emptyMigrated = TaskVisibilityStore.ParseOrMigrate("{}");
 
         Assert.NotNull(migrated);
-        Assert.Equal(QuestVisibilityStore.QuestVisibilitySettingsDto.Default, migrated);
+        Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, migrated);
         Assert.Equal(2, migrated.SchemaVersion);
         Assert.Equal(EventVisibilityModes.Auto, migrated.ChristmasMode);
         Assert.Equal(EventVisibilityModes.Auto, migrated.HalloweenMode);
         Assert.Equal(EventVisibilityModes.Auto, migrated.MortarStrikesMode);
         Assert.Equal(EventVisibilityModes.Auto, migrated.OtherEventsMode);
-        Assert.True(migrated.ShowArenaQuests);
+        Assert.True(migrated.ShowArenaTasks);
 
-        Assert.Equal(QuestVisibilityStore.QuestVisibilitySettingsDto.Default, emptyMigrated);
+        Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, emptyMigrated);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class SeasonalEventVisibilityTests
             }
             """;
 
-        var migrated = QuestVisibilityStore.ParseOrMigrate(customLegacyJson);
+        var migrated = TaskVisibilityStore.ParseOrMigrate(customLegacyJson);
 
         Assert.NotNull(migrated);
         Assert.Equal(2, migrated.SchemaVersion);
@@ -134,7 +134,7 @@ public sealed class SeasonalEventVisibilityTests
         Assert.Equal(EventVisibilityModes.Hide, migrated.HalloweenMode);
         Assert.Equal(EventVisibilityModes.Show, migrated.MortarStrikesMode);
         Assert.Equal(EventVisibilityModes.Hide, migrated.OtherEventsMode);
-        Assert.False(migrated.ShowArenaQuests);
+        Assert.False(migrated.ShowArenaTasks);
 
         const string singleDeltaLegacyJson = """
             {
@@ -146,7 +146,7 @@ public sealed class SeasonalEventVisibilityTests
             }
             """;
 
-        var singleDelta = QuestVisibilityStore.ParseOrMigrate(singleDeltaLegacyJson);
+        var singleDelta = TaskVisibilityStore.ParseOrMigrate(singleDeltaLegacyJson);
         Assert.NotNull(singleDelta);
         Assert.Equal(2, singleDelta.SchemaVersion);
         Assert.Equal(EventVisibilityModes.Show, singleDelta.ChristmasMode);
@@ -158,19 +158,62 @@ public sealed class SeasonalEventVisibilityTests
     [Fact]
     public void ParseOrMigrateRoundTripsV2SettingsAndRejectsNonObjects()
     {
-        var original = new QuestVisibilityStore.QuestVisibilitySettingsDto(
+        var original = new TaskVisibilityStore.TaskVisibilitySettingsDto(
             schemaVersion: 2,
             christmasMode: EventVisibilityModes.Show,
             halloweenMode: EventVisibilityModes.Hide,
             mortarStrikesMode: EventVisibilityModes.Auto,
             otherEventsMode: EventVisibilityModes.Show,
-            showArenaQuests: false);
+            showArenaTasks: false);
 
         var json = JsonSerializer.Serialize(original);
-        var roundTripped = QuestVisibilityStore.ParseOrMigrate(json);
+        var roundTripped = TaskVisibilityStore.ParseOrMigrate(json);
 
         Assert.Equal(original, roundTripped);
-        Assert.Null(QuestVisibilityStore.ParseOrMigrate("[]"));
+        Assert.Null(TaskVisibilityStore.ParseOrMigrate("[]"));
+    }
+
+    [Fact]
+    public void StoreMigratesLegacyVisibilityFileAndPrefersTheCanonicalFileOnReload()
+    {
+        const string legacy = """
+            {
+              "schemaVersion": 1,
+              "showAllEventQuests": false,
+              "showChristmasEventQuests": true,
+              "showHalloweenEventQuests": false,
+              "showMortarStrikesEventQuests": true,
+              "showArenaQuests": false
+            }
+            """;
+        var directory = Directory.CreateTempSubdirectory("nrc-task-visibility-");
+        try
+        {
+            var legacyPath = Path.Combine(directory.FullName, "quest-visibility.json");
+            var path = Path.Combine(directory.FullName, "task-visibility.json");
+            File.WriteAllText(legacyPath, legacy);
+            var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+            var store = new TaskVisibilityStore(logger, path);
+
+            var migrated = store.Get();
+
+            Assert.Equal(EventVisibilityModes.Show, migrated.ChristmasMode);
+            Assert.Equal(EventVisibilityModes.Hide, migrated.HalloweenMode);
+            Assert.Equal(EventVisibilityModes.Show, migrated.MortarStrikesMode);
+            Assert.Equal(EventVisibilityModes.Hide, migrated.OtherEventsMode);
+            Assert.False(migrated.ShowArenaTasks);
+            Assert.Equal(legacy, File.ReadAllText(legacyPath));
+            using var canonical = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.False(canonical.RootElement.GetProperty("showArenaTasks").GetBoolean());
+            Assert.False(canonical.RootElement.TryGetProperty("showArenaQuests", out _));
+
+            store.Save(migrated with { ShowArenaTasks = true });
+            Assert.True(new TaskVisibilityStore(logger, path).Get().ShowArenaTasks);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Theory]
@@ -183,7 +226,7 @@ public sealed class SeasonalEventVisibilityTests
     [InlineData("general", false, false, false, true, true)]
     [InlineData("unknown-mod-category", false, false, false, true, true)]
     [InlineData("general", true, true, true, false, false)]
-    public void QuestIndexVisibilityFilterUsesResolvedQuestVisibility(
+    public void TaskIndexVisibilityFilterUsesResolvedTaskVisibility(
         string category,
         bool christmas,
         bool halloween,
@@ -191,77 +234,79 @@ public sealed class SeasonalEventVisibilityTests
         bool otherEvents,
         bool expected)
     {
-        var resolved = new ResolvedQuestVisibility(
+        var resolved = new ResolvedTaskVisibility(
             Christmas: christmas,
             Halloween: halloween,
             MortarStrikes: mortar,
             OtherEvents: otherEvents,
             Arena: false);
 
-        var metadata = new QuestEventMetadataDto(IsOfferGate: false, GateQuestIds: ["gate"], Categories: [category]);
+        var metadata = new TaskEventMetadataDto(IsOfferGate: false, GateTaskIds: ["gate"], Categories: [category]);
 
-        Assert.Equal(expected, QuestIndexVisibilityFilter.ShouldInclude("any", "usec", metadata, resolved));
+        Assert.Equal(expected, TaskIndexVisibilityFilter.ShouldInclude("any", "usec", metadata, resolved));
     }
 
     [Fact]
-    public void QuestIndexVisibilityFilterEnforcesProfileSideAndAllOverlappingEventCategories()
+    public void TaskIndexVisibilityFilterEnforcesProfileSideAndAllOverlappingEventCategories()
     {
-        var allDisabled = new ResolvedQuestVisibility(false, false, false, false, false);
-        Assert.True(QuestIndexVisibilityFilter.ShouldInclude("usec", "usec", null, allDisabled));
-        Assert.True(QuestIndexVisibilityFilter.ShouldInclude("any", "bear", null, allDisabled));
-        Assert.False(QuestIndexVisibilityFilter.ShouldInclude("usec", "bear", null, allDisabled));
+        var allDisabled = new ResolvedTaskVisibility(false, false, false, false, false);
+        Assert.True(TaskIndexVisibilityFilter.ShouldInclude("usec", "usec", null, allDisabled));
+        Assert.True(TaskIndexVisibilityFilter.ShouldInclude("any", "bear", null, allDisabled));
+        Assert.False(TaskIndexVisibilityFilter.ShouldInclude("usec", "bear", null, allDisabled));
 
-        var allEnabled = new ResolvedQuestVisibility(true, true, true, true, true);
-        Assert.False(QuestIndexVisibilityFilter.ShouldInclude(
+        var allEnabled = new ResolvedTaskVisibility(true, true, true, true, true);
+        Assert.False(TaskIndexVisibilityFilter.ShouldInclude(
             "usec",
             "bear",
-            new QuestEventMetadataDto(false, ["gate"], ["christmas"]),
+            new TaskEventMetadataDto(false, ["gate"], ["christmas"]),
             allEnabled));
 
-        var overlapping = new QuestEventMetadataDto(false, ["gate"], ["christmas", "mortarStrikes"]);
-        Assert.False(QuestIndexVisibilityFilter.ShouldInclude(
+        var overlapping = new TaskEventMetadataDto(false, ["gate"], ["christmas", "mortarStrikes"]);
+        Assert.False(TaskIndexVisibilityFilter.ShouldInclude(
             "any",
             "usec",
             overlapping,
-            new ResolvedQuestVisibility(true, false, false, false, true)));
-        Assert.True(QuestIndexVisibilityFilter.ShouldInclude(
+            new ResolvedTaskVisibility(true, false, false, false, true)));
+        Assert.True(TaskIndexVisibilityFilter.ShouldInclude(
             "any",
             "usec",
             overlapping,
-            new ResolvedQuestVisibility(true, false, true, false, true)));
+            new ResolvedTaskVisibility(true, false, true, false, true)));
 
-        var emptyCategories = new QuestEventMetadataDto(false, ["gate"], []);
-        Assert.False(QuestIndexVisibilityFilter.ShouldInclude(
+        var emptyCategories = new TaskEventMetadataDto(false, ["gate"], []);
+        Assert.False(TaskIndexVisibilityFilter.ShouldInclude(
             "any",
             "usec",
             emptyCategories,
-            new ResolvedQuestVisibility(true, true, true, false, true)));
-        Assert.True(QuestIndexVisibilityFilter.ShouldInclude(
+            new ResolvedTaskVisibility(true, true, true, false, true)));
+        Assert.True(TaskIndexVisibilityFilter.ShouldInclude(
             "any",
             "usec",
             emptyCategories,
-            new ResolvedQuestVisibility(false, false, false, true, true)));
+            new ResolvedTaskVisibility(false, false, false, true, true)));
     }
 
-    [Fact]
-    public async Task HandleQuestVisibilityGetAndPostUseGroupedModesAndRejectLegacyBooleans()
+    [Theory]
+    [InlineData("showArenaTasks")]
+    [InlineData("showArenaQuests")]
+    public async Task HandleTaskVisibilityGetAndPostUseGroupedModesAndRejectLegacyBooleans(string arenaProperty)
     {
-        var tempDirectory = Path.Combine(Path.GetTempPath(), $"nqt-visibility-ep-{Guid.NewGuid():N}");
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"nrc-visibility-ep-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
-        var filePath = Path.Combine(tempDirectory, "quest-visibility.json");
+        var filePath = Path.Combine(tempDirectory, "task-visibility.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
-        var provider = new QuestIndexProvider(runtimeState, null!, warmupService);
+        var runtimeState = new TaskIndexRuntimeState();
+        var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
+        var provider = new TaskIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
-            var store = new QuestVisibilityStore(logger, filePath);
+            var store = new TaskVisibilityStore(logger, filePath);
             var sptState = new SptSeasonalState(
                 AutomaticDetectionEnabled: true,
                 ChristmasActive: true,
                 HalloweenActive: false,
-                ShowNonSeasonalEventQuests: false);
+                ShowNonSeasonalEventTasks: false);
             var seasonalResolver = new SptSeasonalEventVisibilityResolver(() => sptState);
 
             var services = new ServiceCollection();
@@ -272,7 +317,7 @@ public sealed class SeasonalEventVisibilityTests
 
             // 1. Initial GET returns v2 defaults resolved against active SPT seasonal state (without legacy v1 booleans).
             var getContext = CreateGetContext(serviceProvider);
-            await RaidBoardSettingsEndpoints.HandleQuestVisibilityGetAsync(getContext, logger);
+            await RaidBoardSettingsEndpoints.HandleTaskVisibilityGetAsync(getContext, logger);
 
             Assert.Equal(StatusCodes.Status200OK, getContext.Response.StatusCode);
             Assert.Equal("no-store", getContext.Response.Headers.CacheControl.ToString());
@@ -283,7 +328,7 @@ public sealed class SeasonalEventVisibilityTests
                 Assert.Equal(EventVisibilityModes.Auto, root.GetProperty("halloweenMode").GetString());
                 Assert.Equal(EventVisibilityModes.Auto, root.GetProperty("mortarStrikesMode").GetString());
                 Assert.Equal(EventVisibilityModes.Auto, root.GetProperty("otherEventsMode").GetString());
-                Assert.True(root.GetProperty("showArenaQuests").GetBoolean());
+                Assert.True(root.GetProperty("showArenaTasks").GetBoolean());
                 Assert.False(root.TryGetProperty("showAllEventQuests", out _));
                 Assert.False(root.TryGetProperty("showChristmasEventQuests", out _));
                 Assert.False(root.TryGetProperty("showHalloweenEventQuests", out _));
@@ -301,22 +346,22 @@ public sealed class SeasonalEventVisibilityTests
                 Assert.True(spt.GetProperty("automaticDetectionEnabled").GetBoolean());
                 Assert.True(spt.GetProperty("christmasActive").GetBoolean());
                 Assert.False(spt.GetProperty("halloweenActive").GetBoolean());
-                Assert.False(spt.GetProperty("showNonSeasonalEventQuests").GetBoolean());
+                Assert.False(spt.GetProperty("showNonSeasonalEventTasks").GetBoolean());
             }
 
             // 2. POST with explicit v2 modes updates store and resolved output.
             var postV2Context = CreateJsonPostContext(
                 serviceProvider,
-                """
+                $$"""
                 {
                   "christmasMode": "HIDE",
                   "halloweenMode": " show ",
                   "mortarStrikesMode": "auto",
                   "otherEventsMode": "show",
-                  "showArenaQuests": false
+                  "{{arenaProperty}}": false
                 }
                 """);
-            await RaidBoardSettingsEndpoints.HandleQuestVisibilityPostAsync(postV2Context, logger);
+            await RaidBoardSettingsEndpoints.HandleTaskVisibilityPostAsync(postV2Context, logger);
             await provider.CurrentBackgroundWork;
 
             Assert.Equal(StatusCodes.Status200OK, postV2Context.Response.StatusCode);
@@ -330,7 +375,7 @@ public sealed class SeasonalEventVisibilityTests
                 Assert.Equal(EventVisibilityModes.Show, root.GetProperty("halloweenMode").GetString());
                 Assert.Equal(EventVisibilityModes.Auto, root.GetProperty("mortarStrikesMode").GetString());
                 Assert.Equal(EventVisibilityModes.Show, root.GetProperty("otherEventsMode").GetString());
-                Assert.False(root.GetProperty("showArenaQuests").GetBoolean());
+                Assert.False(root.GetProperty("showArenaTasks").GetBoolean());
                 Assert.False(root.TryGetProperty("showAllEventQuests", out _));
                 Assert.False(root.TryGetProperty("showChristmasEventQuests", out _));
                 Assert.False(root.TryGetProperty("showHalloweenEventQuests", out _));
@@ -345,7 +390,7 @@ public sealed class SeasonalEventVisibilityTests
                 Assert.False(effective.GetProperty("arena").GetBoolean());
             }
 
-            var persistedBeforeInvalid = new QuestVisibilityStore(logger, filePath).Get();
+            var persistedBeforeInvalid = new TaskVisibilityStore(logger, filePath).Get();
             Assert.Equal(EventVisibilityModes.Hide, persistedBeforeInvalid.ChristmasMode);
             Assert.Equal(EventVisibilityModes.Show, persistedBeforeInvalid.HalloweenMode);
             Assert.Equal(EventVisibilityModes.Auto, persistedBeforeInvalid.MortarStrikesMode);
@@ -365,7 +410,7 @@ public sealed class SeasonalEventVisibilityTests
                      })
             {
                 var invalidContext = CreateJsonPostContext(serviceProvider, invalidPayload);
-                await RaidBoardSettingsEndpoints.HandleQuestVisibilityPostAsync(invalidContext, logger);
+                await RaidBoardSettingsEndpoints.HandleTaskVisibilityPostAsync(invalidContext, logger);
 
                 Assert.Equal(StatusCodes.Status400BadRequest, invalidContext.Response.StatusCode);
                 Assert.Equal("no-store", invalidContext.Response.Headers.CacheControl.ToString());
@@ -377,14 +422,14 @@ public sealed class SeasonalEventVisibilityTests
             Assert.Equal(persistedBeforeInvalid, store.Get());
 
             // 4. Partial update preserves untouched modes cleanly.
-            var arenaOnlyContext = CreateJsonPostContext(serviceProvider, """{"showArenaQuests":true}""");
-            await RaidBoardSettingsEndpoints.HandleQuestVisibilityPostAsync(arenaOnlyContext, logger);
+            var arenaOnlyContext = CreateJsonPostContext(serviceProvider, """{"showArenaTasks":true}""");
+            await RaidBoardSettingsEndpoints.HandleTaskVisibilityPostAsync(arenaOnlyContext, logger);
             await provider.CurrentBackgroundWork;
 
             Assert.Equal(StatusCodes.Status200OK, arenaOnlyContext.Response.StatusCode);
             using var arenaOnlyDoc = ReadResponseJson(arenaOnlyContext);
             Assert.Equal(EventVisibilityModes.Hide, arenaOnlyDoc.RootElement.GetProperty("christmasMode").GetString());
-            Assert.Equal(persistedBeforeInvalid with { ShowArenaQuests = true }, store.Get());
+            Assert.Equal(persistedBeforeInvalid with { ShowArenaTasks = true }, store.Get());
         }
         finally
         {

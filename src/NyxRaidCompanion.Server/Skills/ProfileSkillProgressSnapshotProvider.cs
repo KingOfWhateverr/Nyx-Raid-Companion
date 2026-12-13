@@ -20,20 +20,20 @@ public sealed class ProfileSkillProgressSnapshotProvider
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
 
     private readonly SelectedPmcProfileResolver _profileResolver;
-    private readonly QuestIndexProvider _questIndexProvider;
-    private readonly QuestSkillRequirementCatalog _skillRequirementCatalog;
+    private readonly TaskIndexProvider _taskIndexProvider;
+    private readonly TaskSkillRequirementCatalog _skillRequirementCatalog;
     private readonly SkillDisplayNameResolver _skillDisplayNames;
     private readonly RaidBoardSnapshotCache _snapshotCache;
 
     public ProfileSkillProgressSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
-        QuestIndexProvider questIndexProvider,
-        QuestSkillRequirementCatalog skillRequirementCatalog,
+        TaskIndexProvider taskIndexProvider,
+        TaskSkillRequirementCatalog skillRequirementCatalog,
         SkillDisplayNameResolver skillDisplayNames,
         RaidBoardSnapshotCache snapshotCache)
     {
         _profileResolver = profileResolver;
-        _questIndexProvider = questIndexProvider;
+        _taskIndexProvider = taskIndexProvider;
         _skillRequirementCatalog = skillRequirementCatalog;
         _skillDisplayNames = skillDisplayNames;
         _snapshotCache = snapshotCache;
@@ -45,24 +45,24 @@ public sealed class ProfileSkillProgressSnapshotProvider
     }
 
     internal SkillProgressVersionResponseDto BuildVersion(
-        SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto tree)
+        SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
         => BuildVersion(PrepareSnapshot(resolved, tree));
 
     internal PreparedSkillProgressSnapshot PrepareSnapshot(string? requestedProfileId = null)
         => PrepareSnapshot(new SelectedPmcProfileResult(_profileResolver.Resolve(requestedProfileId)), tree: null);
 
-    private PreparedSkillProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto? tree)
+    private PreparedSkillProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var localeCode = _skillDisplayNames.ActiveLocaleCode;
         return _snapshotCache.GetOrCreate(
             $"skills:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, tree ?? _questIndexProvider.GetOrBuildTree(), localeCode),
+            () => PrepareSnapshotCore(resolved, tree ?? _taskIndexProvider.GetOrBuildTree(), localeCode),
             cached => tree is null || cached.Version.IndexVersion == tree.IndexVersion);
     }
 
-    private PreparedSkillProgressSnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto tree, string localeCode)
+    private PreparedSkillProgressSnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree, string localeCode)
     {
         var profile = resolved.ProfileWithoutExperience;
         var skillXpById = resolved.SkillXp;
@@ -98,13 +98,13 @@ public sealed class ProfileSkillProgressSnapshotProvider
 
     internal SkillProgressResponseDto Build(PreparedSkillProgressSnapshot prepared)
     {
-        var questLookup = BuildQuestLookup(prepared.Tree);
+        var taskLookup = BuildTaskLookup(prepared.Tree);
 
         var requirementKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var requirements = new List<SkillRequirement>();
         foreach (var requirement in prepared.Requirements)
         {
-            if (!questLookup.TryGetValue(requirement.QuestId, out var questInfo))
+            if (!taskLookup.TryGetValue(requirement.TaskId, out var taskInfo))
             {
                 continue;
             }
@@ -112,7 +112,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
             var dedupeKey = string.Concat(
                 requirement.SkillId,
                 "|",
-                requirement.QuestId,
+                requirement.TaskId,
                 "|",
                 requirement.ObjectiveId,
                 "|",
@@ -124,12 +124,12 @@ public sealed class ProfileSkillProgressSnapshotProvider
                 continue;
             }
 
-            var quest = questInfo.Quest;
+            var task = taskInfo.Task;
             requirements.Add(new SkillRequirement(
                 SkillId: requirement.SkillId,
-                QuestId: requirement.QuestId,
-                QuestTitle: quest.Title ?? quest.QuestId,
-                TraderName: questInfo.TraderName ?? string.Empty,
+                TaskId: requirement.TaskId,
+                TaskTitle: task.Title ?? task.TaskId,
+                TraderName: taskInfo.TraderName ?? string.Empty,
                 ObjectiveId: requirement.ObjectiveId,
                 RequiredLevel: requirement.RequiredLevel,
                 ConditionSection: requirement.ConditionSection));
@@ -149,7 +149,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
 
                 var orderedRequirements = g
                     .OrderBy(r => r.RequiredLevel)
-                    .ThenBy(r => r.QuestTitle, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(r => r.TaskTitle, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 return new SkillProgressGroupDto(
@@ -160,9 +160,9 @@ public sealed class ProfileSkillProgressSnapshotProvider
                     CurrentLevelStartXp: currentLevelStartXp,
                     NextLevelXp: nextLevelXp,
                     IsElite: currentLevel >= SkillProgressMath.MaxLevel,
-                    Requirements: orderedRequirements.Select(r => new SkillRequirementProgressDto(
-                        QuestId: r.QuestId,
-                        QuestTitle: r.QuestTitle,
+                    Requirements: orderedRequirements.Select(r => new SkillProgressTaskRequirementDto(
+                        TaskId: r.TaskId,
+                        TaskTitle: r.TaskTitle,
                         TraderName: r.TraderName,
                         ObjectiveId: r.ObjectiveId,
                         RequiredLevel: r.RequiredLevel,
@@ -182,7 +182,7 @@ public sealed class ProfileSkillProgressSnapshotProvider
     }
 
     private static string ComputeSkillsVersion(
-        QuestStatusProfileDto profile,
+        TaskStatusProfileDto profile,
         string indexVersion,
         IReadOnlyDictionary<string, int> skillXpById,
         string catalogVersion,
@@ -227,33 +227,33 @@ public sealed class ProfileSkillProgressSnapshotProvider
         return Sha256Hex.Compute(canonical.ToString());
     }
 
-    private static Dictionary<string, QuestLookupEntry> BuildQuestLookup(QuestTreeIndexResponseDto tree)
+    private static Dictionary<string, TaskLookupEntry> BuildTaskLookup(TaskTreeIndexResponseDto tree)
     {
-        var questLookup = new Dictionary<string, QuestLookupEntry>(StringComparer.OrdinalIgnoreCase);
+        var taskLookup = new Dictionary<string, TaskLookupEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var trader in tree.Traders)
         {
             var traderName = trader.Name ?? string.Empty;
-            foreach (var quest in trader.Quests)
+            foreach (var task in trader.Tasks)
             {
-                var questId = quest.QuestId;
-                if (string.IsNullOrWhiteSpace(questId) || questLookup.TryGetValue(questId, out _))
+                var taskId = task.TaskId;
+                if (string.IsNullOrWhiteSpace(taskId) || taskLookup.TryGetValue(taskId, out _))
                 {
                     continue;
                 }
 
-                questLookup[questId] = new QuestLookupEntry(traderName, quest);
+                taskLookup[taskId] = new TaskLookupEntry(traderName, task);
             }
         }
 
-        return questLookup;
+        return taskLookup;
     }
 
-    private sealed record QuestLookupEntry(string TraderName, QuestBranchDto Quest);
+    private sealed record TaskLookupEntry(string TraderName, TaskBranchDto Task);
 
     private sealed record SkillRequirement(
         string SkillId,
-        string QuestId,
-        string QuestTitle,
+        string TaskId,
+        string TaskTitle,
         string TraderName,
         string ObjectiveId,
         int RequiredLevel,
@@ -262,9 +262,9 @@ public sealed class ProfileSkillProgressSnapshotProvider
     internal sealed class PreparedSkillProgressSnapshot
     {
         internal PreparedSkillProgressSnapshot(
-            QuestTreeIndexResponseDto tree,
+            TaskTreeIndexResponseDto tree,
             IReadOnlyDictionary<string, int> skillXpById,
-            IReadOnlyList<QuestSkillRequirementCatalogEntry> requirements,
+            IReadOnlyList<TaskSkillRequirementCatalogEntry> requirements,
             SkillProgressVersionResponseDto version)
         {
             Tree = tree;
@@ -273,11 +273,11 @@ public sealed class ProfileSkillProgressSnapshotProvider
             Version = version;
         }
 
-        internal QuestTreeIndexResponseDto Tree { get; }
+        internal TaskTreeIndexResponseDto Tree { get; }
 
         internal IReadOnlyDictionary<string, int> SkillXpById { get; }
 
-        internal IReadOnlyList<QuestSkillRequirementCatalogEntry> Requirements { get; }
+        internal IReadOnlyList<TaskSkillRequirementCatalogEntry> Requirements { get; }
 
         internal SkillProgressVersionResponseDto Version { get; }
     }

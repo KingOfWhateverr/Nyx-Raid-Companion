@@ -8,17 +8,17 @@ using SPTarkov.DI.Annotations;
 
 namespace NyxRaidCompanion.Server.Maps;
 
-// Resolve zones, exits, boss roles, and quest items via flat overrides + live SPT location signals.
-// Unresolved leaves continue through quest-level dbLocation, sibling inference, and guarded locale hints.
+// Resolve zones, exits, boss roles, and task items via flat overrides + live SPT location signals.
+// Unresolved leaves continue through task-level dbLocation, sibling inference, and guarded locale hints.
 [Injectable(InjectionType.Singleton)]
 public sealed class ObjectiveMapTables
 {
-    private readonly QuestMapOverrideCatalog _overrides;
+    private readonly TaskMapOverrideCatalog _overrides;
     private readonly SptLocationMapSignalCatalog _signals;
     private readonly MapLocaleResolver _mapLocale;
 
     public ObjectiveMapTables(
-        QuestMapOverrideCatalog overrides,
+        TaskMapOverrideCatalog overrides,
         SptLocationMapSignalCatalog signals,
         MapLocaleResolver mapLocale)
     {
@@ -27,9 +27,9 @@ public sealed class ObjectiveMapTables
         _mapLocale = mapLocale;
     }
 
-    public bool TryResolveScopedOverride(string? questId, string? conditionId, out MapRefDto mapRef)
+    public bool TryResolveScopedOverride(string? taskId, string? conditionId, out MapRefDto mapRef)
     {
-        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             mapRef = ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
             return mapRef.Source != MapSource.Unresolved;
@@ -41,11 +41,11 @@ public sealed class ObjectiveMapTables
 
     public MapRefDto ResolvePlaceItemZoneId(
         string? zoneId,
-        string questId,
+        string taskId,
         string conditionId,
         string? preferredCanonicalMapId = null)
     {
-        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
@@ -61,7 +61,7 @@ public sealed class ObjectiveMapTables
             return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
 
-        if (_signals.TryGetMapsForQuestItemTpl(token, out var lootMaps))
+        if (_signals.TryGetMapsForTaskItemTpl(token, out var lootMaps))
         {
             return ResolveCandidateMaps(NarrowWithPreferred(lootMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
@@ -69,9 +69,9 @@ public sealed class ObjectiveMapTables
         return Unresolved();
     }
 
-    public MapRefDto ResolveVisitZoneId(string? target, string questId, string conditionId)
+    public MapRefDto ResolveVisitZoneId(string? target, string taskId, string conditionId)
     {
-        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             return ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
         }
@@ -91,17 +91,17 @@ public sealed class ObjectiveMapTables
     }
 
     public MapRefDto ResolveExfilId(string? exfilIdOrName)
-        => ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null, questId: null, conditionId: null);
+        => ResolveExfilId(exfilIdOrName, preferredCanonicalMapId: null, taskId: null, conditionId: null);
 
     public MapRefDto ResolveExfilId(
         string? exfilIdOrName,
         string? preferredCanonicalMapId,
-        string? questId = null,
+        string? taskId = null,
         string? conditionId = null)
     {
-        if (!string.IsNullOrWhiteSpace(questId) &&
+        if (!string.IsNullOrWhiteSpace(taskId) &&
             !string.IsNullOrWhiteSpace(conditionId) &&
-            _overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+            _overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ExitName);
         }
@@ -125,9 +125,9 @@ public sealed class ObjectiveMapTables
         return Unresolved();
     }
 
-    public MapRefDto ResolveInZoneZoneId(string? zoneId, string questId, string conditionId)
+    public MapRefDto ResolveInZoneZoneId(string? zoneId, string taskId, string conditionId)
     {
-        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             return ResolveCandidateMaps(scopedMaps, MapSource.ZoneId);
         }
@@ -173,11 +173,11 @@ public sealed class ObjectiveMapTables
 
     public MapRefDto ResolveBotRoles(
         IReadOnlyList<string>? botRoles,
-        string questId,
+        string taskId,
         string conditionId,
         string? preferredCanonicalMapId = null)
     {
-        if (_overrides.TryResolveScoped(questId, conditionId, out var scopedMaps))
+        if (_overrides.TryResolveScoped(taskId, conditionId, out var scopedMaps))
         {
             return ResolveCandidateMaps(NarrowWithPreferred(scopedMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
@@ -294,7 +294,7 @@ public sealed class ObjectiveMapTables
 
     public static MapRefDto Skill() => new(Id: MapConstants.SkillId, Name: MapConstants.SkillName, Source: MapSource.RuleBased);
 
-    public static MapRefDto Quest() => new(Id: MapConstants.QuestId, Name: MapConstants.QuestName, Source: MapSource.RuleBased);
+    public static MapRefDto Task() => new(Id: MapConstants.TaskId, Name: MapConstants.TaskName, Source: MapSource.RuleBased);
 
     public static MapRefDto Loyalty() => new(Id: MapConstants.LoyaltyId, Name: MapConstants.LoyaltyName, Source: MapSource.RuleBased);
 

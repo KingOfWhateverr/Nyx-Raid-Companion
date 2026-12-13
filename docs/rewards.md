@@ -15,7 +15,7 @@ rewards visible.
     trader unlocks, customization, achievements, standing restore, web promo codes, notification popups, pockets, and
     a fallback handler for unknown types.
   - `rewards.Started` `AssortmentUnlock` and `ProductionScheme` entries are extracted with `stage: "Started"` on
-    `QuestRewardDto` (replacing legacy `" (On Accept)"` label string suffixing) and merged into `rewards` alongside
+    `TaskRewardDto` (replacing legacy `" (On Accept)"` label string suffixing) and merged into `rewards` alongside
     `Success` rewards and derived trader assort, trader service, and Hideout production unlock rewards (deduped against
     equivalent unlocks). The Web UI renders an `"On Accept"` (`reward.onAccept`) pill for `stage: "Started"` rewards.
 - **`startingItems` (`Started` items)**:
@@ -25,18 +25,18 @@ rewards visible.
 
 ## Structured metadata (`targetTraderId`, `standingDelta`, `sourceItemTpl`)
 
-To support progression analysis without fragile label parsing, `QuestRewardDto` carries structured optional fields:
+To support progression analysis without fragile label parsing, `TaskRewardDto` carries structured optional fields:
 
 - **`targetTraderId` & `standingDelta`**: populated by `TraderStandingRewardHandler` and
   `TraderStandingRestoreRewardHandler` (on both `rewards` and `failRewards`). `evaluateTraderDerankRisks` and
   `buildChoiceForkMap` use these alongside `traders[].loyaltyThresholds` to detect loyalty-level drops (`standing +
-  standingDelta < minStanding`) and link `TraderStandingRestore` / reputation-recovery quests.
+  standingDelta < minStanding`) and link `TraderStandingRestore` / reputation-recovery tasks.
 - **`sourceItemTpl`**: populated on `Item`, `AssortmentUnlock`, and `ProductionScheme` rewards (from `rewards.Success`,
-  `rewards.Started`, and derived trader assortment / Hideout production unlock indexes; `QuestIndexRewardExtractor`
-  preserves `sourceItemTpl` when deduplicating derived unlocks against raw quest rewards). The frontend unlock
+  `rewards.Started`, and derived trader assortment / Hideout production unlock indexes; `TaskIndexRewardExtractor`
+  preserves `sourceItemTpl` when deduplicating derived unlocks against raw task rewards). The frontend unlock
   reverse-lookup (`buildUnlockSearchEntries` / `searchUnlockEntries`) uses `sourceItemTpl` alongside labels so players
   can search unlocks by item name or template ID. Live trader cash/barter purchase sources are exposed separately via
-  `traderOffers` on `/raidboard/api/meta` (referencing `requiredQuestId` / `requiredQuestStage` when gated by
+  `traderOffers` on `/raidboard/api/meta` (referencing `requiredTaskId` / `requiredTaskStage` when gated by
   `trader.QuestAssort`).
 
 ## Common reward categories
@@ -60,11 +60,11 @@ Work from reward type first:
 
 ## Localized reward labels
 
-- **Server-side phrases**: `QuestIndexRewardExtractor` (`src/NyxRaidCompanion.Server/Indexing/QuestIndexRewardExtractor.cs`)
+- **Server-side phrases**: `TaskIndexRewardExtractor` (`src/NyxRaidCompanion.Server/Indexing/TaskIndexRewardExtractor.cs`)
   formats reward labels using `ServerPhraseCatalog` across all 17 SPT languages combined with active-locale names from
   `SptDisplayNameResolver`, `TraderLocaleResolver`, `HideoutLocaleResolver`, and `SkillDisplayNameResolver`.
 - **Frontend canonical labels**: `formatRewardTypeLabel` and `formatRewardDisplay` in
-  `src/NyxRaidCompanion.Web/src/i18n/labels.ts` map `QuestRewardDto.type` to localized canonical reward category labels
+  `src/NyxRaidCompanion.Web/src/i18n/labels.ts` map `TaskRewardDto.type` to localized canonical reward category labels
   and display the `"On Accept"` stage pill when `stage` is `"Started"` (while stripping any legacy `" (On Accept)"`
   suffix if present).
 

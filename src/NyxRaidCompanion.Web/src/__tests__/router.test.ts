@@ -1,80 +1,89 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildSearchFromRoute, parseRouteFromLocation, type RouteState } from "../state/router";
 
 describe("router", () => {
-  it("parses empty search string to default dashboard overview route", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("parses empty search string to default raid-prep route", () => {
     expect(parseRouteFromLocation("")).toEqual({
-      view: "dashboard",
+      view: "raid-prep",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
     });
   });
 
-  it("parses all current dashboard, tasks, tree, and settings routes", () => {
-    expect(parseRouteFromLocation("?view=dashboard&tab=achievements")).toEqual({
-      view: "dashboard",
+  it("parses all 6 top-level workspace routes", () => {
+    expect(parseRouteFromLocation("?view=raid-prep&map=bigmap")).toEqual({
+      view: "raid-prep",
+      trader: null,
+      map: "bigmap",
+      task: null,
+      focus: null,
+      tab: "overview",
+      mode: "trader",
+    });
+
+    expect(parseRouteFromLocation("?view=stash&tab=hideout")).toEqual({
+      view: "stash",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
+      focus: null,
+      tab: "hideout",
+      mode: "trader",
+    });
+
+    expect(parseRouteFromLocation("?view=dossier&tab=achievements")).toEqual({
+      view: "dossier",
+      trader: null,
+      map: null,
+      task: null,
       focus: null,
       tab: "achievements",
       mode: "trader",
     });
 
-    expect(parseRouteFromLocation("?view=dashboard&tab=kappa")).toEqual({
-      view: "dashboard",
+    expect(parseRouteFromLocation("?view=dossier&tab=kappa")).toEqual({
+      view: "dossier",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "kappa",
       mode: "trader",
-    });
-
-    expect(parseRouteFromLocation("?view=dashboard&tab=hideout")).toMatchObject({
-      view: "dashboard",
-      tab: "hideout",
     });
 
     expect(parseRouteFromLocation("?view=tasks&mode=trader&trader=prapor")).toEqual({
       view: "tasks",
       trader: "prapor",
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
-    });
-
-    expect(parseRouteFromLocation("?view=tasks&mode=map&map=bigmap")).toEqual({
-      view: "tasks",
-      trader: null,
-      map: "bigmap",
-      quest: null,
-      focus: null,
-      tab: "overview",
-      mode: "map",
     });
 
     expect(parseRouteFromLocation("?view=tasks&mode=unlocks")).toEqual({
       view: "tasks",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "unlocks",
     });
 
-    expect(parseRouteFromLocation("?view=tree&trader=skier&focus=q1&quest=q2")).toEqual({
+    expect(parseRouteFromLocation("?view=tree&trader=skier&focus=q1&task=q2")).toEqual({
       view: "tree",
       trader: "skier",
       map: null,
-      quest: "q2",
+      task: "q2",
       focus: "q1",
       tab: "overview",
       mode: "trader",
@@ -85,32 +94,51 @@ describe("router", () => {
     });
   });
 
-  it("redirects legacy URLs to their canonical views, tabs, and modes", () => {
-    expect(parseRouteFromLocation("?view=progress&tab=hideout")).toEqual({
-      view: "dashboard",
+  it("redirects legacy dashboard/progress/maps/catalog URLs cleanly", () => {
+    expect(parseRouteFromLocation("?view=dashboard")).toMatchObject({
+      view: "raid-prep",
+    });
+
+    expect(parseRouteFromLocation("?view=dashboard&tab=achievements")).toEqual({
+      view: "dossier",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
+      focus: null,
+      tab: "achievements",
+      mode: "trader",
+    });
+
+    expect(parseRouteFromLocation("?view=dashboard&tab=hideout")).toEqual({
+      view: "stash",
+      trader: null,
+      map: null,
+      task: null,
+      focus: null,
+      tab: "hideout",
+      mode: "trader",
+    });
+
+    expect(parseRouteFromLocation("?view=progress&tab=hideout")).toEqual({
+      view: "stash",
+      trader: null,
+      map: null,
+      task: null,
       focus: null,
       tab: "hideout",
       mode: "trader",
     });
 
     expect(parseRouteFromLocation("?view=progress&progress=skills")).toMatchObject({
-      view: "dashboard",
+      view: "dossier",
       tab: "skills",
     });
 
-    expect(parseRouteFromLocation("?view=progress&tab=quests")).toMatchObject({
-      view: "dashboard",
-      tab: "overview",
-    });
-
     expect(parseRouteFromLocation("?view=maps&map=bigmap")).toEqual({
-      view: "dashboard",
+      view: "raid-prep",
       trader: null,
       map: "bigmap",
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
@@ -120,7 +148,7 @@ describe("router", () => {
       view: "tasks",
       trader: "54cb50c76803fa8b248b4571",
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
@@ -130,7 +158,7 @@ describe("router", () => {
       view: "tasks",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "unlocks",
@@ -140,38 +168,85 @@ describe("router", () => {
       view: "tree",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
     });
   });
 
+  it("supports legacy ?quest= fallback, prioritizes ?task=, and normalizes ?quest= via replaceState", () => {
+    expect(parseRouteFromLocation("?view=tree&trader=skier&quest=q-legacy")).toEqual({
+      view: "tree",
+      trader: "skier",
+      map: null,
+      task: "q-legacy",
+      focus: null,
+      tab: "overview",
+      mode: "trader",
+    });
+
+    expect(parseRouteFromLocation("?view=tree&task=q-canonical&quest=q-legacy")).toMatchObject({
+      task: "q-canonical",
+    });
+
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: {
+        pathname: "/raidboard",
+        search: "?view=tasks&trader=prapor&quest=q-legacy",
+        hash: "",
+      },
+      history: {
+        replaceState,
+        pushState: vi.fn(),
+      },
+    });
+
+    const parsed = parseRouteFromLocation();
+    expect(parsed.task).toBe("q-legacy");
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(replaceState).toHaveBeenCalledWith(
+      null,
+      "",
+      "/raidboard?view=tasks&trader=prapor&task=q-legacy"
+    );
+  });
+
   it("builds clean search strings and round-trips through parseRouteFromLocation", () => {
     const routes: RouteState[] = [
       {
-        view: "dashboard",
+        view: "raid-prep",
         trader: null,
         map: null,
-        quest: null,
+        task: null,
         focus: null,
         tab: "overview",
         mode: "trader",
       },
       {
-        view: "dashboard",
+        view: "stash",
+        trader: null,
+        map: null,
+        task: null,
+        focus: null,
+        tab: "hideout",
+        mode: "trader",
+      },
+      {
+        view: "dossier",
         trader: null,
         map: "bigmap",
-        quest: null,
+        task: null,
         focus: null,
         tab: "achievements",
         mode: "trader",
       },
       {
-        view: "dashboard",
+        view: "dossier",
         trader: null,
         map: null,
-        quest: null,
+        task: null,
         focus: null,
         tab: "kappa",
         mode: "trader",
@@ -180,7 +255,7 @@ describe("router", () => {
         view: "tasks",
         trader: "54cb50c76803fa8b248b4571",
         map: null,
-        quest: "q-debut",
+        task: "q-debut",
         focus: null,
         tab: "overview",
         mode: "trader",
@@ -188,17 +263,8 @@ describe("router", () => {
       {
         view: "tasks",
         trader: null,
-        map: "shoreline",
-        quest: null,
-        focus: null,
-        tab: "overview",
-        mode: "map",
-      },
-      {
-        view: "tasks",
-        trader: null,
         map: null,
-        quest: null,
+        task: null,
         focus: null,
         tab: "overview",
         mode: "unlocks",
@@ -207,7 +273,7 @@ describe("router", () => {
         view: "tree",
         trader: "54cb57776803fa99248b456e",
         map: null,
-        quest: "q-shortage",
+        task: "q-shortage",
         focus: "q-collector",
         tab: "overview",
         mode: "trader",
@@ -216,16 +282,16 @@ describe("router", () => {
         view: "settings",
         trader: null,
         map: null,
-        quest: null,
+        task: null,
         focus: null,
         tab: "overview",
         mode: "trader",
       },
     ];
 
-    expect(buildSearchFromRoute(routes[0])).toBe("?view=dashboard");
-    expect(buildSearchFromRoute(routes[3])).toBe(
-      "?view=tasks&trader=54cb50c76803fa8b248b4571&quest=q-debut"
+    expect(buildSearchFromRoute(routes[0])).toBe("?view=raid-prep");
+    expect(buildSearchFromRoute(routes[4])).toBe(
+      "?view=tasks&trader=54cb50c76803fa8b248b4571&task=q-debut"
     );
 
     for (const route of routes) {

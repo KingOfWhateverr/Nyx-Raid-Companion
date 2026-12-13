@@ -27,9 +27,159 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
     private const string TherapistId = "54cb57776803fa99248b456e";
 
     [Fact]
+    public async Task TaskImagesAndFactionCrestsUseContainedFilesAndSupportConditionalRequests()
+    {
+        const string taskId = "5936d90786f7742b1420ba5b";
+        var id = new MongoId(taskId);
+        var temp = Directory.CreateTempSubdirectory("nrc-task-image-");
+        var images = IOPath.Combine(temp.FullName, "images");
+        try
+        {
+            var routed = WriteImage(images, IOPath.Combine("quest", "icon"), "routed.jpg");
+            var disk = WriteImage(images, IOPath.Combine("quest", "icon"), "image.jpg");
+            var outside = WriteImage(temp.FullName, "images-other", "outside.jpg");
+            var crest = WriteImage(images, "launcher", "side_usec.png");
+            var template = new Quest
+            {
+                Id = id,
+                CanShowNotificationsInGame = false,
+                Conditions = null!,
+                Description = string.Empty,
+                Name = string.Empty,
+                TraderId = new MongoId(PraporId),
+                Location = "any",
+                Image = "/files/quest/icon/Image.jpg",
+                Type = default,
+                Restartable = false,
+                Side = "Pmc",
+            };
+            var templates = CreateTemplateTable();
+            templates.Quests[id] = template;
+            var routes = new ImageRouterService();
+            var resolver = new TaskImageResolver(templates, routes, new FileUtil(), images);
+
+            routes.AddRoute("/files/quest/icon/image", routed);
+            Assert.True(resolver.TryGetTaskImageFilePath(taskId, out var taskPath));
+            Assert.Equal(routed, taskPath);
+            Assert.Equal($"/raidboard/assets/tasks/{taskId}", resolver.GetTaskImageAssetUrl(taskId));
+            Assert.True(resolver.TryGetFactionCrestFilePath(" USEC ", out var crestPath));
+            Assert.Equal(crest, crestPath);
+            Assert.False(resolver.TryGetFactionCrestFilePath("../side_bear.png", out _));
+            Assert.False(resolver.TryGetFactionCrestFilePath("scav", out _));
+            Assert.False(resolver.TryGetTaskImageFilePath($"%2e%2e/{taskId}", out _));
+
+            templates.Quests[id] = template with { Image = "/files/quest/icon/image.jpg" };
+            var outsideRoutes = new ImageRouterService();
+            outsideRoutes.AddRoute("/files/quest/icon/image", outside);
+            var fallback = new TaskImageResolver(templates, outsideRoutes, new FileUtil(), images);
+            Assert.True(fallback.TryGetTaskImageFilePath(taskId, out var fallbackPath));
+            Assert.Equal(disk, fallbackPath);
+            File.Delete(disk);
+            Assert.False(fallback.TryGetTaskImageFilePath(taskId, out _));
+            var alternate = WriteImage(images, IOPath.Combine("quest", "icon"), "image.png");
+            Assert.True(fallback.TryGetTaskImageFilePath(taskId, out var alternatePath));
+            Assert.Equal(alternate, alternatePath);
+
+            templates.Quests[id] = template with { Image = "/files/quest/icon/%2e%2e/routed.jpg" };
+            Assert.False(resolver.TryGetTaskImageFilePath(taskId, out _));
+            templates.Quests[id] = template with { Image = "/files/quest/icon/%252e%252e/routed.jpg" };
+            Assert.Null(resolver.GetTaskImageAssetUrl(taskId));
+            templates.Quests[id] = template;
+
+            using var provider = new ServiceCollection().AddSingleton(resolver).BuildServiceProvider();
+            var context = new DefaultHttpContext { RequestServices = provider };
+            context.Request.RouteValues["taskId"] = taskId;
+            using var body = new MemoryStream();
+            context.Response.Body = body;
+            await RaidBoardUiEndpoints.WriteTaskImageAsync(context);
+
+            Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+            Assert.Equal("image/jpeg", context.Response.ContentType);
+            Assert.Equal("public, max-age=31536000, immutable", context.Response.Headers.CacheControl.ToString());
+            Assert.NotEmpty(context.Response.Headers.ETag.ToString());
+            Assert.NotEmpty(context.Response.Headers.LastModified.ToString());
+            Assert.Equal(new byte[] { 1, 2, 3 }, body.ToArray());
+
+            var revalidated = new DefaultHttpContext { RequestServices = provider };
+            revalidated.Request.RouteValues["taskId"] = taskId;
+            revalidated.Request.Headers.IfModifiedSince = context.Response.Headers.LastModified;
+            await RaidBoardUiEndpoints.WriteTaskImageAsync(revalidated);
+            Assert.Equal(StatusCodes.Status304NotModified, revalidated.Response.StatusCode);
+
+            var tagged = new DefaultHttpContext { RequestServices = provider };
+            tagged.Request.RouteValues["taskId"] = taskId;
+            tagged.Request.Headers.IfNoneMatch = context.Response.Headers.ETag;
+            await RaidBoardUiEndpoints.WriteTaskImageAsync(tagged);
+            Assert.Equal(StatusCodes.Status304NotModified, tagged.Response.StatusCode);
+
+            var invalid = new DefaultHttpContext { RequestServices = provider };
+            invalid.Request.RouteValues["taskId"] = "../image.jpg";
+            await RaidBoardUiEndpoints.WriteTaskImageAsync(invalid);
+            Assert.Equal(StatusCodes.Status404NotFound, invalid.Response.StatusCode);
+            Assert.Equal("no-store", invalid.Response.Headers.CacheControl.ToString());
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HandbookCatalogInheritsCategoryIconsAndRejectsUnsafeAssetNames()
+    {
+        var parent = new MongoId("5b47574386f77428ca22b33f");
+        var child = new MongoId("5b47574386f77428ca22b33e");
+        var cycle = new MongoId("5b47574386f77428ca22b33d");
+        var keyTpl = new MongoId("5937ee6486f77408994ba448");
+        var otherTpl = new MongoId("5449016a4bdc2d6f028b456f");
+        var handbook = new HandbookBase
+        {
+            Categories =
+            [
+                new HandbookCategory { Id = parent, Icon = "/files/handbook/icon_keys.png" },
+                new HandbookCategory { Id = child, ParentId = parent, Icon = "/files/handbook/" },
+                new HandbookCategory { Id = cycle, ParentId = cycle, Icon = "/files/handbook/../icon_keys.png" },
+            ],
+            Items =
+            [
+                new HandbookItem { Id = keyTpl, ParentId = child, Price = 15300 },
+                new HandbookItem { Id = otherTpl, ParentId = cycle, Price = 1 },
+            ],
+        };
+        var temp = Directory.CreateTempSubdirectory("nrc-handbook-");
+        try
+        {
+            var handbookPath = WriteImage(temp.FullName, "handbook", "icon_keys.png");
+            var hideoutPath = WriteImage(temp.FullName, "hideout", "icon_hideout_unlocked.png");
+            var catalog = new HandbookAssetAndPriceCatalog(
+                CreateTemplateTable() with { Handbook = handbook }, new ImageRouterService(), new FileUtil(), temp.FullName);
+
+            Assert.True(catalog.TryGetItemMetadata(keyTpl.ToString().ToUpperInvariant(), out var key));
+            Assert.Equal(new HandbookItemMetadata("icon_keys.png", 15300), key);
+            Assert.True(catalog.TryGetItemMetadata(otherTpl.ToString(), out var other));
+            Assert.Equal(new HandbookItemMetadata(null, 1), other);
+            Assert.False(catalog.TryGetItemMetadata("unknown", out _));
+            Assert.True(catalog.TryGetHandbookIconFilePath("icon_keys.png", out var handbookIcon));
+            Assert.Equal(handbookPath, handbookIcon);
+            Assert.True(catalog.TryGetHideoutIconFilePath("icon_hideout_unlocked.png", out var hideoutIcon));
+            Assert.Equal(hideoutPath, hideoutIcon);
+
+            Assert.False(catalog.TryGetHandbookIconFilePath("../handbook/icon_keys.png", out _));
+            Assert.False(catalog.TryGetHandbookIconFilePath("%2e%2e%2ficon_keys.png", out _));
+            Assert.False(catalog.TryGetHandbookIconFilePath("ICON_KEYS.png", out _));
+            Assert.False(catalog.TryGetHideoutIconFilePath("..\\hideout\\icon_hideout_unlocked.png", out _));
+            Assert.False(catalog.TryGetHideoutIconFilePath("icon_hideout_unlocked.png:stream", out _));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void BuildMetaPayloadContainsBootstrapTradersMapsCollectorAndBuildInfo()
     {
-        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nqt-meta-avatar-{Guid.NewGuid():N}");
+        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nrc-meta-avatar-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
 
         try
@@ -51,19 +201,19 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
 
-            var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: "idx-123",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 5,
-                Stats: new QuestTreeIndexStatsDto(2, 0, 0, 0),
+                Stats: new TaskTreeIndexStatsDto(2, 0, 0, 0),
                 Traders:
                 [
-                    new QuestTreeTraderDto(TherapistId, "Therapist", []),
-                    new QuestTreeTraderDto(PraporId, "Prapor", [])
+                    new TaskTreeTraderDto(TherapistId, "Therapist", []),
+                    new TaskTreeTraderDto(PraporId, "Prapor", [])
                 ]);
 
-            var indexState = new QuestIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
+            var indexState = new TaskIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
             var payloadObj = RaidBoardUiMetadataHelper.BuildMetaPayload(
                 global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.ModVersion,
                 tree,
@@ -78,7 +228,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             var root = doc.RootElement;
 
             Assert.Equal("idx-123", root.GetProperty("indexVersion").GetString());
-            Assert.Equal("5c51aac186f77432ea65c552", root.GetProperty("collectorQuestId").GetString());
+            Assert.Equal("5c51aac186f77432ea65c552", root.GetProperty("collectorTaskId").GetString());
             Assert.Equal("Ready", root.GetProperty("indexState").GetProperty("state").GetString());
             Assert.True(root.GetProperty("specialItemTpls").ValueKind == JsonValueKind.Array);
 
@@ -123,7 +273,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
     [Fact]
     public async Task WriteTraderAvatarEndpointServesPngSupportsEtagAndReturns404ForMissingTrader()
     {
-        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nqt-avatar-ep-{Guid.NewGuid():N}");
+        var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nrc-avatar-ep-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDirectory);
 
         try
@@ -200,7 +350,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             MapConstants.HideoutId,
             MapConstants.GunsmithId,
             MapConstants.LoyaltyId,
-            MapConstants.QuestId,
+            MapConstants.TaskId,
             MapConstants.SkillId,
             MapConstants.AnyLocationId,
         };
@@ -211,7 +361,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             [
                 MapConstants.AnyLocationId,
                 MapConstants.SkillId,
-                MapConstants.QuestId,
+                MapConstants.TaskId,
                 MapConstants.LoyaltyId,
                 MapConstants.GunsmithId,
                 MapConstants.SellId,
@@ -285,7 +435,22 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
                     ServerSupportedLocales = ["en"],
                     Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 }));
-        var templates = new SptItemTemplateCatalog(new TemplateTable
+        var templates = new SptItemTemplateCatalog(CreateTemplateTable());
+        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
+        var displayNameResolver = new SptDisplayNameResolver(
+            localeCatalog,
+            taskLocale,
+            new ItemDisplayNameResolver(localeCatalog, templates),
+            new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
+            new CustomizationDisplayNameResolver(localeCatalog, fallback),
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
+
+        return (localeCatalog, displayNameResolver);
+    }
+
+    private static TemplateTable CreateTemplateTable()
+        => new()
         {
             Character = [],
             CustomisationStorage = [],
@@ -302,17 +467,14 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
             Achievements = [],
             CustomAchievements = [],
             LocationServices = null!
-        });
-        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
-        var displayNameResolver = new SptDisplayNameResolver(
-            localeCatalog,
-            questLocale,
-            new ItemDisplayNameResolver(localeCatalog, templates),
-            new TraderDisplayNameResolver(new SptTraderCatalog(tradersTable)),
-            new CustomizationDisplayNameResolver(localeCatalog, fallback),
-            new AchievementDisplayNameResolver(localeCatalog, fallback));
+        };
 
-        return (localeCatalog, displayNameResolver);
+    private static string WriteImage(string root, string directory, string fileName)
+    {
+        var folder = IOPath.Combine(root, directory);
+        Directory.CreateDirectory(folder);
+        var filePath = IOPath.Combine(folder, fileName);
+        File.WriteAllBytes(filePath, [1, 2, 3]);
+        return filePath;
     }
 }

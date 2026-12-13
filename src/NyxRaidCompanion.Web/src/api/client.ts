@@ -4,12 +4,7 @@ import type {
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
   ManualRebuildResponseDto,
-  PinnedQuestsResponseDto,
-  QuestNotesResponseDto,
-  QuestStatusApiResponse,
-  QuestTreeIndexResponseDto,
-  QuestVisibilitySettingsDto,
-  QuestVisibilityUpdateResponseDto,
+  PinnedTasksResponseDto,
   RaidBoardMetaDto,
   RaidBoardProfilesResponseDto,
   RaidBoardVersionsResponseDto,
@@ -18,7 +13,12 @@ import type {
   SetLocaleResponseDto,
   SetProfileResponseDto,
   SkillProgressApiResponse,
-  UpdateQuestVisibilityRequestDto,
+  TaskNotesResponseDto,
+  TaskStatusApiResponse,
+  TaskTreeIndexResponseDto,
+  TaskVisibilitySettingsDto,
+  TaskVisibilityUpdateResponseDto,
+  UpdateTaskVisibilityRequestDto,
 } from "../types/api";
 
 const BASE = "/raidboard";
@@ -113,8 +113,8 @@ export function fetchProfiles(): Promise<RaidBoardProfilesResponseDto> {
   return requestJson<RaidBoardProfilesResponseDto>("/api/profiles");
 }
 
-export function fetchIndexTree(): Promise<QuestTreeIndexResponseDto> {
-  return requestJson<QuestTreeIndexResponseDto>("/api/index");
+export function fetchIndexTree(): Promise<TaskTreeIndexResponseDto> {
+  return requestJson<TaskTreeIndexResponseDto>("/api/index");
 }
 
 export function fetchVersions(profileId?: string): Promise<RaidBoardVersionsResponseDto> {
@@ -126,8 +126,8 @@ export function fetchVersions(profileId?: string): Promise<RaidBoardVersionsResp
 export function fetchStatus(
   profileId?: string,
   knownStatusVersion?: string
-): Promise<QuestStatusApiResponse> {
-  return requestJson<QuestStatusApiResponse>(
+): Promise<TaskStatusApiResponse> {
+  return requestJson<TaskStatusApiResponse>(
     withProfileQuery("/api/status", { profileId, knownStatusVersion })
   );
 }
@@ -168,14 +168,14 @@ export function fetchAchievements(
   );
 }
 
-export function fetchQuestVisibility(): Promise<QuestVisibilitySettingsDto> {
-  return requestJson<QuestVisibilitySettingsDto>("/api/settings/quest-visibility");
+export function fetchTaskVisibility(): Promise<TaskVisibilitySettingsDto> {
+  return requestJson<TaskVisibilitySettingsDto>("/api/settings/task-visibility");
 }
 
-export function updateQuestVisibility(
-  settings: Partial<UpdateQuestVisibilityRequestDto>
-): Promise<QuestVisibilityUpdateResponseDto> {
-  return requestJson<QuestVisibilityUpdateResponseDto>("/api/settings/quest-visibility", {
+export function updateTaskVisibility(
+  settings: Partial<UpdateTaskVisibilityRequestDto>
+): Promise<TaskVisibilityUpdateResponseDto> {
+  return requestJson<TaskVisibilityUpdateResponseDto>("/api/settings/task-visibility", {
     method: "POST",
     headers: JSON_POST_HEADERS,
     body: JSON.stringify(settings),
@@ -202,26 +202,24 @@ export function setProfile(profileId: string): Promise<SetProfileResponseDto> {
   });
 }
 
-export function fetchPinnedQuests(profileId?: string): Promise<PinnedQuestsResponseDto> {
-  return requestJson<PinnedQuestsResponseDto>(
-    withProfileQuery("/api/settings/pins", { profileId })
-  );
+export function fetchPinnedTasks(profileId?: string): Promise<PinnedTasksResponseDto> {
+  return requestJson<PinnedTasksResponseDto>(withProfileQuery("/api/settings/pins", { profileId }));
 }
 
 export interface UpdatePinsPayload {
-  pinnedQuestIds?: readonly string[];
+  pinnedTaskIds?: readonly string[];
   pinnedHideoutTargets?: readonly string[];
   pinnedCraftIds?: readonly string[];
   profileId?: string;
 }
 
-export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResponseDto> {
+export function updatePins(payload: UpdatePinsPayload): Promise<PinnedTasksResponseDto> {
   const body: Record<string, unknown> = {};
   if (payload.profileId) {
     body.profileId = payload.profileId;
   }
-  if (payload.pinnedQuestIds !== undefined) {
-    body.pinnedQuestIds = Array.from(payload.pinnedQuestIds);
+  if (payload.pinnedTaskIds !== undefined) {
+    body.pinnedTaskIds = Array.from(payload.pinnedTaskIds);
   }
   if (payload.pinnedHideoutTargets !== undefined) {
     body.pinnedHideoutTargets = Array.from(payload.pinnedHideoutTargets);
@@ -229,56 +227,56 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedQuestsResp
   if (payload.pinnedCraftIds !== undefined) {
     body.pinnedCraftIds = Array.from(payload.pinnedCraftIds);
   }
-  return requestJson<PinnedQuestsResponseDto>("/api/settings/pins", {
+  return requestJson<PinnedTasksResponseDto>("/api/settings/pins", {
     method: "POST",
     headers: JSON_POST_HEADERS,
     body: JSON.stringify(body),
   });
 }
 
-export function updatePinnedQuests(
-  pinnedQuestIds: readonly string[],
+export function updatePinnedTasks(
+  pinnedTaskIds: readonly string[],
   profileId?: string,
   pinnedHideoutTargets?: readonly string[],
   pinnedCraftIds?: readonly string[]
-): Promise<PinnedQuestsResponseDto> {
+): Promise<PinnedTasksResponseDto> {
   return updatePins({
     profileId,
-    pinnedQuestIds,
+    pinnedTaskIds,
     pinnedHideoutTargets,
     pinnedCraftIds,
   });
 }
 
-export function fetchQuestNotes(profileId?: string): Promise<QuestNotesResponseDto> {
-  return requestJson<QuestNotesResponseDto>(withProfileQuery("/api/settings/notes", { profileId }));
+export function fetchTaskNotes(profileId?: string): Promise<TaskNotesResponseDto> {
+  return requestJson<TaskNotesResponseDto>(withProfileQuery("/api/settings/notes", { profileId }));
 }
 
-export function saveQuestNote(
-  questId: string,
+export function saveTaskNote(
+  taskId: string,
   note: string,
   profileId?: string
-): Promise<QuestNotesResponseDto> {
-  const body: Record<string, string> = { questId, note };
+): Promise<TaskNotesResponseDto> {
+  const body: Record<string, string> = { taskId, note };
   if (profileId) {
     body.profileId = profileId;
   }
-  return requestJson<QuestNotesResponseDto>("/api/settings/notes", {
+  return requestJson<TaskNotesResponseDto>("/api/settings/notes", {
     method: "POST",
     headers: JSON_POST_HEADERS,
     body: JSON.stringify(body),
   });
 }
 
-export function replaceQuestNotes(
+export function replaceTaskNotes(
   notes: Record<string, string>,
   profileId?: string
-): Promise<QuestNotesResponseDto> {
+): Promise<TaskNotesResponseDto> {
   const body: Record<string, unknown> = { notes };
   if (profileId) {
     body.profileId = profileId;
   }
-  return requestJson<QuestNotesResponseDto>("/api/settings/notes", {
+  return requestJson<TaskNotesResponseDto>("/api/settings/notes", {
     method: "POST",
     headers: JSON_POST_HEADERS,
     body: JSON.stringify(body),
