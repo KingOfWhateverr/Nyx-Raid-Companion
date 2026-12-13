@@ -1,0 +1,448 @@
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+import {
+  type ChoiceForkGroup,
+  formatUnlockCountdown,
+  getQuestUnlockRemainingSeconds,
+  type TraderDerankWarning,
+} from "../domain/progressionIntel";
+import { getQuestStatusCategory, getQuestStatusLabel } from "../domain/questIndex";
+import { summarizeConstraintGroups } from "../domain/raidPrep";
+import { formatTime, t } from "../i18n";
+import { getEventBadgeDisplay } from "../i18n/labels";
+import { useTranslation } from "../i18n/useTranslation";
+import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
+import type { QuestEventMetadataDto, QuestRaidConstraintsDto, QuestStatus } from "../types/api";
+import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
+
+export function QuestStatusBadge({
+  status,
+  compact = false,
+}: {
+  status: QuestStatus;
+  compact?: boolean;
+}): JSX.Element {
+  const { locale } = useTranslation();
+  const cat = getQuestStatusCategory(status);
+  const label = getQuestStatusLabel(status, locale);
+  return <span class={`nrc-status-badge is-${cat} ${compact ? "is-compact" : ""}`}>{label}</span>;
+}
+
+export function EventCategoryBadge({
+  event,
+  compact = false,
+}: {
+  event: QuestEventMetadataDto | null | undefined;
+  compact?: boolean;
+}): JSX.Element | null {
+  const { locale } = useTranslation();
+  const badge = getEventBadgeDisplay(event, locale);
+  if (!badge) return null;
+  return (
+    <span
+      class={`nrc-tag nrc-tag-event ${badge.cssClass} ${compact ? "is-compact" : ""}`}
+      title={badge.label}
+    >
+      {badge.label}
+    </span>
+  );
+}
+
+export function PinQuestButton({
+  questId,
+  pinned,
+  compact = false,
+  showLabel = false,
+}: {
+  questId: string;
+  pinned: boolean;
+  compact?: boolean;
+  showLabel?: boolean;
+}): JSX.Element {
+  const { t: tr } = useTranslation();
+  const label = pinned ? tr("pin.pinned") : tr("pin.pinQuest");
+  const title = pinned ? tr("pin.unpinTitle") : tr("pin.pinTitle");
+  return (
+    <button
+      type="button"
+      class={`nrc-pin-btn ${pinned ? "is-pinned" : ""} ${compact ? "is-compact" : ""} ${showLabel ? "has-label" : ""}`}
+      aria-pressed={pinned}
+      aria-label={title}
+      title={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        appStore.togglePinnedQuest(questId);
+      }}
+    >
+      <IconPin size={compact ? 11 : 13} filled={pinned} />
+      {showLabel && <span>{label}</span>}
+    </button>
+  );
+}
+
+export function RepeatableCategoryBadge({
+  category,
+  compact = false,
+}: {
+  category: string | null | undefined;
+  compact?: boolean;
+}): JSX.Element {
+  const { t: tr } = useTranslation();
+  const norm = (category ?? "").trim().toLowerCase();
+  let cssClass = "is-other";
+  let label = tr("repeatable.other");
+  if (norm === "daily") {
+    cssClass = "is-daily";
+    label = tr("repeatable.daily");
+  } else if (norm === "weekly") {
+    cssClass = "is-weekly";
+    label = tr("repeatable.weekly");
+  } else if (norm === "scav") {
+    cssClass = "is-scav";
+    label = tr("repeatable.scav");
+  }
+
+  return (
+    <span class={`nrc-tag nrc-tag-repeatable ${cssClass} ${compact ? "is-compact" : ""}`}>
+      {label}
+    </span>
+  );
+}
+
+export function TimeGateBadge({
+  unlockUnix,
+  compact = false,
+}: {
+  unlockUnix: number | null | undefined;
+  compact?: boolean;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!unlockUnix || unlockUnix <= 0) return;
+    if (getQuestUnlockRemainingSeconds(unlockUnix, Date.now()) <= 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [unlockUnix]);
+
+  if (
+    unlockUnix === null ||
+    unlockUnix === undefined ||
+    !Number.isFinite(unlockUnix) ||
+    unlockUnix <= 0
+  ) {
+    return null;
+  }
+
+  const countdown = formatUnlockCountdown(unlockUnix, nowMs);
+  const ready = !countdown;
+
+  return (
+    <span
+      class={`nrc-tag nrc-tag-timegate ${ready ? "is-ready" : ""} ${compact ? "is-compact" : ""}`}
+      title={
+        ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })
+      }
+    >
+      <IconClock size={compact ? 10 : 11} />
+      <span>
+        {ready ? tr("timegate.readyToUnlock") : tr("timegate.unlocksIn", { duration: countdown })}
+      </span>
+    </span>
+  );
+}
+
+export function DerankRiskBadge({
+  risks,
+  compact = false,
+}: {
+  risks: readonly TraderDerankWarning[];
+  compact?: boolean;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  if (!risks || risks.length === 0) return null;
+
+  const title = risks
+    .map(
+      (r) =>
+        `${r.traderName}: ${r.currentStanding.toFixed(2)} → ${r.projectedStanding.toFixed(2)} (LL${r.currentLoyaltyLevel} → LL${r.projectedLoyaltyLevel})`
+    )
+    .join(" | ");
+
+  return (
+    <span class={`nrc-tag nrc-tag-derank ${compact ? "is-compact" : ""}`} title={title}>
+      <IconAlert size={compact ? 10 : 11} />
+      <span>{tr("derank.badge")}</span>
+    </span>
+  );
+}
+
+export function ChoiceForkBadge({
+  questId,
+  fork,
+  compact = false,
+  onOpenQuest,
+}: {
+  questId: string;
+  fork: ChoiceForkGroup | null | undefined;
+  compact?: boolean;
+  onOpenQuest?: (questId: string) => void;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  if (!fork || fork.options.length <= 1) return null;
+
+  const otherOptions = fork.options.filter((opt) => opt.questId !== questId);
+  if (otherOptions.length === 0) return null;
+
+  const title = tr("fork.failsTooltip", {
+    quests: otherOptions.map((o) => `${o.title} (${o.traderName})`).join(", "),
+  });
+
+  return (
+    <button
+      type="button"
+      class={`nrc-tag nrc-choice-fork-pill ${compact ? "is-compact" : ""}`}
+      title={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (onOpenQuest) {
+          onOpenQuest(questId);
+        } else {
+          appStore.openQuestDrawer(questId);
+        }
+      }}
+    >
+      <IconAlert size={compact ? 10 : 11} />
+      <span>{tr("fork.choiceForkFails", { count: otherOptions.length })}</span>
+    </button>
+  );
+}
+
+export function formatHourPad(hour: number): string {
+  const mod = ((Math.floor(hour) % 24) + 24) % 24;
+  return `${String(mod).padStart(2, "0")}:00`;
+}
+
+export function RaidConstraintsPills({
+  constraints,
+  daytimeFrom,
+  daytimeTo,
+}: {
+  constraints?: QuestRaidConstraintsDto | null;
+  daytimeFrom?: number | null;
+  daytimeTo?: number | null;
+}): JSX.Element | null {
+  const { t: tr } = useTranslation();
+  const pills: Array<{ key: string; label: string; kind: string }> = [];
+
+  const fromH = daytimeFrom ?? constraints?.daytimeFrom;
+  const toH = daytimeTo ?? constraints?.daytimeTo;
+  if (typeof fromH === "number" && typeof toH === "number" && !(fromH === 0 && toH === 0)) {
+    pills.push({
+      key: "time",
+      kind: "time",
+      label: tr("constraint.timeWindow", {
+        from: formatHourPad(fromH),
+        to: formatHourPad(toH),
+      }),
+    });
+  }
+
+  if (constraints) {
+    const weapons =
+      constraints.weaponLabels && constraints.weaponLabels.length > 0
+        ? constraints.weaponLabels
+        : (constraints.weaponTpls ?? []);
+    const cleanWeapons = weapons.map((w) => w.trim()).filter(Boolean);
+    if (cleanWeapons.length > 0) {
+      pills.push({
+        key: "weapon",
+        kind: "weapon",
+        label: tr("constraint.weapon", { value: cleanWeapons.join(" / ") }),
+      });
+    }
+
+    const modGroups =
+      constraints.weaponModGroupLabels && constraints.weaponModGroupLabels.length > 0
+        ? constraints.weaponModGroupLabels
+        : (constraints.weaponModGroups ?? []);
+    const modSummary = summarizeConstraintGroups(modGroups, 3);
+    if (modSummary) {
+      pills.push({
+        key: "mods",
+        kind: "mod",
+        label: tr("constraint.mods", { value: modSummary }),
+      });
+    }
+
+    const modExclGroups =
+      constraints.weaponModExclusiveGroupLabels &&
+      constraints.weaponModExclusiveGroupLabels.length > 0
+        ? constraints.weaponModExclusiveGroupLabels
+        : (constraints.weaponModExclusiveGroups ?? []);
+    const modExclSummary = summarizeConstraintGroups(modExclGroups, 3);
+    if (modExclSummary) {
+      pills.push({
+        key: "no-mods",
+        kind: "forbidden",
+        label: tr("constraint.noMods", { value: modExclSummary }),
+      });
+    }
+
+    const eqGroups =
+      constraints.equipmentGroupLabels && constraints.equipmentGroupLabels.length > 0
+        ? constraints.equipmentGroupLabels
+        : (constraints.equipmentGroups ?? []);
+    const eqSummary = summarizeConstraintGroups(eqGroups, 3);
+    if (eqSummary) {
+      pills.push({
+        key: "gear",
+        kind: "gear",
+        label: tr("constraint.gear", { value: eqSummary }),
+      });
+    }
+
+    const eqExclGroups =
+      constraints.equipmentExclusiveGroupLabels &&
+      constraints.equipmentExclusiveGroupLabels.length > 0
+        ? constraints.equipmentExclusiveGroupLabels
+        : (constraints.equipmentExclusiveGroups ?? []);
+    const eqExclSummary = summarizeConstraintGroups(eqExclGroups, 3);
+    if (eqExclSummary) {
+      pills.push({
+        key: "no-gear",
+        kind: "forbidden",
+        label: tr("constraint.noGear", { value: eqExclSummary }),
+      });
+    }
+
+    if (constraints.distance && constraints.distance.value > 0) {
+      pills.push({
+        key: "distance",
+        kind: "distance",
+        label: tr("constraint.distance", {
+          op: constraints.distance.compareMethod,
+          value: constraints.distance.value,
+        }),
+      });
+    }
+  }
+
+  if (pills.length === 0) return null;
+
+  return (
+    <>
+      {pills.map((pill) => (
+        <span key={pill.key} class={`nrc-tag nrc-tag-constraint is-${pill.kind}`}>
+          {pill.label}
+        </span>
+      ))}
+    </>
+  );
+}
+
+export function BootScreen({ state }: { state: AppStoreState }): JSX.Element {
+  const locale = getActiveLocale(state);
+  const isWarming = state.bootPhase === "warming";
+  const isError = state.bootPhase === "error";
+
+  const stepOrder = ["connecting", "loading_index", "loading_live"] as const;
+  const activeStep =
+    state.bootPhase === "connecting" || state.bootPhase === "warming"
+      ? 0
+      : state.bootPhase === "loading_index"
+        ? 1
+        : 2;
+
+  const localizedBootMessage = (() => {
+    switch (state.bootPhase) {
+      case "connecting":
+        return t(locale, "boot.msgConnecting");
+      case "warming":
+        return t(locale, "boot.msgWarming");
+      case "loading_index":
+        return t(locale, "boot.msgLoadingIndex", {
+          version: state.meta?.indexVersion || "current",
+        });
+      case "loading_live":
+        return t(locale, "boot.msgLoadingLive");
+      case "error":
+        return t(locale, "boot.msgError");
+      default:
+        return state.bootMessage;
+    }
+  })();
+
+  return (
+    <div class="nrc-boot-screen">
+      <div class="nrc-boot-card">
+        <div class="nrc-boot-header">
+          <div class="nrc-brand-mark">NRC</div>
+          <div>
+            <h1 class="nrc-boot-title">{t(locale, "boot.title")}</h1>
+            <p class="nrc-boot-subtitle">
+              {isWarming
+                ? t(locale, "boot.subtitleWarming")
+                : isError
+                  ? t(locale, "boot.subtitleError")
+                  : t(locale, "boot.subtitleDefault")}
+            </p>
+          </div>
+        </div>
+
+        {!isError && (
+          <div class="nrc-boot-steps" role="status" aria-label={t(locale, "boot.progressAria")}>
+            {stepOrder.map((step, idx) => {
+              const done = idx < activeStep;
+              const current = idx === activeStep;
+              const label =
+                step === "connecting"
+                  ? t(locale, "boot.stepMetadata")
+                  : step === "loading_index"
+                    ? t(locale, "boot.stepIndex")
+                    : t(locale, "boot.stepLive");
+              return (
+                <div
+                  key={step}
+                  class={`nrc-boot-step ${done ? "is-done" : ""} ${current ? "is-current" : ""}`}
+                >
+                  <span class="nrc-boot-step-dot" />
+                  <span>{label}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div class={`nrc-boot-message ${isError ? "is-error" : ""}`}>
+          <p>{localizedBootMessage}</p>
+          {state.warmingState?.state && (
+            <p class="nrc-mono nrc-text-muted">
+              {t(locale, "boot.indexState", { state: state.warmingState.state })}
+              {state.warmingState.startedUtc
+                ? t(locale, "boot.startedAt", {
+                    time: formatTime(state.warmingState.startedUtc, locale),
+                  })
+                : ""}
+            </p>
+          )}
+          {state.bootError && <p class="nrc-mono nrc-boot-error-detail">{state.bootError}</p>}
+        </div>
+
+        {(isWarming || isError) && (
+          <div class="nrc-boot-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-primary"
+              onClick={() => void appStore.bootstrap()}
+            >
+              <IconRefresh size={14} />
+              <span>{t(locale, "boot.retryNow")}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -10,13 +10,13 @@
       Disable with:
         dotnet build -p:NyxAutoDeploy=false
 
-      This target only runs for NyxsQuestTracker.Server.
+      This target only runs for NyxRaidCompanion.Server.
     -->
     <NyxAutoDeploy Condition="'$(NyxAutoDeploy)' == ''">true</NyxAutoDeploy>
 
     <NyxSptInstallRoot Condition="'$(NyxSptInstallRoot)' == ''">$(NYX_SPT_ROOT)</NyxSptInstallRoot>
     <NyxModFolder Condition="'$(NyxModFolder)' == ''">$(NYX_SPT_MODFOLDER)</NyxModFolder>
-    <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxsQuestTracker</NyxModFolder>
+    <NyxModFolder Condition="'$(NyxModFolder)' == ''">NyxRaidCompanion</NyxModFolder>
 
     <!-- Accept 4.1 install-root, legacy 4.0 install-root, or server-root input. -->
     <NyxSptServerRoot Condition="'$(NyxSptInstallRoot)' != '' AND Exists('$(NyxSptInstallRoot)\user\mods')">$(NyxSptInstallRoot)</NyxSptServerRoot>
@@ -28,27 +28,27 @@
 
   <Target Name="NyxDeployToSpt"
           AfterTargets="Build"
-          Condition="'$(MSBuildProjectName)' == 'NyxsQuestTracker.Server'
+          Condition="'$(MSBuildProjectName)' == 'NyxRaidCompanion.Server'
                  AND '$(NyxAutoDeploy)' == 'true'
                  AND '$(NyxSptInstallRoot)' != ''
                  AND Exists('$(NyxModsRoot)')">
 
     <Message Importance="high"
-             Text="[Nyx's Quest Tracker] Auto-deploy enabled. InstallRoot=$(NyxSptInstallRoot) ModFolder=$(NyxModFolder)" />
+             Text="[Nyx Raid Companion] Auto-deploy enabled. InstallRoot=$(NyxSptInstallRoot) ModFolder=$(NyxModFolder)" />
 
     <MakeDir Directories="$(NyxDeployDir)" />
 
     <!-- The packaged mod must stay free of web UI source assets. -->
     <ItemGroup>
-      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Server.dll" />
-      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Server.pdb"
-                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Server.pdb')" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxRaidCompanion-Server.dll" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxRaidCompanion-Server.pdb"
+                       Condition="Exists('$(TargetDir)NyxRaidCompanion-Server.pdb')" />
 
       <!-- Core is copy-local via project reference. -->
-      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Core.dll"
-                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Core.dll')" />
-      <_NyxDeployFiles Include="$(TargetDir)NyxsQuestTracker-Core.pdb"
-                       Condition="Exists('$(TargetDir)NyxsQuestTracker-Core.pdb')" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxRaidCompanion-Core.dll"
+                       Condition="Exists('$(TargetDir)NyxRaidCompanion-Core.dll')" />
+      <_NyxDeployFiles Include="$(TargetDir)NyxRaidCompanion-Core.pdb"
+                       Condition="Exists('$(TargetDir)NyxRaidCompanion-Core.pdb')" />
 
       <!-- Shipped master catalogs required at runtime. -->
       <_NyxDeployAssetFiles Include="$(TargetDir)Assets\**\*.*" Condition="Exists('$(TargetDir)Assets')" />
@@ -65,6 +65,6 @@
           SkipUnchangedFiles="true" />
 
     <Message Importance="high"
-             Text="[Nyx's Quest Tracker] Auto-deployed: @(_NyxDeployFiles->'%(Filename)%(Extension)', ', ') -> $(NyxDeployDir)" />
+             Text="[Nyx Raid Companion] Auto-deployed: @(_NyxDeployFiles->'%(Filename)%(Extension)', ', ') -> $(NyxDeployDir)" />
   </Target>
 </Project>

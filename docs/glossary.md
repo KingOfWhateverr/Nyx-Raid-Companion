@@ -7,7 +7,7 @@ A quest record from SPT quest data, identified by `quest.Id.ToString()`.
 ## Achievement
 
 An official or custom achievement from SPT's `TemplateTable` (`Achievements` / `CustomAchievements`), tracked against
-profile `Achievements` unlock timestamps and `TaskConditionCounters` via `/questboard/api/achievements`.
+profile `Achievements` unlock timestamps and `TaskConditionCounters` via `/raidboard/api/achievements`.
 
 ## Condition
 
@@ -56,7 +56,7 @@ experience, trader standing, unlocks, services, or customization-related values.
 
 ## Trader offer (`TraderItemOfferDto`)
 
-A live trader cash or barter assortment entry indexed from `TradersTable` (`traderOffers` in `/questboard/api/meta`),
+A live trader cash or barter assortment entry indexed from `TradersTable` (`traderOffers` in `/raidboard/api/meta`),
 including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional quest-unlock gates.
 
 ## Choice fork and derank risk
@@ -66,7 +66,7 @@ warnings when negative `TraderStanding` rewards would drop a trader below their 
 
 ## Pin (`data/pins.json`)
 
-A per-profile user goal persisted via `/questboard/api/settings/pins` across quest IDs (`byProfileId`), Hideout
+A per-profile user goal persisted via `/raidboard/api/settings/pins` across quest IDs (`byProfileId`), Hideout
 `<areaType>:<level>` targets (`hideoutByProfileId`), and Hideout craft recipe IDs (`craftsByProfileId`).
 
 ## Profile snapshot

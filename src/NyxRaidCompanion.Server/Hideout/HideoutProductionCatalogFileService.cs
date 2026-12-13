@@ -1,0 +1,390 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using NyxRaidCompanion.Core.Hashing;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
+
+namespace NyxRaidCompanion.Server.Hideout;
+
+[Injectable(InjectionType.Singleton)]
+public sealed class HideoutProductionCatalogFileService
+{
+    private readonly object _gate = new();
+    private readonly HideoutTable _hideout;
+    private readonly JsonUtil _jsonUtil;
+    private HideoutProductionData? _cachedProductionSource;
+    private ProductionSourceSignature _cachedSignature;
+    private string _cachedVersion = string.Empty;
+    private bool _hasCachedRecipes;
+    private IReadOnlyList<HideoutProductionRecipeDefinition> _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
+
+    public HideoutProductionCatalogFileService(HideoutTable hideout, JsonUtil jsonUtil)
+    {
+        _hideout = hideout;
+        _jsonUtil = jsonUtil;
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            ResetCacheUnsafe();
+        }
+    }
+
+    public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
+    {
+        var production = _hideout.Production;
+
+        lock (_gate)
+        {
+            if (production is null)
+            {
+                ResetCacheUnsafe();
+                catalogVersion = string.Empty;
+                return Array.Empty<HideoutProductionRecipeDefinition>();
+            }
+
+            var signature = ProductionSourceSignature.Capture(production);
+            if (_hasCachedRecipes
+                && ReferenceEquals(_cachedProductionSource, production)
+                && _cachedSignature.Matches(signature))
+            {
+                catalogVersion = _cachedVersion;
+                return _cachedRecipes;
+            }
+
+            var productionJson = _jsonUtil.Serialize(production) ?? "{}";
+            var version = ComputeVersion(productionJson);
+
+            using var doc = JsonDocument.Parse(productionJson);
+            var parsed = ParseRecipes(doc.RootElement);
+
+            _cachedProductionSource = production;
+            _cachedSignature = signature;
+            _cachedVersion = version;
+            _cachedRecipes = parsed;
+            _hasCachedRecipes = true;
+            catalogVersion = _cachedVersion;
+            return _cachedRecipes;
+        }
+    }
+
+    private void ResetCacheUnsafe()
+    {
+        _cachedProductionSource = null;
+        _cachedSignature = default;
+        _cachedVersion = string.Empty;
+        _cachedRecipes = Array.Empty<HideoutProductionRecipeDefinition>();
+        _hasCachedRecipes = false;
+    }
+
+    private readonly struct ProductionSourceSignature
+    {
+        private readonly object? _recipesRef;
+        private readonly int _recipesCount;
+        private readonly object? _scavRecipesRef;
+        private readonly int _scavRecipesCount;
+        private readonly object? _cultistRecipesRef;
+        private readonly int _cultistRecipesCount;
+        private readonly int _extensionDataSignature;
+
+        private ProductionSourceSignature(
+            object? recipesRef,
+            int recipesCount,
+            object? scavRecipesRef,
+            int scavRecipesCount,
+            object? cultistRecipesRef,
+            int cultistRecipesCount,
+            int extensionDataSignature)
+        {
+            _recipesRef = recipesRef;
+            _recipesCount = recipesCount;
+            _scavRecipesRef = scavRecipesRef;
+            _scavRecipesCount = scavRecipesCount;
+            _cultistRecipesRef = cultistRecipesRef;
+            _cultistRecipesCount = cultistRecipesCount;
+            _extensionDataSignature = extensionDataSignature;
+        }
+
+        public static ProductionSourceSignature Capture(HideoutProductionData production)
+        {
+            var extHash = new HashCode();
+            if (production.ExtensionData is { Count: > 0 } extensionData)
+            {
+                extHash.Add(extensionData.Count);
+                foreach (var kvp in extensionData)
+                {
+                    extHash.Add(kvp.Key, StringComparer.Ordinal);
+                    if (kvp.Value is ICollection collection)
+                    {
+                        extHash.Add(collection.Count);
+                    }
+                    else if (kvp.Value is JsonElement element && element.ValueKind == JsonValueKind.Array)
+                    {
+                        extHash.Add(element.GetArrayLength());
+                    }
+                }
+            }
+
+            return new ProductionSourceSignature(
+                production.Recipes,
+                production.Recipes?.Count ?? -1,
+                production.ScavRecipes,
+                production.ScavRecipes?.Count ?? -1,
+                production.CultistRecipes,
+                production.CultistRecipes?.Count ?? -1,
+                extHash.ToHashCode());
+        }
+
+        public bool Matches(in ProductionSourceSignature other)
+            => ReferenceEquals(_recipesRef, other._recipesRef)
+                && _recipesCount == other._recipesCount
+                && ReferenceEquals(_scavRecipesRef, other._scavRecipesRef)
+                && _scavRecipesCount == other._scavRecipesCount
+                && ReferenceEquals(_cultistRecipesRef, other._cultistRecipesRef)
+                && _cultistRecipesCount == other._cultistRecipesCount
+                && _extensionDataSignature == other._extensionDataSignature;
+    }
+
+    private static IReadOnlyList<HideoutProductionRecipeDefinition> ParseRecipes(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return Array.Empty<HideoutProductionRecipeDefinition>();
+        }
+
+        var list = new List<HideoutProductionRecipeDefinition>();
+        foreach (var section in root.EnumerateObject())
+        {
+            if (section.Value.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (var el in section.Value.EnumerateArray())
+            {
+                if (el.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var recipeId = TryGetString(el, "_id") ?? TryGetString(el, "id") ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(recipeId))
+                {
+                    continue;
+                }
+
+                var areaType = TryGetInt(el, "areaType");
+                var endProductTpl = TryGetString(el, "endProduct");
+                var count = TryGetInt(el, "count");
+                var isLocked = TryGetBool(el, "locked") ?? false;
+                var productionTimeSeconds = TryGetNonNegativeRoundedSeconds(el, "productionTime");
+                var continuous = TryGetBool(el, "continuous") ?? false;
+
+                var requirements = new List<HideoutProductionRequirementDefinition>();
+                var questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var requiredAreaLevel = default(int?);
+
+                if (TryGetProperty(el, "requirements", out var reqsEl) && reqsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var req in reqsEl.EnumerateArray())
+                    {
+                        if (req.ValueKind != JsonValueKind.Object)
+                        {
+                            continue;
+                        }
+
+                        var kind = TryGetString(req, "type") ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(kind))
+                        {
+                            continue;
+                        }
+
+                        var questId = TryGetString(req, "questId");
+                        if (!string.IsNullOrWhiteSpace(questId)
+                            && string.Equals(kind, "QuestComplete", StringComparison.OrdinalIgnoreCase))
+                        {
+                            questIds.Add(questId);
+                        }
+
+                        var reqAreaType = TryGetInt(req, "areaType");
+                        var reqLevel = TryGetInt(req, "requiredLevel");
+                        if (requiredAreaLevel is null
+                            && string.Equals(kind, "Area", StringComparison.OrdinalIgnoreCase)
+                            && areaType.HasValue
+                            && reqAreaType.HasValue
+                            && areaType.Value == reqAreaType.Value
+                            && reqLevel.HasValue)
+                        {
+                            requiredAreaLevel = reqLevel.Value;
+                        }
+
+                        requirements.Add(new HideoutProductionRequirementDefinition(
+                            kind,
+                            questId,
+                            reqAreaType,
+                            reqLevel,
+                            req.Clone()));
+                    }
+                }
+
+                list.Add(new HideoutProductionRecipeDefinition(
+                    section.Name,
+                    recipeId,
+                    areaType,
+                    requiredAreaLevel,
+                    endProductTpl,
+                    count,
+                    isLocked,
+                    questIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    requirements,
+                    productionTimeSeconds,
+                    continuous));
+            }
+        }
+
+        return list
+            .OrderBy(r => r.Section, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.AreaType ?? int.MaxValue)
+            .ThenBy(r => r.RequiredAreaLevel ?? int.MaxValue)
+            .ThenBy(r => r.EndProductTpl ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.RecipeId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool TryGetProperty(JsonElement obj, string name, out JsonElement value)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            value = default;
+            return false;
+        }
+
+        if (obj.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string? TryGetString(JsonElement obj, string name)
+    {
+        return TryGetProperty(obj, name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private static int? TryGetInt(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String
+            && Enum.TryParse<HideoutAreas>(value.GetString(), ignoreCase: true, out var area))
+        {
+            return (int)area;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetInt32(out var i) ? i : null,
+            JsonValueKind.String => int.TryParse(value.GetString(), out var si) ? si : null,
+            _ => null,
+        };
+    }
+
+    private static int? TryGetNonNegativeRoundedSeconds(JsonElement obj, string name)
+    {
+        var seconds = TryGetDouble(obj, name);
+        if (seconds is null || !double.IsFinite(seconds.Value) || seconds.Value < 0d)
+        {
+            return null;
+        }
+
+        var rounded = (int)Math.Round(Math.Min(seconds.Value, int.MaxValue), MidpointRounding.AwayFromZero);
+        return rounded >= 0 ? rounded : null;
+    }
+
+    private static double? TryGetDouble(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number))
+        {
+            return number;
+        }
+
+        if (value.ValueKind == JsonValueKind.String
+            && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+        {
+            return number;
+        }
+
+        return null;
+    }
+
+    private static bool? TryGetBool(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => bool.TryParse(value.GetString(), out var b) ? b : null,
+            _ => null,
+        };
+    }
+
+    private static string ComputeVersion(string json)
+        => Sha256Hex.Compute(json);
+}
+
+public sealed record HideoutProductionRecipeDefinition(
+    string Section,
+    string RecipeId,
+    int? AreaType,
+    int? RequiredAreaLevel,
+    string? EndProductTpl,
+    int? Count,
+    bool IsLocked,
+    IReadOnlyList<string> QuestIds,
+    IReadOnlyList<HideoutProductionRequirementDefinition> Requirements,
+    int? ProductionTimeSeconds = null,
+    bool Continuous = false);
+
+// Keep the raw requirement payload because the SPT schema drifts and downstream checks still
+// need fields we do not normalize yet.
+public sealed record HideoutProductionRequirementDefinition(
+    string Kind,
+    string? QuestId,
+    int? AreaType,
+    int? RequiredLevel,
+    JsonElement Payload);

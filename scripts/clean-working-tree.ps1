@@ -31,10 +31,10 @@ $explicitPaths = @(
   'tmp',
   '.vs',
   'node_modules',
-  'src/NyxsQuestTracker.Server/Web/Ui/Dist',
-  'src/NyxsQuestTracker.Web/dist',
-  'src/NyxsQuestTracker.Web/.vite',
-  'src/NyxsQuestTracker.Web/node_modules'
+  'src/NyxRaidCompanion.Server/Web/Ui/Dist',
+  'src/NyxRaidCompanion.Web/dist',
+  'src/NyxRaidCompanion.Web/.vite',
+  'src/NyxRaidCompanion.Web/node_modules'
 )
 
 $recursiveDirNames = @('bin', 'obj', '.idea', 'node_modules')

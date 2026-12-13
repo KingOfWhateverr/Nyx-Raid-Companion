@@ -1,18 +1,18 @@
-# Nyx's Quest Tracker — Agent Notes
+# Nyx Raid Companion — Agent Notes
 
 ## What this repo is
 
-Nyx's Quest Tracker is an SPT mod built mainly in C# (.NET 10).
+Nyx Raid Companion is an SPT mod built mainly in C# (.NET 10).
 
 The current repo is centered on:
 
-- `src/NyxsQuestTracker.Server` for the SPT mod, ASP.NET controller REST API, quest/profile indexing, map resolution,
+- `src/NyxRaidCompanion.Server` for the SPT mod, ASP.NET controller REST API, quest/profile indexing, map resolution,
   and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)
-- `src/NyxsQuestTracker.Core` for DTOs and core logic without direct SPT runtime references
-- `src/NyxsQuestTracker.Web` for the Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into
-  `<EmbeddedResource>` bundles (`app.js` / `app.css`) inside `NyxsQuestTracker-Server.dll`
+- `src/NyxRaidCompanion.Core` for DTOs and core logic without direct SPT runtime references
+- `src/NyxRaidCompanion.Web` for the Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into
+  `<EmbeddedResource>` bundles (`app.js` / `app.css`) inside `NyxRaidCompanion-Server.dll`
 
-The Quest Board SPA is built from `src/NyxsQuestTracker.Web` into embedded resources inside `NyxsQuestTracker-Server.dll`
+The Raid Board SPA is built from `src/NyxRaidCompanion.Web` into embedded resources inside `NyxRaidCompanion-Server.dll`
 and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.js` or `.ts` files on disk (SPT's
 `ModValidator` rejects them).
 
@@ -29,25 +29,13 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 - Endpoints are registered through ASP.NET endpoint routing in the current C# host.
 - Do not assume legacy `StaticRouter` or `DynamicRouter` behavior.
 - When checking routes, use the current files under
-  `src/NyxsQuestTracker.Server/Web/Controllers/` and
-  `src/NyxsQuestTracker.Server/Web/Endpoints/`.
+  `src/NyxRaidCompanion.Server/Web/Controllers/` and
+  `src/NyxRaidCompanion.Server/Web/Endpoints/`.
 
-## Local environment details
+## Local testing
 
-- Shell: PowerShell 7.5.4
-- Browser: Firefox
-- API client: Bruno
-- Common test endpoint format: `https://127.0.0.1:6969/<endpoint>`
-- Common Bruno headers:
-  - `responsecompressed: 0`
-  - `Accept: application/json`
-
-## SPT paths used in this project
-
-- SPT root (`NYX_SPT_ROOT`): `C:/SPT 4.1`
-- Server root: `C:/SPT 4.1/SPT_Runtime`
-- Server mods: `C:/SPT 4.1/SPT_Runtime/user/mods`
-- Client mods: `C:/SPT 4.1/BepInEx/plugins`
+- Set `NYX_SPT_ROOT` to your SPT installation root for local deployment.
+- Test the UI at `https://127.0.0.1:6969/raidboard`; JSON clients can send `Accept: application/json`.
 
 ## Verification checks
 
@@ -58,8 +46,8 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 ## References worth checking during changes
 
-- `docs/DEVELOPMENT.md` for local workflow
-- `docs/DATA_FORMATS.md` for DTO and parsing shape notes
+- `docs/development.md` for local workflow
+- `docs/data-formats.md` for DTO and parsing shape notes
 - `docs/conditions.md` and `docs/rewards.md` for domain-specific behavior notes
 
 ## Change delivery

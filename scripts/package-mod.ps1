@@ -50,9 +50,10 @@ function Assert-ArchiveContentsValid {
 
   $normalizedPrefix = $ServerDestRoot.Replace('\', '/').TrimEnd('/') + '/'
   $requiredRelativeEntries = @(
-    'NyxsQuestTracker-Server.dll',
-    'NyxsQuestTracker-Core.dll',
+    'NyxRaidCompanion-Server.dll',
+    'NyxRaidCompanion-Core.dll',
     'Assets/event-quests.master.json',
+    'Assets/quest-keys.json',
     'Assets/quest-map-overrides.json',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',

@@ -96,7 +96,7 @@ function Get-SolutionPath {
     [string]$RepoRoot
   )
 
-  $solution = Join-Path $RepoRoot 'NyxsQuestTracker.sln'
+  $solution = Join-Path $RepoRoot 'NyxRaidCompanion.sln'
   if (-not (Test-Path $solution)) {
     throw "Solution not found at: $solution"
   }
@@ -270,7 +270,7 @@ function Invoke-WebBuildAndTest {
     throw 'npm was not found. Install Node.js, or make sure it is on PATH, to build the Web SPA.'
   }
 
-  $webRoot = Join-Path $RepoRoot 'src/NyxsQuestTracker.Web'
+  $webRoot = Join-Path $RepoRoot 'src/NyxRaidCompanion.Web'
   if (-not (Test-Path -LiteralPath $webRoot)) {
     throw "Web SPA directory not found at: $webRoot"
   }
@@ -367,7 +367,7 @@ function Invoke-PublishServer {
     [string]$OutputPath = 'publish'
   )
 
-  $projectPath = Join-Path $RepoRoot 'src/NyxsQuestTracker.Server/NyxsQuestTracker.Server.csproj'
+  $projectPath = Join-Path $RepoRoot 'src/NyxRaidCompanion.Server/NyxRaidCompanion.Server.csproj'
   if (-not (Test-Path $projectPath)) {
     throw "Server project not found at: $projectPath"
   }

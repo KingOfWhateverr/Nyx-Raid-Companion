@@ -1,0 +1,439 @@
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Localization;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Utils;
+
+namespace NyxRaidCompanion.Server.Traders;
+
+// Indexes live trader cash and barter assortment offers from SPT's hydrated TradersTable.
+[Injectable(InjectionType.Singleton)]
+public sealed class SptTraderAssortOfferCatalog
+{
+    private const int MaxOffersPerTemplate = 6;
+
+    private static readonly FrozenSet<string> StandardCurrencyTemplateIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "5449016a4bdc2d6f028b456f", // Roubles
+        "5696686a4bdc2da3298b456a", // Dollars
+        "569668774bdc2da2298b4568", // Euros
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] QuestAssortStagePriority = ["success", "started", "fail"];
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> EmptyOffers =
+        new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
+
+    private readonly TradersTable _traders;
+    private readonly Func<string, string> _traderNameResolver;
+    private readonly Func<string, string> _itemNameResolver;
+    private readonly Action<string> _logError;
+    private readonly Func<string> _localeCodeProvider;
+
+    private readonly object _gate = new();
+    private CacheSnapshot? _cache;
+
+    public SptTraderAssortOfferCatalog(
+        ISptLogger<NyxRaidCompanionMod> logger,
+        TraderLocaleResolver traderLocale,
+        SptDisplayNameResolver displayNameResolver,
+        TradersTable traders,
+        ServerPhraseCatalog? phraseCatalog = null)
+        : this(
+            traders,
+            traderLocale.GetNickname,
+            displayNameResolver.ItemNameOrTpl,
+            message => logger.Error(message),
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
+    {
+    }
+
+    internal SptTraderAssortOfferCatalog(
+        TradersTable traders,
+        Func<string, string> traderNameResolver,
+        Func<string, string> itemNameResolver,
+        Action<string>? logError = null,
+        Func<string>? localeCodeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(traders);
+        ArgumentNullException.ThrowIfNull(traderNameResolver);
+        ArgumentNullException.ThrowIfNull(itemNameResolver);
+
+        _traders = traders;
+        _traderNameResolver = traderNameResolver;
+        _itemNameResolver = itemNameResolver;
+        _logError = logError ?? (_ => { });
+        _localeCodeProvider = localeCodeProvider ?? (static () => ServerPhraseCatalog.FallbackLocaleCode);
+    }
+
+    public IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> GetOffersByTemplateIds(
+        IReadOnlySet<string>? filterTemplateIds = null)
+    {
+        var cache = EnsureBuilt();
+        if (filterTemplateIds is null)
+        {
+            return cache.OffersByItemTpl;
+        }
+
+        if (filterTemplateIds.Count == 0 || cache.OffersByItemTpl.Count == 0)
+        {
+            return EmptyOffers;
+        }
+
+        var filtered = new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawTpl in filterTemplateIds)
+        {
+            if (string.IsNullOrWhiteSpace(rawTpl))
+            {
+                continue;
+            }
+
+            var trimmed = rawTpl.Trim();
+            if (cache.OffersByItemTpl.TryGetValue(trimmed, out var offers) && offers.Count > 0)
+            {
+                filtered[offers[0].ItemTpl] = offers;
+            }
+        }
+
+        return filtered;
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            Volatile.Write(ref _cache, null);
+        }
+    }
+
+    private CacheSnapshot EnsureBuilt()
+    {
+        var activeLocale = NormalizeLocaleCode(_localeCodeProvider());
+        var cached = Volatile.Read(ref _cache);
+        if (cached is not null && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
+        {
+            return cached;
+        }
+
+        lock (_gate)
+        {
+            activeLocale = NormalizeLocaleCode(_localeCodeProvider());
+            cached = Volatile.Read(ref _cache);
+            if (cached is not null && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
+            {
+                return cached;
+            }
+
+            CacheSnapshot built;
+            try
+            {
+                built = BuildIndex(activeLocale);
+            }
+            catch (Exception ex)
+            {
+                _logError($"Failed to build SptTraderAssortOfferCatalog: {ex}");
+                built = CacheSnapshot.Empty(activeLocale);
+            }
+
+            Volatile.Write(ref _cache, built);
+            return built;
+        }
+    }
+
+    private CacheSnapshot BuildIndex(string activeLocale)
+    {
+        var rawOffersByTpl = new Dictionary<string, List<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (tableTraderId, trader) in _traders)
+        {
+            if (trader is null)
+            {
+                continue;
+            }
+
+            var traderId = ResolveTraderId(tableTraderId, trader);
+            if (string.IsNullOrWhiteSpace(traderId))
+            {
+                continue;
+            }
+
+            try
+            {
+                CollectTraderOffers(rawOffersByTpl, traderId, trader);
+            }
+            catch (Exception ex)
+            {
+                _logError($"SptTraderAssortOfferCatalog: failed indexing assortments for trader {traderId}: {ex.Message}");
+            }
+        }
+
+        var finalized = new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(
+            rawOffersByTpl.Count,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (itemTpl, rawOffers) in rawOffersByTpl)
+        {
+            var ordered = rawOffers
+                .OrderBy(static offer => offer.IsBarter ? 1 : 0)
+                .ThenBy(static offer => offer.LoyaltyLevel)
+                .ThenBy(static offer => string.IsNullOrWhiteSpace(offer.RequiredQuestId) ? 0 : 1)
+                .ThenBy(static offer => offer.Costs.Sum(static cost => (long)cost.Count))
+                .ThenBy(static offer => offer.TraderName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static offer => offer.TraderId, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static offer => offer.AssortId, StringComparer.OrdinalIgnoreCase);
+
+            var deduped = new List<TraderItemOfferDto>(MaxOffersPerTemplate);
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var offer in ordered)
+            {
+                if (!seenKeys.Add(BuildOfferDedupeKey(offer)))
+                {
+                    continue;
+                }
+
+                deduped.Add(offer);
+                if (deduped.Count >= MaxOffersPerTemplate)
+                {
+                    break;
+                }
+            }
+
+            if (deduped.Count > 0)
+            {
+                finalized[itemTpl] = deduped;
+            }
+        }
+
+        return new CacheSnapshot(activeLocale, finalized);
+    }
+
+    private void CollectTraderOffers(
+        Dictionary<string, List<TraderItemOfferDto>> rawOffersByTpl,
+        string traderId,
+        Trader trader)
+    {
+        var assort = trader.Assort;
+        if (assort?.Items is null || assort.BarterScheme is null || assort.Items.Count == 0 || assort.BarterScheme.Count == 0)
+        {
+            return;
+        }
+
+        var questRequirementsByAssortId = BuildQuestAssortLookup(trader.QuestAssort);
+        var resolvedTraderName = _traderNameResolver(traderId);
+        var traderName = string.IsNullOrWhiteSpace(resolvedTraderName) ? traderId : resolvedTraderName;
+
+        foreach (var item in assort.Items)
+        {
+            if (item is null || item.Id.IsEmpty || item.Template.IsEmpty)
+            {
+                continue;
+            }
+
+            if (!IsRootAssortItem(item.ParentId))
+            {
+                continue;
+            }
+
+            var assortIdStr = item.Id.ToString().Trim();
+            var itemTpl = item.Template.ToString().Trim();
+            if (assortIdStr.Length == 0 || itemTpl.Length == 0)
+            {
+                continue;
+            }
+
+            if (!assort.BarterScheme.TryGetValue(item.Id, out var schemes) || schemes is null || schemes.Count == 0)
+            {
+                continue;
+            }
+
+            var loyaltyLevel = assort.LoyalLevelItems?.TryGetValue(item.Id, out var ll) == true && ll > 0
+                ? ll
+                : 1;
+            int? buyRestrictionMax = item.Upd?.BuyRestrictionMax is > 0
+                ? item.Upd.BuyRestrictionMax
+                : null;
+
+            string? requiredQuestId = null;
+            string? requiredQuestStage = null;
+            if (questRequirementsByAssortId.TryGetValue(assortIdStr, out var questRequirement))
+            {
+                requiredQuestId = questRequirement.QuestId;
+                requiredQuestStage = questRequirement.Stage;
+            }
+
+            foreach (var schemeRow in schemes)
+            {
+                if (schemeRow is null || schemeRow.Count == 0)
+                {
+                    continue;
+                }
+
+                var costs = new List<TraderOfferCostItemDto>(schemeRow.Count);
+                foreach (var entry in schemeRow)
+                {
+                    if (entry is null || entry.Template.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    var costTpl = entry.Template.ToString().Trim();
+                    if (costTpl.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var resolvedItemLabel = _itemNameResolver(costTpl);
+                    var label = string.IsNullOrWhiteSpace(resolvedItemLabel) ? costTpl : resolvedItemLabel;
+                    var count = NormalizeCostCount(entry.Count);
+                    var isCurrency = StandardCurrencyTemplateIds.Contains(costTpl);
+                    int? dogtagMinLevel = entry.Level is > 0 ? entry.Level : null;
+                    string? dogtagSide = entry.Side is not null ? entry.Side.Value.ToString() : null;
+
+                    costs.Add(new TraderOfferCostItemDto(
+                        TemplateId: costTpl,
+                        Label: label,
+                        Count: count,
+                        IsCurrency: isCurrency,
+                        DogtagMinLevel: dogtagMinLevel,
+                        DogtagSide: dogtagSide));
+                }
+
+                if (costs.Count == 0)
+                {
+                    continue;
+                }
+
+                var isBarter = costs.Any(static cost => !cost.IsCurrency);
+                var offer = new TraderItemOfferDto(
+                    AssortId: assortIdStr,
+                    ItemTpl: itemTpl,
+                    TraderId: traderId,
+                    TraderName: traderName,
+                    LoyaltyLevel: loyaltyLevel,
+                    IsBarter: isBarter,
+                    Costs: costs,
+                    RequiredQuestId: requiredQuestId,
+                    RequiredQuestStage: requiredQuestStage,
+                    BuyRestrictionMax: buyRestrictionMax);
+
+                if (!rawOffersByTpl.TryGetValue(itemTpl, out var itemOffers))
+                {
+                    itemOffers = [];
+                    rawOffersByTpl[itemTpl] = itemOffers;
+                }
+
+                itemOffers.Add(offer);
+            }
+        }
+    }
+
+    private static Dictionary<string, (string QuestId, string Stage)> BuildQuestAssortLookup(
+        Dictionary<string, Dictionary<MongoId, MongoId>>? questAssort)
+    {
+        var lookup = new Dictionary<string, (string QuestId, string Stage)>(StringComparer.OrdinalIgnoreCase);
+        if (questAssort is null || questAssort.Count == 0)
+        {
+            return lookup;
+        }
+
+        // Prefer "success" over "started" and "fail" when the same assortId appears in multiple stages.
+        foreach (var stage in QuestAssortStagePriority)
+        {
+            foreach (var (rawStage, mappings) in questAssort)
+            {
+                if (mappings is null || !string.Equals(rawStage?.Trim(), stage, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (var (assortId, questId) in mappings)
+                {
+                    if (assortId.IsEmpty || questId.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    var assortIdStr = assortId.ToString().Trim();
+                    var questIdStr = questId.ToString().Trim();
+                    if (assortIdStr.Length == 0 || questIdStr.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    lookup.TryAdd(assortIdStr, (questIdStr, stage));
+                }
+            }
+        }
+
+        return lookup;
+    }
+
+    private static bool IsRootAssortItem(string? parentId)
+        => string.IsNullOrWhiteSpace(parentId)
+           || string.Equals(parentId.Trim(), "hideout", StringComparison.OrdinalIgnoreCase);
+
+    private static int NormalizeCostCount(double? rawCount)
+    {
+        if (!rawCount.HasValue || !double.IsFinite(rawCount.Value) || rawCount.Value <= 0d)
+        {
+            return 1;
+        }
+
+        var ceiled = Math.Ceiling(rawCount.Value);
+        return ceiled >= int.MaxValue
+            ? int.MaxValue
+            : Math.Max(1, (int)ceiled);
+    }
+
+    private static string BuildOfferDedupeKey(TraderItemOfferDto offer)
+    {
+        var costSignature = string.Join(
+            "+",
+            offer.Costs
+                .OrderBy(static c => c.TemplateId, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static c => c.Count)
+                .ThenBy(static c => c.DogtagMinLevel ?? 0)
+                .ThenBy(static c => c.DogtagSide ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Select(static c => string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{c.TemplateId.ToLowerInvariant()}:{c.Count}:{c.DogtagMinLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty}:{c.DogtagSide ?? string.Empty}")));
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{offer.TraderId.ToLowerInvariant()}|{offer.LoyaltyLevel}|{offer.RequiredQuestId?.ToLowerInvariant() ?? string.Empty}|{costSignature}");
+    }
+
+    private static string ResolveTraderId(MongoId tableTraderId, Trader trader)
+    {
+        if (!tableTraderId.IsEmpty)
+        {
+            return tableTraderId.ToString();
+        }
+
+        return trader.Base is { } traderBase && !traderBase.Id.IsEmpty
+            ? traderBase.Id.ToString()
+            : string.Empty;
+    }
+
+    private static string NormalizeLocaleCode(string? localeCode)
+        => string.IsNullOrWhiteSpace(localeCode)
+            ? ServerPhraseCatalog.FallbackLocaleCode
+            : localeCode.Trim().ToLowerInvariant();
+
+    private sealed record CacheSnapshot(
+        string LocaleCode,
+        IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> OffersByItemTpl)
+    {
+        public static CacheSnapshot Empty(string localeCode) => new(
+            localeCode,
+            EmptyOffers);
+    }
+}
