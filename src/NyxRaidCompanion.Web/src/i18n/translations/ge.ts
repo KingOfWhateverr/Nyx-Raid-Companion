@@ -41,6 +41,7 @@ const ge: TranslationDictionary = {
   "reward.serviceUnlock": "Dienstleistung",
   "reward.traderStanding": "Händler-Ruf",
   "reward.traderStandingRestore": "Ruf-Wiederherst.",
+  "reward.traderStandingReset": "Ruf zurücksetzen",
   "reward.traderUnlock": "Händler freischalten",
   "reward.customizationUnlock": "Kleidung",
   "reward.pockets": "Taschen-Upgrade",
@@ -90,6 +91,9 @@ const ge: TranslationDictionary = {
   "topbar.searchTooltip": "Aufgaben suchen (Strg+K oder /)",
   "topbar.profileAria": "Aktives PMC-Profil",
   "topbar.noProfile": "Kein Profil",
+  "topbar.noProfileBannerTitle": "Warte auf PMC-Profil",
+  "topbar.noProfileBannerBody":
+    "Mit SPT verbunden. Erstelle oder lade einen PMC-Charakter im SPT Launcher und Escape from Tarkov — Raid Board synchronisiert sich automatisch.",
   "topbar.languageAria": "Anzeigesprache",
   "topbar.syncLive": "Live",
   "topbar.syncSyncing": "Synchronisiere",
@@ -204,7 +208,6 @@ const ge: TranslationDictionary = {
   "tree.hideCompleted": "Abgeschlossene ausblenden",
   "tree.dimCompleted": "Abgeschlossene dimmen",
   "tree.resetFilters": "Filter zurücksetzen",
-  "tree.fit": "Einpassen",
   "tree.fitTitle": "Graph an Bildschirm anpassen (F)",
   "tree.zoom100Title": "Zoom auf 100% zurücksetzen",
   "tree.centerActive": "Aktive zentrieren",
@@ -246,7 +249,7 @@ const ge: TranslationDictionary = {
   "traders.selectTitle": "Aufgabe auswählen",
   "traders.selectHint": "Wähle eine Aufgabe aus der Liste, um Ziele und Anforderungen zu sehen.",
 
-  "maps.title": "Nach Karte & Raid-Vorbereitung",
+  "maps.title": "Nach Karte",
   "maps.showNonRaid": "Nicht-Raid-Kategorien anzeigen",
   "maps.raidLocations": "Raid-Orte",
   "maps.nonRaidCategories": "Nicht-Raid-Kategorien",
@@ -260,7 +263,6 @@ const ge: TranslationDictionary = {
   "maps.noIncomplete": "Keine offenen Raid-Ziele auf {map}.",
   "maps.noIncompleteHint": " Aktiviere „Verfügbare Aufgaben einbeziehen“ für eine Vorschau.",
   "maps.bringIntoRaid": "In den Raid mitnehmen ({count})",
-  "maps.noBringItems": "Keine Marker, Leuchtsignale oder zu platzierenden Gegenstände nötig.",
   "maps.stashCount": "Lager: {count}",
   "maps.constraintWeapon": "Waffe",
   "maps.constraintKey": "Schlüssel",
@@ -340,7 +342,6 @@ const ge: TranslationDictionary = {
   "dashboard.noHideout": "Kein Fortschritt im Versteck verfügbar",
   "dashboard.hideoutStations": "Versteck-Stationen ({count})",
   "dashboard.constructing": "Im Bau…",
-  "dashboard.pctComplete": "{pct}% fertig",
   "dashboard.maxStationLevel": "Maximale Stationsstufe erreicht.",
   "dashboard.levelUpgrade": "Stufe {level} Ausbau",
   "dashboard.colType": "Typ",
@@ -383,6 +384,8 @@ const ge: TranslationDictionary = {
   "settings.modVersion": "Mod-Version",
   "settings.catalogStats": "Katalog-Statistik",
   "settings.catalogStatsValue": "{quests} Aufgaben · {objectives} Ziele ({ms} ms)",
+  "settings.copyDiagnostics": "Diagnose kopieren",
+  "settings.diagnosticsCopied": "Diagnose in die Zwischenablage kopiert.",
   "settings.indexTitle": "Aufgabenindex verwalten",
   "settings.buildState": "Erstellungsstatus",
   "settings.stateBuilding": "Wird erstellt",
@@ -443,11 +446,8 @@ const ge: TranslationDictionary = {
   "maps.recObjectives": "{count} Ziele",
   "maps.recSynergies": "{count} Synergien",
   "maps.requiredGear": "Benötigte Waffen & Ausrüstung ({count})",
-  "maps.noRequiredGear": "Keine Waffen-, Schlüssel- oder Spezialausrüstungs-Pflicht.",
   "maps.constraintEquipment": "Ausrüstung",
   "maps.lootInRaid": "Im Raid finden / mitnehmen ({count})",
-  "maps.noLootItems":
-    "Auf dieser Karte sind keine wichtigen Gegenstände und keine Beute mit dem Status „Im Raid gefunden“ als Ziele markiert.",
   "maps.firLootTag": "FIR-Beute",
   "maps.questItemTag": "Wichtiger Gegenstand",
   "maps.synergiesTitle": "Synergien & Ausrüstungskonflikte",
@@ -623,7 +623,6 @@ const ge: TranslationDictionary = {
   "hideout.buildTime": "Bauzeit: {duration}",
   "hideout.fullChainTitle": "Kompletter Ausbaupfad ({count} Stufen)",
   "hideout.pinFullChain": "Gesamten Pfad anpinnen",
-  "hideout.chainPinned": "Pfad angepinnt ✓",
   "hideout.totalBuildTime": "Gesamtbauzeit: {duration}",
   "hideout.chainStagesHeading": "Benötigte Stufen in Reihenfolge",
   "hideout.chainItemsHeading": "Gesammelte Gegenstände",
@@ -649,11 +648,9 @@ const ge: TranslationDictionary = {
 
   "search.itemsHeading": "Gegenstände",
 
-  "topbar.navDashboard": "Übersicht",
   "topbar.navTasks": "Aufgaben",
 
-  "dashboard.tabsAria": "Übersichtsbereiche",
-  "dashboard.tabOverview": "Übersicht & Raid-Vorbereitung",
+  "dashboard.tabOverview": "Übersicht",
   "dashboard.tabAchievements": "Erfolge",
   "dashboard.tabTradersKappa": "Händler & Kappa",
   "dashboard.pinnedFocusTitle": "Angeheftete Aufgaben & Versteck ({count})",
@@ -708,8 +705,6 @@ const ge: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "Erfolg",
 
   "raidPrep.requiredExfilsTitle": "Benötigte Exfils & Transits ({count})",
-  "raidPrep.noExfilRequirements":
-    "Keine speziellen Exfil- oder Transit-Anforderungen für aktive Aufgaben.",
   "raidPrep.badgePaidVex": "Bezahlter V-Ex",
   "raidPrep.badgePaidVexWithFee": "Bezahlter V-Ex · {fee}",
   "raidPrep.badgeTransit": "Transit",
@@ -781,6 +776,8 @@ const ge: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Benötigt St.{level}",
 
   "dashboard.gunsmithHideLocked": "Gesperrte ausblenden",
+  "dashboard.gunsmithTurnInTip":
+    "Tipp: Leere Magazin und Kammer, klappe gegebenenfalls den Schaft ein und prüfe vor der Abgabe, ob die taktischen Plätze leer sind.",
   "dashboard.gunsmithShowAll": "Alle anzeigen",
   "dashboard.gunsmithHardwareOwned": "Teile im Besitz ({count})",
   "dashboard.gunsmithNextUp": "Als Nächstes",
@@ -888,7 +885,7 @@ const ge: TranslationDictionary = {
 
   "settings.backupTitle": "Sicherung & Pin-Verwaltung",
   "settings.backupDesc":
-    "Exportiere oder stelle deine Profil-Pins, Zuweisungseinstellungen und Aufgabensichtbarkeit als portables JSON wieder her.",
+    "Exportiere oder stelle Profil-Pins, persönliche Aufgabennotizen, Zuweisungseinstellungen und Aufgabensichtbarkeit als portables JSON wieder her.",
   "settings.pinCounts": "{quests} Aufgaben · {hideout} Versteck · {crafts} Herstellungen",
   "settings.exportBackup": "Sicherung exportieren (.json)",
   "settings.importBackup": "Sicherung importieren (.json)",
@@ -919,9 +916,8 @@ const ge: TranslationDictionary = {
 
   "keys.title": "Mitzubringende Schlüssel ({count})",
   "keys.detailHeading": "Benötigte Schlüssel ({count})",
-  "keys.none":
-    "Keine Schlüssel für verschlossene Räume bei aktiven Aufgaben auf dieser Karte nötig.",
   "keys.statusInPouch": "Im Beutel",
+  "keys.statusCarried": "Am PMC",
   "keys.statusInStash": "Im Lager ({count})",
   "keys.statusMissing": "Fehlt",
   "keys.optional": "Optional",
@@ -933,6 +929,8 @@ const ge: TranslationDictionary = {
   "notes.save": "Speichern",
   "notes.clear": "Leeren",
   "notes.saved": "Gespeichert",
+  "notes.saveFailed": "Notiz konnte nicht gespeichert werden",
+  "notes.limitReached": "Maximum von 500 Notizen pro Profil erreicht",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Notiz",
   "notes.hasNoteFilter": "Mit Notiz",
@@ -950,7 +948,7 @@ const ge: TranslationDictionary = {
   "hideout.craftPaused": "Pausiert (Keine Energie)",
   "hideout.stageProgress": "Stufe {current} / {max}",
   "hideout.unpinChain": "Pfad lösen",
-  "hideout.reqKindTraderLoyalty": "Händler-Ansehen",
+  "hideout.reqKindTraderLoyalty": "Händler-Loyalität",
   "hideout.reqKindTraderUnlock": "Händler freischalten",
   "hideout.reqKindTaskComplete": "Aufgabe abgeschlossen",
   "items.sortDefault": "Sortierung: Priorität",

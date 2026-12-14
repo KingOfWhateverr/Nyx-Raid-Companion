@@ -1,8 +1,9 @@
 import type { JSX } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
+import { useDialogFocusTrap } from "./focusTrap";
 import { IconClose } from "./Icons";
 import { TaskDetailContent } from "./TaskDetailContent";
 
@@ -21,6 +22,10 @@ export function TaskDetailDrawer({
 }: TaskDetailDrawerProps): JSX.Element | null {
   const { t } = useTranslation();
   const task = taskId ? (taskIndex.taskById.get(taskId) ?? null) : null;
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useDialogFocusTrap(Boolean(task), drawerRef, closeBtnRef);
 
   useEffect(() => {
     if (!task || suppressEscape) return;
@@ -56,10 +61,11 @@ export function TaskDetailDrawer({
       aria-modal="true"
       aria-label={t("detail.dialogAria")}
     >
-      <aside class="nrc-drawer">
+      <aside ref={drawerRef} tabIndex={-1} class="nrc-drawer">
         <div class="nrc-drawer-topbar">
           <span class="nrc-drawer-kicker">{t("detail.kicker")}</span>
           <button
+            ref={closeBtnRef}
             type="button"
             class="nrc-icon-btn"
             onClick={() => appStore.closeTaskDrawer()}

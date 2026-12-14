@@ -39,25 +39,33 @@ public sealed class TaskNotesStore
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
-    public IReadOnlyDictionary<string, string> GetNotes(string? profileId)
+    public IReadOnlyDictionary<string, string> GetNotes(string? profileId) => GetNotesSnapshot(profileId).Notes;
+
+    public bool HasProfileEntry(string? profileId) => GetNotesSnapshot(profileId).Initialized;
+
+    internal (IReadOnlyDictionary<string, string> Notes, bool Initialized) GetNotesSnapshot(string? profileId)
     {
         var normalizedProfileId = profileId?.Trim();
         if (string.IsNullOrWhiteSpace(normalizedProfileId))
         {
-            return s_emptyNotes;
+            return (s_emptyNotes, false);
         }
 
         lock (_gate)
         {
             EnsureLoaded();
             return _document.Profiles.TryGetValue(normalizedProfileId, out var notes)
-                ? new Dictionary<string, string>(notes, StringComparer.OrdinalIgnoreCase)
-                : s_emptyNotes;
+                ? (new Dictionary<string, string>(notes, StringComparer.OrdinalIgnoreCase), true)
+                : (s_emptyNotes, false);
         }
     }
 
     public IReadOnlyDictionary<string, string> SetNote(string? profileId, string? taskId, string? note)
+        => SetNote(profileId, taskId, note, out _);
+
+    internal IReadOnlyDictionary<string, string> SetNote(string? profileId, string? taskId, string? note, out bool limitReached)
     {
+        limitReached = false;
         var normalizedProfileId = profileId?.Trim();
         var normalizedTaskId = taskId?.Trim();
         if (string.IsNullOrWhiteSpace(normalizedProfileId) || string.IsNullOrWhiteSpace(normalizedTaskId))
@@ -67,7 +75,7 @@ public sealed class TaskNotesStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
 
             var map = _document.Profiles.TryGetValue(normalizedProfileId, out var existing)
                 ? new Dictionary<string, string>(existing, StringComparer.OrdinalIgnoreCase)
@@ -86,6 +94,8 @@ public sealed class TaskNotesStore
             {
                 _logger?.Warning(
                     $"{NyxRaidCompanionMod.LogPrefix} Task note limit ({MaxNotesPerProfile}) reached for profile '{normalizedProfileId}'. Ignoring new note for '{normalizedTaskId}'.");
+                limitReached = true;
+                return map;
             }
 
             CommitProfileNotesLocked(normalizedProfileId, map);
@@ -105,7 +115,7 @@ public sealed class TaskNotesStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
 
             var normalizedMap = NormalizeProfileNotes(notes);
             CommitProfileNotesLocked(normalizedProfileId, normalizedMap);
@@ -139,32 +149,32 @@ public sealed class TaskNotesStore
             Profiles = new Dictionary<string, Dictionary<string, string>>(_document.Profiles, StringComparer.OrdinalIgnoreCase),
         };
 
-        if (map.Count == 0)
-        {
-            nextDocument.Profiles.Remove(profileId);
-        }
-        else
-        {
-            nextDocument.Profiles[profileId] = map;
-        }
+        nextDocument.Profiles[profileId] = map;
 
         JsonFileBackedStore.Save(ResolvePath(), nextDocument, Sanitize);
         _document = nextDocument;
+        _loaded = true;
     }
 
-    private void EnsureLoaded()
+    private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded)
+        if (_loaded && !forWrite)
         {
             return;
         }
 
-        _document = JsonFileBackedStore.LoadOrDefault(
-            ResolvePath(),
-            new TaskNotesDocumentDto(),
-            Sanitize,
-            LogLoadFailure);
-        _loaded = true;
+        var path = ResolvePath();
+        var result = JsonFileBackedStore.Load<TaskNotesDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
+        _loaded = result.CanCache;
+        if (forWrite)
+        {
+            JsonFileBackedStore.PrepareWrite(path, result);
+        }
+
+        if (result.Status != JsonStoreLoadStatus.TransientError)
+        {
+            _document = result.Value ?? new TaskNotesDocumentDto();
+        }
     }
 
     private void LogLoadFailure(string message)
@@ -206,7 +216,6 @@ public sealed class TaskNotesStore
             SchemaVersion = CurrentSchemaVersion,
             Profiles = profiles
                 .Select(pair => (pair.Key, Notes: NormalizeProfileNotes(pair.Value)))
-                .Where(pair => pair.Notes.Count > 0)
                 .ToDictionary(pair => pair.Key, pair => pair.Notes, StringComparer.OrdinalIgnoreCase),
         };
     }

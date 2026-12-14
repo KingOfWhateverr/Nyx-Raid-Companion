@@ -290,6 +290,46 @@ internal sealed class TaskConditionTreeScanner
         }
     }
 
+    public static void ScanForPositiveQuestPrerequisites(JsonElement element, Action<IReadOnlyList<string>> emit)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var conditionType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "conditionType");
+            if (!string.IsNullOrWhiteSpace(conditionType)
+                && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
+            {
+                var statuses = ConditionFlattener.ReadTaskStatuses(element);
+                if (statuses is { Count: > 0 }
+                    && !TaskExclusion.IsExclusion(statuses)
+                    && statuses.All(status => status is 2 or 3 or 4 or 5))
+                {
+                    var targets = ReadTargetStrings(element)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+                    if (targets.Length > 0)
+                    {
+                        emit(targets);
+                    }
+                }
+            }
+
+            foreach (var prop in element.EnumerateObject())
+            {
+                ScanForPositiveQuestPrerequisites(prop.Value, emit);
+            }
+
+            return;
+        }
+
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                ScanForPositiveQuestPrerequisites(item, emit);
+            }
+        }
+    }
+
     public static void ScanForStartRequirements(JsonElement element, Action<TaskStartRequirementDto> emit)
     {
         if (element.ValueKind == JsonValueKind.Object)

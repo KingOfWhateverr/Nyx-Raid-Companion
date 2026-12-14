@@ -648,11 +648,11 @@ public sealed class SptHideoutCatalogTests
                             },
                         ],
                     },
-                    // Scav Case continues running even when Generator is off
+                    // Scav Case continues running even when Generator is off (Progress accumulated up to SptUpdateLastRunTimestamp)
                     [new MongoId(scavCraftId)] = new Production
                     {
                         RecipeId = new MongoId(scavCraftId),
-                        StartTimestamp = nowUnix - 100,
+                        StartTimestamp = nowUnix - 500,
                         ProductionTime = 5400,
                         Progress = 400,
                         Interrupted = false,
@@ -661,6 +661,7 @@ public sealed class SptHideoutCatalogTests
                         SptIsScavCase = true,
                     },
                 },
+                SptUpdateLastRunTimestamp = nowUnix - 100,
             },
         };
 

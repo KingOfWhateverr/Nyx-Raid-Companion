@@ -94,7 +94,7 @@ pwsh -File .\scripts\smoke-live-server.ps1 -BaseUrl https://127.0.0.1:6969 -Skip
 
 `scripts/smoke-live-server.ps1` verifies `/raidboard/ping`, the `/raidboard` HTML shell and immutable `ETag` / `304`
 asset caching, `/raidboard/api/meta` (including Ground Zero `Sandbox_VExit` exfils and `traderOffers`),
-`/raidboard/api/index` (`apiVersion: "1.1.0"` and *Burning Rubber* `exitName`), conditional `known*Version` checks across
+`/raidboard/api/index` (`apiVersion: "1.1.0"` and *Burning Rubber* `exitName`), and conditional version checks across
 all five versioned endpoints (`status`, `items`, `hideout`, `skills`, `achievements`), `/raidboard/api/settings/pins`
 round-trip with cleanup restore, and an optional `/raidboard/api/admin/rebuild` completion check.
 
@@ -114,8 +114,8 @@ Optional HTTP headers:
 Run the dev-only database audit tool against an SPT database directory or SPT install root to harvest live
 `LocationTable` signals (extracts, boss spawns, loose-loot task items), read SPT's `SPT_Data/configs/quest.json` event
 quest configuration alongside `Assets/task-map-overrides.json` and `Assets/event-tasks.master.json`, and generate a
-compatibility report covering unknown condition types, unknown reward types, unresolved objectives, and unclassified
-event candidates:
+compatibility report covering unknown condition and reward types, unresolved objectives, and unclassified event
+candidates. The report also warns when a seasonal event task configured in SPT is missing from the quest database.
 
 ```powershell
 pwsh -File .\scripts\audit-task-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
@@ -134,14 +134,12 @@ into `dist/`. Release packaging validates the generated zip against required ass
 ## Branches and releases
 
 - `4.1`: SPT 4.1.x maintenance and release branch
-- `development-5.0`: SPT 5.0 development branch
-- `development`: legacy/shared integration branch
 - `main`: stable releases and tagged snapshots
 
 Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md). Pushing a `v*` tag triggers
-`.github/workflows/release.yml`, which verifies branch containment, builds and packages `dist/*.zip` plus `.sha256`
-checksums, uploads workflow artifacts, and creates a GitHub Release via `softprops/action-gh-release@v2` (automatically
-marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases).
+`.github/workflows/release.yml`, which verifies the tagged commit belongs to `main` or `4.1` and the tag matches the
+mod version. It builds `dist/*.zip` and `.sha256` checksums, uploads artifacts, and creates a GitHub Release.
+Tags containing `-`, such as `v0.2.0-pre.1`, are marked as prereleases.
 
 ## Raid Board operational notes
 

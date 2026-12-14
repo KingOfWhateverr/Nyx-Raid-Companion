@@ -17,7 +17,7 @@ public sealed class HideoutTaskProductionUnlockIndex
     private readonly SptDisplayNameResolver _displayNameResolver;
 
     private readonly object _gate = new();
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>>? _cachedByTaskId;
+    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>? _cachedByTaskId;
     private string _cachedCatalogVersion = string.Empty;
     private string _cachedLocaleCode = string.Empty;
 
@@ -33,7 +33,7 @@ public sealed class HideoutTaskProductionUnlockIndex
         _displayNameResolver = displayNameResolver;
     }
 
-    public IReadOnlyList<TaskRewardDto> GetRewardsForTask(string taskId)
+    public IReadOnlyList<TaskRewardDto> GetRewardsForTask(string taskId, string? profileEdition = null)
     {
         if (string.IsNullOrWhiteSpace(taskId))
         {
@@ -41,12 +41,48 @@ public sealed class HideoutTaskProductionUnlockIndex
         }
 
         var cachedByTaskId = EnsureBuilt();
-        if (cachedByTaskId.TryGetValue(taskId, out var rewards))
+        if (!cachedByTaskId.TryGetValue(taskId, out var entries) || entries.Count == 0)
         {
-            return rewards;
+            return Array.Empty<TaskRewardDto>();
         }
 
-        return Array.Empty<TaskRewardDto>();
+        var normalizedEdition = NormalizeEditionToken(profileEdition);
+        var result = new List<TaskRewardDto>(entries.Count);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (normalizedEdition.Length > 0 && entry.AllowedEditions is { Count: > 0 } allowed)
+            {
+                var matches = false;
+                for (var j = 0; j < allowed.Count; j++)
+                {
+                    if (NormalizeEditionToken(allowed[j]).Equals(normalizedEdition, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matches = true;
+                        break;
+                    }
+                }
+
+                if (!matches)
+                {
+                    continue;
+                }
+            }
+
+            result.Add(entry.Reward);
+        }
+
+        return result;
+    }
+
+    private static string NormalizeEditionToken(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        return raw.Trim().Replace(' ', '_').Replace('-', '_');
     }
 
     public void Invalidate()
@@ -62,7 +98,7 @@ public sealed class HideoutTaskProductionUnlockIndex
     public void Refresh()
         => _ = RefreshCore();
 
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>> EnsureBuilt()
+    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> EnsureBuilt()
     {
         lock (_gate)
         {
@@ -75,7 +111,7 @@ public sealed class HideoutTaskProductionUnlockIndex
         return RefreshCore();
     }
 
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>> RefreshCore()
+    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> RefreshCore()
     {
         try
         {
@@ -102,7 +138,7 @@ public sealed class HideoutTaskProductionUnlockIndex
             _logger.Error($"Failed to build HideoutTaskProductionUnlockIndex: {ex}");
             lock (_gate)
             {
-                var fallback = new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
+                var fallback = new Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>(StringComparer.OrdinalIgnoreCase);
                 _cachedByTaskId = fallback;
                 _cachedCatalogVersion = string.Empty;
                 _cachedLocaleCode = string.Empty;
@@ -111,17 +147,17 @@ public sealed class HideoutTaskProductionUnlockIndex
         }
     }
 
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>> BuildIndex(
+    private Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>> BuildIndex(
         IReadOnlyList<HideoutProductionRecipeDefinition> recipes,
         string activeLocale)
     {
         if (recipes.Count == 0)
         {
             _logger.Warning("HideoutTaskProductionUnlockIndex: no production recipes loaded from the injected hideout table.");
-            return new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>(StringComparer.OrdinalIgnoreCase);
         }
 
-        var byTask = new Dictionary<string, List<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
+        var byTask = new Dictionary<string, List<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var recipe in recipes)
         {
@@ -141,19 +177,19 @@ public sealed class HideoutTaskProductionUnlockIndex
             {
                 if (!byTask.TryGetValue(taskId, out var list))
                 {
-                    list = new List<TaskRewardDto>();
+                    list = new List<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>();
                     byTask[taskId] = list;
                 }
 
-                list.Add(reward);
+                list.Add((reward, recipe.AllowedEditions));
             }
         }
 
         return byTask.ToDictionary(
             static kvp => kvp.Key,
-            kvp => (IReadOnlyList<TaskRewardDto>)kvp.Value
-                .OrderBy(static x => x.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(static x => x.Type, StringComparer.OrdinalIgnoreCase)
+            kvp => (IReadOnlyList<(TaskRewardDto Reward, IReadOnlyList<string>? AllowedEditions)>)kvp.Value
+                .OrderBy(static x => x.Reward.Label ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(static x => x.Reward.Type, StringComparer.OrdinalIgnoreCase)
                 .ToList(),
             StringComparer.OrdinalIgnoreCase);
     }

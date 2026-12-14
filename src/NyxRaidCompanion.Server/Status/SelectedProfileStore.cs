@@ -50,7 +50,7 @@ public sealed class SelectedProfileStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
 
             var normalized = profileId.Trim();
             var path = ResolvePath();
@@ -61,21 +61,30 @@ public sealed class SelectedProfileStore
             };
             JsonFileBackedStore.Save(path, dto, Sanitize);
             _selectedProfileId = normalized;
+            _loaded = true;
         }
     }
 
-    private void EnsureLoaded()
+    private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded)
+        if (_loaded && !forWrite)
         {
             return;
         }
 
         var path = ResolvePath();
-        var dto = JsonFileBackedStore.TryLoad<SelectionDto>(path, Sanitize, LogLoadFailure);
-        var id = dto?.ProfileId;
-        _selectedProfileId = string.IsNullOrWhiteSpace(id) ? null : id.Trim();
-        _loaded = true;
+        var result = JsonFileBackedStore.Load<SelectionDto>(
+            path, RaidBoardVersions.Schemas.ProfileSelection, Sanitize, LogLoadFailure);
+        _loaded = result.CanCache;
+        if (forWrite)
+        {
+            JsonFileBackedStore.PrepareWrite(path, result);
+        }
+
+        if (result.Status != JsonStoreLoadStatus.TransientError)
+        {
+            _selectedProfileId = result.Value?.ProfileId;
+        }
     }
 
     private void LogLoadFailure(string message)

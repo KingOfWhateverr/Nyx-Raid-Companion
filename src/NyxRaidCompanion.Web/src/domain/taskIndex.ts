@@ -734,14 +734,14 @@ export function resolveBtrActiveFamilyMember(
         return 50;
       case TaskStatus.Success:
         return 40;
+      case TaskStatus.AvailableForStart:
+      case TaskStatus.AvailableAfter:
+        return 30;
       case TaskStatus.Fail:
       case TaskStatus.FailRestartable:
       case TaskStatus.MarkedAsFailed:
       case TaskStatus.Expired:
-        return 30;
-      case TaskStatus.AvailableForStart:
-      case TaskStatus.AvailableAfter:
-        return 20;
+        return 10;
       default:
         return 0;
     }
@@ -761,8 +761,101 @@ export function resolveBtrActiveFamilyMember(
   }
 
   if (bestRank >= 30 && !ambiguous) return bestId;
-  if (positiveCount === 1) return bestId;
+  if (positiveCount === 1 && bestRank >= 30) return bestId;
   return null;
+}
+
+export function isInactiveBtrChoiceTask(
+  task: TaskBranchDto,
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  pinnedTaskIds?: ReadonlySet<string> | null
+): boolean {
+  const status = getTaskStatus(task.taskId, statusMaps);
+  if (isTaskActiveStatus(status) || status === TaskStatus.Success) {
+    return false;
+  }
+  if (isTaskFailedStatus(status)) {
+    return true;
+  }
+
+  const btrFamily = index.btrFamilyByTaskId.get(task.taskId);
+  if (btrFamily) {
+    const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
+    if (activeMember) {
+      return task.taskId !== activeMember;
+    }
+    if (pinnedTaskIds && btrFamily.taskIds.some((id) => pinnedTaskIds.has(id))) {
+      return !pinnedTaskIds.has(task.taskId);
+    }
+    return task.taskId !== btrFamily.summaryTaskId;
+  }
+
+  const isBtrTask = task.traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
+  const checkConsequenceTrigger = (
+    targetTaskId: string,
+    targetStatuses: readonly number[] | null | undefined,
+    treatStartedAsChosen: boolean
+  ): boolean => {
+    const siblingStatus = getTaskStatus(targetTaskId, statusMaps);
+    if (treatStartedAsChosen) {
+      if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
+        return true;
+      }
+    }
+    if (targetStatuses && targetStatuses.length > 0) {
+      if (targetStatuses.includes(siblingStatus)) {
+        return true;
+      }
+      if (
+        targetStatuses.includes(TaskStatus.Started) &&
+        (siblingStatus === TaskStatus.AvailableForFinish || siblingStatus === TaskStatus.Success)
+      ) {
+        return true;
+      }
+      if (
+        isTaskFailedStatus(siblingStatus) &&
+        targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus))
+      ) {
+        return true;
+      }
+      return false;
+    }
+    return siblingStatus === TaskStatus.Success;
+  };
+
+  for (const rule of task.failRules ?? []) {
+    const cat = rule.category.trim().toLowerCase();
+    if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+    const siblingId = rule.targetTaskId?.trim();
+    if (!siblingId || siblingId === task.taskId) continue;
+    const sibling = index.taskById.get(siblingId);
+    const isBtrChoicePair =
+      isBtrTask || sibling?.traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
+    if (checkConsequenceTrigger(siblingId, rule.targetStatuses, isBtrChoicePair)) {
+      return true;
+    }
+  }
+
+  if (isBtrTask) {
+    for (const candidate of index.allTasks) {
+      if (candidate.taskId === task.taskId) continue;
+      const candidateMarksThisTask = (candidate.failRules ?? []).some((rule) => {
+        const cat = rule.category.trim().toLowerCase();
+        return (
+          (cat === "questconsequence" || cat === "taskconsequence") &&
+          rule.targetTaskId?.trim() === task.taskId
+        );
+      });
+      if (!candidateMarksThisTask) continue;
+      const siblingStatus = getTaskStatus(candidate.taskId, statusMaps);
+      if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 export interface GunsmithTaskEntry {
@@ -982,23 +1075,75 @@ const KNOWN_TRADER_UNLOCK_TASK_FALLBACKS: Record<string, readonly string[]> = {
   "5c0647fdd443bc2504c2d371": ["5d2495a886f77425cd51e403"],
 };
 
-function isPrerequisiteTaskMet(
+export function isTaskLinkSatisfied(
+  link: Pick<TaskLinkDtoV2, "sourceTaskId" | "trigger" | "targetStatuses">,
+  statusMaps: LiveStatusMaps | Map<string, TaskStatus> | null | undefined,
+  targetTask?: Pick<TaskBranchDto, "startRequirements"> | null
+): boolean {
+  const status = getTaskStatus(link.sourceTaskId, statusMaps);
+  const targetStatuses =
+    link.targetStatuses && link.targetStatuses.length > 0
+      ? link.targetStatuses
+      : (targetTask?.startRequirements ?? []).find(
+          (r) => r.taskId === link.sourceTaskId && r.statuses && r.statuses.length > 0
+        )?.statuses;
+
+  if (targetStatuses && targetStatuses.length > 0) {
+    if (targetStatuses.includes(status)) {
+      return true;
+    }
+    if (
+      isTaskFailedStatus(status) &&
+      targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus))
+    ) {
+      return true;
+    }
+    if (status === TaskStatus.AvailableForFinish && targetStatuses.includes(TaskStatus.Started)) {
+      return true;
+    }
+    return false;
+  }
+
+  switch ((link.trigger ?? "").trim()) {
+    case "OnFail":
+      return isTaskFailedStatus(status);
+    case "OnAccept":
+      return (
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success
+      );
+    case "OnAcceptOrComplete":
+      return (
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success
+      );
+    case "OnCompleteOrFail":
+      return status === TaskStatus.Success || isTaskFailedStatus(status);
+    default:
+      return status === TaskStatus.Success;
+  }
+}
+
+export function isPrerequisiteTaskMet(
   task: TaskBranchDto,
   prereqId: string,
-  statusMaps: LiveStatusMaps | null | undefined
+  statusMaps: LiveStatusMaps | Map<string, TaskStatus> | null | undefined
 ): boolean {
-  const status = getTaskStatus(prereqId, statusMaps);
   const edge = (task.unlockedBy ?? []).find((e) => e.sourceTaskId === prereqId);
-  const targetStatuses =
-    edge?.targetStatuses && edge.targetStatuses.length > 0
-      ? edge.targetStatuses
-      : (task.startRequirements ?? []).find(
-          (r) => r.taskId === prereqId && r.statuses && r.statuses.length > 0
-        )?.statuses;
-  if (targetStatuses && targetStatuses.length > 0) {
-    return targetStatuses.includes(status);
+  if (edge) {
+    return isTaskLinkSatisfied(edge, statusMaps, task);
   }
-  return status === TaskStatus.Success;
+  return isTaskLinkSatisfied(
+    {
+      sourceTaskId: prereqId,
+      trigger: "OnComplete",
+      targetStatuses: null,
+    },
+    statusMaps,
+    task
+  );
 }
 
 function getUnmetPrerequisites(

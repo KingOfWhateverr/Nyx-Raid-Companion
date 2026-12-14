@@ -555,7 +555,7 @@ public sealed class RaidConstraintsAndDeriverTests
                          "distance":{"compareMethod":">=","value":25},"healthEffect":["Pain"]},
                         {"id":"range","conditionType":"Shots","distance":{"compareMethod":"<","value":75},"buff":"Stim"},
                         {"id":"exit","conditionType":"ExitStatus","status":["Transit"]},
-                        {"id":"flare","conditionType":"LaunchFlare","target":["flare-tpl"]}
+                        {"id":"flare","conditionType":"LaunchFlare","target":["quest_zone_keeper4_flare"]}
                     ]}
                 },
                 {"id":"beacon","conditionType":"PlaceBeacon","target":"marker-tpl","plantTime":12.5},
@@ -572,7 +572,7 @@ public sealed class RaidConstraintsAndDeriverTests
         Assert.Equal(new TaskNumericComparisonDto(">=", 25), constraints.DistanceMin);
         Assert.Equal(new TaskNumericComparisonDto("<", 75), constraints.DistanceMax);
         Assert.Equal(["Transit"], constraints.ExitStatuses);
-        Assert.Equal("flare-tpl", Assert.Single(Assert.Single(raid.RequiredItems!).TargetItemTpls));
+        Assert.Null(raid.RequiredItems);
         Assert.Equal(12.5, Assert.Single(objectives[1].Leaves).RaidConstraints?.PlantTimeSeconds);
         var used = Assert.Single(Assert.Single(objectives[2].Leaves).RequiredItems!);
         Assert.Equal(["med-tpl"], used.TargetItemTpls);

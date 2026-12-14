@@ -126,6 +126,12 @@ export function TopBar({
   const formattedSyncTime = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt, locale) : "";
   const rawSideLower = (activeProfile?.side || "").trim().toLowerCase();
   const sideSlug = rawSideLower === "usec" || rawSideLower === "bear" ? rawSideLower : null;
+  const crestUrl = sideSlug ? `/raidboard/assets/factions/${sideSlug}` : null;
+  const [crestFailed, setCrestFailed] = useState(false);
+
+  useEffect(() => {
+    setCrestFailed(false);
+  }, [crestUrl]);
 
   return (
     <header class="nrc-topbar">
@@ -208,14 +214,12 @@ export function TopBar({
           </select>
           {activeProfile && (
             <div class="nrc-profile-pill">
-              {sideSlug && (
+              {crestUrl && !crestFailed && (
                 <img
                   class="nrc-profile-faction-crest"
-                  src={`/raidboard/assets/factions/${sideSlug}`}
+                  src={crestUrl}
                   alt={activeProfile.side}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                  }}
+                  onError={() => setCrestFailed(true)}
                 />
               )}
               <span class="nrc-profile-side">{(activeProfile.side || "PMC").toUpperCase()}</span>

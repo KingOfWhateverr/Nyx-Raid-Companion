@@ -41,6 +41,7 @@ const pl: TranslationDictionary = {
   "reward.serviceUnlock": "Odblokowanie usługi",
   "reward.traderStanding": "Reputacja kupca",
   "reward.traderStandingRestore": "Przywrócenie rep.",
+  "reward.traderStandingReset": "Reset reputacji",
   "reward.traderUnlock": "Odblokowanie kupca",
   "reward.customizationUnlock": "Odblokowanie ubioru",
   "reward.pockets": "Ulepszenie kieszeni",
@@ -90,6 +91,9 @@ const pl: TranslationDictionary = {
   "topbar.searchTooltip": "Szukaj zadań (Ctrl+K lub /)",
   "topbar.profileAria": "Aktywny profil PMC",
   "topbar.noProfile": "Brak profilu",
+  "topbar.noProfileBannerTitle": "Oczekiwanie na profil PMC",
+  "topbar.noProfileBannerBody":
+    "Połączono z SPT. Utwórz lub wczytaj postać PMC w SPT Launcherze i Escape from Tarkov — Raid Board zsynchronizuje się automatycznie.",
   "topbar.languageAria": "Język wyświetlania",
   "topbar.syncLive": "Na żywo",
   "topbar.syncSyncing": "Synchronizacja",
@@ -204,7 +208,6 @@ const pl: TranslationDictionary = {
   "tree.hideCompleted": "Ukryj ukończone",
   "tree.dimCompleted": "Przygaś ukończone",
   "tree.resetFilters": "Resetuj filtry",
-  "tree.fit": "Dopasuj",
   "tree.fitTitle": "Dopasuj graf do ekranu (F)",
   "tree.zoom100Title": "Resetuj powiększenie do 100%",
   "tree.centerActive": "Wyśrodkuj aktywne",
@@ -245,7 +248,7 @@ const pl: TranslationDictionary = {
   "traders.selectTitle": "Wybierz zadanie",
   "traders.selectHint": "Wybierz zadanie z listy, aby sprawdzić cele i wymagania.",
 
-  "maps.title": "Wg map i Przygotowanie do rajdu",
+  "maps.title": "Według mapy",
   "maps.showNonRaid": "Pokaż kategorie pozarajdowe",
   "maps.raidLocations": "Lokacje rajdowe",
   "maps.nonRaidCategories": "Kategorie pozarajdowe",
@@ -259,7 +262,6 @@ const pl: TranslationDictionary = {
   "maps.noIncomplete": "Brak nieukończonych celów rajdowych na mapie {map}.",
   "maps.noIncompleteHint": " Włącz „Uwzględnij dostępne zadania”, aby zobaczyć nadchodzące cele.",
   "maps.bringIntoRaid": "Zabierz na rajd ({count})",
-  "maps.noBringItems": "Nie są wymagane znaczniki, flary ani przedmioty do podłożenia.",
   "maps.stashCount": "Schowek: {count}",
   "maps.constraintWeapon": "Broń",
   "maps.constraintKey": "Klucz",
@@ -339,7 +341,6 @@ const pl: TranslationDictionary = {
   "dashboard.noHideout": "Brak danych o kryjówce",
   "dashboard.hideoutStations": "Stanowiska w kryjówce ({count})",
   "dashboard.constructing": "Budowa w toku…",
-  "dashboard.pctComplete": "{pct}% ukończono",
   "dashboard.maxStationLevel": "Osiągnięto maksymalny poziom.",
   "dashboard.levelUpgrade": "Ulepszenie poziom {level}",
   "dashboard.colType": "Typ",
@@ -382,6 +383,8 @@ const pl: TranslationDictionary = {
   "settings.modVersion": "Wersja moda",
   "settings.catalogStats": "Statystyki katalogu",
   "settings.catalogStatsValue": "{quests} zadań · {objectives} celów ({ms} ms)",
+  "settings.copyDiagnostics": "Kopiuj diagnostykę",
+  "settings.diagnosticsCopied": "Diagnostyka skopiowana do schowka.",
   "settings.indexTitle": "Zarządzanie indeksem zadań",
   "settings.buildState": "Stan budowania",
   "settings.stateBuilding": "Budowanie",
@@ -442,10 +445,8 @@ const pl: TranslationDictionary = {
   "maps.recObjectives": "{count} celów",
   "maps.recSynergies": "{count} synergii",
   "maps.requiredGear": "Wymagana broń i sprzęt ({count})",
-  "maps.noRequiredGear": "Brak wymagań dotyczących broni, kluczy czy ekwipunku.",
   "maps.constraintEquipment": "Sprzęt",
   "maps.lootInRaid": "Łup / do zdobycia w rajdzie ({count})",
-  "maps.noLootItems": "Brak przedmiotów zadaniowych lub łupów FIR na tej mapie.",
   "maps.firLootTag": "Łup FIR",
   "maps.questItemTag": "Przedmiot zad.",
   "maps.synergiesTitle": "Synergie i konflikty ekwipunku",
@@ -618,7 +619,6 @@ const pl: TranslationDictionary = {
   "hideout.buildTime": "Czas budowy: {duration}",
   "hideout.fullChainTitle": "Pełna ścieżka ulepszeń ({count} poziomów)",
   "hideout.pinFullChain": "Przypnij całą ścieżkę",
-  "hideout.chainPinned": "Ścieżka przypięta ✓",
   "hideout.totalBuildTime": "Łączny czas budowy: {duration}",
   "hideout.chainStagesHeading": "Wymagane poziomy po kolei",
   "hideout.chainItemsHeading": "Zsumowane przedmioty",
@@ -643,11 +643,9 @@ const pl: TranslationDictionary = {
 
   "search.itemsHeading": "Przedmioty",
 
-  "topbar.navDashboard": "Pulpit",
   "topbar.navTasks": "Zadania",
 
-  "dashboard.tabsAria": "Sekcje pulpitu",
-  "dashboard.tabOverview": "Przegląd i przygotowanie do rajdu",
+  "dashboard.tabOverview": "Przegląd",
   "dashboard.tabAchievements": "Osiągnięcia",
   "dashboard.tabTradersKappa": "Kupcy i Kappa",
   "dashboard.pinnedFocusTitle": "Przypięte zadania i Kryjówka ({count})",
@@ -702,8 +700,6 @@ const pl: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "Osiągnięcie",
 
   "raidPrep.requiredExfilsTitle": "Wymagane wyjścia i przejścia ({count})",
-  "raidPrep.noExfilRequirements":
-    "Brak specjalnych wymagań wyjścia lub przejścia dla aktywnych zadań.",
   "raidPrep.badgePaidVex": "Płatny V-Ex",
   "raidPrep.badgePaidVexWithFee": "Płatny V-Ex · {fee}",
   "raidPrep.badgeTransit": "Przejście",
@@ -775,6 +771,8 @@ const pl: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Wymaga Poz.{level}",
 
   "dashboard.gunsmithHideLocked": "Ukryj zablokowane",
+  "dashboard.gunsmithTurnInTip":
+    "Wskazówka: Przed oddaniem opróżnij magazynek i komorę, złóż kolbę, jeśli to możliwe, i sprawdź puste sloty taktyczne.",
   "dashboard.gunsmithShowAll": "Pokaż wszystkie",
   "dashboard.gunsmithHardwareOwned": "Posiadane części ({count})",
   "dashboard.gunsmithNextUp": "Następne",
@@ -882,7 +880,7 @@ const pl: TranslationDictionary = {
 
   "settings.backupTitle": "Kopia zapasowa i przypięcia",
   "settings.backupDesc":
-    "Eksportuj lub przywróć przypięcia profilu, preferencje przydziału oraz widoczność zadań jako przenośny plik JSON.",
+    "Eksportuj lub przywróć przypięcia profilu, osobiste notatki do zadań, preferencje przydziału i widoczność zadań jako przenośny plik JSON.",
   "settings.pinCounts": "{quests} Zadania · {hideout} Kryjówka · {crafts} Wytwarzanie",
   "settings.exportBackup": "Eksportuj kopię (.json)",
   "settings.importBackup": "Importuj kopię (.json)",
@@ -912,8 +910,8 @@ const pl: TranslationDictionary = {
 
   "keys.title": "Klucze do zabrania ({count})",
   "keys.detailHeading": "Wymagane klucze ({count})",
-  "keys.none": "Aktywne zadania na tej mapie nie wymagają kluczy do zamkniętych pomieszczeń.",
   "keys.statusInPouch": "W torbie",
+  "keys.statusCarried": "Przy PMC",
   "keys.statusInStash": "W schowku ({count})",
   "keys.statusMissing": "Brak",
   "keys.optional": "Opcjonalny",
@@ -925,6 +923,8 @@ const pl: TranslationDictionary = {
   "notes.save": "Zapisz",
   "notes.clear": "Wyczyść",
   "notes.saved": "Zapisano",
+  "notes.saveFailed": "Nie udało się zapisać notatki",
+  "notes.limitReached": "Osiągnięto limit 500 notatek na profil",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Notatka",
   "notes.hasNoteFilter": "Z notatką",

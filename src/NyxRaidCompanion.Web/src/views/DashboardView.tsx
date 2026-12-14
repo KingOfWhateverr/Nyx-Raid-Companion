@@ -138,9 +138,16 @@ export function DashboardView({
         pinnedTaskIds: state.pinnedTaskIds,
         repeatableTasks: state.repeatableTasks,
         includeAvailable: includeAvailableInPrep,
-        pinnedOnly: false,
+        pinnedOnly: state.raidPrepPinnedOnly,
       }),
-    [taskIndex, statusMaps, state.pinnedTaskIds, state.repeatableTasks, includeAvailableInPrep]
+    [
+      taskIndex,
+      statusMaps,
+      state.pinnedTaskIds,
+      state.repeatableTasks,
+      includeAvailableInPrep,
+      state.raidPrepPinnedOnly,
+    ]
   );
 
   const raidMaps = useMemo(
@@ -402,17 +409,7 @@ export function DashboardView({
 
         {/* 4. 2-Column Tactical Workspace: RaidPrepPanel + GlobalPinnedLootPanel */}
         <div
-          class="nrc-dashboard-body nrc-raidprep-workspace"
-          style={
-            hasPinnedLoot
-              ? {
-                  display: "grid",
-                  gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 420px)",
-                  gap: "14px",
-                  alignItems: "start",
-                }
-              : undefined
-          }
+          class={`nrc-dashboard-body nrc-raidprep-workspace${hasPinnedLoot ? " has-pinned" : ""}`}
         >
           <RaidPrepPanel
             taskIndex={taskIndex}

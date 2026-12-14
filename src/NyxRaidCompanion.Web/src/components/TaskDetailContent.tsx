@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findCraftSuggestionsForTpls } from "../domain/hideoutIntel";
 import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
@@ -23,11 +23,12 @@ import {
   type LiveStatusMaps,
 } from "../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { formatNumber, type Translator } from "../i18n";
+import { formatNumber, type Translator, t as translate } from "../i18n";
 import { formatObjectiveTypeLabel, formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type {
+  CashBalancesDto,
   ItemHandbookEntryDto,
   TaskBranchDto,
   TaskConditionNodeDto,
@@ -113,11 +114,13 @@ export function WeaponAssemblyCard({
   readiness,
   t,
   resolveOffers,
+  cashBalances,
 }: {
   spec: TaskWeaponAssemblyRequirementDto;
   readiness?: GunsmithReadinessResult | null;
   t: Translator;
   resolveOffers?: (tpls: readonly string[]) => EvaluatedTraderOffer[];
+  cashBalances?: CashBalancesDto | null;
 }): JSX.Element | null {
   const rows: Array<{ key: string; label: string; value: JSX.Element | string; wide?: boolean }> =
     [];
@@ -147,7 +150,9 @@ export function WeaponAssemblyCard({
               </span>
             )}
           </span>
-          {weaponOffers.length > 0 && <TraderOffersBadge offers={weaponOffers} compact />}
+          {weaponOffers.length > 0 && (
+            <TraderOffersBadge offers={weaponOffers} cashBalances={cashBalances} compact />
+          )}
         </div>
       ),
     });
@@ -256,7 +261,9 @@ export function WeaponAssemblyCard({
             return (
               <div key={`${tpl ?? lbl}-${idx}`} class="nrc-spec-part-entry">
                 {chip}
-                {offers.length > 0 && <TraderOffersBadge offers={offers} compact />}
+                {offers.length > 0 && (
+                  <TraderOffersBadge offers={offers} cashBalances={cashBalances} compact />
+                )}
               </div>
             );
           })}
@@ -457,15 +464,38 @@ export function TaskDetailContent({
   const savedNote = state.taskNotes[task.taskId] ?? "";
   const [noteDraft, setNoteDraft] = useState(savedNote);
   const [isNoteExpanded, setIsNoteExpanded] = useState(Boolean(savedNote));
-  const [justSaved, setJustSaved] = useState(false);
+  const [noteStatus, setNoteStatus] = useState<{
+    kind: "saved" | "error";
+    message: string;
+  } | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
   const [briefingExpanded, setBriefingExpanded] = useState(false);
+  const activeContextKey = `${state.selectedProfileId}::${task.taskId}`;
+  const prevContextKeyRef = useRef(activeContextKey);
+  const latestContextKeyRef = useRef(activeContextKey);
+  latestContextKeyRef.current = activeContextKey;
+  const savingNoteRef = useRef(false);
 
   useEffect(() => {
-    setNoteDraft(savedNote);
-    setIsNoteExpanded(Boolean(savedNote));
-    setJustSaved(false);
-  }, [task.taskId, savedNote]);
+    const contextKey = `${state.selectedProfileId}::${task.taskId}`;
+    const contextChanged = prevContextKeyRef.current !== contextKey;
+    prevContextKeyRef.current = contextKey;
+
+    if (contextChanged) {
+      savingNoteRef.current = false;
+      setNoteDraft(savedNote);
+      setIsNoteExpanded(Boolean(savedNote));
+      setNoteStatus(null);
+      return;
+    }
+
+    if (!savingNoteRef.current) {
+      setNoteDraft(savedNote);
+      if (savedNote) {
+        setIsNoteExpanded(true);
+      }
+    }
+  }, [task.taskId, savedNote, state.selectedProfileId]);
 
   useEffect(() => {
     setImgFailed(false);
@@ -665,6 +695,7 @@ export function TaskDetailContent({
                       statusMaps,
                       traderStatusById: state.traderStatusById,
                       inventoryStacks: state.inventoryStacks,
+                      cashBalances: state.cashBalances,
                       localeCode: locale,
                     })
                   : [];
@@ -695,6 +726,7 @@ export function TaskDetailContent({
                     <div class="nrc-obj-item-offers">
                       <TraderOffersBadge
                         offers={traderOffers}
+                        cashBalances={state.cashBalances}
                         requiresFir={req.foundInRaid}
                         compact
                       />
@@ -711,6 +743,7 @@ export function TaskDetailContent({
             spec={obj.weaponAssembly}
             readiness={assemblyReadiness}
             t={t}
+            cashBalances={state.cashBalances}
             resolveOffers={
               !isComplete
                 ? (tpls) =>
@@ -720,6 +753,7 @@ export function TaskDetailContent({
                       statusMaps,
                       traderStatusById: state.traderStatusById,
                       inventoryStacks: state.inventoryStacks,
+                      cashBalances: state.cashBalances,
                       localeCode: locale,
                     })
                 : undefined
@@ -840,7 +874,14 @@ export function TaskDetailContent({
         <section class="nrc-detail-section nrc-note-panel">
           <div class="nrc-detail-key-main">
             <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
-            {justSaved && <span class="nrc-text-xs nrc-ok-text">{t("notes.saved")}</span>}
+            {noteStatus && (
+              <span
+                class={`nrc-text-xs ${noteStatus.kind === "saved" ? "nrc-ok-text" : "nrc-warn-text"}`}
+                role={noteStatus.kind === "error" ? "alert" : "status"}
+              >
+                {noteStatus.message}
+              </span>
+            )}
           </div>
           <textarea
             class="nrc-note-textarea"
@@ -850,7 +891,7 @@ export function TaskDetailContent({
             value={noteDraft}
             onInput={(e) => {
               setNoteDraft(e.currentTarget.value);
-              setJustSaved(false);
+              setNoteStatus(null);
             }}
           />
           <div class="nrc-note-footer">
@@ -866,10 +907,29 @@ export function TaskDetailContent({
                   type="button"
                   class="nrc-btn nrc-btn-xs"
                   onClick={() => {
-                    setNoteDraft("");
-                    setIsNoteExpanded(false);
-                    setJustSaved(false);
-                    appStore.setTaskNote(task.taskId, "");
+                    const saveContext = `${state.selectedProfileId}::${task.taskId}`;
+                    savingNoteRef.current = true;
+                    setNoteStatus(null);
+                    void (async () => {
+                      const res = await appStore.setTaskNote(task.taskId, "");
+                      if (latestContextKeyRef.current !== saveContext) {
+                        return;
+                      }
+                      savingNoteRef.current = false;
+                      if (res.ok) {
+                        setNoteDraft("");
+                        setIsNoteExpanded(false);
+                        setNoteStatus(null);
+                      } else {
+                        setNoteStatus({
+                          kind: "error",
+                          message:
+                            res.error === "note_limit_reached"
+                              ? translate(locale, "notes.limitReached")
+                              : translate(locale, "notes.saveFailed"),
+                        });
+                      }
+                    })();
                   }}
                 >
                   {t("notes.clear")}
@@ -881,13 +941,37 @@ export function TaskDetailContent({
                 disabled={noteDraft.trim() === savedNote.trim()}
                 onClick={() => {
                   const trimmed = noteDraft.trim();
-                  appStore.setTaskNote(task.taskId, trimmed);
+                  const saveContext = `${state.selectedProfileId}::${task.taskId}`;
+                  savingNoteRef.current = true;
                   setNoteDraft(trimmed);
-                  if (!trimmed) {
-                    setIsNoteExpanded(false);
-                  } else {
-                    setJustSaved(true);
-                  }
+                  setNoteStatus(null);
+                  void (async () => {
+                    const res = await appStore.setTaskNote(task.taskId, trimmed);
+                    if (latestContextKeyRef.current !== saveContext) {
+                      return;
+                    }
+                    savingNoteRef.current = false;
+                    if (res.ok) {
+                      if (!trimmed) {
+                        setIsNoteExpanded(false);
+                        setNoteStatus(null);
+                      } else {
+                        setNoteStatus({
+                          kind: "saved",
+                          message: translate(locale, "notes.saved"),
+                        });
+                      }
+                    } else {
+                      setIsNoteExpanded(true);
+                      setNoteStatus({
+                        kind: "error",
+                        message:
+                          res.error === "note_limit_reached"
+                            ? translate(locale, "notes.limitReached")
+                            : translate(locale, "notes.saveFailed"),
+                      });
+                    }
+                  })();
                 }}
               >
                 {t("notes.save")}
@@ -1087,24 +1171,35 @@ export function TaskDetailContent({
           <div class="nrc-detail-keys-list">
             {task.requiredKeys.map((keyReq, idx) => {
               const owned = ownedKeyByTpl.get(keyReq.templateId.toLowerCase());
-              const inPouch = (owned?.inPouchCount ?? 0) > 0 || (owned?.carriedCount ?? 0) > 0;
+              const inPouchCount = owned?.inPouchCount ?? 0;
+              const carriedCount = owned?.carriedCount ?? 0;
               const inStash = owned?.inStashCount ?? 0;
-              const statusPill = inPouch
-                ? { className: "is-pouch", text: t("keys.statusInPouch") }
-                : inStash > 0
-                  ? {
-                      className: "is-stash",
-                      text: t("keys.statusInStash", { count: formatNumber(inStash, locale) }),
-                    }
-                  : { className: "is-missing", text: t("keys.statusMissing") };
+              const isReady = inPouchCount > 0 || carriedCount > 0;
+              const statusPill =
+                inPouchCount > 0
+                  ? { className: "is-pouch", text: translate(locale, "keys.statusInPouch") }
+                  : carriedCount > 0
+                    ? {
+                        className: "is-carried is-pouch",
+                        text: translate(locale, "keys.statusCarried"),
+                      }
+                    : inStash > 0
+                      ? {
+                          className: "is-stash",
+                          text: translate(locale, "keys.statusInStash", {
+                            count: formatNumber(inStash, locale),
+                          }),
+                        }
+                      : { className: "is-missing", text: translate(locale, "keys.statusMissing") };
               const keyOffers =
-                !inPouch && inStash === 0
+                !isReady && inStash === 0
                   ? evaluateTraderOffersForTpls([keyReq.templateId], {
                       traderOffers: state.meta?.traderOffers,
                       taskIndex,
                       statusMaps,
                       traderStatusById: state.traderStatusById,
                       inventoryStacks: state.inventoryStacks,
+                      cashBalances: state.cashBalances,
                       localeCode: locale,
                     })
                   : [];
@@ -1139,7 +1234,13 @@ export function TaskDetailContent({
                       </span>
                     </div>
                   </div>
-                  {keyOffers.length > 0 && <TraderOffersBadge offers={keyOffers} compact />}
+                  {keyOffers.length > 0 && (
+                    <TraderOffersBadge
+                      offers={keyOffers}
+                      cashBalances={state.cashBalances}
+                      compact
+                    />
+                  )}
                 </div>
               );
             })}

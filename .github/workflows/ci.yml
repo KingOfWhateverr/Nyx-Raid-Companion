@@ -4,15 +4,11 @@ on:
   pull_request:
     branches:
       - main
-      - development
       - 4.1
-      - development-5.0
   push:
     branches:
       - main
-      - development
       - 4.1
-      - development-5.0
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -23,6 +19,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -50,4 +48,4 @@ jobs:
       - name: Check documentation contract on pull requests
         if: github.event_name == 'pull_request'
         shell: pwsh
-        run: pwsh -File .\scripts\check-doc-contract.ps1 -BaseRef "origin/${{ github.base_ref }}"
+        run: pwsh -File .\scripts\check-doc-contract.ps1 -BaseRef "origin/$env:GITHUB_BASE_REF"

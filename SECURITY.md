@@ -2,8 +2,11 @@
 
 ## Scope & Architecture
 
-Nyx Raid Companion runs strictly localhost-only within the SPT server host (`https://127.0.0.1:6969/raidboard`). It
-makes zero outbound network requests and collects no analytics or telemetry.
+Nyx Raid Companion inherits the SPT HTTP server's bind address, which defaults to localhost (`127.0.0.1`).
+The Raid Board endpoints are unauthenticated and intended for a single user. Binding SPT to a LAN interface
+exposes profile status, notes, pins, and the index rebuild endpoints to devices on that LAN.
+
+The mod makes zero outbound network requests and collects no analytics or telemetry.
 
 ## Reporting a Vulnerability
 

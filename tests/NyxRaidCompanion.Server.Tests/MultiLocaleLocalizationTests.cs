@@ -404,7 +404,7 @@ public sealed class MultiLocaleLocalizationTests
         var englishTable = Assert.IsAssignableFrom<FrozenDictionary<string, string>>(englishField.GetValue(null));
         var translationsTable = Assert.IsAssignableFrom<FrozenDictionary<string, FrozenDictionary<string, string>>>(translationsField.GetValue(null));
 
-        Assert.Equal(63, englishTable.Count);
+        Assert.Equal(67, englishTable.Count);
 
         foreach (var localeCode in expectedLocales)
         {

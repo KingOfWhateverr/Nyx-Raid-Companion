@@ -29,15 +29,29 @@ internal sealed class TaskObjectiveExtractor
 
         var objectives = BuildObjectives(finishRoots, definition.TaskId, "Finish", diagnostics);
         var failObjectives = BuildObjectives(failRoots, definition.TaskId, "Fail", diagnostics);
-        var failRules = _failRuleExtractor.Extract(failRoots);
+        IReadOnlyList<TaskFailRuleDto> failRules;
+        try
+        {
+            failRules = _failRuleExtractor.Extract(failRoots);
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Failed to extract fail rules for task {definition.TaskId}: {ex.Message}";
+            diagnostics.TaskIsolationWarnings.Add(msg);
+            _owner._logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+            failRules = Array.Empty<TaskFailRuleDto>();
+        }
 
         WarnOnEmptyRoots(definition.TaskId, objectives, failObjectives);
 
         objectives = _owner.PopulateObjectiveTexts(definition.TaskId, objectives, taskNameHintsById, isFailObjectiveSet: false);
         failObjectives = _owner.PopulateObjectiveTexts(definition.TaskId, failObjectives, taskNameHintsById, isFailObjectiveSet: true);
         objectives = _owner.PopulateObjectiveItemLabels(objectives);
+
+        var failMapResolutionCounters = new MapResolutionCounters();
         objectives = _owner.FinalizeObjectives(definition.TaskId, definition.DbLocation, objectives, mapResolutionCounters);
-        failObjectives = _owner.FinalizeObjectives(definition.TaskId, definition.DbLocation, failObjectives, mapResolutionCounters);
+        failObjectives = _owner.FinalizeObjectives(definition.TaskId, definition.DbLocation, failObjectives, failMapResolutionCounters);
+        mapResolutionCounters.RecordFailCounters(failMapResolutionCounters);
 
         return new TaskObjectiveBuildModel(
             objectives,
@@ -71,7 +85,7 @@ internal sealed class TaskObjectiveExtractor
                 var typeName = condition?.GetType().FullName ?? "null";
                 var msg = $"Failed to serialize {category} condition ({typeName}) for task {taskId}: {ex.Message}";
                 diagnostics.BuildErrors.Add(msg);
-                _owner._logger.Error($"{NyxRaidCompanionMod.LogPrefix} {msg}\n{ex}");
+                _owner._logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
             }
         }
 
@@ -92,7 +106,14 @@ internal sealed class TaskObjectiveExtractor
         {
             var msg = $"{category} condition bounds error for task {taskId}: {ex.Message} (path={ex.Path}, conditionType={ex.ConditionType})";
             diagnostics.BuildErrors.Add(msg);
-            _owner._logger.Error($"{NyxRaidCompanionMod.LogPrefix} {msg}\n{ex}");
+            _owner._logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+            return Array.Empty<TaskIndexObjectiveDto>();
+        }
+        catch (Exception ex)
+        {
+            var msg = $"Failed to flatten {category} objectives for task {taskId}: {ex.Message}";
+            diagnostics.BuildErrors.Add(msg);
+            _owner._logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
             return Array.Empty<TaskIndexObjectiveDto>();
         }
     }

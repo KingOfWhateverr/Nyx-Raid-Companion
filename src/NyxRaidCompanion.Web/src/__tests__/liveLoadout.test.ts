@@ -650,11 +650,28 @@ describe("liveLoadout domain engine", () => {
     const handIns = findHandInReadyObjectives(index, statusMaps, stacks, loadout, {
       repeatableTasks: repeatables,
     });
-    expect(handIns.alerts).toHaveLength(4); // Checking watch + Shortage Salewa + Daily Meds Salewa + Punisher Dogtags
+    // Shared stash pool prevents double-counting 2 FIR Salewas across Shortage (2) + Daily Meds (1):
+    // story Shortage claims the 2 FIR Salewas first, leaving 3 simultaneously ready hand-ins
+    expect(handIns.alerts).toHaveLength(3); // Checking watch + Shortage Salewa + Punisher Dogtags
     expect(handIns.byTraderId.get(PRAPOR_ID)).toBe(2);
-    expect(handIns.byTraderId.get(THERAPIST_ID)).toBe(2);
+    expect(handIns.byTraderId.get(THERAPIST_ID)).toBe(1);
     expect(handIns.byTaskId.get("q-shortage")?.[0].remainingNeeded).toBe(2);
     expect(handIns.byTaskId.get("q-checking")?.[0].isTaskItem).toBe(true);
+
+    // With 3 FIR Salewas, both Shortage (2) and Daily Meds (1) are simultaneously hand-in ready
+    const stacksWithExtraFirSalewa: RequiredItemInventoryStackDto[] = [
+      { templateId: salewaTpl, count: 3, foundInRaid: true },
+      ...stacks.slice(1),
+    ];
+    const allFourHandIns = findHandInReadyObjectives(
+      index,
+      statusMaps,
+      stacksWithExtraFirSalewa,
+      loadout,
+      { repeatableTasks: repeatables }
+    );
+    expect(allFourHandIns.alerts).toHaveLength(4);
+    expect(allFourHandIns.byTraderId.get(THERAPIST_ID)).toBe(2);
   });
 
   it("diffs post-raid baselines accurately and respects profileId and indexVersion guards", () => {

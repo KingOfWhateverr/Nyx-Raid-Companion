@@ -8,7 +8,7 @@
   1. Exact key parity (no missing, duplicate, or extra orphan keys relative to en.ts).
   2. Exact {placeholder} parity for every key across every locale.
   3. Zero English "quest" / "quests" leaks (ignoring {placeholder} tokens; French "Quête"/"Quêtes" is allowed),
-     plus zero legacy non-BSG task terms in Korean ("퀘스트") and Russian ("квест").
+     plus zero legacy task terms and badge abbreviations.
   4. Zero unapproved identical-to-English string fallbacks containing >3-char ASCII words outside an explicit
      allowlist of international brands/acronyms/proper nouns and verified locale cognates.
 
@@ -38,6 +38,10 @@ $asciiWordPattern = [regex]::new('[A-Za-z]{4,}')
 $englishQuestPattern = [regex]::new('\bquests?\b', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 $koreanLegacyQuestPattern = [regex]::new('퀘스트')
 $russianLegacyQuestPattern = [regex]::new('квест', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$legacyBadgePattern = [regex]::new(
+  '\(Q\+H\)|\(퀘\+은\)|\(К\+У\)|\bMissão\b|\bMissões\b',
+  [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+)
 
 # Global allowlist for identical-to-English strings whose >3-char ASCII words are true international
 # brand names, proper nouns, acronyms, or game terms shared verbatim across locales.
@@ -144,7 +148,7 @@ function Get-TranslationDictionary {
   }
 }
 
-function Get-SortedPlaceholders {
+function Get-SortedPlaceholderList {
   param(
     [Parameter(Mandatory = $true)]
     [AllowEmptyString()]
@@ -212,6 +216,11 @@ foreach ($file in $localeFiles) {
       $errors.Add("$($file.Name) [$key]: contains English 'quest/quests' leak: `"$value`"")
     }
 
+    $legacyBadge = $legacyBadgePattern.Match($stripped)
+    if ($legacyBadge.Success) {
+      $errors.Add("$($file.Name) [$key]: contains legacy badge text '$($legacyBadge.Value)': `"$value`"")
+    }
+
     if ($locale -eq 'kr' -and $koreanLegacyQuestPattern.IsMatch($stripped)) {
       $errors.Add("$($file.Name) [$key]: contains legacy '퀘스트' instead of BSG '임무': `"$value`"")
     }
@@ -222,8 +231,8 @@ foreach ($file in $localeFiles) {
 
     if ($locale -ne 'en' -and $enEntries.ContainsKey($key)) {
       $enValue = $enEntries[$key]
-      $expectedPlaceholders = Get-SortedPlaceholders -Value $enValue
-      $actualPlaceholders = Get-SortedPlaceholders -Value $value
+      $expectedPlaceholders = Get-SortedPlaceholderList -Value $enValue
+      $actualPlaceholders = Get-SortedPlaceholderList -Value $value
       if ($expectedPlaceholders -ne $actualPlaceholders) {
         $errors.Add(
           "$($file.Name) [$key]: placeholder mismatch (expected [$expectedPlaceholders], got [$actualPlaceholders])"

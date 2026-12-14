@@ -10,7 +10,8 @@ public sealed record RequiredItemInventoryStackDto(
     [property: JsonPropertyName("dogtagLevel")] int? DogtagLevel = null,
     [property: JsonPropertyName("durabilityPercent")] double? DurabilityPercent = null,
     [property: JsonPropertyName("isEncoded")] bool? IsEncoded = null,
-    [property: JsonPropertyName("equippedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long EquippedCount = 0);
+    [property: JsonPropertyName("equippedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long EquippedCount = 0,
+    [property: JsonPropertyName("dogtagSide"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DogtagSide = null);
 
 public sealed record RequiredItemInventoryVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
@@ -49,7 +50,8 @@ public sealed record CarriedLoadoutItemDto(
     [property: JsonPropertyName("label")] string Label,
     [property: JsonPropertyName("count")] int Count,
     [property: JsonPropertyName("firCount")] int FirCount,
-    [property: JsonPropertyName("inSecuredContainerCount")] int InSecuredContainerCount);
+    [property: JsonPropertyName("inSecuredContainerCount")] int InSecuredContainerCount,
+    [property: JsonPropertyName("inSpecialSlotCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InSpecialSlotCount = 0);
 
 public sealed record TaskInventoryItemDto(
     [property: JsonPropertyName("itemId")] string ItemId,

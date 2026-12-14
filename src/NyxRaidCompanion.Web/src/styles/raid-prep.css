@@ -99,8 +99,14 @@
 }
 .nrc-raidprep-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.nrc-raidprep-col {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
 }
 .nrc-prep-card {
   min-width: 0;
@@ -124,6 +130,13 @@
 }
 .nrc-prep-list,
 .nrc-checklist-objs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.nrc-keys-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -444,7 +457,7 @@
   border: 1px solid var(--nrc-border-strong);
   background: var(--nrc-bg-surface);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
-  z-index: 60;
+  z-index: 55;
   overflow: hidden;
 }
 .nrc-recap-popover-head {
@@ -994,6 +1007,12 @@
   padding-inline-start: 6px;
   border-inline-start: 2px solid var(--nrc-status-active-fg);
 }
+.nrc-raidprep-workspace.has-pinned {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  gap: 14px;
+  align-items: start;
+}
 .nrc-raidprep-workspace > * {
   min-width: 0;
 }
@@ -1005,17 +1024,12 @@
   margin: 0;
   list-style: none;
 }
-.nrc-exfil-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--nrc-border-subtle);
-}
-.nrc-exfil-row:last-child {
-  border-bottom: 0;
+.nrc-exfil-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
 }
 .nrc-exfil-readiness-card .nrc-prep-item {
   padding-block: 6px;
@@ -1036,6 +1050,11 @@
   background: var(--nrc-status-complete-bg);
   border-color: var(--nrc-status-complete-border);
   color: var(--nrc-status-complete-fg);
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge):is(.is-in_stash, .is-pack, .is-stash) {
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+  color: var(--nrc-status-active-fg);
 }
 :is(.nrc-exfil-status, .nrc-exfil-status-badge).is-missing {
   background: var(--nrc-status-failed-bg);

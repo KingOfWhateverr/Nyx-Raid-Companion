@@ -61,13 +61,20 @@
     <WebBundleInputs Include="..\NyxRaidCompanion.Web\index.html;..\NyxRaidCompanion.Web\package.json;..\NyxRaidCompanion.Web\package-lock.json;..\NyxRaidCompanion.Web\tsconfig.json;..\NyxRaidCompanion.Web\vite.config.ts" />
   </ItemGroup>
 
+  <Target Name="EnsureWebDependenciesInstalled"
+          Condition="'$(NyxSkipWebBuild)' != 'true'"
+          Inputs="..\NyxRaidCompanion.Web\package-lock.json"
+          Outputs="..\NyxRaidCompanion.Web\node_modules\.package-lock.json">
+    <Exec WorkingDirectory="..\NyxRaidCompanion.Web"
+          Command="npm ci --no-audit --no-fund" />
+  </Target>
+
   <Target Name="EnsureWebBundleBuilt"
           BeforeTargets="BeforeBuild"
+          DependsOnTargets="EnsureWebDependenciesInstalled"
+          Condition="'$(NyxSkipWebBuild)' != 'true'"
           Inputs="@(WebBundleInputs)"
           Outputs="Web\Ui\Dist\app.js;Web\Ui\Dist\app.css">
-    <Exec Condition="!Exists('..\NyxRaidCompanion.Web\node_modules')"
-          WorkingDirectory="..\NyxRaidCompanion.Web"
-          Command="npm ci --no-audit --no-fund" />
     <Exec WorkingDirectory="..\NyxRaidCompanion.Web"
           Command="npm run build" />
   </Target>

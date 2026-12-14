@@ -134,7 +134,11 @@ public sealed class ServerPhraseCatalog
         string failTargetUsec,
         string failTargetBear,
         string listTwo,
-        string listMany)
+        string listMany,
+        string rewardTraderStandingReset,
+        string achievementEliminateTargets,
+        string achievementEliminateTargetNamed,
+        string achievementWhileFlashed)
     {
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -201,6 +205,10 @@ public sealed class ServerPhraseCatalog
             ["fail.target_bear"] = failTargetBear,
             ["list.two"] = listTwo,
             ["list.many"] = listMany,
+            ["reward.traderStandingReset"] = rewardTraderStandingReset,
+            ["achievement.eliminateTargets"] = achievementEliminateTargets,
+            ["achievement.eliminateTargetNamed"] = achievementEliminateTargetNamed,
+            ["achievement.whileFlashed"] = achievementWhileFlashed,
         }.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
@@ -267,7 +275,11 @@ public sealed class ServerPhraseCatalog
         failTargetUsec: "USEC PMCs",
         failTargetBear: "BEAR PMCs",
         listTwo: "{0} or {1}",
-        listMany: "{0}, or {1}");
+        listMany: "{0}, or {1}",
+        rewardTraderStandingReset: "{0} reputation resets to {1}",
+        achievementEliminateTargets: "Eliminate targets",
+        achievementEliminateTargetNamed: "Eliminate {0}",
+        achievementWhileFlashed: "{0} while affected by flashbang");
 
     private static readonly FrozenDictionary<string, FrozenDictionary<string, string>> s_translations =
         new Dictionary<string, FrozenDictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -337,7 +349,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC",
                 failTargetBear: "BEAR PMC",
                 listTwo: "{0} 或 {1}",
-                listMany: "{0} 或 {1}"),
+                listMany: "{0} 或 {1}",
+                rewardTraderStandingReset: "{0} 声望重置为 {1}",
+                achievementEliminateTargets: "消灭目标",
+                achievementEliminateTargetNamed: "消灭 {0}",
+                achievementWhileFlashed: "在受到闪光弹影响时{0}"),
 
             ["cz"] = CreateLocale(
                 mapAnyLocation: "Jakákoli lokace",
@@ -402,7 +418,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC",
                 failTargetBear: "BEAR PMC",
                 listTwo: "{0} nebo {1}",
-                listMany: "{0}, nebo {1}"),
+                listMany: "{0}, nebo {1}",
+                rewardTraderStandingReset: "Reputace u {0} se resetuje na {1}",
+                achievementEliminateTargets: "Zlikviduj cíle",
+                achievementEliminateTargetNamed: "Zlikviduj {0}",
+                achievementWhileFlashed: "{0} pod účinkem zábleskového granátu"),
 
             ["es"] = CreateLocale(
                 mapAnyLocation: "Cualquier ubicación",
@@ -467,7 +487,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMCs USEC",
                 failTargetBear: "PMCs BEAR",
                 listTwo: "{0} o {1}",
-                listMany: "{0}, o {1}"),
+                listMany: "{0}, o {1}",
+                rewardTraderStandingReset: "La reputación de {0} se restablece a {1}",
+                achievementEliminateTargets: "Elimina objetivos",
+                achievementEliminateTargetNamed: "Elimina a {0}",
+                achievementWhileFlashed: "{0} bajo los efectos de una granada cegadora"),
 
             ["es-mx"] = CreateLocale(
                 mapAnyLocation: "Cualquier ubicación",
@@ -532,7 +556,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMCs USEC",
                 failTargetBear: "PMCs BEAR",
                 listTwo: "{0} o {1}",
-                listMany: "{0}, o {1}"),
+                listMany: "{0}, o {1}",
+                rewardTraderStandingReset: "La reputación de {0} se restablece a {1}",
+                achievementEliminateTargets: "Elimina objetivos",
+                achievementEliminateTargetNamed: "Elimina a {0}",
+                achievementWhileFlashed: "{0} bajo el efecto de una granada cegadora"),
 
             ["fr"] = CreateLocale(
                 mapAnyLocation: "Tout lieu",
@@ -597,7 +625,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "les PMC USEC",
                 failTargetBear: "les PMC BEAR",
                 listTwo: "{0} ou {1}",
-                listMany: "{0}, ou {1}"),
+                listMany: "{0}, ou {1}",
+                rewardTraderStandingReset: "La réputation auprès de {0} est réinitialisée à {1}",
+                achievementEliminateTargets: "Éliminer des cibles",
+                achievementEliminateTargetNamed: "Éliminer {0}",
+                achievementWhileFlashed: "{0} sous l'effet d'une grenade flash"),
 
             ["ge"] = CreateLocale(
                 mapAnyLocation: "Beliebiger Ort",
@@ -662,7 +694,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC-PMCs",
                 failTargetBear: "BEAR-PMCs",
                 listTwo: "{0} oder {1}",
-                listMany: "{0} oder {1}"),
+                listMany: "{0} oder {1}",
+                rewardTraderStandingReset: "Ruf bei {0} wird auf {1} zurückgesetzt",
+                achievementEliminateTargets: "Ziele eliminieren",
+                achievementEliminateTargetNamed: "{0} eliminieren",
+                achievementWhileFlashed: "{0}, während durch Blendgranate geblendet"),
 
             ["hu"] = CreateLocale(
                 mapAnyLocation: "Bármely helyszín",
@@ -727,7 +763,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC-k",
                 failTargetBear: "BEAR PMC-k",
                 listTwo: "{0} vagy {1}",
-                listMany: "{0}, vagy {1}"),
+                listMany: "{0}, vagy {1}",
+                rewardTraderStandingReset: "{0} hírneve visszaáll erre: {1}",
+                achievementEliminateTargets: "Célpontok likvidálása",
+                achievementEliminateTargetNamed: "{0} likvidálása",
+                achievementWhileFlashed: "{0} villanógránát hatása alatt"),
 
             ["it"] = CreateLocale(
                 mapAnyLocation: "Qualsiasi luogo",
@@ -792,7 +832,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMC USEC",
                 failTargetBear: "PMC BEAR",
                 listTwo: "{0} o {1}",
-                listMany: "{0}, o {1}"),
+                listMany: "{0}, o {1}",
+                rewardTraderStandingReset: "La reputazione con {0} si azzera a {1}",
+                achievementEliminateTargets: "Elimina bersagli",
+                achievementEliminateTargetNamed: "Elimina {0}",
+                achievementWhileFlashed: "{0} sotto l'effetto di una granata stordente"),
 
             ["jp"] = CreateLocale(
                 mapAnyLocation: "任意のロケーション",
@@ -857,7 +901,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC",
                 failTargetBear: "BEAR PMC",
                 listTwo: "{0} または {1}",
-                listMany: "{0}、または {1}"),
+                listMany: "{0}、または {1}",
+                rewardTraderStandingReset: "{0} の信頼度が {1} にリセット",
+                achievementEliminateTargets: "ターゲットを排除する",
+                achievementEliminateTargetNamed: "{0} を排除する",
+                achievementWhileFlashed: "フラッシュバンの効果を受けながら{0}"),
 
             ["kr"] = CreateLocale(
                 mapAnyLocation: "모든 지역",
@@ -922,7 +970,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC",
                 failTargetBear: "BEAR PMC",
                 listTwo: "{0} 또는 {1}",
-                listMany: "{0} 또는 {1}"),
+                listMany: "{0} 또는 {1}",
+                rewardTraderStandingReset: "{0} 평판이 {1}(으)로 초기화",
+                achievementEliminateTargets: "목표 처치",
+                achievementEliminateTargetNamed: "{0} 처치",
+                achievementWhileFlashed: "섬광탄 효과 상태에서 {0}"),
 
             ["pl"] = CreateLocale(
                 mapAnyLocation: "Dowolna lokacja",
@@ -987,7 +1039,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMC USEC",
                 failTargetBear: "PMC BEAR",
                 listTwo: "{0} lub {1}",
-                listMany: "{0}, lub {1}"),
+                listMany: "{0}, lub {1}",
+                rewardTraderStandingReset: "Reputacja u {0} zostaje zresetowana do {1}",
+                achievementEliminateTargets: "Wyeliminuj cele",
+                achievementEliminateTargetNamed: "Wyeliminuj: {0}",
+                achievementWhileFlashed: "{0} będąc pod wpływem granatu błyskowo-hukowego"),
 
             ["po"] = CreateLocale(
                 mapAnyLocation: "Qualquer local",
@@ -1052,7 +1108,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMCs USEC",
                 failTargetBear: "PMCs BEAR",
                 listTwo: "{0} ou {1}",
-                listMany: "{0}, ou {1}"),
+                listMany: "{0}, ou {1}",
+                rewardTraderStandingReset: "A reputação de {0} é redefinida para {1}",
+                achievementEliminateTargets: "Elimine alvos",
+                achievementEliminateTargetNamed: "Elimine {0}",
+                achievementWhileFlashed: "{0} sob efeito de granada de luz"),
 
             ["ro"] = CreateLocale(
                 mapAnyLocation: "Orice locație",
@@ -1117,7 +1177,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "PMC USEC",
                 failTargetBear: "PMC BEAR",
                 listTwo: "{0} sau {1}",
-                listMany: "{0}, sau {1}"),
+                listMany: "{0}, sau {1}",
+                rewardTraderStandingReset: "Reputația cu {0} se resetează la {1}",
+                achievementEliminateTargets: "Elimină ținte",
+                achievementEliminateTargetNamed: "Elimină {0}",
+                achievementWhileFlashed: "{0} sub efectul unei grenade flashbang"),
 
             ["ru"] = CreateLocale(
                 mapAnyLocation: "Любая локация",
@@ -1182,7 +1246,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "ЧВК USEC",
                 failTargetBear: "ЧВК BEAR",
                 listTwo: "{0} или {1}",
-                listMany: "{0} или {1}"),
+                listMany: "{0} или {1}",
+                rewardTraderStandingReset: "Репутация у {0} сбрасывается до {1}",
+                achievementEliminateTargets: "Устранить цели",
+                achievementEliminateTargetNamed: "Устранить: {0}",
+                achievementWhileFlashed: "{0} под воздействием светошумовой гранаты"),
 
             ["sk"] = CreateLocale(
                 mapAnyLocation: "Akákoľvek lokalita",
@@ -1247,7 +1315,11 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC",
                 failTargetBear: "BEAR PMC",
                 listTwo: "{0} alebo {1}",
-                listMany: "{0}, alebo {1}"),
+                listMany: "{0}, alebo {1}",
+                rewardTraderStandingReset: "Reputácia u {0} sa resetuje na {1}",
+                achievementEliminateTargets: "Zlikviduj ciele",
+                achievementEliminateTargetNamed: "Zlikviduj {0}",
+                achievementWhileFlashed: "{0} pod účinkom zábleskového granátu"),
 
             ["tu"] = CreateLocale(
                 mapAnyLocation: "Herhangi bir konum",
@@ -1312,6 +1384,10 @@ public sealed class ServerPhraseCatalog
                 failTargetUsec: "USEC PMC'lerini",
                 failTargetBear: "BEAR PMC'lerini",
                 listTwo: "{0} veya {1}",
-                listMany: "{0} veya {1}"),
+                listMany: "{0} veya {1}",
+                rewardTraderStandingReset: "{0} itibarı {1} seviyesine sıfırlanır",
+                achievementEliminateTargets: "Hedefleri etkisiz hale getir",
+                achievementEliminateTargetNamed: "{0} etkisiz hale getir",
+                achievementWhileFlashed: "Flaş bombası etkisindeyken {0}"),
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 }

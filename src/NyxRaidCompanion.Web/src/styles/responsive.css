@@ -106,13 +106,22 @@
   .nrc-detail-pane-scroll {
     overflow-y: visible;
   }
+  .nrc-raidprep-workspace.has-pinned {
+    grid-template-columns: 1fr;
+  }
   .nrc-raidprep-workspace > * {
     grid-column: 1 / -1;
   }
   .nrc-app-main,
   .nrc-tasks-body,
-  .nrc-dashboard-body {
+  .nrc-dashboard-body,
+  .nrc-raidprep-workspace-view {
     overflow-y: auto;
+    min-height: 0;
+  }
+  .nrc-raidprep-workspace-view .nrc-dashboard-body {
+    flex: 0 0 auto;
+    overflow-y: visible;
   }
   .nrc-gunsmith-specs-grid,
   .nrc-raidprep-grid {
@@ -285,7 +294,7 @@
     flex-wrap: wrap;
     gap: 8px 14px;
   }
-  :is(.nrc-craft-popover, .nrc-table-wrap .nrc-craft-popover) {
+  :is(.nrc-craft-popover:not(.is-portaled), .nrc-table-wrap .nrc-craft-popover:not(.is-portaled)) {
     min-width: 0;
     width: min(320px, calc(100vw - 48px));
     position: fixed;
@@ -298,6 +307,11 @@
     translate: -50% -50%;
     max-height: 75dvh;
     overflow-y: auto;
+  }
+  .nrc-craft-popover.is-portaled {
+    min-width: 0;
+    width: min(320px, calc(100vw - 16px));
+    max-height: 75dvh;
   }
   .nrc-trader-offers-card {
     padding: 5px 6px;

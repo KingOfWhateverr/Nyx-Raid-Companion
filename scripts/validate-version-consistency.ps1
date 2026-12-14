@@ -5,11 +5,13 @@
 .DESCRIPTION
   Directory.Build.props is the source of truth for the mod and SPT versions.
   build.json must repeat those values for the external packaging format, so this
-  check fails fast when either copy drifts.
+  check fails fast when either copy drifts. Release builds can also validate the tag.
 #>
 
 [CmdletBinding()]
-param()
+param(
+  [string]$ExpectedTag
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -29,7 +31,14 @@ $packagedSptVersion = [string]$packageConfig.info.spt
 $webModVersion = [string]$webPackageJson.version
 
 $mismatches = @()
-if ($packagedModVersion -ne $canonicalModVersion) {
+if ($PSBoundParameters.ContainsKey('ExpectedTag')) {
+  $tagVersion = $ExpectedTag -creplace '\Arefs/tags/', '' -creplace '\Av', ''
+  if (-not [string]::Equals($tagVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
+    $mismatches += "Release tag '$ExpectedTag' does not match NyxModVersion '$canonicalModVersion'."
+  }
+}
+
+if (-not [string]::Equals($packagedModVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
   $mismatches += "build.json info.version '$packagedModVersion' does not match NyxModVersion '$canonicalModVersion'."
 }
 
@@ -37,11 +46,11 @@ if ($packagedSptVersion -ne $canonicalSptVersion) {
   $mismatches += "build.json info.spt '$packagedSptVersion' does not match NyxSptVersion '$canonicalSptVersion'."
 }
 
-if ($webModVersion -ne $canonicalModVersion) {
+if (-not [string]::Equals($webModVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
   $mismatches += "src/NyxRaidCompanion.Web/package.json version '$webModVersion' does not match NyxModVersion '$canonicalModVersion'."
 }
 
-if ([string]$webPackageLock.version -ne $canonicalModVersion) {
+if (-not [string]::Equals([string]$webPackageLock.version, $canonicalModVersion, [StringComparison]::Ordinal)) {
   $mismatches += "src/NyxRaidCompanion.Web/package-lock.json version '$($webPackageLock.version)' does not match NyxModVersion '$canonicalModVersion'."
 }
 

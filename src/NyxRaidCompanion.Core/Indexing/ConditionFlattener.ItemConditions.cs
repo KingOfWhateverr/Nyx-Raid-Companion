@@ -25,7 +25,11 @@ public static partial class ConditionFlattener
             && !nodeType.Equals("TraderLoyalty", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Skill", StringComparison.OrdinalIgnoreCase)
             && !nodeType.Equals("Level", StringComparison.OrdinalIgnoreCase)
-            && !nodeType.Equals("HideoutArea", StringComparison.OrdinalIgnoreCase))
+            && !nodeType.Equals("HideoutArea", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("SellItemToTrader", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.Equals("Shots", StringComparison.OrdinalIgnoreCase)
+            && !nodeType.StartsWith("Arena", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -115,8 +119,7 @@ public static partial class ConditionFlattener
     }
 
     private static bool IsUseItemConditionType(string nodeType)
-        => nodeType.Equals("UseItem", StringComparison.OrdinalIgnoreCase)
-            || nodeType.Equals("LaunchFlare", StringComparison.OrdinalIgnoreCase);
+        => nodeType.Equals("UseItem", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPlantItemConditionType(string nodeType)
     {

@@ -236,7 +236,7 @@ describe("router", () => {
       {
         view: "dossier",
         trader: null,
-        map: "bigmap",
+        map: null,
         task: null,
         focus: null,
         tab: "achievements",

@@ -41,6 +41,7 @@ const ro: TranslationDictionary = {
   "reward.serviceUnlock": "Deblocare serviciu",
   "reward.traderStanding": "Reputație comerciant",
   "reward.traderStandingRestore": "Restabilire rep.",
+  "reward.traderStandingReset": "Resetarea reputației",
   "reward.traderUnlock": "Deblocare comerciant",
   "reward.customizationUnlock": "Deblocare îmbrăcăminte",
   "reward.pockets": "Îmbunătățire buzunare",
@@ -90,6 +91,9 @@ const ro: TranslationDictionary = {
   "topbar.searchTooltip": "Caută sarcini (Ctrl+K sau /)",
   "topbar.profileAria": "Profil PMC activ",
   "topbar.noProfile": "Fără profil",
+  "topbar.noProfileBannerTitle": "Se așteaptă profilul PMC",
+  "topbar.noProfileBannerBody":
+    "Conectat la SPT. Creează sau încarcă un personaj PMC în SPT Launcher și Escape from Tarkov — Raid Board se va sincroniza automat.",
   "topbar.languageAria": "Limbă afișare",
   "topbar.syncLive": "În direct",
   "topbar.syncSyncing": "Sincronizare",
@@ -133,7 +137,7 @@ const ro: TranslationDictionary = {
   "detail.focusPath": "Focalizează calea",
   "detail.startRequirements": "Cerințe de pornire",
   "detail.playerLevelReq": "Nivel jucător {op} {value}",
-  "detail.traderLlReq": "{trader} NL {op} {value}",
+  "detail.traderLlReq": "{trader} LL {op} {value}",
   "detail.traderRepReq": "{trader} Rep. {op} {value}",
   "detail.objectivesHeading": "Obiective ({count})",
   "detail.noObjectives": "Nu sunt disponibile detalii ale obiectivelor.",
@@ -204,7 +208,6 @@ const ro: TranslationDictionary = {
   "tree.hideCompleted": "Ascunde finalizate",
   "tree.dimCompleted": "Estompează finalizate",
   "tree.resetFilters": "Resetează filtrele",
-  "tree.fit": "Încadrează",
   "tree.fitTitle": "Încadrează graful pe ecran (F)",
   "tree.zoom100Title": "Resetează zoom-ul la 100%",
   "tree.centerActive": "Centrează active",
@@ -245,7 +248,7 @@ const ro: TranslationDictionary = {
   "traders.selectTitle": "Selectează o sarcină",
   "traders.selectHint": "Alege o sarcină din listă pentru a inspecta obiectivele și cerințele.",
 
-  "maps.title": "După hartă și Pregătire raid",
+  "maps.title": "După hartă",
   "maps.showNonRaid": "Arată categorii în afara raidului",
   "maps.raidLocations": "Locații de raid",
   "maps.nonRaidCategories": "Categorii în afara raidului",
@@ -259,7 +262,6 @@ const ro: TranslationDictionary = {
   "maps.noIncomplete": "Niciun obiectiv de raid incomplet pe {map}.",
   "maps.noIncompleteHint": " Activează 'Include sarcinile disponibile' pentru previzualizare.",
   "maps.bringIntoRaid": "Adu în raid ({count})",
-  "maps.noBringItems": "Nu sunt necesare marcatoare, rachete sau obiecte de plasat.",
   "maps.stashCount": "Depozit: {count}",
   "maps.constraintWeapon": "Armă",
   "maps.constraintKey": "Cheie",
@@ -339,7 +341,6 @@ const ro: TranslationDictionary = {
   "dashboard.noHideout": "Nu există progres pentru ascunzătoare",
   "dashboard.hideoutStations": "Stații ascunzătoare ({count})",
   "dashboard.constructing": "În construcție…",
-  "dashboard.pctComplete": "{pct}% complet",
   "dashboard.maxStationLevel": "Nivel maxim atins.",
   "dashboard.levelUpgrade": "Îmbunătățire nivel {level}",
   "dashboard.colType": "Tip",
@@ -382,6 +383,8 @@ const ro: TranslationDictionary = {
   "settings.modVersion": "Versiune mod",
   "settings.catalogStats": "Statistici catalog",
   "settings.catalogStatsValue": "{quests} sarcini · {objectives} obiective ({ms} ms)",
+  "settings.copyDiagnostics": "Copiază diagnosticarea",
+  "settings.diagnosticsCopied": "Diagnosticarea a fost copiată în clipboard.",
   "settings.indexTitle": "Administrare index sarcini",
   "settings.buildState": "Stare compilare",
   "settings.stateBuilding": "Se construiește",
@@ -442,10 +445,8 @@ const ro: TranslationDictionary = {
   "maps.recObjectives": "{count} ob",
   "maps.recSynergies": "{count} sinergii",
   "maps.requiredGear": "Arme și echipament necesare ({count})",
-  "maps.noRequiredGear": "Fără restricții de arme, chei sau echipament special.",
   "maps.constraintEquipment": "Echipament",
   "maps.lootInRaid": "Pradă / de obținut în raid ({count})",
-  "maps.noLootItems": "Niciun obiect de sarcină sau pradă FIR țintită pe această hartă.",
   "maps.firLootTag": "Pradă FIR",
   "maps.questItemTag": "Obiect de sarcină",
   "maps.synergiesTitle": "Sinergii duble și conflicte de echipament",
@@ -620,7 +621,6 @@ const ro: TranslationDictionary = {
   "hideout.buildTime": "Durată: {duration}",
   "hideout.fullChainTitle": "Lanț complet de upgrade ({count} niveluri)",
   "hideout.pinFullChain": "Fixează întreg lanțul",
-  "hideout.chainPinned": "Lanț fixat ✓",
   "hideout.totalBuildTime": "Timp total: {duration}",
   "hideout.chainStagesHeading": "Niveluri necesare în ordine",
   "hideout.chainItemsHeading": "Obiecte cumulate",
@@ -645,11 +645,9 @@ const ro: TranslationDictionary = {
 
   "search.itemsHeading": "Obiecte",
 
-  "topbar.navDashboard": "Panou",
   "topbar.navTasks": "Sarcini",
 
-  "dashboard.tabsAria": "Secțiuni panou",
-  "dashboard.tabOverview": "Rezumat & Pregătire Raid",
+  "dashboard.tabOverview": "Prezentare",
   "dashboard.tabAchievements": "Realizări",
   "dashboard.tabTradersKappa": "Comercianți & Kappa",
   "dashboard.pinnedFocusTitle": "Sarcini și Ascunzătoare fixate ({count})",
@@ -704,8 +702,6 @@ const ro: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "Realizare",
 
   "raidPrep.requiredExfilsTitle": "Extrageri și tranzituri necesare ({count})",
-  "raidPrep.noExfilRequirements":
-    "Nu există cerințe speciale de extragere sau tranzit pentru sarcinile active.",
   "raidPrep.badgePaidVex": "V-Ex cu plată",
   "raidPrep.badgePaidVexWithFee": "V-Ex cu plată · {fee}",
   "raidPrep.badgeTransit": "Tranzit",
@@ -756,7 +752,7 @@ const ro: TranslationDictionary = {
   "dashboard.sourceHideoutShort": "Ascunzătoare",
   "dashboard.resetFilters": "Resetează filtrele",
   "dashboard.sharedOnly": "Comun (Sarcini + Ascunzătoare)",
-  "dashboard.sharedBadge": "Comun (M+A)",
+  "dashboard.sharedBadge": "Comun (S+A)",
   "dashboard.sharedTooltip":
     "Necesar atât pentru sarcini, cât și pentru îmbunătățiri ale ascunzătorii",
   "dashboard.craftSourceTag": "Fabricare",
@@ -778,6 +774,8 @@ const ro: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Necesită Nv.{level}",
 
   "dashboard.gunsmithHideLocked": "Ascunde blocate",
+  "dashboard.gunsmithTurnInTip":
+    "Sfat: Înainte de predare, golește încărcătorul și camera, pliază patul dacă este posibil și verifică dacă sloturile tactice sunt goale.",
   "dashboard.gunsmithShowAll": "Arată tot",
   "dashboard.gunsmithHardwareOwned": "Piese deținute ({count})",
   "dashboard.gunsmithNextUp": "Următoarea",
@@ -884,7 +882,7 @@ const ro: TranslationDictionary = {
 
   "settings.backupTitle": "Backup și gestionare fixări",
   "settings.backupDesc":
-    "Exportă sau restaurează fixările profilului, preferințele de alocare și vizibilitatea sarcinilor ca JSON portabil.",
+    "Exportă sau restaurează fixările profilului, notele personale pentru sarcini, preferințele de alocare și vizibilitatea sarcinilor ca JSON portabil.",
   "settings.pinCounts": "{quests} Sarcini · {hideout} Ascunzătoare · {crafts} Producții",
   "settings.exportBackup": "Exportă backup (.json)",
   "settings.importBackup": "Importă backup (.json)",
@@ -914,9 +912,8 @@ const ro: TranslationDictionary = {
 
   "keys.title": "Chei de luat ({count})",
   "keys.detailHeading": "Chei necesare ({count})",
-  "keys.none":
-    "Nu sunt necesare chei de încăperi încuiate pentru sarcinile active pe această hartă.",
   "keys.statusInPouch": "În buzunar",
+  "keys.statusCarried": "La PMC",
   "keys.statusInStash": "În depozit ({count})",
   "keys.statusMissing": "Lipsă",
   "keys.optional": "Opțional",
@@ -928,6 +925,8 @@ const ro: TranslationDictionary = {
   "notes.save": "Salvează",
   "notes.clear": "Șterge",
   "notes.saved": "Salvat",
+  "notes.saveFailed": "Nota nu a putut fi salvată",
+  "notes.limitReached": "A fost atinsă limita de 500 de note per profil",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Notă",
   "notes.hasNoteFilter": "Cu notă",

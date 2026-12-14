@@ -530,13 +530,13 @@ describe("hideoutIntel domain engine", () => {
     expect(chain.totalConstructionTimeSeconds).toBe(2100);
     expect(chain.unmetTraderRequirements).toHaveLength(1);
 
-    // Same TPL split cleanly into FIR (owned=1, shortage=1) vs non-FIR (owned=3, shortage=0)
+    // Same TPL split cleanly into FIR (owned=1, shortage=1) vs non-FIR (owned=2 after reserving 1 FIR, shortage=0)
     const firHose = chain.items.find((i) => i.templateId === HOSE_TPL && i.requiresFoundInRaid)!;
     const nonFirHose = chain.items.find(
       (i) => i.templateId === HOSE_TPL && !i.requiresFoundInRaid
     )!;
     expect(firHose).toMatchObject({ needed: 2, owned: 1, shortage: 1 });
-    expect(nonFirHose).toMatchObject({ needed: 1, owned: 3, shortage: 0 });
+    expect(nonFirHose).toMatchObject({ needed: 1, owned: 2, shortage: 0 });
 
     // No-op paths: already built, unknown station, null hideout
     expect(computeHideoutUpgradeChain(2, 0, hideout, stash).stagesToBuild).toEqual([]);
@@ -1419,7 +1419,7 @@ describe("hideoutIntel domain engine", () => {
     const roubles = list.find((i) => i.templateId === ROUBLES_TPL)!;
 
     expect(firHose).toMatchObject({ needed: 2, inStash: 1, shortage: 1 });
-    expect(nonFirHose).toMatchObject({ needed: 2, inStash: 3, shortage: 0 });
+    expect(nonFirHose).toMatchObject({ needed: 2, inStash: 2, shortage: 0 });
     expect(nonFirHose.sources[0].canUpgradeNow).toBe(true);
     expect(roubles).toMatchObject({
       isCurrency: true,
@@ -1565,7 +1565,8 @@ describe("hideoutIntel domain engine", () => {
     expect(verdict.firNeeded).toBe(3);
     expect(verdict.nonFirNeeded).toBe(0);
     expect(verdict.surplusNonFir).toBe(2);
-    expect(verdict.verdict).toBe("keep");
+    expect(verdict.surplusTotal).toBe(2);
+    expect(verdict.verdict).toBe("surplus");
   });
 
   it("includes pinnedCraftIds in buildGlobalPinnedLootList without double-counting reusable tools", () => {

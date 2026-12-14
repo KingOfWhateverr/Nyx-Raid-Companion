@@ -71,6 +71,7 @@ public static class MapIdentityRegistry
             ["5704e4dad2720bb55b8b4567"] = "lighthouse",
             ["5714dc692459777137212e12"] = "tarkovstreets",
             ["653e6760052c01c1c805532f"] = "sandbox",
+            ["65b8d6f5cdde2479cb2a3125"] = "sandbox",
             ["5b0fc42d86f7744a585f9105"] = "laboratory",
 
             // Labyrinth

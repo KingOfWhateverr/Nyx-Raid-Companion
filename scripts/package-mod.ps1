@@ -26,19 +26,6 @@ function Get-RepoRoot {
   return (Split-Path -Parent $PSScriptRoot)
 }
 
-function Ensure-CleanDir {
-  param(
-    [Parameter(Mandatory = $true)]
-    [string]$Path
-  )
-
-  if (Test-Path -LiteralPath $Path) {
-    Remove-Item -LiteralPath $Path -Recurse -Force
-  }
-
-  New-Item -ItemType Directory -Path $Path -Force | Out-Null
-}
-
 function Assert-ArchiveContentsValid {
   param(
     [Parameter(Mandatory = $true)]
@@ -106,12 +93,16 @@ if (-not (Test-Path -LiteralPath $configPath)) {
 $rawConfig = Get-Content -Raw -Path $configPath | ConvertFrom-Json
 
 $tmpDir = Join-Path $repoRoot 'tmp'
+$stagingDir = Join-Path $tmpDir ('package-mod-{0:N}' -f [guid]::NewGuid())
 $distDir = Join-Path $repoRoot 'dist'
 
-Ensure-CleanDir -Path $tmpDir
-New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+New-Item -ItemType Directory -Path $tmpDir, $distDir -Force | Out-Null
+if ([IO.File]::GetAttributes($tmpDir) -band [IO.FileAttributes]::ReparsePoint) {
+  throw "Packaging temp directory is a reparse point: $tmpDir"
+}
 
 try {
+  New-Item -ItemType Directory -Path $stagingDir | Out-Null
   foreach ($fileSpec in $rawConfig.files.PSObject.Properties) {
     $sourcePathRaw = [string]$fileSpec.Name
     $destKey = [string]$fileSpec.Value
@@ -128,7 +119,7 @@ try {
       throw "Configured source path not found: $sourcePath"
     }
 
-    $destPath = Join-Path (Join-Path $tmpDir $destRoot) (Split-Path -Leaf $sourcePath)
+    $destPath = Join-Path (Join-Path $stagingDir $destRoot) (Split-Path -Leaf $sourcePath)
     New-Item -ItemType Directory -Path (Split-Path -Parent $destPath) -Force | Out-Null
     Copy-Item -Path $sourcePath -Destination $destPath -Recurse -Force
   }
@@ -139,7 +130,7 @@ try {
     Remove-Item -LiteralPath $archivePath -Force
   }
 
-  Compress-Archive -Path (Join-Path $tmpDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
+  Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $archivePath -CompressionLevel Optimal
   Assert-ArchiveContentsValid -ArchivePath $archivePath -ServerDestRoot ([string]$rawConfig.dest.server)
 
   $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -151,7 +142,11 @@ try {
   Write-Host "Created checksum: $checksumPath ($hash)" -ForegroundColor Green
 }
 finally {
-  if (Test-Path -LiteralPath $tmpDir) {
-    Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+  $stagingPath = [IO.Path]::GetFullPath($stagingDir)
+  if ([IO.Path]::GetDirectoryName($stagingPath) -ceq [IO.Path]::GetFullPath($tmpDir) -and
+    (Test-Path -LiteralPath $stagingPath) -and
+    -not ([IO.File]::GetAttributes($tmpDir) -band [IO.FileAttributes]::ReparsePoint) -and
+    -not ([IO.File]::GetAttributes($stagingPath) -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-Item -LiteralPath $stagingPath -Recurse -Force -ErrorAction SilentlyContinue
   }
 }

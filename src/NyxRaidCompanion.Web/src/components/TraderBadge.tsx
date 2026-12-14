@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { BuiltTaskIndex, TraderAccessInfo } from "../domain/taskIndex";
 import type { Translator } from "../i18n";
 import { IconLock } from "./Icons";
@@ -28,6 +28,10 @@ export function TraderAvatar({
   locked = false,
 }: TraderAvatarProps): JSX.Element {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
 
   const avatar =
     avatarUrl && !imgFailed ? (

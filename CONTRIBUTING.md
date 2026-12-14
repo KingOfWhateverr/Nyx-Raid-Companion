@@ -5,16 +5,13 @@
 This repo uses the following long-lived branches:
 
 - `4.1`: SPT 4.1.x maintenance and release branch
-- `development-5.0`: SPT 5.0 development branch
-- `development`: shared/legacy integration branch
 - `main`: stable releases and tagged snapshots
 
 Validation:
 
-- pull requests and pushes targeting `main`, `development`, `4.1`, and `development-5.0` are validated by GitHub
-  Actions CI
-- pushing a `v*` tag triggers the release workflow, which verifies the tagged commit is contained in `main`, `4.1`, or
-  `development-5.0`, builds, validates the packaged archive, and uploads `dist/*.zip` and `dist/*.sha256`
+- GitHub Actions validates pull requests and pushes targeting `main` and `4.1`.
+- Pushing a `v*` tag triggers the release workflow. It verifies that the tag matches the mod version and that the
+  commit belongs to `main` or `4.1`, then builds, validates, and uploads `dist/*.zip` and `dist/*.sha256`.
 
 ## Pull requests
 
@@ -45,7 +42,7 @@ That runs:
 ## Formatting and linting
 
 - C# formatting is enforced by `dotnet format` in CI.
-- Web SPA formatting and linting are enforced by Biome (`npm run lint` / `npm run format` in `src/NyxRaidCompanion.Web`).
+- Biome enforces Web SPA formatting and linting (`npm run lint` / `npm run format` in `src/NyxRaidCompanion.Web`).
 - PowerShell scripts under `scripts/` are checked for syntax errors and `PSScriptAnalyzer` findings (when available).
 - Markdown is linted by `markdownlint-cli2`.
 

@@ -26,5 +26,6 @@ public sealed record TaskFailRuleDto(
     [property: JsonPropertyName("value")] double? Value = null,
     [property: JsonPropertyName("oneSessionOnly")] bool? OneSessionOnly = null,
     [property: JsonPropertyName("isResetOnConditionFailed")] bool? IsResetOnConditionFailed = null,
-    [property: JsonPropertyName("doNotResetIfCounterCompleted")] bool? DoNotResetIfCounterCompleted = null
+    [property: JsonPropertyName("doNotResetIfCounterCompleted")] bool? DoNotResetIfCounterCompleted = null,
+    [property: JsonPropertyName("counterThreshold"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CounterThreshold = null
 );

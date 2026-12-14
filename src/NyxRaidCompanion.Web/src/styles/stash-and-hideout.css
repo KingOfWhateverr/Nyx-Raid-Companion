@@ -4,12 +4,6 @@
   display: flex;
   flex-direction: column;
 }
-.nrc-items-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
 .nrc-shortage-badge {
   padding: 1px 6px;
   border-radius: var(--nrc-radius-sm);
@@ -140,11 +134,13 @@
 }
 .nrc-craft-pill.is-ready {
   color: var(--nrc-status-complete-fg);
-  background: var(--nrc-status-complete-bg);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 13%, var(--nrc-bg-base));
   border-color: var(--nrc-status-complete-border);
 }
 .nrc-craft-pill.is-ready:hover {
-  background: color-mix(in srgb, var(--nrc-status-complete-fg) 22%, transparent);
+  color: #9dc27c;
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 18%, var(--nrc-bg-base));
+  border-color: var(--nrc-status-complete-fg);
 }
 .nrc-craft-pill.is-locked {
   color: var(--nrc-status-active-fg);
@@ -156,7 +152,6 @@
 }
 .nrc-craft-count {
   font-size: 11px;
-  opacity: 0.85;
 }
 .nrc-craft-popover {
   display: grid;
@@ -168,10 +163,19 @@
   border: 1px solid var(--nrc-border-strong);
   background: var(--nrc-bg-elevated);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  z-index: 60;
+  z-index: 55;
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
+}
+.nrc-craft-popover.is-portaled {
+  position: fixed;
+  right: auto;
+  margin: 0;
+  overflow-y: auto;
+}
+.nrc-craft-popover.is-in-drawer {
+  z-index: 75;
 }
 .nrc-craft-recipe-card {
   display: grid;
@@ -384,6 +388,8 @@
 }
 .nrc-hideout-top-bar {
   flex: 0 0 auto;
+  max-height: 35dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1230,7 +1236,7 @@
     anchor-name: --nrc-craft-trigger;
   }
 
-  .nrc-table-wrap .nrc-craft-popover {
+  .nrc-table-wrap .nrc-craft-popover:not(.is-portaled) {
     position: fixed;
     position-anchor: --nrc-craft-trigger;
     position-area: block-end span-inline-start;

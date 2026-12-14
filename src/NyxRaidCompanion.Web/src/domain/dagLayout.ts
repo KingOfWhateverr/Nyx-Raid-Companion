@@ -1,4 +1,5 @@
 import dagre from "@dagrejs/dagre";
+import { t } from "../i18n";
 import type { TaskBranchDto, TaskLinkDtoV2 } from "../types/api";
 import { TaskStatus } from "../types/api";
 import {
@@ -9,6 +10,7 @@ import {
   formatDurationSeconds,
   getTaskDisplayTitle,
   getTaskStatus,
+  isTaskLinkSatisfied,
   type LiveStatusMaps,
 } from "./taskIndex";
 
@@ -92,6 +94,7 @@ export interface TraderLayoutOptions {
   baseNodeHeight?: number;
   nodesep?: number;
   ranksep?: number;
+  localeCode?: string | null;
 }
 
 export interface FocusLayoutOptions {
@@ -102,6 +105,7 @@ export interface FocusLayoutOptions {
   nodeHeight?: number;
   nodesep?: number;
   ranksep?: number;
+  localeCode?: string | null;
 }
 
 export const NODE_WIDTH = 288;
@@ -120,12 +124,15 @@ const EMPTY_PORTALS: CrossTraderPortals = {
 function buildPortalList(
   links: readonly TaskLinkDtoV2[],
   direction: "incoming" | "outgoing",
+  ownerTask: TaskBranchDto,
   ownerTraderId: string,
   index: BuiltTaskIndex,
-  statusMaps: LiveStatusMaps | null | undefined
+  statusMaps: LiveStatusMaps | null | undefined,
+  localeCode?: string | null
 ): CrossTraderPortals {
   const seenTaskIds = new Set<string>();
   const allLinks: CrossTraderPortalChip[] = [];
+  const satisfiedTaskIds = new Set<string>();
 
   for (const link of links) {
     const otherTaskId = direction === "incoming" ? link.sourceTaskId : link.targetTaskId;
@@ -142,6 +149,15 @@ function buildPortalList(
     const traderMeta = index.traderById.get(otherTask.traderId);
     const traderName = traderMeta?.name ?? otherTask.traderId;
     const traderColor = index.traderColorById.get(otherTask.traderId) ?? "#64748b";
+    const status = getTaskStatus(otherTaskId, statusMaps);
+
+    const isSatisfied =
+      direction === "incoming"
+        ? isTaskLinkSatisfied(link, statusMaps, ownerTask)
+        : status === TaskStatus.Success;
+    if (isSatisfied) {
+      satisfiedTaskIds.add(otherTaskId);
+    }
 
     allLinks.push({
       taskId: otherTaskId,
@@ -151,7 +167,7 @@ function buildPortalList(
       title: getTaskDisplayTitle(otherTask),
       trigger: link.trigger || "OnComplete",
       availableAfterSeconds: link.availableAfterSeconds ?? null,
-      status: getTaskStatus(otherTaskId, statusMaps),
+      status,
       direction,
     });
   }
@@ -175,12 +191,12 @@ function buildPortalList(
     };
   }
 
-  const completedCount = allLinks.filter((item) => item.status === TaskStatus.Success).length;
+  const completedCount = satisfiedTaskIds.size;
   const totalCount = allLinks.length;
   const label =
     direction === "incoming"
-      ? `${completedCount}/${totalCount} Cross-Trader Prereqs`
-      : `${completedCount}/${totalCount} Cross-Trader Unlocks`;
+      ? t(localeCode, "tree.hubPrereqs", { completed: completedCount, total: totalCount })
+      : t(localeCode, "tree.hubUnlocks", { completed: completedCount, total: totalCount });
 
   return {
     mode: "hub",
@@ -574,6 +590,7 @@ export function layoutTraderTree(
   const baseHeight = options.baseNodeHeight ?? DEFAULT_BASE_HEIGHT;
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
+  const localeCode = options.localeCode;
 
   const traderTasks = index.allTasks.filter((q) => {
     if (q.traderId !== traderId) return false;
@@ -589,8 +606,24 @@ export function layoutTraderTree(
     const incomingAll = resolveIncomingLinks(task, index);
     const outgoingAll = resolveOutgoingLinks(task, index);
 
-    const incomingCross = buildPortalList(incomingAll, "incoming", traderId, index, statusMaps);
-    const outgoingCross = buildPortalList(outgoingAll, "outgoing", traderId, index, statusMaps);
+    const incomingCross = buildPortalList(
+      incomingAll,
+      "incoming",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      localeCode
+    );
+    const outgoingCross = buildPortalList(
+      outgoingAll,
+      "outgoing",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      localeCode
+    );
 
     for (const link of dedupeLinks(incomingAll)) {
       if (!traderTaskIds.has(link.sourceTaskId)) continue;
@@ -663,6 +696,7 @@ export function layoutFocusSubgraph(
   const nodeHeight = options.nodeHeight ?? DEFAULT_FOCUS_HEIGHT;
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
+  const localeCode = options.localeCode;
 
   const focusTask = index.taskById.get(focusTaskId);
   if (!focusTask) {
@@ -675,11 +709,11 @@ export function layoutFocusSubgraph(
       height: 0,
       truncatedByCap: false,
       totalAncestorCount: 0,
-      notice: "Focus task was not found in the active index.",
+      notice: t(localeCode, "tree.focusNotFound"),
     };
   }
 
-  // BFS backward from focusTaskId to find all ancestors and their hop distance
+  // BFS backward from focusTaskId to find all structural ancestors and their hop distance
   const ancestorDistance = new Map<string, number>();
   const upstreamQueue: Array<{ id: string; dist: number }> = [{ id: focusTaskId, dist: 0 }];
   ancestorDistance.set(focusTaskId, 0);
@@ -700,20 +734,43 @@ export function layoutFocusSubgraph(
 
   const totalAncestorCount = Math.max(0, ancestorDistance.size - 1);
 
-  // Filter according to scope ('remaining' drops completed ancestors, keeping focus task)
-  const eligibleIds: string[] = [];
-  for (const id of ancestorDistance.keys()) {
-    if (id === focusTaskId) {
-      eligibleIds.push(id);
-      continue;
-    }
-    if (scope === "remaining") {
-      const st = getTaskStatus(id, statusMaps);
-      if (st === TaskStatus.Success) {
+  // Filter according to scope ('remaining' traverses only along unsatisfied incoming links,
+  // handling [Fail], [Started, Success], and [Success] requirements accurately while keeping focusTaskId).
+  let eligibleIds: string[];
+  if (scope === "remaining") {
+    const remainingSet = new Set<string>([focusTaskId]);
+    const remQueue: string[] = [focusTaskId];
+    let rHead = 0;
+    while (rHead < remQueue.length) {
+      const currId = remQueue[rHead++];
+      const currTask = index.taskById.get(currId);
+      if (!currTask) continue;
+
+      const currStatus = getTaskStatus(currId, statusMaps);
+      if (
+        currStatus === TaskStatus.AvailableForStart ||
+        currStatus === TaskStatus.Started ||
+        currStatus === TaskStatus.AvailableForFinish ||
+        currStatus === TaskStatus.Success
+      ) {
+        // Once a node is already unlocked/accepted/completed, its upstream start prerequisites are behind us.
         continue;
       }
+
+      for (const link of resolveIncomingLinks(currTask, index)) {
+        if (isTaskLinkSatisfied(link, statusMaps, currTask)) {
+          continue;
+        }
+        const srcId = link.sourceTaskId;
+        if (!remainingSet.has(srcId)) {
+          remainingSet.add(srcId);
+          remQueue.push(srcId);
+        }
+      }
     }
-    eligibleIds.push(id);
+    eligibleIds = Array.from(ancestorDistance.keys()).filter((id) => remainingSet.has(id));
+  } else {
+    eligibleIds = Array.from(ancestorDistance.keys());
   }
 
   // Optional downstream traversal (BFS forward along leadsTo / dependents)
@@ -808,8 +865,15 @@ export function layoutFocusSubgraph(
       };
     });
 
+  const upstreamTotalCount = Math.max(0, eligibleIds.length - 1);
+  const upstreamRetainedCount = keptUpstreamIds.filter((id) => id !== focusTaskId).length;
+  const effectiveUpstreamCap = Math.max(0, maxAncestors - 1);
   const notice = truncatedByCap
-    ? `Showing ${keptUpstreamIds.length} nearest tasks out of ${eligibleIds.length} total prerequisites (cap: ${maxAncestors}). Switch to Remaining to focus on uncompleted steps.`
+    ? t(localeCode, "tree.focusCapNotice", {
+        shown: upstreamRetainedCount,
+        total: upstreamTotalCount,
+        cap: effectiveUpstreamCap,
+      })
     : null;
 
   return runDagreLayout("focus", nodeSpecs, Array.from(rawEdgeMap.values()), index, statusMaps, {

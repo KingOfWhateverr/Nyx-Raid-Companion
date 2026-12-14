@@ -220,6 +220,11 @@
   background: var(--nrc-status-available-bg);
   border-color: var(--nrc-status-available-border);
 }
+.nrc-dag-node.is-failed,
+.nrc-tree-node.is-failed {
+  background: var(--nrc-status-failed-bg);
+  border-color: var(--nrc-status-failed-border);
+}
 .nrc-dag-node.is-focus-target,
 .nrc-tree-node.is-highlighted,
 .nrc-tree-node--highlighted {
@@ -235,6 +240,7 @@
   background: var(--nrc-bg-base);
   border-color: var(--nrc-border-default);
   box-shadow: none;
+  opacity: 0.45;
 }
 
 .nrc-dag-node-head {
@@ -414,7 +420,7 @@
 .nrc-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 70;
   background: rgba(7, 8, 7, 0.72);
   display: flex;
   justify-content: flex-end;
@@ -469,6 +475,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.nrc-detail-title-wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .nrc-detail-title {
   margin: 0;
@@ -1228,6 +1238,10 @@
   background: var(--nrc-bg-base);
   border-color: var(--nrc-border-subtle);
 }
+.nrc-ach-card.is-highlighted {
+  outline: 2px solid var(--nrc-gold);
+  outline-offset: 2px;
+}
 .nrc-ach-head {
   display: flex;
   align-items: flex-start;
@@ -1462,7 +1476,8 @@
 }
 
 /* Required Keys and Task Notes */
-.nrc-key-status-badge.is-pouch {
+.nrc-key-status-badge.is-pouch,
+.nrc-key-status-badge.is-carried {
   background: var(--nrc-status-complete-bg);
   border-color: var(--nrc-status-complete-border);
   color: var(--nrc-status-complete-fg);
@@ -1569,7 +1584,6 @@
   border: 1px solid var(--nrc-border-default);
 }
 
-.nrc-task-briefing-toggle,
 :where(.nrc-task-briefing-section) > button[aria-expanded] {
   display: inline-flex;
   align-items: center;
@@ -1584,7 +1598,6 @@
   cursor: pointer;
 }
 
-.nrc-task-briefing-toggle:hover,
 :where(.nrc-task-briefing-section) > button[aria-expanded]:hover {
   border-color: var(--nrc-gold-border);
   background: var(--nrc-bg-hover);

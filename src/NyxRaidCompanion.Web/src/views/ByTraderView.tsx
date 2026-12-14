@@ -168,6 +168,7 @@ export function ByTraderView({
   }, [traderRepeatables, taskIndex, statusMaps, state.inventoryStacks, nowUnix]);
 
   const filteredTraderRepeatables = useMemo(() => {
+    if (kappaOnly || moddedOnly || hasNoteOnly) return [];
     const qLower = search.trim().toLowerCase();
     return sortedTraderRepeatables.filter((rq) => {
       const cat = getTaskStatusCategory(rq.status);
@@ -190,7 +191,16 @@ export function ByTraderView({
       }
       return true;
     });
-  }, [sortedTraderRepeatables, search, statusFilter, hideCompleted, hideLocked]);
+  }, [
+    sortedTraderRepeatables,
+    search,
+    statusFilter,
+    hideCompleted,
+    hideLocked,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+  ]);
 
   const handInSummary = useMemo(
     () =>
@@ -287,6 +297,40 @@ export function ByTraderView({
   }, [filteredTasks, selectedTaskId, statusMaps]);
 
   const selectedTask = selectedTaskId ? (taskIndex.taskById.get(selectedTaskId) ?? null) : null;
+
+  const selectPrerequisite = (taskId: string) => {
+    const target = taskIndex.taskById.get(taskId);
+    const family = taskIndex.btrFamilyByTaskId.get(taskId);
+    const visibleFamilyId = family
+      ? (resolveBtrActiveFamilyMember(family, statusMaps) ?? family.summaryTaskId)
+      : taskId;
+    if (!target || target.traderId !== activeTraderId || taskId !== visibleFamilyId) {
+      appStore.openTaskDrawer(taskId);
+      return;
+    }
+
+    const status = getTaskStatus(taskId, statusMaps);
+    const category = getTaskStatusCategory(status);
+    const nextStatusFilter = statusFilter === category ? statusFilter : "all";
+    if (statusFilter !== nextStatusFilter) setStatusFilter(nextStatusFilter);
+    if (hideCompleted && status === TaskStatus.Success && nextStatusFilter !== "complete") {
+      setHideCompleted(false);
+    }
+    if (hideLocked && status === TaskStatus.Locked && nextStatusFilter !== "locked") {
+      setHideLocked(false);
+    }
+    if (kappaOnly && !taskIndex.kappaRequiredIds.has(taskId)) setKappaOnly(false);
+    if (moddedOnly && !target.isModded) setModdedOnly(false);
+    if (hasNoteOnly && !taskNotes[taskId]) setHasNoteOnly(false);
+    const query = search.trim().toLowerCase();
+    if (
+      !getTaskDisplayTitle(target).toLowerCase().includes(query) &&
+      !taskId.toLowerCase().includes(query)
+    ) {
+      setSearch("");
+    }
+    setSelectedTaskId(taskId);
+  };
 
   const activeTraderName = taskIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
   const activeAccessEntry = traderAccessById.get(activeTraderId);
@@ -808,14 +852,7 @@ export function ByTraderView({
               task={selectedTask}
               taskIndex={taskIndex}
               statusMaps={statusMaps}
-              onSelectTask={(nextId) => {
-                const target = taskIndex.taskById.get(nextId);
-                if (target && target.traderId === activeTraderId) {
-                  setSelectedTaskId(nextId);
-                } else {
-                  appStore.openTaskDrawer(nextId);
-                }
-              }}
+              onSelectTask={selectPrerequisite}
             />
           </div>
         ) : (

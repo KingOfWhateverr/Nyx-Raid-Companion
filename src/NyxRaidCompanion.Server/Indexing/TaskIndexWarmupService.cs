@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
+using NyxRaidCompanion.Server.Web.Endpoints;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxRaidCompanion.Server.Indexing;
@@ -11,17 +13,20 @@ public sealed class TaskIndexWarmupService
     private readonly TaskIndexRuntimeState _runtimeState;
     private readonly TaskIndexBuildPipeline _buildPipeline;
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
+    private readonly HttpConfig? _httpConfig;
     private readonly object _queueGate = new();
     private Task? _backgroundWork;
 
     public TaskIndexWarmupService(
         TaskIndexRuntimeState runtimeState,
         TaskIndexBuildPipeline buildPipeline,
-        ISptLogger<NyxRaidCompanionMod> logger)
+        ISptLogger<NyxRaidCompanionMod> logger,
+        HttpConfig? httpConfig = null)
     {
         _runtimeState = runtimeState;
         _buildPipeline = buildPipeline;
         _logger = logger;
+        _httpConfig = httpConfig;
     }
 
     public bool TryKickoffRebuildAsync(string trigger)
@@ -87,7 +92,12 @@ public sealed class TaskIndexWarmupService
     {
         if (!_runtimeState.TryMarkStartupWarmCompleted())
         {
-            _runtimeState.TryMarkReady(operationId);
+            if (_runtimeState.GetBuildStateSnapshot().State != TaskIndexRuntimeState.BuildState.Failed
+                && _runtimeState.HasCachedIndex)
+            {
+                _runtimeState.TryMarkReady(operationId);
+            }
+
             return;
         }
 
@@ -95,7 +105,7 @@ public sealed class TaskIndexWarmupService
         {
             if (_runtimeState.ShouldLogStartupRebuildWarning() && !_runtimeState.HasCachedIndex)
             {
-                _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index will build in the background.");
+                _logger.Info($"{NyxRaidCompanionMod.LogPrefix} Task index will build in the background.");
             }
 
             var index = _buildPipeline.GetOrBuild(forceRebuild: false, trigger: "startup");
@@ -111,8 +121,18 @@ public sealed class TaskIndexWarmupService
                 return;
             }
 
-            _buildPipeline.TryPrewarmTree();
-            _runtimeState.TryMarkReady(operationId);
+            if (_runtimeState.GetBuildStateSnapshot().State != TaskIndexRuntimeState.BuildState.Failed
+                && _runtimeState.HasCachedIndex)
+            {
+                _buildPipeline.TryPrewarmTree();
+                _runtimeState.TryMarkReady(operationId);
+                if (_runtimeState.GetBuildStateSnapshot().State == TaskIndexRuntimeState.BuildState.Ready)
+                {
+                    var readyUrl = FormatReadyRaidBoardUrl(_httpConfig);
+                    _logger.Info(
+                        $"{NyxRaidCompanionMod.LogPrefix} v{NyxRaidCompanionBuildInfo.ModVersion} ready ({index.Stats.TaskCount} tasks in {index.BuildDurationMs} ms) — Raid Board: {readyUrl}");
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -139,8 +159,12 @@ public sealed class TaskIndexWarmupService
                 return;
             }
 
-            _buildPipeline.TryPrewarmTree();
-            _runtimeState.TryMarkReady(operationId);
+            if (_runtimeState.GetBuildStateSnapshot().State != TaskIndexRuntimeState.BuildState.Failed
+                && _runtimeState.HasCachedIndex)
+            {
+                _buildPipeline.TryPrewarmTree();
+                _runtimeState.TryMarkReady(operationId);
+            }
         }
         catch (Exception ex)
         {
@@ -163,6 +187,41 @@ public sealed class TaskIndexWarmupService
             LogErrorNoThrow($"{NyxRaidCompanionMod.LogPrefix} Unable to queue index work (trigger={trigger}): {ex}");
             return false;
         }
+    }
+
+    internal static string FormatReadyRaidBoardUrl(HttpConfig? httpConfig)
+    {
+        var rawIp = !string.IsNullOrWhiteSpace(httpConfig?.BackendIp)
+            ? httpConfig.BackendIp.Trim()
+            : httpConfig?.Ip?.Trim();
+        var port = httpConfig?.BackendPort is > 0
+            ? httpConfig.BackendPort
+            : (httpConfig?.Port is > 0 ? httpConfig.Port : 6969);
+
+        if (string.IsNullOrWhiteSpace(rawIp)
+            || string.Equals(rawIp, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(rawIp, "localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"https://127.0.0.1:{port}{RaidBoardRoutes.UiRoot}";
+        }
+
+        if (string.Equals(rawIp, "0.0.0.0", StringComparison.Ordinal)
+            || string.Equals(rawIp, "::", StringComparison.Ordinal)
+            || string.Equals(rawIp, "[::]", StringComparison.Ordinal))
+        {
+            return $"https://127.0.0.1:{port}{RaidBoardRoutes.UiRoot} (LAN enabled on port {port})";
+        }
+
+        if (string.Equals(rawIp, "::1", StringComparison.Ordinal)
+            || string.Equals(rawIp, "[::1]", StringComparison.Ordinal))
+        {
+            return $"https://[::1]:{port}{RaidBoardRoutes.UiRoot}";
+        }
+
+        var host = rawIp.Contains(':', StringComparison.Ordinal) && !rawIp.StartsWith('[')
+            ? $"[{rawIp}]"
+            : rawIp;
+        return $"https://{host}:{port}{RaidBoardRoutes.UiRoot} (LAN enabled)";
     }
 
     private void LogErrorNoThrow(string message)

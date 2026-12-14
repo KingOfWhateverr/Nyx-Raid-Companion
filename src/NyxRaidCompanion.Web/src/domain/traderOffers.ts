@@ -1,5 +1,6 @@
 import { getBcp47LocaleTag } from "../i18n";
 import type {
+  CashBalancesDto,
   RequiredItemInventoryStackDto,
   TaskStatusTraderInfoDto,
   TraderItemOfferDto,
@@ -10,12 +11,16 @@ import {
   type BuiltTaskIndex,
   getTaskDisplayTitle,
   getTaskStatus,
+  isTaskFailedStatus,
   type LiveStatusMaps,
 } from "./taskIndex";
 
 const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
 const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
 const EUROS_TPL = "569668774bdc2da2298b4568";
+const DOGTAG_USEC_TPL = "59f32c3b86f77472a31742f0";
+const DOGTAG_BEAR_TPL = "59f32bb586f774757e1e8442";
+const DOGTAG_PARENT_TPL = "55818b224bdc2dde698b456f";
 
 export type TraderOfferReadiness =
   | "available_now"
@@ -45,6 +50,8 @@ export interface EvaluatedTraderOffer {
   taskMet: boolean;
   requiredTaskTitle: string | null;
   canAffordBarter: boolean;
+  canAffordCash: boolean;
+  canAfford: boolean;
   costSummaries: EvaluatedTraderOfferCost[];
   primaryCostText: string;
   traderColor: string;
@@ -56,6 +63,7 @@ export interface EvaluateTraderOffersOptions {
   statusMaps?: LiveStatusMaps | null;
   traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null;
+  cashBalances?: CashBalancesDto | null;
   localeCode?: string | null;
 }
 
@@ -182,6 +190,13 @@ function isTaskUnlockMet(
   const status = getTaskStatus(tid, statusMaps);
   const stageLower = (requiredTaskStage ?? "").trim().toLowerCase();
 
+  if (stageLower === "fail" || stageLower === "failed" || stageLower === "onfail") {
+    return {
+      taskMet: isTaskFailedStatus(status),
+      requiredTaskTitle,
+    };
+  }
+
   if (stageLower === "started" || stageLower === "accept" || stageLower === "onaccept") {
     const taskMet =
       status === TaskStatus.Started ||
@@ -196,52 +211,170 @@ function isTaskUnlockMet(
   };
 }
 
-function indexInventoryStacksByTpl(
-  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined
-): Map<string, RequiredItemInventoryStackDto[]> {
-  const byTpl = new Map<string, RequiredItemInventoryStackDto[]>();
-  for (const stack of inventoryStacks ?? []) {
-    if (stack.count <= 0) continue;
-    const tpl = stack.templateId?.trim().toLowerCase();
-    if (!tpl) continue;
-    const bucket = byTpl.get(tpl);
-    if (bucket) {
-      bucket.push(stack);
-    } else {
-      byTpl.set(tpl, [stack]);
-    }
+type OfferCurrencyKind = "RUB" | "USD" | "EUR";
+
+function resolveCostCurrencyKind(cost: TraderOfferCostItemDto): OfferCurrencyKind | null {
+  const tpl = (cost.templateId ?? "").trim().toLowerCase();
+  if (tpl === ROUBLES_TPL) return "RUB";
+  if (tpl === DOLLARS_TPL) return "USD";
+  if (tpl === EUROS_TPL) return "EUR";
+  if (cost.isCurrency) {
+    const lbl = (cost.label ?? "").trim().toLowerCase();
+    if (lbl === "roubles") return "RUB";
+    if (lbl === "dollars") return "USD";
+    if (lbl === "euros") return "EUR";
   }
-  return byTpl;
+  return null;
 }
 
-function countMatchingCostInStacks(
+function buildNormalizedCostSignature(
+  costs: readonly TraderOfferCostItemDto[] | null | undefined
+): string {
+  if (!costs || costs.length === 0) {
+    return "";
+  }
+  return [...costs]
+    .map((cost) => {
+      const tpl = (cost.templateId ?? "").trim().toLowerCase();
+      const count = cost.count ?? 0;
+      const dogtagLvl =
+        cost.dogtagMinLevel != null && cost.dogtagMinLevel > 0 ? cost.dogtagMinLevel : "";
+      const dogtagSide = (cost.dogtagSide ?? "").trim().toLowerCase();
+      return `${tpl}:${count}:${dogtagLvl}:${dogtagSide}`;
+    })
+    .sort()
+    .join("+");
+}
+
+function resolveStackDogtagSide(stack: RequiredItemInventoryStackDto): "usec" | "bear" | null {
+  const rawSide = (stack as { dogtagSide?: string | null }).dogtagSide?.trim().toLowerCase();
+  if (rawSide === "usec" || rawSide === "bear") {
+    return rawSide;
+  }
+  const tpl = stack.templateId?.trim().toLowerCase();
+  if (tpl === DOGTAG_USEC_TPL) return "usec";
+  if (tpl === DOGTAG_BEAR_TPL) return "bear";
+  return null;
+}
+
+function stackMatchesOfferCost(
   cost: TraderOfferCostItemDto,
-  stacksByTpl: ReadonlyMap<string, readonly RequiredItemInventoryStackDto[]>
-): number {
-  const tpl = cost.templateId?.trim().toLowerCase();
-  if (!tpl) return 0;
-  const stacks = stacksByTpl.get(tpl);
-  if (!stacks || stacks.length === 0) return 0;
+  costTplLower: string,
+  stack: RequiredItemInventoryStackDto,
+  stackTplLower: string
+): boolean {
+  const isGenericDogtagTpl = costTplLower === DOGTAG_PARENT_TPL;
+  const tplMatches = isGenericDogtagTpl
+    ? stackTplLower === DOGTAG_USEC_TPL ||
+      stackTplLower === DOGTAG_BEAR_TPL ||
+      stack.dogtagLevel != null ||
+      (stack as { dogtagSide?: string | null }).dogtagSide != null
+    : stackTplLower === costTplLower;
+  if (!tplMatches) {
+    return false;
+  }
 
   const minDogtagLevel =
     cost.dogtagMinLevel != null && cost.dogtagMinLevel > 0 ? cost.dogtagMinLevel : 0;
-
-  let owned = 0;
-  for (const stack of stacks) {
-    if (minDogtagLevel > 0 && (stack.dogtagLevel ?? -1) < minDogtagLevel) {
-      continue;
-    }
-    owned += stack.count;
+  if (minDogtagLevel > 0 && (stack.dogtagLevel ?? -1) < minDogtagLevel) {
+    return false;
   }
-  return owned;
+
+  const requiredSide = cost.dogtagSide?.trim().toLowerCase();
+  if (requiredSide === "usec" || requiredSide === "bear") {
+    const stackSide = resolveStackDogtagSide(stack);
+    if (stackSide !== requiredSide) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function resolveOfferRoubleEquivalent(offer: TraderItemOfferDto): number | null {
+  if (
+    typeof offer.roubleEquivalent === "number" &&
+    Number.isFinite(offer.roubleEquivalent) &&
+    offer.roubleEquivalent > 0
+  ) {
+    return offer.roubleEquivalent;
+  }
+  if (!offer.isBarter && offer.costs?.length === 1) {
+    const single = offer.costs[0];
+    if (resolveCostCurrencyKind(single) === "RUB") {
+      return single.count;
+    }
+  }
+  return null;
+}
+
+function resolveOfferCurrencyRank(offer: TraderItemOfferDto): number {
+  if (!offer.isBarter && offer.costs?.length === 1) {
+    const kind = resolveCostCurrencyKind(offer.costs[0]);
+    if (kind === "RUB") return 0;
+    if (kind === "USD") return 1;
+    if (kind === "EUR") return 2;
+  }
+  return 3;
+}
+
+function sumOfferRawCostCount(offer: TraderItemOfferDto): number {
+  let sum = 0;
+  for (const c of offer.costs ?? []) {
+    sum += c.count ?? 0;
+  }
+  return sum;
+}
+
+export function compareEvaluatedOffers(a: EvaluatedTraderOffer, b: EvaluatedTraderOffer): number {
+  const rankDiff = READINESS_RANK[a.readiness] - READINESS_RANK[b.readiness];
+  if (rankDiff !== 0) return rankDiff;
+
+  const barterDiff = (a.offer.isBarter ? 1 : 0) - (b.offer.isBarter ? 1 : 0);
+  if (barterDiff !== 0) return barterDiff;
+
+  if (a.offer.loyaltyLevel !== b.offer.loyaltyLevel) {
+    return a.offer.loyaltyLevel - b.offer.loyaltyLevel;
+  }
+
+  const roubleA = resolveOfferRoubleEquivalent(a.offer);
+  const roubleB = resolveOfferRoubleEquivalent(b.offer);
+  const hasRoubleA = roubleA !== null ? 0 : 1;
+  const hasRoubleB = roubleB !== null ? 0 : 1;
+  if (hasRoubleA !== hasRoubleB) {
+    return hasRoubleA - hasRoubleB;
+  }
+  if (roubleA !== null && roubleB !== null && roubleA !== roubleB) {
+    return roubleA - roubleB;
+  }
+
+  const currRankDiff = resolveOfferCurrencyRank(a.offer) - resolveOfferCurrencyRank(b.offer);
+  if (currRankDiff !== 0) return currRankDiff;
+
+  const rawSumDiff = sumOfferRawCostCount(a.offer) - sumOfferRawCostCount(b.offer);
+  if (rawSumDiff !== 0) return rawSumDiff;
+
+  const traderDiff = a.offer.traderName.localeCompare(b.offer.traderName);
+  if (traderDiff !== 0) return traderDiff;
+
+  const assortDiff = a.offer.assortId.localeCompare(b.offer.assortId);
+  if (assortDiff !== 0) return assortDiff;
+
+  return buildNormalizedCostSignature(a.offer.costs).localeCompare(
+    buildNormalizedCostSignature(b.offer.costs)
+  );
 }
 
 export function evaluateTraderOffersForTpls(
   tpls: readonly string[],
-  options: EvaluateTraderOffersOptions
+  options: EvaluateTraderOffersOptions,
+  cashBalancesOverride?: CashBalancesDto | null
 ): EvaluatedTraderOffer[] {
   const { traderOffers, taskIndex, statusMaps, traderStatusById, inventoryStacks, localeCode } =
     options;
+  const effectiveCashBalances =
+    cashBalancesOverride !== undefined ? cashBalancesOverride : options.cashBalances;
+
   if (!traderOffers || tpls.length === 0) {
     return [];
   }
@@ -265,7 +398,10 @@ export function evaluateTraderOffersForTpls(
     const list = offersMap.get(tpl);
     if (!list || list.length === 0) continue;
     for (const offer of list) {
-      const dedupeKey = `${offer.assortId.trim().toLowerCase()}|${offer.traderId.trim().toLowerCase()}|${offer.itemTpl.trim().toLowerCase()}`;
+      const costSig = buildNormalizedCostSignature(offer.costs);
+      const reqTaskId = (offer.requiredTaskId ?? "").trim().toLowerCase();
+      const reqStage = (offer.requiredTaskStage ?? "").trim().toLowerCase();
+      const dedupeKey = `${offer.assortId.trim().toLowerCase()}|${offer.traderId.trim().toLowerCase()}|${offer.itemTpl.trim().toLowerCase()}|${offer.loyaltyLevel}|${reqTaskId}|${reqStage}|${costSig}`;
       if (seenOfferKeys.has(dedupeKey)) continue;
       seenOfferKeys.add(dedupeKey);
       matchedOffers.push(offer);
@@ -276,7 +412,10 @@ export function evaluateTraderOffersForTpls(
     return [];
   }
 
-  const stacksByTpl = indexInventoryStacksByTpl(inventoryStacks);
+  const baseStacks = (inventoryStacks ?? []).filter(
+    (s) => s.count > 0 && Boolean(s.templateId?.trim())
+  );
+
   const evaluated: EvaluatedTraderOffer[] = matchedOffers.map((offer) => {
     const traderStatus = resolveTraderStatus(offer.traderId, traderStatusById);
     const traderUnlocked = traderStatus
@@ -292,10 +431,100 @@ export function evaluateTraderOffersForTpls(
       statusMaps
     );
 
+    // Per-offer mutable stack & currency pools so multiple cost rows on the same offer
+    // deduct claimed quantities instead of double-counting the same stack.
+    const offerStackPool = baseStacks.map((stack, idx) => ({
+      stack,
+      tplLower: stack.templateId.trim().toLowerCase(),
+      remaining: stack.count,
+      idx,
+    }));
+
+    const cashPool: Record<OfferCurrencyKind, number> | null =
+      effectiveCashBalances != null
+        ? {
+            RUB: Math.max(0, effectiveCashBalances.rub ?? 0),
+            USD: Math.max(0, effectiveCashBalances.usd ?? 0),
+            EUR: Math.max(0, effectiveCashBalances.eur ?? 0),
+          }
+        : null;
+
     const rawCosts = offer.costs ?? [];
-    const costSummaries: EvaluatedTraderOfferCost[] = rawCosts.map((cost) => {
-      const ownedCount = countMatchingCostInStacks(cost, stacksByTpl);
-      return {
+    const costIndices = rawCosts.map((_, idx) => idx);
+    // Claim stricter cost rows first (dogtag side + higher dogtag min level) while preserving output row order.
+    costIndices.sort((idxA, idxB) => {
+      const a = rawCosts[idxA];
+      const b = rawCosts[idxB];
+      const sideSpecA = a.dogtagSide?.trim() ? 1 : 0;
+      const sideSpecB = b.dogtagSide?.trim() ? 1 : 0;
+      if (sideSpecB !== sideSpecA) return sideSpecB - sideSpecA;
+      const lvlA = a.dogtagMinLevel ?? 0;
+      const lvlB = b.dogtagMinLevel ?? 0;
+      if (lvlB !== lvlA) return lvlB - lvlA;
+      return idxA - idxB;
+    });
+
+    const costSummaries: EvaluatedTraderOfferCost[] = new Array(rawCosts.length);
+
+    for (const rowIdx of costIndices) {
+      const cost = rawCosts[rowIdx];
+      const costTplLower = (cost.templateId ?? "").trim().toLowerCase();
+      const currencyKind = resolveCostCurrencyKind(cost);
+      const requiredCount = Math.max(0, cost.count ?? 0);
+
+      let ownedCount = 0;
+
+      if (currencyKind !== null && cashPool !== null) {
+        const stackCandidates = costTplLower
+          ? offerStackPool.filter(
+              (entry) =>
+                entry.remaining > 0 &&
+                stackMatchesOfferCost(cost, costTplLower, entry.stack, entry.tplLower)
+            )
+          : [];
+        const stackAvailable = stackCandidates.reduce((sum, e) => sum + e.remaining, 0);
+        const cashAvailable = cashPool[currencyKind];
+        ownedCount = Math.max(stackAvailable, cashAvailable);
+
+        const toDeduct = Math.min(requiredCount, ownedCount);
+        cashPool[currencyKind] = Math.max(0, cashPool[currencyKind] - toDeduct);
+        let stackDeduct = Math.min(toDeduct, stackAvailable);
+        for (const entry of stackCandidates) {
+          if (stackDeduct <= 0) break;
+          const take = Math.min(stackDeduct, entry.remaining);
+          entry.remaining -= take;
+          stackDeduct -= take;
+        }
+      } else if (costTplLower) {
+        const matchingEntries = offerStackPool.filter(
+          (entry) =>
+            entry.remaining > 0 &&
+            stackMatchesOfferCost(cost, costTplLower, entry.stack, entry.tplLower)
+        );
+        // Consume lowest qualifying dogtag level first so higher-level dogtags remain free for stricter rows
+        matchingEntries.sort((a, b) => {
+          const dogA = a.stack.dogtagLevel ?? -1;
+          const dogB = b.stack.dogtagLevel ?? -1;
+          if (dogA !== dogB) return dogA - dogB;
+          return a.idx - b.idx;
+        });
+
+        ownedCount = matchingEntries.reduce((sum, entry) => sum + entry.remaining, 0);
+        let toDeduct = Math.min(requiredCount, ownedCount);
+        for (const entry of matchingEntries) {
+          if (toDeduct <= 0) break;
+          const take = Math.min(toDeduct, entry.remaining);
+          entry.remaining -= take;
+          toDeduct -= take;
+        }
+      }
+
+      const met =
+        currencyKind !== null && cashPool === null && !offer.isBarter
+          ? true
+          : ownedCount >= requiredCount;
+
+      costSummaries[rowIdx] = {
         cost,
         templateId: cost.templateId,
         label: cost.label?.trim() || cost.templateId,
@@ -304,12 +533,15 @@ export function evaluateTraderOffersForTpls(
         dogtagMinLevel: cost.dogtagMinLevel ?? null,
         dogtagSide: cost.dogtagSide ?? null,
         ownedCount,
-        met: ownedCount >= cost.count,
+        met,
         formattedText: formatSingleTraderOfferCost(cost, localeCode),
       };
-    });
+    }
 
     const canAffordBarter = offer.isBarter ? costSummaries.every((c) => c.met) : true;
+    const canAffordCash =
+      !offer.isBarter && cashPool !== null ? costSummaries.every((c) => c.met) : true;
+    const canAfford = offer.isBarter ? canAffordBarter : canAffordCash;
 
     let readiness: TraderOfferReadiness;
     if (!traderUnlocked) {
@@ -318,7 +550,7 @@ export function evaluateTraderOffersForTpls(
       readiness = "loyalty_locked";
     } else if (!taskMet) {
       readiness = "task_locked";
-    } else if (offer.isBarter && !canAffordBarter) {
+    } else if (!canAfford) {
       readiness = "missing_barter_mats";
     } else {
       readiness = "available_now";
@@ -339,40 +571,15 @@ export function evaluateTraderOffersForTpls(
       taskMet,
       requiredTaskTitle,
       canAffordBarter,
+      canAffordCash,
+      canAfford,
       costSummaries,
       primaryCostText: formatTraderOfferCostSummary(rawCosts, localeCode),
       traderColor: resolveTraderColor(offer.traderId, taskIndex),
     };
   });
 
-  evaluated.sort((a, b) => {
-    const rankDiff = READINESS_RANK[a.readiness] - READINESS_RANK[b.readiness];
-    if (rankDiff !== 0) return rankDiff;
-
-    const barterDiff = (a.offer.isBarter ? 1 : 0) - (b.offer.isBarter ? 1 : 0);
-    if (barterDiff !== 0) return barterDiff;
-
-    if (a.offer.loyaltyLevel !== b.offer.loyaltyLevel) {
-      return a.offer.loyaltyLevel - b.offer.loyaltyLevel;
-    }
-
-    if (
-      !a.offer.isBarter &&
-      !b.offer.isBarter &&
-      a.offer.costs.length === 1 &&
-      b.offer.costs.length === 1 &&
-      a.offer.costs[0].templateId.trim().toLowerCase() ===
-        b.offer.costs[0].templateId.trim().toLowerCase()
-    ) {
-      const costDiff = a.offer.costs[0].count - b.offer.costs[0].count;
-      if (costDiff !== 0) return costDiff;
-    }
-
-    const traderDiff = a.offer.traderName.localeCompare(b.offer.traderName);
-    if (traderDiff !== 0) return traderDiff;
-
-    return a.offer.assortId.localeCompare(b.offer.assortId);
-  });
+  evaluated.sort(compareEvaluatedOffers);
 
   return evaluated;
 }

@@ -54,12 +54,13 @@ public sealed class ProfileSkillProgressSnapshotProvider
     private PreparedSkillProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var localeCode = _skillDisplayNames.ActiveLocaleCode;
+        var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         return _snapshotCache.GetOrCreate(
             $"skills:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, tree ?? _taskIndexProvider.GetOrBuildTree(), localeCode),
-            cached => tree is null || cached.Version.IndexVersion == tree.IndexVersion);
+            () => PrepareSnapshotCore(resolved, effectiveTree, localeCode),
+            cached => cached.Version.IndexVersion == effectiveTree.IndexVersion);
     }
 
     private PreparedSkillProgressSnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree, string localeCode)

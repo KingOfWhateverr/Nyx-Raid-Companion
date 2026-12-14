@@ -135,15 +135,27 @@ when `null`) describing raid-prep and loadout requirements:
 - `equipmentExclusiveGroups` / `equipmentExclusiveGroupLabels`: optional nested forbidden gear groups (`string[][]`)
   from `equipmentExclusive`
 - `distance`: optional `TaskNumericComparisonDto` (`{ compareMethod, value }`) when `value > 0`
+- `bodyParts` / `weaponCalibers`: optional lists of qualifying hit locations and ammunition calibers
+- `healthEffects`: optional array of SPT health-effect condition objects
+- `distanceMin` / `distanceMax`: optional lower and upper bounds, each a `TaskNumericComparisonDto`
+- `exitStatuses`: optional list of qualifying raid exit statuses
+- `plantTimeSeconds`: optional planting time in seconds
+- `oneSessionOnly`: `true` when the objective must be completed in one raid, omitted when false
+
+### Failure rules
+
+The tree index includes normalized `failRules` (`TaskFailRuleDto[]`) alongside the `failConditions` trees.
+`counterThreshold` gives the value that triggers a counter-based rule when the threshold exceeds one.
 
 ### Reward attribution (`TaskRewardDto`)
 
 Alongside `type`, `label`, `amount`, `sourceItemTpl`, and `stage` (`"Started"` for on-accept unlocks), `TaskRewardDto`
 includes optional fields (omitted when `null`):
 
-- `targetTraderId`: target trader ID for `TraderStanding` and `TraderStandingRestore` rewards (resolved from `target`
-  or `traderId`, falling back to the task's own trader)
-- `standingDelta`: signed numeric reputation delta (`double?`) from the reward's `value`
+- `targetTraderId`: target trader ID for standing rewards, resolved from `target` or `traderId` and falling back
+  to the task's own trader
+- `standingDelta`: signed reputation change from the reward's `value`
+- `standingValue`: absolute reputation value for `TraderStandingReset` rewards
 
 ### Pinned tasks, Hideout stages, and crafts (`data/pins.json`)
 
@@ -151,12 +163,14 @@ Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` b
 (`PinnedTasksDocumentDto`, schema version `1`):
 
 - `schemaVersion`: `1`
-- `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` task IDs (trimmed, case-insensitive
-  deduplicated, capped at `500` per profile; empty profiles are removed on save)
+- `byProfileId`: case-insensitive map of `profileId` to normalized `string[]` task IDs. IDs are trimmed,
+  deduplicated case-insensitively, and capped at `500` per profile.
 - `hideoutByProfileId`: case-insensitive map of `profileId` to normalized `"<areaType>:<level>"` Hideout stage keys
-  (`areaType >= 0`, `level >= 1`, trimmed, deduplicated, capped at `500` per profile; empty profiles are removed on save)
-- `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs (trimmed,
-  case-insensitive deduplicated, capped at `500` per profile; empty profiles are removed on save)
+  (`areaType >= 0`, `level >= 1`). Keys are trimmed, deduplicated, and capped at `500` per profile.
+- `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs.
+  IDs are trimmed, deduplicated case-insensitively, and capped at `500` per profile.
+
+A saved empty pin list or notes map still sets `initialized` in the corresponding settings response.
 
 ### Portable client backup (`nyx-raid-companion-backup` v2)
 
@@ -184,8 +198,9 @@ or back up configurations across browsers and SPT installs.
 - **`TraderItemOfferDto` (`traderOffers[tpl]`)**: `assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`,
   `isBarter`, `costs` (`TraderOfferCostItemDto[]`: `templateId`, `label`, `count`, `isCurrency`, optional
   `dogtagMinLevel`, optional `dogtagSide`), optional `requiredTaskId`, optional `requiredTaskStage`, and optional
-  `buyRestrictionMax`. Indexed from `TradersTable` by `SptTraderAssortOfferCatalog` (capped at 6 deduplicated offers per
-  template) and filtered to tracked item templates.
+  `buyRestrictionMax`. `roubleEquivalent` is optional and expresses cash costs in RUB. `bundleItemTpl` and
+  `bundleItemLabel` identify the parent item when a requested mod is sold in a bundle. `SptTraderAssortOfferCatalog`
+  indexes `TradersTable`, deduplicates offers, and caps results at 6 offers per tracked template.
 
 ### Required items and placement objectives
 
@@ -276,20 +291,24 @@ constructing `completeTimeUnix`, `firByTpl`, `totalByTpl`, trader/skill progress
   `templateId` (so progress views join the typed Hideout catalog to profile inventory without parsing labels), and
   optional `areaType` (omitted when `null`, set on `Area` prerequisites).
 - `HideoutCraftRecipeDto`: `recipeId`, `areaType`, `areaName`, `requiredAreaLevel`, `endProductTpl`, `endProductLabel`,
-  `count`, `productionTimeSeconds`, `requiredTaskIds`, and `ingredients` (`HideoutCraftIngredientDto[]`).
+  `count`, `productionTimeSeconds`, `requiredTaskIds`, `ingredients` (`HideoutCraftIngredientDto[]`), `isLocked`, and
+  `isUnlocked`. Both lock flags are omitted when false.
 - `HideoutCraftIngredientDto`: `templateId`, `label`, `count`, `isTool`, `requiresFoundInRaid`, and `inStashCount`
-  (counted from FiR stock when `requiresFoundInRaid` is `true`, otherwise total stash stock).
+  (counted from FiR stock when `requiresFoundInRaid` is `true`, otherwise total stash stock). The optional
+  `inActiveCraftCount` counts units committed to active crafts and is omitted when zero.
 - `HideoutActiveCraftDto`: `recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
   `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`, `isScavCase`,
-  and `isCultistCircle`.
+  and `isCultistCircle`. `isPaused` is omitted when false and `remainingSeconds` is the time left on a paused craft
+  when available.
+
 Full skill responses include `apiVersion`, `indexVersion`, `skillsVersion`, `generatedAtUtc`, and `profile` alongside
-`groups`. Full achievement responses (`AchievementProgressResponseDto`, with `AchievementProgressVersionResponseDto` and
-`AchievementProgressUnchangedResponseDto` in `AchievementProgressDtos.cs`) include `apiVersion`, `achievementsVersion`,
+`groups`. Full achievement responses (`AchievementProgressResponseDto`) include `apiVersion`, `achievementsVersion`,
 `generatedAtUtc`, `profile`, `summary` (`AchievementProgressSummaryDto` totals/unlocked across `common`, `rare`, and
 `legendary` tiers), and `achievements` (`AchievementEntryDto[]` with `achievementId`, `name`, `description`, `rarity`,
 `side`, `hidden`, `isCustom`, `index`, `imageUrl`, `isUnlocked`, `unlockedAtUnix`, `progressPercent`, `showConditions`,
-`showProgress`, `progressBarEnabled`, `conditions` as `AchievementConditionProgressDto[]`, and `rewards`). The unified
-`/raidboard/api/versions` endpoint supplies version metadata.
+`showProgress`, `progressBarEnabled`, `conditions` as `AchievementConditionProgressDto[]`, `rewards`, and
+`isUnobtainable`). The `isUnobtainable` flag marks achievements that cannot currently be earned.
+The unified `/raidboard/api/versions` endpoint supplies version metadata.
 
 Full task status responses (`/raidboard/api/status`) include `profile.experience`, optional
 `tasks[].availableAfterUnlockUnix`, and optional `repeatableTasks` (`RepeatableTaskDto[]`, omitted when `null`). Each
@@ -300,18 +319,20 @@ optional `raidConstraints`).
 
 Full required-item inventory responses include `apiVersion`, `indexVersion`, `itemsVersion`, `generatedAtUtc`,
 `profile`, `trackedTemplateCount`, `items`, optional `categoryCounts` (`Dictionary<string,
-RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`), and optional `loadout`
-(`PmcLoadoutSnapshotDto`, omitted when `null`). `itemsVersion` incorporates profile metadata, tracked template IDs,
-`items` (including `equippedCount`), `categoryCounts`, and `loadout` so any loadout, equipped-item, or task-pouch
-change produces a new version token. The `items` array contains only tracked templates with a nonzero inventory count.
+RequiredItemCategoryCountDto>`, omitted when `null`, where each entry is `{ total, fir }`), optional `loadout`
+(`PmcLoadoutSnapshotDto`), optional `ownedKeys`, and optional `cashBalances` (`CashBalancesDto` with integer totals
+`rub`, `usd`, and `eur`). `itemsVersion` incorporates profile metadata, tracked template IDs, `items`,
+`categoryCounts`, `loadout`, `ownedKeys`, and `cashBalances`. The `items` array contains only tracked templates
+with a nonzero inventory count.
 Each entry is a qualifier-aware stack bucket (`RequiredItemInventoryStackDto`):
 
 ```text
-{ templateId, count, foundInRaid, dogtagLevel?, durabilityPercent?, isEncoded?, equippedCount? }
+{ templateId, count, foundInRaid, dogtagLevel?, dogtagSide?, durabilityPercent?, isEncoded?, equippedCount? }
 ```
 
 When nonzero, `equippedCount` (omitted when `0`) tracks how many units in that stack bucket are currently worn in PMC
 equipment slots or attached to equipped weapons, without counting items stored in backpack/rig pockets or stash cargo.
+`dogtagSide` records the PMC faction for qualifying dogtag stacks when known.
 
 When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and task
 inventories via `PmcLoadoutSnapshotExtractor`:
@@ -322,8 +343,9 @@ inventories via `PmcLoadoutSnapshotExtractor`:
 - `equippedGear` (`LoadoutItemRefDto[]`): `{ templateId, label, slotId? }` (`slotId` omitted when `null`) covering
   worn gear slots (`Headwear`, `FaceCover`, `Earpiece`, `Eyewear`, `ArmBand`, `ArmorVest`, `TacticalVest`, `Backpack`)
   plus mounted `mod_*` accessories under `Headwear`, `FaceCover`, or `Eyewear` (excluding armor plates/soft inserts).
-- `carriedItems` (`CarriedLoadoutItemDto[]`): `{ templateId, label, count, firCount, inSecuredContainerCount }` summed
-  across `Pockets`, `Backpack`, `SecuredContainer`, and non-armor cargo inside `TacticalVest`.
+- `carriedItems` (`CarriedLoadoutItemDto[]`): each entry has `templateId`, `label`, `count`, `firCount`, and
+  `inSecuredContainerCount` for items in PMC pockets, backpack, secure container, rig cargo, and special slots.
+  `inSpecialSlotCount` records the subset in special slots and is omitted when zero.
 - `taskRaidItems` (`TaskInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's in-raid task
   pouch (`Inventory.QuestRaidItems`).
 - `taskStashItems` (`TaskInventoryItemDto[]`): `{ itemId, templateId, label }` for items in the PMC's off-raid
@@ -370,8 +392,9 @@ Full 17-language SPT localization is supported across backend indexing and the W
 `ch`, `cz`, `en`, `es`, `es-mx`, `fr`, `ge`, `hu`, `it`, `jp`, `kr`, `pl`, `po`, `ro`, `ru`, `sk`, and `tu`:
 
 - **Active overlay and English fallback (`SptLocaleCatalog`)**: `LocaleSettingsStore` persists `data/locale.json`
-  (initializing from SPT's `LocaleService.GetDesiredGameLocale()` when supported, or `"en"` otherwise). `SptLocaleCatalog`
-  loads English (`en`) as the base dictionary and overlays non-empty entries from `LocaleService.GetLocaleDb(targetLocale)`
+  (initializing from SPT's `LocaleService.GetDesiredGameLocale()` when supported, or `"en"` otherwise).
+  `SptLocaleCatalog` loads English (`en`) as the base dictionary and overlays non-empty entries from
+  `LocaleService.GetLocaleDb(targetLocale)`
   per key, preserving per-key English fallback for modded or partially translated keys.
 - **Invariant English lookups**: `SptLocaleCatalog.TryGetEnglishGlobalLocaleValue` exposes the un-overlaid English table
   so `TaskObjectiveMapFinalizer` (`MapLocaleTextMatcher`) and `GlobalLocaleFallbackScanner` remain language-independent.

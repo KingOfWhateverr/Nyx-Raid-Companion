@@ -1,8 +1,10 @@
 import type {
+  HideoutCraftRecipeDto,
   HideoutProgressResponseDto,
   RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
   TaskItemRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
@@ -13,6 +15,7 @@ import {
   type GunsmithTaskEntry,
   getTaskDisplayTitle,
   getTaskStatus,
+  isInactiveBtrChoiceTask,
   isNonRaidMapId,
   isTaskActiveStatus,
   isTaskAvailableStatus,
@@ -21,6 +24,8 @@ import {
 } from "./taskIndex";
 
 export type AllocationSourceTier = "active" | "available" | "locked" | "hideout";
+
+export type AllocationPriorityMode = "tasks_first" | "hideout_first" | "balanced";
 
 export interface ItemQualifierInfo {
   dogtagLevel: number | null;
@@ -85,7 +90,7 @@ export interface ItemAllocationGroup {
 }
 
 export interface ItemAllocationOptions {
-  priorityMode?: "tasks_first" | "hideout_first";
+  priorityMode?: AllocationPriorityMode;
   sourceFilter?: "all" | "tasks" | "hideout";
   nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
@@ -93,7 +98,11 @@ export interface ItemAllocationOptions {
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
+  pinnedCraftIds?: ReadonlySet<string>;
+  pinnedCraftRecipes?: readonly HideoutCraftRecipeDto[];
 }
+
+export type BuildItemAllocationsInput = ItemAllocationOptions;
 
 export interface ItemAllocationResult {
   groups: ItemAllocationGroup[];
@@ -106,6 +115,7 @@ export interface GunsmithReadinessItem {
   tpl: string;
   ownedCount: number;
   equippedCount: number;
+  requiredCount?: number;
 }
 
 export interface GunsmithReadinessResult {
@@ -144,6 +154,11 @@ export function isCurrencyTemplateId(tpl: string | null | undefined): boolean {
 export function isHandInObjectiveType(value: string | null | undefined): boolean {
   const lower = (value ?? "").trim().toLowerCase();
   return lower === "handoveritem" || lower === "itemhandover" || lower === "itemdelivery";
+}
+
+export function isAcquisitionObjectiveType(value: string | null | undefined): boolean {
+  const lower = (value ?? "").trim().toLowerCase();
+  return lower === "finditem" || lower === "collectitem";
 }
 
 function qualifierKey(req: ItemQualifierInfo): string {
@@ -267,6 +282,8 @@ export interface PairedTaskRequirement {
   totalRequired: number;
   alreadyHandedOver: number;
   remainingNeeded: number;
+  firNeeded?: number;
+  nonFirNeeded?: number;
   mapId: string | null;
 }
 
@@ -306,48 +323,40 @@ export function pairObjectiveItemsForTask(
     bySig.set(sig, list);
   }
 
+  const computeCompletedProgress = (
+    entries: readonly RawObjectiveItemInput[],
+    cap: number
+  ): number => {
+    if (cap <= 0) return 0;
+    if (taskStatus === TaskStatus.Success) return cap;
+    let done = 0;
+    for (const entry of entries) {
+      if (entry.isComplete) {
+        done += entry.requirement.quantity;
+      } else {
+        done += Math.min(entry.requirement.quantity, Math.max(0, entry.currentProgress));
+      }
+    }
+    return Math.min(cap, done);
+  };
+
   const results: PairedTaskRequirement[] = [];
-  for (const [signature, items] of bySig.entries()) {
-    const handIns = items.filter((item) => item.isHandIn);
-    const nonHandIns = items.filter((item) => !item.isHandIn);
 
-    const findTotal = nonHandIns.reduce((sum, item) => sum + item.requirement.quantity, 0);
-    const handInTotal = handIns.reduce((sum, item) => sum + item.requirement.quantity, 0);
-
-    let totalRequired: number;
-    if (handIns.length > 0 && nonHandIns.length > 0) {
-      totalRequired = Math.max(handInTotal, findTotal);
-    } else if (handIns.length > 0) {
-      totalRequired = handInTotal;
-    } else {
-      totalRequired = findTotal;
-    }
-
-    let alreadyHandedOver = 0;
-    if (taskStatus === TaskStatus.Success) {
-      alreadyHandedOver = totalRequired;
-    } else if (handIns.length > 0) {
-      for (const h of handIns) {
-        if (h.isComplete) {
-          alreadyHandedOver += h.requirement.quantity;
-        } else {
-          alreadyHandedOver += Math.min(h.requirement.quantity, Math.max(0, h.currentProgress));
-        }
-      }
-    } else {
-      let completedQty = 0;
-      for (const nh of nonHandIns) {
-        if (nh.isComplete) {
-          completedQty += nh.requirement.quantity;
-        }
-      }
-      alreadyHandedOver = Math.min(totalRequired, completedQty);
-    }
-
-    const remainingNeeded = Math.max(0, totalRequired - alreadyHandedOver);
-    const primary = handIns[0] ?? nonHandIns[0];
-    const foundInRaid = items.some((i) => i.requirement.foundInRaid);
-    const mapId = items.find((i) => i.mapId)?.mapId ?? null;
+  const emitPaired = (
+    signature: string,
+    primary: RawObjectiveItemInput,
+    foundInRaid: boolean,
+    totalRequired: number,
+    alreadyHandedOver: number,
+    mapId: string | null
+  ) => {
+    if (totalRequired <= 0) return;
+    const clampedHandedOver = Math.min(totalRequired, Math.max(0, alreadyHandedOver));
+    const remainingNeeded = Math.max(0, totalRequired - clampedHandedOver);
+    const requirement: TaskItemRequirementDto =
+      primary.requirement.foundInRaid === foundInRaid
+        ? primary.requirement
+        : { ...primary.requirement, foundInRaid };
 
     results.push({
       taskId,
@@ -358,19 +367,175 @@ export function pairObjectiveItemsForTask(
       isKappaRequired,
       isRepeatable,
       signature,
-      requirement: primary.requirement,
+      requirement,
       objectiveId: primary.objectiveId,
       objectiveType: primary.objectiveType,
       conditionText: primary.conditionText,
       foundInRaid,
       totalRequired,
-      alreadyHandedOver,
+      alreadyHandedOver: clampedHandedOver,
       remainingNeeded,
+      firNeeded: foundInRaid ? remainingNeeded : 0,
+      nonFirNeeded: foundInRaid ? 0 : remainingNeeded,
       mapId,
     });
+  };
+
+  for (const [signature, items] of bySig.entries()) {
+    const handIns = items.filter((item) => item.isHandIn);
+    const acquisitions = items.filter(
+      (item) => !item.isHandIn && isAcquisitionObjectiveType(item.objectiveType)
+    );
+    const standalones = items.filter(
+      (item) => !item.isHandIn && !isAcquisitionObjectiveType(item.objectiveType)
+    );
+
+    // 1. Pair ONLY acquisition objectives (FindItem / CollectItem) with HandoverItem objectives,
+    //    keeping separate FIR and non-FIR demands instead of promoting mixed demands to all-FIR.
+    if (handIns.length > 0 || acquisitions.length > 0) {
+      const firHandIns = handIns.filter((h) => h.requirement.foundInRaid);
+      const nonFirHandIns = handIns.filter((h) => !h.requirement.foundInRaid);
+      const firAcqs = acquisitions.filter((a) => a.requirement.foundInRaid);
+      const nonFirAcqs = acquisitions.filter((a) => !a.requirement.foundInRaid);
+
+      const firHandInTotal = firHandIns.reduce((s, h) => s + h.requirement.quantity, 0);
+      const nonFirHandInTotal = nonFirHandIns.reduce((s, h) => s + h.requirement.quantity, 0);
+      const handInTotal = firHandInTotal + nonFirHandInTotal;
+
+      const firAcqTotal = firAcqs.reduce((s, a) => s + a.requirement.quantity, 0);
+      const nonFirAcqTotal = nonFirAcqs.reduce((s, a) => s + a.requirement.quantity, 0);
+      const acqTotal = firAcqTotal + nonFirAcqTotal;
+
+      const pairedTotal =
+        handIns.length > 0 && acquisitions.length > 0
+          ? Math.max(handInTotal, acqTotal)
+          : handIns.length > 0
+            ? handInTotal
+            : acqTotal;
+
+      const unpairedAcqExcess = Math.max(0, pairedTotal - handInTotal);
+      const firAcqExcess = Math.min(unpairedAcqExcess, Math.max(0, firAcqTotal - firHandInTotal));
+      const firTotal = firHandInTotal + firAcqExcess;
+      const nonFirTotal = Math.max(0, pairedTotal - firTotal);
+
+      const pairGroupMapId =
+        handIns.find((i) => i.mapId)?.mapId ?? acquisitions.find((i) => i.mapId)?.mapId ?? null;
+
+      if (firTotal > 0) {
+        const firDoneFromHandIn = computeCompletedProgress(firHandIns, firHandInTotal);
+        const firDoneFromAcq =
+          firAcqExcess > 0
+            ? Math.max(0, computeCompletedProgress(firAcqs, firAcqTotal) - firHandInTotal)
+            : 0;
+        const primaryFir = firHandIns[0] ?? firAcqs[0] ?? handIns[0] ?? acquisitions[0];
+        emitPaired(
+          signature,
+          primaryFir,
+          true,
+          firTotal,
+          firDoneFromHandIn + Math.min(firAcqExcess, firDoneFromAcq),
+          pairGroupMapId
+        );
+      }
+
+      if (nonFirTotal > 0) {
+        const nonFirAcqExcess = Math.max(0, nonFirTotal - nonFirHandInTotal);
+        const nonFirDoneFromHandIn = computeCompletedProgress(nonFirHandIns, nonFirHandInTotal);
+        const nonFirDoneFromAcq =
+          nonFirAcqExcess > 0
+            ? Math.max(
+                0,
+                computeCompletedProgress(
+                  nonFirAcqs.length > 0 ? nonFirAcqs : acquisitions,
+                  nonFirAcqs.length > 0 ? nonFirAcqTotal : acqTotal
+                ) - nonFirHandInTotal
+              )
+            : 0;
+        const primaryNonFir = nonFirHandIns[0] ?? nonFirAcqs[0] ?? handIns[0] ?? acquisitions[0];
+        emitPaired(
+          signature,
+          primaryNonFir,
+          false,
+          nonFirTotal,
+          nonFirDoneFromHandIn + Math.min(nonFirAcqExcess, nonFirDoneFromAcq),
+          pairGroupMapId
+        );
+      }
+    }
+
+    // 2. Standalone objectives (Plant / PlaceBeacon / LeaveItemAtLocation / etc.) never collapse
+    //    with HandoverItem objectives, and subtract both completed siblings and partial live progress.
+    if (standalones.length > 0) {
+      const firStandalones = standalones.filter((s) => s.requirement.foundInRaid);
+      const nonFirStandalones = standalones.filter((s) => !s.requirement.foundInRaid);
+
+      if (firStandalones.length > 0) {
+        const total = firStandalones.reduce((s, x) => s + x.requirement.quantity, 0);
+        const done = computeCompletedProgress(firStandalones, total);
+        const mapId = firStandalones.find((x) => x.mapId)?.mapId ?? null;
+        emitPaired(signature, firStandalones[0], true, total, done, mapId);
+      }
+
+      if (nonFirStandalones.length > 0) {
+        const total = nonFirStandalones.reduce((s, x) => s + x.requirement.quantity, 0);
+        const done = computeCompletedProgress(nonFirStandalones, total);
+        const mapId = nonFirStandalones.find((x) => x.mapId)?.mapId ?? null;
+        emitPaired(signature, nonFirStandalones[0], false, total, done, mapId);
+      }
+    }
   }
 
   return results;
+}
+
+export function collectTaskPairedRequirements(
+  task: TaskBranchDto,
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): PairedTaskRequirement[] {
+  const taskStatus = getTaskStatus(task.taskId, statusMaps);
+  const flat =
+    index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+  const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
+
+  const rawItems: RawObjectiveItemInput[] = [];
+  for (const { node: obj } of flat) {
+    const live = statusMaps?.objectiveById.get(obj.objectiveId);
+    const isComplete =
+      live?.state === ObjectiveProgressState.Complete ||
+      Boolean(obj.conditionId && completedSet?.has(obj.conditionId));
+    const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
+
+    const mapId = extractMapIdsFromRef(obj.map).find((id) => !isNonRaidMapId(id)) ?? null;
+    for (const req of obj.requiredItems ?? []) {
+      rawItems.push({
+        objectiveId: obj.objectiveId,
+        objectiveType: obj.taskType || "",
+        conditionText: obj.conditionText || "",
+        requirement: req,
+        isHandIn: isHandInObjectiveType(obj.taskType),
+        isComplete,
+        currentProgress,
+        mapId,
+      });
+    }
+  }
+
+  if (rawItems.length === 0) {
+    return [];
+  }
+
+  const traderMeta = index.traderById.get(task.traderId);
+  return pairObjectiveItemsForTask(
+    task.taskId,
+    getTaskDisplayTitle(task),
+    task.traderId,
+    traderMeta?.name ?? task.traderId,
+    taskStatus,
+    index.kappaRequiredIds.has(task.taskId),
+    false,
+    rawItems
+  );
 }
 
 export function collectDedupedTaskRequirements(
@@ -389,48 +554,17 @@ export function collectDedupedTaskRequirements(
     }
 
     const taskStatus = getTaskStatus(task.taskId, statusMaps);
-    const flat =
-      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
-    const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
-
-    const rawItems: RawObjectiveItemInput[] = [];
-    for (const { node: obj } of flat) {
-      const live = statusMaps?.objectiveById.get(obj.objectiveId);
-      const isComplete =
-        live?.state === ObjectiveProgressState.Complete ||
-        Boolean(obj.conditionId && completedSet?.has(obj.conditionId));
-      const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
-
-      const mapId = extractMapIdsFromRef(obj.map).find((id) => !isNonRaidMapId(id)) ?? null;
-      for (const req of obj.requiredItems ?? []) {
-        rawItems.push({
-          objectiveId: obj.objectiveId,
-          objectiveType: obj.taskType || "",
-          conditionText: obj.conditionText || "",
-          requirement: req,
-          isHandIn: isHandInObjectiveType(obj.taskType),
-          isComplete,
-          currentProgress,
-          mapId,
-        });
-      }
+    if (isTaskFailedStatus(taskStatus)) {
+      continue;
+    }
+    if (isInactiveBtrChoiceTask(task, index, statusMaps, pinnedTaskIds)) {
+      continue;
     }
 
-    if (rawItems.length === 0) continue;
-
-    const traderMeta = index.traderById.get(task.traderId);
-    results.push(
-      ...pairObjectiveItemsForTask(
-        task.taskId,
-        getTaskDisplayTitle(task),
-        task.traderId,
-        traderMeta?.name ?? task.traderId,
-        taskStatus,
-        index.kappaRequiredIds.has(task.taskId),
-        false,
-        rawItems
-      )
-    );
+    const paired = collectTaskPairedRequirements(task, index, statusMaps);
+    if (paired.length > 0) {
+      results.push(...paired);
+    }
   }
 
   if (options.includeRepeatables !== false) {
@@ -438,7 +572,7 @@ export function collectDedupedTaskRequirements(
       const isIncluded =
         isTaskActiveStatus(rq.status) ||
         (includeAvailableRepeatables && isTaskAvailableStatus(rq.status));
-      if (!isIncluded) {
+      if (!isIncluded || isTaskFailedStatus(rq.status)) {
         continue;
       }
       if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) {
@@ -494,21 +628,42 @@ function tierForTaskStatus(status: TaskStatus): AllocationSourceTier {
 }
 
 function tierRank(
-  commitment: Pick<ItemAllocationCommitment, "tier" | "isNextHideoutStage">,
-  priorityMode: "tasks_first" | "hideout_first"
+  commitment: Pick<ItemAllocationCommitment, "tier" | "source" | "isNextHideoutStage">,
+  priorityMode: AllocationPriorityMode
 ): number {
   if (priorityMode === "hideout_first") {
-    if (commitment.tier === "hideout") {
-      return commitment.isNextHideoutStage ? 0 : 1;
+    if (commitment.source === "hideout") {
+      if (commitment.tier === "active") return 0;
+      return commitment.isNextHideoutStage ? 1 : 2;
     }
     switch (commitment.tier) {
       case "active":
-        return 2;
-      case "available":
         return 3;
-      case "locked":
+      case "available":
         return 4;
+      case "locked":
+        return 5;
+      case "hideout":
+        return commitment.isNextHideoutStage ? 1 : 2;
     }
+  }
+
+  if (priorityMode === "balanced") {
+    if (commitment.tier === "active") {
+      return 0;
+    }
+    if (
+      commitment.tier === "available" ||
+      (commitment.source === "hideout" && commitment.isNextHideoutStage)
+    ) {
+      return 1;
+    }
+    return 2;
+  }
+
+  if (commitment.source === "hideout") {
+    if (commitment.tier === "active") return 3;
+    return commitment.isNextHideoutStage ? 4 : 5;
   }
 
   switch (commitment.tier) {
@@ -519,7 +674,7 @@ function tierRank(
     case "locked":
       return 2;
     case "hideout":
-      return 3;
+      return commitment.isNextHideoutStage ? 4 : 5;
   }
 }
 
@@ -601,7 +756,7 @@ export function buildItemAllocations(
       const group = ensureGroup(req.signature, tpls, labels, qualifiers, req.conditionText);
 
       group.commitments.push({
-        id: `${req.isRepeatable ? "repeatable" : "task"}|${req.taskId}|${req.signature}`,
+        id: `${req.isRepeatable ? "repeatable" : "task"}|${req.taskId}|${req.objectiveId}|${req.foundInRaid ? "fir" : "any"}|${req.signature}`,
         groupKey: req.signature,
         source: "task",
         tier: tierForTaskStatus(req.taskStatus),
@@ -627,14 +782,6 @@ export function buildItemAllocations(
     // 1b. Scan unfinished tasks' weaponAssembly objectives (Gunsmith weapons + required mod parts).
     // Note: requiredCategoryIds are intentionally excluded here because generic category IDs lack
     // weapon compatibility metadata and would falsely lock unrelated parts in stash.
-    const ownedTplSet = new Set<string>();
-    for (const stack of inventoryStacks ?? []) {
-      const tpl = stack.templateId?.trim().toLowerCase();
-      if (tpl && stack.count > 0) {
-        ownedTplSet.add(tpl);
-      }
-    }
-
     const emptyQualifiers: ItemQualifierInfo = {
       dogtagLevel: null,
       minDurability: null,
@@ -649,6 +796,9 @@ export function buildItemAllocations(
 
       const taskStatus = getTaskStatus(task.taskId, statusMaps);
       if (taskStatus === TaskStatus.Success || isTaskFailedStatus(taskStatus)) {
+        continue;
+      }
+      if (isInactiveBtrChoiceTask(task, index, statusMaps, options.pinnedTaskIds)) {
         continue;
       }
 
@@ -674,21 +824,27 @@ export function buildItemAllocations(
           continue;
         }
 
-        const addWeaponAssemblyItem = (tpl: string, label: string, role: "base" | "part") => {
+        const addWeaponAssemblyCommitment = (
+          tpls: string[],
+          labels: string[],
+          role: "base" | "part",
+          quantity: number
+        ) => {
+          if (tpls.length === 0 || quantity <= 0) return;
           const reqDto: TaskItemRequirementDto = {
-            targetItemTpls: [tpl],
-            targetItemLabels: [label],
-            quantity: 1,
+            targetItemTpls: tpls,
+            targetItemLabels: labels,
+            quantity,
             foundInRaid: false,
             targetMatch: "AnyOf",
           };
           const sig = buildRequirementSignature(reqDto);
           const group = ensureGroup(
             sig,
-            [tpl],
-            [label],
+            tpls,
+            labels,
             emptyQualifiers,
-            obj.conditionText || label
+            obj.conditionText || labels.join(" / ")
           );
           group.commitments.push({
             id: `task|${task.taskId}|weaponAssembly|${obj.objectiveId}|${role}|${sig}`,
@@ -705,16 +861,16 @@ export function buildItemAllocations(
             isNextHideoutStage: false,
             isRepeatable: false,
             foundInRaid: false,
-            totalRequired: 1,
+            totalRequired: quantity,
             alreadyHandedOver: 0,
-            remainingNeeded: 1,
+            remainingNeeded: quantity,
             allocatedFromStash: 0,
-            shortage: 1,
+            shortage: quantity,
             taskStatus,
           });
         };
 
-        // Base weapon: reserve 1 owned variant if present, otherwise the primary first variant
+        // Base weapon: emit Single when 1 weapon accepted, or AnyOf across all accepted base weapons
         const baseVariants: Array<{ tpl: string; label: string }> = [];
         const seenBaseLower = new Set<string>();
         const targetTpls = spec.targetItemTpls ?? [];
@@ -727,32 +883,46 @@ export function buildItemAllocations(
             baseVariants.push({ tpl, label });
           }
         }
-        if (baseVariants.length === 1) {
-          addWeaponAssemblyItem(baseVariants[0].tpl, baseVariants[0].label, "base");
-        } else if (baseVariants.length > 1) {
-          const chosenBase =
-            baseVariants.find((v) => ownedTplSet.has(v.tpl.toLowerCase())) ?? baseVariants[0];
-          addWeaponAssemblyItem(chosenBase.tpl, chosenBase.label, "base");
+        if (baseVariants.length > 0) {
+          addWeaponAssemblyCommitment(
+            baseVariants.map((v) => v.tpl),
+            baseVariants.map((v) => v.label),
+            "base",
+            1
+          );
         }
 
-        // Required mod parts: 1 non-FIR demand each
-        const seenPartsLower = new Set<string>();
+        // Required mod parts: count actual occurrences per template ID so presets requiring 2x of the same mount demand 2 units
+        const partCountByLower = new Map<string, { tpl: string; label: string; count: number }>();
         const partTpls = spec.containsItemTpls ?? [];
         for (let i = 0; i < partTpls.length; i++) {
           const tpl = partTpls[i]?.trim();
           const lower = tpl?.toLowerCase();
-          if (tpl && lower && !seenPartsLower.has(lower)) {
-            seenPartsLower.add(lower);
-            const label = spec.containsItemLabels?.[i]?.trim() || tpl;
-            addWeaponAssemblyItem(tpl, label, "part");
+          if (!tpl || !lower) continue;
+          const label = spec.containsItemLabels?.[i]?.trim() || tpl;
+          const existing = partCountByLower.get(lower);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            partCountByLower.set(lower, { tpl, label, count: 1 });
           }
+        }
+        for (const part of partCountByLower.values()) {
+          addWeaponAssemblyCommitment([part.tpl], [part.label], "part", part.count);
         }
       }
     }
   }
 
-  // 2. Collect upcoming hideout item requirements
+  // 2. Collect upcoming hideout item requirements & pinned craft commitments
   if (sourceFilter !== "tasks") {
+    const emptyHideoutQualifiers: ItemQualifierInfo = {
+      dogtagLevel: null,
+      minDurability: null,
+      maxDurability: null,
+      isEncoded: false,
+    };
+
     for (const area of hideoutProgress?.areas ?? []) {
       const stages =
         area.upcomingStages && area.upcomingStages.length > 0
@@ -770,7 +940,8 @@ export function buildItemAllocations(
         if (pinnedOnly && !pinnedHideoutTargets?.has(pinKey)) {
           continue;
         }
-        const isConstructingThisStage = area.isConstructing && stageIdx === 0;
+        const isImmediateNextStage = stage.level === area.currentLevel + 1;
+        const isConstructingThisStage = Boolean(area.isConstructing && isImmediateNextStage);
         for (let reqIdx = 0; reqIdx < stage.requirements.length; reqIdx++) {
           const req = stage.requirements[reqIdx];
           if (
@@ -782,23 +953,13 @@ export function buildItemAllocations(
             continue;
           }
           const tpl = req.templateId.trim();
-          const sig = `Single|${qualifierKey({
-            dogtagLevel: null,
-            minDurability: null,
-            maxDurability: null,
-            isEncoded: false,
-          })}|${tpl.toLowerCase()}`;
+          const sig = `Single|${qualifierKey(emptyHideoutQualifiers)}|${tpl.toLowerCase()}`;
 
           const group = ensureGroup(
             sig,
             [tpl],
             [req.display || tpl],
-            {
-              dogtagLevel: null,
-              minDurability: null,
-              maxDurability: null,
-              isEncoded: false,
-            },
+            emptyHideoutQualifiers,
             req.display || tpl
           );
 
@@ -815,7 +976,7 @@ export function buildItemAllocations(
             objectiveId: `hideout:${area.type}:${stage.level}:${reqIdx}`,
             objectiveType: "Hideout",
             isKappaRequired: false,
-            isNextHideoutStage: stageIdx === 0,
+            isNextHideoutStage: isImmediateNextStage || stageIdx === 0,
             hideoutAreaType: area.type,
             hideoutStageLevel: stage.level,
             foundInRaid: req.requiresFoundInRaid,
@@ -829,13 +990,191 @@ export function buildItemAllocations(
         }
       }
     }
+
+    // 2b. Pinned craft commitments: consumables additive per craft, reusable tools deduplicated via Math.max per template ID
+    const resolvedPinnedCrafts: HideoutCraftRecipeDto[] = [];
+    const seenPinnedRecipeIds = new Set<string>();
+    const pushPinnedRecipe = (recipe: HideoutCraftRecipeDto) => {
+      const idKey = recipe.recipeId?.trim().toLowerCase();
+      if (!idKey || seenPinnedRecipeIds.has(idKey)) return;
+      seenPinnedRecipeIds.add(idKey);
+      resolvedPinnedCrafts.push(recipe);
+    };
+
+    for (const recipe of options.pinnedCraftRecipes ?? []) {
+      pushPinnedRecipe(recipe);
+    }
+    if (options.pinnedCraftIds && options.pinnedCraftIds.size > 0) {
+      const normalizedPinnedIds = new Set<string>();
+      for (const id of options.pinnedCraftIds) {
+        const norm = id.trim().toLowerCase();
+        if (norm) normalizedPinnedIds.add(norm);
+      }
+      for (const recipe of hideoutProgress?.craftRecipes ?? []) {
+        const idKey = recipe.recipeId?.trim().toLowerCase();
+        if (idKey && normalizedPinnedIds.has(idKey)) {
+          pushPinnedRecipe(recipe);
+        }
+      }
+    }
+
+    if (resolvedPinnedCrafts.length > 0) {
+      interface DeduplicatedCraftTool {
+        tpl: string;
+        label: string;
+        maxTotal: number;
+        maxFir: number;
+        primaryRecipe: HideoutCraftRecipeDto;
+        recipeTitles: string[];
+      }
+
+      const toolByLowerTpl = new Map<string, DeduplicatedCraftTool>();
+
+      for (const recipe of resolvedPinnedCrafts) {
+        const craftTitle = recipe.endProductLabel?.trim() || recipe.recipeId;
+        const areaLabel = recipe.areaName?.trim() || "Hideout";
+
+        for (let ingIdx = 0; ingIdx < (recipe.ingredients ?? []).length; ingIdx++) {
+          const ing = recipe.ingredients[ingIdx];
+          const tpl = ing.templateId?.trim();
+          const count = Math.max(0, ing.count ?? 0);
+          if (!tpl || count <= 0) continue;
+
+          const lower = tpl.toLowerCase();
+          const label = ing.label?.trim() || tpl;
+
+          if (ing.isTool) {
+            const existing = toolByLowerTpl.get(lower);
+            if (!existing) {
+              toolByLowerTpl.set(lower, {
+                tpl,
+                label,
+                maxTotal: count,
+                maxFir: ing.requiresFoundInRaid ? count : 0,
+                primaryRecipe: recipe,
+                recipeTitles: [craftTitle],
+              });
+            } else {
+              existing.maxTotal = Math.max(existing.maxTotal, count);
+              if (ing.requiresFoundInRaid) {
+                existing.maxFir = Math.max(existing.maxFir, count);
+              }
+              if (!existing.recipeTitles.includes(craftTitle)) {
+                existing.recipeTitles.push(craftTitle);
+              }
+            }
+            continue;
+          }
+
+          const sig = `Single|${qualifierKey(emptyHideoutQualifiers)}|${lower}`;
+          const group = ensureGroup(sig, [tpl], [label], emptyHideoutQualifiers, label);
+          group.commitments.push({
+            id: `craft|${recipe.recipeId}|${ingIdx}`,
+            groupKey: sig,
+            source: "hideout",
+            tier: "active",
+            taskId: `craft:${recipe.recipeId}`,
+            taskTitle: craftTitle,
+            traderId: null,
+            traderName: areaLabel,
+            objectiveId: `craft:${recipe.recipeId}:${ingIdx}`,
+            objectiveType: "Craft",
+            isKappaRequired: false,
+            isNextHideoutStage: true,
+            hideoutAreaType: recipe.areaType,
+            hideoutStageLevel: recipe.requiredAreaLevel,
+            foundInRaid: Boolean(ing.requiresFoundInRaid),
+            totalRequired: count,
+            alreadyHandedOver: 0,
+            remainingNeeded: count,
+            allocatedFromStash: 0,
+            shortage: count,
+            taskStatus: null,
+          });
+        }
+      }
+
+      for (const [lower, tool] of toolByLowerTpl.entries()) {
+        const sig = `Single|${qualifierKey(emptyHideoutQualifiers)}|${lower}`;
+        const group = ensureGroup(
+          sig,
+          [tool.tpl],
+          [tool.label],
+          emptyHideoutQualifiers,
+          tool.label
+        );
+        const primary = tool.primaryRecipe;
+        const baseTitle = primary.endProductLabel?.trim() || primary.recipeId;
+        const toolTaskTitle =
+          tool.recipeTitles.length > 1
+            ? `${baseTitle} (+${tool.recipeTitles.length - 1})`
+            : baseTitle;
+        const areaLabel = primary.areaName?.trim() || "Hideout";
+
+        const firCount = Math.min(tool.maxTotal, tool.maxFir);
+        const nonFirCount = Math.max(0, tool.maxTotal - firCount);
+
+        if (firCount > 0) {
+          group.commitments.push({
+            id: `craft|tool|${lower}|fir`,
+            groupKey: sig,
+            source: "hideout",
+            tier: "active",
+            taskId: `craft:${primary.recipeId}`,
+            taskTitle: toolTaskTitle,
+            traderId: null,
+            traderName: areaLabel,
+            objectiveId: `craft:tool:${lower}:fir`,
+            objectiveType: "CraftTool",
+            isKappaRequired: false,
+            isNextHideoutStage: true,
+            hideoutAreaType: primary.areaType,
+            hideoutStageLevel: primary.requiredAreaLevel,
+            foundInRaid: true,
+            totalRequired: firCount,
+            alreadyHandedOver: 0,
+            remainingNeeded: firCount,
+            allocatedFromStash: 0,
+            shortage: firCount,
+            taskStatus: null,
+          });
+        }
+
+        if (nonFirCount > 0) {
+          group.commitments.push({
+            id: `craft|tool|${lower}|any`,
+            groupKey: sig,
+            source: "hideout",
+            tier: "active",
+            taskId: `craft:${primary.recipeId}`,
+            taskTitle: toolTaskTitle,
+            traderId: null,
+            traderName: areaLabel,
+            objectiveId: `craft:tool:${lower}:any`,
+            objectiveType: "CraftTool",
+            isKappaRequired: false,
+            isNextHideoutStage: true,
+            hideoutAreaType: primary.areaType,
+            hideoutStageLevel: primary.requiredAreaLevel,
+            foundInRaid: false,
+            totalRequired: nonFirCount,
+            alreadyHandedOver: 0,
+            remainingNeeded: nonFirCount,
+            allocatedFromStash: 0,
+            shortage: nonFirCount,
+            taskStatus: null,
+          });
+        }
+      }
+    }
   }
 
-  // 3. Mutable inventory pool for greedy priority allocation
+  // 3. Mutable inventory pool for priority allocation + AnyOf contention & augmenting reassignment
   const pool = (inventoryStacks ?? [])
     .filter((s) => s.count > 0 && s.templateId)
     .map((s, idx) => ({
       stack: s,
+      tplLower: s.templateId.trim().toLowerCase(),
       remaining: s.count,
       idx,
     }));
@@ -876,21 +1215,187 @@ export function buildItemAllocations(
     return a.commitment.taskTitle.localeCompare(b.commitment.taskTitle);
   });
 
+  // Track demand per template across all commitments so AnyOf groups prefer lower-contention templates first
+  const totalDemandByTpl = new Map<string, number>();
   for (const { commitment, meta } of allCommitments) {
     const tplSet = tplSetByKey.get(meta.key);
     if (!tplSet) continue;
-    const candidates = pool.filter(
-      (entry) =>
-        entry.remaining > 0 &&
-        stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack) &&
-        (!commitment.foundInRaid || entry.stack.foundInRaid === true)
+    for (const tpl of tplSet) {
+      totalDemandByTpl.set(tpl, (totalDemandByTpl.get(tpl) ?? 0) + commitment.remainingNeeded);
+    }
+  }
+
+  const remainingByTpl = new Map<string, number>();
+  for (const entry of pool) {
+    remainingByTpl.set(entry.tplLower, (remainingByTpl.get(entry.tplLower) ?? 0) + entry.remaining);
+  }
+
+  const metaByCommitment = new Map<ItemAllocationCommitment, GroupMeta>();
+  const claimedPoolByCommitment = new Map<ItemAllocationCommitment, Map<number, number>>();
+  const holdersByPoolIdx = new Map<number, Set<ItemAllocationCommitment>>();
+
+  const recordClaim = (c: ItemAllocationCommitment, poolIdx: number, delta: number) => {
+    if (delta === 0) return;
+    let map = claimedPoolByCommitment.get(c);
+    if (!map) {
+      map = new Map<number, number>();
+      claimedPoolByCommitment.set(c, map);
+    }
+    const next = (map.get(poolIdx) ?? 0) + delta;
+    if (next <= 0) {
+      map.delete(poolIdx);
+      holdersByPoolIdx.get(poolIdx)?.delete(c);
+    } else {
+      map.set(poolIdx, next);
+      let holders = holdersByPoolIdx.get(poolIdx);
+      if (!holders) {
+        holders = new Set<ItemAllocationCommitment>();
+        holdersByPoolIdx.set(poolIdx, holders);
+      }
+      holders.add(c);
+    }
+  };
+
+  const canEntrySatisfy = (
+    entry: (typeof pool)[number],
+    c: ItemAllocationCommitment,
+    m: GroupMeta
+  ): boolean => {
+    const tSet = tplSetByKey.get(m.key);
+    if (!tSet) return false;
+    return (
+      stackMatchesQualifiers(tSet, m.qualifiers, entry.stack) &&
+      (!c.foundInRaid || entry.stack.foundInRaid === true)
+    );
+  };
+
+  const tryAugmentUnit = (c: ItemAllocationCommitment, m: GroupMeta): boolean => {
+    const matchingRootIndices: number[] = [];
+    for (const entry of pool) {
+      if (canEntrySatisfy(entry, c, m)) {
+        matchingRootIndices.push(entry.idx);
+      }
+    }
+    if (matchingRootIndices.length === 0) {
+      return false;
+    }
+
+    interface AugmentParent {
+      prevPoolIdx: number;
+      holder: ItemAllocationCommitment;
+    }
+
+    const visitedPool = new Set<number>();
+    const parentByPoolIdx = new Map<number, AugmentParent>();
+    const queue: number[] = [];
+
+    for (const rootIdx of matchingRootIndices) {
+      if (pool[rootIdx].remaining > 0) {
+        pool[rootIdx].remaining -= 1;
+        remainingByTpl.set(
+          pool[rootIdx].tplLower,
+          Math.max(0, (remainingByTpl.get(pool[rootIdx].tplLower) ?? 0) - 1)
+        );
+        recordClaim(c, rootIdx, 1);
+        return true;
+      }
+      visitedPool.add(rootIdx);
+      queue.push(rootIdx);
+    }
+
+    let freeLeafIdx: number | null = null;
+
+    while (queue.length > 0 && freeLeafIdx === null) {
+      const currPoolIdx = queue.shift();
+      if (currPoolIdx === undefined) break;
+      const holders = holdersByPoolIdx.get(currPoolIdx);
+      if (!holders || holders.size === 0) continue;
+
+      for (const holder of holders) {
+        const claimed = claimedPoolByCommitment.get(holder)?.get(currPoolIdx) ?? 0;
+        if (claimed <= 0) continue;
+        const holderMeta = metaByCommitment.get(holder);
+        if (!holderMeta) continue;
+
+        const holderCandidates = pool.filter(
+          (entry) => !visitedPool.has(entry.idx) && canEntrySatisfy(entry, holder, holderMeta)
+        );
+        holderCandidates.sort((a, b) => {
+          if (!holder.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+            return a.stack.foundInRaid ? 1 : -1;
+          }
+          return a.idx - b.idx;
+        });
+
+        for (const nextEntry of holderCandidates) {
+          visitedPool.add(nextEntry.idx);
+          parentByPoolIdx.set(nextEntry.idx, { prevPoolIdx: currPoolIdx, holder });
+          if (nextEntry.remaining > 0) {
+            freeLeafIdx = nextEntry.idx;
+            break;
+          }
+          queue.push(nextEntry.idx);
+        }
+        if (freeLeafIdx !== null) {
+          break;
+        }
+      }
+    }
+
+    if (freeLeafIdx === null) {
+      return false;
+    }
+
+    pool[freeLeafIdx].remaining -= 1;
+    remainingByTpl.set(
+      pool[freeLeafIdx].tplLower,
+      Math.max(0, (remainingByTpl.get(pool[freeLeafIdx].tplLower) ?? 0) - 1)
     );
 
-    // If commitment does NOT require FIR, consume non-FIR stacks FIRST
-    // so FIR stacks are preserved for downstream FIR commitments!
+    let cursorIdx = freeLeafIdx;
+    while (parentByPoolIdx.has(cursorIdx)) {
+      const step = parentByPoolIdx.get(cursorIdx);
+      if (!step) break;
+      recordClaim(step.holder, step.prevPoolIdx, -1);
+      recordClaim(step.holder, cursorIdx, 1);
+      cursorIdx = step.prevPoolIdx;
+    }
+    recordClaim(c, cursorIdx, 1);
+    return true;
+  };
+
+  for (const { commitment, meta } of allCommitments) {
+    metaByCommitment.set(commitment, meta);
+    const tplSet = tplSetByKey.get(meta.key);
+    if (!tplSet) continue;
+
+    const candidates = pool.filter(
+      (entry) => entry.remaining > 0 && canEntrySatisfy(entry, commitment, meta)
+    );
+
+    // If commitment does NOT require FIR, consume non-FIR stacks FIRST so FIR stacks are
+    // preserved for downstream FIR commitments; within AnyOf groups, prefer lower-contention templates.
     candidates.sort((a, b) => {
       if (!commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
         return a.stack.foundInRaid ? 1 : -1;
+      }
+      if (a.tplLower !== b.tplLower) {
+        const otherDemandA = Math.max(
+          0,
+          (totalDemandByTpl.get(a.tplLower) ?? 0) - commitment.remainingNeeded
+        );
+        const otherDemandB = Math.max(
+          0,
+          (totalDemandByTpl.get(b.tplLower) ?? 0) - commitment.remainingNeeded
+        );
+        const netPressureA = otherDemandA - (remainingByTpl.get(a.tplLower) ?? 0);
+        const netPressureB = otherDemandB - (remainingByTpl.get(b.tplLower) ?? 0);
+        if (netPressureA !== netPressureB) {
+          return netPressureA - netPressureB;
+        }
+        if (otherDemandA !== otherDemandB) {
+          return otherDemandA - otherDemandB;
+        }
       }
       const dogA = a.stack.dogtagLevel ?? -1;
       const dogB = b.stack.dogtagLevel ?? -1;
@@ -907,8 +1412,18 @@ export function buildItemAllocations(
       if (need <= 0) break;
       const take = Math.min(need, candidate.remaining);
       candidate.remaining -= take;
+      remainingByTpl.set(
+        candidate.tplLower,
+        Math.max(0, (remainingByTpl.get(candidate.tplLower) ?? 0) - take)
+      );
+      recordClaim(commitment, candidate.idx, take);
       need -= take;
       takenTotal += take;
+    }
+
+    while (need > 0 && tryAugmentUnit(commitment, meta)) {
+      need -= 1;
+      takenTotal += 1;
     }
 
     commitment.allocatedFromStash = takenTotal;
@@ -1020,9 +1535,10 @@ export function buildItemAllocations(
 }
 
 export function computeGunsmithReadiness(
-  entry: Pick<GunsmithTaskEntry, "objectives">,
+  entry: Pick<GunsmithTaskEntry, "objectives"> & { task?: Pick<TaskBranchDto, "taskId"> },
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
-  categoryCounts: Readonly<Record<string, RequiredItemCategoryCountDto>> | null | undefined
+  categoryCounts: Readonly<Record<string, RequiredItemCategoryCountDto>> | null | undefined,
+  statusMaps?: LiveStatusMaps | null
 ): GunsmithReadinessResult {
   const stashTotalByTpl = new Map<string, number>();
   const equippedTotalByTpl = new Map<string, number>();
@@ -1045,104 +1561,171 @@ export function computeGunsmithReadiness(
     }
   }
 
-  const targetWeaponTpls: string[] = [];
-  const seenWeaponLower = new Set<string>();
-  const containsItemTpls: string[] = [];
-  const seenContainsLower = new Set<string>();
-  const requiredCategoryIds: string[] = [];
-  const seenCategoryLower = new Set<string>();
+  const remainingStashByTpl = new Map<string, number>(stashTotalByTpl);
+  const remainingCategoryById = new Map<string, number>(categoryTotalById);
 
-  for (const obj of entry.objectives ?? []) {
-    const spec = obj.weaponAssembly;
-    if (!spec) continue;
-
-    for (const rawTpl of spec.targetItemTpls ?? []) {
-      const tpl = rawTpl.trim();
-      const lower = tpl.toLowerCase();
-      if (tpl && !seenWeaponLower.has(lower)) {
-        seenWeaponLower.add(lower);
-        targetWeaponTpls.push(tpl);
-      }
-    }
-
-    for (const rawTpl of spec.containsItemTpls ?? []) {
-      const tpl = rawTpl.trim();
-      const lower = tpl.toLowerCase();
-      if (tpl && !seenContainsLower.has(lower)) {
-        seenContainsLower.add(lower);
-        containsItemTpls.push(tpl);
-      }
-    }
-
-    for (const rawCat of spec.requiredCategoryIds ?? []) {
-      const catId = rawCat.trim();
-      const lower = catId.toLowerCase();
-      if (catId && !seenCategoryLower.has(lower)) {
-        seenCategoryLower.add(lower);
-        requiredCategoryIds.push(catId);
-      }
-    }
-  }
+  const taskId = entry.task?.taskId;
+  const taskIsCompleted = Boolean(
+    taskId && statusMaps && getTaskStatus(taskId, statusMaps) === TaskStatus.Success
+  );
+  const completedConditionSet =
+    taskId && statusMaps ? statusMaps.completedConditionIdsByTaskId.get(taskId) : undefined;
 
   const partOwnedByTpl: Record<string, number> = {};
   const partEquippedByTpl: Record<string, number> = {};
   const categoryOwnedById: Record<string, number> = {};
   const items: GunsmithReadinessItem[] = [];
+  const itemByKey = new Map<string, GunsmithReadinessItem>();
+  const seenBaseEquippedLower = new Set<string>();
+
   let totalChecks = 0;
   let ownedCount = 0;
-  let weaponOwned = false;
+  let anyWeaponObjective = false;
+  let allWeaponObjectivesOwned = true;
   let baseWeaponEquipped = 0;
 
-  if (targetWeaponTpls.length > 0) {
-    totalChecks++;
-    for (const tpl of targetWeaponTpls) {
-      const norm = tpl.toLowerCase();
-      const count = stashTotalByTpl.get(norm) ?? 0;
-      const eq = Math.min(count, equippedTotalByTpl.get(norm) ?? 0);
-      partOwnedByTpl[tpl] = count;
-      partEquippedByTpl[tpl] = eq;
-      items.push({
-        kind: "baseWeapon",
-        tpl,
-        ownedCount: count,
-        equippedCount: eq,
-      });
-      if (count > 0) {
-        weaponOwned = true;
+  for (const obj of entry.objectives ?? []) {
+    const spec = obj.weaponAssembly;
+    if (!spec) continue;
+
+    if (statusMaps && !taskIsCompleted) {
+      const live = statusMaps.objectiveById.get(obj.objectiveId);
+      const isObjDone =
+        live?.state === ObjectiveProgressState.Complete ||
+        Boolean(obj.conditionId && completedConditionSet?.has(obj.conditionId));
+      if (isObjDone) {
+        continue;
       }
-      baseWeaponEquipped += eq;
     }
-    if (weaponOwned) {
-      ownedCount++;
+
+    // 1. Base weapon options for THIS objective (AnyOf within this objective, independent across objectives)
+    const objTargetWeapons: Array<{ tpl: string; lower: string }> = [];
+    const seenObjWeapon = new Set<string>();
+    for (const rawTpl of spec.targetItemTpls ?? []) {
+      const tpl = rawTpl.trim();
+      const lower = tpl.toLowerCase();
+      if (tpl && !seenObjWeapon.has(lower)) {
+        seenObjWeapon.add(lower);
+        objTargetWeapons.push({ tpl, lower });
+      }
+    }
+
+    if (objTargetWeapons.length > 0) {
+      anyWeaponObjective = true;
+      totalChecks++;
+
+      let bestCandidate: { tpl: string; lower: string; rem: number } | null = null;
+      for (const candidate of objTargetWeapons) {
+        const total = stashTotalByTpl.get(candidate.lower) ?? 0;
+        const eq = Math.min(total, equippedTotalByTpl.get(candidate.lower) ?? 0);
+        partOwnedByTpl[candidate.tpl] = total;
+        partEquippedByTpl[candidate.tpl] = eq;
+
+        const itemKey = `baseWeapon|${candidate.lower}`;
+        const existingItem = itemByKey.get(itemKey);
+        if (existingItem) {
+          existingItem.requiredCount = (existingItem.requiredCount ?? 1) + 1;
+        } else {
+          const item: GunsmithReadinessItem = {
+            kind: "baseWeapon",
+            tpl: candidate.tpl,
+            ownedCount: total,
+            equippedCount: eq,
+            requiredCount: 1,
+          };
+          itemByKey.set(itemKey, item);
+          items.push(item);
+        }
+
+        if (!seenBaseEquippedLower.has(candidate.lower)) {
+          seenBaseEquippedLower.add(candidate.lower);
+          baseWeaponEquipped += eq;
+        }
+
+        const rem = remainingStashByTpl.get(candidate.lower) ?? 0;
+        if (rem >= 1 && (!bestCandidate || rem > bestCandidate.rem)) {
+          bestCandidate = { ...candidate, rem };
+        }
+      }
+
+      if (bestCandidate) {
+        remainingStashByTpl.set(bestCandidate.lower, bestCandidate.rem - 1);
+        ownedCount++;
+      } else {
+        allWeaponObjectivesOwned = false;
+      }
+    }
+
+    // 2. Required mod parts for THIS objective: count occurrences per template ID
+    const objPartCounts = new Map<string, { tpl: string; needed: number }>();
+    for (const rawTpl of spec.containsItemTpls ?? []) {
+      const tpl = rawTpl.trim();
+      const lower = tpl.toLowerCase();
+      if (!tpl) continue;
+      const existing = objPartCounts.get(lower);
+      if (existing) {
+        existing.needed += 1;
+      } else {
+        objPartCounts.set(lower, { tpl, needed: 1 });
+      }
+    }
+
+    for (const [lower, part] of objPartCounts.entries()) {
+      const total = stashTotalByTpl.get(lower) ?? 0;
+      const eq = Math.min(total, equippedTotalByTpl.get(lower) ?? 0);
+      partOwnedByTpl[part.tpl] = total;
+      partEquippedByTpl[part.tpl] = eq;
+
+      const itemKey = `part|${lower}`;
+      const existingItem = itemByKey.get(itemKey);
+      if (existingItem) {
+        existingItem.requiredCount = (existingItem.requiredCount ?? 1) + part.needed;
+      } else {
+        const item: GunsmithReadinessItem = {
+          kind: "part",
+          tpl: part.tpl,
+          ownedCount: total,
+          equippedCount: eq,
+          requiredCount: part.needed,
+        };
+        itemByKey.set(itemKey, item);
+        items.push(item);
+      }
+
+      const rem = remainingStashByTpl.get(lower) ?? 0;
+      const claimed = Math.min(part.needed, rem);
+      remainingStashByTpl.set(lower, rem - claimed);
+      totalChecks += part.needed;
+      ownedCount += claimed;
+    }
+
+    // 3. Required categories for THIS objective: count occurrences per category ID
+    const objCategoryCounts = new Map<string, { catId: string; needed: number }>();
+    for (const rawCat of spec.requiredCategoryIds ?? []) {
+      const catId = rawCat.trim();
+      const lower = catId.toLowerCase();
+      if (!catId) continue;
+      const existing = objCategoryCounts.get(lower);
+      if (existing) {
+        existing.needed += 1;
+      } else {
+        objCategoryCounts.set(lower, { catId, needed: 1 });
+      }
+    }
+
+    for (const [lower, cat] of objCategoryCounts.entries()) {
+      const total = categoryTotalById.get(lower) ?? 0;
+      categoryOwnedById[cat.catId] = total;
+
+      const rem = remainingCategoryById.get(lower) ?? 0;
+      const claimed = Math.min(cat.needed, rem);
+      remainingCategoryById.set(lower, rem - claimed);
+      totalChecks += cat.needed;
+      ownedCount += claimed;
     }
   }
 
-  for (const tpl of containsItemTpls) {
-    const norm = tpl.toLowerCase();
-    const count = stashTotalByTpl.get(norm) ?? 0;
-    const eq = Math.min(count, equippedTotalByTpl.get(norm) ?? 0);
-    partOwnedByTpl[tpl] = count;
-    partEquippedByTpl[tpl] = eq;
-    items.push({
-      kind: "part",
-      tpl,
-      ownedCount: count,
-      equippedCount: eq,
-    });
-    totalChecks++;
-    if (count > 0) {
-      ownedCount++;
-    }
-  }
-
-  for (const catId of requiredCategoryIds) {
-    const count = categoryTotalById.get(catId.toLowerCase()) ?? 0;
-    categoryOwnedById[catId] = count;
-    totalChecks++;
-    if (count > 0) {
-      ownedCount++;
-    }
-  }
+  const weaponOwned = anyWeaponObjective && allWeaponObjectivesOwned;
 
   let status: "ready" | "partial" | "missing";
   if (totalChecks === 0 || ownedCount === 0) {
@@ -1165,3 +1748,5 @@ export function computeGunsmithReadiness(
     items,
   };
 }
+
+export const evaluateGunsmithTaskReadiness = computeGunsmithReadiness;

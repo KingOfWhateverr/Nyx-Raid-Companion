@@ -31,6 +31,15 @@ public sealed class SptMapExfilCatalog
         _displayNameResolver = displayNameResolver;
     }
 
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _cachedLocaleCode = null;
+            _cachedByMapId = new Dictionary<string, IReadOnlyList<MapExfilDto>>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     public IReadOnlyList<MapExfilDto> GetExfilsForMap(string? mapId)
     {
         if (string.IsNullOrWhiteSpace(mapId) || _locationTable is null)
@@ -99,12 +108,13 @@ public sealed class SptMapExfilCatalog
             var exitName = rawName.Trim();
             var displayName = TryResolveLocaleString(localeCatalog, rawName) ?? exitName;
             var passageRequirement = exit.PassageRequirement.ToString();
+            var isNoneRequirement = IsNoneRequirement(passageRequirement);
 
             string? requiredItemTpl = null;
             string? requiredItemLabel = null;
             int? requiredItemCount = null;
 
-            if (IsItemRequirement(passageRequirement))
+            if (!isNoneRequirement && IsItemRequirement(passageRequirement))
             {
                 requiredItemTpl = string.IsNullOrWhiteSpace(exit.Id) ? null : exit.Id.Trim();
                 requiredItemLabel = !string.IsNullOrWhiteSpace(requiredItemTpl)
@@ -122,7 +132,7 @@ public sealed class SptMapExfilCatalog
                 }
             }
 
-            var requiredSlot = exit.RequiredSlot?.ToString();
+            var requiredSlot = isNoneRequirement ? null : exit.RequiredSlot?.ToString();
             var requirementTip = string.IsNullOrWhiteSpace(exit.RequirementTip)
                 ? null
                 : (TryResolveLocaleString(localeCatalog, exit.RequirementTip) ?? exit.RequirementTip.Trim());

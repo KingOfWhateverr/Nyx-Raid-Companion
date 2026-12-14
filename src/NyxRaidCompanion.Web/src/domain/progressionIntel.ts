@@ -3,6 +3,7 @@ import type {
   AchievementProgressResponseDto,
   RepeatableTaskDto,
   TaskBranchDto,
+  TaskFailRuleDto,
   TaskRewardDto,
   TaskStatusTraderInfoDto,
   TraderLoyaltyThresholdDto,
@@ -19,9 +20,21 @@ import {
   getTaskStatus,
   isTaskActiveStatus,
   isTaskAvailableStatus,
+  isTaskLinkSatisfied,
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "./taskIndex";
+
+export type ConsequenceTrigger = "OnAccept" | "OnComplete" | "OnAcceptOrComplete";
+
+export interface DirectedTaskConsequence {
+  taskId: string;
+  title: string;
+  traderId: string;
+  traderName: string;
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+}
 
 export interface TraderDerankWarning {
   traderId: string;
@@ -53,6 +66,9 @@ export interface ChoiceForkOption {
   standingDeltas: ChoiceForkStandingDelta[];
   unlocksTaskIds: string[];
   derankRisks: TraderDerankWarning[];
+  failsTaskIds?: string[];
+  failsConsequences?: DirectedTaskConsequence[];
+  failsWhenConsequences?: DirectedTaskConsequence[];
 }
 
 export interface ChoiceForkGroup {
@@ -255,6 +271,184 @@ function resolveLoyaltyThresholdForLevel(
   return thresholds.find((t) => t.loyaltyLevel === level);
 }
 
+interface ScopedStandingRewardEntry {
+  reward: TaskRewardDto;
+  defaultTraderId: string;
+  source: "reward" | "fail";
+}
+
+interface TraderStandingProjection {
+  traderId: string;
+  resetStanding: number | null;
+  signedDeltaSum: number;
+  touchedByReward: boolean;
+  touchedByFail: boolean;
+  negativeFromReward: boolean;
+  negativeFromFail: boolean;
+}
+
+function isStandingResetReward(reward: TaskRewardDto): boolean {
+  const rType = reward.type.trim().toLowerCase();
+  return (
+    rType === "traderstandingreset" ||
+    (typeof reward.standingValue === "number" && Number.isFinite(reward.standingValue))
+  );
+}
+
+function resolveResetStandingValue(reward: TaskRewardDto): number | null {
+  if (typeof reward.standingValue === "number" && Number.isFinite(reward.standingValue)) {
+    return reward.standingValue;
+  }
+  if (
+    reward.type.trim().toLowerCase() === "traderstandingreset" &&
+    typeof reward.amount === "number" &&
+    Number.isFinite(reward.amount)
+  ) {
+    return reward.amount;
+  }
+  return null;
+}
+
+function projectTraderStandingsFromRewards(
+  entries: readonly ScopedStandingRewardEntry[],
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>
+): Map<string, TraderStandingProjection> {
+  const byTrader = new Map<string, TraderStandingProjection>();
+
+  const ensureEntry = (traderId: string): TraderStandingProjection => {
+    let proj = byTrader.get(traderId);
+    if (!proj) {
+      proj = {
+        traderId,
+        resetStanding: null,
+        signedDeltaSum: 0,
+        touchedByReward: false,
+        touchedByFail: false,
+        negativeFromReward: false,
+        negativeFromFail: false,
+      };
+      byTrader.set(traderId, proj);
+    }
+    return proj;
+  };
+
+  for (const { reward, defaultTraderId, source } of entries) {
+    const targetTraderId = reward.targetTraderId?.trim() || defaultTraderId;
+    if (!targetTraderId) continue;
+
+    if (isStandingResetReward(reward)) {
+      const resetVal = resolveResetStandingValue(reward);
+      if (resetVal === null) continue;
+      const proj = ensureEntry(targetTraderId);
+      // Apply absolute assignment and clear prior deltas before subsequent deltas in sequence
+      proj.resetStanding = resetVal;
+      proj.signedDeltaSum = 0;
+      const currentStanding = traderStatusById.get(targetTraderId)?.standing ?? 0;
+      if (source === "reward") {
+        proj.touchedByReward = true;
+        if (resetVal < currentStanding) proj.negativeFromReward = true;
+      } else {
+        proj.touchedByFail = true;
+        if (resetVal < currentStanding) proj.negativeFromFail = true;
+      }
+      continue;
+    }
+
+    if (
+      typeof reward.standingDelta === "number" &&
+      Number.isFinite(reward.standingDelta) &&
+      reward.standingDelta !== 0
+    ) {
+      const proj = ensureEntry(targetTraderId);
+      proj.signedDeltaSum += reward.standingDelta;
+      if (source === "reward") {
+        proj.touchedByReward = true;
+        if (reward.standingDelta < 0) proj.negativeFromReward = true;
+      } else {
+        proj.touchedByFail = true;
+        if (reward.standingDelta < 0) proj.negativeFromFail = true;
+      }
+    }
+  }
+
+  return byTrader;
+}
+
+function computeDerankWarningsFromProjections(
+  projections: ReadonlyMap<string, TraderStandingProjection>,
+  excludeTaskId: string,
+  taskIndex: BuiltTaskIndex,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
+  forcedSource?: "reward" | "fail"
+): TraderDerankWarning[] {
+  const warnings: TraderDerankWarning[] = [];
+
+  for (const [traderId, proj] of projections.entries()) {
+    const traderInfo = traderStatusById.get(traderId);
+    if (!traderInfo || traderInfo.loyaltyLevel <= 1) {
+      continue;
+    }
+
+    const traderMeta = taskIndex.traderById.get(traderId);
+    const thresholds = [...(traderMeta?.loyaltyThresholds ?? [])].sort(
+      (a, b) => a.loyaltyLevel - b.loyaltyLevel
+    );
+    if (thresholds.length === 0) {
+      continue;
+    }
+
+    const currentStanding = traderInfo.standing;
+    const currentLoyaltyLevel = traderInfo.loyaltyLevel;
+    const baseStanding = proj.resetStanding !== null ? proj.resetStanding : currentStanding;
+    const projectedStanding = roundStanding(baseStanding + proj.signedDeltaSum);
+    const effectiveStandingDelta = roundStanding(projectedStanding - currentStanding);
+
+    if (projectedStanding >= currentStanding - 1e-6) {
+      continue;
+    }
+
+    let projectedLoyaltyLevel = 1;
+    for (const threshold of thresholds) {
+      if (threshold.loyaltyLevel > currentLoyaltyLevel) continue;
+      if (threshold.loyaltyLevel <= 1) {
+        projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
+        continue;
+      }
+      if (projectedStanding >= threshold.minStanding - 1e-6) {
+        projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
+      }
+    }
+
+    if (projectedLoyaltyLevel < currentLoyaltyLevel) {
+      const currentThreshold = resolveLoyaltyThresholdForLevel(thresholds, currentLoyaltyLevel);
+      const source: "reward" | "fail" =
+        forcedSource ??
+        (proj.negativeFromReward
+          ? "reward"
+          : proj.negativeFromFail
+            ? "fail"
+            : proj.touchedByReward
+              ? "reward"
+              : "fail");
+
+      warnings.push({
+        traderId,
+        traderName: traderMeta?.name ?? traderId,
+        currentStanding,
+        standingDelta: effectiveStandingDelta,
+        projectedStanding,
+        currentLoyaltyLevel,
+        projectedLoyaltyLevel,
+        requiredMinStanding: currentThreshold?.minStanding ?? 0,
+        source,
+        recoveryTaskIds: findRecoveryTaskIdsForTrader(traderId, excludeTaskId, taskIndex),
+      });
+    }
+  }
+
+  return warnings;
+}
+
 export function evaluateTraderDerankRisks(
   task: TaskBranchDto,
   taskIndex: BuiltTaskIndex,
@@ -272,69 +466,21 @@ export function evaluateTraderDerankRisks(
   const warnings: TraderDerankWarning[] = [];
 
   for (const bucket of buckets) {
-    const deltaByTrader = new Map<string, number>();
-    for (const reward of bucket.rewards) {
-      if (
-        typeof reward.standingDelta !== "number" ||
-        !Number.isFinite(reward.standingDelta) ||
-        reward.standingDelta >= 0
-      ) {
-        continue;
-      }
-      const targetTraderId = reward.targetTraderId?.trim() || task.traderId;
-      if (!targetTraderId) continue;
-      deltaByTrader.set(
-        targetTraderId,
-        (deltaByTrader.get(targetTraderId) ?? 0) + reward.standingDelta
-      );
-    }
-
-    for (const [traderId, standingDelta] of deltaByTrader.entries()) {
-      const traderInfo = traderStatusById.get(traderId);
-      if (!traderInfo || traderInfo.loyaltyLevel <= 1) {
-        continue;
-      }
-
-      const traderMeta = taskIndex.traderById.get(traderId);
-      const thresholds = [...(traderMeta?.loyaltyThresholds ?? [])].sort(
-        (a, b) => a.loyaltyLevel - b.loyaltyLevel
-      );
-      if (thresholds.length === 0) {
-        continue;
-      }
-
-      const currentStanding = traderInfo.standing;
-      const currentLoyaltyLevel = traderInfo.loyaltyLevel;
-      const projectedStanding = roundStanding(currentStanding + standingDelta);
-
-      let projectedLoyaltyLevel = 1;
-      for (const threshold of thresholds) {
-        if (threshold.loyaltyLevel > currentLoyaltyLevel) continue;
-        if (threshold.loyaltyLevel <= 1) {
-          projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
-          continue;
-        }
-        if (projectedStanding >= threshold.minStanding - 1e-6) {
-          projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
-        }
-      }
-
-      if (projectedLoyaltyLevel < currentLoyaltyLevel) {
-        const currentThreshold = resolveLoyaltyThresholdForLevel(thresholds, currentLoyaltyLevel);
-        warnings.push({
-          traderId,
-          traderName: traderMeta?.name ?? traderId,
-          currentStanding,
-          standingDelta: roundStanding(standingDelta),
-          projectedStanding,
-          currentLoyaltyLevel,
-          projectedLoyaltyLevel,
-          requiredMinStanding: currentThreshold?.minStanding ?? 0,
-          source: bucket.source,
-          recoveryTaskIds: findRecoveryTaskIdsForTrader(traderId, task.taskId, taskIndex),
-        });
-      }
-    }
+    const entries: ScopedStandingRewardEntry[] = bucket.rewards.map((reward) => ({
+      reward,
+      defaultTraderId: task.traderId,
+      source: bucket.source,
+    }));
+    const projections = projectTraderStandingsFromRewards(entries, traderStatusById);
+    warnings.push(
+      ...computeDerankWarningsFromProjections(
+        projections,
+        task.taskId,
+        taskIndex,
+        traderStatusById,
+        bucket.source
+      )
+    );
   }
 
   return warnings;
@@ -346,21 +492,158 @@ export function collectTaskDerankRisks(
   traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
   choiceFork?: ChoiceForkGroup | null
 ): TraderDerankWarning[] {
-  const direct = evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "both");
   const forkOption = choiceFork?.options.find((opt) => opt.taskId === task.taskId);
-  if (!forkOption || forkOption.derankRisks.length === 0) {
-    return direct;
+  if (!forkOption) {
+    return evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "both");
   }
-  const merged = [...direct];
-  const seen = new Set(direct.map((w) => `${w.source}:${w.traderId}`));
-  for (const risk of forkOption.derankRisks) {
-    const key = `${risk.source}:${risk.traderId}`;
+
+  // When a choice fork is present, forkOption.derankRisks already sums all signed standing changes
+  // (+ and -) and TraderStandingReset across choosing `task` AND all rivals failed by choosing `task`.
+  // Merge any direct self-fail risks (if `task` itself fails) without overriding combined choice math.
+  const combined = [...forkOption.derankRisks];
+  const seen = new Set(combined.map((w) => `${w.source}:${w.traderId}`));
+  for (const selfFailRisk of evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "fail")) {
+    const key = `${selfFailRisk.source}:${selfFailRisk.traderId}`;
     if (!seen.has(key)) {
       seen.add(key);
-      merged.push(risk);
+      combined.push(selfFailRisk);
     }
   }
-  return merged;
+  return combined;
+}
+
+function classifyConsequenceRuleTrigger(rule: TaskFailRuleDto): {
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+} {
+  const statuses = (rule.targetStatuses ?? []).filter(
+    (s): s is number => typeof s === "number" && Number.isFinite(s)
+  );
+  const hasAccept = statuses.includes(TaskStatus.Started);
+  const hasComplete =
+    statuses.includes(TaskStatus.Success) || statuses.includes(TaskStatus.AvailableForFinish);
+
+  if (hasAccept && hasComplete) {
+    return { trigger: "OnAcceptOrComplete", targetStatuses: statuses };
+  }
+  if (hasAccept) {
+    return { trigger: "OnAccept", targetStatuses: statuses };
+  }
+  if (hasComplete) {
+    return { trigger: "OnComplete", targetStatuses: statuses };
+  }
+
+  const kindLower = (rule.triggerKind ?? "").trim().toLowerCase();
+  if (kindLower.includes("accept") || kindLower.includes("start")) {
+    return { trigger: "OnAccept", targetStatuses: [TaskStatus.Started] };
+  }
+  return { trigger: "OnComplete", targetStatuses: [TaskStatus.Success] };
+}
+
+function mergeConsequenceTrigger(a: ConsequenceTrigger, b: ConsequenceTrigger): ConsequenceTrigger {
+  if (a === b) return a;
+  return "OnAcceptOrComplete";
+}
+
+interface DirectedEdgeMeta {
+  triggerTaskId: string;
+  victimTaskId: string;
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+}
+
+function buildDirectedConsequenceMaps(taskIndex: BuiltTaskIndex): {
+  failsByTrigger: Map<string, Map<string, DirectedEdgeMeta>>;
+  failsWhenByVictim: Map<string, Map<string, DirectedEdgeMeta>>;
+} {
+  // In EFT/SPT, victimTask.failRules with category TaskConsequence/QuestConsequence and
+  // targetTaskId === triggerTask means: victimTask FAILS WHEN triggerTask reaches targetStatuses
+  // (i.e., triggerTask --Fails--> victimTask, and victimTask --FailsWhen--> triggerTask).
+  const failsByTrigger = new Map<string, Map<string, DirectedEdgeMeta>>();
+  const failsWhenByVictim = new Map<string, Map<string, DirectedEdgeMeta>>();
+
+  for (const victimTask of taskIndex.allTasks) {
+    for (const rule of victimTask.failRules ?? []) {
+      const cat = rule.category.trim().toLowerCase();
+      if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+      const triggerTaskId = rule.targetTaskId?.trim();
+      if (
+        !triggerTaskId ||
+        triggerTaskId === victimTask.taskId ||
+        !taskIndex.taskById.has(triggerTaskId)
+      ) {
+        continue;
+      }
+
+      const { trigger, targetStatuses } = classifyConsequenceRuleTrigger(rule);
+
+      let outMap = failsByTrigger.get(triggerTaskId);
+      if (!outMap) {
+        outMap = new Map();
+        failsByTrigger.set(triggerTaskId, outMap);
+      }
+      const prevOut = outMap.get(victimTask.taskId);
+      const mergedStatuses = prevOut
+        ? Array.from(new Set([...prevOut.targetStatuses, ...targetStatuses]))
+        : targetStatuses;
+      const edgeMeta: DirectedEdgeMeta = {
+        triggerTaskId,
+        victimTaskId: victimTask.taskId,
+        trigger: prevOut ? mergeConsequenceTrigger(prevOut.trigger, trigger) : trigger,
+        targetStatuses: mergedStatuses,
+      };
+      outMap.set(victimTask.taskId, edgeMeta);
+
+      let inMap = failsWhenByVictim.get(victimTask.taskId);
+      if (!inMap) {
+        inMap = new Map();
+        failsWhenByVictim.set(victimTask.taskId, inMap);
+      }
+      inMap.set(triggerTaskId, edgeMeta);
+    }
+  }
+
+  return { failsByTrigger, failsWhenByVictim };
+}
+
+export function getDirectedTaskConsequences(
+  taskId: string,
+  taskIndex: BuiltTaskIndex
+): {
+  fails: DirectedTaskConsequence[];
+  failsWhen: DirectedTaskConsequence[];
+} {
+  const { failsByTrigger, failsWhenByVictim } = buildDirectedConsequenceMaps(taskIndex);
+
+  const toConsequenceList = (
+    edges: Iterable<DirectedEdgeMeta>,
+    pickOtherId: (e: DirectedEdgeMeta) => string
+  ): DirectedTaskConsequence[] => {
+    const out: DirectedTaskConsequence[] = [];
+    for (const edge of edges) {
+      const otherId = pickOtherId(edge);
+      const otherTask = taskIndex.taskById.get(otherId);
+      if (!otherTask) continue;
+      out.push({
+        taskId: otherId,
+        title: getTaskDisplayTitle(otherTask),
+        traderId: otherTask.traderId,
+        traderName: taskIndex.traderById.get(otherTask.traderId)?.name ?? otherTask.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
+    }
+    out.sort((a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title));
+    return out;
+  };
+
+  return {
+    fails: toConsequenceList(failsByTrigger.get(taskId)?.values() ?? [], (e) => e.victimTaskId),
+    failsWhen: toConsequenceList(
+      failsWhenByVictim.get(taskId)?.values() ?? [],
+      (e) => e.triggerTaskId
+    ),
+  };
 }
 
 export function buildChoiceForkMap(
@@ -368,71 +651,158 @@ export function buildChoiceForkMap(
   statusMaps: LiveStatusMaps | null | undefined,
   traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>
 ): Map<string, ChoiceForkGroup> {
-  const adjacency = new Map<string, Set<string>>();
-  // triggeredByTaskId -> set of taskIds that fail when triggeredByTaskId completes
-  const consequenceVictimsByTrigger = new Map<string, Set<string>>();
+  const { failsByTrigger, failsWhenByVictim } = buildDirectedConsequenceMaps(taskIndex);
+  const optionCache = new Map<string, ChoiceForkOption>();
 
-  const addUndirectedEdge = (a: string, b: string) => {
-    if (!a || !b || a === b) return;
-    let setA = adjacency.get(a);
-    if (!setA) {
-      setA = new Set();
-      adjacency.set(a, setA);
-    }
-    setA.add(b);
+  const buildOptionForTask = (q: TaskBranchDto): ChoiceForkOption => {
+    const cached = optionCache.get(q.taskId);
+    if (cached) return cached;
 
-    let setB = adjacency.get(b);
-    if (!setB) {
-      setB = new Set();
-      adjacency.set(b, setB);
+    const traderMeta = taskIndex.traderById.get(q.traderId);
+    const traderName = traderMeta?.name ?? q.traderId;
+    const traderColor = taskIndex.traderColorById.get(q.traderId) ?? "#64748b";
+
+    // Direct victims failed ONLY by accepting/completing `q` (never transitive neighbors!).
+    const directVictimEdges = Array.from(failsByTrigger.get(q.taskId)?.values() ?? []);
+    const failsConsequences: DirectedTaskConsequence[] = [];
+    for (const edge of directVictimEdges) {
+      const victim = taskIndex.taskById.get(edge.victimTaskId);
+      if (!victim) continue;
+      failsConsequences.push({
+        taskId: victim.taskId,
+        title: getTaskDisplayTitle(victim),
+        traderId: victim.traderId,
+        traderName: taskIndex.traderById.get(victim.traderId)?.name ?? victim.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
     }
-    setB.add(a);
+    failsConsequences.sort(
+      (a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title)
+    );
+
+    const directTriggerEdges = Array.from(failsWhenByVictim.get(q.taskId)?.values() ?? []);
+    const failsWhenConsequences: DirectedTaskConsequence[] = [];
+    for (const edge of directTriggerEdges) {
+      const triggerTask = taskIndex.taskById.get(edge.triggerTaskId);
+      if (!triggerTask) continue;
+      failsWhenConsequences.push({
+        taskId: triggerTask.taskId,
+        title: getTaskDisplayTitle(triggerTask),
+        traderId: triggerTask.traderId,
+        traderName: taskIndex.traderById.get(triggerTask.traderId)?.name ?? triggerTask.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
+    }
+    failsWhenConsequences.sort(
+      (a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title)
+    );
+
+    // Sum all signed standing changes (+ and -) and TraderStandingReset across `q.rewards`
+    // AND `victim.failRewards` for all rivals directly failed by choosing `q`.
+    const combinedRewardEntries: ScopedStandingRewardEntry[] = [];
+    for (const reward of q.rewards ?? []) {
+      combinedRewardEntries.push({
+        reward,
+        defaultTraderId: q.traderId,
+        source: "reward",
+      });
+    }
+    for (const edge of directVictimEdges) {
+      const victim = taskIndex.taskById.get(edge.victimTaskId);
+      if (!victim) continue;
+      for (const failReward of victim.failRewards ?? []) {
+        combinedRewardEntries.push({
+          reward: failReward,
+          defaultTraderId: victim.traderId,
+          source: "fail",
+        });
+      }
+    }
+
+    const projections = projectTraderStandingsFromRewards(combinedRewardEntries, traderStatusById);
+    const standingDeltas: ChoiceForkStandingDelta[] = [];
+    for (const [tid, proj] of projections.entries()) {
+      const currentStanding = traderStatusById.get(tid)?.standing ?? 0;
+      const netDelta =
+        proj.resetStanding !== null
+          ? roundStanding(proj.resetStanding + proj.signedDeltaSum - currentStanding)
+          : roundStanding(proj.signedDeltaSum);
+      if (netDelta !== 0 || proj.resetStanding !== null) {
+        standingDeltas.push({
+          traderId: tid,
+          traderName: taskIndex.traderById.get(tid)?.name ?? tid,
+          delta: netDelta,
+        });
+      }
+    }
+
+    const unlocksSet = new Set<string>();
+    for (const link of q.leadsTo ?? []) {
+      if (
+        link.targetTaskId &&
+        taskIndex.taskById.has(link.targetTaskId) &&
+        classifyEdgeTrigger(link.trigger) !== "fail"
+      ) {
+        unlocksSet.add(link.targetTaskId);
+      }
+    }
+
+    const derankRisks = computeDerankWarningsFromProjections(
+      projections,
+      q.taskId,
+      taskIndex,
+      traderStatusById
+    );
+
+    const opt: ChoiceForkOption = {
+      taskId: q.taskId,
+      title: getTaskDisplayTitle(q),
+      traderId: q.traderId,
+      traderName,
+      traderColor,
+      status: getTaskStatus(q.taskId, statusMaps),
+      rewards: q.rewards,
+      standingDeltas,
+      unlocksTaskIds: Array.from(unlocksSet),
+      derankRisks,
+      failsTaskIds: failsConsequences.map((c) => c.taskId),
+      failsConsequences,
+      failsWhenConsequences,
+    };
+    optionCache.set(q.taskId, opt);
+    return opt;
   };
 
-  for (const task of taskIndex.allTasks) {
-    for (const rule of task.failRules ?? []) {
-      const cat = rule.category.trim().toLowerCase();
-      if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
-      const targetId = rule.targetTaskId?.trim();
-      if (!targetId || targetId === task.taskId || !taskIndex.taskById.has(targetId)) {
-        continue;
-      }
-      addUndirectedEdge(task.taskId, targetId);
-
-      let victims = consequenceVictimsByTrigger.get(targetId);
-      if (!victims) {
-        victims = new Set();
-        consequenceVictimsByTrigger.set(targetId, victims);
-      }
-      victims.add(task.taskId);
-    }
-  }
-
-  const visited = new Set<string>();
+  const forkGroupByCanonicalKey = new Map<string, ChoiceForkGroup>();
   const forkByTaskId = new Map<string, ChoiceForkGroup>();
 
-  for (const startId of adjacency.keys()) {
-    if (visited.has(startId)) continue;
+  for (const [triggerId, directVictimsMap] of failsByTrigger.entries()) {
+    if (directVictimsMap.size === 0) continue;
+    const forkMemberSet = new Set<string>([triggerId, ...directVictimsMap.keys()]);
 
-    const component: string[] = [];
-    const queue = [startId];
-    visited.add(startId);
-
-    while (queue.length > 0) {
-      const curr = queue.shift();
-      if (!curr) continue;
-      component.push(curr);
-      for (const next of adjacency.get(curr) ?? []) {
-        if (!visited.has(next)) {
-          visited.add(next);
-          queue.push(next);
+    // Include a direct rival R that fails `triggerId` ONLY if R also directly fails every other
+    // member of `forkMemberSet` (completing a true mutual clique, never pulling in 2-hop C -> B -> A!).
+    for (const rivalId of failsWhenByVictim.get(triggerId)?.keys() ?? []) {
+      if (forkMemberSet.has(rivalId)) continue;
+      const rivalFails = failsByTrigger.get(rivalId);
+      if (!rivalFails) continue;
+      let failsEveryMember = true;
+      for (const memberId of forkMemberSet) {
+        if (!rivalFails.has(memberId)) {
+          failsEveryMember = false;
+          break;
         }
+      }
+      if (failsEveryMember) {
+        forkMemberSet.add(rivalId);
       }
     }
 
-    if (component.length < 2) continue;
+    if (forkMemberSet.size < 2) continue;
 
-    const componentTasks = component
+    const forkTasks = Array.from(forkMemberSet)
       .map((id) => taskIndex.taskById.get(id))
       .filter((q): q is TaskBranchDto => q !== undefined)
       .sort((a, b) => {
@@ -442,89 +812,21 @@ export function buildChoiceForkMap(
         return getTaskDisplayTitle(a).localeCompare(getTaskDisplayTitle(b));
       });
 
-    if (componentTasks.length < 2) continue;
+    if (forkTasks.length < 2) continue;
 
-    const componentIdSet = new Set(componentTasks.map((q) => q.taskId));
-    const options: ChoiceForkOption[] = componentTasks.map((q) => {
-      const traderMeta = taskIndex.traderById.get(q.traderId);
-      const traderName = traderMeta?.name ?? q.traderId;
-      const traderColor = taskIndex.traderColorById.get(q.traderId) ?? "#64748b";
-
-      const standingByTrader = new Map<string, number>();
-      for (const reward of q.rewards ?? []) {
-        if (
-          typeof reward.standingDelta === "number" &&
-          Number.isFinite(reward.standingDelta) &&
-          reward.standingDelta !== 0
-        ) {
-          const targetId = reward.targetTraderId?.trim() || q.traderId;
-          standingByTrader.set(
-            targetId,
-            (standingByTrader.get(targetId) ?? 0) + reward.standingDelta
-          );
-        }
-      }
-
-      const standingDeltas: ChoiceForkStandingDelta[] = Array.from(standingByTrader.entries()).map(
-        ([tid, delta]) => ({
-          traderId: tid,
-          traderName: taskIndex.traderById.get(tid)?.name ?? tid,
-          delta: roundStanding(delta),
-        })
-      );
-
-      const unlocksSet = new Set<string>();
-      for (const link of q.leadsTo ?? []) {
-        if (
-          link.targetTaskId &&
-          taskIndex.taskById.has(link.targetTaskId) &&
-          classifyEdgeTrigger(link.trigger) !== "fail"
-        ) {
-          unlocksSet.add(link.targetTaskId);
-        }
-      }
-
-      const derankRisks = evaluateTraderDerankRisks(q, taskIndex, traderStatusById, "reward");
-      const seenDerankKeys = new Set(derankRisks.map((w) => `${w.source}:${w.traderId}`));
-
-      // Also check failRewards on rival tasks in this fork that fail if q completes
-      for (const victimId of consequenceVictimsByTrigger.get(q.taskId) ?? []) {
-        if (!componentIdSet.has(victimId) || victimId === q.taskId) continue;
-        const victim = taskIndex.taskById.get(victimId);
-        if (!victim) continue;
-        for (const w of evaluateTraderDerankRisks(victim, taskIndex, traderStatusById, "fail")) {
-          const key = `${w.source}:${w.traderId}`;
-          if (!seenDerankKeys.has(key)) {
-            seenDerankKeys.add(key);
-            derankRisks.push(w);
-          }
-        }
-      }
-
-      return {
-        taskId: q.taskId,
-        title: getTaskDisplayTitle(q),
-        traderId: q.traderId,
-        traderName,
-        traderColor,
-        status: getTaskStatus(q.taskId, statusMaps),
-        rewards: q.rewards,
-        standingDeltas,
-        unlocksTaskIds: Array.from(unlocksSet),
-        derankRisks,
+    const sortedKey = [...forkTasks.map((q) => q.taskId)].sort().join("::");
+    let group = forkGroupByCanonicalKey.get(sortedKey);
+    if (!group) {
+      const taskIds = forkTasks.map((q) => q.taskId);
+      group = {
+        forkId: sortedKey,
+        taskIds,
+        options: forkTasks.map(buildOptionForTask),
       };
-    });
-
-    const taskIds = componentTasks.map((q) => q.taskId);
-    const group: ChoiceForkGroup = {
-      forkId: [...taskIds].sort().join("::"),
-      taskIds,
-      options,
-    };
-
-    for (const tid of taskIds) {
-      forkByTaskId.set(tid, group);
+      forkGroupByCanonicalKey.set(sortedKey, group);
     }
+
+    forkByTaskId.set(triggerId, group);
   }
 
   return forkByTaskId;
@@ -719,11 +1021,18 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
   };
 }
 
+interface PrerequisiteEdgeInfo {
+  sourceTaskId: string;
+  availableAfterSeconds: number;
+  trigger: string;
+  targetStatuses: number[] | null;
+}
+
 function getTaskPrerequisiteEdges(
   task: TaskBranchDto,
   taskIndex: BuiltTaskIndex
-): Array<{ sourceTaskId: string; availableAfterSeconds: number }> {
-  const bySource = new Map<string, number>();
+): PrerequisiteEdgeInfo[] {
+  const bySource = new Map<string, PrerequisiteEdgeInfo>();
   for (const link of task.unlockedBy ?? []) {
     if (!link.sourceTaskId || !taskIndex.taskById.has(link.sourceTaskId)) continue;
     const delay =
@@ -732,18 +1041,74 @@ function getTaskPrerequisiteEdges(
       link.availableAfterSeconds > 0
         ? link.availableAfterSeconds
         : 0;
-    const prev = bySource.get(link.sourceTaskId) ?? 0;
-    bySource.set(link.sourceTaskId, Math.max(prev, delay));
+    const prev = bySource.get(link.sourceTaskId);
+    if (!prev) {
+      bySource.set(link.sourceTaskId, {
+        sourceTaskId: link.sourceTaskId,
+        availableAfterSeconds: delay,
+        trigger: link.trigger || "OnComplete",
+        targetStatuses: link.targetStatuses ?? null,
+      });
+    } else if (delay > prev.availableAfterSeconds) {
+      prev.availableAfterSeconds = delay;
+    }
   }
   for (const pid of task.prerequisiteTaskIds ?? []) {
     if (pid && taskIndex.taskById.has(pid) && !bySource.has(pid)) {
-      bySource.set(pid, 0);
+      bySource.set(pid, {
+        sourceTaskId: pid,
+        availableAfterSeconds: 0,
+        trigger: "OnComplete",
+        targetStatuses: null,
+      });
     }
   }
-  return Array.from(bySource.entries()).map(([sourceTaskId, availableAfterSeconds]) => ({
-    sourceTaskId,
-    availableAfterSeconds,
-  }));
+  return Array.from(bySource.values());
+}
+
+function collectRemainingPrerequisiteNodes(
+  targetTaskIds: readonly string[],
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Set<string> {
+  const remaining = new Set<string>();
+  const stack: string[] = [];
+
+  for (const id of targetTaskIds) {
+    if (!id || !taskIndex.taskById.has(id) || remaining.has(id)) continue;
+    if (getTaskStatus(id, statusMaps) === TaskStatus.Success) continue;
+    remaining.add(id);
+    stack.push(id);
+  }
+
+  while (stack.length > 0) {
+    const currId = stack.pop();
+    if (!currId) continue;
+    const task = taskIndex.taskById.get(currId);
+    if (!task) continue;
+
+    const currStatus = getTaskStatus(currId, statusMaps);
+    if (
+      currStatus === TaskStatus.AvailableForStart ||
+      currStatus === TaskStatus.Started ||
+      currStatus === TaskStatus.AvailableForFinish ||
+      currStatus === TaskStatus.Success
+    ) {
+      continue;
+    }
+
+    for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+      if (isTaskLinkSatisfied(edge, statusMaps, task)) {
+        continue;
+      }
+      if (!remaining.has(edge.sourceTaskId)) {
+        remaining.add(edge.sourceTaskId);
+        stack.push(edge.sourceTaskId);
+      }
+    }
+  }
+
+  return remaining;
 }
 
 function collectAncestorClosure(
@@ -851,14 +1216,7 @@ export function computeTargetPathCost(
   const validTargets = Array.from(
     new Set(targetTaskIds.filter((id) => Boolean(id) && taskIndex.taskById.has(id)))
   );
-  const fullClosure = collectAncestorClosure(validTargets, taskIndex);
-
-  const uncompletedIds = new Set<string>();
-  for (const tid of fullClosure) {
-    if (getTaskStatus(tid, statusMaps) !== TaskStatus.Success) {
-      uncompletedIds.add(tid);
-    }
-  }
+  const uncompletedIds = collectRemainingPrerequisiteNodes(validTargets, taskIndex, statusMaps);
 
   let maxMinLevel = 0;
   const unmetMap = new Map<
@@ -929,17 +1287,25 @@ export function computeTargetPathCost(
       }
     }
 
+    const targetStatus = getTaskStatus(tid, statusMaps);
+    const targetStillTimeGated =
+      targetStatus === TaskStatus.Locked || targetStatus === TaskStatus.AvailableAfter;
+
     for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
       if (!uncompletedIds.has(edge.sourceTaskId) || edge.sourceTaskId === tid) {
         continue;
       }
+      if (isTaskLinkSatisfied(edge, statusMaps, task)) {
+        continue;
+      }
+      const effectiveEdgeDelay = targetStillTimeGated ? edge.availableAfterSeconds : 0;
       outgoing.get(edge.sourceTaskId)?.push({
         targetId: tid,
-        edgeDelay: edge.availableAfterSeconds,
+        edgeDelay: effectiveEdgeDelay,
       });
       incoming.get(tid)?.push({
         sourceId: edge.sourceTaskId,
-        edgeDelay: edge.availableAfterSeconds,
+        edgeDelay: effectiveEdgeDelay,
       });
       inDegree.set(tid, (inDegree.get(tid) ?? 0) + 1);
     }
@@ -956,8 +1322,12 @@ export function computeTargetPathCost(
       if (unlockUnix && unlockUnix > 0) {
         return getTaskUnlockRemainingSeconds(unlockUnix, nowMs);
       }
+      return Math.max(0, task.acceptDelaySecondsMin ?? 0);
     }
-    return Math.max(0, task.acceptDelaySecondsMin ?? 0);
+    if (status === TaskStatus.Locked) {
+      return Math.max(0, task.acceptDelaySecondsMin ?? 0);
+    }
+    return 0;
   };
 
   // Cycle-safe topological ordering over uncompleted nodes
@@ -1179,16 +1549,21 @@ function isUnlockRewardEntry(reward: TaskRewardDto): boolean {
 export function buildAchievementUnlockSearchEntries(
   achievementsProgress: AchievementProgressResponseDto | null | undefined,
   locale?: string | null,
-  taskIndex?: BuiltTaskIndex | null
+  taskIndex?: BuiltTaskIndex | null,
+  options?: { includeHiddenLocked?: boolean }
 ): UnlockSearchEntry[] {
   if (!achievementsProgress?.achievements?.length) {
     return [];
   }
 
+  const includeHiddenLocked = options?.includeHiddenLocked === true;
   const entries: UnlockSearchEntry[] = [];
   const achievementLabel = t(locale, "reward.achievement");
 
   for (const ach of achievementsProgress.achievements) {
+    if (ach.hidden && !ach.isUnlocked && !includeHiddenLocked) {
+      continue;
+    }
     const achTitle = ach.name?.trim() || ach.achievementId;
     for (let idx = 0; idx < (ach.rewards ?? []).length; idx++) {
       const reward = ach.rewards[idx];
@@ -1233,6 +1608,7 @@ export function buildUnlockSearchEntries(
   options?: {
     achievementsProgress?: AchievementProgressResponseDto | null;
     locale?: string | null;
+    includeHiddenLocked?: boolean;
   }
 ): UnlockSearchEntry[] {
   const entries: UnlockSearchEntry[] = [];
@@ -1275,7 +1651,8 @@ export function buildUnlockSearchEntries(
       ...buildAchievementUnlockSearchEntries(
         options.achievementsProgress,
         options.locale,
-        taskIndex
+        taskIndex,
+        { includeHiddenLocked: options.includeHiddenLocked }
       )
     );
   }

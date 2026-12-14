@@ -106,14 +106,45 @@ public sealed class TaskIndexRewardExtractor
                         return;
                     }
                 }
-                else if (unlockIndexByBaseKey.TryGetValue(baseKey, out var existingIdx))
+                else
                 {
-                    var existing = merged[existingIdx];
-                    if (string.IsNullOrWhiteSpace(existing.SourceItemTpl))
+                    if (unlockIndexByBaseKey.TryGetValue(baseKey, out var existingIdx))
                     {
-                        merged[existingIdx] = existing with { SourceItemTpl = r.SourceItemTpl };
-                        seen.Add(key);
-                        return;
+                        var existing = merged[existingIdx];
+                        if (string.IsNullOrWhiteSpace(existing.SourceItemTpl))
+                        {
+                            merged[existingIdx] = existing with { SourceItemTpl = r.SourceItemTpl };
+                            seen.Add(key);
+                            return;
+                        }
+                    }
+
+                    if (r.Stage is null)
+                    {
+                        if (seen.Contains($"{labelKey}|started|{r.SourceItemTpl}")
+                            || seen.Contains($"{labelKey}|fail|{r.SourceItemTpl}"))
+                        {
+                            return;
+                        }
+
+                        foreach (var stagedBaseKey in new[] { $"{labelKey}|started", $"{labelKey}|fail" })
+                        {
+                            if (unlockIndexByBaseKey.TryGetValue(stagedBaseKey, out var stagedIdx))
+                            {
+                                var existingStaged = merged[stagedIdx];
+                                if (string.IsNullOrWhiteSpace(existingStaged.SourceItemTpl))
+                                {
+                                    merged[stagedIdx] = existingStaged with { SourceItemTpl = r.SourceItemTpl };
+                                    seen.Add($"{stagedBaseKey}|{r.SourceItemTpl}");
+                                    return;
+                                }
+
+                                if (string.Equals(existingStaged.SourceItemTpl.Trim(), r.SourceItemTpl.Trim(), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    return;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -141,20 +172,21 @@ public sealed class TaskIndexRewardExtractor
         return merged;
     }
 
-    public IReadOnlyList<TaskRewardDto> ExtractTaskSuccessRewards(JsonElement taskJson, string? traderId)
-        => ExtractRewards(taskJson, rewardBucketName: "Success", traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true);
+    public IReadOnlyList<TaskRewardDto> ExtractTaskSuccessRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
+        => ExtractRewards(taskJson, rewardBucketName: "Success", traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition);
 
-    public IReadOnlyList<TaskRewardDto> ExtractTaskStartedItemRewards(JsonElement taskJson)
-        => ExtractRewards(taskJson, rewardBucketName: "Started", traderId: null, RewardExtractionMode.StartedItems, includeNotificationPopupSummaries: false);
+    public IReadOnlyList<TaskRewardDto> ExtractTaskStartedItemRewards(JsonElement taskJson, string? profileEdition = null)
+        => ExtractRewards(taskJson, rewardBucketName: "Started", traderId: null, RewardExtractionMode.StartedItems, includeNotificationPopupSummaries: false, profileEdition);
 
-    public IReadOnlyList<TaskRewardDto> ExtractTaskStartedUnlockRewards(JsonElement taskJson, string? traderId)
+    public IReadOnlyList<TaskRewardDto> ExtractTaskStartedUnlockRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
     {
         var extracted = ExtractRewards(
             taskJson,
             rewardBucketName: "Started",
             traderId: traderId,
             RewardExtractionMode.StartedUnlocks,
-            includeNotificationPopupSummaries: false);
+            includeNotificationPopupSummaries: false,
+            profileEdition: profileEdition);
 
         if (extracted.Count == 0)
         {
@@ -170,11 +202,11 @@ public sealed class TaskIndexRewardExtractor
         return staged;
     }
 
-    public IReadOnlyList<TaskRewardDto> ExtractTaskFailRewards(JsonElement taskJson, string? traderId)
-        => ExtractRewards(taskJson, rewardBucketName: "Fail", traderId, RewardExtractionMode.Fail, includeNotificationPopupSummaries: false);
+    public IReadOnlyList<TaskRewardDto> ExtractTaskFailRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
+        => ExtractRewards(taskJson, rewardBucketName: "Fail", traderId, RewardExtractionMode.Fail, includeNotificationPopupSummaries: false, profileEdition);
 
-    public IReadOnlyList<TaskRewardDto> ExtractRewardArray(JsonElement rewardArr, string? traderId = null)
-        => ExtractRewardsFromArray(rewardArr, traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true);
+    public IReadOnlyList<TaskRewardDto> ExtractRewardArray(JsonElement rewardArr, string? traderId = null, string? profileEdition = null)
+        => ExtractRewardsFromArray(rewardArr, traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition);
 
     public JsonElement SerializeTask(SptQuest task, Func<object, JsonElement> serializer)
         => serializer(task);
@@ -218,7 +250,8 @@ public sealed class TaskIndexRewardExtractor
         string rewardBucketName,
         string? traderId,
         RewardExtractionMode mode,
-        bool includeNotificationPopupSummaries)
+        bool includeNotificationPopupSummaries,
+        string? profileEdition)
     {
         if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(taskJson, "rewards", out var rewardsObj)
             || rewardsObj.ValueKind != JsonValueKind.Object)
@@ -232,14 +265,15 @@ public sealed class TaskIndexRewardExtractor
             return Array.Empty<TaskRewardDto>();
         }
 
-        return ExtractRewardsFromArray(rewardArr, traderId, mode, includeNotificationPopupSummaries);
+        return ExtractRewardsFromArray(rewardArr, traderId, mode, includeNotificationPopupSummaries, profileEdition);
     }
 
     private IReadOnlyList<TaskRewardDto> ExtractRewardsFromArray(
         JsonElement rewardArr,
         string? traderId,
         RewardExtractionMode mode,
-        bool includeNotificationPopupSummaries)
+        bool includeNotificationPopupSummaries,
+        string? profileEdition)
     {
         if (rewardArr.ValueKind != JsonValueKind.Array)
         {
@@ -247,13 +281,19 @@ public sealed class TaskIndexRewardExtractor
         }
 
         var popupSummaries = includeNotificationPopupSummaries
-            ? ExtractNotificationPopupSummaries(rewardArr)
+            ? ExtractNotificationPopupSummaries(rewardArr, profileEdition)
             : Array.Empty<string>();
 
         var results = new List<TaskRewardDto>(Math.Max(4, rewardArr.GetArrayLength()));
+        var itemIndexByKey = new Dictionary<(string Tpl, bool FoundInRaid), int>();
         foreach (var reward in rewardArr.EnumerateArray())
         {
             if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (!IsRewardAllowedForEdition(reward, profileEdition))
             {
                 continue;
             }
@@ -264,19 +304,120 @@ public sealed class TaskIndexRewardExtractor
                 rewardType = "Unknown";
             }
 
-            AppendReward(results, reward, rewardType, traderId, mode, popupSummaries);
+            AppendReward(results, reward, rewardType, traderId, mode, popupSummaries, itemIndexByKey);
         }
 
         return results;
     }
 
+    private static bool IsRewardAllowedForEdition(JsonElement reward, string? profileEdition)
+    {
+        if (string.IsNullOrWhiteSpace(profileEdition))
+        {
+            return true;
+        }
+
+        var normalizedEdition = NormalizeEditionToken(profileEdition);
+        if (string.IsNullOrEmpty(normalizedEdition))
+        {
+            return true;
+        }
+
+        var unavailable = ReadEditionTokens(reward, "unavailableInGameEditions");
+        if (unavailable.Count > 0 && ContainsEditionToken(unavailable, normalizedEdition))
+        {
+            return false;
+        }
+
+        var available = ReadEditionTokens(reward, "availableInGameEditions");
+        if (available.Count > 0 && !ContainsEditionToken(available, normalizedEdition))
+        {
+            return false;
+        }
+
+        var gameVersions = ReadEditionTokens(reward, "gameVersion");
+        if (gameVersions.Count > 0 && !ContainsEditionToken(gameVersions, normalizedEdition))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static List<string> ReadEditionTokens(JsonElement reward, string propertyName)
+    {
+        var tokens = new List<string>();
+        if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, propertyName, out var prop))
+        {
+            return tokens;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String)
+        {
+            var raw = prop.GetString();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var normalized = NormalizeEditionToken(part);
+                    if (!string.IsNullOrEmpty(normalized))
+                    {
+                        tokens.Add(normalized);
+                    }
+                }
+            }
+        }
+        else if (prop.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in prop.EnumerateArray())
+            {
+                if (el.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var normalized = NormalizeEditionToken(el.GetString());
+                if (!string.IsNullOrEmpty(normalized))
+                {
+                    tokens.Add(normalized);
+                }
+            }
+        }
+
+        return tokens;
+    }
+
+    private static bool ContainsEditionToken(List<string> tokens, string normalizedEdition)
+    {
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (string.Equals(tokens[i], normalizedEdition, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeEditionToken(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        return string.Join('_', raw.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private void AppendReward(
-        ICollection<TaskRewardDto> results,
+        List<TaskRewardDto> results,
         JsonElement reward,
         string rewardType,
         string? defaultTraderId,
         RewardExtractionMode mode,
-        IReadOnlyList<string> popupSummaries)
+        IReadOnlyList<string> popupSummaries,
+        Dictionary<(string Tpl, bool FoundInRaid), int> itemIndexByKey)
     {
         if (rewardType.Equals("Stub", StringComparison.OrdinalIgnoreCase))
         {
@@ -287,7 +428,7 @@ public sealed class TaskIndexRewardExtractor
         {
             if (rewardType.Equals("Item", StringComparison.OrdinalIgnoreCase))
             {
-                AddItemRewards(results, reward);
+                AddItemRewards(results, reward, itemIndexByKey);
             }
 
             return;
@@ -335,7 +476,7 @@ public sealed class TaskIndexRewardExtractor
                 results.Add(BuildSkillReward(reward));
                 break;
             case "item":
-                AddItemRewards(results, reward);
+                AddItemRewards(results, reward, itemIndexByKey);
                 break;
             case "productionscheme":
                 results.Add(BuildProductionSchemeReward(reward));
@@ -443,7 +584,10 @@ public sealed class TaskIndexRewardExtractor
         return new TaskRewardDto("Skill", label, amount);
     }
 
-    private void AddItemRewards(ICollection<TaskRewardDto> results, JsonElement reward)
+    private void AddItemRewards(
+        List<TaskRewardDto> results,
+        JsonElement reward,
+        Dictionary<(string Tpl, bool FoundInRaid), int> itemIndexByKey)
     {
         if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(reward, "items", out var itemsArr)
             || itemsArr.ValueKind != JsonValueKind.Array)
@@ -451,40 +595,53 @@ public sealed class TaskIndexRewardExtractor
             return;
         }
 
-        var rewardCount = Math.Max(1, TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? 1);
-        var rewardFoundInRaid = ReadRewardBool(reward, "findInRaid");
-        var byTpl = new Dictionary<(string Tpl, bool FoundInRaid), (string Label, int Count)>();
+        var rootItems = new List<(JsonElement Item, string Tpl)>();
         foreach (var item in TaskIndexJsonElementReader.EnumerateRootRewardItems(itemsArr))
         {
             var tpl = TaskIndexJsonElementReader.TryGetStringIgnoreCase(item, "_tpl")
                 ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(item, "tpl")
                 ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(tpl))
+            if (!string.IsNullOrWhiteSpace(tpl))
             {
-                continue;
-            }
-
-            var stack = TaskIndexJsonElementReader.TryGetStackObjectsCount(item);
-            var count = stack is > 1 ? stack.Value : rewardCount;
-            var foundInRaid = rewardFoundInRaid ?? (TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(item, "upd", out var upd)
-                && ReadRewardBool(upd, "SpawnedInSession") == true);
-            var key = (tpl.Trim().ToLowerInvariant(), foundInRaid);
-            if (byTpl.TryGetValue(key, out var existing))
-            {
-                byTpl[key] = (existing.Label, (int)Math.Min((long)existing.Count + count, int.MaxValue));
-            }
-            else
-            {
-                byTpl[key] = (_displayNameResolver.ItemNameOrTpl(tpl), count);
+                rootItems.Add((item, tpl));
             }
         }
 
-        foreach (var kvp in byTpl)
+        if (rootItems.Count == 0)
         {
-            results.Add(new TaskRewardDto("Item", kvp.Value.Label, kvp.Value.Count, kvp.Key.Tpl)
+            return;
+        }
+
+        var rewardCount = Math.Max(1, TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value") ?? 1);
+        var rewardFoundInRaid = ReadRewardBool(reward, "findInRaid");
+        var isMultiRoot = rootItems.Count > 1;
+
+        for (var i = 0; i < rootItems.Count; i++)
+        {
+            var (item, tpl) = rootItems[i];
+            var stack = TaskIndexJsonElementReader.TryGetStackObjectsCount(item);
+            var count = isMultiRoot
+                ? (stack is > 0 ? stack.Value : 1)
+                : (stack is > 1 ? stack.Value : Math.Max(stack ?? 1, rewardCount));
+            var foundInRaid = rewardFoundInRaid ?? (TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(item, "upd", out var upd)
+                && ReadRewardBool(upd, "SpawnedInSession") == true);
+            var normalizedTpl = tpl.Trim().ToLowerInvariant();
+            var key = (normalizedTpl, foundInRaid);
+
+            if (itemIndexByKey.TryGetValue(key, out var existingIdx))
             {
-                FindInRaid = kvp.Key.FoundInRaid,
-            });
+                var existing = results[existingIdx];
+                var nextCount = (int)Math.Min((long)(existing.Amount ?? 0) + count, int.MaxValue);
+                results[existingIdx] = existing with { Amount = nextCount };
+            }
+            else
+            {
+                itemIndexByKey[key] = results.Count;
+                results.Add(new TaskRewardDto("Item", _displayNameResolver.ItemNameOrTpl(tpl), count, normalizedTpl)
+                {
+                    FindInRaid = foundInRaid,
+                });
+            }
         }
     }
 
@@ -577,10 +734,10 @@ public sealed class TaskIndexRewardExtractor
             ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "traderId")
             ?? defaultTraderId;
         var standing = TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(reward, "value");
-        var traderName = ResolveTraderDisplayName(traderId);
+        var traderLabel = ResolveTraderDisplayName(traderId);
         var label = standing.HasValue
-            ? $"{traderName} reputation resets to {FormatNumericValue(standing.Value)}"
-            : $"{traderName} reputation resets";
+            ? ServerPhraseCatalog.Format(ActiveLocaleCode, "reward.traderStandingReset", traderLabel, FormatNumericValue(standing.Value))
+            : ServerPhraseCatalog.Format(ActiveLocaleCode, "reward.traderStandingReset", traderLabel, FormatNumericValue(0d));
         return new TaskRewardDto("TraderStandingReset", label, null, targetTraderId: traderId)
         {
             StandingValue = standing,
@@ -731,12 +888,17 @@ public sealed class TaskIndexRewardExtractor
         return (validTpl, _displayNameResolver.ItemNameOrTpl(trimmedTpl));
     }
 
-    private IReadOnlyList<string> ExtractNotificationPopupSummaries(JsonElement rewards)
+    private IReadOnlyList<string> ExtractNotificationPopupSummaries(JsonElement rewards, string? profileEdition)
     {
         var summaries = new List<string>();
         foreach (var reward in rewards.EnumerateArray())
         {
             if (reward.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (!IsRewardAllowedForEdition(reward, profileEdition))
             {
                 continue;
             }

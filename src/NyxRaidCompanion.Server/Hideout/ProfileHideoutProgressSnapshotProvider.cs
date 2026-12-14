@@ -17,6 +17,7 @@ using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Servers;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Hideout;
@@ -47,6 +48,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private readonly RaidBoardSnapshotCache _snapshotCache;
     private readonly HideoutProductionCatalogFileService? _productionCatalog;
     private readonly TaskIndexProvider? _taskIndexProvider;
+    private readonly SaveServer? _saveServer;
 
     public ProfileHideoutProgressSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -57,7 +59,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         SkillDisplayNameResolver skillDisplayNames,
         RaidBoardSnapshotCache snapshotCache,
         HideoutProductionCatalogFileService? productionCatalog = null,
-        TaskIndexProvider? taskIndexProvider = null)
+        TaskIndexProvider? taskIndexProvider = null,
+        SaveServer? saveServer = null)
     {
         _profileResolver = profileResolver;
         _db = db;
@@ -68,6 +71,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         _snapshotCache = snapshotCache;
         _productionCatalog = productionCatalog;
         _taskIndexProvider = taskIndexProvider;
+        _saveServer = saveServer;
     }
 
     internal static void InvalidateStaticCache()
@@ -93,15 +97,39 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private PreparedHideoutProgressSnapshot PrepareSnapshot(SelectedPmcProfileResult resolved)
     {
         var localeCode = _display.ActiveLocaleCode;
+        var profileEdition = ResolveProfileEdition(resolved);
         return _snapshotCache.GetOrCreate(
             $"hideout:{localeCode}",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, localeCode),
-            cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase));
+            () => PrepareSnapshotCore(resolved, localeCode, profileEdition),
+            cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.ProfileEdition, profileEdition, StringComparison.OrdinalIgnoreCase));
     }
 
-    private PreparedHideoutProgressSnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, string localeCode)
+    private string? ResolveProfileEdition(SelectedPmcProfileResult resolved)
+    {
+        var info = ProfileValueReader.GetObject(resolved.PmcData, "Info", "info");
+        var edition = ProfileValueReader.GetString(info, "GameVersion")?.Trim();
+        if (string.IsNullOrWhiteSpace(edition))
+        {
+            edition = ProfileValueReader.GetString(info, "Edition")?.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(edition))
+        {
+            return HideoutProductionCatalogFileService.NormalizeEdition(edition);
+        }
+
+        return _saveServer is not null && MongoId.IsValidMongoId(resolved.ProfileId)
+            && _saveServer.GetProfiles().TryGetValue(new MongoId(resolved.ProfileId), out var profile)
+            && profile.ProfileInfo?.Edition is { } savedEdition && !string.IsNullOrWhiteSpace(savedEdition)
+            ? HideoutProductionCatalogFileService.NormalizeEdition(savedEdition)
+            : null;
+    }
+
+    private PreparedHideoutProgressSnapshot PrepareSnapshotCore(
+        SelectedPmcProfileResult resolved, string localeCode, string? profileEdition)
     {
         var pmc = resolved.PmcData;
         var profile = resolved.ProfileWithoutExperience;
@@ -118,7 +146,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             : null;
         var relevantIds = GetRelevantTemplateIds(definitions, catalogVersion, recipes, productionCatalogVersion);
         var inventory = resolved.GetInventory();
-        var (allowedRoots, excludedRoots) = ExtractSpendableInventoryScope(pmc, inventory);
+        var (allowedRoots, excludedRoots) = ExtractSpendableInventoryScope(inventory);
         var (totalByTpl, firByTpl) = _fir.CountStacksByTpl(inventory, relevantIds, allowedRoots, excludedRoots);
         var activeCraftToolsByTpl = ExtractActiveCraftToolsByTpl(pmc, relevantIds);
         var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -139,7 +167,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             completedTaskIds,
             traderUnlockedById,
             unlockedRecipeIds,
-            activeCraftToolsByTpl);
+            activeCraftToolsByTpl,
+            profileEdition);
 
         var versionResponse = new HideoutProgressVersionResponseDto(
             ApiVersion: ApiVersion,
@@ -160,7 +189,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             completedTaskIds,
             traderUnlockedById,
             unlockedRecipeIds,
-            activeCraftToolsByTpl);
+            activeCraftToolsByTpl,
+            profileEdition);
     }
 
     internal static HideoutProgressVersionResponseDto BuildVersion(PreparedHideoutProgressSnapshot prepared)
@@ -257,7 +287,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 totalByTpl,
                 firByTpl,
                 prepared.UnlockedRecipeIds,
-                prepared.ActiveCraftToolsByTpl)
+                prepared.ActiveCraftToolsByTpl,
+                prepared.ProfileEdition)
             : null;
 
         return new HideoutProgressResponseDto(
@@ -310,7 +341,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlySet<string>? completedTaskIds = null,
         IReadOnlySet<string>? traderUnlockedById = null,
         IReadOnlySet<string>? unlockedProductionRecipeIds = null,
-        IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null)
+        IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null,
+        string? profileEdition = null)
     {
         var canonical = new StringBuilder(8 * 1024);
 
@@ -332,6 +364,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         Add(profile.Level.ToString(CultureInfo.InvariantCulture));
         Add("|");
 
+        Add("E|");
+        Add(profileEdition?.ToLowerInvariant() ?? string.Empty);
+        Add("|");
         Add("D|");
         Add(catalogVersion ?? string.Empty);
         Add(";");
@@ -744,7 +779,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> totalByTpl,
         IReadOnlyDictionary<string, int> firByTpl,
         IReadOnlySet<string>? unlockedRecipeIds = null,
-        IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null)
+        IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null,
+        string? profileEdition = null)
     {
         var list = new List<HideoutCraftRecipeDto>();
 
@@ -754,6 +790,9 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 || (unlockedRecipeIds is not null && unlockedRecipeIds.Contains(recipe.RecipeId));
             if (!string.Equals(recipe.Section, "recipes", StringComparison.OrdinalIgnoreCase)
                 || recipe.Continuous
+                || (!string.IsNullOrWhiteSpace(profileEdition)
+                    && recipe.AllowedEditions is { Count: > 0 } editions
+                    && !editions.Contains(profileEdition, StringComparer.OrdinalIgnoreCase))
                 || !isUnlocked
                 || !recipe.AreaType.HasValue
                 || string.IsNullOrWhiteSpace(recipe.EndProductTpl))
@@ -840,6 +879,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         }
 
         var isGeneratorPowered = IsGeneratorPowered(hideout);
+        var speedWithoutFuel = _productionCatalog?.GeneratorSpeedWithoutFuel ?? 0.07d;
+        var lastUpdateUnix = ProfileValueReader.TryGetLong(hideout, "SptUpdateLastRunTimestamp", "sptUpdateLastRunTimestamp");
 
         Dictionary<string, HideoutProductionRecipeDefinition>? recipesById = null;
         if (recipes is { Count: > 0 })
@@ -883,8 +924,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             var rawProgress = ProfileValueReader.TryGetDouble(entryValue, "Progress", "progress");
             var interrupted = ProfileValueReader.TryGetBool(entryValue, "Interrupted", "interrupted");
-            var needFuelForAllProductionTime = ProfileValueReader.TryGetBool(entryValue, "NeedFuelForAllProductionTime")
-                ?? ProfileValueReader.TryGetBool(entryValue, "needFuelForAllProductionTime");
+            var needFuelForAllProductionTime = ProfileValueReader.TryGetBool(
+                entryValue, "NeedFuelForAllProductionTime", "needFuelForAllProductionTime");
 
             var inProgress = ProfileValueReader.TryGetBool(entryValue, "InProgress", "inProgress");
             var availableForFinish = ProfileValueReader.TryGetBool(entryValue, "AvailableForFinish", "availableForFinish");
@@ -895,6 +936,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             HideoutProductionRecipeDefinition? matchedRecipe = null;
             recipesById?.TryGetValue(recipeId, out matchedRecipe);
+            needFuelForAllProductionTime ??= matchedRecipe?.NeedFuelForAllProductionTime;
 
             var isScavCase = sptIsScavCase == true
                 || string.Equals(matchedRecipe?.Section, "scavRecipes", StringComparison.OrdinalIgnoreCase);
@@ -903,9 +945,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             var isContinuous = sptIsContinuous == true || matchedRecipe?.Continuous == true;
 
             var alreadyFinished = sptIsComplete == true || availableForFinish == true;
+            var runsWithoutGenerator = isScavCase || isCultistCircle;
             var isPaused = !alreadyFinished
                 && (interrupted == true
-                    || (!isScavCase && !isCultistCircle && !isGeneratorPowered && needFuelForAllProductionTime != false));
+                    || (!runsWithoutGenerator && !isGeneratorPowered && needFuelForAllProductionTime == true));
 
             var clampedProgress = rawProgress.HasValue && double.IsFinite(rawProgress.Value) && rawProgress.Value > 0d
                 ? Math.Min(rawProgress.Value, productionTimeSeconds)
@@ -915,21 +958,31 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 ? Math.Max(0, productionTimeSeconds - progressSeconds)
                 : 0;
 
-            long? completeTimeUnix;
-            bool isReadyToCollect;
-            if (isPaused)
+            long? completeTimeUnix = null;
+            if (!isPaused && productionTimeSeconds > 0)
             {
-                completeTimeUnix = null;
-                isReadyToCollect = alreadyFinished;
+                if (alreadyFinished)
+                {
+                    completeTimeUnix = startTimestampUnix + remainingSeconds;
+                }
+                else
+                {
+                    // Progress is elapsed craft time at the last SPT tick. Without a
+                    // tick timestamp, start + progress also covers a fresh craft.
+                    var anchorUnix = lastUpdateUnix is > 0
+                        ? Math.Max(startTimestampUnix ?? 0, lastUpdateUnix.Value)
+                        : startTimestampUnix + progressSeconds;
+                    var wallRemainingSeconds = !runsWithoutGenerator && !isGeneratorPowered && needFuelForAllProductionTime == false
+                        ? long.CreateSaturating(Math.Ceiling(remainingSeconds / speedWithoutFuel))
+                        : remainingSeconds;
+                    if (anchorUnix is { } anchor)
+                    {
+                        completeTimeUnix = anchor + Math.Min(wallRemainingSeconds, long.MaxValue - anchor);
+                    }
+                }
             }
-            else
-            {
-                completeTimeUnix = startTimestampUnix.HasValue && productionTimeSeconds > 0
-                    ? startTimestampUnix.Value + remainingSeconds
-                    : null;
-                isReadyToCollect = alreadyFinished
-                    || (completeTimeUnix.HasValue && nowUnix >= completeTimeUnix.Value && inProgress != false);
-            }
+
+            var isReadyToCollect = alreadyFinished || (completeTimeUnix is { } deadline && nowUnix >= deadline && inProgress != false);
 
             if (inProgress != true && !isReadyToCollect && sptIsComplete.HasValue)
             {
@@ -1229,47 +1282,33 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     }
 
     private static (IReadOnlySet<string>? AllowedRoots, IReadOnlySet<string>? ExcludedRoots) ExtractSpendableInventoryScope(
-        object? pmc,
         ParsedPmcInventory inventory)
     {
-        var inventoryObj = ProfileValueReader.GetObject(pmc, "Inventory", "inventory");
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var stashId = ProfileValueReader.GetString(inventoryObj, "Stash", "stash")?.Trim();
-        if (!string.IsNullOrWhiteSpace(stashId))
+        if (inventory.StashRootId is { } stashId)
         {
             allowed.Add(stashId);
         }
 
-        var sortingTableId = ProfileValueReader.GetString(inventoryObj, "SortingTable", "sortingTable")?.Trim();
-        if (!string.IsNullOrWhiteSpace(sortingTableId))
+        if (inventory.SortingTableRootId is { } sortingTableId)
         {
             allowed.Add(sortingTableId);
         }
 
-        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(inventory.EquipmentRootId))
+        var excluded = new HashSet<string>(inventory.HideoutStashRootIds ?? (IEnumerable<string>)[], StringComparer.OrdinalIgnoreCase);
+        if (inventory.EquipmentRootId is { } equipmentId)
         {
-            excluded.Add(inventory.EquipmentRootId);
+            excluded.Add(equipmentId);
         }
 
-        if (!string.IsNullOrWhiteSpace(inventory.TaskRaidRootId))
+        if (inventory.TaskRaidRootId is { } taskRaidId)
         {
-            excluded.Add(inventory.TaskRaidRootId);
+            excluded.Add(taskRaidId);
         }
 
-        if (!string.IsNullOrWhiteSpace(inventory.TaskStashRootId))
+        if (inventory.TaskStashRootId is { } taskStashId)
         {
-            excluded.Add(inventory.TaskStashRootId);
-        }
-
-        var areaStashes = ProfileValueReader.GetObject(inventoryObj, "HideoutAreaStashes", "hideoutAreaStashes");
-        foreach (var (_, value) in ProfileValueReader.EnumerateKeyValuePairs(areaStashes))
-        {
-            var id = value?.ToString()?.Trim();
-            if (!string.IsNullOrWhiteSpace(id))
-            {
-                excluded.Add(id);
-            }
+            excluded.Add(taskStashId);
         }
 
         return (allowed.Count > 0 ? allowed : null, excluded.Count > 0 ? excluded : null);
@@ -1430,7 +1469,8 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             IReadOnlySet<string>? completedTaskIds = null,
             IReadOnlySet<string>? traderUnlockedById = null,
             IReadOnlySet<string>? unlockedRecipeIds = null,
-            IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null)
+            IReadOnlyDictionary<string, int>? activeCraftToolsByTpl = null,
+            string? profileEdition = null)
         {
             Definitions = definitions;
             AreaStateByType = areaStateByType;
@@ -1445,6 +1485,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
             TraderUnlockedById = traderUnlockedById ?? EmptyStringSet;
             UnlockedRecipeIds = unlockedRecipeIds ?? EmptyStringSet;
             ActiveCraftToolsByTpl = activeCraftToolsByTpl ?? EmptyCounts;
+            ProfileEdition = profileEdition;
         }
 
         private static readonly IReadOnlySet<string> EmptyStringSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1475,5 +1516,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         internal IReadOnlySet<string> UnlockedRecipeIds { get; }
 
         internal IReadOnlyDictionary<string, int> ActiveCraftToolsByTpl { get; }
+
+        internal string? ProfileEdition { get; }
     }
 }

@@ -125,7 +125,6 @@ export interface TaskKeyRequirementDto {
   mapId: string;
   room: string;
   optional?: boolean;
-  description?: string | null;
 }
 
 export interface OwnedKeyStatusDto {
@@ -237,7 +236,10 @@ export interface TaskFailRuleDto {
   oneSessionOnly?: boolean | null;
   isResetOnConditionFailed?: boolean | null;
   doNotResetIfCounterCompleted?: boolean | null;
+  counterThreshold?: number | null;
 }
+
+export type TaskFailConditionRuleDto = TaskFailRuleDto;
 
 export interface TaskEventMetadataDto {
   isOfferGate: boolean;
@@ -407,6 +409,7 @@ export interface SetProfileResponseDto {
 export interface PinnedTasksResponseDto {
   ok: boolean;
   profileId: string;
+  initialized?: boolean;
   pinnedTaskIds: string[];
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
@@ -542,6 +545,7 @@ export interface RequiredItemInventoryStackDto {
   count: number;
   foundInRaid: boolean;
   dogtagLevel?: number | null;
+  dogtagSide?: string | null;
   durabilityPercent?: number | null;
   isEncoded?: boolean | null;
   equippedCount?: number | null;
@@ -581,6 +585,7 @@ export interface CarriedLoadoutItemDto {
   count: number;
   firCount: number;
   inSecuredContainerCount: number;
+  inSpecialSlotCount?: number;
 }
 
 export interface TaskInventoryItemDto {
@@ -916,6 +921,7 @@ export interface SetLocaleResponseDto {
 export interface TaskNotesResponseDto {
   ok: boolean;
   profileId: string;
+  initialized?: boolean;
   notes: Record<string, string>;
 }
 

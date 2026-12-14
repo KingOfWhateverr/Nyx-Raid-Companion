@@ -30,7 +30,7 @@ public sealed class TaskIndexBuildPipeline
 
     public TaskIndexResponseDto GetOrBuild(bool forceRebuild = false)
     {
-        return GetOrBuild(forceRebuild, trigger: null);
+        return GetOrBuild(forceRebuild, trigger: null, selected: null);
     }
 
     public TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
@@ -38,7 +38,13 @@ public sealed class TaskIndexBuildPipeline
         return GetOrBuild(forceRebuild, trigger, selected: null);
     }
 
-    private TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
+    internal string GetFilterSignature(SelectedPmcProfileResult? selected = null)
+    {
+        var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
+        return _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
+    }
+
+    internal TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger, SelectedPmcProfileResult? selected)
     {
         var selectedSide = _taskIndexBuilder.GetSelectedProfileSideToken(selected);
         var filterSignature = _taskIndexBuilder.GetCurrentFilterSignature(selectedSide);
@@ -47,12 +53,6 @@ public sealed class TaskIndexBuildPipeline
         {
             _runtimeState.MarkReadyIfNotReady();
             return cachedIndex;
-        }
-
-        if (!forceRebuild && _runtimeState.HasCachedIndexForDifferentFilter(filterSignature))
-        {
-            forceRebuild = true;
-            trigger = string.IsNullOrWhiteSpace(trigger) ? "filter_changed" : trigger;
         }
 
         lock (_runtimeState.Gate)
@@ -68,12 +68,20 @@ public sealed class TaskIndexBuildPipeline
                 _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index rebuild requested (forceRebuild=true).");
             }
 
+            var hadDifferentFilterCached = !forceRebuild && _runtimeState.HasCachedIndexForDifferentFilter(filterSignature);
+            if (hadDifferentFilterCached && string.IsNullOrWhiteSpace(trigger))
+            {
+                trigger = "filter_changed";
+            }
+
             _runtimeState.MarkBuildStarted();
 
             try
             {
                 var cachePresentBeforeBuild = _runtimeState.HasCachedIndex;
-                var rebuildReason = forceRebuild ? "Forced" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing");
+                var rebuildReason = forceRebuild
+                    ? "Forced"
+                    : (hadDifferentFilterCached ? "FilterMiss" : (cachePresentBeforeBuild ? "CacheBypass" : "CacheMissing"));
                 var buildResult = _taskIndexBuilder.Build(
                     new TaskIndexBuildContext(TaskIndexProvider.CurrentApiVersion, TaskIndexProvider.MaxValidTaskLevel),
                     selectedSide);
@@ -82,13 +90,18 @@ public sealed class TaskIndexBuildPipeline
                 var success = buildResult.Success;
                 var contentHash = buildResult.ContentHash;
 
-                if (_runtimeState.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
+                if (!forceRebuild && _runtimeState.TryGetCachedIndexByContentHash(contentHash, out cachedIndex))
                 {
                     dto = cachedIndex;
                 }
 
                 if (success)
                 {
+                    if (forceRebuild)
+                    {
+                        _runtimeState.InvalidateCache();
+                    }
+
                     _runtimeState.StoreSuccessfulBuild(dto, contentHash, filterSignature);
                     _runtimeState.MarkReady();
                 }
@@ -123,27 +136,59 @@ public sealed class TaskIndexBuildPipeline
             return false;
         }
 
-        GetOrBuildTree(index, forceRebuild: false);
+        var filterSignature = _runtimeState.CachedFilterSignature ?? string.Empty;
+        GetOrBuildTreeForIndex(filterSignature, index, forceRebuild: false);
         return true;
     }
 
     public TaskTreeIndexResponseDto GetOrBuildTree(bool forceRebuild = false)
-        => GetOrBuildTree(GetOrBuild(forceRebuild), forceRebuild);
+        => GetOrBuildTree(selected: null, forceRebuild);
 
-    internal TaskTreeIndexResponseDto GetOrBuildTree(SelectedPmcProfileResult selected)
-        => GetOrBuildTree(GetOrBuild(forceRebuild: false, trigger: null, selected), forceRebuild: false);
-
-    private TaskTreeIndexResponseDto GetOrBuildTree(TaskIndexResponseDto index, bool forceRebuild)
+    internal TaskTreeIndexResponseDto GetOrBuildTree(SelectedPmcProfileResult? selected, bool forceRebuild = false)
     {
-        if (!forceRebuild && _runtimeState.TryGetCachedTree(index.IndexVersion, out var cachedTree))
+        if (_treeBuilder is null && !forceRebuild && _runtimeState.CachedTree is { } preseededTree)
         {
+            _runtimeState.MarkReadyIfNotReady();
+            return preseededTree;
+        }
+
+        var filterSignature = GetFilterSignature(selected);
+        if (!forceRebuild && _runtimeState.TryGetCachedTreeForFilter(filterSignature, out var cachedTree))
+        {
+            _runtimeState.MarkReadyIfNotReady();
+            return cachedTree;
+        }
+
+        var index = GetOrBuild(forceRebuild, trigger: null, selected);
+        return GetOrBuildTreeForIndex(filterSignature, index, forceRebuild);
+    }
+
+    private TaskTreeIndexResponseDto GetOrBuildTreeForIndex(
+        string filterSignature,
+        TaskIndexResponseDto index,
+        bool forceRebuild)
+    {
+        if (!forceRebuild && _runtimeState.TryGetCachedTreeForFilter(filterSignature, out var cachedTree))
+        {
+            return cachedTree;
+        }
+
+        if (!forceRebuild && _runtimeState.TryGetCachedTree(index.IndexVersion, out cachedTree))
+        {
+            _runtimeState.StoreTree(filterSignature, index.IndexVersion, cachedTree);
             return cachedTree;
         }
 
         lock (_runtimeState.Gate)
         {
+            if (!forceRebuild && _runtimeState.TryGetCachedTreeForFilter(filterSignature, out cachedTree))
+            {
+                return cachedTree;
+            }
+
             if (!forceRebuild && _runtimeState.TryGetCachedTree(index.IndexVersion, out cachedTree))
             {
+                _runtimeState.StoreTree(filterSignature, index.IndexVersion, cachedTree);
                 return cachedTree;
             }
 
@@ -151,10 +196,12 @@ public sealed class TaskIndexBuildPipeline
             var tree = _treeBuilder.BuildTreeFromIndex(index, index.BuildDurationMs);
             tree = tree with { BuildDurationMs = index.BuildDurationMs + sw.ElapsedMilliseconds };
 
-            // A concurrent rebuild can replace the index between the lookup and taking the gate.
-            if (ReferenceEquals(index, _runtimeState.CachedIndex))
+            // Store the built tree for this filter signature if its cached index was not concurrently replaced.
+            if ((_runtimeState.TryGetCachedIndex(filterSignature, out var currentForFilter)
+                    && ReferenceEquals(index, currentForFilter))
+                || ReferenceEquals(index, _runtimeState.CachedIndex))
             {
-                _runtimeState.StoreTree(tree, index.IndexVersion);
+                _runtimeState.StoreTree(filterSignature, index.IndexVersion, tree);
             }
 
             return tree;

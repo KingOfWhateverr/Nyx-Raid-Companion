@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
@@ -11,6 +12,7 @@ using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
+using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -19,6 +21,7 @@ namespace NyxRaidCompanion.Server.Web.Endpoints;
 internal static class RaidBoardUiEndpoints
 {
     private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
+    private const string RevalidateCacheControl = "public, max-age=300, must-revalidate";
 
     internal static Task RenderRaidBoardPageAsync(HttpContext context)
     {
@@ -61,24 +64,14 @@ internal static class RaidBoardUiEndpoints
 
     private static bool MatchesIfNoneMatch(Microsoft.Extensions.Primitives.StringValues headerValues, string etag)
     {
-        foreach (var raw in headerValues)
+        if (!EntityTagHeaderValue.TryParseList(headerValues, out var candidates))
         {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            foreach (var candidate in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (string.Equals(candidate, etag, StringComparison.Ordinal)
-                    || string.Equals(candidate, "*", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
+            return false;
         }
 
-        return false;
+        var currentTag = new EntityTagHeaderValue(etag);
+        return candidates.Any(candidate => candidate.Equals(EntityTagHeaderValue.Any)
+            || candidate.Compare(currentTag, useStrongComparison: false));
     }
 
     internal static async Task WriteMapBannerAsync(HttpContext context)
@@ -167,7 +160,7 @@ internal static class RaidBoardUiEndpoints
             return Task.CompletedTask;
         }
 
-        return WriteCachedImageAssetAsync(context, asset, immutable: true);
+        return WriteCachedImageAssetAsync(context, asset);
     }
 
     internal static async Task WriteMetaAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
@@ -186,7 +179,10 @@ internal static class RaidBoardUiEndpoints
             var productionCatalog = context.RequestServices.GetService<HideoutProductionCatalogFileService>();
             var handbookCatalog = context.RequestServices.GetService<HandbookAssetAndPriceCatalog>();
 
-            var tree = provider.GetOrBuildTree();
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            var resolver = context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>();
+            var resolved = new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
+            var tree = provider.GetOrBuildTree(resolved);
             var indexState = provider.GetIndexBuildStateSnapshot();
             var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
                 NyxRaidCompanionBuildInfo.ModVersion,
@@ -202,6 +198,7 @@ internal static class RaidBoardUiEndpoints
                 hideoutCatalog,
                 productionCatalog,
                 context.RequestServices.GetService<TaskKeyCatalog>(),
+                activeSide: resolved.Profile.Side,
                 handbookCatalog: handbookCatalog);
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -218,22 +215,18 @@ internal static class RaidBoardUiEndpoints
 
     private static async Task WriteCachedImageAssetAsync(
         HttpContext context,
-        RaidBoardUiMetadataHelper.AssetFileDescriptor asset,
-        bool immutable = false)
+        RaidBoardUiMetadataHelper.AssetFileDescriptor asset)
     {
         var etag = $"\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
-        context.Response.Headers["Cache-Control"] = immutable
-            ? ImmutableCacheControl
-            : "public, max-age=86400, stale-while-revalidate=604800";
+        context.Response.Headers["Cache-Control"] = RevalidateCacheControl;
         context.Response.Headers.ETag = etag;
         context.Response.Headers.LastModified = asset.LastWriteUtc.ToString("R");
 
         var ifNoneMatch = context.Request.Headers.IfNoneMatch;
-        var notModified = immutable
+        var notModified = ifNoneMatch.Count > 0
             ? MatchesIfNoneMatch(ifNoneMatch, etag)
-                || (ifNoneMatch.Count == 0 && context.Request.GetTypedHeaders().IfModifiedSince is { } since
-                    && (asset.LastWriteUtc - since.UtcDateTime).TotalSeconds < 1)
-            : ifNoneMatch.Any(value => string.Equals(value, etag, StringComparison.Ordinal));
+            : context.Request.GetTypedHeaders().IfModifiedSince is { } since
+                && asset.LastWriteUtc.Ticks / TimeSpan.TicksPerSecond <= since.UtcTicks / TimeSpan.TicksPerSecond;
         if (notModified)
         {
             context.Response.StatusCode = StatusCodes.Status304NotModified;

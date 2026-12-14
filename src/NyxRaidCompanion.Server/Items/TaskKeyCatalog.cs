@@ -27,6 +27,7 @@ public sealed class TaskKeyCatalog
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
     private readonly string? _customFilePath;
+    private readonly bool _isInMemoryFixture;
     private KeySnapshot? _snapshot;
 
     public TaskKeyCatalog(ISptLogger<NyxRaidCompanionMod> logger)
@@ -43,6 +44,7 @@ public sealed class TaskKeyCatalog
     private TaskKeyCatalog(KeySnapshot snapshot)
     {
         _snapshot = snapshot;
+        _isInMemoryFixture = true;
     }
 
     internal static TaskKeyCatalog CreateForTests(TaskKeyFileDto? dto)
@@ -105,6 +107,19 @@ public sealed class TaskKeyCatalog
     }
 
     internal string Version => EnsureLoaded().Version;
+
+    public string GetContentHash() => EnsureLoaded().ContentHash;
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            if (!_isInMemoryFixture)
+            {
+                System.Threading.Volatile.Write(ref _snapshot, null);
+            }
+        }
+    }
 
     public IReadOnlySet<string> GetAllKeyTemplateIds()
         => EnsureLoaded().AllKeyTemplateIds;
@@ -229,19 +244,27 @@ public sealed class TaskKeyCatalog
             }
         }
 
+        var orderedByTask = byTask
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new { taskId = kv.Key, entries = kv.Value });
+        var contentHash = Sha256Hex.Compute(JsonSerializer.Serialize(orderedByTask, s_jsonOptions));
+
         return new KeySnapshot(
-            Sha256Hex.Compute(JsonSerializer.Serialize(byTask, s_jsonOptions)),
+            contentHash,
+            contentHash,
             byTask,
             allTpls.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
     }
 
     private sealed record KeySnapshot(
         string Version,
+        string ContentHash,
         IReadOnlyDictionary<string, IReadOnlyList<TaskKeyFileEntryDto>> TasksById,
         FrozenSet<string> AllKeyTemplateIds)
     {
         public static KeySnapshot Empty { get; } = new(
             string.Empty,
+            Sha256Hex.Compute("[]"),
             new Dictionary<string, IReadOnlyList<TaskKeyFileEntryDto>>(StringComparer.OrdinalIgnoreCase),
             Array.Empty<string>().ToFrozenSet(StringComparer.OrdinalIgnoreCase));
     }

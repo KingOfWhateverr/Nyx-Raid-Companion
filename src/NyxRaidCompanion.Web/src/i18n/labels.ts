@@ -100,6 +100,7 @@ const REWARD_TYPE_KEYS: Record<string, TranslationKey> = {
   serviceunlock: "reward.serviceUnlock",
   traderstanding: "reward.traderStanding",
   traderstandingrestore: "reward.traderStandingRestore",
+  traderstandingreset: "reward.traderStandingReset",
   traderunlock: "reward.traderUnlock",
   customizationunlock: "reward.customizationUnlock",
   customizationdirect: "reward.customizationUnlock",

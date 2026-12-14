@@ -196,6 +196,16 @@ internal sealed class TaskFailRuleExtractor
         var oneSessionOnly = TryGetBool(root, "oneSessionOnly");
         var resetsOnConditionFailed = TryGetBool(root, "isResetOnConditionFailed");
         var completedProgressPersists = TryGetBool(root, "doNotResetIfCounterCompleted");
+        var rawThreshold = TaskIndexJsonElementReader.TryGetIntIgnoreCase(root, "value");
+        if (rawThreshold is null
+            && TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(root, "value") is { } rawDoubleThreshold
+            && rawDoubleThreshold > 1
+            && Math.Abs(rawDoubleThreshold - Math.Round(rawDoubleThreshold)) < 1e-9)
+        {
+            rawThreshold = (int)Math.Round(rawDoubleThreshold);
+        }
+
+        var counterThreshold = rawThreshold is > 1 ? rawThreshold : null;
 
         var effectKind = "FailThisTask";
         var effectScope = "Task";
@@ -229,7 +239,8 @@ internal sealed class TaskFailRuleExtractor
             Value: value,
             OneSessionOnly: oneSessionOnly,
             IsResetOnConditionFailed: resetsOnConditionFailed,
-            DoNotResetIfCounterCompleted: completedProgressPersists);
+            DoNotResetIfCounterCompleted: completedProgressPersists,
+            CounterThreshold: counterThreshold);
     }
 
     private static string DetermineCounterTriggerKind(IReadOnlyList<string> childTypes)

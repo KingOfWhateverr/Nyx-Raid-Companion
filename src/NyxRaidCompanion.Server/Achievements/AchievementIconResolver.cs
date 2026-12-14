@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Services.Image;
@@ -13,7 +14,7 @@ public sealed class AchievementIconResolver
     private readonly SptAchievementCatalog _catalog;
     private readonly ImageRouterService _imageRoutes;
     private readonly FileUtil _fileUtil;
-    private readonly string _achievementImagesDirectory;
+    private readonly string? _achievementImagesDirectory;
 
     public AchievementIconResolver(
         SptAchievementCatalog catalog,
@@ -32,9 +33,7 @@ public sealed class AchievementIconResolver
         _catalog = catalog;
         _imageRoutes = imageRoutes;
         _fileUtil = fileUtil;
-        _achievementImagesDirectory = string.IsNullOrWhiteSpace(achievementImagesDirectory)
-            ? Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "achievement")
-            : achievementImagesDirectory;
+        _achievementImagesDirectory = string.IsNullOrWhiteSpace(achievementImagesDirectory) ? null : achievementImagesDirectory;
     }
 
     public bool TryGetIconFilePath(string? achievementId, out string? filePath)
@@ -80,94 +79,21 @@ public sealed class AchievementIconResolver
 
     private string? ResolveIconFilePath(string rawImageUrl)
     {
-        if (!TryUnescapeSafely(rawImageUrl.Trim(), out var unescaped)
-            || string.IsNullOrWhiteSpace(unescaped)
-            || HasUnsafeRawPathToken(unescaped))
+        if (!ImageAssetPathResolver.TryGetFileName(rawImageUrl, out var fileName))
         {
             return null;
         }
 
-        var fromRoute = ResolveViaImageRouter(rawImageUrl);
-        if (!string.IsNullOrWhiteSpace(fromRoute))
+        var routed = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, rawImageUrl, imagesDirectory: null);
+        if (routed is not null)
         {
-            return fromRoute;
+            return routed;
         }
 
-        return ResolveViaDiskFallback(unescaped);
-    }
-
-    private string? ResolveViaImageRouter(string rawImageUrl)
-    {
-        try
-        {
-            var stripped = _fileUtil.StripExtension(rawImageUrl, true);
-            if (!TryUnescapeSafely(stripped, out var routeKey) || string.IsNullOrWhiteSpace(routeKey))
-            {
-                return null;
-            }
-
-            if (HasUnsafeRawPathToken(routeKey))
-            {
-                return null;
-            }
-
-            var lowerKey = routeKey.ToLowerInvariant();
-            if (_imageRoutes.ExistsByKey(lowerKey))
-            {
-                var path = _imageRoutes.GetByKey(lowerKey);
-                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                {
-                    return path;
-                }
-            }
-
-            if (!string.Equals(lowerKey, routeKey, StringComparison.Ordinal) && _imageRoutes.ExistsByKey(routeKey))
-            {
-                var path = _imageRoutes.GetByKey(routeKey);
-                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                {
-                    return path;
-                }
-            }
-        }
-        catch
-        {
-            // Icon assets are optional; fall through to safe disk fallback.
-        }
-
-        return null;
-    }
-
-    private string? ResolveViaDiskFallback(string unescapedImageUrl)
-    {
-        try
-        {
-            var fileName = Path.GetFileName(unescapedImageUrl);
-            if (!IsSafeSingleFileName(fileName))
-            {
-                return null;
-            }
-
-            var baseDirFull = Path.GetFullPath(_achievementImagesDirectory);
-            var baseDirWithSep = baseDirFull.EndsWith(Path.DirectorySeparatorChar)
-                ? baseDirFull
-                : baseDirFull + Path.DirectorySeparatorChar;
-            var candidateFull = Path.GetFullPath(Path.Combine(baseDirFull, fileName));
-            var comparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-
-            if (!candidateFull.StartsWith(baseDirWithSep, comparison))
-            {
-                return null;
-            }
-
-            return File.Exists(candidateFull) ? candidateFull : null;
-        }
-        catch
-        {
-            return null;
-        }
+        var sptData = Path.Combine(AppContext.BaseDirectory, "SPT_Data");
+        var directory = _achievementImagesDirectory ?? Path.Combine(sptData, "images", "achievement");
+        return ImageAssetPathResolver.GetContainedImage(Path.Combine(directory, fileName),
+            _achievementImagesDirectory ?? sptData);
     }
 
     private static bool IsSafeAchievementId(string? achievementId)
@@ -180,40 +106,5 @@ public sealed class AchievementIconResolver
         var trimmed = achievementId.Trim();
         return !trimmed.Contains("..", StringComparison.Ordinal)
             && trimmed.IndexOfAny(['/', '\\', '\0']) < 0;
-    }
-
-    private static bool HasUnsafeRawPathToken(string value)
-        => value.Contains("..", StringComparison.Ordinal)
-            || value.IndexOfAny(['\\', '\0']) >= 0;
-
-    private static bool IsSafeSingleFileName(string? fileName)
-    {
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return false;
-        }
-
-        if (fileName is "." or ".."
-            || fileName.Contains("..", StringComparison.Ordinal)
-            || fileName.IndexOfAny(['/', '\\', ':', '\0']) >= 0)
-        {
-            return false;
-        }
-
-        return fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
-    }
-
-    private static bool TryUnescapeSafely(string value, out string unescaped)
-    {
-        try
-        {
-            unescaped = Uri.UnescapeDataString(value);
-            return true;
-        }
-        catch (UriFormatException)
-        {
-            unescaped = string.Empty;
-            return false;
-        }
     }
 }

@@ -5,6 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Items;
+using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.Server.Core.Models.Utils;
@@ -19,8 +22,13 @@ internal static class RaidBoardAdminEndpoints
         {
             context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
             context.RequestServices.GetService<HideoutProductionCatalogFileService>()?.Invalidate();
+            context.RequestServices.GetService<HideoutTaskProductionUnlockIndex>()?.Invalidate();
             context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskSkillRequirementCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskKeyCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskMapOverrideCatalog>()?.Invalidate();
+            context.RequestServices.GetService<SptMapExfilCatalog>()?.Invalidate();
             context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
 
             var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();

@@ -5,6 +5,7 @@ import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progres
 import {
   type BuiltTaskIndex,
   getTaskStatusCategory,
+  isTaskActiveStatus,
   type LiveStatusMaps,
 } from "../domain/taskIndex";
 import { formatNumber } from "../i18n";
@@ -65,7 +66,13 @@ export function UnlocksView({ taskIndex, statusMaps }: UnlocksViewProps): JSX.El
 
   const filteredUnlocks = useMemo(() => {
     const subset = allUnlockEntries.filter((entry) => {
-      if (hideUnlocked && entry.taskStatus === TaskStatus.Success) return false;
+      if (
+        hideUnlocked &&
+        (entry.taskStatus === TaskStatus.Success ||
+          (entry.stage?.trim().toLowerCase() === "started" && isTaskActiveStatus(entry.taskStatus)))
+      ) {
+        return false;
+      }
       if (rewardTypeFilter !== "all" && entry.rewardType !== rewardTypeFilter) return false;
       if (traderFilter !== "all" && entry.traderId !== traderFilter) return false;
       if (kappaOnly && !entry.kappaRequired) return false;

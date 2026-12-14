@@ -127,7 +127,8 @@ public sealed class PmcLoadoutSnapshotExtractor
                     label,
                     ClampToInt(entry.Value.Count),
                     ClampToInt(entry.Value.FirCount),
-                    ClampToInt(entry.Value.InSecuredContainerCount));
+                    ClampToInt(entry.Value.InSecuredContainerCount),
+                    ClampToInt(entry.Value.InSpecialSlotCount));
             })
             .OrderBy(static item => item.Label, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
@@ -200,15 +201,20 @@ public sealed class PmcLoadoutSnapshotExtractor
             if (string.Equals(child.SlotId, "Pockets", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(child.SlotId, "Backpack", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateContainerDescendants(child, childrenByParentId, isSecuredContainer: false, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "SecuredContainer", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateContainerDescendants(child, childrenByParentId, isSecuredContainer: true, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SecuredContainer, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "TacticalVest", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateTacticalVestCargo(child, childrenByParentId, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals, skipDirectArmorInserts: true);
+            }
+            else if (IsSpecialSlot(child.SlotId))
+            {
+                AddCarriedItem(child, CarriedSlot.SpecialSlot, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SpecialSlot, carriedTotals);
             }
         }
 
@@ -361,8 +367,9 @@ public sealed class PmcLoadoutSnapshotExtractor
     private static void AccumulateContainerDescendants(
         ParsedInventoryItem container,
         Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
-        bool isSecuredContainer,
-        Dictionary<string, CarriedAccumulator> carriedTotals)
+        CarriedSlot slot,
+        Dictionary<string, CarriedAccumulator> carriedTotals,
+        bool skipDirectArmorInserts = false)
     {
         if (string.IsNullOrEmpty(container.Id))
         {
@@ -370,12 +377,12 @@ public sealed class PmcLoadoutSnapshotExtractor
         }
 
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { container.Id };
-        var queue = new Queue<(string ItemId, int Depth, bool IsProtected)>();
-        queue.Enqueue((container.Id, 0, isSecuredContainer));
+        var queue = new Queue<(string ItemId, int Depth, CarriedSlot Slot)>();
+        queue.Enqueue((container.Id, 0, slot));
 
         while (queue.Count > 0)
         {
-            var (currentId, depth, isProtected) = queue.Dequeue();
+            var (currentId, depth, parentSlot) = queue.Dequeue();
             if (depth >= MaxTraversalDepth || !childrenByParentId.TryGetValue(currentId, out var children))
             {
                 continue;
@@ -383,73 +390,17 @@ public sealed class PmcLoadoutSnapshotExtractor
 
             foreach (var child in children)
             {
-                if (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id))
+                if ((skipDirectArmorInserts && depth == 0 && IsArmorInsertSlot(child.SlotId))
+                    || (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id)))
                 {
                     continue;
                 }
 
-                var childProtected = isProtected || IsSpecialSlot(child.SlotId);
-                AddCarriedItem(child, childProtected, carriedTotals);
+                var childSlot = IsSpecialSlot(child.SlotId) ? CarriedSlot.SpecialSlot : parentSlot;
+                AddCarriedItem(child, childSlot, carriedTotals);
                 if (!string.IsNullOrEmpty(child.Id))
                 {
-                    queue.Enqueue((child.Id, depth + 1, childProtected));
-                }
-            }
-        }
-    }
-
-    private static void AccumulateTacticalVestCargo(
-        ParsedInventoryItem tacticalVest,
-        Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
-        Dictionary<string, CarriedAccumulator> carriedTotals)
-    {
-        if (string.IsNullOrEmpty(tacticalVest.Id)
-            || !childrenByParentId.TryGetValue(tacticalVest.Id, out var directChildren))
-        {
-            return;
-        }
-
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { tacticalVest.Id };
-        var queue = new Queue<(string ItemId, int Depth)>();
-
-        foreach (var directChild in directChildren)
-        {
-            if (IsArmorInsertSlot(directChild.SlotId) || IsSpecialSlot(directChild.SlotId))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(directChild.Id) && !visited.Add(directChild.Id))
-            {
-                continue;
-            }
-
-            AddCarriedItem(directChild, isSecuredContainer: false, carriedTotals);
-            if (!string.IsNullOrEmpty(directChild.Id))
-            {
-                queue.Enqueue((directChild.Id, 1));
-            }
-        }
-
-        while (queue.Count > 0)
-        {
-            var (currentId, depth) = queue.Dequeue();
-            if (depth >= MaxTraversalDepth || !childrenByParentId.TryGetValue(currentId, out var children))
-            {
-                continue;
-            }
-
-            foreach (var child in children)
-            {
-                if (IsSpecialSlot(child.SlotId) || (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id)))
-                {
-                    continue;
-                }
-
-                AddCarriedItem(child, isSecuredContainer: false, carriedTotals);
-                if (!string.IsNullOrEmpty(child.Id))
-                {
-                    queue.Enqueue((child.Id, depth + 1));
+                    queue.Enqueue((child.Id, depth + 1, childSlot));
                 }
             }
         }
@@ -496,7 +447,7 @@ public sealed class PmcLoadoutSnapshotExtractor
 
     private static void AddCarriedItem(
         ParsedInventoryItem item,
-        bool isSecuredContainer,
+        CarriedSlot slot,
         Dictionary<string, CarriedAccumulator> carriedTotals)
     {
         if (string.IsNullOrEmpty(item.TemplateId))
@@ -511,9 +462,13 @@ public sealed class PmcLoadoutSnapshotExtractor
             acc.FirCount += item.StackCount;
         }
 
-        if (isSecuredContainer)
+        if (slot == CarriedSlot.SecuredContainer)
         {
             acc.InSecuredContainerCount += item.StackCount;
+        }
+        else if (slot == CarriedSlot.SpecialSlot)
+        {
+            acc.InSpecialSlotCount += item.StackCount;
         }
 
         carriedTotals[item.TemplateId] = acc;
@@ -611,9 +566,7 @@ public sealed class PmcLoadoutSnapshotExtractor
     }
 
     private static bool IsSpecialSlot(string? slotId)
-        => string.Equals(slotId, "SpecialSlot1", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(slotId, "SpecialSlot2", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(slotId, "SpecialSlot3", StringComparison.OrdinalIgnoreCase);
+        => slotId?.StartsWith("SpecialSlot", StringComparison.OrdinalIgnoreCase) == true;
 
     internal static bool IsArmorInsertSlot(string? slotId)
     {
@@ -655,10 +608,18 @@ public sealed class PmcLoadoutSnapshotExtractor
         return ranks;
     }
 
+    private enum CarriedSlot
+    {
+        Regular,
+        SecuredContainer,
+        SpecialSlot
+    }
+
     private struct CarriedAccumulator
     {
         public long Count;
         public long FirCount;
         public long InSecuredContainerCount;
+        public long InSpecialSlotCount;
     }
 }

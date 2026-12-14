@@ -77,27 +77,21 @@ public sealed class TaskIndexProvider : IOnLoad
         return Task.CompletedTask;
     }
 
-    internal TaskTreeIndexResponseDto GetOrBuildTree(SelectedPmcProfileResult selected)
+    internal TaskTreeIndexResponseDto GetOrBuildTree(SelectedPmcProfileResult? selected, bool forceRebuild = false)
     {
-        var beforeVersion = _runtimeState.CachedIndex?.IndexVersion;
-        var tree = _buildPipeline.GetOrBuildTree(selected);
-        if (!string.Equals(tree.IndexVersion, beforeVersion, StringComparison.Ordinal))
+        var filterSignature = _buildPipeline.GetFilterSignature(selected);
+        string? beforeVersion = null;
+        if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var beforeIndex))
         {
-            InvalidateDependentStaticCaches();
+            beforeVersion = beforeIndex.IndexVersion;
         }
 
-        return tree;
-    }
-
-    public TaskTreeIndexResponseDto GetOrBuildTree(bool forceRebuild = false)
-    {
-        var beforeVersion = _runtimeState.CachedIndex?.IndexVersion;
         if (forceRebuild)
         {
             InvalidateDependentStaticCaches();
         }
 
-        var tree = _buildPipeline.GetOrBuildTree(forceRebuild);
+        var tree = _buildPipeline.GetOrBuildTree(selected, forceRebuild);
         if (forceRebuild || !string.Equals(tree.IndexVersion, beforeVersion, StringComparison.Ordinal))
         {
             InvalidateDependentStaticCaches();
@@ -106,18 +100,33 @@ public sealed class TaskIndexProvider : IOnLoad
         return tree;
     }
 
+    public TaskTreeIndexResponseDto GetOrBuildTree(bool forceRebuild = false)
+        => GetOrBuildTree(selected: null, forceRebuild);
+
     public TaskIndexResponseDto GetOrBuild(bool forceRebuild = false)
         => GetOrBuild(forceRebuild, trigger: null);
 
     public TaskIndexResponseDto GetOrBuild(bool forceRebuild, string? trigger)
+        => GetOrBuild(selected: null, forceRebuild, trigger);
+
+    internal TaskIndexResponseDto GetOrBuild(
+        SelectedPmcProfileResult? selected,
+        bool forceRebuild = false,
+        string? trigger = null)
     {
-        var beforeVersion = _runtimeState.CachedIndex?.IndexVersion;
+        var filterSignature = _buildPipeline.GetFilterSignature(selected);
+        string? beforeVersion = null;
+        if (!forceRebuild && _runtimeState.TryGetCachedIndex(filterSignature, out var beforeIndex))
+        {
+            beforeVersion = beforeIndex.IndexVersion;
+        }
+
         if (forceRebuild)
         {
             InvalidateDependentStaticCaches();
         }
 
-        var index = _buildPipeline.GetOrBuild(forceRebuild, trigger);
+        var index = _buildPipeline.GetOrBuild(forceRebuild, trigger, selected);
         if (forceRebuild || !string.Equals(index.IndexVersion, beforeVersion, StringComparison.Ordinal))
         {
             InvalidateDependentStaticCaches();
@@ -138,6 +147,9 @@ public sealed class TaskIndexProvider : IOnLoad
         return cachedTree is not null;
     }
 
+    internal bool IsIndexCompatibleWithProfile(SelectedPmcProfileResult? profile)
+        => IsIndexCompatibleWithSide(TaskIndexBuilder.GetProfileFilterToken(profile));
+
     internal bool IsIndexCompatibleWithSide(string? activeSide)
     {
         var signature = _runtimeState.CachedFilterSignature;
@@ -146,24 +158,72 @@ public sealed class TaskIndexProvider : IOnLoad
             return true;
         }
 
-        string? cachedSide = null;
-        foreach (var part in signature.Split('|'))
-        {
-            if (part.StartsWith("side=", StringComparison.OrdinalIgnoreCase))
-            {
-                cachedSide = part["side=".Length..].Trim();
-                break;
-            }
-        }
+        TryParseCachedProfileFilter(signature, out var cachedSide, out var cachedEdition);
 
-        if (string.IsNullOrWhiteSpace(cachedSide)
-            || string.Equals(cachedSide, "any", StringComparison.OrdinalIgnoreCase))
+        var cachedSideIsUnfiltered = string.IsNullOrWhiteSpace(cachedSide)
+            || string.Equals(cachedSide, "any", StringComparison.OrdinalIgnoreCase);
+        if (cachedSideIsUnfiltered && string.IsNullOrWhiteSpace(cachedEdition))
         {
             return true;
         }
 
-        var normalizedSide = NormalizeSideToken(activeSide);
-        return string.Equals(cachedSide, normalizedSide, StringComparison.OrdinalIgnoreCase);
+        var (normalizedSide, normalizedEdition) = ParseProfileFilterToken(activeSide);
+        if (!cachedSideIsUnfiltered
+            && !string.Equals(cachedSide, normalizedSide, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return string.Equals(
+            cachedEdition ?? string.Empty,
+            normalizedEdition ?? string.Empty,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static (string Side, string? Edition) ParseProfileFilterToken(string? profileFilterToken)
+    {
+        if (string.IsNullOrWhiteSpace(profileFilterToken))
+        {
+            return ("any", null);
+        }
+
+        var parts = profileFilterToken.Split('|', 2);
+        var normalizedSide = NormalizeSideToken(parts[0].Trim());
+        var normalizedEdition = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1])
+            ? parts[1].Trim().ToLowerInvariant()
+            : null;
+        return (normalizedSide, normalizedEdition);
+    }
+
+    private static void TryParseCachedProfileFilter(
+        string signature,
+        out string? cachedSide,
+        out string? cachedEdition)
+    {
+        cachedSide = null;
+        cachedEdition = null;
+
+        var parts = signature.Split('|');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i].Trim();
+            if (part.StartsWith("side=", StringComparison.OrdinalIgnoreCase))
+            {
+                cachedSide = part["side=".Length..].Trim();
+                if (i + 1 < parts.Length)
+                {
+                    var next = parts[i + 1].Trim();
+                    if (next.Length > 0 && !next.Contains('=', StringComparison.Ordinal))
+                    {
+                        cachedEdition = next;
+                    }
+                }
+            }
+            else if (part.StartsWith("edition=", StringComparison.OrdinalIgnoreCase))
+            {
+                cachedEdition = part["edition=".Length..].Trim();
+            }
+        }
     }
 
     internal static string NormalizeSideToken(string? side)

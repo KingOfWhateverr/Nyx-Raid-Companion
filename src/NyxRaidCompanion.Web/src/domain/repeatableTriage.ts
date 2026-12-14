@@ -7,6 +7,7 @@ import type {
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   type ItemQualifierInfo,
+  isAcquisitionObjectiveType,
   isHandInObjectiveType,
   pairObjectiveItemsForTask,
   type RawObjectiveItemInput,
@@ -17,11 +18,11 @@ import {
   extractMapIdsFromRef,
   flattenObjectives,
   getTaskStatus,
+  isInactiveBtrChoiceTask,
   isNonRaidMapId,
   isTaskActiveStatus,
   isTaskAvailableStatus,
   type LiveStatusMaps,
-  resolveBtrActiveFamilyMember,
 } from "./taskIndex";
 
 export const EXPIRING_SOON_THRESHOLD_SECONDS = 7200;
@@ -33,6 +34,7 @@ export interface RepeatableTaskTriageItem {
   totalObjectivesCount: number;
   isActive: boolean;
   isAvailable: boolean;
+  isExpired: boolean;
   isExpiringSoon: boolean;
   remainingSeconds: number;
   synergyMapIds: string[];
@@ -259,14 +261,8 @@ function buildActiveStoryMapCoverage(
   }
 
   for (const task of taskIndex.allTasks) {
-    const btrFamily = taskIndex.btrFamilyByTaskId.get(task.taskId);
-    if (btrFamily) {
-      const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
-      if (activeMember) {
-        if (task.taskId !== activeMember) continue;
-      } else if (task.taskId !== btrFamily.summaryTaskId) {
-        continue;
-      }
+    if (isInactiveBtrChoiceTask(task, taskIndex, statusMaps)) {
+      continue;
     }
 
     const status = getTaskStatus(task.taskId, statusMaps);
@@ -325,6 +321,27 @@ function buildActiveStoryMapCoverage(
   return { activeStoryTasksByMap, allActiveRaidStoryTaskIds };
 }
 
+function isMaplessTurnInObjective(obj: RepeatableTaskObjectiveDto): boolean {
+  const cType = obj.conditionType ?? "";
+  if (isHandInObjectiveType(cType) || isAcquisitionObjectiveType(cType)) {
+    return true;
+  }
+  const hasExplicitAnyRaidMap = extractMapIdsFromRef(obj.map).some((id) => {
+    const lower = id.toLowerCase();
+    return lower === "any" || lower === "any_location";
+  });
+  return Boolean(obj.requiredItems?.length) && !hasExplicitAnyRaidMap && !cType.trim();
+}
+
+function resolveRepeatableEndUnix(rq: RepeatableTaskDto): number | null {
+  const raw =
+    rq.endTimeUnix ?? (rq as { endTimestampUnix?: number | null }).endTimestampUnix ?? null;
+  if (raw !== null && raw !== undefined && Number.isFinite(raw) && raw > 0) {
+    return Math.floor(raw);
+  }
+  return null;
+}
+
 export function evaluateRepeatableTasksTriage(
   repeatableTasks: readonly RepeatableTaskDto[] | null | undefined,
   taskIndex: BuiltTaskIndex | null | undefined,
@@ -337,6 +354,7 @@ export function evaluateRepeatableTasksTriage(
   }
 
   const stacks = inventoryStacks ?? [];
+  const nowSec = Math.floor(nowUnix);
   const { activeStoryTasksByMap, allActiveRaidStoryTaskIds } = buildActiveStoryMapCoverage(
     taskIndex,
     statusMaps
@@ -361,33 +379,36 @@ export function evaluateRepeatableTasksTriage(
   for (const rq of repeatableTasks) {
     const isActive = isTaskActiveStatus(rq.status);
     const isAvailable = isTaskAvailableStatus(rq.status);
-    if (!isActive && !isAvailable) {
+    const isStatusExpired = rq.status === TaskStatus.Expired;
+    if (!isActive && !isAvailable && !isStatusExpired) {
       continue;
     }
 
-    const hasExpiry =
-      rq.endTimeUnix !== null &&
-      rq.endTimeUnix !== undefined &&
-      Number.isFinite(rq.endTimeUnix) &&
-      rq.endTimeUnix > 0;
-    const remainingSeconds = hasExpiry
-      ? Math.max(0, Math.floor(rq.endTimeUnix as number) - Math.floor(nowUnix))
-      : 0;
+    const endUnix = resolveRepeatableEndUnix(rq);
+    const isExpired = isStatusExpired || (endUnix !== null && endUnix <= nowSec);
+    const remainingSeconds = endUnix !== null && !isExpired ? Math.max(0, endUnix - nowSec) : 0;
     const isExpiringSoon =
-      remainingSeconds > 0 && remainingSeconds <= EXPIRING_SOON_THRESHOLD_SECONDS;
+      !isExpired && remainingSeconds > 0 && remainingSeconds <= EXPIRING_SOON_THRESHOLD_SECONDS;
 
-    const { isInstantTurnIn, readyObjectivesCount, totalObjectivesCount } =
-      evaluateObjectiveCoverage(rq, stacks);
+    const coverage = evaluateObjectiveCoverage(rq, stacks);
+    const isInstantTurnIn = isExpired ? false : coverage.isInstantTurnIn;
+    const { readyObjectivesCount, totalObjectivesCount } = coverage;
 
     const rqIncompleteMaps = new Set<string>();
     const rqAllMaps = new Set<string>();
+    let hasIncompleteInRaidActionObjective = false;
+
     for (const obj of rq.objectives ?? []) {
+      const complete = isRepeatableObjectiveComplete(obj);
       const mapIds = extractMapIdsFromRef(obj.map).filter((id) => !isNonRaidMapId(id));
       for (const mid of mapIds) {
         rqAllMaps.add(mid);
-        if (!isRepeatableObjectiveComplete(obj)) {
+        if (!complete) {
           rqIncompleteMaps.add(mid);
         }
+      }
+      if (!complete && !isMaplessTurnInObjective(obj)) {
+        hasIncompleteInRaidActionObjective = true;
       }
     }
 
@@ -417,10 +438,15 @@ export function evaluateRepeatableTasksTriage(
       synergyStoryTaskCount = union.size;
       synergyMapIds = sortMapIds(sharedMaps);
       primaryMapId = synergyMapIds[0] ?? sortMapIds(rqConcreteMaps)[0] ?? null;
-    } else {
+    } else if (!isExpired && !isInstantTurnIn && hasIncompleteInRaidActionObjective) {
       synergyStoryTaskCount = allActiveRaidStoryTaskIds.size;
       synergyMapIds = synergyStoryTaskCount > 0 ? sortMapIds(activeStoryTasksByMap.keys()) : [];
       primaryMapId = synergyMapIds[0] ?? null;
+    } else {
+      // Do not assign an arbitrary active story map to mapless turn-in repeatables or expired tasks.
+      synergyStoryTaskCount = 0;
+      synergyMapIds = [];
+      primaryMapId = null;
     }
 
     const synergyMapNames = synergyMapIds.map((id) => taskIndex?.mapById.get(id)?.name ?? id);
@@ -430,8 +456,9 @@ export function evaluateRepeatableTasksTriage(
       isInstantTurnIn,
       readyObjectivesCount,
       totalObjectivesCount,
-      isActive,
-      isAvailable,
+      isActive: isActive && !isExpired,
+      isAvailable: isAvailable && !isExpired,
+      isExpired,
       isExpiringSoon,
       remainingSeconds,
       synergyMapIds,
@@ -442,6 +469,9 @@ export function evaluateRepeatableTasksTriage(
   }
 
   results.sort((a, b) => {
+    if (a.isExpired !== b.isExpired) {
+      return a.isExpired ? 1 : -1;
+    }
     if (a.isInstantTurnIn !== b.isInstantTurnIn) {
       return a.isInstantTurnIn ? -1 : 1;
     }
@@ -451,14 +481,8 @@ export function evaluateRepeatableTasksTriage(
     if (a.synergyStoryTaskCount !== b.synergyStoryTaskCount) {
       return b.synergyStoryTaskCount - a.synergyStoryTaskCount;
     }
-    const endA =
-      a.task.endTimeUnix !== null && a.task.endTimeUnix !== undefined && a.task.endTimeUnix > 0
-        ? a.task.endTimeUnix
-        : Number.MAX_SAFE_INTEGER;
-    const endB =
-      b.task.endTimeUnix !== null && b.task.endTimeUnix !== undefined && b.task.endTimeUnix > 0
-        ? b.task.endTimeUnix
-        : Number.MAX_SAFE_INTEGER;
+    const endA = resolveRepeatableEndUnix(a.task) ?? Number.MAX_SAFE_INTEGER;
+    const endB = resolveRepeatableEndUnix(b.task) ?? Number.MAX_SAFE_INTEGER;
     if (endA !== endB) {
       return endA - endB;
     }

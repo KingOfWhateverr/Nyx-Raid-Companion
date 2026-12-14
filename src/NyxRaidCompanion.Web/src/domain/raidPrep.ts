@@ -22,12 +22,12 @@ import {
   flattenObjectives,
   getTaskDisplayTitle,
   getTaskStatus,
+  isInactiveBtrChoiceTask,
   isNonRaidMapId,
   isTaskActiveStatus,
   isTaskAvailableStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
-  resolveBtrActiveFamilyMember,
 } from "./taskIndex";
 
 export interface RaidPrepBringItem {
@@ -141,7 +141,7 @@ export interface MapSynergyAnalysis {
   conflicts: MapLoadoutConflict[];
 }
 
-export type RaidPrepKeyStatus = "ready_in_pouch" | "in_stash" | "missing";
+export type RaidPrepKeyStatus = "ready_in_pouch" | "ready_carried" | "in_stash" | "missing";
 
 export interface RaidPrepKeyRequirement {
   templateId: string;
@@ -149,6 +149,7 @@ export interface RaidPrepKeyRequirement {
   room: string;
   optional: boolean;
   status: RaidPrepKeyStatus;
+  statusDetail?: string | null;
   inPouchCount: number;
   inStashCount: number;
   carriedCount: number;
@@ -161,7 +162,7 @@ export interface RaidPrepKeyRequirement {
   }>;
 }
 
-export type RaidPrepExfilReadinessStatus = "ready" | "missing" | "blocked" | "info";
+export type RaidPrepExfilReadinessStatus = "ready" | "in_stash" | "missing" | "blocked" | "info";
 
 export interface RaidPrepExfilReadinessCheck {
   passageRequirement: string;
@@ -344,17 +345,12 @@ function isTaskIncludedForRaidPrep(
   status: TaskStatus,
   includeAvailable: boolean,
   index: BuiltTaskIndex,
-  statusMaps: LiveStatusMaps | null | undefined
+  statusMaps: LiveStatusMaps | null | undefined,
+  pinnedTaskIds?: ReadonlySet<string>
 ): boolean {
-  // Collapse unresolved BTR variant families so identical routes aren't duplicated
-  const btrFamily = index.btrFamilyByTaskId.get(task.taskId);
-  if (btrFamily) {
-    const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
-    if (activeMember) {
-      if (task.taskId !== activeMember) return false;
-    } else if (task.taskId !== btrFamily.summaryTaskId) {
-      return false;
-    }
+  // Collapse unresolved BTR variant families & inactive mutually-exclusive BTR fork siblings
+  if (isInactiveBtrChoiceTask(task, index, statusMaps, pinnedTaskIds)) {
+    return false;
   }
 
   if (isTaskActiveStatus(status)) {
@@ -724,6 +720,22 @@ const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
 const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
 const EUROS_TPL = "569668774bdc2da2298b4568";
 
+function isCashCurrencyTpl(tpl: string | null | undefined): boolean {
+  const norm = tpl?.trim().toLowerCase();
+  return norm === ROUBLES_TPL || norm === DOLLARS_TPL || norm === EUROS_TPL;
+}
+
+function getCashBalanceForCurrencyTpl(
+  tplLower: string,
+  cashBalances: CashBalancesDto | null | undefined
+): number {
+  if (!cashBalances) return 0;
+  if (tplLower === ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
+  if (tplLower === DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
+  if (tplLower === EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
+  return 0;
+}
+
 function resolveExfilItemLabel(
   tpl: string | null | undefined,
   explicitLabel: string | null | undefined
@@ -813,9 +825,12 @@ function buildEntryFromMapExfil(
   const requiredItemCount = Math.max(0, exfil.requiredItemCount ?? 0);
   const requiredItemLabel = resolveExfilItemLabel(requiredItemTpl, exfil.requiredItemLabel);
   const passageLower = passageRequirement.toLowerCase();
+  const isCurrencyTransfer =
+    passageLower === "transferitem" && isCashCurrencyTpl(requiredItemTpl) && requiredItemCount > 0;
+  const hasVehicleName = isVexExitName(exitName, displayName);
   const isPaidVex =
-    (passageLower === "transferitem" && Boolean(requiredItemTpl) && requiredItemCount > 0) ||
-    isVexExitName(exitName, displayName);
+    isCurrencyTransfer ||
+    (hasVehicleName && (!requiredItemTpl || isCashCurrencyTpl(requiredItemTpl)));
   const isTransit = passageLower === "transit" || isTransitHint;
 
   return {
@@ -895,7 +910,8 @@ function accumulateObjectiveExfilRequirements(
     const matchedVex = mapExfils.filter(
       (e) =>
         e.eligibleForPmc !== false &&
-        (e.passageRequirement?.trim().toLowerCase() === "transferitem" ||
+        ((e.passageRequirement?.trim().toLowerCase() === "transferitem" &&
+          isCashCurrencyTpl(e.requiredItemTpl)) ||
           /v-?ex|pp\s*exfil|e7_car/i.test(e.exitName) ||
           /v-?ex/i.test(e.displayName ?? ""))
     );
@@ -987,7 +1003,9 @@ export function collectMapExfilRequirements(
 
   for (const task of index.allTasks) {
     const status = getTaskStatus(task.taskId, statusMaps);
-    if (!isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps)) {
+    if (
+      !isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps, pinnedTaskIds)
+    ) {
       continue;
     }
     if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
@@ -1046,13 +1064,16 @@ export function collectMapExfilRequirements(
 
 function isConditionalPassageRequirement(req: MapExfilRequirementDto): boolean {
   const passage = req.passageRequirement?.trim() ?? "";
-  if (passage && passage.toLowerCase() !== "none") {
+  if (passage.toLowerCase() === "none") {
+    return false;
+  }
+  if (passage) {
     return true;
   }
   return Boolean(req.requiredSlot?.trim() || req.requiredItemTpl?.trim());
 }
 
-function evaluateMapExfilReadiness(
+export function evaluateMapExfilReadiness(
   mapExfils: readonly MapExfilDto[],
   stashByTpl: ReadonlyMap<string, { total: number; fir: number }>,
   loadout: PmcLoadoutSnapshotDto | null | undefined,
@@ -1069,18 +1090,41 @@ function evaluateMapExfilReadiness(
         carriedByTpl.set(tpl, (carriedByTpl.get(tpl) ?? 0) + item.count);
       }
     }
-    for (const gear of loadout.equippedGear ?? []) {
-      const slot = gear.slotId?.trim().toLowerCase();
-      if (slot) {
-        const list = equippedBySlot.get(slot) ?? [];
-        list.push(gear);
-        equippedBySlot.set(slot, list);
+
+    const indexEquippedItem = (ref: LoadoutItemRefDto, includeSlot: boolean) => {
+      if (includeSlot) {
+        const slot = ref.slotId?.trim().toLowerCase();
+        if (slot) {
+          const list = equippedBySlot.get(slot) ?? [];
+          list.push(ref);
+          equippedBySlot.set(slot, list);
+        }
       }
-      const tpl = gear.templateId?.trim().toLowerCase();
+      const tpl = ref.templateId?.trim().toLowerCase();
       if (tpl) {
         const list = equippedByTpl.get(tpl) ?? [];
-        list.push(gear);
+        list.push(ref);
         equippedByTpl.set(tpl, list);
+      }
+    };
+
+    for (const gear of loadout.equippedGear ?? []) {
+      indexEquippedItem(gear, true);
+    }
+
+    // Index equippedWeapons (Scabbard / FirstPrimaryWeapon / SecondPrimaryWeapon / Holster)
+    // and attached weapon mods so melee weapons like Red Rebel in Scabbard evaluate accurately.
+    for (const weapon of loadout.equippedWeapons ?? []) {
+      indexEquippedItem(
+        {
+          templateId: weapon.templateId,
+          label: weapon.label,
+          slotId: weapon.slotId,
+        },
+        true
+      );
+      for (const mod of weapon.attachedMods ?? []) {
+        indexEquippedItem(mod, false);
       }
     }
   }
@@ -1136,8 +1180,8 @@ function evaluateMapExfilReadiness(
 
       const stashEntry = tplLower ? stashByTpl.get(tplLower) : undefined;
       const inStashCount =
-        tplLower === ROUBLES_TPL
-          ? Math.max(stashEntry?.total ?? 0, cashBalances?.rub ?? 0)
+        tplLower && isCashCurrencyTpl(tplLower)
+          ? Math.max(stashEntry?.total ?? 0, getCashBalanceForCurrencyTpl(tplLower, cashBalances))
           : (stashEntry?.total ?? 0);
 
       if (passageLower === "transferitem" || passageLower === "secrettransferitem") {
@@ -1155,9 +1199,11 @@ function evaluateMapExfilReadiness(
           continue;
         }
 
-        if (tplLower === ROUBLES_TPL) {
-          const carriedCount = loadout ? (carriedByTpl.get(ROUBLES_TPL) ?? 0) : 0;
-          const hasCashCover = cashBalances != null && cashBalances.rub >= requiredCount;
+        if (isCashCurrencyTpl(tplLower)) {
+          const carriedCount = loadout ? (carriedByTpl.get(tplLower) ?? 0) : 0;
+          const cashCoverAmount = getCashBalanceForCurrencyTpl(tplLower, cashBalances);
+          const availableTotal = Math.max(inStashCount, cashCoverAmount);
+
           if (loadout && carriedCount >= requiredCount) {
             checks.push({
               passageRequirement,
@@ -1165,18 +1211,19 @@ function evaluateMapExfilReadiness(
               status: "ready",
               requiredItemTpl: rawItemTpl,
               requiredSlot,
-              inStashCount,
+              inStashCount: availableTotal,
               detail: `Carrying ${carriedCount} / ${requiredCount} ${label}`,
             });
-          } else if (hasCashCover) {
+          } else if (loadout && availableTotal >= requiredCount) {
+            const toPack = Math.max(1, requiredCount - carriedCount);
             checks.push({
               passageRequirement,
               label,
-              status: "ready",
+              status: "in_stash",
               requiredItemTpl: rawItemTpl,
               requiredSlot,
-              inStashCount,
-              detail: `Cash covers ${requiredCount} ${label} fee (${cashBalances.rub} in stash)`,
+              inStashCount: availableTotal,
+              detail: `Pack ${toPack} ${label} from stash (${availableTotal} in stash)`,
             });
           } else if (!loadout && cashBalances == null) {
             checks.push({
@@ -1185,11 +1232,21 @@ function evaluateMapExfilReadiness(
               status: "info",
               requiredItemTpl: rawItemTpl,
               requiredSlot,
-              inStashCount,
+              inStashCount: availableTotal,
               detail:
-                inStashCount >= requiredCount
+                availableTotal >= requiredCount
                   ? `${requiredCount} ${label} in stash (loadout unknown)`
                   : `Requires ${requiredCount} ${label} (loadout unknown)`,
+            });
+          } else if (!loadout && availableTotal >= requiredCount) {
+            checks.push({
+              passageRequirement,
+              label,
+              status: "in_stash",
+              requiredItemTpl: rawItemTpl,
+              requiredSlot,
+              inStashCount: availableTotal,
+              detail: `${requiredCount} ${label} available in stash (loadout unknown)`,
             });
           } else {
             checks.push({
@@ -1198,17 +1255,14 @@ function evaluateMapExfilReadiness(
               status: "missing",
               requiredItemTpl: rawItemTpl,
               requiredSlot,
-              inStashCount,
-              detail:
-                inStashCount >= requiredCount
-                  ? `Carry ${requiredCount} ${label} (${inStashCount} in stash)`
-                  : `Missing ${requiredCount} ${label}`,
+              inStashCount: availableTotal,
+              detail: `Missing ${requiredCount} ${label}`,
             });
           }
           continue;
         }
 
-        // Non-rouble TransferItem / SecretTransferItem (Paracord, flares, secret codes, etc.)
+        // Non-currency TransferItem / SecretTransferItem (Paracord, flares, secret codes, etc.)
         if (!loadout) {
           checks.push({
             passageRequirement,
@@ -1401,6 +1455,8 @@ function evaluateMapExfilReadiness(
       status = "blocked";
     } else if (checks.some((c) => c.status === "missing")) {
       status = "missing";
+    } else if (checks.some((c) => c.status === "in_stash")) {
+      status = "in_stash";
     } else if (checks.length > 0 && checks.every((c) => c.status === "ready")) {
       status = "ready";
     }
@@ -1417,8 +1473,9 @@ function evaluateMapExfilReadiness(
   const STATUS_RANK: Record<RaidPrepExfilReadinessStatus, number> = {
     blocked: 0,
     missing: 1,
-    ready: 2,
-    info: 3,
+    in_stash: 2,
+    ready: 3,
+    info: 4,
   };
 
   return results.sort(
@@ -1426,6 +1483,8 @@ function evaluateMapExfilReadiness(
       STATUS_RANK[a.status] - STATUS_RANK[b.status] || a.displayName.localeCompare(b.displayName)
   );
 }
+
+export const evaluateExfilReadiness = evaluateMapExfilReadiness;
 
 export function buildRaidPrepSummary(
   mapId: string,
@@ -1764,7 +1823,9 @@ export function buildRaidPrepSummary(
 
   for (const task of index.allTasks) {
     const status = getTaskStatus(task.taskId, statusMaps);
-    if (!isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps)) {
+    if (
+      !isTaskIncludedForRaidPrep(task, status, includeAvailable, index, statusMaps, pinnedTaskIds)
+    ) {
       continue;
     }
     if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
@@ -1779,12 +1840,32 @@ export function buildRaidPrepSummary(
     const flat =
       index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     const normalizedObjectives: NormalizedPrepObjective[] = [];
+    let hasAnyIncompleteObjective = false;
+    let hasMapResolvedIncompleteOnOtherMap = false;
+    let hasCompletedObjectiveOnThisMap = false;
 
     for (const { node: obj, isLeaf } of flat) {
-      if (!objectiveMatchesMap(obj.map, normalizedMap)) {
-        continue;
+      const isTrackableNode =
+        isLeaf ||
+        Boolean(obj.requiredItems?.length || obj.weaponAssembly || obj.exitName || obj.objectiveId);
+      const isComplete = isObjectiveComplete(task.taskId, obj, statusMaps);
+      const matchesThisMap = objectiveMatchesMap(obj.map, normalizedMap);
+
+      if (isTrackableNode) {
+        if (isComplete) {
+          if (matchesThisMap) {
+            hasCompletedObjectiveOnThisMap = true;
+          }
+        } else {
+          hasAnyIncompleteObjective = true;
+          const concreteMapIds = extractMapIdsFromRef(obj.map).filter((id) => !isNonRaidMapId(id));
+          if (concreteMapIds.length > 0 && !matchesThisMap) {
+            hasMapResolvedIncompleteOnOtherMap = true;
+          }
+        }
       }
-      if (isObjectiveComplete(task.taskId, obj, statusMaps)) {
+
+      if (!matchesThisMap || isComplete) {
         continue;
       }
       // If a parent container has children and no requiredItems of its own, only inspect leaves
@@ -1835,7 +1916,16 @@ export function buildRaidPrepSummary(
       );
     }
 
-    if (task.requiredKeys && task.requiredKeys.length > 0) {
+    // Only match requiredKeys when the task actually has remaining incomplete work on normalizedMap
+    // (or has zero map-resolved incomplete objectives across other maps and hasn't already completed
+    // all its objectives on normalizedMap), preventing multi-map tasks from leaking completed-map keys.
+    const canMatchUnresolvedMapKeys =
+      normalizedObjectives.length > 0 ||
+      (hasAnyIncompleteObjective &&
+        !hasMapResolvedIncompleteOnOtherMap &&
+        !hasCompletedObjectiveOnThisMap);
+
+    if (canMatchUnresolvedMapKeys && task.requiredKeys && task.requiredKeys.length > 0) {
       for (const keyReq of task.requiredKeys) {
         const keyMapNorm = keyReq.mapId ? normalizeMapBucketId(keyReq.mapId) : "";
         const matchesThisMap = keyMapNorm
@@ -1932,8 +2022,12 @@ export function buildRaidPrepSummary(
     const tplLower = exfil.requiredItemTpl.trim().toLowerCase();
     if (!tplLower) continue;
 
+    const isVehicleCashFee = exfil.isPaidVex && isCashCurrencyTpl(tplLower);
     const label = resolveExfilItemLabel(tplLower, exfil.requiredItemLabel) ?? tplLower;
     const stash = stashByTpl.get(tplLower);
+    const inStashTotal = isCashCurrencyTpl(tplLower)
+      ? Math.max(stash?.total ?? 0, getCashBalanceForCurrencyTpl(tplLower, options.cashBalances))
+      : (stash?.total ?? 0);
     let acc = bringMap.get(tplLower);
     if (!acc) {
       acc = {
@@ -1941,7 +2035,7 @@ export function buildRaidPrepSummary(
         tpl: tplLower,
         label,
         totalNeeded: 0,
-        inStashCount: stash?.total ?? 0,
+        inStashCount: inStashTotal,
         firInStashCount: stash?.fir ?? 0,
         isSpecialItem: index.specialItemTplSet.has(tplLower),
         isExfilFee: false,
@@ -1952,7 +2046,9 @@ export function buildRaidPrepSummary(
     }
 
     acc.totalNeeded += exfil.requiredItemCount;
-    acc.isExfilFee = true;
+    if (isVehicleCashFee) {
+      acc.isExfilFee = true;
+    }
     if (!acc.exfilNames.includes(exfil.displayName)) {
       acc.exfilNames.push(exfil.displayName);
     }
@@ -2096,21 +2192,46 @@ export function buildRaidPrepSummary(
   const KEY_STATUS_RANK: Record<RaidPrepKeyStatus, number> = {
     missing: 0,
     in_stash: 1,
-    ready_in_pouch: 2,
+    ready_carried: 2,
+    ready_in_pouch: 3,
   };
 
   const requiredKeys: RaidPrepKeyRequirement[] = Array.from(keyAccMap.values())
     .map((acc) => {
       const owned = ownedKeyByTpl.get(acc.templateId.toLowerCase());
-      const inPouchCount = owned?.inPouchCount ?? 0;
-      const inStashCount = owned?.inStashCount ?? 0;
-      const carriedCount = owned?.carriedCount ?? 0;
-      const status: RaidPrepKeyStatus =
-        inPouchCount > 0 || carriedCount > 0
-          ? "ready_in_pouch"
-          : inStashCount > 0
-            ? "in_stash"
-            : "missing";
+      const inPouchCount = Math.max(0, owned?.inPouchCount ?? 0);
+      const inStashCount = Math.max(0, owned?.inStashCount ?? 0);
+      const carriedCount = Math.max(0, owned?.carriedCount ?? 0);
+      const totalOwned = inPouchCount + carriedCount + inStashCount;
+
+      const maxUses =
+        totalOwned > 0 && owned?.maxUses != null && owned.maxUses > 0 ? owned.maxUses : null;
+      const remainingUses =
+        totalOwned > 0 &&
+        owned?.remainingUses != null &&
+        (owned.maxUses == null || owned.maxUses > 0)
+          ? Math.max(0, owned.remainingUses)
+          : null;
+      const isExhausted = maxUses !== null && remainingUses !== null && remainingUses <= 0;
+
+      let status: RaidPrepKeyStatus;
+      let statusDetail: string;
+      if (isExhausted) {
+        status = "missing";
+        statusDetail = `Exhausted (0 / ${maxUses} uses remaining)`;
+      } else if (inPouchCount > 0) {
+        status = "ready_in_pouch";
+        statusDetail = "In secure container";
+      } else if (carriedCount > 0) {
+        status = "ready_carried";
+        statusDetail = "Carried on PMC (outside secure container)";
+      } else if (inStashCount > 0) {
+        status = "in_stash";
+        statusDetail = "In stash — move to secure container";
+      } else {
+        status = "missing";
+        statusDetail = "Missing key";
+      }
 
       return {
         templateId: acc.templateId,
@@ -2118,11 +2239,12 @@ export function buildRaidPrepSummary(
         room: acc.rooms.join(" / "),
         optional: acc.optional,
         status,
+        statusDetail,
         inPouchCount,
         inStashCount,
         carriedCount,
-        remainingUses: owned?.remainingUses ?? null,
-        maxUses: owned?.maxUses ?? null,
+        remainingUses,
+        maxUses,
         tasks: Array.from(acc.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
       };
     })

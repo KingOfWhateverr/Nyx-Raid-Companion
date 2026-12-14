@@ -10,6 +10,7 @@ using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
@@ -44,6 +45,8 @@ public sealed partial class TaskIndexBuilder
     internal readonly SptQuestSourceReader _taskSourceReader;
     internal readonly TaskIndexRewardExtractor _rewardExtractor;
     internal readonly JsonUtil _jsonUtil;
+    internal readonly TaskKeyCatalog? _taskKeyCatalog;
+    internal readonly TaskMapOverrideCatalog? _taskMapOverrideCatalog;
 
     public TaskIndexBuilder(
         JsonUtil jsonUtil,
@@ -62,7 +65,9 @@ public sealed partial class TaskIndexBuilder
         SptQuestSourceReader taskSourceReader,
         TaskIndexRewardExtractor rewardExtractor,
         ISptLogger<NyxRaidCompanionMod> logger,
-        SptDisplayNameResolver displayNameResolver)
+        SptDisplayNameResolver displayNameResolver,
+        TaskKeyCatalog? taskKeyCatalog = null,
+        TaskMapOverrideCatalog? taskMapOverrideCatalog = null)
     {
         _jsonUtil = jsonUtil;
         _profileSelection = profileSelection;
@@ -81,6 +86,8 @@ public sealed partial class TaskIndexBuilder
         _rewardExtractor = rewardExtractor;
         _logger = logger;
         _displayNameResolver = displayNameResolver;
+        _taskKeyCatalog = taskKeyCatalog;
+        _taskMapOverrideCatalog = taskMapOverrideCatalog;
     }
 
     internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null)
@@ -93,6 +100,10 @@ public sealed partial class TaskIndexBuilder
             _taskAssortUnlockIndex.Invalidate();
             _taskServiceUnlockIndex.Invalidate();
             _taskProductionUnlockIndex.Refresh();
+            _taskKeyCatalog?.Invalidate();
+            _taskMapOverrideCatalog?.Invalidate();
+            var taskKeyCatalogHash = _taskKeyCatalog?.GetContentHash();
+            var mapOverrideCatalogHash = _taskMapOverrideCatalog?.GetContentHash();
             var diagnostics = new BuildDiagnostics();
             var mapResolutionCounters = new MapResolutionCounters();
             var definitionProjector = new TaskDefinitionProjector(this);
@@ -107,12 +118,27 @@ public sealed partial class TaskIndexBuilder
             var eventCatalog = _eventTaskCatalogFile.GetClassificationSnapshot();
 
             var tasksFromDb = _taskSourceReader.TryReadTasksForIndexBuild();
-            var taskNameHintsById = tasksFromDb
-                .Where(q => q is not null)
-                .ToDictionary(
-                    q => q.Id.ToString(),
-                    q => SelectTaskNameHint(q.Id.ToString(), q.Name, q.QuestName),
-                    StringComparer.OrdinalIgnoreCase);
+            var taskNameHintsById = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawQuest in tasksFromDb)
+            {
+                if (rawQuest is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var rawId = rawQuest.Id.ToString();
+                    if (!string.IsNullOrWhiteSpace(rawId))
+                    {
+                        taskNameHintsById[rawId] = SelectTaskNameHint(rawId, rawQuest.Name, rawQuest.QuestName);
+                    }
+                }
+                catch
+                {
+                    // Malformed quest entries are isolated and logged during projection below.
+                }
+            }
 
             var builtTasks = new List<TaskIndexTaskDto>(tasksFromDb.Count);
             var profileFilter = (selectedSide ?? GetSelectedProfileSideToken()).Split('|', 2);
@@ -123,6 +149,8 @@ public sealed partial class TaskIndexBuilder
 
             var totalObjectiveRoots = 0;
             var totalObjectiveLeaves = 0;
+            var faultedTaskCount = 0;
+            var cleanTaskCount = 0;
 
             // Do not apply profile or event visibility while projecting definitions. Event
             // membership is derived from the complete prerequisite graph, including tasks
@@ -130,31 +158,55 @@ public sealed partial class TaskIndexBuilder
             var preparedDefinitions = new List<TaskPreparedDefinitionBuildModel>(tasksFromDb.Count);
             foreach (var task in tasksFromDb)
             {
-                var definition = definitionProjector.Project(
-                    task,
-                    taskConfig,
-                    context.MaxValidTaskLevel);
-                var (eventPrerequisiteTaskIds, serializedStartConditions) = SerializeAndScanStartConditions(
-                    definition.TaskId,
-                    definition.StartConditions.Cast<object?>().ToArray(),
-                    SerializeToJsonElement,
-                    diagnostics.EventGraphWarnings);
-                preparedDefinitions.Add(new TaskPreparedDefinitionBuildModel(
-                    definition,
-                    eventPrerequisiteTaskIds,
-                    serializedStartConditions));
+                if (task is null)
+                {
+                    faultedTaskCount++;
+                    var nullMsg = "Skipped null quest entry in raw quest source.";
+                    diagnostics.TaskIsolationWarnings.Add(nullMsg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {nullMsg}");
+                    continue;
+                }
+
+                try
+                {
+                    var definition = definitionProjector.Project(
+                        task,
+                        taskConfig,
+                        context.MaxValidTaskLevel);
+                    var (eventPrerequisiteTaskIds, serializedStartConditions) = SerializeAndScanStartConditions(
+                        definition.TaskId,
+                        definition.StartConditions.Cast<object?>().ToArray(),
+                        SerializeToJsonElement,
+                        diagnostics.EventGraphWarnings);
+                    preparedDefinitions.Add(new TaskPreparedDefinitionBuildModel(
+                        definition,
+                        eventPrerequisiteTaskIds,
+                        serializedStartConditions));
+                }
+                catch (Exception ex)
+                {
+                    faultedTaskCount++;
+                    var rawTaskId = TryFormatRawQuestId(task);
+                    var msg = $"Skipped malformed task during definition projection (taskId={rawTaskId}): {ex.Message}";
+                    diagnostics.TaskIsolationWarnings.Add(msg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+                }
             }
 
             var eventClassification = EventTaskChainClassifier.Classify(
                 BuildEventTaskGraphNodes(preparedDefinitions),
                 eventCatalog);
+            var editionDisallowedTaskIds = ComputeEditionDisallowedTaskIds(
+                preparedDefinitions,
+                taskConfig.AllowsEdition,
+                profileEdition);
 
             foreach (var prepared in preparedDefinitions)
             {
                 var definition = prepared.Definition;
                 eventClassification.MetadataByTaskId.TryGetValue(definition.TaskId, out var eventMetadata);
 
-                if (!taskConfig.AllowsEdition(definition.TaskId, profileEdition)
+                if (editionDisallowedTaskIds.Contains(definition.TaskId)
                     || !TaskIndexVisibilityFilter.ShouldInclude(
                         definition.RequiredSide,
                         profileSide,
@@ -164,40 +216,58 @@ public sealed partial class TaskIndexBuilder
                     continue;
                 }
 
-                var extractedObjectives = objectiveExtractor.Extract(
-                    definition,
-                    taskNameHintsById,
-                    mapResolutionCounters,
-                    diagnostics);
-
-                if (!visibility.Arena && TaskContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
+                try
                 {
-                    continue;
+                    var buildErrorsBeforeTask = diagnostics.BuildErrors.Count;
+                    var warningsBeforeTask = diagnostics.TaskIsolationWarnings.Count;
+                    var taskMapCounters = new MapResolutionCounters();
+
+                    var extractedObjectives = objectiveExtractor.Extract(
+                        definition,
+                        taskNameHintsById,
+                        taskMapCounters,
+                        diagnostics);
+
+                    if (!visibility.Arena && TaskContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
+                    {
+                        continue;
+                    }
+
+                    var prerequisites = prerequisiteExtractor.Extract(
+                        definition,
+                        diagnostics.UnknownConditionTypes,
+                        prepared.SerializedStartConditions);
+                    var rewards = AssembleRewards(definition, profileEdition);
+                    var taskDto = dtoAssembler.AssembleTask(
+                        definition,
+                        extractedObjectives,
+                        prerequisites,
+                        rewards,
+                        _traderLocale.GetNickname(definition.TraderId),
+                        eventMetadata) with
+                    {
+                        Description = _displayNameResolver.TryGetGlobalLocaleValue($"{definition.TaskId} description", out var description)
+                            && !string.IsNullOrWhiteSpace(description) ? description.Trim() : null,
+                    };
+
+                    mapResolutionCounters.MergeFrom(taskMapCounters);
+                    totalObjectiveRoots += extractedObjectives.RootCount;
+                    totalObjectiveLeaves += extractedObjectives.LeafCount;
+                    builtTasks.Add(taskDto);
+
+                    if (diagnostics.BuildErrors.Count == buildErrorsBeforeTask
+                        && diagnostics.TaskIsolationWarnings.Count == warningsBeforeTask)
+                    {
+                        cleanTaskCount++;
+                    }
                 }
-
-                // Visible tasks retain the existing fail-fast parsing contract. The earlier
-                // event graph pass is deliberately tolerant so malformed hidden/modded tasks
-                // cannot empty the complete player-facing index.
-                var prerequisites = prerequisiteExtractor.Extract(
-                    definition,
-                    diagnostics.UnknownConditionTypes,
-                    prepared.SerializedStartConditions);
-                var rewards = AssembleRewards(definition);
-                var taskDto = dtoAssembler.AssembleTask(
-                    definition,
-                    extractedObjectives,
-                    prerequisites,
-                    rewards,
-                    _traderLocale.GetNickname(definition.TraderId),
-                    eventMetadata) with
+                catch (Exception ex)
                 {
-                    Description = _displayNameResolver.TryGetGlobalLocaleValue($"{definition.TaskId} description", out var description)
-                        && !string.IsNullOrWhiteSpace(description) ? description.Trim() : null,
-                };
-
-                totalObjectiveRoots += extractedObjectives.RootCount;
-                totalObjectiveLeaves += extractedObjectives.LeafCount;
-                builtTasks.Add(taskDto);
+                    faultedTaskCount++;
+                    var msg = $"Skipped malformed task during index extraction (taskId={definition.TaskId}): {ex.Message}";
+                    diagnostics.TaskIsolationWarnings.Add(msg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+                }
             }
 
             var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(ApplyInferredMinLevels(builtTasks));
@@ -210,10 +280,15 @@ public sealed partial class TaskIndexBuilder
                 totalObjectiveLeaves,
                 mapResolutionCounters,
                 sw.ElapsedMilliseconds,
-                activeLocaleCode);
+                activeLocaleCode,
+                taskKeyCatalogHash,
+                mapOverrideCatalogHash);
 
-            var success = tasksFromDb.Count > 0 && diagnostics.BuildErrors.Count == 0;
-            diagnostics.Log(_logger);
+            var hasAnyFault = faultedTaskCount > 0
+                || diagnostics.BuildErrors.Count > 0
+                || diagnostics.TaskIsolationWarnings.Count > 0;
+            var success = tasksFromDb.Count > 0 && (cleanTaskCount > 0 || !hasAnyFault);
+            diagnostics.Log(_logger, success);
 
             return new TaskIndexBuildResult(
                 dto,
@@ -227,7 +302,13 @@ public sealed partial class TaskIndexBuilder
             _logger.Error($"{NyxRaidCompanionMod.LogPrefix} Fatal error building task index (returning empty index): {ex}");
 
             var emptyStats = new TaskIndexStatsDto(TaskCount: 0, ObjectiveRootCount: 0, ObjectiveLeafCount: 0);
-            var emptyHash = ComputeContentHash(context.ApiVersion, emptyStats, Array.Empty<TaskIndexTaskDto>(), _displayNameResolver.ActiveLocaleCode);
+            var emptyHash = ComputeContentHash(
+                context.ApiVersion,
+                emptyStats,
+                Array.Empty<TaskIndexTaskDto>(),
+                _displayNameResolver.ActiveLocaleCode,
+                _taskKeyCatalog?.GetContentHash(),
+                _taskMapOverrideCatalog?.GetContentHash());
 
             var dto = new TaskIndexResponseDto(
                 ApiVersion: context.ApiVersion,
@@ -250,12 +331,30 @@ public sealed partial class TaskIndexBuilder
 
         public List<string> EventGraphWarnings { get; } = new(16);
 
+        public List<string> TaskIsolationWarnings { get; } = new(16);
+
         public void Log(ISptLogger<NyxRaidCompanionMod> logger)
+            => Log(logger, buildSucceeded: true);
+
+        public void Log(ISptLogger<NyxRaidCompanionMod> logger, bool buildSucceeded)
         {
             if (BuildErrors.Count > 0)
             {
                 var top = string.Join(" | ", BuildErrors.Take(8));
-                logger.Error($"{NyxRaidCompanionMod.LogPrefix} Task index build encountered {BuildErrors.Count} error(s). Top: {top}");
+                if (buildSucceeded)
+                {
+                    logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index build isolated {BuildErrors.Count} condition error(s). Top: {top}");
+                }
+                else
+                {
+                    logger.Error($"{NyxRaidCompanionMod.LogPrefix} Task index build encountered {BuildErrors.Count} error(s). Top: {top}");
+                }
+            }
+
+            if (TaskIsolationWarnings.Count > 0)
+            {
+                var top = string.Join(" | ", TaskIsolationWarnings.Take(8));
+                logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index isolated {TaskIsolationWarnings.Count} malformed task fault(s). Top: {top}");
             }
 
             if (UnknownConditionTypes.Count > 0)
@@ -283,6 +382,104 @@ public sealed partial class TaskIndexBuilder
     {
         return new TaskConditionTreeScanner(this)
             .ExtractTaskLinks(taskId, startConditions, failConditions, unknownConditionTypes);
+    }
+
+    internal static HashSet<string> ComputeEditionDisallowedTaskIds(
+        IReadOnlyList<TaskPreparedDefinitionBuildModel> preparedDefinitions,
+        Func<string, string?, bool> allowsEdition,
+        string? profileEdition)
+    {
+        var disallowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (preparedDefinitions.Count == 0)
+        {
+            return disallowed;
+        }
+
+        var positivePrereqGroupsByTaskId = new Dictionary<string, List<IReadOnlyList<string>>>(
+            preparedDefinitions.Count,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var prepared in preparedDefinitions)
+        {
+            var taskId = prepared.Definition.TaskId;
+            if (string.IsNullOrWhiteSpace(taskId))
+            {
+                continue;
+            }
+
+            if (!allowsEdition(taskId, profileEdition))
+            {
+                disallowed.Add(taskId);
+            }
+
+            var groups = new List<IReadOnlyList<string>>();
+            if (prepared.SerializedStartConditions is not null)
+            {
+                foreach (var root in prepared.SerializedStartConditions)
+                {
+                    TaskConditionTreeScanner.ScanForPositiveQuestPrerequisites(root, targets => groups.Add(targets));
+                }
+            }
+            else if (prepared.EventPrerequisiteTaskIds.Count > 0)
+            {
+                foreach (var prereqId in prepared.EventPrerequisiteTaskIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(prereqId))
+                    {
+                        groups.Add(new[] { prereqId.Trim() });
+                    }
+                }
+            }
+
+            if (groups.Count > 0)
+            {
+                positivePrereqGroupsByTaskId[taskId] = groups;
+            }
+        }
+
+        if (disallowed.Count == 0)
+        {
+            return disallowed;
+        }
+
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var (taskId, groups) in positivePrereqGroupsByTaskId)
+            {
+                if (disallowed.Contains(taskId))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < groups.Count; i++)
+                {
+                    var targets = groups[i];
+                    if (targets.Count > 0 && targets.All(targetId => disallowed.Contains(targetId)))
+                    {
+                        disallowed.Add(taskId);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return disallowed;
+    }
+
+    private static string TryFormatRawQuestId(SptQuest task)
+    {
+        try
+        {
+            var id = task.Id.ToString();
+            return string.IsNullOrWhiteSpace(id) ? "<empty>" : id;
+        }
+        catch
+        {
+            return "<unknown>";
+        }
     }
 
     internal static IReadOnlyList<EventTaskGraphNode> BuildEventTaskGraphNodes(
@@ -433,7 +630,18 @@ public sealed partial class TaskIndexBuilder
         var effective = _seasonalVisibility.Resolve(_taskVisibility.Get()).Effective;
         var eventCatalogRevision = _eventTaskCatalogFile.GetClassificationSnapshot().Revision;
 
-        return $"side={side}|locale={activeLocale}|eventCatalog={eventCatalogRevision}|other={(effective.OtherEvents ? "1" : "0")}|xmas={(effective.Christmas ? "1" : "0")}|hall={(effective.Halloween ? "1" : "0")}|mortar={(effective.MortarStrikes ? "1" : "0")}|arena={(effective.Arena ? "1" : "0")}";
+        var signature = $"side={side}|locale={activeLocale}|eventCatalog={eventCatalogRevision}|other={(effective.OtherEvents ? "1" : "0")}|xmas={(effective.Christmas ? "1" : "0")}|hall={(effective.Halloween ? "1" : "0")}|mortar={(effective.MortarStrikes ? "1" : "0")}|arena={(effective.Arena ? "1" : "0")}";
+        if (_taskKeyCatalog is not null)
+        {
+            signature += $"|keys={_taskKeyCatalog.GetContentHash()}";
+        }
+
+        if (_taskMapOverrideCatalog is not null)
+        {
+            signature += $"|mapOverrides={_taskMapOverrideCatalog.GetContentHash()}";
+        }
+
+        return signature;
     }
 
     internal string GetSelectedProfileSideToken(SelectedPmcProfileResult? resolved = null)
@@ -447,7 +655,11 @@ public sealed partial class TaskIndexBuilder
         {
             if (resolved is not null)
             {
-                return GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
+                var resolvedToken = GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
+                if (!string.Equals(resolvedToken, "any", StringComparison.OrdinalIgnoreCase))
+                {
+                    return resolvedToken;
+                }
             }
 
             var selected = _profileSelection.ResolveSelected();
@@ -542,12 +754,30 @@ public sealed partial class TaskIndexBuilder
     }
 
 
-    private static string GetProfileFilterToken(string side, object? pmc)
+    internal static string GetProfileFilterToken(SelectedPmcProfileResult? resolved)
+    {
+        if (resolved is null)
+        {
+            return "any";
+        }
+
+        return GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
+    }
+
+    internal static string GetProfileFilterToken(string? side, object? pmc)
     {
         // The pipeline passes the same profile token to its cache and to the index build.
-        var normalizedSide = NormalizeRequiredSide(side);
+        var normalizedSide = NormalizeRequiredSide(side ?? string.Empty);
         var edition = ProfileValueReader.GetString(ProfileValueReader.GetObject(pmc, "Info"), "GameVersion");
-        return string.IsNullOrWhiteSpace(edition) ? normalizedSide : $"{normalizedSide}|{edition.Trim().ToLowerInvariant()}";
+        return GetProfileFilterToken(normalizedSide, edition);
+    }
+
+    internal static string GetProfileFilterToken(string? side, string? edition)
+    {
+        var normalizedSide = NormalizeRequiredSide(side ?? string.Empty);
+        return string.IsNullOrWhiteSpace(edition)
+            ? normalizedSide
+            : $"{normalizedSide}|{edition.Trim().ToLowerInvariant()}";
     }
 
     internal static string NormalizeRequiredSide(string side)
@@ -599,7 +829,7 @@ public sealed partial class TaskIndexBuilder
         return map with { Id = canonicalId, Name = pretty };
     }
 
-    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition)
+    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition, string? profileEdition)
     {
         JsonElement taskJson;
         try
@@ -612,14 +842,14 @@ public sealed partial class TaskIndexBuilder
         }
 
         var rewards = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskSuccessRewards(taskJson, definition.TraderId)
+            ? _rewardExtractor.ExtractTaskSuccessRewards(taskJson, definition.TraderId, profileEdition)
             : Array.Empty<TaskRewardDto>();
         var startedUnlockRewards = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskStartedUnlockRewards(taskJson, definition.TraderId)
+            ? _rewardExtractor.ExtractTaskStartedUnlockRewards(taskJson, definition.TraderId, profileEdition)
             : Array.Empty<TaskRewardDto>();
         var derivedAssortRewards = _taskAssortUnlockIndex.GetRewardsForTask(definition.TaskId);
         var derivedServiceRewards = _taskServiceUnlockIndex.GetRewardsForTask(definition.TaskId);
-        var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId);
+        var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId, profileEdition);
         rewards = _rewardExtractor.MergeRewards(
             rewards,
             startedUnlockRewards,
@@ -628,11 +858,11 @@ public sealed partial class TaskIndexBuilder
             derivedProductionRewards);
 
         var startingItems = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskStartedItemRewards(taskJson)
+            ? _rewardExtractor.ExtractTaskStartedItemRewards(taskJson, profileEdition)
             : Array.Empty<TaskRewardDto>();
 
         var failRewards = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskFailRewards(taskJson, definition.TraderId)
+            ? _rewardExtractor.ExtractTaskFailRewards(taskJson, definition.TraderId, profileEdition)
             : Array.Empty<TaskRewardDto>();
 
         return new TaskRewardBuildModel(startingItems, rewards, failRewards);

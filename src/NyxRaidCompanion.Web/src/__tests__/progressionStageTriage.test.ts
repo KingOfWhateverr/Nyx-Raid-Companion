@@ -221,14 +221,14 @@ describe("resolveSearchItemKeepVerdict multi-TPL & surplus parity", () => {
       stacks
     );
 
-    expect(groupVerdict.verdict).toBe("keep");
+    expect(groupVerdict.verdict).toBe("surplus");
     expect(searchVerdict).toEqual(groupVerdict);
     expect(searchVerdict.totalNeeded).toBe(3);
     expect(searchVerdict.firNeeded).toBe(3);
     expect(searchVerdict.inStashTotal).toBe(2);
     expect(searchVerdict.inStashFir).toBe(0);
     expect(searchVerdict.inStashNonFir).toBe(2);
-    expect(searchVerdict.surplusTotal).toBe(0);
+    expect(searchVerdict.surplusTotal).toBe(2);
   });
 
   it("applies conservative multi-group fallback (keep > surplus > safe_to_sell) and surplus filtering", () => {

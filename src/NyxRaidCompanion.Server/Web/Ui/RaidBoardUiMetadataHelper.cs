@@ -150,14 +150,16 @@ internal static class RaidBoardUiMetadataHelper
             if (s_projection is null || s_projection.Key != key)
             {
                 var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes);
+                ProfileRequiredItemInventorySnapshotProvider.AddExfilTemplateIds(trackedTpls, tree, mapExfilCatalog);
+                var offers = traderAssortOffers?.GetOffersByTemplateIds(trackedTpls) ?? s_emptyTraderOffers;
+                ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers);
                 s_projection = new MetadataProjection(
                     key,
                     BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata),
                     BuildMapMetadataList(tree, mapLocale, mapExfilCatalog),
                     CollectSpecialItemTpls(tree, displayNameResolver),
                     progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>(),
-                    traderAssortOffers?.GetOffersByTemplateIds(trackedTpls)
-                        ?? s_emptyTraderOffers,
+                    offers,
                     BuildItemHandbookMetadata(trackedTpls, handbookCatalog));
             }
 
@@ -279,8 +281,9 @@ internal static class RaidBoardUiMetadataHelper
             return false;
         }
 
-        var bannersDir = Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images", "banners");
-        var bannerPath = ResolveFirstExistingFile(bannersDir, bannerBaseName);
+        var sptData = Path.Combine(AppContext.BaseDirectory, "SPT_Data");
+        var bannersDir = Path.Combine(sptData, "images", "banners");
+        var bannerPath = ResolveFirstExistingFile(bannersDir, bannerBaseName, sptData);
         if (string.IsNullOrWhiteSpace(bannerPath))
         {
             return false;
@@ -300,7 +303,7 @@ internal static class RaidBoardUiMetadataHelper
         try
         {
             var file = new FileInfo(filePath);
-            if (!file.Exists || file.Length == 0)
+            if (!SptImageFiles.IsImageExtension(file.Name) || !file.Exists || file.Length == 0)
             {
                 return false;
             }
@@ -540,6 +543,8 @@ internal static class RaidBoardUiMetadataHelper
                     }
                 }
 
+                trackedTpls.UnionWith(ProfileRequiredItemInventorySnapshotProvider.EnumerateRaidConstraintTemplateIds(objective.RaidConstraints));
+
                 if (objective.WeaponAssembly is not null)
                 {
                     foreach (var tpl in objective.WeaponAssembly.TargetItemTpls)
@@ -633,7 +638,7 @@ internal static class RaidBoardUiMetadataHelper
         }
     }
 
-    private static string? ResolveFirstExistingFile(string directory, string baseName)
+    private static string? ResolveFirstExistingFile(string directory, string baseName, string root)
     {
         if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(baseName))
         {
@@ -649,9 +654,9 @@ internal static class RaidBoardUiMetadataHelper
 
             foreach (var candidate in Directory.EnumerateFiles(directory, baseName + ".*", SearchOption.TopDirectoryOnly))
             {
-                if (File.Exists(candidate))
+                if (ImageAssetPathResolver.GetContainedImage(candidate, root) is { } contained)
                 {
-                    return candidate;
+                    return contained;
                 }
             }
         }

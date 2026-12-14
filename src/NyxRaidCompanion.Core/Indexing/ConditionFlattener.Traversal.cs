@@ -185,7 +185,12 @@ public static partial class ConditionFlattener
                 }
             }
 
-            var requiredCount = ExtractRequiredCount(node, primaryChildType ?? nodeType);
+            var counterThreshold = TryGetInt(node, "value")
+                                   ?? TryGetInt(node, "count")
+                                   ?? TryGetInt(node, "amount");
+            var requiredCount = counterThreshold is > 0
+                ? counterThreshold
+                : ExtractRequiredCount(node, primaryChildType ?? nodeType);
             var requiredItems = children
                 .SelectMany(child => ExtractItemRequirements(child, TryGetString(child, "conditionType") ?? string.Empty) ?? [])
                 .ToArray();

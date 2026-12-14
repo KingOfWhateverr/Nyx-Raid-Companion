@@ -169,13 +169,17 @@ export function buildSearchFromRoute(route: RouteState): string {
   const params = new URLSearchParams();
   params.set("view", route.view);
 
-  if (route.trader) {
+  const emitTrader = (route.view === "tasks" && route.mode === "trader") || route.view === "tree";
+  const emitMap = route.view === "raid-prep" || (route.view === "tasks" && route.mode === "map");
+  const emitFocus = route.view === "tree";
+
+  if (emitTrader && route.trader) {
     params.set("trader", route.trader);
   }
-  if (route.map) {
+  if (emitMap && route.map) {
     params.set("map", route.map);
   }
-  if (route.focus) {
+  if (emitFocus && route.focus) {
     params.set("focus", route.focus);
   }
   if (route.task) {

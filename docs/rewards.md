@@ -11,26 +11,27 @@ rewards visible.
 ## Reward buckets
 
 - **`rewards` (`Success` + `Started` unlocks + derived unlocks)**:
-  - `rewards.Success` supports experience, trader standing, skills, items, production schemes, assortment unlocks,
-    trader unlocks, customization, achievements, standing restore, web promo codes, notification popups, pockets, and
-    a fallback handler for unknown types.
-  - `rewards.Started` `AssortmentUnlock` and `ProductionScheme` entries are extracted with `stage: "Started"` on
-    `TaskRewardDto` (replacing legacy `" (On Accept)"` label string suffixing) and merged into `rewards` alongside
-    `Success` rewards and derived trader assort, trader service, and Hideout production unlock rewards (deduped against
-    equivalent unlocks). The Web UI renders an `"On Accept"` (`reward.onAccept`) pill for `stage: "Started"` rewards.
+  - `rewards.Success` supports experience, standing changes and resets, skills, items, task unlocks, production
+    schemes, assortment unlocks, trader unlocks, customization, achievements, standing restore, web promo codes,
+    notification popups, pockets, and fallback labels for unknown types.
+  - `rewards.Started` unlocks such as `AssortmentUnlock`, `ProductionScheme`, `Quest`, and `CustomizationOffer`
+    carry `stage: "Started"` on `TaskRewardDto`. They are merged with success rewards and derived trader assort,
+    trader service, and Hideout production unlocks. Equivalent unlocks are deduplicated. The Web UI renders
+    `"On Accept"` (`reward.onAccept`) for these rewards.
 - **`startingItems` (`Started` items)**:
   - `rewards.Started` item rewards are extracted separately as starting items.
 - **`failRewards` (`Fail`)**:
-  - `rewards.Fail` supports experience, trader standing, items, and unknown fallback rewards.
+  - `rewards.Fail` supports experience, trader standing, standing resets, items, task unlocks, stash rows,
+    customization offers, and fallback labels for other reward types.
 
 ## Structured metadata (`targetTraderId`, `standingDelta`, `sourceItemTpl`)
 
 To support progression analysis without fragile label parsing, `TaskRewardDto` carries structured optional fields:
 
-- **`targetTraderId` & `standingDelta`**: populated by `TraderStandingRewardHandler` and
-  `TraderStandingRestoreRewardHandler` (on both `rewards` and `failRewards`). `evaluateTraderDerankRisks` and
-  `buildChoiceForkMap` use these alongside `traders[].loyaltyThresholds` to detect loyalty-level drops (`standing +
-  standingDelta < minStanding`) and link `TraderStandingRestore` / reputation-recovery tasks.
+- **Standing rewards.** `TaskIndexRewardExtractor` emits `targetTraderId` and a signed `standingDelta` for
+  applicable standing rewards. `TraderStandingReset` carries the absolute `standingValue` when supplied.
+  `evaluateTraderDerankRisks` and `buildChoiceForkMap` use standing changes with `traders[].loyaltyThresholds`
+  to detect loyalty-level drops and link reputation-recovery tasks.
 - **`sourceItemTpl`**: populated on `Item`, `AssortmentUnlock`, and `ProductionScheme` rewards (from `rewards.Success`,
   `rewards.Started`, and derived trader assortment / Hideout production unlock indexes; `TaskIndexRewardExtractor`
   preserves `sourceItemTpl` when deduplicating derived unlocks against raw task rewards). The frontend unlock
@@ -58,11 +59,16 @@ Work from reward type first:
 3. resolve display names and labels where possible
 4. if full labeling is unavailable, still show the reward instead of hiding it
 
+For an item reward with multiple root items, `TaskIndexRewardExtractor` counts each root using its stack count
+or one unit when no positive count is supplied. A single-root grant can use the reward quantity as a fallback.
+Child attachments are part of their parent item grant. Grants with the same item template and Found-in-Raid
+status are summed within each reward bucket. Starting, success, and failure grants retain their respective buckets.
+
 ## Localized reward labels
 
-- **Server-side phrases**: `TaskIndexRewardExtractor` (`src/NyxRaidCompanion.Server/Indexing/TaskIndexRewardExtractor.cs`)
-  formats reward labels using `ServerPhraseCatalog` across all 17 SPT languages combined with active-locale names from
-  `SptDisplayNameResolver`, `TraderLocaleResolver`, `HideoutLocaleResolver`, and `SkillDisplayNameResolver`.
+- **Server-side phrases.** `TaskIndexRewardExtractor` uses `ServerPhraseCatalog` across all 17 SPT languages.
+  The `reward.traderStandingReset` phrase includes the trader name and the new standing value.
+  Item, trader, Hideout, and skill names come from their active-locale resolvers.
 - **Frontend canonical labels**: `formatRewardTypeLabel` and `formatRewardDisplay` in
   `src/NyxRaidCompanion.Web/src/i18n/labels.ts` map `TaskRewardDto.type` to localized canonical reward category labels
   and display the `"On Accept"` stage pill when `stage` is `"Started"` (while stripping any legacy `" (On Accept)"`

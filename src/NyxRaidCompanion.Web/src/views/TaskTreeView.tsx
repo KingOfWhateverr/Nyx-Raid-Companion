@@ -32,6 +32,7 @@ import {
   getTraderAccessState,
   isTaskActiveStatus,
   isTaskAvailableStatus,
+  isTaskFailedStatus,
   type LiveStatusMaps,
 } from "../domain/taskIndex";
 import { getEventBadgeDisplay } from "../i18n/labels";
@@ -96,17 +97,18 @@ export function TaskTreeView({
     }
   }, [activePreset, pinnedTaskIds.size]);
 
-  // Keep preset in sync if user manually focuses a non-preset task
+  // Keep the focus presets tied to their task paths.
   useEffect(() => {
-    if (!focusTaskId) return;
-    if (activePreset === "kappa" && focusTaskId === taskIndex.collectorTaskId) return;
-    if (activePreset === "lightkeeper" && focusTaskId === taskIndex.lightkeeperUnlockTaskId) {
-      return;
-    }
-    if (activePreset !== null) {
+    const presetFocusId =
+      activePreset === "kappa" && taskIndex.taskById.has(taskIndex.collectorTaskId)
+        ? taskIndex.collectorTaskId
+        : activePreset === "lightkeeper"
+          ? taskIndex.lightkeeperUnlockTaskId
+          : null;
+    if (activePreset && focusTaskId !== presetFocusId && (focusTaskId || presetFocusId)) {
       setActivePreset(null);
     }
-  }, [focusTaskId, activePreset, taskIndex.collectorTaskId, taskIndex.lightkeeperUnlockTaskId]);
+  }, [focusTaskId, activePreset, taskIndex]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const transformRef = useRef<TransformState>(transform);
@@ -150,12 +152,14 @@ export function TaskTreeView({
         includeDownstream,
         nodeWidth: NODE_WIDTH,
         nodeHeight: NODE_HEIGHT + 6,
+        localeCode: locale,
       });
     }
     return layoutTraderTree(taskIndex, activeTraderId, statusMaps, {
       hideCompleted,
       nodeWidth: NODE_WIDTH,
       baseNodeHeight: NODE_HEIGHT,
+      localeCode: locale,
     });
   }, [
     mode,
@@ -166,6 +170,7 @@ export function TaskTreeView({
     focusScope,
     includeDownstream,
     hideCompleted,
+    locale,
   ]);
 
   const presetResolution = useMemo(() => {
@@ -323,12 +328,9 @@ export function TaskTreeView({
     const vh = el.clientHeight;
     if (vw <= 0 || vh <= 0) return;
 
-    const explicitTarget =
-      (treeHighlightedTaskId ? layout.nodeById.get(treeHighlightedTaskId) : undefined) ??
-      (focusTaskId ? layout.nodeById.get(focusTaskId) : undefined);
-
-    if (explicitTarget) {
-      centerOnNode(explicitTarget, 0.85);
+    const focusNode = focusTaskId ? layout.nodeById.get(focusTaskId) : undefined;
+    if (focusNode) {
+      centerOnNode(focusNode, 0.85);
       return;
     }
 
@@ -353,27 +355,41 @@ export function TaskTreeView({
       layout.nodes.find((n) => isTaskActiveStatus(n.status) || isTaskAvailableStatus(n.status)) ??
       layout.nodes[0];
     centerOnNode(activeOrAvailable, 0.85);
-  }, [layout, treeHighlightedTaskId, focusTaskId, centerOnNode]);
+  }, [layout, focusTaskId, centerOnNode]);
 
-  // Auto-center at readable zoom (>= 0.78) when trader / mode / focus / scope / downstream / hideCompleted changes
-  const layoutFitKey = `${mode}|${activeTraderId}|${focusTaskId ?? ""}|${focusScope}|${includeDownstream ? 1 : 0}|${hideCompleted ? 1 : 0}`;
+  const navigationKey = JSON.stringify([
+    selectedTraderId,
+    activeTraderId,
+    focusTaskId,
+    activePreset,
+    focusScope,
+  ]);
+  const lastCenteredNavigationKey = useRef<string | null>(null);
+  const lastCenteredHighlight = useRef<string | null>(null);
   useLayoutEffect(() => {
+    if (!treeHighlightedTaskId) lastCenteredHighlight.current = null;
+    if (layout.nodes.length === 0) return;
+
+    const navigationChanged = lastCenteredNavigationKey.current !== navigationKey;
+    const highlightedNode = treeHighlightedTaskId
+      ? layout.nodeById.get(treeHighlightedTaskId)
+      : undefined;
+    const newHighlight = highlightedNode && lastCenteredHighlight.current !== treeHighlightedTaskId;
+    if (!navigationChanged && !newHighlight) return;
+
     const raf = window.requestAnimationFrame(() => {
-      centerInitialCamera();
+      const viewport = viewportRef.current;
+      if (!viewport || viewport.clientWidth <= 0 || viewport.clientHeight <= 0) return;
+      if (highlightedNode) {
+        centerOnNode(highlightedNode, 0.85);
+        lastCenteredHighlight.current = treeHighlightedTaskId;
+      } else {
+        centerInitialCamera();
+      }
+      lastCenteredNavigationKey.current = navigationKey;
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [layoutFitKey, centerInitialCamera]);
-
-  // Re-center when treeHighlightedTaskId is explicitly set to a visible node
-  useLayoutEffect(() => {
-    if (!treeHighlightedTaskId) return;
-    const targetNode = layout.nodeById.get(treeHighlightedTaskId);
-    if (!targetNode) return;
-    const raf = window.requestAnimationFrame(() => {
-      centerOnNode(targetNode, 0.85);
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [treeHighlightedTaskId, layout.nodeById, centerOnNode]);
+  }, [navigationKey, treeHighlightedTaskId, layout, centerInitialCamera, centerOnNode]);
 
   // Keyboard shortcuts: +, -, F, C, Esc
   useEffect(() => {
@@ -671,7 +687,9 @@ export function TaskTreeView({
         ? "is-active"
         : isAvailable
           ? "is-available"
-          : "is-locked";
+          : isTaskFailedStatus(status)
+            ? "is-failed"
+            : "is-locked";
 
     return (
       <div
@@ -697,6 +715,7 @@ export function TaskTreeView({
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             if (treeHighlightedTaskId && treeHighlightedTaskId !== node.taskId) {
@@ -1264,7 +1283,7 @@ export function TaskTreeView({
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#5e7290" />
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
                 </marker>
                 <marker
                   id="nrc-arrow-accept"
@@ -1275,7 +1294,7 @@ export function TaskTreeView({
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d4a64a" />
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
                 </marker>
                 <marker
                   id="nrc-arrow-fail"
@@ -1286,7 +1305,7 @@ export function TaskTreeView({
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#ef4444" />
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
                 </marker>
                 <marker
                   id="nrc-arrow-highlight"
@@ -1297,7 +1316,7 @@ export function TaskTreeView({
                   markerHeight="7"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#f5c96a" />
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" />
                 </marker>
               </defs>
 

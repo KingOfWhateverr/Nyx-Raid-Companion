@@ -9,7 +9,7 @@
   task, handbook, faction, and Hideout images, the canonical and legacy task visibility endpoints,
   unified /raidboard/api/versions and all five conditional versioned endpoints (status, items,
   hideout, skills, achievements), the /raidboard/api/settings/pins and /raidboard/api/settings/notes
-  round-trips with guaranteed restore, and an optional /raidboard/api/admin/rebuild completion check.
+  round-trips with profile-scoped cleanup, and an optional /raidboard/api/admin/rebuild completion check.
 
 .PARAMETER BaseUrl
   Base URL of the running SPT server. Defaults to https://127.0.0.1:6969.
@@ -360,29 +360,24 @@ Assert-Condition -Condition ([string]$achFull.apiVersion -eq '1.1.0') -Message "
 Assert-Condition -Condition ($null -ne $achFull.summary -and [int]$achFull.summary.total -gt 0) -Message '/raidboard/api/achievements summary.total is 0.'
 Write-CheckPass -Label 'GET /raidboard/api/achievements conditional + full' -Detail "apiVersion=1.1.0, unchanged=true, total=$($achFull.summary.total)"
 
-# 7. /raidboard/api/settings/pins round-trip with guaranteed restore
-$origPins = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/pins'
-$pinsProfileId = [string]$origPins.profileId
-$pinsQuery = if ([string]::IsNullOrWhiteSpace($pinsProfileId)) {
-  '/raidboard/api/settings/pins'
-}
-else {
-  '/raidboard/api/settings/pins?profileId=' + [Uri]::EscapeDataString($pinsProfileId)
-}
+# 7. /raidboard/api/settings/pins round-trip with profile-scoped cleanup
+$profileId = [string]$versionsDto.profileId
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace($profileId)) -Message 'Settings smoke checks require a profile ID.'
+$encodedProfileId = [Uri]::EscapeDataString($profileId)
+$pinsQuery = "/raidboard/api/settings/pins?profileId=$encodedProfileId"
+$origPins = Invoke-JsonGet -PathAndQuery $pinsQuery
+Assert-Condition -Condition ($origPins.ok -eq $true -and $origPins.profileId -ceq $profileId) -Message 'Could not capture pins for the test profile.'
 $origTaskIds = ConvertTo-StringArray -Value $origPins.pinnedTaskIds
 $origHideoutTargets = ConvertTo-StringArray -Value $origPins.pinnedHideoutTargets
 $origCraftIds = ConvertTo-StringArray -Value $origPins.pinnedCraftIds
 
 try {
   $testPayload = @{
-    pinnedTaskIds       = @('smoke_q')
+    profileId            = $profileId
+    pinnedTaskIds        = @('smoke_q')
     pinnedHideoutTargets = @('1:1')
     pinnedCraftIds       = @('smoke_c')
   }
-  if (-not [string]::IsNullOrWhiteSpace($pinsProfileId)) {
-    $testPayload['profileId'] = $pinsProfileId
-  }
-
   $postPinsResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $testPayload
   Assert-Condition -Condition ($null -ne $postPinsResp.PSObject.Properties['ok'] -and $postPinsResp.ok -eq $true) -Message 'POST /raidboard/api/settings/pins did not return ok=true.'
 
@@ -390,62 +385,64 @@ try {
   Assert-Condition -Condition ('smoke_q' -in @($roundTripPins.pinnedTaskIds)) -Message 'pinnedTaskIds round-trip did not contain smoke_q.'
   Assert-Condition -Condition ('1:1' -in @($roundTripPins.pinnedHideoutTargets)) -Message 'pinnedHideoutTargets round-trip did not contain 1:1.'
   Assert-Condition -Condition ('smoke_c' -in @($roundTripPins.pinnedCraftIds)) -Message 'pinnedCraftIds round-trip did not contain smoke_c.'
-  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/pins round-trip' -Detail "profileId=$pinsProfileId"
+  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/pins round-trip' -Detail "profileId=$profileId"
 }
 finally {
   $restorePayload = @{
-    pinnedTaskIds       = @($origTaskIds)
+    profileId            = $profileId
+    pinnedTaskIds        = @($origTaskIds)
     pinnedHideoutTargets = @($origHideoutTargets)
     pinnedCraftIds       = @($origCraftIds)
   }
-  if (-not [string]::IsNullOrWhiteSpace($pinsProfileId)) {
-    $restorePayload['profileId'] = $pinsProfileId
-  }
-
   $restoreResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/pins' -BodyObject $restorePayload
-  Assert-Condition -Condition ($null -ne $restoreResp.PSObject.Properties['ok'] -and $restoreResp.ok -eq $true) -Message 'Failed to restore original pins in finally block.'
+  Assert-Condition -Condition ($restoreResp.ok -eq $true -and $restoreResp.profileId -ceq $profileId) -Message 'Failed to restore original pins for the test profile.'
 }
 Write-CheckPass -Label 'POST /raidboard/api/settings/pins restore' -Detail 'original pins restored'
 
-# 7b. GET + POST /raidboard/api/settings/notes round-trip (restore original notes afterwards)
-$origNotesResp = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/notes'
-Assert-Condition -Condition ($null -ne $origNotesResp.PSObject.Properties['ok'] -and $origNotesResp.ok -eq $true) -Message 'GET /raidboard/api/settings/notes did not return ok=true.'
+# 7b. /raidboard/api/settings/notes round-trip with single-note cleanup
+$notesQuery = "/raidboard/api/settings/notes?profileId=$encodedProfileId"
+$origNotes = Invoke-JsonGet -PathAndQuery $notesQuery
+Assert-Condition -Condition ($origNotes.ok -eq $true -and $origNotes.profileId -ceq $profileId) -Message 'Could not capture notes for the test profile.'
+$noteTaskId = 'smoke_note_q'
+$originalNote = $null
+if ($null -ne $origNotes.notes) {
+  $entries = @($origNotes.notes.PSObject.Properties)
+  $entry = $origNotes.notes.PSObject.Properties[$noteTaskId]
+  if ($null -eq $entry -and $entries.Count -ge 500) {
+    $entry = $entries[0]
+  }
 
-$notesProfileId = [string]$origNotesResp.profileId
-$notesQuery = if ([string]::IsNullOrWhiteSpace($notesProfileId)) { '/raidboard/api/settings/notes' } else { "/raidboard/api/settings/notes?profileId=$([Uri]::EscapeDataString($notesProfileId))" }
-$origNotesMap = @{}
-if ($null -ne $origNotesResp.notes) {
-  foreach ($prop in $origNotesResp.notes.PSObject.Properties) {
-    $origNotesMap[$prop.Name] = [string]$prop.Value
+  if ($null -ne $entry) {
+    $noteTaskId = $entry.Name
+    $originalNote = [string]$entry.Value
   }
 }
 
 try {
+  $testNote = "Smoke check $([guid]::NewGuid())"
   $notePayload = @{
-    taskId = 'smoke_note_q'
-    note    = 'Bring Machinery key'
-  }
-  if (-not [string]::IsNullOrWhiteSpace($notesProfileId)) {
-    $notePayload['profileId'] = $notesProfileId
+    profileId = $profileId
+    taskId    = $noteTaskId
+    note      = $testNote
   }
 
   $postNoteResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $notePayload
   Assert-Condition -Condition ($null -ne $postNoteResp.PSObject.Properties['ok'] -and $postNoteResp.ok -eq $true) -Message 'POST /raidboard/api/settings/notes did not return ok=true.'
 
   $roundTripNotes = Invoke-JsonGet -PathAndQuery $notesQuery
-  Assert-Condition -Condition ([string]$roundTripNotes.notes.PSObject.Properties['smoke_note_q'].Value -eq 'Bring Machinery key') -Message 'notes round-trip did not contain smoke_note_q note.'
-  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/notes round-trip' -Detail "profileId=$notesProfileId"
+  $savedNote = $roundTripNotes.notes.PSObject.Properties[$noteTaskId]
+  Assert-Condition -Condition ($null -ne $savedNote -and $savedNote.Value -ceq $testNote) -Message 'Notes round-trip did not contain the test note.'
+  Write-CheckPass -Label 'GET/POST /raidboard/api/settings/notes round-trip' -Detail "profileId=$profileId"
 }
 finally {
   $restoreNotesPayload = @{
-    notes = $origNotesMap
-  }
-  if (-not [string]::IsNullOrWhiteSpace($notesProfileId)) {
-    $restoreNotesPayload['profileId'] = $notesProfileId
+    profileId = $profileId
+    taskId    = $noteTaskId
+    note      = $originalNote
   }
 
   $restoreNotesResp = Invoke-JsonPost -PathAndQuery '/raidboard/api/settings/notes' -BodyObject $restoreNotesPayload
-  Assert-Condition -Condition ($null -ne $restoreNotesResp.PSObject.Properties['ok'] -and $restoreNotesResp.ok -eq $true) -Message 'Failed to restore original notes in finally block.'
+  Assert-Condition -Condition ($restoreNotesResp.ok -eq $true -and $restoreNotesResp.profileId -ceq $profileId) -Message 'Failed to restore the original note for the test profile.'
 }
 Write-CheckPass -Label 'POST /raidboard/api/settings/notes restore' -Detail 'original notes restored'
 

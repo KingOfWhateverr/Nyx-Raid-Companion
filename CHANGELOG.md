@@ -5,68 +5,47 @@ All notable changes to Nyx Raid Companion are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-bc.1] - 2026-12-13 (Branch `4.1` / SPT `4.1.6`)
+## [1.0.0-bc.1] - 2026-12-13 (Branch `4.1` / SPT `4.1.6` — Beta Candidate 1)
 
-### Changed
+### Added
 
-- Rebranded to Nyx Raid Companion (NRC), with the `/raidboard` route and
-  `NyxRaidCompanion-Core.dll` and `NyxRaidCompanion-Server.dll` assemblies.
-- Removed legacy code and unused paths ahead of the 1.0.0 release.
-- Consolidated progress version polling at `/raidboard/api/versions` while retaining conditional domain responses.
+- **Six-View Raid Board Web UI (`/raidboard`):** Tactical companion workspace across **Raid Prep**, **Tasks**
+  (`By Trader`, `By Map`, `Unlocks`), **Task Tree** (`dagre` prerequisite and Focus Path graphs), **Stash & Hideout**
+  (`Required Items`, `Hideout`, `Gunsmith`), **Dossier** (`Overview`, `Traders & Kappa`, `Skills`, `Achievements`), and
+  **Settings**, served from embedded resources inside `NyxRaidCompanion-Server.dll`.
+- **Pre-Raid Planning & Live Loadout Verification:** Recommended next-raid map ranking, synergy and weapon/time-window
+  conflict detection, **Keys to Bring** readiness (`In Pouch` / `On PMC` / `In Stash` / `Missing` + remaining uses via
+  `Assets/task-keys.json`), conditional **Exfil & Transit Readiness** (paid V-Ex cash, Red Rebel/Paracord, slot rules),
+  and live PMC weapon/mod/gear/task-item checks.
+- **Unified Stash Allocation, Keep/Sell Verdicts & Trader Offers:** Multi-source item allocation across Tasks, Hideout
+  stages, and pinned crafts (`Tasks First`, `Balanced`, `Hideout First`) with `AnyOf` matching, `Equipped-on-PMC`
+  surplus protection, RUB surplus valuation, and live trader cash/barter offer readiness across items, Hideout,
+  Gunsmith, keys, and `Ctrl+K` search.
+- **Hideout Upgrades, Active Crafts & Craft Pinning:** Recursive station prerequisite upgrade chains, non-FIR Hideout
+  mod policy detection, active craft countdowns (`Ready to Collect` and fuel speed scaling), and **Craftable in
+  Hideout** suggestions with `pinnedCraftIds` feeding **Global Pinned Loot Goals** and **Crafting Availability**.
+- **Progression Intelligence & Operational Triage:** Directed choice-fork comparisons, signed/reset trader derank
+  warnings, `AvailableAfter` time-gate countdowns, daily/weekly repeatable task triage (`Instant Turn-In`, map synergy,
+  expiry), XP/Loyalty/Flea milestone forecasts, and SPT **Achievements** tracking with spoiler protection.
+- **Personal Task Notes, Portable Backups & Diagnostics:** Per-profile task notes (`data/notes.json`, up to 500 notes
+  per profile with `409 note_limit_reached` guard), profile-scoped pins (`data/pins.json`), portable JSON backup
+  export/import (`nyx-raid-companion-backup` v2 with v1 import), **Post-Raid Recap** diff feed, `?` keyboard shortcuts,
+  and one-click privacy-safe **Copy Diagnostics**.
+- **17 SPT Languages & Local SPT Asset Serving:** Complete localization across all 17 SPT locales (`ch`, `cz`, `en`,
+  `es`, `es-mx`, `fr`, `ge`, `hu`, `it`, `jp`, `kr`, `pl`, `po`, `ro`, `ru`, `sk`, `tu`) and local ETag-cached serving
+  of SPT task briefing photos, handbook icons, trader avatars, map banners, faction crests, and achievement icons.
 
-### Performance
+### Performance & Reliability
 
-- Counted inventory and filtered Hideout Found-in-Raid requirements in single passes.
-- Pre-warmed the task tree during startup.
-
-### Verification
-
-- Release verification covers C# formatting, build and tests; web lint, typecheck and tests; Markdown and PowerShell
-  checks; packaging; and live-server smoke checks.
-
-## [0.1.0] - 2026-12-10 (Branch `4.1` / SPT `4.1.6`)
-
-### Features
-
-- **Dashboard & Raid Prep:** Recommended next raid ranking, map synergies, weapon/time conflict alerts, **Keys to Bring**
-  readiness (`In Pouch`, `In Stash`, `Missing`, remaining uses, and trader offers via `Assets/task-keys.json`), and
-  **Required Exfils & Transits** covering paid V-Ex fees, transit chains, and slot/world-event requirements.
-- **Personal Task Notes & Task Filtering:** Per-profile persistent notes (`data/notes.json` via
-  `/raidboard/api/settings/notes`), collapsible task detail note editor, **`Has Note`** / **`Modded`** filter
-  toggles, and Settings JSON backup/restore integration.
-- **Live Loadout Checker & Equipped-on-PMC Protection:** Live inspection of equipped weapons/mods, worn gear, carried
-  cargo, `QuestRaidItems`, and `QuestStashItems`, plus `equippedCount` Safe-to-Sell surplus protection so items worn on
-  your PMC or mounted on equipped weapons are never flagged as sellable surplus.
-- **Hideout Station Crafts & Craft Pinning:** Live station upgrade readiness, non-FIR Hideout mod detection,
-  construction timers, active crafts (`Ready to Collect`), recursive prerequisite chains, and **Craftable in Hideout**
-  suggestions with `pinnedCraftIds` feeding **Global Pinned Loot Goals** and **Crafting Availability**.
-- **Trader Buy & Barter Source Catalog:** Live `traderOffers` lookup across items, Hideout upgrades, Gunsmith parts,
-  and `Ctrl+K` search showing cash prices, barter requirements, loyalty levels, and task locks.
-- **Proactive Choice-Fork & Derank Warnings:** Pre-hand-in warnings on task cards and tree nodes for mutually
-  exclusive choice forks and trader reputation derank impacts.
-- **SPT Achievements & Accurate Trader Task Locks:** Dedicated `/raidboard/api/achievements` tracking with summary
-  tiers, live condition progress, post-raid unlock diffs, and accurate trader-lock explanations across task views.
-- **Operational Daily/Weekly Triage:** Active repeatable task tracking (`repeatableTasks`) with expiry timers, XP,
-  rewards, and objective progress for daily and weekly operational tasks.
-- **Portable Backup Export/Import & `?` Shortcuts:** Client JSON backup export/import (`nyx-raid-companion-backup` v1)
-  in **Settings** alongside a `?` keyboard-shortcuts reference overlay and `Ctrl+K` global search.
-- **17 SPT Languages & Responsive Companion Layout:** Full localization across all 17 SPT locales (`ch`, `cz`, `en`,
-  `es`, `es-mx`, `fr`, `ge`, `hu`, `it`, `jp`, `kr`, `pl`, `po`, `ro`, `ru`, `sk`, `tu`) and adaptive layouts for
-  desktop, vertical side-monitor, tablet, and LAN phone screens.
-
-### Quality & Performance
-
-- **Conditional Versioned Polling & Caching:** SHA-256 version tokens (`status`, `items` including `equippedCount`,
-  `hideout`, `skills`, `achievements`) with unchanged fast paths and hardened server catalog caching.
-- **Automated Verification Suite:** `dotnet format`, zero-warning Release builds, xUnit Core/Server tests, Biome lint,
-  TypeScript typechecking, Vitest + `happy-dom` UI tests, `DataAudit` compatibility auditing, and
-  `scripts/smoke-live-server.ps1` live-server HTTP smoke checks.
+- **Unified Version Polling & Multi-Profile Isolation:** Single `GET /raidboard/api/versions` 3.5s poll endpoint with
+  conditional `?known*Version=` fast paths, idle Preact re-render suppression, `16`-slot `side|edition` server index
+  LRU cache, startup tree pre-warming, single-pass inventory reflection, and `0 -> 1` fresh-install PMC auto-discovery.
+- **Non-Destructive Store Persistence:** Atomic JSON persistence under `SPT_Runtime/user/mods/NyxRaidCompanion/data/`
+  with transient read-lock protection, `.corrupt.<timestamp>.bak` preservation, and per-task fault isolation for modded
+  catalogs.
 
 ### Security & Packaging
 
-- **Zero-External-Dependency Standalone Mod:** Ships as `NyxRaidCompanion-Server.dll` and `NyxRaidCompanion-Core.dll`
-  with the Vite + Preact + `@dagrejs/dagre` SPA embedded inside the server assembly and zero `.js`/`.ts` files on disk
-  to satisfy SPT `ModValidator`.
-- **Local-Only & Validated Releases:** Strict localhost operation with no outbound telemetry, `1 MiB` JSON body caps,
-  GET mutation guards, MIT license declaration and third-party notices, unminified embedded SPA assets, and release
-  archive/version validation with `.sha256` checksums.
+- **Standalone Zero-Dependency Server Mod:** Ships as `NyxRaidCompanion-Server.dll` and `NyxRaidCompanion-Core.dll`
+  plus `Assets/*.json` with zero `.js`/`.ts` files on disk (SPT `ModValidator` compliant), zero outbound network calls
+  or telemetry, deterministic path-mapped Release symbols, and SHA-256 release archive verification.

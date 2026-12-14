@@ -90,37 +90,105 @@ public sealed class TaskStatusVersionCache
             return;
         }
 
-        var stack = new Stack<TaskConditionNodeDto>();
+        var stack = new Stack<(TaskConditionNodeDto Node, string? ParentConditionId)>();
         for (var i = roots.Count - 1; i >= 0; i--)
         {
-            stack.Push(roots[i]);
+            stack.Push((roots[i], null));
         }
 
         while (stack.Count > 0)
         {
-            var node = stack.Pop();
+            var (node, parentConditionIdFromTree) = stack.Pop();
             var conditionId = node.ConditionId ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(conditionId))
             {
                 conditionIds.Add(conditionId);
             }
 
+            var parentConditionId = !string.IsNullOrWhiteSpace(node.ParentId)
+                ? node.ParentId.Trim()
+                : parentConditionIdFromTree;
+
             objectives.Add(new TaskStatusProjectionObjective(
                 ObjectiveId: node.ObjectiveId ?? string.Empty,
                 ConditionId: conditionId,
                 TaskType: node.TaskType,
-                RequiredCount: ResolveRequiredCount(node)));
+                RequiredCount: ResolveRequiredCount(node),
+                TargetItemTpls: ResolveTargetItemTpls(node.RequiredItems),
+                ParentConditionId: parentConditionId,
+                VisibilityConditionTargets: ResolveVisibilityConditionTargets(node.VisibilityConditionTargets)));
 
             if (node.Children is null || node.Children.Count == 0)
             {
                 continue;
             }
 
+            var childParentConditionId = string.IsNullOrWhiteSpace(conditionId)
+                ? parentConditionId
+                : conditionId;
             for (var i = node.Children.Count - 1; i >= 0; i--)
             {
-                stack.Push(node.Children[i]);
+                stack.Push((node.Children[i], childParentConditionId));
             }
         }
+    }
+
+    private static IReadOnlyList<string>? ResolveTargetItemTpls(IReadOnlyList<TaskItemRequirementDto>? requiredItems)
+    {
+        if (requiredItems is null || requiredItems.Count == 0)
+        {
+            return null;
+        }
+
+        List<string>? tpls = null;
+        HashSet<string>? seen = null;
+        for (var i = 0; i < requiredItems.Count; i++)
+        {
+            var req = requiredItems[i];
+            if (req?.TargetItemTpls is null || req.TargetItemTpls.Count == 0)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < req.TargetItemTpls.Count; j++)
+            {
+                var tpl = req.TargetItemTpls[j]?.Trim();
+                if (string.IsNullOrWhiteSpace(tpl))
+                {
+                    continue;
+                }
+
+                seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (seen.Add(tpl))
+                {
+                    tpls ??= new List<string>(req.TargetItemTpls.Count);
+                    tpls.Add(tpl);
+                }
+            }
+        }
+
+        return tpls is { Count: > 0 } ? tpls.ToArray() : null;
+    }
+
+    private static IReadOnlyList<string>? ResolveVisibilityConditionTargets(IReadOnlyList<string>? targets)
+    {
+        if (targets is null || targets.Count == 0)
+        {
+            return null;
+        }
+
+        List<string>? cleaned = null;
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var trimmed = targets[i]?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed))
+            {
+                cleaned ??= new List<string>(targets.Count);
+                cleaned.Add(trimmed);
+            }
+        }
+
+        return cleaned is { Count: > 0 } ? cleaned.ToArray() : null;
     }
 
     private static int ResolveRequiredCount(TaskConditionNodeDto objective)

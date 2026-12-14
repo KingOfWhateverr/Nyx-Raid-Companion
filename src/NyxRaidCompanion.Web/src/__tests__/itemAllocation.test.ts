@@ -1187,13 +1187,13 @@ describe("itemAllocation engine", () => {
 
     const alloc = buildItemAllocations(index, statusMaps, stash, null);
 
-    // Owned AKS-74N variant is selected & protected (not AK-74N)
+    // AnyOf base weapon group preserves both accepted variants (AK-74N + AKS-74N) and satisfies from owned AKS-74N
     const aksGroup = alloc.itemGroups.find((g) => g.targetItemTpls.includes(aks74nTpl));
     expect(aksGroup).toBeDefined();
+    expect(aksGroup!.targetItemTpls).toEqual([ak74nTpl, aks74nTpl]);
     expect(aksGroup!.nonFirNeeded).toBe(1);
     expect(aksGroup!.allocatedTotal).toBe(1);
     expect(aksGroup!.shortageTotal).toBe(0);
-    expect(alloc.itemGroups.some((g) => g.targetItemTpls.includes(ak74nTpl))).toBe(false);
     expect(evaluateItemKeepVerdict(aks74nTpl, alloc, stash).verdict).toBe("keep");
 
     // Required mod parts: RK-0 needed by BOTH Part 4 (active) + Part 5 (locked) => total 2 non-FIR, 1 allocated, 1 shortage
@@ -1210,10 +1210,12 @@ describe("itemAllocation engine", () => {
     expect(psoGroup.nonFirNeeded).toBe(1);
     expect(psoGroup.shortageTotal).toBe(1);
 
-    // When no variant is owned, falls back to first variant (AK-74N)
+    // When no variant is owned, AnyOf base weapon group still lists all accepted variants with shortage 1
     const emptyAlloc = buildItemAllocations(index, statusMaps, [], null);
-    expect(emptyAlloc.itemGroups.some((g) => g.targetItemTpls.includes(ak74nTpl))).toBe(true);
-    expect(emptyAlloc.itemGroups.some((g) => g.targetItemTpls.includes(aks74nTpl))).toBe(false);
+    const emptyBaseGroup = emptyAlloc.itemGroups.find((g) => g.targetItemTpls.includes(ak74nTpl));
+    expect(emptyBaseGroup).toBeDefined();
+    expect(emptyBaseGroup!.targetItemTpls).toEqual([ak74nTpl, aks74nTpl]);
+    expect(emptyBaseGroup!.shortageTotal).toBe(1);
 
     // Completed Gunsmith task generates zero demand -> GK-02 remains safe_to_sell
     expect(alloc.itemGroups.some((g) => g.targetItemTpls.includes(donePartTpl))).toBe(false);

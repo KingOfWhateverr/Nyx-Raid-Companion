@@ -60,7 +60,9 @@ internal sealed class TaskIndexDtoAssembler
         int totalObjectiveLeaves,
         MapResolutionCounters mapResolutionCounters,
         long buildDurationMs,
-        string? localeCode = null)
+        string? localeCode = null,
+        string? taskKeyCatalogHash = null,
+        string? mapOverrideCatalogHash = null)
     {
         var stats = new TaskIndexStatsDto(
             TaskCount: tasks.Count,
@@ -73,7 +75,13 @@ internal sealed class TaskIndexDtoAssembler
             MapResolvedByAliasCount: mapResolutionCounters.ResolvedByAlias,
             MapResolvedByTargetCount: mapResolutionCounters.ResolvedByTarget);
 
-        var indexVersion = TaskIndexBuilder.ComputeContentHash(apiVersion, stats, tasks, localeCode);
+        var indexVersion = TaskIndexBuilder.ComputeContentHash(
+            apiVersion,
+            stats,
+            tasks,
+            localeCode,
+            taskKeyCatalogHash,
+            mapOverrideCatalogHash);
         return new TaskIndexResponseDto(
             ApiVersion: apiVersion,
             IndexVersion: indexVersion,

@@ -37,6 +37,30 @@ public sealed class PinnedTasksStore
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
     }
 
+    public bool HasProfileEntry(string? profileId) => GetPinsSnapshot(profileId).Initialized;
+
+    public (IReadOnlyList<string> TaskIds, IReadOnlyList<string> HideoutTargets, IReadOnlyList<string> CraftIds, bool Initialized)
+        GetPinsSnapshot(string? profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), false);
+        }
+
+        var id = profileId.Trim();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return (
+                ReadProfileMapValue(_document.ByProfileId, id),
+                ReadProfileMapValue(_document.HideoutByProfileId, id),
+                ReadProfileMapValue(_document.CraftsByProfileId, id),
+                _document.ByProfileId.ContainsKey(id)
+                    || _document.HideoutByProfileId.ContainsKey(id)
+                    || _document.CraftsByProfileId.ContainsKey(id));
+        }
+    }
+
     public IReadOnlyList<string> GetPinnedTaskIds(string? profileId)
         => GetProfilePins(profileId, static doc => doc.ByProfileId);
 
@@ -163,7 +187,7 @@ public sealed class PinnedTasksStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
 
             var updatedTasksMap = new Dictionary<string, IReadOnlyList<string>>(
                 _document.ByProfileId,
@@ -178,6 +202,7 @@ public sealed class PinnedTasksStore
             ApplyProfileUpdate(updatedTasksMap, normalizedProfileId, normalizedTasks);
             ApplyProfileUpdate(updatedHideoutMap, normalizedProfileId, normalizedHideout);
             ApplyProfileUpdate(updatedCraftsMap, normalizedProfileId, normalizedCrafts);
+            updatedTasksMap.TryAdd(normalizedProfileId, Array.Empty<string>());
 
             var updatedDoc = new PinnedTasksDocumentDto
             {
@@ -190,6 +215,7 @@ public sealed class PinnedTasksStore
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, updatedDoc, Sanitize);
             _document = updatedDoc;
+            _loaded = true;
 
             return (
                 ReadProfileMapValue(updatedTasksMap, normalizedProfileId),
@@ -208,14 +234,7 @@ public sealed class PinnedTasksStore
             return;
         }
 
-        if (normalizedValues.Count == 0)
-        {
-            map.Remove(normalizedProfileId);
-        }
-        else
-        {
-            map[normalizedProfileId] = normalizedValues;
-        }
+        map[normalizedProfileId] = normalizedValues;
     }
 
     private static IReadOnlyList<string> ReadProfileMapValue(
@@ -311,20 +330,25 @@ public sealed class PinnedTasksStore
         return true;
     }
 
-    private void EnsureLoaded()
+    private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded)
+        if (_loaded && !forWrite)
         {
             return;
         }
 
         var path = ResolvePath();
-        _document = JsonFileBackedStore.LoadOrDefault(
-            path,
-            new PinnedTasksDocumentDto(),
-            Sanitize,
-            LogLoadFailure);
-        _loaded = true;
+        var result = JsonFileBackedStore.Load<PinnedTasksDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
+        _loaded = result.CanCache;
+        if (forWrite)
+        {
+            JsonFileBackedStore.PrepareWrite(path, result);
+        }
+
+        if (result.Status != JsonStoreLoadStatus.TransientError)
+        {
+            _document = result.Value ?? new PinnedTasksDocumentDto();
+        }
     }
 
     private void LogLoadFailure(string message)
@@ -383,10 +407,7 @@ public sealed class PinnedTasksStore
             .Where(static value => value.ValueKind == JsonValueKind.String)
             .Select(static value => value.GetString()!);
         var pins = NormalizeTaskIds(ReadProfileMapValue(pinsByProfile, id).Concat(aliases));
-        if (pins.Count > 0)
-        {
-            pinsByProfile[id] = pins;
-        }
+        pinsByProfile[id] = pins;
     }
 
     private static Dictionary<string, IReadOnlyList<string>> SanitizeProfileMap(
@@ -406,11 +427,7 @@ public sealed class PinnedTasksStore
                 continue;
             }
 
-            var pins = normalizer(rawValues);
-            if (pins.Count > 0)
-            {
-                normalizedMap[rawProfileId.Trim()] = pins;
-            }
+            normalizedMap[rawProfileId.Trim()] = normalizer(rawValues);
         }
 
         return normalizedMap;

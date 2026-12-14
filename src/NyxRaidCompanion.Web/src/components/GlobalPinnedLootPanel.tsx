@@ -6,7 +6,7 @@ import {
   parseHideoutPinKey,
 } from "../domain/hideoutIntel";
 import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, t as translate } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
 import type {
@@ -73,12 +73,15 @@ export function GlobalPinnedLootPanel({
     [state.pinnedCraftIds, hideoutProgress, taskIndex, statusMaps]
   );
 
-  const pinnedHideoutChips = useMemo(() => {
-    const areaByType = new Map<number, HideoutAreaProgressDto>();
+  const areaByType = useMemo(() => {
+    const map = new Map<number, HideoutAreaProgressDto>();
     for (const area of hideoutProgress?.areas ?? []) {
-      areaByType.set(area.type, area);
+      map.set(area.type, area);
     }
+    return map;
+  }, [hideoutProgress]);
 
+  const pinnedHideoutChips = useMemo(() => {
     const chips: Array<{
       key: string;
       areaType: number;
@@ -101,7 +104,7 @@ export function GlobalPinnedLootPanel({
         key: rawKey,
         areaType: parsed.areaType,
         level: parsed.level,
-        label: `${areaName} Lv.${parsed.level}`,
+        label: `${areaName} ${translate(locale, "hideout.craftLevelTag", { level: parsed.level })}`,
         canUpgradeNow,
         isBuilt,
       });
@@ -109,7 +112,7 @@ export function GlobalPinnedLootPanel({
 
     chips.sort((a, b) => a.label.localeCompare(b.label));
     return chips;
-  }, [state.pinnedHideoutTargets, hideoutProgress]);
+  }, [state.pinnedHideoutTargets, areaByType, locale]);
 
   if (
     state.pinnedTaskIds.size === 0 &&
@@ -202,21 +205,28 @@ export function GlobalPinnedLootPanel({
             ))}
 
             {pinnedCraftSummaries.map((craft) => {
-              const statusClass =
-                craft.isReadyToCollect || craft.canCraftNow
-                  ? "is-ready"
-                  : craft.stationLocked || !craft.taskUnlocked
-                    ? "is-locked"
-                    : "is-missing";
+              const statusClass = craft.isReadyToCollect
+                ? "is-ready"
+                : craft.isPaused
+                  ? "is-missing"
+                  : craft.isCurrentlyCrafting || craft.canCraftNow
+                    ? "is-ready"
+                    : craft.stationLocked || !craft.taskUnlocked
+                      ? "is-locked"
+                      : "is-missing";
               const statusLabel = craft.isReadyToCollect
                 ? t("hideout.readyToCollect")
-                : craft.canCraftNow
-                  ? t("globalLoot.craftable")
-                  : craft.stationLocked || !craft.taskUnlocked
-                    ? t("globalLoot.craftLocked")
-                    : t("globalLoot.craftMissing", {
-                        count: formatNumber(craft.missingIngredientCount, locale),
-                      });
+                : craft.isPaused
+                  ? translate(locale, "hideout.craftPaused")
+                  : craft.isCurrentlyCrafting
+                    ? t("overview.craftInProgress")
+                    : craft.canCraftNow
+                      ? t("globalLoot.craftable")
+                      : craft.stationLocked || !craft.taskUnlocked
+                        ? t("globalLoot.craftLocked")
+                        : t("globalLoot.craftMissing", {
+                            count: formatNumber(craft.missingIngredientCount, locale),
+                          });
               const chipLabel = `${craft.areaName} · ${craft.title}`;
               return (
                 <div
@@ -309,6 +319,14 @@ export function GlobalPinnedLootPanel({
                         <div class="nrc-tag-row">
                           {item.sources.map((src) => {
                             if (src.kind === "hideout") {
+                              const parsedPin = parseHideoutPinKey(src.id);
+                              const hideoutArea = parsedPin
+                                ? areaByType.get(parsedPin.areaType)
+                                : undefined;
+                              const hideoutLabel =
+                                parsedPin && hideoutArea
+                                  ? `${hideoutArea.name} ${translate(locale, "hideout.craftLevelTag", { level: parsedPin.level })}`
+                                  : src.label;
                               return (
                                 <button
                                   key={`hideout-${src.id}`}
@@ -316,7 +334,7 @@ export function GlobalPinnedLootPanel({
                                   class={`nrc-link-chip is-hideout ${src.canUpgradeNow ? "is-ready" : ""}`}
                                   onClick={() => appStore.setDashboardTab("hideout")}
                                 >
-                                  {src.label}
+                                  {hideoutLabel}
                                   {src.canUpgradeNow ? ` · ${t("globalLoot.readyToBuild")}` : ""}
                                 </button>
                               );

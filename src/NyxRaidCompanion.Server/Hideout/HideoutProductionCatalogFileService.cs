@@ -39,6 +39,21 @@ public sealed class HideoutProductionCatalogFileService
         }
     }
 
+    internal double GeneratorSpeedWithoutFuel
+    {
+        get
+        {
+            var speed = _hideout.Settings?.GeneratorSpeedWithoutFuel;
+            return speed is > 0d and <= 1d ? speed.Value : 0.07d;
+        }
+    }
+
+    internal static string NormalizeEdition(string edition)
+    {
+        var token = edition.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+        return token is "unheard" or "the_unheard_edition" ? "unheard_edition" : token;
+    }
+
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
     {
         var production = _hideout.Production;
@@ -188,10 +203,12 @@ public sealed class HideoutProductionCatalogFileService
                 var isLocked = TryGetBool(el, "locked") ?? false;
                 var productionTimeSeconds = TryGetNonNegativeRoundedSeconds(el, "productionTime");
                 var continuous = TryGetBool(el, "continuous") ?? false;
+                var needFuelForAllProductionTime = TryGetBool(el, "needFuelForAllProductionTime");
 
                 var requirements = new List<HideoutProductionRequirementDefinition>();
                 var taskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var requiredAreaLevel = default(int?);
+                var allowedEditions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 if (TryGetProperty(el, "requirements", out var reqsEl) && reqsEl.ValueKind == JsonValueKind.Array)
                 {
@@ -206,6 +223,19 @@ public sealed class HideoutProductionCatalogFileService
                         if (string.IsNullOrWhiteSpace(kind))
                         {
                             continue;
+                        }
+
+                        if (kind.Equals("GameVersion", StringComparison.OrdinalIgnoreCase)
+                            && TryGetProperty(req, "gameVersions", out var editions)
+                            && editions.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var edition in editions.EnumerateArray())
+                            {
+                                if (edition.ValueKind == JsonValueKind.String && edition.GetString()?.Trim() is { Length: > 0 } name)
+                                {
+                                    allowedEditions.Add(NormalizeEdition(name));
+                                }
+                            }
                         }
 
                         var taskId = TryGetString(req, "questId");
@@ -247,7 +277,9 @@ public sealed class HideoutProductionCatalogFileService
                     taskIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
                     requirements,
                     productionTimeSeconds,
-                    continuous));
+                    continuous,
+                    needFuelForAllProductionTime,
+                    allowedEditions.Count == 0 ? null : allowedEditions.ToArray()));
             }
         }
 
@@ -378,7 +410,9 @@ public sealed record HideoutProductionRecipeDefinition(
     IReadOnlyList<string> TaskIds,
     IReadOnlyList<HideoutProductionRequirementDefinition> Requirements,
     int? ProductionTimeSeconds = null,
-    bool Continuous = false);
+    bool Continuous = false,
+    bool? NeedFuelForAllProductionTime = null,
+    IReadOnlyList<string>? AllowedEditions = null);
 
 // Keep the raw requirement payload because the SPT schema drifts and downstream checks still
 // need fields we do not normalize yet.

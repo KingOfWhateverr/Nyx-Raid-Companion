@@ -1,15 +1,11 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  evaluateGroupKeepVerdict,
   evaluateItemKeepVerdict,
   type ItemKeepVerdict,
+  type KeepVerdictOptions,
 } from "../domain/hideoutIntel";
-import {
-  buildItemAllocations,
-  type ItemAllocationGroup,
-  type ItemAllocationResult,
-} from "../domain/itemAllocation";
+import { buildItemAllocations, type ItemAllocationResult } from "../domain/itemAllocation";
 import { buildItemLabelsByTpl } from "../domain/liveLoadout";
 import { buildUnlockSearchEntries, searchUnlockEntries } from "../domain/progressionIntel";
 import {
@@ -29,6 +25,7 @@ import { useTranslation } from "../i18n/useTranslation";
 import type { AppView, DashboardTab } from "../state/router";
 import { appStore, useAppStore } from "../state/store";
 import type { RepeatableTaskDto, RequiredItemInventoryStackDto } from "../types/api";
+import { useDialogFocusTrap } from "./focusTrap";
 import { IconSearch } from "./Icons";
 import { EventCategoryBadge, RepeatableCategoryBadge, TaskStatusBadge } from "./StatusViews";
 import { TraderOffersBadge } from "./TraderOffersBadge";
@@ -42,59 +39,12 @@ interface CommandSearchModalProps {
 
 export function resolveSearchItemKeepVerdict(
   tpl: string,
-  label: string,
+  _label: string,
   fullAllocation: ItemAllocationResult,
-  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
+  options?: KeepVerdictOptions
 ): ItemKeepVerdict {
-  const normTpl = tpl.trim().toLowerCase();
-  const normLabel = label.trim().toLowerCase();
-  const matchingGroups: ItemAllocationGroup[] = [];
-
-  if (normTpl) {
-    for (const group of fullAllocation.groups) {
-      if (group.targetItemTpls.some((t) => t.trim().toLowerCase() === normTpl)) {
-        matchingGroups.push(group);
-      }
-    }
-  }
-
-  if (matchingGroups.length === 0) {
-    return evaluateItemKeepVerdict(tpl, fullAllocation, inventoryStacks);
-  }
-
-  if (matchingGroups.length === 1) {
-    return evaluateGroupKeepVerdict(matchingGroups[0], fullAllocation, inventoryStacks);
-  }
-
-  const prioritized = [...matchingGroups].sort((a, b) => {
-    const aExact = a.title.trim().toLowerCase() === normLabel ? 0 : 1;
-    const bExact = b.title.trim().toLowerCase() === normLabel ? 0 : 1;
-    if (aExact !== bExact) return aExact - bExact;
-    const aSingle = a.targetItemTpls.length === 1 ? 0 : 1;
-    const bSingle = b.targetItemTpls.length === 1 ? 0 : 1;
-    if (aSingle !== bSingle) return aSingle - bSingle;
-    return b.totalNeeded - a.totalNeeded;
-  });
-
-  const verdicts = prioritized.map((g) =>
-    evaluateGroupKeepVerdict(g, fullAllocation, inventoryStacks)
-  );
-  const primary = verdicts[0];
-
-  // Conservative multi-group fallback: never advise selling if any matching group needs to keep copies.
-  const keepMatch = verdicts.find((v) => v.verdict === "keep");
-  if (keepMatch && primary.verdict !== "keep") {
-    return keepMatch;
-  }
-
-  const surplusMatches = verdicts.filter((v) => v.verdict === "surplus");
-  if (surplusMatches.length > 0 && primary.verdict === "safe_to_sell") {
-    return surplusMatches.reduce((best, cur) =>
-      cur.surplusTotal < best.surplusTotal ? cur : best
-    );
-  }
-
-  return primary;
+  return evaluateItemKeepVerdict(tpl, fullAllocation, inventoryStacks, options);
 }
 
 export function CommandSearchModal({
@@ -108,34 +58,21 @@ export function CommandSearchModal({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [keyboardNavSeq, setKeyboardNavSeq] = useState(0);
+  const modalRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const prevFocusedRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
+
+  useDialogFocusTrap(open, modalRef, inputRef);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       wasOpenRef.current = true;
-      prevFocusedRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setQuery("");
       setActiveIndex(0);
       setKeyboardNavSeq(0);
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 10);
-      return () => window.clearTimeout(timer);
-    }
-    if (!open && wasOpenRef.current) {
+    } else if (!open && wasOpenRef.current) {
       wasOpenRef.current = false;
-      const prev = prevFocusedRef.current;
-      prevFocusedRef.current = null;
-      if (prev?.isConnected) {
-        window.setTimeout(() => {
-          const drawerEl = document.querySelector(".nrc-drawer-backdrop");
-          if (prev.isConnected && (!drawerEl || drawerEl.contains(prev))) {
-            prev.focus();
-          }
-        }, 0);
-      }
     }
   }, [open]);
 
@@ -162,8 +99,12 @@ export function CommandSearchModal({
   }, [open, activeIndex, keyboardNavSeq]);
 
   const allUnlockEntries = useMemo(
-    () => buildUnlockSearchEntries(taskIndex, statusMaps),
-    [taskIndex, statusMaps]
+    () =>
+      buildUnlockSearchEntries(taskIndex, statusMaps, {
+        achievementsProgress: state.achievementsProgress,
+        locale,
+      }),
+    [taskIndex, statusMaps, state.achievementsProgress, locale]
   );
 
   const matches = useMemo(() => {
@@ -237,6 +178,7 @@ export function CommandSearchModal({
         includeRepeatables: true,
         repeatableTasks: state.repeatableTasks,
         pinnedOnly: false,
+        pinnedCraftIds: state.pinnedCraftIds,
       }
     );
   }, [
@@ -247,6 +189,7 @@ export function CommandSearchModal({
     state.hideoutProgress,
     state.allocationPriority,
     state.repeatableTasks,
+    state.pinnedCraftIds,
   ]);
 
   const itemCatalog = useMemo(() => {
@@ -300,7 +243,11 @@ export function CommandSearchModal({
         entry.tpl,
         entry.label,
         fullAllocation,
-        state.inventoryStacks
+        state.inventoryStacks,
+        {
+          pinnedCraftIds: state.pinnedCraftIds,
+          hideoutProgress: state.hideoutProgress,
+        }
       );
       let score = 0;
       if (labelLower === q || tplLower === q) score += 1000;
@@ -320,6 +267,7 @@ export function CommandSearchModal({
         statusMaps,
         traderStatusById: state.traderStatusById,
         inventoryStacks: state.inventoryStacks,
+        cashBalances: state.cashBalances,
         localeCode: locale,
       }),
     }));
@@ -328,10 +276,13 @@ export function CommandSearchModal({
     fullAllocation,
     itemCatalog,
     state.inventoryStacks,
+    state.pinnedCraftIds,
+    state.hideoutProgress,
     state.meta?.traderOffers,
     taskIndex,
     statusMaps,
     state.traderStatusById,
+    state.cashBalances,
     locale,
   ]);
 
@@ -566,28 +517,29 @@ export function CommandSearchModal({
     | { kind: "nav"; action: () => void };
 
   const resolveActiveEntry = (): ActiveEntry | null => {
+    const clampedIndex = totalItems > 0 ? Math.min(Math.max(0, activeIndex), totalItems - 1) : 0;
     let offset = 0;
-    if (activeIndex < offset + matches.length) {
-      return { kind: "task", taskId: matches[activeIndex - offset]?.taskId ?? "" };
+    if (clampedIndex < offset + matches.length) {
+      return { kind: "task", taskId: matches[clampedIndex - offset]?.taskId ?? "" };
     }
     offset += matches.length;
-    if (activeIndex < offset + operationalMatches.length) {
-      const op = operationalMatches[activeIndex - offset];
+    if (clampedIndex < offset + operationalMatches.length) {
+      const op = operationalMatches[clampedIndex - offset];
       return op ? { kind: "operational", task: op.task, primaryMapId: op.primaryMapId } : null;
     }
     offset += operationalMatches.length;
-    if (activeIndex < offset + hideoutMatches.length) {
-      const ho = hideoutMatches[activeIndex - offset];
+    if (clampedIndex < offset + hideoutMatches.length) {
+      const ho = hideoutMatches[clampedIndex - offset];
       return ho ? { kind: "hideout", areaType: ho.areaType } : null;
     }
     offset += hideoutMatches.length;
-    if (activeIndex < offset + itemMatches.length) {
-      const item = itemMatches[activeIndex - offset];
+    if (clampedIndex < offset + itemMatches.length) {
+      const item = itemMatches[clampedIndex - offset];
       return item ? { kind: "item", tpl: item.tpl } : null;
     }
     offset += itemMatches.length;
-    if (activeIndex < offset + unlockMatches.length) {
-      const unlock = unlockMatches[activeIndex - offset];
+    if (clampedIndex < offset + unlockMatches.length) {
+      const unlock = unlockMatches[clampedIndex - offset];
       return unlock
         ? {
             kind: "unlock",
@@ -598,8 +550,8 @@ export function CommandSearchModal({
         : null;
     }
     offset += unlockMatches.length;
-    if (activeIndex < offset + navMatches.length) {
-      const nav = navMatches[activeIndex - offset];
+    if (clampedIndex < offset + navMatches.length) {
+      const nav = navMatches[clampedIndex - offset];
       return nav ? { kind: "nav", action: nav.action } : null;
     }
     return null;
@@ -625,6 +577,9 @@ export function CommandSearchModal({
       return;
     }
     if (e.key === "Enter" && totalItems > 0) {
+      if (e.defaultPrevented || e.target !== inputRef.current) {
+        return;
+      }
       e.preventDefault();
       const activeEntry = resolveActiveEntry();
       if (!activeEntry) return;
@@ -680,7 +635,7 @@ export function CommandSearchModal({
 
   return (
     <div
-      class="nrc-modal-backdrop"
+      class="nrc-modal-backdrop nrc-search-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -691,7 +646,7 @@ export function CommandSearchModal({
       aria-modal="true"
       aria-label={t("search.dialogAria")}
     >
-      <div class="nrc-command-modal">
+      <div ref={modalRef} tabIndex={-1} class="nrc-command-modal">
         <div class="nrc-command-input-row">
           <IconSearch size={16} />
           <input
@@ -729,9 +684,15 @@ export function CommandSearchModal({
                       onClose();
                     }}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        appStore.openTaskDrawer(task.taskId);
+                        e.stopPropagation();
+                        if (e.key === "Enter" && e.shiftKey) {
+                          appStore.focusTaskPath(task.taskId);
+                        } else {
+                          appStore.openTaskDrawer(task.taskId);
+                        }
                         onClose();
                       }
                     }}
@@ -786,8 +747,10 @@ export function CommandSearchModal({
                         onMouseEnter={() => setActiveIndex(combinedIdx)}
                         onClick={() => openOperationalTask(op.task, op.primaryMapId)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
+                            e.stopPropagation();
                             openOperationalTask(op.task, op.primaryMapId);
                           }
                         }}
@@ -830,8 +793,10 @@ export function CommandSearchModal({
                           onClose();
                         }}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
+                            e.stopPropagation();
                             appStore.openHideoutStation(ho.areaType);
                             onClose();
                           }
@@ -874,8 +839,10 @@ export function CommandSearchModal({
                           onClose();
                         }}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
+                            e.stopPropagation();
                             appStore.openItemInStash(item.tpl);
                             onClose();
                           }
@@ -912,6 +879,7 @@ export function CommandSearchModal({
                           <div class="nrc-command-item-offers">
                             <TraderOffersBadge
                               offers={item.traderOffers}
+                              cashBalances={state.cashBalances}
                               requiresFir={item.verdict.firNeeded > 0}
                               compact
                               maxVisible={2}
@@ -964,14 +932,18 @@ export function CommandSearchModal({
                           onClose();
                         }}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
+                            e.stopPropagation();
                             if (isAchievement) {
                               if (unlock.achievementId) {
                                 appStore.openAchievementInDossier(unlock.achievementId);
                               } else {
                                 appStore.setDashboardTab("achievements");
                               }
+                            } else if (e.key === "Enter" && e.shiftKey) {
+                              appStore.focusTaskPath(unlock.taskId);
                             } else {
                               appStore.openTaskDrawer(unlock.taskId);
                             }
@@ -994,18 +966,20 @@ export function CommandSearchModal({
                             <span>{unlock.taskTitle}</span>
                           </span>
                           <TaskStatusBadge status={unlock.taskStatus} compact />
-                          <button
-                            type="button"
-                            class="nrc-btn-ghost-xs"
-                            title={t("search.focusPathTitle")}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              appStore.focusTaskPath(unlock.taskId);
-                              onClose();
-                            }}
-                          >
-                            {t("common.path")}
-                          </button>
+                          {!isAchievement && unlock.taskId && (
+                            <button
+                              type="button"
+                              class="nrc-btn-ghost-xs"
+                              title={t("search.focusPathTitle")}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                appStore.focusTaskPath(unlock.taskId);
+                                onClose();
+                              }}
+                            >
+                              {t("common.path")}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1037,8 +1011,10 @@ export function CommandSearchModal({
                           onClose();
                         }}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
+                            e.stopPropagation();
                             nav.action();
                             onClose();
                           }

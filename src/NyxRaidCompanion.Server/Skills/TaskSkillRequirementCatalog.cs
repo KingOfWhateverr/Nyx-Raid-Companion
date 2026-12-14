@@ -15,11 +15,13 @@ namespace NyxRaidCompanion.Server.Skills;
 public sealed class TaskSkillRequirementCatalog
 {
     private static readonly string[] ConditionSections = ["AvailableForStart", "AvailableForFinish", "Fail"];
+    private static readonly string[] ChildProperties = ["children", "conditions"];
 
     private readonly object _gate = new();
     private readonly TemplateTable _templates;
     private readonly JsonUtil _jsonUtil;
-    private TaskSkillRequirementCatalogSnapshot _snapshot = TaskSkillRequirementCatalogSnapshot.Empty;
+    private long _epoch;
+    private TaskSkillRequirementCatalogSnapshot? _snapshot;
 
     public TaskSkillRequirementCatalog(TemplateTable templates, JsonUtil jsonUtil)
     {
@@ -30,31 +32,42 @@ public sealed class TaskSkillRequirementCatalog
     public IReadOnlyList<TaskSkillRequirementCatalogEntry> LoadAll()
         => LoadAll(out _);
 
-    internal IReadOnlyList<TaskSkillRequirementCatalogEntry> LoadAll(out string catalogVersion)
+    public void Invalidate()
     {
-        var tasks = _templates.Quests;
-        if (tasks is null || tasks.Count == 0)
-        {
-            catalogVersion = string.Empty;
-            return Array.Empty<TaskSkillRequirementCatalogEntry>();
-        }
-
-        var requirements = ParseRequirements(tasks
-            .OrderBy(x => x.Key.ToString(), StringComparer.OrdinalIgnoreCase)
-            .Select(x => (TaskId: x.Key.ToString(), Task: x.Value)));
-        var version = ComputeVersion(requirements);
-
         lock (_gate)
         {
-            if (string.Equals(_snapshot.Version, version, StringComparison.Ordinal))
+            _epoch++;
+            _snapshot = null;
+        }
+    }
+
+    internal IReadOnlyList<TaskSkillRequirementCatalogEntry> LoadAll(out string catalogVersion)
+    {
+        lock (_gate)
+        {
+            var tasks = _templates.Quests;
+            if (tasks is null || tasks.Count == 0)
             {
-                catalogVersion = _snapshot.Version;
-                return _snapshot.Requirements;
+                _snapshot = null;
+                catalogVersion = string.Empty;
+                return Array.Empty<TaskSkillRequirementCatalogEntry>();
             }
 
-            _snapshot = new TaskSkillRequirementCatalogSnapshot(version, requirements);
-            catalogVersion = _snapshot.Version;
-            return _snapshot.Requirements;
+            var count = tasks.Count;
+            var structuralStamp = ComputeStructuralStamp(tasks);
+            if (_snapshot is { } cached && ReferenceEquals(cached.Quests, tasks)
+                && cached.QuestCount == count && cached.StructuralStamp == structuralStamp && cached.Epoch == _epoch)
+            {
+                catalogVersion = cached.Version;
+                return cached.Requirements;
+            }
+
+            var requirements = ParseRequirements(tasks
+                .OrderBy(x => x.Key.ToString(), StringComparer.OrdinalIgnoreCase)
+                .Select(x => (TaskId: x.Key.ToString(), Task: x.Value)));
+            catalogVersion = ComputeVersion(requirements);
+            _snapshot = new TaskSkillRequirementCatalogSnapshot(tasks, count, structuralStamp, _epoch, catalogVersion, requirements);
+            return requirements;
         }
     }
 
@@ -139,11 +152,14 @@ public sealed class TaskSkillRequirementCatalog
             }
         }
 
-        if (TryGetProperty(node, "children", out var children) && children.ValueKind == JsonValueKind.Array)
+        foreach (var property in ChildProperties)
         {
-            foreach (var child in children.EnumerateArray())
+            if (TryGetProperty(node, property, out var children) && children.ValueKind == JsonValueKind.Array)
             {
-                CollectSkillRequirements(child, section, taskId, list);
+                foreach (var child in children.EnumerateArray())
+                {
+                    CollectSkillRequirements(child, section, taskId, list);
+                }
             }
         }
     }
@@ -204,6 +220,62 @@ public sealed class TaskSkillRequirementCatalog
         return false;
     }
 
+    private static int ComputeStructuralStamp(
+        IDictionary<SPTarkov.Server.Core.Models.Common.MongoId, SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest> tasks)
+    {
+        var hash = new HashCode();
+        hash.Add(tasks.Count);
+        foreach (var (key, task) in tasks)
+        {
+            hash.Add(key);
+            var conds = task?.Conditions;
+            if (conds is null)
+            {
+                continue;
+            }
+
+            HashConditionsList(ref hash, conds.AvailableForStart);
+            HashConditionsList(ref hash, conds.AvailableForFinish);
+            HashConditionsList(ref hash, conds.Fail);
+            if (conds.ExtensionData is { Count: > 0 } ext)
+            {
+                hash.Add(ext.Count);
+            }
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private static void HashConditionsList(
+        ref HashCode hash,
+        IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition>? list)
+    {
+        if (list is null)
+        {
+            hash.Add(-1);
+            return;
+        }
+
+        hash.Add(list.Count);
+        for (var i = 0; i < list.Count; i++)
+        {
+            var c = list[i];
+            if (c is null)
+            {
+                continue;
+            }
+
+            hash.Add(c.Id);
+            hash.Add(c.ConditionType, StringComparer.OrdinalIgnoreCase);
+            hash.Add(c.Value);
+            hash.Add(c.Counter?.Conditions?.Count ?? 0);
+            if (c.ExtensionData is { Count: > 0 } ext)
+            {
+                hash.Add(ext.Count);
+            }
+        }
+    }
+
     private static string ComputeVersion(IReadOnlyList<TaskSkillRequirementCatalogEntry> requirements)
     {
         var canonical = new StringBuilder(requirements.Count * 96);
@@ -229,10 +301,9 @@ public sealed record TaskSkillRequirementCatalogEntry(
     string ConditionSection);
 
 internal sealed record TaskSkillRequirementCatalogSnapshot(
+    object Quests,
+    int QuestCount,
+    int StructuralStamp,
+    long Epoch,
     string Version,
-    IReadOnlyList<TaskSkillRequirementCatalogEntry> Requirements)
-{
-    public static TaskSkillRequirementCatalogSnapshot Empty { get; } = new(
-        string.Empty,
-        Array.Empty<TaskSkillRequirementCatalogEntry>());
-}
+    IReadOnlyList<TaskSkillRequirementCatalogEntry> Requirements);

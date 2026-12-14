@@ -1,6 +1,12 @@
 import type { JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import {
+  isAcquisitionObjectiveType,
+  isHandInObjectiveType,
+  pairObjectiveItemsForTask,
+  type RawObjectiveItemInput,
+} from "../domain/itemAllocation";
+import {
   evaluateRaidLoadout,
   type LoadoutCheckStatus,
   type RaidLoadoutEvaluation,
@@ -25,9 +31,11 @@ import {
   flattenObjectives,
   getTaskDisplayTitle,
   getTaskStatus,
+  isInactiveBtrChoiceTask,
   isNonRaidMapId,
   isTaskActiveStatus,
   isTaskAvailableStatus,
+  isTaskFailedStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
 } from "../domain/taskIndex";
@@ -83,6 +91,39 @@ const FIND_EXTRACT_TYPES = new Set([
   "itemhandover",
   "itemdelivery",
 ]);
+
+function syncAcquisitionProgressIntoHandIns(rawItems: RawObjectiveItemInput[]): void {
+  const maxAcqProgressByTplSig = new Map<string, number>();
+  for (const item of rawItems) {
+    if (!item.isHandIn && isAcquisitionObjectiveType(item.objectiveType)) {
+      const sig = `${item.requirement.foundInRaid ? 1 : 0}|${(item.requirement.targetItemTpls ?? [])
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join(",")}`;
+      const prev = maxAcqProgressByTplSig.get(sig) ?? 0;
+      if (item.currentProgress > prev) {
+        maxAcqProgressByTplSig.set(sig, item.currentProgress);
+      }
+    }
+  }
+  if (maxAcqProgressByTplSig.size === 0) {
+    return;
+  }
+  for (const item of rawItems) {
+    if (item.isHandIn) {
+      const sig = `${item.requirement.foundInRaid ? 1 : 0}|${(item.requirement.targetItemTpls ?? [])
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join(",")}`;
+      const acqProgress = maxAcqProgressByTplSig.get(sig) ?? 0;
+      if (acqProgress > item.currentProgress) {
+        item.currentProgress = acqProgress;
+      }
+    }
+  }
+}
 
 const LOADOUT_CHECK_STATUS_ORDER: Record<LoadoutCheckStatus, number> = {
   forbidden_equipped: 0,
@@ -304,13 +345,16 @@ export function RaidPrepPanel({
       const status = getTaskStatus(task.taskId, statusMaps);
       const included =
         isTaskActiveStatus(status) || (includeAvailable && isTaskAvailableStatus(status));
-      if (!included) continue;
+      if (!included || isTaskFailedStatus(status)) continue;
+      if (isInactiveBtrChoiceTask(task, taskIndex, statusMaps, pinnedTaskIds)) continue;
       if (pinnedOnly && !pinnedTaskIds.has(task.taskId)) continue;
 
       const completedSet = statusMaps.completedConditionIdsByTaskId.get(task.taskId);
       const flat =
         taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
         flattenObjectives(task.objectives);
+      const rawItems: RawObjectiveItemInput[] = [];
+
       for (const { node } of flat) {
         if (!objectiveMatchesMap(node.map, normalizedSelected)) continue;
         const live = statusMaps.objectiveById.get(node.objectiveId);
@@ -322,38 +366,70 @@ export function RaidPrepPanel({
         }
         const tType = (node.taskType ?? "").trim().toLowerCase();
         if (!FIND_EXTRACT_TYPES.has(tType)) continue;
+        const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
 
         for (const req of node.requiredItems ?? []) {
           if (!req.foundInRaid || req.isTaskItem === true) continue;
-          const label =
-            req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
-          if (!label) continue;
-          const key = label.toLowerCase();
-          const needed = Math.max(1, req.quantity || 1);
-          const existing = mapItems.get(key) ?? {
-            key,
-            label,
-            totalNeeded: 0,
-            tasks: [],
-          };
-          existing.totalNeeded += needed;
-          if (!existing.tasks.some((q) => q.taskId === task.taskId)) {
-            existing.tasks.push({
-              taskId: task.taskId,
-              title: getTaskDisplayTitle(task),
-            });
-          }
-          mapItems.set(key, existing);
+          rawItems.push({
+            objectiveId: node.objectiveId,
+            objectiveType: node.taskType ?? "",
+            conditionText: node.conditionText ?? "",
+            requirement: req,
+            isHandIn: isHandInObjectiveType(node.taskType),
+            isComplete: false,
+            currentProgress,
+            mapId: normalizedSelected,
+          });
         }
+      }
+
+      if (rawItems.length === 0) continue;
+      syncAcquisitionProgressIntoHandIns(rawItems);
+
+      const taskTitle = getTaskDisplayTitle(task);
+      const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
+      const pairedList = pairObjectiveItemsForTask(
+        task.taskId,
+        taskTitle,
+        task.traderId,
+        traderName,
+        status,
+        taskIndex.kappaRequiredIds.has(task.taskId),
+        false,
+        rawItems
+      );
+
+      for (const paired of pairedList) {
+        if (!paired.foundInRaid || paired.remainingNeeded <= 0) continue;
+        const req = paired.requirement;
+        const label =
+          req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
+        if (!label) continue;
+        const key = label.toLowerCase();
+        const existing = mapItems.get(key) ?? {
+          key,
+          label,
+          totalNeeded: 0,
+          tasks: [],
+        };
+        existing.totalNeeded += paired.remainingNeeded;
+        if (!existing.tasks.some((q) => q.taskId === task.taskId)) {
+          existing.tasks.push({
+            taskId: task.taskId,
+            title: taskTitle,
+          });
+        }
+        mapItems.set(key, existing);
       }
     }
 
     for (const rq of repeatableTasks) {
       const included =
         isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
-      if (!included) continue;
+      if (!included || isTaskFailedStatus(rq.status)) continue;
       if (pinnedOnly && !pinnedTaskIds.has(rq.taskId)) continue;
 
+      const rawItems: RawObjectiveItemInput[] = [];
       for (const obj of rq.objectives) {
         if (!objectiveMatchesMap(obj.map, normalizedSelected)) continue;
         if (obj.state === ObjectiveProgressState.Complete) continue;
@@ -362,27 +438,57 @@ export function RaidPrepPanel({
 
         for (const req of obj.requiredItems ?? []) {
           if (!req.foundInRaid || req.isTaskItem === true) continue;
-          const label =
-            req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
-          if (!label) continue;
-          const key = label.toLowerCase();
-          const needed = Math.max(1, req.quantity || 1);
-          const existing = mapItems.get(key) ?? {
-            key,
-            label,
-            totalNeeded: 0,
-            tasks: [],
-          };
-          existing.totalNeeded += needed;
-          if (!existing.tasks.some((q) => q.taskId === rq.taskId)) {
-            existing.tasks.push({
-              taskId: rq.taskId,
-              title: rq.title,
-              isRepeatable: true,
-            });
-          }
-          mapItems.set(key, existing);
+          rawItems.push({
+            objectiveId: obj.objectiveId,
+            objectiveType: obj.conditionType ?? "",
+            conditionText: obj.text ?? "",
+            requirement: req,
+            isHandIn: isHandInObjectiveType(obj.conditionType),
+            isComplete: false,
+            currentProgress: obj.currentCount,
+            mapId: normalizedSelected,
+          });
         }
+      }
+
+      if (rawItems.length === 0) continue;
+      syncAcquisitionProgressIntoHandIns(rawItems);
+
+      const traderName =
+        rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+      const pairedList = pairObjectiveItemsForTask(
+        rq.taskId,
+        rq.title,
+        rq.traderId,
+        traderName,
+        rq.status,
+        false,
+        true,
+        rawItems
+      );
+
+      for (const paired of pairedList) {
+        if (!paired.foundInRaid || paired.remainingNeeded <= 0) continue;
+        const req = paired.requirement;
+        const label =
+          req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
+        if (!label) continue;
+        const key = label.toLowerCase();
+        const existing = mapItems.get(key) ?? {
+          key,
+          label,
+          totalNeeded: 0,
+          tasks: [],
+        };
+        existing.totalNeeded += paired.remainingNeeded;
+        if (!existing.tasks.some((q) => q.taskId === rq.taskId)) {
+          existing.tasks.push({
+            taskId: rq.taskId,
+            title: rq.title,
+            isRepeatable: true,
+          });
+        }
+        mapItems.set(key, existing);
       }
     }
 
@@ -473,6 +579,11 @@ export function RaidPrepPanel({
         return {
           label: t("loadout.statusReady"),
           cssClass: "is-ready is-pouch",
+        };
+      case "in_stash":
+        return {
+          label: t("loadout.statusPackFromStash"),
+          cssClass: "is-in_stash is-pack is-stash",
         };
       case "missing":
         return {
@@ -791,10 +902,7 @@ export function RaidPrepPanel({
             {raidPrep && hasPrepObjectives ? (
               <>
                 {/* Left Column: Keys, Bring Into Raid / Loadout Rules, Loot, Exfil Readiness */}
-                <div
-                  class="nrc-raidprep-col nrc-raidprep-col-left"
-                  style={{ display: "grid", gap: "12px", alignContent: "start" }}
-                >
+                <div class="nrc-raidprep-col nrc-raidprep-col-left">
                   {!hasLeftPrepItems ? (
                     <div class="nrc-prep-card nrc-prep-all-clear" role="status">
                       <span>{t("raidPrep.allClear")}</span>
@@ -821,20 +929,26 @@ export function RaidPrepPanel({
                                       statusMaps,
                                       traderStatusById: state.traderStatusById,
                                       inventoryStacks,
+                                      cashBalances: state.cashBalances,
                                       localeCode: locale,
                                     })
                                   : [];
                               const statusPill =
                                 req.status === "ready_in_pouch"
                                   ? { className: "is-pouch", text: t("keys.statusInPouch") }
-                                  : req.status === "in_stash"
+                                  : req.status === "ready_carried"
                                     ? {
-                                        className: "is-stash",
-                                        text: t("keys.statusInStash", {
-                                          count: formatNumber(req.inStashCount, locale),
-                                        }),
+                                        className: "is-carried is-pouch",
+                                        text: t("keys.statusCarried"),
                                       }
-                                    : { className: "is-missing", text: t("keys.statusMissing") };
+                                    : req.status === "in_stash"
+                                      ? {
+                                          className: "is-stash",
+                                          text: t("keys.statusInStash", {
+                                            count: formatNumber(req.inStashCount, locale),
+                                          }),
+                                        }
+                                      : { className: "is-missing", text: t("keys.statusMissing") };
 
                               return (
                                 <li key={req.templateId} class="nrc-prep-item">
@@ -899,7 +1013,11 @@ export function RaidPrepPanel({
                                   </div>
                                   {keyOffers.length > 0 && (
                                     <div class="nrc-prep-item-offers">
-                                      <TraderOffersBadge offers={keyOffers} compact />
+                                      <TraderOffersBadge
+                                        offers={keyOffers}
+                                        cashBalances={state.cashBalances}
+                                        compact
+                                      />
                                     </div>
                                   )}
                                 </li>
@@ -929,6 +1047,7 @@ export function RaidPrepPanel({
                                       statusMaps,
                                       traderStatusById: state.traderStatusById,
                                       inventoryStacks,
+                                      cashBalances: state.cashBalances,
                                       localeCode: locale,
                                     })
                                   : [];
@@ -998,7 +1117,11 @@ export function RaidPrepPanel({
                                   </div>
                                   {itemOffers.length > 0 && (
                                     <div class="nrc-prep-item-offers">
-                                      <TraderOffersBadge offers={itemOffers} compact />
+                                      <TraderOffersBadge
+                                        offers={itemOffers}
+                                        cashBalances={state.cashBalances}
+                                        compact
+                                      />
                                     </div>
                                   )}
                                 </li>
@@ -1286,14 +1409,22 @@ export function RaidPrepPanel({
                               </div>
                               {entry.checks.length > 0 && (
                                 <ul class="nrc-exfil-checks">
-                                  {entry.checks.map((check, cIdx) => (
-                                    <li
-                                      key={`${check.passageRequirement}-${check.label}-${cIdx}`}
-                                      class="nrc-text-muted nrc-text-xs nrc-exfil-tip"
-                                    >
-                                      <strong>{check.label}:</strong> {check.detail}
-                                    </li>
-                                  ))}
+                                  {entry.checks.map((check, cIdx) => {
+                                    const toneClass =
+                                      check.status === "in_stash"
+                                        ? "nrc-gold-text"
+                                        : check.status === "missing" || check.status === "blocked"
+                                          ? "nrc-warn-text"
+                                          : "nrc-text-muted";
+                                    return (
+                                      <li
+                                        key={`${check.passageRequirement}-${check.label}-${cIdx}`}
+                                        class={`${toneClass} nrc-text-xs nrc-exfil-tip`}
+                                      >
+                                        <strong>{check.label}:</strong> {check.detail}
+                                      </li>
+                                    );
+                                  })}
                                 </ul>
                               )}
                               {entry.requirementTips.map((tip, tIdx) => (
@@ -1313,10 +1444,7 @@ export function RaidPrepPanel({
                 </div>
 
                 {/* Right Column: Map Synergy / Conflict callouts + Active/Pinned & Operational Tasks */}
-                <div
-                  class="nrc-raidprep-col nrc-raidprep-col-right"
-                  style={{ display: "grid", gap: "12px", alignContent: "start" }}
-                >
+                <div class="nrc-raidprep-col nrc-raidprep-col-right">
                   {hasSynergyOrConflict && (
                     <div class="nrc-prep-card nrc-synergy-card">
                       <h3 class="nrc-prep-card-title">{t("maps.synergiesTitle")}</h3>

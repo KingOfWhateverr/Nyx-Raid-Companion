@@ -82,12 +82,13 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
     private PreparedStatusSnapshot PrepareStatusSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
+        var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         return _snapshotCache.GetOrCreate(
             "status",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareStatusSnapshotCore(resolved, tree ?? _taskIndexProvider.GetOrBuildTree()),
-            cached => tree is null || cached.Version.IndexVersion == tree.IndexVersion);
+            () => PrepareStatusSnapshotCore(resolved, effectiveTree),
+            cached => cached.Version.IndexVersion == effectiveTree.IndexVersion);
     }
 
     private PreparedStatusSnapshot PrepareStatusSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
@@ -379,10 +380,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
                 }
             }
 
-            if (best.HasValue)
-            {
-                return best.Value;
-            }
+            return best;
         }
 
         foreach (var fallbackStatus in new[] { TaskStatus.Success, TaskStatus.AvailableForFinish, TaskStatus.Started })
@@ -873,14 +871,10 @@ public sealed class ProfileTaskStatusSnapshotProvider
     internal static IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> ExtractPmcTasks(object? pmcData)
     {
         var tasks = ProfileValueReader.GetObject(pmcData, "Quests");
-        if (tasks is IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedList)
+        if (tasks is IReadOnlyList<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedList
+            && typedList.All(static task => task is not null))
         {
             return typedList;
-        }
-
-        if (tasks is IEnumerable<SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus> typedEnumerable)
-        {
-            return typedEnumerable.ToList();
         }
 
         if (tasks is not IEnumerable enumerable)
@@ -1048,26 +1042,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
                          .ThenBy(static q => q.TaskId, StringComparer.OrdinalIgnoreCase))
             {
                 Add("R|");
-                Add(rq.TaskId);
-                Add("|");
-                Add(rq.Category);
-                Add("|");
-                Add(((int)rq.Status).ToString(CultureInfo.InvariantCulture));
-                Add("|");
-                Add(rq.EndTimeUnix?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
-                Add("|");
-                Add(rq.Title);
-                Add("|");
-                foreach (var obj in rq.Objectives)
-                {
-                    Add(obj.ConditionId);
-                    Add(":");
-                    Add(obj.CurrentCount.ToString(CultureInfo.InvariantCulture));
-                    Add(":");
-                    Add(((int)obj.State).ToString(CultureInfo.InvariantCulture));
-                    Add(",");
-                }
-
+                Add(JsonSerializer.Serialize(rq));
                 Add(";");
             }
         }

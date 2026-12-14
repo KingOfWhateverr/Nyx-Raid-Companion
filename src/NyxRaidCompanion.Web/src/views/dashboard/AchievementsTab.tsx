@@ -124,9 +124,6 @@ export function AchievementsTab({
     );
     if (match) {
       setHighlightedId(match.achievementId);
-      if (match.hidden && !match.isUnlocked) {
-        setRevealHidden(true);
-      }
       setSearch("");
       setStatusFilter("all");
       setRarityFilter("all");
@@ -163,7 +160,8 @@ export function AchievementsTab({
       if (statusFilter === "locked" && (ach.isUnlocked || inProgress)) return false;
 
       if (qLower) {
-        const isMasked = ach.hidden && !ach.isUnlocked && !revealHidden;
+        const isMasked =
+          ach.hidden && !ach.isUnlocked && !revealHidden && ach.achievementId !== highlightedId;
         const visibleText = isMasked
           ? t("achievements.hiddenLabel").toLowerCase()
           : [
@@ -198,6 +196,7 @@ export function AchievementsTab({
     sortMode,
     hideUnlocked,
     revealHidden,
+    highlightedId,
     rewardsOnly,
     customOnly,
     t,
@@ -393,9 +392,9 @@ export function AchievementsTab({
         <div class="nrc-ach-grid" ref={gridRef}>
           {filteredAchievements.map((ach) => {
             const rarity = normalizeRarity(ach.rarity);
-            const isMasked = ach.hidden && !ach.isUnlocked && !revealHidden;
             const inProgress = isAchievementInProgress(ach);
             const isHighlighted = highlightedId === ach.achievementId;
+            const isMasked = ach.hidden && !ach.isUnlocked && !revealHidden && !isHighlighted;
             const displayTitle = isMasked
               ? t("achievements.hiddenLabel")
               : ach.name || ach.achievementId;

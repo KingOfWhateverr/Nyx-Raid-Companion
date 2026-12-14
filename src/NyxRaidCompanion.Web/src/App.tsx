@@ -6,6 +6,7 @@ import { LiveAlertsBar } from "./components/LiveAlertsBar";
 import { BootScreen } from "./components/StatusViews";
 import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
+import { useTranslation } from "./i18n/useTranslation";
 import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
 import { DashboardView } from "./views/DashboardView";
@@ -23,11 +24,15 @@ const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
 };
 
 export function App(): JSX.Element {
+  const { t } = useTranslation();
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const activeDrawerTaskId = state.route.task;
+  const hasOpenDrawer = Boolean(
+    activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
+  );
 
   useEffect(() => {
     appStore.start();
@@ -62,6 +67,10 @@ export function App(): JSX.Element {
         return;
       }
 
+      if (searchOpen || shortcutsOpen) {
+        return;
+      }
+
       if (e.key === "/") {
         e.preventDefault();
         setShortcutsOpen(false);
@@ -76,23 +85,29 @@ export function App(): JSX.Element {
         return;
       }
 
-      if (!searchOpen && !shortcutsOpen && !activeDrawerTaskId) {
-        const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
-        if (targetView) {
-          e.preventDefault();
-          appStore.setView(targetView);
-        }
+      if (recapOpen || hasOpenDrawer) {
+        return;
+      }
+
+      const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
+      if (targetView) {
+        e.preventDefault();
+        appStore.setView(targetView);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, shortcutsOpen, activeDrawerTaskId]);
+  }, [searchOpen, shortcutsOpen, recapOpen, hasOpenDrawer]);
 
   if (state.bootPhase !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
   }
 
   const { route, taskIndex, statusMaps } = state;
+  const waitingForPmcProfile =
+    state.profiles.length === 0 ||
+    !state.activeProfile?.profileId ||
+    !state.activeProfile.side?.trim();
 
   return (
     <div class="nrc-app-shell">
@@ -109,8 +124,14 @@ export function App(): JSX.Element {
         shortcutsOpen={shortcutsOpen}
         recapOpen={recapOpen}
         onRecapOpenChange={setRecapOpen}
-        suppressRecapEscape={searchOpen || shortcutsOpen}
+        suppressRecapEscape={searchOpen || shortcutsOpen || hasOpenDrawer}
       />
+      {waitingForPmcProfile && (
+        <div class="nrc-onboarding-banner" role="status">
+          <strong>{t("topbar.noProfileBannerTitle")}</strong>
+          <span>{t("topbar.noProfileBannerBody")}</span>
+        </div>
+      )}
       {route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
 
       <main class={`nrc-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
@@ -145,7 +166,7 @@ export function App(): JSX.Element {
             selectedTraderId={route.trader}
             focusTaskId={route.focus}
             selectedDrawerTaskId={route.task}
-            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen}
+            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
             onOpenSearch={() => {
               setShortcutsOpen(false);
               setSearchOpen(true);
@@ -168,7 +189,7 @@ export function App(): JSX.Element {
         taskId={route.task}
         taskIndex={taskIndex}
         statusMaps={statusMaps}
-        suppressEscape={searchOpen || recapOpen || shortcutsOpen}
+        suppressEscape={searchOpen || shortcutsOpen}
       />
 
       <CommandSearchModal

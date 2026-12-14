@@ -46,6 +46,7 @@ public sealed class TaskIndexTreeBuilder
 
         var taskTraderById = tasks
             .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
+            .DistinctBy(q => q.TaskId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(q => q.TaskId, q => q.TraderId, StringComparer.OrdinalIgnoreCase);
 
         var prereqEdgesBySource = new Dictionary<string, List<TaskLinkDtoV2>>(StringComparer.OrdinalIgnoreCase);
@@ -82,9 +83,14 @@ public sealed class TaskIndexTreeBuilder
 
         foreach (var q in tasks)
         {
+            if (string.IsNullOrWhiteSpace(q.TaskId) || !taskTraderById.ContainsKey(q.TaskId))
+            {
+                continue;
+            }
+
             foreach (var link in q.Links)
             {
-                if (string.IsNullOrWhiteSpace(link.TargetTaskId))
+                if (string.IsNullOrWhiteSpace(link.TargetTaskId) || !taskTraderById.ContainsKey(link.TargetTaskId))
                 {
                     continue;
                 }
@@ -118,12 +124,14 @@ public sealed class TaskIndexTreeBuilder
             => dict.TryGetValue(taskId, out var list) ? list : Array.Empty<TaskLinkDtoV2>();
 
         var prereqIdsByTaskId = tasks
+            .Where(q => !string.IsNullOrWhiteSpace(q.TaskId))
+            .DistinctBy(q => q.TaskId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 q => q.TaskId,
                 q => q.Links
                     .Where(l => string.Equals(l.Kind, "Prerequisite", StringComparison.OrdinalIgnoreCase))
                     .Select(l => l.TargetTaskId)
-                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Where(id => !string.IsNullOrWhiteSpace(id) && taskTraderById.ContainsKey(id))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList(),
                 StringComparer.OrdinalIgnoreCase);
@@ -265,7 +273,7 @@ public sealed class TaskIndexTreeBuilder
                     var prereqs = q.Links
                         .Where(l => string.Equals(l.Kind, "Prerequisite", StringComparison.OrdinalIgnoreCase))
                         .Select(l => l.TargetTaskId)
-                        .Where(id => !string.IsNullOrWhiteSpace(id))
+                        .Where(id => !string.IsNullOrWhiteSpace(id) && taskTraderById.ContainsKey(id))
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToList();
 
@@ -416,24 +424,56 @@ public sealed class TaskIndexTreeBuilder
             })
             .ToList();
 
-        static int CountConditionNodes(IReadOnlyList<TaskConditionNodeDto> nodes)
+        static bool IsUnresolvedConditionNodeMap(MapRefDto? map)
         {
-            var count = 0;
+            if (map is null)
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(map.Id) || map.Ids is { Count: > 0 })
+            {
+                return false;
+            }
+
+            return map.Source is MapSource.Unresolved or MapSource.CatalogUnavailable;
+        }
+
+        static (int TotalCount, int UnresolvedCount) CountConditionNodes(IReadOnlyList<TaskConditionNodeDto> nodes)
+        {
+            var totalCount = 0;
+            var unresolvedCount = 0;
             var stack = new Stack<TaskConditionNodeDto>(nodes);
             while (stack.Count > 0)
             {
                 var n = stack.Pop();
-                count++;
+                totalCount++;
+                if (IsUnresolvedConditionNodeMap(n.Map))
+                {
+                    unresolvedCount++;
+                }
+
                 for (var i = 0; i < n.Children.Count; i++)
                 {
                     stack.Push(n.Children[i]);
                 }
             }
 
-            return count;
+            return (totalCount, unresolvedCount);
         }
 
-        var objectiveCount = traders.Sum(t => t.Tasks.Sum(q => CountConditionNodes(q.Objectives)));
+        var objectiveCount = 0;
+        var unresolvedLeafCount = 0;
+        foreach (var trader in traders)
+        {
+            foreach (var task in trader.Tasks)
+            {
+                var (taskObjectives, taskUnresolved) = CountConditionNodes(task.Objectives);
+                objectiveCount += taskObjectives;
+                unresolvedLeafCount += taskUnresolved;
+            }
+        }
+
         var taskCount = traders.Sum(t => t.Tasks.Count);
 
         return new TaskTreeIndexResponseDto(
@@ -441,7 +481,7 @@ public sealed class TaskIndexTreeBuilder
             IndexVersion: index.IndexVersion,
             GeneratedAtUtc: index.GeneratedAtUtc,
             BuildDurationMs: buildDurationMs,
-            Stats: new TaskTreeIndexStatsDto(traders.Count, taskCount, objectiveCount, unresolvedLeafCount: 0),
+            Stats: new TaskTreeIndexStatsDto(traders.Count, taskCount, objectiveCount, unresolvedLeafCount: unresolvedLeafCount),
             Traders: traders);
     }
 

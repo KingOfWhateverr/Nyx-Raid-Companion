@@ -16,4 +16,7 @@ public sealed record TaskStatusProjectionObjective(
     string ObjectiveId,
     string ConditionId,
     string? TaskType,
-    int RequiredCount);
+    int RequiredCount,
+    IReadOnlyList<string>? TargetItemTpls = null,
+    string? ParentConditionId = null,
+    IReadOnlyList<string>? VisibilityConditionTargets = null);

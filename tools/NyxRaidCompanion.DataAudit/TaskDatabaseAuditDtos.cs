@@ -18,7 +18,11 @@ public sealed record TaskDatabaseAuditReportDto(
     [property: JsonPropertyName("unknownRewardTypes")] IReadOnlyDictionary<string, int> UnknownRewardTypes,
     [property: JsonPropertyName("unresolvedZones")] IReadOnlyList<TaskAuditUnresolvedZoneDto> UnresolvedZones,
     [property: JsonPropertyName("unclassifiedEventCandidates")] IReadOnlyList<TaskAuditEventCandidateDto> UnclassifiedEventCandidates
-);
+)
+{
+    [JsonPropertyName("warnings")]
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 public sealed record TaskAuditConditionErrorDto(
     [property: JsonPropertyName("taskId")] string TaskId,

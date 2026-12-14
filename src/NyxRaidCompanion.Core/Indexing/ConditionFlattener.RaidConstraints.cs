@@ -12,13 +12,15 @@ public static partial class ConditionFlattener
 
     private static TaskRaidConstraintsDto? ExtractStandaloneRaidConstraints(JsonElement node, string nodeType)
     {
-        if (nodeType.ToUpperInvariant() is "KILLS" or "SHOTS" or "EQUIPMENT" or "EXITSTATUS" or "COUNTERCREATOR"
+        if (nodeType.ToUpperInvariant() is "KILLS" or "SHOTS" or "EQUIPMENT" or "EXITSTATUS" or "COUNTERCREATOR" or "HEALTHEFFECT" or "HEALTHBUFF"
             || IsPlantItemConditionType(nodeType))
         {
             return ExtractRaidConstraintsFromNode(node);
         }
 
-        return TryGetBool(node, "oneSessionOnly") == true ? new TaskRaidConstraintsDto(OneSessionOnly: true) : null;
+        return TryGetBool(node, "oneSessionOnly") == true || TryGetBool(node, "resetOnSessionEnd") == true
+            ? new TaskRaidConstraintsDto(OneSessionOnly: true)
+            : null;
     }
 
     private static TaskRaidConstraintsDto? ExtractCounterCreatorRaidConstraints(IReadOnlyList<JsonElement> children)
@@ -45,6 +47,11 @@ public static partial class ConditionFlattener
 
         for (var i = 0; i < children.Count; i++)
         {
+            if (TryGetBool(children[i], "resetOnSessionEnd") == true)
+            {
+                oneSessionOnly = true;
+            }
+
             var extracted = ExtractRaidConstraintsFromNode(children[i]);
             if (extracted is null)
             {
@@ -165,7 +172,7 @@ public static partial class ConditionFlattener
             distanceMax,
             exitStatuses,
             plantTime is > 0 && double.IsFinite(plantTime.Value) ? plantTime : null,
-            TryGetBool(node, "oneSessionOnly") == true);
+            TryGetBool(node, "oneSessionOnly") == true || TryGetBool(node, "resetOnSessionEnd") == true);
     }
 
     private static TaskRaidConstraintsDto? BuildRaidConstraintsOrNull(
@@ -243,7 +250,86 @@ public static partial class ConditionFlattener
             }
         }
 
+        if (TryGet(node, "bodyPartsWithEffects", out var bodyPartsWithEffects)
+            && bodyPartsWithEffects.ValueKind == JsonValueKind.Array)
+        {
+            var duration = ReadComparison(node, "time");
+            var effectiveDuration = duration is { Value: > 0 } && double.IsFinite(duration.Value) ? duration : null;
+
+            foreach (var entry in bodyPartsWithEffects.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object || !HasNamedHealthEffects(entry))
+                {
+                    continue;
+                }
+
+                effects.Add(CloneBodyPartHealthEffectEntry(entry, effectiveDuration));
+            }
+        }
+
         return effects.Count == 0 ? null : effects;
+    }
+
+    private static bool HasNamedHealthEffects(JsonElement entry)
+    {
+        if (!TryGet(entry, "effects", out var effectsElement))
+        {
+            return false;
+        }
+
+        if (effectsElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in effectsElement.EnumerateObject())
+            {
+                if (!string.IsNullOrWhiteSpace(prop.Name))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (effectsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in effectsElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static JsonElement CloneBodyPartHealthEffectEntry(JsonElement entry, TaskNumericComparisonDto? duration)
+    {
+        if (duration is null || TryGet(entry, "time", out _))
+        {
+            return entry.Clone();
+        }
+
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in entry.EnumerateObject())
+            {
+                prop.WriteTo(writer);
+            }
+
+            writer.WritePropertyName("time");
+            writer.WriteStartObject();
+            writer.WriteString("compareMethod", duration.CompareMethod);
+            writer.WriteNumber("value", duration.Value);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+        return doc.RootElement.Clone();
     }
 
     private static (int? From, int? To) ReadDaytimeRange(JsonElement node)

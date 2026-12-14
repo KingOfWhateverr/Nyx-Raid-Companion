@@ -160,11 +160,14 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Equal(TplGrip, Assert.Single(weapon.AttachedMods).TemplateId);
 
         var specialCase = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplCase);
-        Assert.Equal(1, specialCase.InSecuredContainerCount);
+        Assert.Equal(0, specialCase.InSecuredContainerCount);
+        Assert.Equal(1, specialCase.InSpecialSlotCount);
         var marker = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplMarker);
-        Assert.Equal(1, marker.InSecuredContainerCount);
+        Assert.Equal(0, marker.InSecuredContainerCount);
+        Assert.Equal(1, marker.InSpecialSlotCount);
         var pocketMed = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplSalewa);
         Assert.Equal(0, pocketMed.InSecuredContainerCount);
+        Assert.Equal(0, pocketMed.InSpecialSlotCount);
     }
 
     [Fact]

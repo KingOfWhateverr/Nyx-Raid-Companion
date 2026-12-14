@@ -166,7 +166,7 @@ export function buildSettingsBackupPayload(
 ): RaidBoardBackupPayloadV2 {
   const profileId = (state.activeProfile?.profileId || state.selectedProfileId || "").trim();
   const profileNickname = state.activeProfile?.nickname?.trim();
-  const normalizedNotes = normalizeNotesRecord(state.taskNotes);
+  const normalizedNotes = normalizeNotesRecord(state.taskNotes) ?? {};
 
   return {
     schema: BACKUP_SCHEMA,
@@ -185,9 +185,7 @@ export function buildSettingsBackupPayload(
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
     },
     taskVisibility: extractVisibilityDto(state.taskVisibility),
-    ...(normalizedNotes && Object.keys(normalizedNotes).length > 0
-      ? { notes: normalizedNotes }
-      : {}),
+    notes: normalizedNotes,
   };
 }
 

@@ -1,9 +1,8 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
-  buildPinnedCraftSummaries,
   evaluateGroupKeepVerdict,
   findCraftSuggestionsForTpls,
   type ItemKeepVerdict,
@@ -15,7 +14,6 @@ import {
   getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
-  isCurrencyTemplateId,
   isHandInObjectiveType,
   stackMatchesQualifiers,
 } from "../../domain/itemAllocation";
@@ -69,24 +67,47 @@ function ItemIcon({
   );
 }
 
-function resolveGroupHandbookInfo(
-  group: Pick<ItemAllocationGroup, "targetItemTpls">,
+function resolveGroupIconUrl(
+  group: ItemAllocationGroup,
   handbookByTpl: ReadonlyMap<string, ItemHandbookEntryDto>
-): { iconUrl: string | null; priceRub: number } {
-  let iconUrl: string | null = null;
-  let priceRub = 0;
-  for (const rawTpl of group.targetItemTpls) {
-    const entry = handbookByTpl.get(rawTpl.trim().toLowerCase());
-    if (!entry) continue;
-    if (!iconUrl && entry.iconUrl) {
-      iconUrl = entry.iconUrl;
-    }
-    if (priceRub <= 0 && entry.priceRub > 0) {
-      priceRub = entry.priceRub;
-    }
-    if (iconUrl && priceRub > 0) break;
+): string | null {
+  for (const tpl of group.targetItemTpls) {
+    const iconUrl = handbookByTpl.get(tpl.trim().toLowerCase())?.iconUrl;
+    if (iconUrl) return iconUrl;
   }
-  return { iconUrl, priceRub };
+  return null;
+}
+
+function hasSurplus(verdict: ItemKeepVerdict): boolean {
+  return (
+    verdict.surplusTotal > 0 || (verdict.verdict === "safe_to_sell" && verdict.inStashTotal > 0)
+  );
+}
+
+function estimateSurplusValue(
+  group: ItemAllocationGroup,
+  surplusTotal: number,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[],
+  handbookByTpl: ReadonlyMap<string, ItemHandbookEntryDto>
+): number {
+  if (surplusTotal <= 0) return 0;
+  const tplSet = new Set(group.targetItemTpls.map((tpl) => tpl.trim().toLowerCase()));
+  if (tplSet.size === 1) {
+    const [tpl] = tplSet;
+    return surplusTotal * (handbookByTpl.get(tpl)?.priceRub ?? 0);
+  }
+
+  // AnyOf verdicts report a shared count. Weight the estimate by matching, unequipped stock.
+  let ownedCount = 0;
+  let ownedValue = 0;
+  for (const stack of inventoryStacks) {
+    if (!stackMatchesQualifiers(tplSet, group.qualifiers, stack)) continue;
+    const count = Math.max(0, stack.count - getStackEquippedCount(stack));
+    const price = handbookByTpl.get(stack.templateId.trim().toLowerCase())?.priceRub ?? 0;
+    ownedCount += count;
+    ownedValue += count * price;
+  }
+  return ownedCount > 0 ? (surplusTotal * ownedValue) / ownedCount : 0;
 }
 
 function isStageConstructibleOrUnlocked(area: HideoutAreaProgressDto, stageIdx: number): boolean {
@@ -237,27 +258,6 @@ export function RequiredItemsTab({
     sortMode !== "default" ||
     search.trim().length > 0;
 
-  const stashCountsByTpl = useMemo(() => {
-    const map = new Map<
-      string,
-      { total: number; fir: number; equipped: number; equippedFir: number }
-    >();
-    for (const stack of inventoryStacks) {
-      const tpl = stack.templateId?.trim().toLowerCase();
-      if (!tpl || stack.count <= 0) continue;
-      const cur = map.get(tpl) ?? { total: 0, fir: 0, equipped: 0, equippedFir: 0 };
-      cur.total += stack.count;
-      const eq = getStackEquippedCount(stack);
-      cur.equipped += eq;
-      if (stack.foundInRaid) {
-        cur.fir += stack.count;
-        cur.equippedFir += eq;
-      }
-      map.set(tpl, cur);
-    }
-    return map;
-  }, [inventoryStacks]);
-
   const scopedHideoutProgress = useMemo<HideoutProgressResponseDto | null>(() => {
     if (sourceFilter === "tasks" || !hideoutProgress) {
       return null;
@@ -275,7 +275,7 @@ export function RequiredItemsTab({
       const keptStages = stages.filter((stage, idx) => {
         const pinKey = makeHideoutPinKey(area.type, stage.level);
         const isPinnedStage = pinnedHideoutTargets.has(pinKey);
-        const isConstructingStage = area.isConstructing && idx === 0;
+        const isConstructingStage = area.isConstructing && stage.level === area.currentLevel + 1;
         if (isConstructingStage) return false;
         if (scope === "pinned") {
           return isPinnedStage;
@@ -285,6 +285,8 @@ export function RequiredItemsTab({
       });
       return {
         ...area,
+        isConstructing:
+          area.isConstructing && keptStages.some((stage) => stage.level === area.currentLevel + 1),
         nextStage: keptStages[0] ?? null,
         upcomingStages: keptStages,
       };
@@ -296,7 +298,7 @@ export function RequiredItemsTab({
     };
   }, [sourceFilter, hideoutProgress, scope, pinnedHideoutTargets]);
 
-  const baseAllocation = useMemo(
+  const scopedAllocation = useMemo(
     () =>
       buildItemAllocations(taskIndex, statusMaps, inventoryStacks, scopedHideoutProgress, {
         priorityMode: allocationPriority,
@@ -307,6 +309,7 @@ export function RequiredItemsTab({
         pinnedOnly: scope === "pinned",
         pinnedTaskIds,
         pinnedHideoutTargets,
+        pinnedCraftIds: sourceFilter === "tasks" ? undefined : pinnedCraftIds,
       }),
     [
       taskIndex,
@@ -320,6 +323,7 @@ export function RequiredItemsTab({
       scope,
       pinnedTaskIds,
       pinnedHideoutTargets,
+      pinnedCraftIds,
     ]
   );
 
@@ -332,160 +336,43 @@ export function RequiredItemsTab({
         includeRepeatables: true,
         repeatableTasks,
         pinnedOnly: false,
+        pinnedTaskIds,
+        pinnedCraftIds,
       }),
-    [taskIndex, statusMaps, inventoryStacks, hideoutProgress, allocationPriority, repeatableTasks]
-  );
-
-  const pinnedCraftSummaries = useMemo(
-    () => buildPinnedCraftSummaries(pinnedCraftIds, hideoutProgress, taskIndex, statusMaps),
-    [pinnedCraftIds, hideoutProgress, taskIndex, statusMaps]
+    [
+      taskIndex,
+      statusMaps,
+      inventoryStacks,
+      hideoutProgress,
+      allocationPriority,
+      repeatableTasks,
+      pinnedTaskIds,
+      pinnedCraftIds,
+    ]
   );
 
   const scopedGroups = useMemo(() => {
-    const groupByKey = new Map<string, ItemAllocationGroup>();
-    const singleTplGroupKey = new Map<string, string>();
-
-    for (const g of baseAllocation.groups) {
-      const keptCommitments = g.commitments.filter((c) => {
+    const groups: ItemAllocationGroup[] = [];
+    for (const group of scopedAllocation.groups) {
+      const keptCommitments = group.commitments.filter((c) => {
         if (c.remainingNeeded <= 0) return false;
-        if (scope !== "now") return true;
-        if (c.source === "hideout") return true;
+        if (scope !== "now" || c.source === "hideout") return true;
         return (
           c.tier === "active" ||
           c.tier === "available" ||
           (c.taskId !== null && pinnedTaskIds.has(c.taskId) && c.taskStatus !== TaskStatus.Success)
         );
       });
-      if (keptCommitments.length === 0) continue;
-
-      const rebuilt = recomputeGroupFromCommitments(g, keptCommitments);
-      groupByKey.set(rebuilt.key, rebuilt);
-      if (
-        rebuilt.targetItemTpls.length === 1 &&
-        rebuilt.qualifiers.dogtagLevel === null &&
-        rebuilt.qualifiers.minDurability === null &&
-        rebuilt.qualifiers.maxDurability === null &&
-        !rebuilt.qualifiers.isEncoded
-      ) {
-        singleTplGroupKey.set(rebuilt.targetItemTpls[0].trim().toLowerCase(), rebuilt.key);
+      if (keptCommitments.length > 0) {
+        groups.push(recomputeGroupFromCommitments(group, keptCommitments));
       }
     }
-
-    // Merge pinned craft ingredients when hideout/crafts are in scope
-    if (sourceFilter !== "tasks" && pinnedCraftSummaries.length > 0) {
-      const craftModifiedKeys = new Set<string>();
-
-      for (const craft of pinnedCraftSummaries) {
-        for (let idx = 0; idx < (craft.recipe.ingredients ?? []).length; idx++) {
-          const ing = craft.recipe.ingredients[idx];
-          const tpl = ing.templateId?.trim();
-          if (!tpl || ing.count <= 0) continue;
-          const normTpl = tpl.toLowerCase();
-          const sig = `Single||||0|${normTpl}`;
-          const existingKey = singleTplGroupKey.get(normTpl) ?? (groupByKey.has(sig) ? sig : null);
-
-          let targetGroup: ItemAllocationGroup;
-          if (existingKey && groupByKey.has(existingKey)) {
-            targetGroup = groupByKey.get(existingKey) as ItemAllocationGroup;
-          } else {
-            const stash = stashCountsByTpl.get(normTpl) ?? {
-              total: Math.max(0, ing.inStashCount ?? 0),
-              fir: 0,
-              equipped: 0,
-              equippedFir: 0,
-            };
-            targetGroup = recomputeGroupFromCommitments(
-              {
-                key: sig,
-                title: ing.label?.trim() || tpl,
-                isCurrency: isCurrencyTemplateId(tpl),
-                targetItemTpls: [tpl],
-                targetItemLabels: [ing.label?.trim() || tpl],
-                qualifiers: {
-                  dogtagLevel: null,
-                  minDurability: null,
-                  maxDurability: null,
-                  isEncoded: false,
-                },
-                inStashTotal: stash.total,
-                inStashFir: stash.fir,
-                equippedTotal: stash.equipped,
-                equippedFir: stash.equippedFir,
-              },
-              []
-            );
-            groupByKey.set(sig, targetGroup);
-            singleTplGroupKey.set(normTpl, sig);
-          }
-
-          targetGroup.commitments.push({
-            id: `craft|${craft.recipeId}|${normTpl}|${idx}`,
-            groupKey: targetGroup.key,
-            source: "hideout",
-            tier: "hideout",
-            taskId: null,
-            taskTitle: `${craft.areaName}: ${craft.title}`,
-            traderId: null,
-            traderName: t("dashboard.craftSourceTag"),
-            objectiveId: `craft:${craft.recipeId}:${idx}`,
-            objectiveType: "Craft",
-            isKappaRequired: false,
-            isNextHideoutStage: true,
-            foundInRaid: ing.requiresFoundInRaid === true,
-            totalRequired: ing.count,
-            alreadyHandedOver: 0,
-            remainingNeeded: ing.count,
-            allocatedFromStash: 0,
-            shortage: ing.count,
-            taskStatus: null,
-          });
-          craftModifiedKeys.add(targetGroup.key);
-        }
-      }
-
-      for (const key of craftModifiedKeys) {
-        const grp = groupByKey.get(key);
-        if (!grp) continue;
-        // Re-allocate stash across this group's commitments (FIR commitments take FIR first)
-        let remFir = grp.inStashFir;
-        let remNonFir = Math.max(0, grp.inStashTotal - grp.inStashFir);
-        const sorted = [...grp.commitments].sort((a, b) => {
-          if (a.foundInRaid !== b.foundInRaid) return a.foundInRaid ? -1 : 1;
-          return 0;
-        });
-        for (const c of sorted) {
-          let take = 0;
-          if (c.foundInRaid) {
-            take = Math.min(c.remainingNeeded, remFir);
-            remFir -= take;
-          } else {
-            const takeNonFir = Math.min(c.remainingNeeded, remNonFir);
-            remNonFir -= takeNonFir;
-            const takeFir = Math.min(c.remainingNeeded - takeNonFir, remFir);
-            remFir -= takeFir;
-            take = takeNonFir + takeFir;
-          }
-          c.allocatedFromStash = take;
-          c.shortage = Math.max(0, c.remainingNeeded - take);
-        }
-        groupByKey.set(key, recomputeGroupFromCommitments(grp, grp.commitments));
-      }
-    }
-
-    return Array.from(groupByKey.values()).sort((a, b) => {
+    return groups.sort((a, b) => {
       if (a.isCurrency !== b.isCurrency) return a.isCurrency ? -1 : 1;
       if (b.shortageTotal !== a.shortageTotal) return b.shortageTotal - a.shortageTotal;
       return a.title.localeCompare(b.title);
     });
-  }, [
-    baseAllocation.groups,
-    scope,
-    pinnedTaskIds,
-    sourceFilter,
-    pinnedCraftSummaries,
-    stashCountsByTpl,
-    t,
-  ]);
+  }, [scopedAllocation.groups, scope, pinnedTaskIds]);
 
   const scopedTypeCounts = useMemo(() => {
     let items = 0;
@@ -512,49 +399,37 @@ export function RequiredItemsTab({
     for (const group of scopedGroups) {
       const verdict = evaluateGroupKeepVerdict(group, fullAllocation, inventoryStacks);
       verdicts.set(group.key, verdict);
-      if (verdict.surplusTotal > 0) {
-        const { priceRub } = resolveGroupHandbookInfo(group, handbookByTpl);
-        values.set(group.key, verdict.surplusTotal * priceRub);
-      } else {
-        values.set(group.key, 0);
-      }
+      values.set(
+        group.key,
+        estimateSurplusValue(group, verdict.surplusTotal, inventoryStacks, handbookByTpl)
+      );
     }
     return { verdictByKey: verdicts, surplusValueByKey: values };
   }, [scopedGroups, fullAllocation, inventoryStacks, handbookByTpl]);
 
-  const surplusGroupKeys = useMemo(() => {
-    if (!surplusOnly) return null;
-    const keys = new Set<string>();
-    for (const group of scopedGroups) {
-      const verdict = verdictByKey.get(group.key);
-      if (
-        verdict &&
-        (verdict.surplusTotal > 0 ||
-          (verdict.verdict === "safe_to_sell" && verdict.inStashTotal > 0))
-      ) {
-        keys.add(group.key);
-      }
-    }
-    return keys;
-  }, [surplusOnly, scopedGroups, verdictByKey]);
+  const query = search.trim().toLowerCase();
+  const matchesGroupFilters = useCallback(
+    (group: ItemAllocationGroup, verdict?: ItemKeepVerdict) => {
+      if (typeFilter === "items" && group.isCurrency) return false;
+      if (typeFilter === "currency" && !group.isCurrency) return false;
+      if (firOnly && !group.hasFirRequirement) return false;
+      if (shortageOnly && group.shortageTotal <= 0) return false;
+      if (surplusOnly && (!verdict || !hasSurplus(verdict))) return false;
+      if (sharedOnly && sourceFilter === "all" && !group.isContended) return false;
+      return (
+        !query ||
+        group.title.toLowerCase().includes(query) ||
+        group.targetItemLabels.some((label) => label.toLowerCase().includes(query)) ||
+        group.commitments.some((c) => c.taskTitle.toLowerCase().includes(query))
+      );
+    },
+    [typeFilter, firOnly, shortageOnly, surplusOnly, sharedOnly, sourceFilter, query]
+  );
 
   const filteredGroups = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = scopedGroups.filter((g) => {
-      if (typeFilter === "items" && g.isCurrency) return false;
-      if (typeFilter === "currency" && !g.isCurrency) return false;
-      if (firOnly && !g.hasFirRequirement) return false;
-      if (shortageOnly && g.shortageTotal <= 0) return false;
-      if (surplusOnly && surplusGroupKeys && !surplusGroupKeys.has(g.key)) return false;
-      if (sharedOnly && sourceFilter === "all" && !g.isContended) return false;
-      if (q) {
-        const matchTitle = g.title.toLowerCase().includes(q);
-        const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
-        const matchCommit = g.commitments.some((c) => c.taskTitle.toLowerCase().includes(q));
-        if (!matchTitle && !matchLabels && !matchCommit) return false;
-      }
-      return true;
-    });
+    const list = scopedGroups.filter((group) =>
+      matchesGroupFilters(group, verdictByKey.get(group.key))
+    );
 
     if (sortMode === "rub_value") {
       return [...list].sort((a, b) => {
@@ -569,95 +444,79 @@ export function RequiredItemsTab({
     }
 
     return list;
-  }, [
-    scopedGroups,
-    search,
-    typeFilter,
-    firOnly,
-    shortageOnly,
-    surplusOnly,
-    surplusGroupKeys,
-    sharedOnly,
-    sourceFilter,
-    sortMode,
-    surplusValueByKey,
-    verdictByKey,
-  ]);
+  }, [scopedGroups, matchesGroupFilters, sortMode, surplusValueByKey, verdictByKey]);
 
   const hasMatchesInAllScope = useMemo(() => {
     if (scope !== "now" || filteredGroups.length > 0) return false;
-    const q = search.trim().toLowerCase();
-    return fullAllocation.groups.some((g) => {
-      if (sourceFilter === "tasks" && !g.hasTaskSource) return false;
-      if (sourceFilter === "hideout" && !g.hasHideoutSource) return false;
-      if (typeFilter === "items" && g.isCurrency) return false;
-      if (typeFilter === "currency" && !g.isCurrency) return false;
-      if (firOnly && !g.hasFirRequirement) return false;
-      if (shortageOnly && g.shortageTotal <= 0) return false;
-      if (sharedOnly && sourceFilter === "all" && !g.isContended) return false;
-      if (q) {
-        const matchTitle = g.title.toLowerCase().includes(q);
-        const matchLabels = g.targetItemLabels.some((l) => l.toLowerCase().includes(q));
-        const matchCommit = g.commitments.some((c) => c.taskTitle.toLowerCase().includes(q));
-        if (!matchTitle && !matchLabels && !matchCommit) return false;
-      }
-      return true;
+    const allScopeAllocation =
+      sourceFilter === "all" && includeRepeatables
+        ? fullAllocation
+        : buildItemAllocations(taskIndex, statusMaps, inventoryStacks, hideoutProgress, {
+            priorityMode: allocationPriority,
+            sourceFilter,
+            nextHideoutStageOnly: false,
+            includeRepeatables,
+            repeatableTasks,
+            pinnedTaskIds,
+            pinnedCraftIds,
+          });
+    return allScopeAllocation.groups.some((group) => {
+      const commitments = group.commitments.filter((c) => c.remainingNeeded > 0);
+      if (commitments.length === 0) return false;
+      const projected = recomputeGroupFromCommitments(group, commitments);
+      const verdict = surplusOnly
+        ? evaluateGroupKeepVerdict(projected, fullAllocation, inventoryStacks)
+        : undefined;
+      return matchesGroupFilters(projected, verdict);
     });
   }, [
     scope,
     filteredGroups.length,
-    fullAllocation.groups,
     sourceFilter,
-    typeFilter,
-    firOnly,
-    shortageOnly,
-    sharedOnly,
-    search,
+    includeRepeatables,
+    fullAllocation,
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    hideoutProgress,
+    allocationPriority,
+    repeatableTasks,
+    pinnedTaskIds,
+    pinnedCraftIds,
+    surplusOnly,
+    matchesGroupFilters,
   ]);
 
   useEffect(() => {
     const targetTpl = state.selectedItemTpl;
     if (!targetTpl) return;
-    const normTarget = targetTpl.trim().toLowerCase();
-    if (!normTarget) {
-      appStore.clearSelectedItem();
-      return;
+    const normalized = targetTpl.trim().toLowerCase();
+    if (normalized) {
+      const matchesTarget = (group: ItemAllocationGroup) =>
+        group.targetItemTpls.some((tpl) => tpl.trim().toLowerCase() === normalized);
+      const visibleMatch = filteredGroups.find(matchesTarget);
+      if (visibleMatch) {
+        setSelectedKey(visibleMatch.key);
+      } else {
+        const scopedMatch = scopedGroups.find(matchesTarget);
+        const fullMatch =
+          scopedMatch ??
+          fullAllocation.groups.find((group) => matchesTarget(group) && group.totalNeeded > 0);
+        if (fullMatch) {
+          if (!scopedMatch) {
+            setScope("all");
+            setSourceFilter("all");
+          }
+          setSearch("");
+          setTypeFilter("all");
+          setFirOnly(false);
+          setShortageOnly(false);
+          setSurplusOnly(false);
+          setSharedOnly(false);
+          setSelectedKey(fullMatch.key);
+        }
+      }
     }
-
-    const matchesTarget = (g: ItemAllocationGroup) =>
-      g.targetItemTpls.some((tpl) => tpl.trim().toLowerCase() === normTarget);
-
-    const matchInFiltered = filteredGroups.find(matchesTarget);
-    if (matchInFiltered) {
-      setSelectedKey(matchInFiltered.key);
-      appStore.clearSelectedItem();
-      return;
-    }
-
-    const matchInScoped = scopedGroups.find(matchesTarget);
-    if (matchInScoped) {
-      setSearch("");
-      setTypeFilter("all");
-      setFirOnly(false);
-      setShortageOnly(false);
-      setSurplusOnly(false);
-      setSharedOnly(false);
-      return;
-    }
-
-    const matchInFull = fullAllocation.groups.find(matchesTarget);
-    if (matchInFull) {
-      setScope("all");
-      setSourceFilter("all");
-      setSearch("");
-      setTypeFilter("all");
-      setFirOnly(false);
-      setShortageOnly(false);
-      setSurplusOnly(false);
-      setSharedOnly(false);
-      return;
-    }
-
     appStore.clearSelectedItem();
   }, [state.selectedItemTpl, filteredGroups, scopedGroups, fullAllocation.groups]);
 
@@ -702,6 +561,7 @@ export function RequiredItemsTab({
       statusMaps,
       traderStatusById: state.traderStatusById,
       inventoryStacks,
+      cashBalances: state.cashBalances,
       localeCode: locale,
     });
   }, [
@@ -711,6 +571,7 @@ export function RequiredItemsTab({
     statusMaps,
     state.traderStatusById,
     inventoryStacks,
+    state.cashBalances,
     locale,
   ]);
 
@@ -795,16 +656,14 @@ export function RequiredItemsTab({
     (hideoutProgress?.hideoutFirPolicy ?? "").trim().toLowerCase() === "non_fir";
 
   const isHandInReadyGroup = (group: ItemAllocationGroup): boolean =>
-    group.hasActiveRequirement &&
-    group.activeShortage === 0 &&
-    group.activeNeeded > 0 &&
     group.inStashTotal > 0 &&
+    !group.commitments.some((c) => c.source === "task" && c.tier === "active" && c.shortage > 0) &&
     group.commitments.some(
       (c) =>
+        c.source === "task" &&
         c.tier === "active" &&
         isHandInObjectiveType(c.objectiveType) &&
-        c.remainingNeeded > 0 &&
-        c.shortage === 0
+        c.remainingNeeded > 0
     );
 
   const tierLabel = (tier: AllocationSourceTier) => {
@@ -1043,7 +902,7 @@ export function RequiredItemsTab({
               filteredGroups.map((group) => {
                 const coveredPct = clampPercent(group.allocatedTotal, group.totalNeeded, 100);
                 const active = group.key === activeGroup?.key;
-                const handbookInfo = resolveGroupHandbookInfo(group, handbookByTpl);
+                const iconUrl = resolveGroupIconUrl(group, handbookByTpl);
                 const surplusValueRub = surplusValueByKey.get(group.key) ?? 0;
 
                 return (
@@ -1055,7 +914,7 @@ export function RequiredItemsTab({
                   >
                     <div class="nrc-task-row-top">
                       <span class="nrc-task-row-title">
-                        <ItemIcon iconUrl={handbookInfo.iconUrl} />
+                        <ItemIcon iconUrl={iconUrl} />
                         {group.title}
                       </span>
                       <div class="nrc-tag-row">
@@ -1140,9 +999,7 @@ export function RequiredItemsTab({
               <div class="nrc-item-detail-head">
                 <div>
                   <h3 class="nrc-detail-title">
-                    <ItemIcon
-                      iconUrl={resolveGroupHandbookInfo(activeGroup, handbookByTpl).iconUrl}
-                    />
+                    <ItemIcon iconUrl={resolveGroupIconUrl(activeGroup, handbookByTpl)} />
                     {activeGroup.title}
                   </h3>
                   {activeGroup.isContended && (
@@ -1398,25 +1255,27 @@ export function RequiredItemsTab({
                   <tbody>
                     {activeGroup.commitments.map((c) => {
                       const commitmentTaskId = c.taskId;
+                      const isCraft = commitmentTaskId?.startsWith("craft:");
+                      const title = isCraft ? `${c.traderName}: ${c.taskTitle}` : c.taskTitle;
                       return (
                         <tr key={c.id}>
                           <td>
                             <span class={`nrc-tier-pill is-${c.tier}`}>{tierLabel(c.tier)}</span>
                           </td>
                           <td>
-                            {commitmentTaskId && !c.isRepeatable ? (
+                            {commitmentTaskId && !c.isRepeatable && !isCraft ? (
                               <button
                                 type="button"
                                 class="nrc-link-btn"
                                 onClick={() => appStore.openTaskDrawer(commitmentTaskId)}
                               >
-                                {c.taskTitle}
+                                {title}
                               </button>
                             ) : (
-                              <span>{c.taskTitle}</span>
+                              <span>{title}</span>
                             )}
                           </td>
-                          <td>{c.source === "hideout" ? c.traderName : c.traderName}</td>
+                          <td>{isCraft ? t("dashboard.craftSourceTag") : c.traderName}</td>
                           <td>
                             {c.foundInRaid ? (
                               <span class="nrc-fir-badge" title={t("tooltip.fir")}>

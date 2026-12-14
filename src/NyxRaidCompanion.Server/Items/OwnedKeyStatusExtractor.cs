@@ -9,8 +9,6 @@ namespace NyxRaidCompanion.Server.Items;
 
 internal static class OwnedKeyStatusExtractor
 {
-    private const int MaxParentChainDepth = 32;
-
     internal static IReadOnlyList<OwnedKeyStatusDto> Extract(
         object? pmc,
         IEnumerable<object?>? inventoryItems,
@@ -38,13 +36,8 @@ internal static class OwnedKeyStatusExtractor
                 continue;
             }
 
-            var location = ClassifyLocation(
-                keyItem,
-                inventory.ItemsById,
-                inventory.EquipmentRootId,
-                inventory.TaskRaidRootId,
-                inventory.TaskStashRootId);
-            if (location == KeyLocation.Ignore)
+            var location = inventory.GetGeneralLocation(keyItem);
+            if (location == InventoryLocation.Excluded)
             {
                 continue;
             }
@@ -62,13 +55,13 @@ internal static class OwnedKeyStatusExtractor
 
             switch (location)
             {
-                case KeyLocation.InPouch:
+                case InventoryLocation.SecuredContainer:
                     acc.InPouchCount++;
                     break;
-                case KeyLocation.Carried:
+                case InventoryLocation.Carried:
                     acc.CarriedCount++;
                     break;
-                case KeyLocation.InStash:
+                case InventoryLocation.Stash:
                     acc.InStashCount++;
                     break;
             }
@@ -94,63 +87,6 @@ internal static class OwnedKeyStatusExtractor
                 acc.BestRemainingUses,
                 acc.MaxUses))
             .ToArray();
-    }
-
-    private static KeyLocation ClassifyLocation(
-        ParsedInventoryItem item,
-        IReadOnlyDictionary<string, ParsedInventoryItem> itemsById,
-        string? equipmentRootId,
-        string? taskRaidRootId,
-        string? taskStashRootId)
-    {
-        var current = item;
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        for (var depth = 0; depth < MaxParentChainDepth; depth++)
-        {
-            var parentId = current.ParentId;
-            if (string.IsNullOrEmpty(parentId))
-            {
-                return KeyLocation.InStash;
-            }
-
-            if (!string.IsNullOrEmpty(taskRaidRootId)
-                && string.Equals(parentId, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
-            {
-                return KeyLocation.Ignore;
-            }
-
-            if (!string.IsNullOrEmpty(taskStashRootId)
-                && string.Equals(parentId, taskStashRootId, StringComparison.OrdinalIgnoreCase))
-            {
-                return KeyLocation.Ignore;
-            }
-
-            if (!string.IsNullOrEmpty(equipmentRootId)
-                && string.Equals(parentId, equipmentRootId, StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Equals(current.SlotId, "SecuredContainer", StringComparison.OrdinalIgnoreCase)
-                    ? KeyLocation.InPouch
-                    : KeyLocation.Carried;
-            }
-
-            if (!visited.Add(parentId) || !itemsById.TryGetValue(parentId, out var parent))
-            {
-                return KeyLocation.InStash;
-            }
-
-            current = parent;
-        }
-
-        return KeyLocation.InStash;
-    }
-
-    private enum KeyLocation
-    {
-        Ignore,
-        InPouch,
-        Carried,
-        InStash,
     }
 
     private sealed class KeyStatusAccumulator

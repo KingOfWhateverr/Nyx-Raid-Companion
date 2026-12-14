@@ -69,6 +69,11 @@ export function PinTaskButton({
       aria-pressed={pinned}
       aria-label={title}
       title={title}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         e.stopPropagation();
         appStore.togglePinnedTask(taskId);
@@ -204,6 +209,11 @@ export function ChoiceForkBadge({
       type="button"
       class={`nrc-tag nrc-choice-fork-pill ${compact ? "is-compact" : ""}`}
       title={title}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         e.stopPropagation();
         if (onOpenTask) {

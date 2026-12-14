@@ -33,7 +33,7 @@ param(
   [ValidateSet('Debug', 'Release')]
   [string]$Configuration,
 
-  [Parameter(HelpMessage = 'Skip restore for build, lint, and release.')]
+  [Parameter(HelpMessage = 'Skip .NET restore for build, lint, CI, and release.')]
   [switch]$SkipRestore,
   [Parameter(HelpMessage = 'Turn off auto-deploy where supported.')]
   [switch]$NoDeploy,
@@ -77,7 +77,7 @@ function Write-Step {
   Write-Host "[task:$TaskName] $CommandLine" -ForegroundColor Cyan
 }
 
-function Join-CommandParts {
+function Join-CommandPartList {
   param(
     [Parameter(Mandatory = $true)]
     [string[]]$Parts
@@ -124,7 +124,7 @@ function Get-EffectiveConfiguration {
   }
 }
 
-function Get-DotNetConfigurationArgs {
+function Get-DotNetConfigurationArgList {
   param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release'
@@ -133,7 +133,7 @@ function Get-DotNetConfigurationArgs {
   return @('-c', $Configuration)
 }
 
-function Get-DotNetPropertyArgs {
+function Get-DotNetPropertyArgList {
   param(
     [switch]$NoDeploy,
     [switch]$WarningsAsErrors
@@ -170,14 +170,14 @@ function Invoke-Restore {
 
   $lockFiles = Get-ChildItem -Path $RepoRoot -Recurse -Filter packages.lock.json -ErrorAction SilentlyContinue
   if ($lockFiles -and $lockFiles.Count -gt 0) {
-    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution, '--locked-mode'))
+    Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'restore', $Solution, '--locked-mode'))
     dotnet restore $Solution --locked-mode | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'dotnet restore' -ExitCode $LASTEXITCODE
     return
   }
 
   Write-Warning 'No packages.lock.json files found. Restoring without --locked-mode.'
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'restore', $Solution))
+  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'restore', $Solution))
   dotnet restore $Solution | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet restore' -ExitCode $LASTEXITCODE
 }
@@ -191,14 +191,14 @@ function Invoke-Format {
   )
 
   if ($Fix) {
-    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution))
-    dotnet format $Solution | Out-Host
+    Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', $Solution, '--no-restore'))
+    dotnet format $Solution --no-restore | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
     return
   }
 
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts @('dotnet', 'format', $Solution, '--verify-no-changes'))
-  dotnet format $Solution --verify-no-changes | Out-Host
+  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts @('dotnet', 'format', $Solution, '--verify-no-changes', '--no-restore'))
+  dotnet format $Solution --verify-no-changes --no-restore | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet format' -ExitCode $LASTEXITCODE
 }
 
@@ -247,8 +247,8 @@ function Invoke-PowerShellLint {
   }
 
   if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-    Write-Step -TaskName $Task -CommandLine 'Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error,Warning'
-    $findings = @(Invoke-ScriptAnalyzer -Path $scriptsRoot -Recurse -Severity Error,Warning)
+    Write-Step -TaskName $Task -CommandLine 'Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost'
+    $findings = @(Invoke-ScriptAnalyzer -Path $scriptsRoot -Recurse -Severity Error,Warning -ExcludeRule @('PSAvoidUsingWriteHost'))
     if ($findings.Count -gt 0) {
       $findings | Format-Table -AutoSize | Out-Host
       throw ("PSScriptAnalyzer reported {0} finding(s)." -f $findings.Count)
@@ -341,21 +341,21 @@ function Invoke-BuildAndTest {
     [switch]$NoRestore
   )
 
-  $configurationArgs = @(Get-DotNetConfigurationArgs -Configuration $Configuration)
-  $buildProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors)
-  $testProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
+  $configurationArgs = @(Get-DotNetConfigurationArgList -Configuration $Configuration)
+  $buildProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors)
+  $testProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy)
 
   $buildCommandArgs = @('build', $Solution) + $configurationArgs + $buildProps
   if ($NoRestore) {
     $buildCommandArgs += '--no-restore'
   }
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $buildCommandArgs))
+  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts (@('dotnet') + $buildCommandArgs))
   dotnet @buildCommandArgs | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet build' -ExitCode $LASTEXITCODE
 
   if ($RunTests) {
     $testCommandArgs = @('test', $Solution) + $configurationArgs + @('--no-build', '--no-restore') + $testProps
-    Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $testCommandArgs))
+    Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts (@('dotnet') + $testCommandArgs))
     dotnet @testCommandArgs | Out-Host
     Assert-NativeCommandSucceeded -CommandName 'dotnet test' -ExitCode $LASTEXITCODE
   }
@@ -379,14 +379,14 @@ function Invoke-PublishServer {
     throw "Server project not found at: $projectPath"
   }
 
-  $configurationArgs = @(Get-DotNetConfigurationArgs -Configuration $Configuration)
-  $publishProps = @(Get-DotNetPropertyArgs -NoDeploy:$NoDeploy)
+  $configurationArgs = @(Get-DotNetConfigurationArgList -Configuration $Configuration)
+  $publishProps = @(Get-DotNetPropertyArgList -NoDeploy:$NoDeploy)
 
   $publishCommandArgs = @('publish', $projectPath) + $configurationArgs + @('-o', $OutputPath) + $publishProps
   if ($NoRestore) {
     $publishCommandArgs += '--no-restore'
   }
-  Write-Step -TaskName $Task -CommandLine (Join-CommandParts -Parts (@('dotnet') + $publishCommandArgs))
+  Write-Step -TaskName $Task -CommandLine (Join-CommandPartList -Parts (@('dotnet') + $publishCommandArgs))
   dotnet @publishCommandArgs | Out-Host
   Assert-NativeCommandSucceeded -CommandName 'dotnet publish' -ExitCode $LASTEXITCODE
 }
@@ -447,7 +447,7 @@ try {
       Invoke-Format -Solution $solution -Fix:$Fix
       Invoke-MarkdownLint -Fix:$Fix
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore:(-not $SkipRestore)
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore
     }
 
     'lint' {
@@ -457,11 +457,11 @@ try {
       Invoke-I18nConsistencyValidation
       Invoke-MarkdownLint -Fix:$Fix
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -Fix:$Fix
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore:(-not $SkipRestore)
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy -WarningsAsErrors:$WarningsAsErrors -NoRestore
     }
 
     'ci' {
-      Invoke-Restore -RepoRoot $repoRoot -Solution $solution
+      Invoke-Restore -RepoRoot $repoRoot -Solution $solution -Skip:$SkipRestore
       Invoke-Format -Solution $solution
       Invoke-PowerShellLint -RepoRoot $repoRoot
       Invoke-I18nConsistencyValidation
@@ -477,8 +477,8 @@ try {
       Invoke-I18nConsistencyValidation
       Invoke-MarkdownLint
       Invoke-WebBuildAndTest -RepoRoot $repoRoot -RunTests
-      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests -NoRestore:(-not $SkipRestore)
-      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -NoRestore:(-not $SkipRestore) -OutputPath $PublishOutput
+      Invoke-BuildAndTest -Solution $solution -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -WarningsAsErrors:$WarningsAsErrors -RunTests -NoRestore
+      Invoke-PublishServer -RepoRoot $repoRoot -Configuration $effectiveConfiguration -NoDeploy:$NoDeploy -NoRestore -OutputPath $PublishOutput
       Write-Step -TaskName $Task -CommandLine "pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration"
       pwsh -File .\scripts\package-mod.ps1 -Configuration $effectiveConfiguration
       Assert-NativeCommandSucceeded -CommandName 'package-mod.ps1' -ExitCode $LASTEXITCODE

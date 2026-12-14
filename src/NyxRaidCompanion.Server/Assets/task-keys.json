@@ -116,9 +116,6 @@
       { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false },
       { "tpl": "5efde6b4f5448336730dbd61", "mapId": "laboratory", "room": "Sanitar's Labs office", "optional": false }
     ],
-    "5979f9ba86f7740f6c3fe9f2": [
-      { "tpl": "5780cfa52459777dfb276eb1", "mapId": "bigmap", "room": "Dorm room 220 key hand-in", "optional": false }
-    ],
     "5ac3462b86f7741d6118b983": [
       { "tpl": "5780d0532459777a5108b9a2", "mapId": "bigmap", "room": "Tarcone director’s office", "optional": false }
     ],
@@ -140,20 +137,8 @@
     "683427418f5b18d29a05d9e3": [
       { "tpl": "664d4b0103ef2c61246afb56", "mapId": "bigmap", "room": "Old champion’s room in 3-story Dorms", "optional": false }
     ],
-    "59c9392986f7742f6923add2": [
-      { "tpl": "593aa4be86f77457f56379f8", "mapId": "bigmap", "room": "3-story Dorms room 303 key hand-in", "optional": false },
-      { "tpl": "591afe0186f77431bd616a11", "mapId": "woods", "room": "ZB-014 bunker key hand-in", "optional": false },
-      { "tpl": "5913915886f774123603c392", "mapId": "bigmap", "room": "Military checkpoint key hand-in", "optional": false },
-      { "tpl": "5913877a86f774432f15d444", "mapId": "bigmap", "room": "Gas station storage room key hand-in", "optional": false }
-    ],
-    "5c51aac186f77432ea65c552": [
-      { "tpl": "62a09ec84f842e1bd12da3f2", "mapId": "bigmap", "room": "Found-in-raid key hand-in", "optional": false }
-    ],
     "59675d6c86f7740a842fc482": [
-      { "tpl": "591afe0186f77431bd616a11", "mapId": "woods", "room": "ZB-014 bunker and optional key objective", "optional": true }
-    ],
-    "5d25e2ee86f77443e35162ea": [
-      { "tpl": "5d08d21286f774736e7c94c3", "mapId": "woods", "room": "Shturman’s found-in-raid stash key hand-in", "optional": false }
+      { "tpl": "591afe0186f77431bd616a11", "mapId": "woods", "room": "ZB-014 bunker", "optional": true }
     ],
     "669fa3a3ad7f1eac2607ed48": [
       { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_day", "room": "Medical tent extraction room", "optional": false }
@@ -170,17 +155,11 @@
     "671a49f77d49aea42c029b5f": [
       { "tpl": "5e42c83786f7742a021fdf3c", "mapId": "interchange", "room": "Shipping container #21WS", "optional": false }
     ],
-    "5ae449d986f774453a54a7e1": [
-      { "tpl": "5ad7247386f7747487619dc3", "mapId": "interchange", "room": "Goshan cash register key hand-in", "optional": false }
-    ],
     "63966ff54c3ef01b6f3ffad8": [
       { "tpl": "5ad5d7d286f77450166e0a89", "mapId": "interchange", "room": "Kiba Arms outer door", "optional": false },
       { "tpl": "5addaffe86f77470b455f900", "mapId": "interchange", "room": "Kiba Arms inner grate", "optional": false },
       { "tpl": "5e42c81886f7742a01529f57", "mapId": "interchange", "room": "Saferoom container", "optional": false },
       { "tpl": "5e42c83786f7742a021fdf3c", "mapId": "interchange", "room": "Shipping container #21WS", "optional": false }
-    ],
-    "5a0449d586f77474e66227b7": [
-      { "tpl": "5a0448bc86f774736f14efa8", "mapId": "shoreline", "room": "Health Resort key hand-in", "optional": false }
     ],
     "5f04886a3937dc337a6b8238": [
       { "tpl": "5eff09cd30a7dc22fd1ddfed", "mapId": "shoreline", "room": "Sanitar’s office in Health Resort East Wing 110", "optional": false }
@@ -231,9 +210,6 @@
     "639dbaf17c898a131e1cffff": [
       { "tpl": "63a39f18c2d53c2c6839c1d3", "mapId": "tarkovstreets", "room": "Pinewood room 206", "optional": false }
     ],
-    "666314c5a9290f9e0806cca5": [
-      { "tpl": "66687bc89111279d600b5062", "mapId": "tarkovstreets", "room": "Tarkov City souvenir key hand-in", "optional": false }
-    ],
     "5c0d4e61d09282029f53920e": [
       { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
     ],
@@ -279,26 +255,8 @@
     "67af4c1d8c9482eca103e477": [
       { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
     ],
-    "5d25e4b786f77408251c4bfc": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "Found-in-raid Labs access keycard hand-in", "optional": false }
-    ],
-    "5edac34d0bb72a50635c2bfa": [
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "Found-in-raid Labs access keycard hand-in", "optional": false }
-    ],
-    "6672ec2a2b6f3b71be794cc5": [
-      { "tpl": "5c1d0f4986f7744bb01837fa", "mapId": "laboratory", "room": "Black Labs keycard hand-in", "optional": false },
-      { "tpl": "5c1d0c5f86f7744bb2683cf0", "mapId": "laboratory", "room": "Blue Labs keycard hand-in", "optional": false },
-      { "tpl": "5c1d0dc586f7744baf2e7b79", "mapId": "laboratory", "room": "Green Labs keycard hand-in", "optional": false },
-      { "tpl": "5c1d0efb86f7744baf2e7b7b", "mapId": "laboratory", "room": "Red Labs keycard hand-in", "optional": false },
-      { "tpl": "5c1d0d6d86f7744bb2683e1f", "mapId": "laboratory", "room": "Yellow Labs keycard hand-in", "optional": false },
-      { "tpl": "5c1e495a86f7743109743dfb", "mapId": "laboratory", "room": "Violet Labs keycard hand-in", "optional": false },
-      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "Labs access keycard hand-in", "optional": false }
-    ],
     "67a096577e86e067eb045733": [
       { "tpl": "679b9716597ba2ed120c3d3f", "mapId": "shoreline", "room": "Knossos LLC facility", "optional": false }
-    ],
-    "67a0966817e34930e500754c": [
-      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Labrys keycard acquisition objective", "optional": false }
     ],
     "67a0970744893b9f3f0d9b68": [
       { "tpl": "679b9716597ba2ed120c3d3f", "mapId": "shoreline", "room": "Health Resort bunker entrance", "optional": false },

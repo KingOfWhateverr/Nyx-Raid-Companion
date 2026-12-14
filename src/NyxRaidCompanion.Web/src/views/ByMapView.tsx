@@ -49,7 +49,38 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     taskIndex.maps[0]?.mapId ??
     "bigmap";
 
-  // Count active, available, pinned, and repeatable objectives per map
+  const query = search.trim().toLowerCase();
+  const tasksMatchingFilters = useMemo(
+    () =>
+      taskIndex.allTasks.filter((task) => {
+        if (hideCompletedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Success) {
+          return false;
+        }
+        if (pinnedOnly && !pinnedTaskIds.has(task.taskId)) return false;
+        if (kappaOnly && !taskIndex.kappaRequiredIds.has(task.taskId)) return false;
+        if (moddedOnly && !task.isModded) return false;
+        if (hasNoteOnly && !taskNotes[task.taskId]) return false;
+        return (
+          !query ||
+          getTaskDisplayTitle(task).toLowerCase().includes(query) ||
+          task.taskId.toLowerCase().includes(query) ||
+          (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase().includes(query)
+        );
+      }),
+    [
+      taskIndex,
+      statusMaps,
+      hideCompletedTasks,
+      pinnedOnly,
+      pinnedTaskIds,
+      kappaOnly,
+      moddedOnly,
+      hasNoteOnly,
+      taskNotes,
+      query,
+    ]
+  );
+
   const mapObjectiveCounts = useMemo(() => {
     const counts = new Map<
       string,
@@ -80,8 +111,9 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       ensureBucket(m.mapId);
     }
 
-    for (const task of taskIndex.allTasks) {
+    for (const task of tasksMatchingFilters) {
       const status = getTaskStatus(task.taskId, statusMaps);
+      if (hideLockedTasks && status === TaskStatus.Locked) continue;
       const isActive = isTaskActiveStatus(status);
       const isAvail = isTaskAvailableStatus(status);
       const isPinned = pinnedTaskIds.has(task.taskId);
@@ -92,9 +124,12 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
 
       const touchedMapsForTask = new Set<string>();
       for (const { node, isLeaf } of flat) {
-        if (!isLeaf && !node.requiredItems?.length) continue;
         const mapIds = extractMapIdsFromRef(node.map);
         if (mapIds.length === 0) continue;
+        for (const mid of mapIds) {
+          touchedMapsForTask.add(mid);
+        }
+        if (!isLeaf && !node.requiredItems?.length) continue;
 
         const live = statusMaps.objectiveById.get(node.objectiveId);
         const objIncomplete =
@@ -103,7 +138,6 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
           !(node.conditionId && completedSet?.has(node.conditionId));
 
         for (const mid of mapIds) {
-          touchedMapsForTask.add(mid);
           const bucket = ensureBucket(mid);
           if (objIncomplete) {
             if (isActive) bucket.activeObj++;
@@ -121,19 +155,27 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
       }
     }
 
-    for (const rq of repeatableTasks) {
-      if (!isTaskActiveStatus(rq.status) && !isTaskAvailableStatus(rq.status)) continue;
+    const visibleRepeatables = kappaOnly || moddedOnly || hasNoteOnly ? [] : repeatableTasks;
+    for (const rq of visibleRepeatables) {
+      const isActive = isTaskActiveStatus(rq.status);
+      if (!isActive && !isTaskAvailableStatus(rq.status)) continue;
       const isPinned = pinnedTaskIds.has(rq.taskId);
+      if (pinnedOnly && !isPinned) continue;
+      if (
+        query &&
+        !rq.title.toLowerCase().includes(query) &&
+        !rq.taskId.toLowerCase().includes(query) &&
+        !(taskIndex.traderById.get(rq.traderId)?.name ?? "").toLowerCase().includes(query)
+      ) {
+        continue;
+      }
       for (const obj of rq.objectives) {
         if (obj.state === ObjectiveProgressState.Complete) continue;
         for (const mid of extractMapIdsFromRef(obj.map)) {
           const bucket = ensureBucket(mid);
-          if (isTaskActiveStatus(rq.status)) {
-            bucket.repeatableTasks.add(rq.taskId);
-            bucket.activeObj++;
-          } else {
-            bucket.availableObj++;
-          }
+          bucket.repeatableTasks.add(rq.taskId);
+          if (isActive) bucket.activeObj++;
+          else bucket.availableObj++;
           if (isPinned) {
             bucket.pinnedTasks.add(rq.taskId);
           }
@@ -142,7 +184,19 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     }
 
     return counts;
-  }, [taskIndex, statusMaps, pinnedTaskIds, repeatableTasks]);
+  }, [
+    taskIndex,
+    tasksMatchingFilters,
+    statusMaps,
+    pinnedTaskIds,
+    repeatableTasks,
+    hideLockedTasks,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+    pinnedOnly,
+    query,
+  ]);
 
   const { raidMaps, nonRaidMaps } = useMemo(() => {
     const raid: RaidBoardMetaMapDto[] = [];
@@ -161,37 +215,18 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
   const isRaidMap = !isNonRaidMapId(normalizedSelected);
 
   const { mapTasks, hiddenLockedCount } = useMemo(() => {
-    const qLower = search.trim().toLowerCase();
     const result: TaskBranchDto[] = [];
     let lockedCount = 0;
 
-    for (const task of taskIndex.allTasks) {
-      const flat = taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? [];
-      const hasMatch = flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected));
-      if (!hasMatch) continue;
+    for (const task of tasksMatchingFilters) {
+      const flat =
+        taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+        flattenObjectives(task.objectives);
+      if (!flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected))) continue;
 
-      const status = getTaskStatus(task.taskId, statusMaps);
-      if (status === TaskStatus.Locked) {
+      if (hideLockedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Locked) {
         lockedCount++;
-      }
-
-      if (hideLockedTasks && status === TaskStatus.Locked) continue;
-      if (hideCompletedTasks && status === TaskStatus.Success) continue;
-      if (pinnedOnly && !pinnedTaskIds.has(task.taskId)) continue;
-      if (kappaOnly && !taskIndex.kappaRequiredIds.has(task.taskId)) continue;
-      if (moddedOnly && !task.isModded) continue;
-      if (hasNoteOnly && !taskNotes[task.taskId]) continue;
-
-      if (qLower) {
-        const title = getTaskDisplayTitle(task).toLowerCase();
-        const traderName = (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase();
-        if (
-          !title.includes(qLower) &&
-          !task.taskId.toLowerCase().includes(qLower) &&
-          !traderName.includes(qLower)
-        ) {
-          continue;
-        }
+        continue;
       }
 
       result.push(task);
@@ -214,16 +249,10 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
     return { mapTasks: result, hiddenLockedCount: lockedCount };
   }, [
     taskIndex,
+    tasksMatchingFilters,
     normalizedSelected,
     statusMaps,
-    search,
     hideLockedTasks,
-    hideCompletedTasks,
-    kappaOnly,
-    moddedOnly,
-    hasNoteOnly,
-    taskNotes,
-    pinnedOnly,
     pinnedTaskIds,
   ]);
 
@@ -459,6 +488,7 @@ export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewPro
                   style={{ borderLeftColor: color }}
                   onClick={() => appStore.openTaskDrawer(task.taskId)}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       appStore.openTaskDrawer(task.taskId);

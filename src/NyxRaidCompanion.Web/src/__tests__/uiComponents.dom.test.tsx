@@ -481,6 +481,18 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     title: "Supply Plans",
     traderId: THERAPIST_ID,
     minLevel: 6,
+    failRules: [
+      {
+        rootConditionId: "fr-fork-2",
+        rootConditionType: "Quest",
+        category: "QuestConsequence",
+        triggerKind: "QuestStatus",
+        effectKind: "FailQuest",
+        effectScope: "Quest",
+        targetTaskId: "q-customs-raid",
+        targetStatuses: [4],
+      },
+    ],
     objectives: [
       {
         objectiveId: "obj-gasan",
@@ -931,17 +943,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
     expect(appStore.getState().route.task).toBe("q-customs-raid");
 
-    // Second Escape: closes ONLY PostRaidRecapPopover; Drawer remains open
-    await act(async () => {
-      window.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
-      );
-    });
-    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
-    expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.task).toBe("q-customs-raid");
-
-    // Third Escape: closes TaskDetailDrawer
+    // Second Escape: closes TaskDetailDrawer (z-index 70 above popover z-index 55); Recap remains open
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
@@ -949,6 +951,15 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(root.querySelector(".nrc-drawer")).toBeNull();
     expect(appStore.getState().route.task).toBeNull();
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
+
+    // Third Escape: closes PostRaidRecapPopover
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
 
     // Also verify direct coordinated CommandSearchModal + TaskDetailDrawer with suppressEscape
     let searchOpen = true;

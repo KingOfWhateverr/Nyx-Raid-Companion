@@ -41,6 +41,7 @@ const jp: TranslationDictionary = {
   "reward.serviceUnlock": "サービス解放",
   "reward.traderStanding": "トレーダー友好度",
   "reward.traderStandingRestore": "友好度回復",
+  "reward.traderStandingReset": "友好度リセット",
   "reward.traderUnlock": "トレーダー解放",
   "reward.customizationUnlock": "服装解放",
   "reward.pockets": "ポケット拡張",
@@ -90,6 +91,9 @@ const jp: TranslationDictionary = {
   "topbar.searchTooltip": "タスク検索 (Ctrl+K または /)",
   "topbar.profileAria": "アクティブ PMC プロフィール",
   "topbar.noProfile": "プロフィールなし",
+  "topbar.noProfileBannerTitle": "PMC プロフィールを待機中",
+  "topbar.noProfileBannerBody":
+    "SPT に接続しました。SPT Launcher と Escape from Tarkov で PMC キャラクターを作成または読み込むと、Raid Board が自動的に同期します。",
   "topbar.languageAria": "表示言語",
   "topbar.syncLive": "ライブ",
   "topbar.syncSyncing": "同期中",
@@ -204,7 +208,6 @@ const jp: TranslationDictionary = {
   "tree.hideCompleted": "完了を非表示",
   "tree.dimCompleted": "完了を薄く表示",
   "tree.resetFilters": "フィルター初期化",
-  "tree.fit": "全体表示",
   "tree.fitTitle": "画面に合わせる (F)",
   "tree.zoom100Title": "100% にリセット",
   "tree.centerActive": "進行中を中央",
@@ -245,7 +248,7 @@ const jp: TranslationDictionary = {
   "traders.selectTitle": "タスクを選択",
   "traders.selectHint": "リストからタスクを選択して目標と条件を確認してください。",
 
-  "maps.title": "マップ別 & 出撃準備",
+  "maps.title": "マップ別",
   "maps.showNonRaid": "非レイドカテゴリを表示",
   "maps.raidLocations": "レイドマップ",
   "maps.nonRaidCategories": "非レイドカテゴリ",
@@ -259,7 +262,6 @@ const jp: TranslationDictionary = {
   "maps.noIncomplete": "{map} に未完了のレイド目標はありません。",
   "maps.noIncompleteHint": " 「受注可能タスクを含める」を有効にすると予定タスクを確認できます。",
   "maps.bringIntoRaid": "レイドに持ち込む ({count})",
-  "maps.noBringItems": "マーカー、フレア、設置アイテムは不要です。",
   "maps.stashCount": "スタッシュ: {count}",
   "maps.constraintWeapon": "武器",
   "maps.constraintKey": "鍵",
@@ -339,7 +341,6 @@ const jp: TranslationDictionary = {
   "dashboard.noHideout": "ハイドアウトの進捗データがありません",
   "dashboard.hideoutStations": "ハイドアウト設備 ({count})",
   "dashboard.constructing": "建設中…",
-  "dashboard.pctComplete": "{pct}% 完了",
   "dashboard.maxStationLevel": "設備レベルが最大に達しました。",
   "dashboard.levelUpgrade": "レベル {level} アップグレード",
   "dashboard.colType": "種別",
@@ -382,6 +383,8 @@ const jp: TranslationDictionary = {
   "settings.modVersion": "MOD バージョン",
   "settings.catalogStats": "カタログ統計",
   "settings.catalogStatsValue": "{quests} タスク · {objectives} 目標 ({ms} ms)",
+  "settings.copyDiagnostics": "診断情報をコピー",
+  "settings.diagnosticsCopied": "診断情報をクリップボードにコピーしました。",
   "settings.indexTitle": "タスクインデックス管理",
   "settings.buildState": "構築状態",
   "settings.stateBuilding": "構築中",
@@ -421,7 +424,7 @@ const jp: TranslationDictionary = {
   "constraint.distance": "距離: {op} {value}m",
 
   "derank.badge": "LL低下リスク",
-  "derank.panelTitle": "トレーダー友好度・LL低下リスク",
+  "derank.panelTitle": "トレーダーLL低下リスク",
   "derank.sourceReward": "完了時",
   "derank.sourceFail": "失敗時",
   "derank.shiftDetail":
@@ -442,10 +445,8 @@ const jp: TranslationDictionary = {
   "maps.recObjectives": "{count} 目標",
   "maps.recSynergies": "{count} 相乗",
   "maps.requiredGear": "必須武器・装備 ({count})",
-  "maps.noRequiredGear": "特定の武器・鍵・特殊装備の指定はありません。",
   "maps.constraintEquipment": "装備",
   "maps.lootInRaid": "レイド内で回収 / 確保 ({count})",
-  "maps.noLootItems": "このマップで狙うタスクアイテムやFIR戦利品はありません。",
   "maps.firLootTag": "FIR戦利品",
   "maps.questItemTag": "タスク専用品",
   "maps.synergiesTitle": "同時進行シナジー＆装備競合",
@@ -618,7 +619,6 @@ const jp: TranslationDictionary = {
   "hideout.buildTime": "建設時間: {duration}",
   "hideout.fullChainTitle": "全アップグレード経路 ({count} 段階)",
   "hideout.pinFullChain": "全経路をピン留め",
-  "hideout.chainPinned": "経路をピン留め済 ✓",
   "hideout.totalBuildTime": "合計建設時間: {duration}",
   "hideout.chainStagesHeading": "必要な前提段階（順番）",
   "hideout.chainItemsHeading": "合計必要アイテム",
@@ -643,11 +643,9 @@ const jp: TranslationDictionary = {
 
   "search.itemsHeading": "アイテム",
 
-  "topbar.navDashboard": "ダッシュボード",
   "topbar.navTasks": "タスク",
 
-  "dashboard.tabsAria": "ダッシュボードセクション",
-  "dashboard.tabOverview": "概要 & レイド準備",
+  "dashboard.tabOverview": "概要",
   "dashboard.tabAchievements": "実績",
   "dashboard.tabTradersKappa": "トレーダー & Kappa",
   "dashboard.pinnedFocusTitle": "ピン留めタスク & ハイドアウト ({count})",
@@ -702,7 +700,6 @@ const jp: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "実績",
 
   "raidPrep.requiredExfilsTitle": "必須脱出地点・トランジット ({count})",
-  "raidPrep.noExfilRequirements": "進行中タスクに特別な脱出地点やトランジット要件はありません。",
   "raidPrep.badgePaidVex": "有料車両脱出",
   "raidPrep.badgePaidVexWithFee": "有料車両脱出 · {fee}",
   "raidPrep.badgeTransit": "トランジット",
@@ -774,6 +771,8 @@ const jp: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Lv.{level} 必須",
 
   "dashboard.gunsmithHideLocked": "未解放を非表示",
+  "dashboard.gunsmithTurnInTip":
+    "ヒント：引き渡す前にマガジンと薬室を空にし、可能ならストックを折りたたみ、タクティカルスロットが空であることを確認してください。",
   "dashboard.gunsmithShowAll": "すべて表示",
   "dashboard.gunsmithHardwareOwned": "所持パーツ ({count})",
   "dashboard.gunsmithNextUp": "次のパーツ",
@@ -879,7 +878,7 @@ const jp: TranslationDictionary = {
 
   "settings.backupTitle": "バックアップとピン留め管理",
   "settings.backupDesc":
-    "プロフィールのピン留め、割り当て設定、タスク表示設定をポータブルなJSON形式でエクスポートまたは復元します。",
+    "プロフィールのピン留め、タスクの個人メモ、割り当て設定、タスク表示設定をポータブルなJSON形式でエクスポートまたは復元します。",
   "settings.pinCounts": "{quests} タスク · {hideout} ハイドアウト · {crafts} クラフト",
   "settings.exportBackup": "バックアップをエクスポート (.json)",
   "settings.importBackup": "バックアップをインポート (.json)",
@@ -910,8 +909,8 @@ const jp: TranslationDictionary = {
 
   "keys.title": "持参する鍵 ({count})",
   "keys.detailHeading": "必要な鍵 ({count})",
-  "keys.none": "このマップの進行中タスクで施錠部屋用の鍵は不要です。",
   "keys.statusInPouch": "ポーチ内",
+  "keys.statusCarried": "PMCが所持",
   "keys.statusInStash": "スタッシュ内 ({count})",
   "keys.statusMissing": "不足",
   "keys.optional": "任意",
@@ -922,6 +921,8 @@ const jp: TranslationDictionary = {
   "notes.save": "保存",
   "notes.clear": "クリア",
   "notes.saved": "保存済み",
+  "notes.saveFailed": "メモの保存に失敗しました",
+  "notes.limitReached": "プロフィールごとのメモ上限500件に達しました",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "メモ",
   "notes.hasNoteFilter": "メモあり",

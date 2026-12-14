@@ -95,7 +95,7 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
 
             Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
             Assert.Equal("image/jpeg", context.Response.ContentType);
-            Assert.Equal("public, max-age=31536000, immutable", context.Response.Headers.CacheControl.ToString());
+            Assert.Equal("public, max-age=300, must-revalidate", context.Response.Headers.CacheControl.ToString());
             Assert.NotEmpty(context.Response.Headers.ETag.ToString());
             Assert.NotEmpty(context.Response.Headers.LastModified.ToString());
             Assert.Equal(new byte[] { 1, 2, 3 }, body.ToArray());

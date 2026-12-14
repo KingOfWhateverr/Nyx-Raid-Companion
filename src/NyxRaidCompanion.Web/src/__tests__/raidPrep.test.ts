@@ -1388,8 +1388,8 @@ describe("raidPrep engine", () => {
     const sewerBlocked = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Sewer")!;
     expect(sewerBlocked.status).toBe("blocked");
 
-    const vexCashReady = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_VEx")!;
-    expect(vexCashReady.status).toBe("ready");
+    const vexCashInStash = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_VEx")!;
+    expect(vexCashInStash.status).toBe("in_stash");
 
     const secretMissing = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Secret")!;
     expect(secretMissing.status).toBe("missing");

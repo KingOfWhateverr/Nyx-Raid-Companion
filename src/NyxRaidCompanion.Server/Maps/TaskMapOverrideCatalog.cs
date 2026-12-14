@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using NyxRaidCompanion.Core;
+using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.IO;
@@ -22,6 +23,7 @@ public sealed class TaskMapOverrideCatalog
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
     private readonly string? _customFilePath;
+    private readonly bool _isInMemoryFixture;
     private OverrideSnapshot? _snapshot;
 
     public TaskMapOverrideCatalog(ISptLogger<NyxRaidCompanionMod> logger)
@@ -29,7 +31,7 @@ public sealed class TaskMapOverrideCatalog
     {
     }
 
-    internal TaskMapOverrideCatalog(ISptLogger<NyxRaidCompanionMod> logger, string? filePath)
+    internal TaskMapOverrideCatalog(ISptLogger<NyxRaidCompanionMod>? logger, string? filePath)
     {
         _logger = logger;
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
@@ -38,6 +40,7 @@ public sealed class TaskMapOverrideCatalog
     private TaskMapOverrideCatalog(OverrideSnapshot snapshot)
     {
         _snapshot = snapshot;
+        _isInMemoryFixture = true;
     }
 
     internal static TaskMapOverrideCatalog CreateForTests(TaskMapOverrideFileDto? dto)
@@ -84,6 +87,19 @@ public sealed class TaskMapOverrideCatalog
 
         mapIds = Array.Empty<string>();
         return false;
+    }
+
+    public string GetContentHash() => EnsureLoaded().ContentHash;
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            if (!_isInMemoryFixture)
+            {
+                System.Threading.Volatile.Write(ref _snapshot, null);
+            }
+        }
     }
 
     private OverrideSnapshot EnsureLoaded()
@@ -160,7 +176,24 @@ public sealed class TaskMapOverrideCatalog
 
         var scoped = NormalizeDictionary(dto.ScopedOverrides);
         var tokens = NormalizeDictionary(dto.TokenOverrides);
-        return new OverrideSnapshot(scoped, tokens);
+        return new OverrideSnapshot(ComputeSnapshotHash(scoped, tokens), scoped, tokens);
+    }
+
+    private static string ComputeSnapshotHash(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> scoped,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tokens)
+    {
+        var canonical = new
+        {
+            scoped = scoped
+                .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => new { key = kv.Key, maps = kv.Value }),
+            tokens = tokens
+                .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => new { key = kv.Key, maps = kv.Value }),
+        };
+
+        return Sha256Hex.Compute(JsonSerializer.Serialize(canonical, s_jsonOptions));
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> NormalizeDictionary(
@@ -221,11 +254,16 @@ public sealed class TaskMapOverrideCatalog
     }
 
     private sealed record OverrideSnapshot(
+        string ContentHash,
         IReadOnlyDictionary<string, IReadOnlyList<string>> ScopedOverrides,
         IReadOnlyDictionary<string, IReadOnlyList<string>> TokenOverrides)
     {
+        private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> s_emptyMap =
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
         public static OverrideSnapshot Empty { get; } = new(
-            new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase),
-            new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase));
+            ComputeSnapshotHash(s_emptyMap, s_emptyMap),
+            s_emptyMap,
+            s_emptyMap);
     }
 }

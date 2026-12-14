@@ -1,16 +1,123 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
-import type { EvaluatedTraderOffer, TraderOfferReadiness } from "../domain/traderOffers";
+import { useMemo, useState } from "preact/hooks";
+import {
+  compareEvaluatedOffers,
+  type EvaluatedTraderOffer,
+  type EvaluateTraderOffersOptions,
+  evaluateTraderOffersForTpls,
+  type TraderOfferReadiness,
+} from "../domain/traderOffers";
 import { formatNumber, type Translator } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore } from "../state/store";
+import type { CashBalancesDto } from "../types/api";
+
+const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
+const DOLLARS_TPL = "5696686a4bdc2da3298b456a";
+const EUROS_TPL = "569668774bdc2da2298b4568";
 
 export interface TraderOffersBadgeProps {
-  offers: readonly EvaluatedTraderOffer[];
+  offers?: readonly EvaluatedTraderOffer[];
+  tpls?: readonly string[];
+  evaluateOptions?: EvaluateTraderOffersOptions;
+  cashBalances?: CashBalancesDto | null;
   requiresFir?: boolean;
   compact?: boolean;
   maxVisible?: number;
   onOpenTask?: (taskId: string) => void;
+}
+
+function resolveCurrencyBalance(
+  templateId: string,
+  label: string,
+  isCurrency: boolean,
+  cashBalances: CashBalancesDto
+): number | null {
+  const tpl = templateId.trim().toLowerCase();
+  const lbl = label.trim().toLowerCase();
+  if (tpl === ROUBLES_TPL || (isCurrency && lbl === "roubles")) {
+    return Math.max(0, cashBalances.rub ?? 0);
+  }
+  if (tpl === DOLLARS_TPL || (isCurrency && lbl === "dollars")) {
+    return Math.max(0, cashBalances.usd ?? 0);
+  }
+  if (tpl === EUROS_TPL || (isCurrency && lbl === "euros")) {
+    return Math.max(0, cashBalances.eur ?? 0);
+  }
+  return null;
+}
+
+function applyCashBalancesToEvaluatedOffers(
+  offers: readonly EvaluatedTraderOffer[],
+  cashBalances: CashBalancesDto | null | undefined
+): readonly EvaluatedTraderOffer[] {
+  if (!cashBalances || offers.length === 0) {
+    return offers;
+  }
+
+  let changed = false;
+  const reconciled = offers.map((item) => {
+    if (item.offer.isBarter) {
+      return item;
+    }
+    const pool: CashBalancesDto = {
+      rub: Math.max(0, cashBalances.rub ?? 0),
+      usd: Math.max(0, cashBalances.usd ?? 0),
+      eur: Math.max(0, cashBalances.eur ?? 0),
+    };
+    let rowChanged = false;
+    const nextCosts = item.costSummaries.map((c) => {
+      const bal = resolveCurrencyBalance(c.templateId, c.label, c.isCurrency, pool);
+      if (bal === null) {
+        return c;
+      }
+      const ownedCount = Math.max(c.ownedCount, bal);
+      const met = ownedCount >= c.count;
+      const toDeduct = Math.min(c.count, bal);
+      const tpl = c.templateId.trim().toLowerCase();
+      const lbl = c.label.trim().toLowerCase();
+      if (tpl === ROUBLES_TPL || (c.isCurrency && lbl === "roubles")) {
+        pool.rub = Math.max(0, pool.rub - toDeduct);
+      } else if (tpl === DOLLARS_TPL || (c.isCurrency && lbl === "dollars")) {
+        pool.usd = Math.max(0, pool.usd - toDeduct);
+      } else if (tpl === EUROS_TPL || (c.isCurrency && lbl === "euros")) {
+        pool.eur = Math.max(0, pool.eur - toDeduct);
+      }
+      if (ownedCount === c.ownedCount && met === c.met) {
+        return c;
+      }
+      rowChanged = true;
+      return { ...c, ownedCount, met };
+    });
+
+    const canAffordCash = nextCosts.every((c) => c.met);
+    const nextReadiness: TraderOfferReadiness = !item.traderUnlocked
+      ? "trader_locked"
+      : !item.loyaltyMet
+        ? "loyalty_locked"
+        : !item.taskMet
+          ? "task_locked"
+          : !canAffordCash
+            ? "missing_barter_mats"
+            : "available_now";
+
+    if (!rowChanged && canAffordCash === item.canAffordCash && nextReadiness === item.readiness) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      costSummaries: nextCosts,
+      canAffordCash,
+      canAfford: canAffordCash,
+      readiness: nextReadiness,
+    };
+  });
+
+  if (!changed) {
+    return offers;
+  }
+  return [...reconciled].sort(compareEvaluatedOffers);
 }
 
 function getReadinessDisplay(
@@ -62,7 +169,10 @@ function getRowCardClass(readiness: TraderOfferReadiness): string {
 }
 
 export function TraderOffersBadge({
-  offers,
+  offers: providedOffers,
+  tpls,
+  evaluateOptions,
+  cashBalances,
   requiresFir = false,
   compact = false,
   maxVisible = 3,
@@ -70,6 +180,23 @@ export function TraderOffersBadge({
 }: TraderOffersBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+
+  const offers = useMemo(() => {
+    if (providedOffers !== undefined) {
+      return applyCashBalancesToEvaluatedOffers(providedOffers, cashBalances);
+    }
+    if (tpls && tpls.length > 0 && evaluateOptions) {
+      return evaluateTraderOffersForTpls(
+        tpls,
+        {
+          ...evaluateOptions,
+          cashBalances: cashBalances !== undefined ? cashBalances : evaluateOptions.cashBalances,
+        },
+        cashBalances
+      );
+    }
+    return [];
+  }, [providedOffers, tpls, evaluateOptions, cashBalances]);
 
   if (!offers || offers.length === 0) {
     return null;
@@ -147,6 +274,11 @@ export function TraderOffersBadge({
                   <button
                     type="button"
                     class="nrc-link-chip nrc-trader-offer-task"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.stopPropagation();
+                      }
+                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (onOpenTask) {
@@ -185,6 +317,11 @@ export function TraderOffersBadge({
         <button
           type="button"
           class="nrc-trader-offers-more"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.stopPropagation();
+            }
+          }}
           onClick={(e) => {
             e.stopPropagation();
             setExpanded((v) => !v);

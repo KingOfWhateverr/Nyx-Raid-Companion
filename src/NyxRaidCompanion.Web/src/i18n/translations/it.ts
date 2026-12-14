@@ -41,6 +41,7 @@ const it: TranslationDictionary = {
   "reward.serviceUnlock": "Servizio sbloccato",
   "reward.traderStanding": "Reputazione",
   "reward.traderStandingRestore": "Ripristino rep.",
+  "reward.traderStandingReset": "Ripristino reputazione",
   "reward.traderUnlock": "Mercante sbloccato",
   "reward.customizationUnlock": "Abbigliamento",
   "reward.pockets": "Tasche migliorate",
@@ -90,6 +91,9 @@ const it: TranslationDictionary = {
   "topbar.searchTooltip": "Cerca missioni (Ctrl+K o /)",
   "topbar.profileAria": "Profilo PMC attivo",
   "topbar.noProfile": "Nessun profilo",
+  "topbar.noProfileBannerTitle": "In attesa del profilo PMC",
+  "topbar.noProfileBannerBody":
+    "Connesso a SPT. Crea o carica un personaggio PMC in SPT Launcher ed Escape from Tarkov — Raid Board si sincronizzerà automaticamente.",
   "topbar.languageAria": "Lingua visualizzata",
   "topbar.syncLive": "Live",
   "topbar.syncSyncing": "Sincronizzo",
@@ -204,7 +208,6 @@ const it: TranslationDictionary = {
   "tree.hideCompleted": "Nascondi completate",
   "tree.dimCompleted": "Attenua completate",
   "tree.resetFilters": "Ripristina filtri",
-  "tree.fit": "Adatta",
   "tree.fitTitle": "Adatta grafo allo schermo (F)",
   "tree.zoom100Title": "Ripristina zoom al 100%",
   "tree.centerActive": "Centra attive",
@@ -245,7 +248,7 @@ const it: TranslationDictionary = {
   "traders.selectTitle": "Seleziona una missione",
   "traders.selectHint": "Scegli una missione dalla lista per vedere obiettivi e requisiti.",
 
-  "maps.title": "Per mappa e Preparazione raid",
+  "maps.title": "Per mappa",
   "maps.showNonRaid": "Mostra categorie fuori raid",
   "maps.raidLocations": "Mappe raid",
   "maps.nonRaidCategories": "Categorie fuori raid",
@@ -260,7 +263,6 @@ const it: TranslationDictionary = {
   "maps.noIncompleteHint":
     " Attiva 'Includi missioni disponibili' per vedere i prossimi incarichi.",
   "maps.bringIntoRaid": "Porta nel raid ({count})",
-  "maps.noBringItems": "Nessun marcatore, razzo o oggetto da piazzare necessario.",
   "maps.stashCount": "Scorta: {count}",
   "maps.constraintWeapon": "Arma",
   "maps.constraintKey": "Chiave",
@@ -340,7 +342,6 @@ const it: TranslationDictionary = {
   "dashboard.noHideout": "Nessun progresso rifugio disponibile",
   "dashboard.hideoutStations": "Moduli rifugio ({count})",
   "dashboard.constructing": "In costruzione…",
-  "dashboard.pctComplete": "{pct}% completato",
   "dashboard.maxStationLevel": "Livello massimo raggiunto.",
   "dashboard.levelUpgrade": "Potenziamento livello {level}",
   "dashboard.colType": "Tipo",
@@ -383,6 +384,8 @@ const it: TranslationDictionary = {
   "settings.modVersion": "Versione mod",
   "settings.catalogStats": "Statistiche catalogo",
   "settings.catalogStatsValue": "{quests} missioni · {objectives} obiettivi ({ms} ms)",
+  "settings.copyDiagnostics": "Copia diagnostica",
+  "settings.diagnosticsCopied": "Diagnostica copiata negli appunti.",
   "settings.indexTitle": "Gestione indice missioni",
   "settings.buildState": "Stato compilazione",
   "settings.stateBuilding": "Costruzione",
@@ -443,10 +446,8 @@ const it: TranslationDictionary = {
   "maps.recObjectives": "{count} ob",
   "maps.recSynergies": "{count} sinergie",
   "maps.requiredGear": "Armi ed equipaggiamento richiesti ({count})",
-  "maps.noRequiredGear": "Nessun vincolo di armi, chiavi o equipaggiamento speciale.",
   "maps.constraintEquipment": "Equipaggiamento",
   "maps.lootInRaid": "Bottino / oggetti in raid ({count})",
-  "maps.noLootItems": "Nessun oggetto missione o bottino FIR su questa mappa.",
   "maps.firLootTag": "Bottino FIR",
   "maps.questItemTag": "Oggetto della missione",
   "maps.synergiesTitle": "Sinergie doppie e conflitti di equipaggiamento",
@@ -621,7 +622,6 @@ const it: TranslationDictionary = {
   "hideout.buildTime": "Tempo: {duration}",
   "hideout.fullChainTitle": "Percorso completo di miglioramento ({count} livelli)",
   "hideout.pinFullChain": "Fissa intero percorso",
-  "hideout.chainPinned": "Percorso fissato ✓",
   "hideout.totalBuildTime": "Tempo totale: {duration}",
   "hideout.chainStagesHeading": "Livelli richiesti in ordine",
   "hideout.chainItemsHeading": "Oggetti aggregati",
@@ -646,11 +646,9 @@ const it: TranslationDictionary = {
 
   "search.itemsHeading": "Oggetti",
 
-  "topbar.navDashboard": "Panoramica",
   "topbar.navTasks": "Missioni",
 
-  "dashboard.tabsAria": "Sezioni della panoramica",
-  "dashboard.tabOverview": "Panoramica e Preparazione Raid",
+  "dashboard.tabOverview": "Panoramica",
   "dashboard.tabAchievements": "Obiettivi",
   "dashboard.tabTradersKappa": "Mercanti e Kappa",
   "dashboard.pinnedFocusTitle": "Missioni e Rifugio fissati ({count})",
@@ -705,8 +703,6 @@ const it: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "Obiettivo",
 
   "raidPrep.requiredExfilsTitle": "Estrazioni e transiti richiesti ({count})",
-  "raidPrep.noExfilRequirements":
-    "Nessun requisito speciale di estrazione o transito per le missioni attive.",
   "raidPrep.badgePaidVex": "V-Ex a pagamento",
   "raidPrep.badgePaidVexWithFee": "V-Ex a pagamento · {fee}",
   "raidPrep.badgeTransit": "Transito",
@@ -777,6 +773,8 @@ const it: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Richiede Lv.{level}",
 
   "dashboard.gunsmithHideLocked": "Nascondi bloccate",
+  "dashboard.gunsmithTurnInTip":
+    "Consiglio: svuota caricatore e camera, ripiega il calcio se possibile e verifica che gli slot tattici siano vuoti prima della consegna.",
   "dashboard.gunsmithShowAll": "Mostra tutte",
   "dashboard.gunsmithHardwareOwned": "Componenti posseduti ({count})",
   "dashboard.gunsmithNextUp": "Prossima",
@@ -883,7 +881,7 @@ const it: TranslationDictionary = {
 
   "settings.backupTitle": "Backup e gestione elementi fissati",
   "settings.backupDesc":
-    "Esporta o ripristina gli elementi fissati del profilo, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
+    "Esporta o ripristina gli elementi fissati del profilo, le note personali delle missioni, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
   "settings.pinCounts": "{quests} Missioni · {hideout} Rifugio · {crafts} Creazioni",
   "settings.exportBackup": "Esporta backup (.json)",
   "settings.importBackup": "Importa backup (.json)",
@@ -913,8 +911,8 @@ const it: TranslationDictionary = {
 
   "keys.title": "Chiavi da portare ({count})",
   "keys.detailHeading": "Chiavi richieste ({count})",
-  "keys.none": "Nessuna chiave per stanze chiuse richiesta per le missioni attive su questa mappa.",
   "keys.statusInPouch": "In tasca",
+  "keys.statusCarried": "Sul PMC",
   "keys.statusInStash": "In scorta ({count})",
   "keys.statusMissing": "Mancante",
   "keys.optional": "Opzionale",
@@ -926,6 +924,8 @@ const it: TranslationDictionary = {
   "notes.save": "Salva",
   "notes.clear": "Cancella",
   "notes.saved": "Salvata",
+  "notes.saveFailed": "Impossibile salvare la nota",
+  "notes.limitReached": "Raggiunto il limite di 500 note per profilo",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Nota",
   "notes.hasNoteFilter": "Con nota",

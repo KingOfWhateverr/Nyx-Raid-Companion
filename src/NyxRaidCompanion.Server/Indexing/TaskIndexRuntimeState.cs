@@ -16,7 +16,11 @@ public sealed class TaskIndexRuntimeState
         Failed = 3,
     }
 
+    public const int MaxCachedFilterSignatures = 16;
+
     private readonly object _gate = new();
+    private readonly Dictionary<string, FilterCacheEntry> _entriesByFilter = new(StringComparer.Ordinal);
+    private readonly List<string> _filterLruOrder = new(MaxCachedFilterSignatures);
 
     private IndexCacheSnapshot? _indexCache;
     private TreeCacheSnapshot? _treeCache;
@@ -46,11 +50,22 @@ public sealed class TaskIndexRuntimeState
 
     public bool TryGetCachedIndex(string filterSignature, out TaskIndexResponseDto cachedIndex)
     {
-        var snapshot = System.Threading.Volatile.Read(ref _indexCache);
-        if (snapshot is not null && snapshot.FilterSignature.Equals(filterSignature, StringComparison.Ordinal))
+        var key = filterSignature ?? string.Empty;
+        lock (_gate)
         {
-            cachedIndex = snapshot.Index;
-            return true;
+            if (_entriesByFilter.TryGetValue(key, out var entry))
+            {
+                TouchFilterLru(key);
+                cachedIndex = entry.IndexSnapshot.Index;
+                return true;
+            }
+
+            var snapshot = System.Threading.Volatile.Read(ref _indexCache);
+            if (snapshot is not null && snapshot.FilterSignature.Equals(key, StringComparison.Ordinal))
+            {
+                cachedIndex = snapshot.Index;
+                return true;
+            }
         }
 
         cachedIndex = null!;
@@ -59,35 +74,107 @@ public sealed class TaskIndexRuntimeState
 
     public bool HasCachedIndexForDifferentFilter(string filterSignature)
     {
-        var snapshot = System.Threading.Volatile.Read(ref _indexCache);
-        return snapshot is not null && !snapshot.FilterSignature.Equals(filterSignature, StringComparison.Ordinal);
+        var key = filterSignature ?? string.Empty;
+        lock (_gate)
+        {
+            return _entriesByFilter.Count > 0 && !_entriesByFilter.ContainsKey(key);
+        }
     }
 
     public bool TryGetCachedIndexByContentHash(string contentHash, out TaskIndexResponseDto cachedIndex)
     {
-        var snapshot = System.Threading.Volatile.Read(ref _indexCache);
-        if (snapshot is not null && snapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(contentHash))
         {
-            cachedIndex = snapshot.Index;
-            return true;
+            cachedIndex = null!;
+            return false;
+        }
+
+        lock (_gate)
+        {
+            var primary = System.Threading.Volatile.Read(ref _indexCache);
+            if (primary is not null && primary.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+            {
+                cachedIndex = primary.Index;
+                return true;
+            }
+
+            foreach (var entry in _entriesByFilter.Values)
+            {
+                if (entry.IndexSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+                {
+                    cachedIndex = entry.IndexSnapshot.Index;
+                    return true;
+                }
+            }
         }
 
         cachedIndex = null!;
         return false;
     }
 
-    public bool TryGetCachedTree(string contentHash, out TaskTreeIndexResponseDto cachedTree)
+    public bool TryGetCachedTreeForFilter(string filterSignature, out TaskTreeIndexResponseDto cachedTree)
     {
-        var snapshot = System.Threading.Volatile.Read(ref _treeCache);
-        if (snapshot is not null && snapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+        var key = filterSignature ?? string.Empty;
+        lock (_gate)
         {
-            cachedTree = snapshot.Tree;
-            return true;
+            if (_entriesByFilter.TryGetValue(key, out var entry)
+                && entry.TreeSnapshot is not null
+                && entry.TreeSnapshot.ContentHash.Equals(entry.IndexSnapshot.ContentHash, StringComparison.Ordinal))
+            {
+                TouchFilterLru(key);
+                cachedTree = entry.TreeSnapshot.Tree;
+                return true;
+            }
         }
 
         cachedTree = null!;
         return false;
     }
+
+    public bool TryGetCachedTree(string contentHash, out TaskTreeIndexResponseDto cachedTree)
+    {
+        if (string.IsNullOrEmpty(contentHash))
+        {
+            cachedTree = null!;
+            return false;
+        }
+
+        lock (_gate)
+        {
+            var primaryTree = System.Threading.Volatile.Read(ref _treeCache);
+            if (primaryTree is not null && primaryTree.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+            {
+                cachedTree = primaryTree.Tree;
+                return true;
+            }
+
+            foreach (var entry in _entriesByFilter.Values)
+            {
+                if (entry.TreeSnapshot is not null
+                    && entry.TreeSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+                {
+                    cachedTree = entry.TreeSnapshot.Tree;
+                    return true;
+                }
+            }
+        }
+
+        cachedTree = null!;
+        return false;
+    }
+
+    public void InvalidateCache()
+    {
+        lock (_gate)
+        {
+            _entriesByFilter.Clear();
+            _filterLruOrder.Clear();
+            System.Threading.Volatile.Write(ref _indexCache, null);
+            System.Threading.Volatile.Write(ref _treeCache, null);
+        }
+    }
+
+    public void ClearCaches() => InvalidateCache();
 
     public (BuildState State, long StartedUtcTicks, long CompletedUtcTicks, string? LastError) GetBuildStateSnapshot()
     {
@@ -161,14 +248,20 @@ public sealed class TaskIndexRuntimeState
     }
 
     internal bool TryMarkReady(long operationId)
-        => TryTransitionOperation(operationId, BuildState.Ready, lastError: null, resetTimestamps: false);
+        => TryTransitionOperation(
+            operationId,
+            BuildState.Ready,
+            lastError: null,
+            resetTimestamps: false,
+            requireBuildingState: true);
 
     public void MarkReadyIfNotReady()
     {
         while (true)
         {
             var current = System.Threading.Volatile.Read(ref _buildStatus);
-            if (current.State is BuildState.Ready or BuildState.Building)
+            if (current.State is BuildState.Ready or BuildState.Building
+                || (current.State == BuildState.Failed && !HasCachedIndex))
             {
                 return;
             }
@@ -220,35 +313,123 @@ public sealed class TaskIndexRuntimeState
         string contentHash,
         string filterSignature)
     {
-        var previous = System.Threading.Volatile.Read(ref _indexCache);
-        System.Threading.Volatile.Write(
-            ref _indexCache,
-            new IndexCacheSnapshot(
-                dto,
-                contentHash,
-                filterSignature));
+        var key = filterSignature ?? string.Empty;
+        var indexSnapshot = new IndexCacheSnapshot(dto, contentHash, key);
 
-        if (previous is null || !previous.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+        lock (_gate)
         {
-            System.Threading.Volatile.Write(ref _treeCache, null);
+            TreeCacheSnapshot? preservedTree = null;
+            if (_entriesByFilter.TryGetValue(key, out var existingEntry)
+                && existingEntry.TreeSnapshot is not null
+                && existingEntry.TreeSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+            {
+                preservedTree = existingEntry.TreeSnapshot;
+            }
+            else
+            {
+                foreach (var candidate in _entriesByFilter.Values)
+                {
+                    if (candidate.TreeSnapshot is not null
+                        && candidate.TreeSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+                    {
+                        preservedTree = candidate.TreeSnapshot;
+                        break;
+                    }
+                }
+            }
+
+            if (!_entriesByFilter.ContainsKey(key) && _entriesByFilter.Count >= MaxCachedFilterSignatures)
+            {
+                var oldestKey = _filterLruOrder[0];
+                _filterLruOrder.RemoveAt(0);
+                _entriesByFilter.Remove(oldestKey);
+            }
+
+            _entriesByFilter[key] = new FilterCacheEntry(indexSnapshot, preservedTree);
+            TouchFilterLru(key);
+
+            System.Threading.Volatile.Write(ref _indexCache, indexSnapshot);
+            System.Threading.Volatile.Write(ref _treeCache, preservedTree);
+        }
+    }
+
+    public void StoreTree(string filterSignature, string contentHash, TaskTreeIndexResponseDto tree)
+    {
+        var key = filterSignature ?? string.Empty;
+        var treeSnapshot = new TreeCacheSnapshot(tree, contentHash);
+
+        lock (_gate)
+        {
+            if (_entriesByFilter.TryGetValue(key, out var existingEntry)
+                && existingEntry.IndexSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+            {
+                _entriesByFilter[key] = existingEntry with { TreeSnapshot = treeSnapshot };
+                TouchFilterLru(key);
+            }
+
+            for (var i = 0; i < _filterLruOrder.Count; i++)
+            {
+                var otherKey = _filterLruOrder[i];
+                if (!otherKey.Equals(key, StringComparison.Ordinal)
+                    && _entriesByFilter.TryGetValue(otherKey, out var sibling)
+                    && sibling.TreeSnapshot is null
+                    && sibling.IndexSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+                {
+                    _entriesByFilter[otherKey] = sibling with { TreeSnapshot = treeSnapshot };
+                }
+            }
+
+            var primaryIndex = System.Threading.Volatile.Read(ref _indexCache);
+            if (primaryIndex is null
+                || primaryIndex.FilterSignature.Equals(key, StringComparison.Ordinal)
+                || primaryIndex.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+            {
+                System.Threading.Volatile.Write(ref _treeCache, treeSnapshot);
+            }
         }
     }
 
     public void StoreTree(TaskTreeIndexResponseDto tree, string contentHash)
     {
-        System.Threading.Volatile.Write(ref _treeCache, new TreeCacheSnapshot(tree, contentHash));
+        var treeSnapshot = new TreeCacheSnapshot(tree, contentHash);
+        lock (_gate)
+        {
+            for (var i = 0; i < _filterLruOrder.Count; i++)
+            {
+                var key = _filterLruOrder[i];
+                if (_entriesByFilter.TryGetValue(key, out var entry)
+                    && entry.IndexSnapshot.ContentHash.Equals(contentHash, StringComparison.Ordinal))
+                {
+                    _entriesByFilter[key] = entry with { TreeSnapshot = treeSnapshot };
+                }
+            }
+
+            System.Threading.Volatile.Write(ref _treeCache, treeSnapshot);
+        }
+    }
+
+    private void TouchFilterLru(string key)
+    {
+        _filterLruOrder.Remove(key);
+        _filterLruOrder.Add(key);
     }
 
     private bool TryTransitionOperation(
         long operationId,
         BuildState nextState,
         string? lastError,
-        bool resetTimestamps)
+        bool resetTimestamps,
+        bool requireBuildingState = false)
     {
         while (true)
         {
             var current = System.Threading.Volatile.Read(ref _buildStatus);
             if (operationId == 0 || current.OperationId != operationId)
+            {
+                return false;
+            }
+
+            if (requireBuildingState && current.State != BuildState.Building)
             {
                 return false;
             }
@@ -265,6 +446,10 @@ public sealed class TaskIndexRuntimeState
             }
         }
     }
+
+    private sealed record FilterCacheEntry(
+        IndexCacheSnapshot IndexSnapshot,
+        TreeCacheSnapshot? TreeSnapshot);
 
     private sealed record IndexCacheSnapshot(
         TaskIndexResponseDto Index,

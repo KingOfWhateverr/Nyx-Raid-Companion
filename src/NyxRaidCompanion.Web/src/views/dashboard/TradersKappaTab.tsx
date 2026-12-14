@@ -9,7 +9,6 @@ import {
   getTaskStatus,
   getTraderAccessState,
   isTaskActiveStatus,
-  isTaskAvailableStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import type { Translator } from "../../i18n";
@@ -96,7 +95,7 @@ export function TradersKappaTab({
     const locked: TaskBranchDto[] = [];
     for (const q of collectorTasks) {
       const status = getTaskStatus(q.taskId, statusMaps);
-      if (isTaskActiveStatus(status) || isTaskAvailableStatus(status)) {
+      if (isTaskActiveStatus(status) || status === TaskStatus.AvailableForStart) {
         playable.push(q);
       } else {
         locked.push(q);
@@ -372,7 +371,10 @@ export function TradersKappaTab({
           <div class="nrc-kappa-grid">
             {collectorTasks.map((task) => {
               const st = getTaskStatus(task.taskId, statusMaps);
-              return renderKappaCard(task, isTaskActiveStatus(st) || isTaskAvailableStatus(st));
+              return renderKappaCard(
+                task,
+                isTaskActiveStatus(st) || st === TaskStatus.AvailableForStart
+              );
             })}
           </div>
         )}

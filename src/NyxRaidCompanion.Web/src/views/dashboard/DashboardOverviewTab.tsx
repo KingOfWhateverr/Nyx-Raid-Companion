@@ -309,13 +309,13 @@ export function DashboardOverviewTab({
         key: rawKey,
         areaType: parsed.areaType,
         level: parsed.level,
-        label: `${areaName} Lv.${parsed.level}`,
+        label: `${areaName} ${t("hideout.craftLevelTag", { level: parsed.level })}`,
         canUpgradeNow,
         isBuilt,
       });
     }
     return list.sort((a, b) => a.label.localeCompare(b.label));
-  }, [pinnedHideoutTargets, hideoutProgress]);
+  }, [pinnedHideoutTargets, hideoutProgress, t]);
 
   const readyHideoutAreas = useMemo(
     () => (hideoutProgress?.areas ?? []).filter((a) => a.canUpgradeNow),
@@ -594,7 +594,7 @@ export function DashboardOverviewTab({
                       onClick={() => appStore.setDashboardTab("hideout")}
                     >
                       <span class="nrc-mini-row-title">
-                        {area.name} Lv.{nextLevel}
+                        {area.name} {t("hideout.craftLevelTag", { level: nextLevel })}
                       </span>
                       <span class="nrc-status-badge is-complete is-compact">
                         {t("hideout.readyToBuild")}
@@ -1207,7 +1207,9 @@ export function DashboardOverviewTab({
                         {craft.isContinuous && (
                           <span class="nrc-tag is-compact">{t("hideout.continuous")}</span>
                         )}
-                        {craft.isReadyToCollect ? (
+                        {craft.isPaused ? (
+                          <span class="nrc-timegate-pill">{t("hideout.craftPaused")}</span>
+                        ) : craft.isReadyToCollect ? (
                           <span class="nrc-status-badge is-complete is-compact">
                             {t("hideout.readyToCollect")}
                           </span>
@@ -1264,7 +1266,8 @@ export function DashboardOverviewTab({
                     return (
                       <div key={`pinned-${pc.recipeId}`} class="nrc-mini-row">
                         <span class="nrc-tag is-compact">
-                          {pc.areaName} Lv.{pc.requiredAreaLevel}
+                          {pc.areaName}{" "}
+                          {t("hideout.craftLevelTag", { level: pc.requiredAreaLevel })}
                         </span>
                         <span class="nrc-mini-row-title">
                           {pc.title}
@@ -1302,7 +1305,8 @@ export function DashboardOverviewTab({
                     return (
                       <div key={`need-${need.recipeId}`} class="nrc-mini-row nrc-craft-need-row">
                         <span class="nrc-tag is-compact">
-                          {need.areaName} Lv.{need.requiredAreaLevel}
+                          {need.areaName}{" "}
+                          {t("hideout.craftLevelTag", { level: need.requiredAreaLevel })}
                         </span>
                         <div class="nrc-craft-need-main">
                           <span class="nrc-mini-row-title">

@@ -219,7 +219,9 @@ export function HideoutTab({
         const stationLocked = recipe.requiredAreaLevel > activeArea.currentLevel;
         const missingTasks: Array<{ taskId: string; title: string }> = [];
         const seenTids = new Set<string>();
-        for (const rawTid of recipe.requiredTaskIds ?? []) {
+        const isTaskLocked = Boolean(recipe.isLocked && !recipe.isUnlocked);
+        const requiredTaskIds = recipe.isUnlocked ? [] : (recipe.requiredTaskIds ?? []);
+        for (const rawTid of requiredTaskIds) {
           const tid = rawTid.trim();
           if (!tid || seenTids.has(tid)) continue;
           if (getTaskStatus(tid, effectiveStatusMaps) !== TaskStatus.Success) {
@@ -231,16 +233,15 @@ export function HideoutTab({
             });
           }
         }
-        const taskUnlocked = missingTasks.length === 0;
         const ingredients = recipe.ingredients ?? [];
         const ingredientsReady = ingredients.every((ing) => ing.inStashCount >= ing.count);
-        const canCraftNow = !stationLocked && taskUnlocked && ingredientsReady;
+        const canCraftNow =
+          !stationLocked && !isTaskLocked && missingTasks.length === 0 && ingredientsReady;
 
         return {
           recipe,
           stationLocked,
           missingTasks,
-          taskUnlocked,
           canCraftNow,
         };
       })
@@ -776,7 +777,8 @@ export function HideoutTab({
                                       >
                                         <span class="nrc-mono">{idx + 1}.</span>
                                         <span>
-                                          {s.areaName} Lv.{s.level}
+                                          {s.areaName}{" "}
+                                          {t("hideout.craftLevelTag", { level: s.level })}
                                         </span>
                                         {s.canUpgradeNow && <span>✓</span>}
                                         {s.isConstructing && (
@@ -812,7 +814,8 @@ export function HideoutTab({
                                               required: gap.required,
                                             })
                                           : gap.display}{" "}
-                                        · {gap.areaName} Lv.{gap.level}
+                                        · {gap.areaName}{" "}
+                                        {t("hideout.craftLevelTag", { level: gap.level })}
                                       </span>
                                     ))}
                                     {chain.unmetSkillRequirements.map((gap) => (
@@ -827,7 +830,8 @@ export function HideoutTab({
                                               required: gap.required,
                                             })
                                           : gap.display}{" "}
-                                        · {gap.areaName} Lv.{gap.level}
+                                        · {gap.areaName}{" "}
+                                        {t("hideout.craftLevelTag", { level: gap.level })}
                                       </span>
                                     ))}
                                   </div>

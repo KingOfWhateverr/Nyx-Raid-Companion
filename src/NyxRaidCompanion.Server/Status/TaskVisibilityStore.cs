@@ -48,11 +48,12 @@ public sealed class TaskVisibilityStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
             var normalized = Normalize(settings);
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, normalized);
             _settings = normalized;
+            _loaded = true;
         }
     }
 
@@ -62,79 +63,73 @@ public sealed class TaskVisibilityStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
             var next = Normalize(updater(_settings) ?? throw new InvalidOperationException("Updated visibility settings cannot be null."));
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, next);
             _settings = next;
+            _loaded = true;
             return _settings;
         }
     }
 
-    private void EnsureLoaded()
+    private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded)
+        if (_loaded && !forWrite)
         {
             return;
         }
 
         var path = ResolvePath();
-        var legacyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, LegacyFileName);
-        var useLegacy = !File.Exists(path) && File.Exists(legacyPath);
-        var loaded = LoadFromPath(useLegacy ? legacyPath : path);
-        if (useLegacy && loaded is not null)
+        var sourcePath = path;
+        var result = LoadFromPath(path);
+        if (result.Status == JsonStoreLoadStatus.Missing)
         {
-            try
+            var legacyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, LegacyFileName);
+            result = LoadFromPath(legacyPath);
+            sourcePath = legacyPath;
+            if (result.Value is { } settings)
             {
-                JsonFileBackedStore.Save(path, loaded, overwrite: false);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                loaded = LoadFromPath(path);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                LogLoadFailure($"Could not migrate '{legacyPath}' to '{path}': {ex.Message}");
+                try
+                {
+                    JsonFileBackedStore.Save(path, settings, overwrite: false);
+                }
+                catch (IOException) when (File.Exists(path))
+                {
+                    result = LoadFromPath(path);
+                    sourcePath = path;
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                {
+                    LogLoadFailure($"Could not migrate '{legacyPath}' to '{path}': {ex.Message}");
+                }
             }
         }
 
-        _settings = loaded ?? TaskVisibilitySettingsDto.Default;
-        _loaded = true;
+        _loaded = result.CanCache;
+        if (forWrite)
+        {
+            JsonFileBackedStore.PrepareWrite(sourcePath, result);
+        }
+
+        if (result.Status != JsonStoreLoadStatus.TransientError)
+        {
+            _settings = result.Value ?? TaskVisibilitySettingsDto.Default;
+        }
     }
 
-    private TaskVisibilitySettingsDto? LoadFromPath(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            var json = File.ReadAllText(path);
-            return ParseOrMigrate(json);
-        }
-        catch (JsonException ex)
-        {
-            LogLoadFailure($"Could not parse '{path}': {ex.Message}");
-            return null;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            LogLoadFailure($"Could not access '{path}': {ex.Message}");
-            return null;
-        }
-        catch (IOException ex)
-        {
-            LogLoadFailure($"Could not read '{path}': {ex.Message}");
-            return null;
-        }
-    }
+    private JsonStoreLoadResult<TaskVisibilitySettingsDto> LoadFromPath(string path)
+        => JsonFileBackedStore.Read<TaskVisibilitySettingsDto>(
+            path, RaidBoardVersions.Schemas.TaskVisibility, ParseOrMigrate, LogLoadFailure);
 
     internal static TaskVisibilitySettingsDto? ParseOrMigrate(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var root = document.RootElement;
+        return ParseOrMigrate(document.RootElement);
+    }
+
+    private static TaskVisibilitySettingsDto? ParseOrMigrate(JsonElement root)
+    {
         if (root.ValueKind != JsonValueKind.Object)
         {
             return null;

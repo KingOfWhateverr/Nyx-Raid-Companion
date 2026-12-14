@@ -303,9 +303,9 @@ describe("Equipped-on-PMC surplus protection & Gunsmith equipped tracking", () =
       [MUZZLE_TPL]: 0,
     });
     expect(readiness.items).toEqual([
-      { kind: "baseWeapon", tpl: MP133_TPL, ownedCount: 1, equippedCount: 1 },
-      { kind: "part", tpl: GRIP_TPL, ownedCount: 2, equippedCount: 1 },
-      { kind: "part", tpl: MUZZLE_TPL, ownedCount: 0, equippedCount: 0 },
+      { kind: "baseWeapon", tpl: MP133_TPL, requiredCount: 1, ownedCount: 1, equippedCount: 1 },
+      { kind: "part", tpl: GRIP_TPL, requiredCount: 1, ownedCount: 2, equippedCount: 1 },
+      { kind: "part", tpl: MUZZLE_TPL, requiredCount: 1, ownedCount: 0, equippedCount: 0 },
     ]);
   });
 });
@@ -1016,9 +1016,9 @@ describe("Operational Daily/Weekly Triage (repeatableTriage)", () => {
 
     expect(triaged.map((t) => t.task.taskId)).toEqual([
       "rq-instant-later",
-      "rq-expired",
       "rq-soon-boundary",
       "rq-outside",
+      "rq-expired",
     ]);
 
     const byId = new Map(triaged.map((t) => [t.task.taskId, t]));

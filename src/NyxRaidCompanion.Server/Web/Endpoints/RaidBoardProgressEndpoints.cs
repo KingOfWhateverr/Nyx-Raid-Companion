@@ -43,8 +43,8 @@ internal static class RaidBoardProgressEndpoints
         {
             var services = context.RequestServices;
             var resolver = services.GetRequiredService<SelectedPmcProfileResolver>();
-            var resolved = resolver.Resolve(ReadProfileId(context), out var selected);
-            var tree = services.GetRequiredService<TaskIndexProvider>().GetOrBuildTree(selected);
+            var resolved = new SelectedPmcProfileResult(resolver.Resolve(ReadProfileId(context)));
+            var tree = services.GetRequiredService<TaskIndexProvider>().GetOrBuildTree(resolved);
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,

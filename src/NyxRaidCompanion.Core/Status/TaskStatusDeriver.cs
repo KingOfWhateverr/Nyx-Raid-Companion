@@ -107,7 +107,10 @@ public sealed class TaskStatusDeriver
                     TaskType: obj.TaskType,
                     State: state,
                     Progress: progress,
-                    Quantity: quantity));
+                    Quantity: quantity,
+                    TargetItemTpls: obj.TargetItemTpls,
+                    ParentConditionId: obj.ParentConditionId,
+                    VisibilityConditionTargets: obj.VisibilityConditionTargets));
             }
 
             ApplyFindItemStateOverrides(tmpObjectives);
@@ -230,12 +233,25 @@ public sealed class TaskStatusDeriver
         }
 
         var byObjectiveId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var findIndexesByConditionId = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < objectives.Count; i++)
         {
             var id = objectives[i].ObjectiveId;
             if (!string.IsNullOrWhiteSpace(id) && !byObjectiveId.TryGetValue(id, out _))
             {
                 byObjectiveId.Add(id, i);
+            }
+
+            if (IsFindObjective(objectives[i].TaskType) && !string.IsNullOrWhiteSpace(objectives[i].ConditionId))
+            {
+                var condKey = objectives[i].ConditionId.Trim();
+                if (!findIndexesByConditionId.TryGetValue(condKey, out var list))
+                {
+                    list = new List<int>(1);
+                    findIndexesByConditionId[condKey] = list;
+                }
+
+                list.Add(i);
             }
         }
 
@@ -251,33 +267,73 @@ public sealed class TaskStatusDeriver
 
             int? findIndex = null;
 
+            if (!string.IsNullOrWhiteSpace(hand.ParentConditionId))
+            {
+                findIndex = TryFindExplicitLinkedFindIndex(
+                    hand,
+                    hand.ParentConditionId,
+                    objectives,
+                    findIndexesByConditionId,
+                    pairedFindIndexes);
+            }
+
+            if (findIndex is null && hand.VisibilityConditionTargets is { Count: > 0 })
+            {
+                for (var t = 0; t < hand.VisibilityConditionTargets.Count; t++)
+                {
+                    var targetCondId = hand.VisibilityConditionTargets[t];
+                    if (string.IsNullOrWhiteSpace(targetCondId))
+                    {
+                        continue;
+                    }
+
+                    findIndex = TryFindExplicitLinkedFindIndex(
+                        hand,
+                        targetCondId,
+                        objectives,
+                        findIndexesByConditionId,
+                        pairedFindIndexes);
+                    if (findIndex is not null)
+                    {
+                        break;
+                    }
+                }
+            }
+
             var handId = hand.ObjectiveId;
-            if (!string.IsNullOrWhiteSpace(handId))
+            if (findIndex is null && !string.IsNullOrWhiteSpace(handId))
             {
                 var dot = handId.LastIndexOf('.');
                 if (dot > 0)
                 {
                     var parentId = handId.Substring(0, dot);
-                    if (byObjectiveId.TryGetValue(parentId, out var parentIndex))
+                    if (byObjectiveId.TryGetValue(parentId, out var parentIndex)
+                        && CanPairExplicitFindObjective(hand, objectives[parentIndex], parentIndex, pairedFindIndexes))
                     {
-                        if (IsFindObjective(objectives[parentIndex].TaskType))
-                        {
-                            findIndex = parentIndex;
-                        }
+                        findIndex = parentIndex;
                     }
                 }
             }
 
             if (findIndex is null)
             {
+                var handHasTpls = HasAnyTargetItemTpl(hand.TargetItemTpls);
                 for (var j = handIndex - 1; j >= 0; j--)
                 {
-                    if (!IsFindObjective(objectives[j].TaskType))
+                    var candidate = objectives[j];
+                    if (!IsFindObjective(candidate.TaskType))
                     {
                         continue;
                     }
 
                     if (pairedFindIndexes.Contains(j))
+                    {
+                        continue;
+                    }
+
+                    var findHasTpls = HasAnyTargetItemTpl(candidate.TargetItemTpls);
+                    if ((handHasTpls || findHasTpls)
+                        && !SharesAnyTargetItemTpl(hand.TargetItemTpls, candidate.TargetItemTpls))
                     {
                         continue;
                     }
@@ -296,12 +352,140 @@ public sealed class TaskStatusDeriver
             pairedFindIndexes.Add(fi);
 
             var find = objectives[fi];
+            var nextState = find.State == ObjectiveProgressState.Complete || hand.State == ObjectiveProgressState.Complete
+                ? ObjectiveProgressState.Complete
+                : find.State;
+            var nextQuantity = nextState == ObjectiveProgressState.Complete && find.Quantity is not null
+                ? new TaskStatusObjectiveQuantityDto(find.Quantity.Required, find.Quantity.Required)
+                : find.Quantity;
+
             objectives[fi] = find with
             {
-                State = hand.State,
-                Progress = null
+                State = nextState,
+                Progress = null,
+                Quantity = nextQuantity,
             };
         }
+    }
+
+    private static int? TryFindExplicitLinkedFindIndex(
+        TempObjective hand,
+        string targetConditionId,
+        List<TempObjective> objectives,
+        Dictionary<string, List<int>> findIndexesByConditionId,
+        HashSet<int> pairedFindIndexes)
+    {
+        if (!findIndexesByConditionId.TryGetValue(targetConditionId.Trim(), out var candidates))
+        {
+            return null;
+        }
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var idx = candidates[i];
+            if (CanPairExplicitFindObjective(hand, objectives[idx], idx, pairedFindIndexes))
+            {
+                return idx;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CanPairExplicitFindObjective(
+        TempObjective hand,
+        TempObjective candidate,
+        int candidateIndex,
+        HashSet<int> pairedFindIndexes)
+    {
+        if (!IsFindObjective(candidate.TaskType) || pairedFindIndexes.Contains(candidateIndex))
+        {
+            return false;
+        }
+
+        if (HasAnyTargetItemTpl(hand.TargetItemTpls)
+            && HasAnyTargetItemTpl(candidate.TargetItemTpls)
+            && !SharesAnyTargetItemTpl(hand.TargetItemTpls, candidate.TargetItemTpls))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasAnyTargetItemTpl(IReadOnlyList<string>? tpls)
+    {
+        if (tpls is null || tpls.Count == 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < tpls.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(tpls[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool SharesAnyTargetItemTpl(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
+    {
+        if (left is null || right is null || left.Count == 0 || right.Count == 0)
+        {
+            return false;
+        }
+
+        if (left.Count * right.Count > 64)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < left.Count; i++)
+            {
+                var l = left[i]?.Trim();
+                if (!string.IsNullOrWhiteSpace(l))
+                {
+                    set.Add(l);
+                }
+            }
+
+            if (set.Count == 0)
+            {
+                return false;
+            }
+
+            for (var j = 0; j < right.Count; j++)
+            {
+                var r = right[j]?.Trim();
+                if (!string.IsNullOrWhiteSpace(r) && set.Contains(r))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            var l = left[i]?.Trim();
+            if (string.IsNullOrWhiteSpace(l))
+            {
+                continue;
+            }
+
+            for (var j = 0; j < right.Count; j++)
+            {
+                var r = right[j]?.Trim();
+                if (!string.IsNullOrWhiteSpace(r) && string.Equals(l, r, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private sealed record TempObjective(
@@ -310,7 +494,10 @@ public sealed class TaskStatusDeriver
         string? TaskType,
         ObjectiveProgressState State,
         TaskStatusObjectiveProgressDto? Progress,
-        TaskStatusObjectiveQuantityDto? Quantity);
+        TaskStatusObjectiveQuantityDto? Quantity,
+        IReadOnlyList<string>? TargetItemTpls,
+        string? ParentConditionId,
+        IReadOnlyList<string>? VisibilityConditionTargets);
 }
 
 public readonly record struct TaskLiveProgress(double Current, double Target, bool IsComplete)

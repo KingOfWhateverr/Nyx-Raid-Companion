@@ -816,8 +816,7 @@ export function GunsmithTab({
                         </p>
                         {hasTurnInPrepNote && (
                           <p class="nrc-gunsmith-stats-note nrc-text-xs">
-                            Tip: Unload magazine &amp; chamber, fold stock if applicable, and verify
-                            empty tactical slots before turning in.
+                            {t("dashboard.gunsmithTurnInTip")}
                           </p>
                         )}
 

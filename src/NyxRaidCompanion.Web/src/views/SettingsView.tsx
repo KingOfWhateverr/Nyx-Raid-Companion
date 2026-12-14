@@ -5,7 +5,7 @@ import {
   buildKeyboardShortcutGroups,
   KeyboardShortcutsModal,
 } from "../components/KeyboardShortcutsModal";
-import { buildSettingsBackupPayload, parseSettingsBackupJson } from "../domain/settingsBackup";
+import { buildSettingsBackupPayload } from "../domain/settingsBackup";
 import { formatDateTime, formatNumber, type TranslationKey } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore } from "../state/store";
@@ -38,6 +38,70 @@ function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVis
   return "auto";
 }
 
+export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
+  const modVersion = state.meta?.modVersion ?? "unknown";
+  const apiVersion = state.tree?.apiVersion ?? "unknown";
+  const indexVersion = state.meta?.indexVersion ?? state.tree?.indexVersion ?? "unknown";
+  const stats = state.tree?.stats;
+  const statsText = stats
+    ? `${stats.taskCount} tasks, ${stats.leafCount} objectives, ${stats.unresolvedLeafCount} unresolved, ${state.tree?.buildDurationMs ?? 0} ms`
+    : "unavailable";
+
+  const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
+  const buildState = rebuild?.state ?? "Ready";
+  const locale = state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
+  const discoveredLocales = state.localeSettings?.availableLocaleCodes?.join(", ") || locale;
+
+  const hasPmc = Boolean(state.activeProfile?.profileId);
+  const sideLabel = state.activeProfile?.side?.trim()
+    ? state.activeProfile.side.trim().toUpperCase()
+    : hasPmc
+      ? "UNINITIALIZED"
+      : "NO_PROFILE";
+  const levelLabel = hasPmc ? `Lv.${state.activeProfile?.level ?? 0}` : "—";
+  const hideoutFir = state.hideoutProgress?.hideoutFirPolicy ?? "unknown";
+
+  const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
+  const eff = vis.effective;
+  const visSummary = eff
+    ? `christmas=${eff.christmas}, halloween=${eff.halloween}, mortar=${eff.mortarStrikes}, other=${eff.otherEvents}, arena=${eff.arena}`
+    : `christmas=${vis.christmasMode ?? "auto"}, halloween=${vis.halloweenMode ?? "auto"}, mortar=${vis.mortarStrikesMode ?? "auto"}, other=${vis.otherEventsMode ?? "auto"}, arena=${vis.showArenaTasks}`;
+
+  const lines = [
+    `Nyx Raid Companion: ${modVersion} (API ${apiVersion})`,
+    `Index: ${indexVersion} (${statsText})`,
+    `Build / Sync: ${buildState} / ${state.syncHealth}`,
+    `Locale: ${locale} (discovered: ${discoveredLocales})`,
+    `PMC Context: ${sideLabel} ${levelLabel} · Hideout FIR: ${hideoutFir}`,
+    `Event Visibility: ${visSummary}`,
+  ];
+  if (rebuild?.lastError) {
+    lines.push(`Last Error: ${rebuild.lastError}`);
+  }
+  return lines.join("\n");
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall through to legacy textarea copy when Clipboard API is restricted on LAN origins.
+    }
+  }
+
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "true");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand?.("copy");
+  area.remove();
+}
+
 export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
@@ -51,9 +115,20 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [visibilityError, setVisibilityError] = useState<string | null>(null);
   const [confirmClearPins, setConfirmClearPins] = useState(false);
   const [isImportingBackup, setIsImportingBackup] = useState(false);
   const [localShortcutsOpen, setLocalShortcutsOpen] = useState(false);
+  const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setConfirmClearPins(false);
@@ -97,11 +172,11 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     const inputEl = e.currentTarget;
     const file = inputEl.files?.[0];
     if (!file) return;
+    const targetProfileId = state.selectedProfileId || state.activeProfile?.profileId || undefined;
 
     setIsImportingBackup(true);
     try {
-      const raw = await file.text();
-      const parsed = parseSettingsBackupJson(raw);
+      const parsed = await appStore.importSettingsBackup(file, targetProfileId);
       if (!parsed.ok) {
         const errorKey =
           parsed.error === "invalid_json"
@@ -115,7 +190,6 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         return;
       }
 
-      await appStore.importSettingsBackup(parsed.data);
       setConfirmClearPins(false);
       setBackupFeedback({
         kind: "success",
@@ -129,7 +203,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
       setBackupFeedback({
         kind: "error",
         text: t("settings.importErrorFailed", {
-          error: err instanceof Error ? err.message : "Unknown error",
+          error: err instanceof Error && err.message ? err.message : t("settings.stateError"),
         }),
       });
     } finally {
@@ -139,7 +213,11 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
   };
 
   const updateVisibility = (patch: Partial<UpdateTaskVisibilityRequestDto>) => {
-    void appStore.saveTaskVisibility(patch);
+    setVisibilityError(null);
+    void appStore.saveTaskVisibility(patch).catch((err: unknown) => {
+      const message = err instanceof Error && err.message ? err.message : t("settings.stateError");
+      setVisibilityError(message);
+    });
   };
 
   const eventControls: Array<{
@@ -265,6 +343,11 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               <span>{t("settings.visArena")}</span>
             </label>
           </div>
+          {visibilityError && (
+            <div class="nrc-backup-feedback is-error" role="alert">
+              {visibilityError}
+            </div>
+          )}
         </section>
 
         {/* Language & Diagnostics */}
@@ -315,6 +398,32 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                   : "—"}
               </span>
             </div>
+          </div>
+          <div class="nrc-settings-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-secondary"
+              onClick={() => {
+                const report = buildRedactedDiagnosticsReport(state);
+                void copyTextToClipboard(report).then(() => {
+                  setDiagnosticsCopied(true);
+                  if (copyFeedbackTimerRef.current !== null) {
+                    window.clearTimeout(copyFeedbackTimerRef.current);
+                  }
+                  copyFeedbackTimerRef.current = window.setTimeout(() => {
+                    setDiagnosticsCopied(false);
+                    copyFeedbackTimerRef.current = null;
+                  }, 3000);
+                });
+              }}
+            >
+              {t("settings.copyDiagnostics")}
+            </button>
+            {diagnosticsCopied && (
+              <span class="nrc-text-xs nrc-ok-text" role="status">
+                {t("settings.diagnosticsCopied")}
+              </span>
+            )}
           </div>
         </section>
 
@@ -456,7 +565,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             <button
               type="button"
               class="nrc-btn nrc-btn-xs"
-              onClick={() => (onOpenShortcuts ? onOpenShortcuts() : setLocalShortcutsOpen(true))}
+              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
             >
               {t("shortcuts.openModalBtn")}
             </button>
@@ -481,7 +590,7 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         </section>
       </div>
 
-      {!onOpenShortcuts && (
+      {!onOpenShortcuts && localShortcutsOpen && (
         <KeyboardShortcutsModal
           open={localShortcutsOpen}
           onClose={() => setLocalShortcutsOpen(false)}

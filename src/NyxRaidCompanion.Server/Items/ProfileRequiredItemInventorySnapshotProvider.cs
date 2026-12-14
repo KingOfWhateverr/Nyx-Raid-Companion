@@ -8,11 +8,14 @@ using System.Text;
 using System.Threading;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Utils;
@@ -41,6 +44,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly PmcLoadoutSnapshotExtractor _loadoutExtractor;
     private readonly HideoutProductionCatalogFileService? _productionCatalog;
     private readonly TaskKeyCatalog? _taskKeyCatalog;
+    private readonly SptMapExfilCatalog? _mapExfilCatalog;
+    private readonly SptTraderAssortOfferCatalog? _traderAssortOffers;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -53,7 +58,9 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         SptDisplayNameResolver? displayNameResolver = null,
         PmcLoadoutSnapshotExtractor? loadoutExtractor = null,
         HideoutProductionCatalogFileService? productionCatalog = null,
-        TaskKeyCatalog? taskKeyCatalog = null)
+        TaskKeyCatalog? taskKeyCatalog = null,
+        SptMapExfilCatalog? mapExfilCatalog = null,
+        SptTraderAssortOfferCatalog? traderAssortOffers = null)
     {
         _profileResolver = profileResolver;
         _taskIndexProvider = taskIndexProvider;
@@ -66,6 +73,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         _loadoutExtractor = loadoutExtractor ?? new PmcLoadoutSnapshotExtractor();
         _productionCatalog = productionCatalog;
         _taskKeyCatalog = taskKeyCatalog;
+        _mapExfilCatalog = mapExfilCatalog;
+        _traderAssortOffers = traderAssortOffers;
     }
 
     internal static void InvalidateStaticCache()
@@ -91,17 +100,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
     private PreparedRequiredItemInventorySnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
+        var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         return _snapshotCache.GetOrCreate(
             "required-items",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, tree ?? _taskIndexProvider.GetOrBuildTree(resolved)),
+            () => PrepareSnapshotCore(resolved, effectiveTree),
             cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
-                && (tree is not null
-                    ? string.Equals(cached.Version.IndexVersion, tree.IndexVersion, StringComparison.Ordinal)
-                    : (_taskIndexProvider.IsIndexCompatibleWithSide(resolved.Profile.Side)
-                        && (!_taskIndexProvider.TryGetCachedTree(out var currentTree)
-                            || string.Equals(cached.Version.IndexVersion, currentTree.IndexVersion, StringComparison.Ordinal)))));
+                && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal));
     }
 
     private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
@@ -123,6 +129,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             keyTemplateIds,
             _taskKeyCatalog?.Version ?? string.Empty);
         var relevantTemplateIds = ResolveRelevantTemplateIds(templates.TemplateIds, pmc, _jsonUtil, productionRecipes);
+        if (_mapExfilCatalog is not null || _traderAssortOffers is not null)
+        {
+            var expandedTemplateIds = new HashSet<string>(relevantTemplateIds, StringComparer.OrdinalIgnoreCase);
+            AddExfilTemplateIds(expandedTemplateIds, tree, _mapExfilCatalog);
+            if (_traderAssortOffers is not null)
+            {
+                AddBarterCostTemplateIds(expandedTemplateIds, _traderAssortOffers.GetOffersByTemplateIds(expandedTemplateIds));
+            }
+
+            relevantTemplateIds = expandedTemplateIds;
+        }
 
         var inventory = resolved.GetInventory();
         var (loadout, equippedItemIds) = _loadoutExtractor.ExtractWithEquippedIds(inventory, _displayNameResolver);
@@ -223,6 +240,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 }
             }
 
+            foreach (var tpl in EnumerateRaidConstraintTemplateIds(objective.RaidConstraints))
+            {
+                result.Add(tpl);
+            }
+
             if (objective.WeaponAssembly is { } weaponAssembly)
             {
                 AddNormalizedTemplateIds(weaponAssembly.TargetItemTpls, result);
@@ -237,6 +259,77 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             foreach (var child in objective.Children)
             {
                 stack.Push(child);
+            }
+        }
+    }
+
+    internal static IEnumerable<string> EnumerateRaidConstraintTemplateIds(TaskRaidConstraintsDto? constraints)
+    {
+        if (constraints is null)
+        {
+            return [];
+        }
+
+        return (constraints.WeaponTpls ?? [])
+            .Concat((constraints.WeaponModGroups ?? []).SelectMany(static group => group))
+            .Concat((constraints.EquipmentGroups ?? []).SelectMany(static group => group))
+            .Where(static tpl => !string.IsNullOrWhiteSpace(tpl))
+            .Select(static tpl => tpl.Trim());
+    }
+
+    internal static void AddExfilTemplateIds(
+        ISet<string> templateIds, TaskTreeIndexResponseDto tree, SptMapExfilCatalog? catalog)
+    {
+        if (catalog is null)
+        {
+            return;
+        }
+
+        var mapIds = new HashSet<string>(MapIdentityRegistry.CanonicalIdsInUiOrder, StringComparer.OrdinalIgnoreCase);
+        foreach (var task in tree.Traders.SelectMany(static trader => trader.Tasks))
+        {
+            var nodes = new Stack<TaskConditionNodeDto>(task.Objectives ?? []);
+            while (nodes.TryPop(out var node))
+            {
+                if (node.Map is { } map)
+                {
+                    AddNormalizedTemplateIds(map.Ids, mapIds);
+                    if (!string.IsNullOrWhiteSpace(map.Id))
+                    {
+                        mapIds.Add(map.Id.Trim());
+                    }
+                }
+
+                foreach (var child in node.Children ?? [])
+                {
+                    nodes.Push(child);
+                }
+            }
+        }
+
+        foreach (var mapId in mapIds)
+        {
+            foreach (var exfil in catalog.GetExfilsForMap(mapId))
+            {
+                if (!string.IsNullOrWhiteSpace(exfil.RequiredItemTpl))
+                {
+                    templateIds.Add(exfil.RequiredItemTpl.Trim());
+                }
+            }
+        }
+    }
+
+    internal static void AddBarterCostTemplateIds(
+        ISet<string> templateIds, IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> offers)
+    {
+        foreach (var offer in offers.Values.SelectMany(static group => group).Where(static offer => offer.IsBarter))
+        {
+            foreach (var cost in offer.Costs)
+            {
+                if (!string.IsNullOrWhiteSpace(cost.TemplateId))
+                {
+                    templateIds.Add(cost.TemplateId.Trim());
+                }
             }
         }
     }
@@ -337,6 +430,15 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
             var trackedKeys = CollectTrackedKeyTemplateIds(tree, keyTemplateIds).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
             var combined = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
+            foreach (var reward in tree.Traders.SelectMany(static trader => trader.Tasks)
+                         .SelectMany(static task => task.Rewards.Concat(task.StartingItems)))
+            {
+                if (!string.IsNullOrWhiteSpace(reward.SourceItemTpl))
+                {
+                    combined.Add(reward.SourceItemTpl.Trim());
+                }
+            }
+
             AddHideoutTemplateIds(hideoutAreas, combined);
             AddHideoutProductionTemplateIds(productionRecipes, combined);
             combined.UnionWith(trackedKeys);
@@ -514,6 +616,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenByDescending(static item => item.FoundInRaid)
                      .ThenBy(static item => item.DogtagLevel)
+                     .ThenBy(static item => item.DogtagSide, StringComparer.Ordinal)
                      .ThenBy(static item => item.DurabilityPercent)
                      .ThenBy(static item => item.IsEncoded)
                      .ThenBy(static item => item.Count)
@@ -525,7 +628,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(stack.DogtagLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
                 .Append(stack.DurabilityPercent?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
                 .Append(stack.IsEncoded?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
-                .Append(stack.EquippedCount).Append('\n');
+                .Append(stack.EquippedCount).Append('|')
+                .Append(stack.DogtagSide).Append('\n');
         }
 
         if (categoryCounts is { Count: > 0 })
@@ -609,7 +713,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(carried.Label).Append('|')
                 .Append(carried.Count).Append('|')
                 .Append(carried.FirCount).Append('|')
-                .Append(carried.InSecuredContainerCount).Append('\n');
+                .Append(carried.InSecuredContainerCount).Append('|')
+                .Append(carried.InSpecialSlotCount).Append('\n');
         }
 
         foreach (var item in loadout.TaskRaidItems
@@ -665,6 +770,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                                     VisitNormalizedTemplateIds(req.TargetItemTpls, onTemplateId);
                                 }
                             }
+                        }
+
+                        foreach (var tpl in EnumerateRaidConstraintTemplateIds(leaf.RaidConstraints))
+                        {
+                            onTemplateId(tpl);
                         }
 
                         if (leaf.WeaponAssembly is { } weapon)
@@ -734,7 +844,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         foreach (var item in inventory.Items)
         {
             var templateId = item.TemplateId;
-            if (string.IsNullOrWhiteSpace(templateId))
+            if (string.IsNullOrWhiteSpace(templateId) || inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
             {
                 continue;
             }

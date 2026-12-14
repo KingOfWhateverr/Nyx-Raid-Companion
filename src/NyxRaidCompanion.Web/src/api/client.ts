@@ -59,10 +59,19 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 15000;
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const signal =
+    init?.signal ??
+    (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+      ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      : undefined);
+
   const response = await fetch(`${BASE}${path}`, {
     cache: "no-store",
     ...init,
+    ...(signal ? { signal } : {}),
     headers: {
       ...JSON_HEADERS,
       ...(init?.headers ?? {}),
@@ -105,16 +114,16 @@ function withProfileQuery(path: string, params: Record<string, string | undefine
   return qs ? `${path}?${qs}` : path;
 }
 
-export function fetchMeta(): Promise<RaidBoardMetaDto> {
-  return requestJson<RaidBoardMetaDto>("/api/meta");
+export function fetchMeta(profileId?: string): Promise<RaidBoardMetaDto> {
+  return requestJson<RaidBoardMetaDto>(withProfileQuery("/api/meta", { profileId }));
 }
 
 export function fetchProfiles(): Promise<RaidBoardProfilesResponseDto> {
   return requestJson<RaidBoardProfilesResponseDto>("/api/profiles");
 }
 
-export function fetchIndexTree(): Promise<TaskTreeIndexResponseDto> {
-  return requestJson<TaskTreeIndexResponseDto>("/api/index");
+export function fetchIndexTree(profileId?: string): Promise<TaskTreeIndexResponseDto> {
+  return requestJson<TaskTreeIndexResponseDto>(withProfileQuery("/api/index", { profileId }));
 }
 
 export function fetchVersions(profileId?: string): Promise<RaidBoardVersionsResponseDto> {

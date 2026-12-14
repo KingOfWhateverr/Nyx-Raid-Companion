@@ -62,7 +62,8 @@ public sealed class ProfileInventoryCounter
         foreach (var item in inventory.Items)
         {
             var templateId = item.TemplateId;
-            if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId))
+            if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId)
+                || inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
             {
                 continue;
             }
@@ -73,6 +74,7 @@ public sealed class ProfileInventoryCounter
             var foundInRaid = item.FoundInRaid;
             var dogtag = ProfileValueReader.GetObject(upd, "Dogtag", "dogtag");
             var dogtagLevel = ProfileValueReader.TryGetInt(dogtag, "Level", "level");
+            var dogtagSide = ResolveDogtagSide(templateId, dogtag, templateCatalog);
             var durabilityPercent = ResolveDurabilityPercent(item, inventory, templateCatalog);
             var recodable = ProfileValueReader.GetObject(upd, "RecodableComponent", "recodableComponent");
             var isEncoded = ProfileValueReader.TryGetBool(recodable, "IsEncoded", "isEncoded");
@@ -82,7 +84,8 @@ public sealed class ProfileInventoryCounter
                 foundInRaid,
                 dogtagLevel,
                 durabilityPercent,
-                isEncoded);
+                isEncoded,
+                dogtagSide);
             counts.TryGetValue(key, out var current);
             counts[key] = (
                 current.TotalCount + stack,
@@ -97,13 +100,39 @@ public sealed class ProfileInventoryCounter
                 entry.Key.DogtagLevel,
                 entry.Key.DurabilityPercent,
                 entry.Key.IsEncoded,
-                EquippedCount: entry.Value.EquippedCount))
+                EquippedCount: entry.Value.EquippedCount,
+                DogtagSide: entry.Key.DogtagSide))
             .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(static item => item.FoundInRaid)
             .ThenBy(static item => item.DogtagLevel)
+            .ThenBy(static item => item.DogtagSide, StringComparer.Ordinal)
             .ThenBy(static item => item.DurabilityPercent)
             .ThenBy(static item => item.IsEncoded)
             .ToArray();
+    }
+
+    private static string? ResolveDogtagSide(string templateId, object? dogtag, SptItemTemplateCatalog? templates)
+    {
+        if (templateId.Equals("59f32bb586f774757e1e8442", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BEAR";
+        }
+
+        if (templateId.Equals("59f32c3b86f77472a31742f0", StringComparison.OrdinalIgnoreCase))
+        {
+            return "USEC";
+        }
+
+        var side = ProfileValueReader.GetString(dogtag, "Side", "side");
+        var name = templates?.TryGet(templateId, out var metadata) == true ? metadata.InternalName : null;
+        if (string.Equals(side, "BEAR", StringComparison.OrdinalIgnoreCase)
+            || name?.Contains("dogtags_bear", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return "BEAR";
+        }
+
+        return string.Equals(side, "USEC", StringComparison.OrdinalIgnoreCase)
+            || name?.Contains("dogtags_usec", StringComparison.OrdinalIgnoreCase) == true ? "USEC" : null;
     }
 
     private double? ResolveDurabilityPercent(
@@ -212,5 +241,6 @@ public sealed class ProfileInventoryCounter
         bool FoundInRaid,
         int? DogtagLevel,
         double? DurabilityPercent,
-        bool? IsEncoded);
+        bool? IsEncoded,
+        string? DogtagSide);
 }

@@ -412,6 +412,7 @@ public sealed class SptAchievementCatalog
         JsonElement? exitName = null;
         JsonElement? visitPlace = null;
         string? firstOtherType = null;
+        var statusQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var inner in innerConditions)
         {
@@ -437,9 +438,10 @@ public sealed class SptAchievementCatalog
             {
                 visitPlace = inner;
             }
-            else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase) && firstOtherType is null)
+            else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase))
             {
-                firstOtherType = type;
+                firstOtherType ??= type;
+                CollectStatusQualifiers(inner, type, statusQualifiers);
             }
         }
 
@@ -448,7 +450,20 @@ public sealed class SptAchievementCatalog
         if (kills is { } killCond)
         {
             var killTarget = FormatKillTarget(killCond);
-            var baseText = target > 1d ? $"Eliminate {countText} {killTarget}" : $"Eliminate {killTarget}";
+            var targetText = target > 1d ? $"{countText} {killTarget}" : killTarget;
+            var baseText = target <= 1d && killTarget == "targets"
+                ? FormatAchievementPhrase("achievement.eliminateTargets", "Eliminate targets")
+                : FormatAchievementPhrase("achievement.eliminateTargetNamed", "Eliminate {0}", targetText);
+            if (statusQualifiers.Remove("flash"))
+            {
+                baseText = FormatAchievementPhrase("achievement.whileFlashed", "{0} while affected by flashbang", baseText);
+            }
+
+            if (statusQualifiers.Count > 0)
+            {
+                baseText = $"{baseText} while affected by {string.Join(", ", statusQualifiers)}";
+            }
+
             return string.IsNullOrWhiteSpace(mapName) ? baseText : $"{baseText} on {mapName}";
         }
 
@@ -532,6 +547,59 @@ public sealed class SptAchievementCatalog
 
         return firstOtherType;
     }
+
+    private string FormatAchievementPhrase(string key, string fallback, params object?[] args)
+    {
+        var template = ServerPhraseCatalog.Get(_displayNames.ActiveLocaleCode, key);
+        return string.Format(CultureInfo.InvariantCulture, template == key ? fallback : template, args);
+    }
+
+    private static void CollectStatusQualifiers(JsonElement condition, string type, HashSet<string> qualifiers)
+    {
+        if (IsFlashQualifier(type))
+        {
+            qualifiers.Add("flash");
+            return;
+        }
+
+        if (type.ToLowerInvariant() is "healtheffect" or "healtheffects" or "playerhealtheffect"
+            or "healthbuff" or "status" or "statuseffect" or "playerstatus")
+        {
+            ReadStatusQualifiers(condition, qualifiers);
+        }
+    }
+
+    private static void ReadStatusQualifiers(JsonElement element, HashSet<string> qualifiers)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String when element.GetString()?.Trim() is { Length: > 0 } value:
+                qualifiers.Add(IsFlashQualifier(value) ? "flash" : value);
+                break;
+            case JsonValueKind.Array:
+                foreach (var child in element.EnumerateArray())
+                {
+                    ReadStatusQualifiers(child, qualifiers);
+                }
+
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (property.Name.ToLowerInvariant() is "effect" or "effects" or "effectname"
+                        or "status" or "statuses" or "target" or "bodypartswitheffects")
+                    {
+                        ReadStatusQualifiers(property.Value, qualifiers);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private static bool IsFlashQualifier(string value)
+        => value.ToLowerInvariant() is "flash" or "flashed" or "flashbang" or "flasheffect" or "flashbangeffect"
+            or "blind" or "blinded" or "blindness";
 
     private static string FormatKillTarget(JsonElement killCond)
     {

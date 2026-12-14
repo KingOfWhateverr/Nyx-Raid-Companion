@@ -52,15 +52,20 @@ public static class TaskDatabaseAuditAnalyzer
         "AssortmentUnlock",
         "Customization",
         "CustomizationDirect",
+        "CustomizationOffer",
         "CustomizationUnlock",
         "Experience",
         "Item",
         "NotificationPopup",
         "Pockets",
         "ProductionScheme",
+        "Quest",
         "QuestUnlock",
         "Skill",
+        "StashRows",
+        "Stub",
         "TraderStanding",
+        "TraderStandingReset",
         "TraderStandingRestore",
         "TraderUnlock",
         "WebPromoCode",
@@ -84,16 +89,14 @@ public static class TaskDatabaseAuditAnalyzer
 
         var taskItemTpls = LoadTaskItemTpls(fullDbPath);
         var enLocales = LoadEnglishLocales(fullDbPath);
-        var knownEventTaskIds = CollectKnownEventTaskIds(fullDbPath, eventCatalog);
+        var configuredEventTaskIds = ReadConfiguredEventTaskIds(fullDbPath);
+        var knownEventTaskIds = CollectKnownEventTaskIds(eventCatalog);
+        knownEventTaskIds.UnionWith(configuredEventTaskIds);
         var concreteMapsSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var locationSignals = HarvestLocationSignals(fullDbPath, taskItemTpls, concreteMapsSeen);
 
-        var scopedOverrides = new HashSet<string>(
-            overridesCatalog?.ScopedOverrides?.Keys ?? Enumerable.Empty<string>(),
-            StringComparer.OrdinalIgnoreCase);
-        var tokenOverrides = new HashSet<string>(
-            overridesCatalog?.TokenOverrides?.Keys ?? Enumerable.Empty<string>(),
-            StringComparer.OrdinalIgnoreCase);
+        var scopedOverrides = GetResolvableOverrideKeys(overridesCatalog?.ScopedOverrides);
+        var tokenOverrides = GetResolvableOverrideKeys(overridesCatalog?.TokenOverrides);
 
         var tasksPath = Path.Combine(fullDbPath, "templates", "quests.json");
         if (!File.Exists(tasksPath))
@@ -108,6 +111,7 @@ public static class TaskDatabaseAuditAnalyzer
         var unresolvedZones = new List<TaskAuditUnresolvedZoneDto>();
         var seenUnresolvedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var dbTaskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var objectiveDiagnostics = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         using (var tasksDoc = ParseJsonFile(tasksPath))
         {
@@ -132,8 +136,13 @@ public static class TaskDatabaseAuditAnalyzer
                 InspectRewards(taskObj, unknownRewardTypes);
                 InspectEventCandidate(taskId, taskName, taskObj, knownEventTaskIds, eventCandidates);
 
-                if (!TryGetObject(taskObj, "conditions", out var conditionsObj)
-                    || !TryGetArray(conditionsObj, "AvailableForFinish", out var finishArray))
+                if (!TryGetObject(taskObj, "conditions", out var conditionsObj))
+                {
+                    continue;
+                }
+
+                CountUnknownConditions(conditionsObj, unknownConditionTypes);
+                if (!TryGetArray(conditionsObj, "AvailableForFinish", out var finishArray))
                 {
                     continue;
                 }
@@ -142,7 +151,9 @@ public static class TaskDatabaseAuditAnalyzer
                 IReadOnlyList<TaskIndexObjectiveDto> objectives;
                 try
                 {
-                    objectives = ConditionFlattener.BuildObjectives(roots, unknownConditionTypes);
+                    // Objective flattening may count a root again or combine its children into one leaf.
+                    objectiveDiagnostics.Clear();
+                    objectives = ConditionFlattener.BuildObjectives(roots, objectiveDiagnostics);
                 }
                 catch (TaskDataBoundsException ex)
                 {
@@ -210,7 +221,14 @@ public static class TaskDatabaseAuditAnalyzer
             UnresolvedZones: orderedUnresolved,
             UnclassifiedEventCandidates: eventCandidates
                 .OrderBy(e => e.TaskId, StringComparer.OrdinalIgnoreCase)
-                .ToList());
+                .ToList())
+        {
+            Warnings = configuredEventTaskIds
+                .Where(id => !dbTaskIds.Contains(id))
+                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+                .Select(id => $"Seasonal event task '{id}' from configs/quest.json is missing in templates/quests.json.")
+                .ToArray(),
+        };
 
         return new TaskDatabaseAuditResult(report, locationSignals);
     }
@@ -235,6 +253,18 @@ public static class TaskDatabaseAuditAnalyzer
 
         AppendCountDictionary(sb, "Unknown Condition Types", report.UnknownConditionTypes);
         AppendCountDictionary(sb, "Unknown Reward Types", report.UnknownRewardTypes);
+
+        if (report.Warnings.Count > 0)
+        {
+            sb.AppendLine("## Warnings");
+            sb.AppendLine();
+            foreach (var warning in report.Warnings)
+            {
+                sb.Append("- ").AppendLine(warning);
+            }
+
+            sb.AppendLine();
+        }
 
         sb.AppendLine("## Condition Data Errors");
         sb.AppendLine();
@@ -785,7 +815,7 @@ public static class TaskDatabaseAuditAnalyzer
         return locales;
     }
 
-    private static HashSet<string> CollectKnownEventTaskIds(string fullDbPath, EventTaskCatalogFileDto? catalog)
+    private static HashSet<string> CollectKnownEventTaskIds(EventTaskCatalogFileDto? catalog)
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (catalog is not null)
@@ -829,6 +859,12 @@ public static class TaskDatabaseAuditAnalyzer
             }
         }
 
+        return ids;
+    }
+
+    private static HashSet<string> ReadConfiguredEventTaskIds(string fullDbPath)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var taskConfigPath = Path.GetFullPath(Path.Combine(fullDbPath, "..", "configs", "quest.json"));
         if (File.Exists(taskConfigPath))
         {
@@ -904,6 +940,7 @@ public static class TaskDatabaseAuditAnalyzer
         {
             var conditionType = TryGetString(element, "conditionType");
             if (string.Equals(conditionType?.Trim(), "Quest", StringComparison.OrdinalIgnoreCase)
+                && !TaskExclusion.IsExclusion(ConditionFlattener.ReadTaskStatuses(element))
                 && element.TryGetProperty("target", out var targetProp))
             {
                 if (targetProp.ValueKind == JsonValueKind.String)
@@ -957,6 +994,53 @@ public static class TaskDatabaseAuditAnalyzer
         }
 
         dependents.Add(dependentTaskId);
+    }
+
+    private static HashSet<string> GetResolvableOverrideKeys(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? overrides)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (overrides is null)
+        {
+            return keys;
+        }
+
+        foreach (var (key, maps) in overrides)
+        {
+            if (!string.IsNullOrWhiteSpace(key)
+                && maps is not null
+                && maps.Any(map => MapIdentityRegistry.TryResolveCanonicalId(map) is not null))
+            {
+                keys.Add(key.Trim());
+            }
+        }
+
+        return keys;
+    }
+
+    private static void CountUnknownConditions(JsonElement element, Dictionary<string, int> counts)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                CountUnknownConditions(child, counts);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Object)
+        {
+            var type = (TryGetString(element, "conditionType") ?? TryGetString(element, "ConditionType"))?.Trim();
+            if (!string.IsNullOrEmpty(type) && !TaskConditionTypes.IsKnown(type))
+            {
+                counts.TryGetValue(type, out var count);
+                counts[type] = count + 1;
+            }
+
+            foreach (var child in element.EnumerateObject())
+            {
+                CountUnknownConditions(child.Value, counts);
+            }
+        }
     }
 
     private static void InspectRewards(JsonElement taskObj, Dictionary<string, int> unknownRewardTypes)

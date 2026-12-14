@@ -10,44 +10,41 @@ inside `NyxRaidCompanion-Server.dll`.
 
 - Zero external mod dependencies
 - Zero modifications to core SPT database files or the in-game version watermark
-- Zero outbound network requests, analytics, or telemetry (localhost only)
+- Zero outbound network requests, analytics, or telemetry
 
 ## Key Features
 
-- **Dashboard (Overview & Raid Prep, Required Items, Hideout, Gunsmith, Skills, Achievements, Traders & Kappa):**
-  Recommended next raid ranking, map synergies & weapon/time conflict alerts, **Keys to Bring** readiness (`In Pouch`
-  / `In Stash` / `Missing`, remaining uses, and trader buy/barter hints backed by `Assets/task-keys.json`),
-  **Required Exfils & Transits** (paid V-Ex fees, transit chains, and slot/world-event rules), live **Pre-Raid Loadout
-  Checker** against equipped weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (tasks, Hideout
-  stages, and pinned crafts), **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)`
-  items, `Hide Completed` / `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks),
-  shared Tasks vs. Hideout stash allocation (`Tasks First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
-  **Equipped-on-PMC** surplus protection (`equippedCount` protecting worn gear and equipped weapon attachments), and a
-  **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
-  Gunsmith, task keys, and `Ctrl+K` search), live **Achievements** tracking (via `/raidboard/api/achievements` &
-  `/raidboard/api/versions`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
-- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader task lists with locked-trader unlock hints, map task
-  breakdowns with quick Raid Prep jump, per-task **Personal Notes** (`data/notes.json`) with **`Has Note`** and
-  **`Modded`** quick filters, and full task + achievement reward reverse-lookup (`Unlocks`).
-- **Task Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
-  Lightkeeper/Kappa/BTR/choice-fork tracking, choice-fork & trader-derank pre-hand-in warnings, live `AvailableAfter`
-  time-gate countdowns, and **Daily/Weekly Operational Triage** for active repeatable tasks.
-- **Live Stash, Hand-In Ready & Task Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Task
-  Pouch** alerts when `QuestRaidItems` holds perishable task items, and a **Post-Raid Recap** diff feed (including
-  newly unlocked achievements).
-- **Hideout Integration, `Ctrl+K` Search & Companion Layout:** Live station readiness, non-FIR Hideout mod detection,
-  construction countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains,
-  **Craftable in Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and
-  **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, `?` keyboard-shortcuts overlay,
-  Settings JSON Backup/Restore (`nyx-raid-companion-backup` v2 export with v1 import), **17 SPT locales**, and a
-  responsive layout for desktops, vertical side-monitors, tablets, and phones.
+The top bar organizes the Raid Board into six primary views (`1`–`6` hotkeys):
 
-The top bar organizes the Raid Board into six primary views: **Raid Prep**, **Tasks**, **Task Tree**,
-**Stash & Hideout**, **Dossier**, and **Settings**.
+- **Raid Prep:** Recommended next-raid map ranking, map synergies and weapon/time-window conflict alerts,
+  **Keys to Bring** readiness (`In Pouch` / `On PMC` / `In Stash` / `Missing`, remaining uses, and trader buy/barter
+  hints backed by `Assets/task-keys.json`), **Required Exfils & Transits** (paid V-Ex fees, transit chains, and
+  conditional slot/gear rules), live **Pre-Raid Loadout Checker** against equipped weapons/mods/gear/cargo and V-Ex
+  cash, and **Global Pinned Loot Goals** combining tasks, Hideout stages, and pinned crafts.
+- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader task lists with locked-trader unlock hints and active
+  daily/weekly operational triage, map task breakdowns with quick Raid Prep jump, per-task **Personal Notes**
+  (`data/notes.json`) with **`Has Note`** and **`Modded`** quick filters, and reverse reward lookup across tasks and
+  achievements (`Unlocks`).
+- **Task Tree:** Interactive prerequisite graph per trader (`dagre`) with Focus Path ancestry/downstream views,
+  completed-node dimming, Lightkeeper/Kappa/BTR tracking, directed choice-fork & trader-derank warnings, and live
+  `AvailableAfter` time-gate countdowns.
+- **Stash & Hideout (`Required Items`, `Hideout`, `Gunsmith`):** Shared Tasks + Hideout + Pinned Crafts stash
+  allocation (`Tasks First` / `Balanced` / `Hideout First`) with **Keep / Safe to Sell** verdicts, **Equipped-on-PMC**
+  surplus protection, a **Surplus / Safe to Sell** filter, and **Trader Buy & Barter** offers; live Hideout station
+  readiness, non-FIR Hideout mod detection, construction timers, active crafts (`Ready to Collect`), recursive upgrade
+  chains, and **Craftable in Hideout** suggestions with craft pinning; plus Gunsmith hardware/spec readiness.
+- **Dossier (`Overview`, `Traders & Kappa`, `Skills`, `Achievements`):** Level/XP milestone forecast, instant
+  **Hand-In Ready in Stash** and perishable **In-Raid Task Pouch** alerts, **Crafting Availability**, Kappa progression
+  (`Playable Now` vs. `Locked Chain`) with **Next-Loyalty-Level** gaps, live skill progress against task/Hideout
+  thresholds, and SPT **Achievements** tracking.
+- **Settings, `Ctrl+K` Search & Companion UX:** Global `Ctrl+K` search with item Keep/Sell verdict parity, `?`
+  keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore (`nyx-raid-companion-backup`
+  v2 export with v1 import), **17 SPT locales**, one-click privacy-safe **Copy Diagnostics**, and a responsive layout
+  for desktops, vertical side-monitors, tablets, and phones.
 
 ## Requirements & Compatibility
 
-- **SPT Version:** SPT `4.1.6+` (`~4.1.6` compatibility range; see the `development-5.0` branch for SPT 5.0 support).
+- **SPT Version:** SPT `4.1.6+` (`~4.1.6` compatibility range).
 - **Dependencies:** None (standalone server mod; `.csproj` metadata and release packages do not require any external
   mods).
 - **Client Plugin Required:** No. Everything runs server-side and opens in any modern browser.
@@ -77,9 +74,10 @@ The top bar organizes the Raid Board into six primary views: **Raid Prep**, **Ta
   visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyx-raid-companion-backup` v2 with v1
   import), trigger an index rebuild if you add/update other task or Hideout mods, or press `?` anywhere for keyboard
   shortcuts.
-- **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
-  the Raid Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
-  of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/raidboard`.
+- **LAN / Companion Devices:** The Raid Board inherits the SPT HTTP server's bind address, which defaults to localhost
+  (`127.0.0.1`). Its endpoints are unauthenticated and intended for a single user. Binding SPT to a LAN interface in
+  `SPT_Data/configs/http.json` lets you visit `https://<host-lan-ip>:6969/raidboard` from another device. It also
+  exposes profile status, notes, pins, and the index rebuild endpoints to devices on that LAN.
 - **Runtime Data Files:** All user state files stay confined inside
   `SPT_Runtime/user/mods/NyxRaidCompanion/data/` (`locale.json`, `task-visibility.json`,
   `profile-selection.json`, `pins.json`, `notes.json`, `event-tasks.json`).
@@ -89,12 +87,20 @@ The top bar organizes the Raid Board into six primary views: **Raid Prep**, **Ta
 1. Stop the SPT Server.
 2. Delete the `SPT_Runtime/user/mods/NyxRaidCompanion/` folder.
 
-## Support
+## Troubleshooting & Support
+
+- **Browser HTTPS Warning:** SPT hosts endpoints over HTTPS using its local self-signed Kestrel certificate. Accept the
+  browser prompt when opening `https://127.0.0.1:6969/raidboard` (or `https://<host-lan-ip>:6969/raidboard` on a phone
+  or tablet).
+- **Fresh SPT Install / No PMC Yet:** If you open `/raidboard` before creating your first character in SPT Launcher and
+  Escape from Tarkov, Raid Board displays a waiting banner and syncs automatically within seconds once your PMC exists.
+- **Upgrading:** When updating from an older build, remove any old mod folder under `SPT_Runtime/user/mods/` before
+  extracting the new archive (preserve `data/*.json` if keeping existing pins/notes).
 
 If you hit an issue, please include:
 
-- Your SPT version and Nyx Raid Companion version (`build.json` / Top Bar or `/raidboard/api/meta`)
-- Relevant lines from `SPT_Runtime/user/logs/` and any browser console/network errors
+- The output from **Settings -> Copy Diagnostics** (redacts your nickname and profile ID automatically)
+- Relevant `[Nyx Raid Companion]` lines from `SPT_Runtime/user/logs/` and any browser console/network errors
 - Your mod list (especially mods that alter tasks, traders, or Hideout FIR rules)
 
 ## License & Third-Party Notices
@@ -207,15 +213,13 @@ before changing docs.
 ## Branches and releases
 
 - `4.1` is the active SPT 4.1.x maintenance and release branch.
-- `development-5.0` is the active SPT 5.0 development branch.
-- `development` is the legacy/shared integration branch.
 - `main` is the stable branch used for release snapshots and tags.
 
-GitHub Actions runs CI for pull requests and pushes targeting `main`, `development`, `4.1`, and `development-5.0`.
+GitHub Actions runs CI for pull requests and pushes targeting `main` and `4.1`.
 
-Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`, which verifies branch containment (`main`,
-`4.1`, or `development-5.0`), builds and packages `dist/*.zip` plus `.sha256` checksums, and creates an automated GitHub
-Release via `softprops/action-gh-release@v2` (marking tags containing `-`, such as `v0.2.0-pre.1`, as prereleases). See
+Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`. It verifies that the commit belongs to
+`main` or `4.1` and that the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums and creates a
+GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v0.2.0-pre.1`, are prereleases. See
 [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Future Roadmap (Tabled)

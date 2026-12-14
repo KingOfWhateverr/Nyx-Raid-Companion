@@ -15,17 +15,34 @@ public sealed partial class TaskIndexBuilder
         string apiVersion,
         TaskIndexStatsDto stats,
         IReadOnlyList<TaskIndexTaskDto> tasks,
-        string? localeCode = null)
+        string? localeCode = null,
+        string? taskKeyCatalogHash = null,
+        string? mapOverrideCatalogHash = null)
     {
+        var normalizedLocale = string.IsNullOrWhiteSpace(localeCode) ? null : localeCode.Trim();
+        var normalizedKeyHash = string.IsNullOrWhiteSpace(taskKeyCatalogHash) ? null : taskKeyCatalogHash.Trim();
+        var normalizedMapOverrideHash = string.IsNullOrWhiteSpace(mapOverrideCatalogHash) ? null : mapOverrideCatalogHash.Trim();
+
         // Serialize a stable projection (no timestamps, no build duration).
-        var payload = new
-        {
-            apiVersion,
-            parserRevision = RaidBoardVersions.IndexParserRevision,
-            localeCode = string.IsNullOrWhiteSpace(localeCode) ? null : localeCode.Trim(),
-            stats,
-            tasks
-        };
+        object payload = normalizedKeyHash is null && normalizedMapOverrideHash is null
+            ? new
+            {
+                apiVersion,
+                parserRevision = RaidBoardVersions.IndexParserRevision,
+                localeCode = normalizedLocale,
+                stats,
+                tasks
+            }
+            : new
+            {
+                apiVersion,
+                parserRevision = RaidBoardVersions.IndexParserRevision,
+                localeCode = normalizedLocale,
+                taskKeyCatalogHash = normalizedKeyHash,
+                mapOverrideCatalogHash = normalizedMapOverrideHash,
+                stats,
+                tasks
+            };
 
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
