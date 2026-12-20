@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
-  analyzeQuestInventory,
+  analyzeTaskInventory,
   buildRecapBaseline,
   diffRecapBaselines,
   evaluateRaidLoadout,
   findHandInReadyObjectives,
 } from "../domain/liveLoadout";
-import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
+import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import type {
   AchievementProgressResponseDto,
   HideoutProgressResponseDto,
   PmcLoadoutSnapshotDto,
-  QuestBranchDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
 const PRAPOR_ID = "54cb50c76803fa8b248b4571";
 const THERAPIST_ID = "54cb57776803fa99248b456e";
 
-function makeIndex(quests: QuestBranchDto[], indexVersion = "live-1") {
+function makeIndex(tasks: TaskBranchDto[], indexVersion = "live-1") {
   const meta: RaidBoardMetaDto = {
     modVersion: "4.1.0",
     indexVersion,
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "collector",
+    collectorTaskId: "collector",
     traders: [
       { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null },
       { traderId: THERAPIST_ID, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
@@ -39,47 +39,47 @@ function makeIndex(quests: QuestBranchDto[], indexVersion = "live-1") {
     ],
     specialItemTpls: [],
   };
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
     stats: {
       traderCount: 2,
-      questCount: quests.length,
-      leafCount: quests.length,
+      taskCount: tasks.length,
+      leafCount: tasks.length,
       unresolvedLeafCount: 0,
     },
     traders: [
       {
         traderId: PRAPOR_ID,
         name: "Prapor",
-        quests: quests.filter((q) => q.traderId === PRAPOR_ID),
+        tasks: tasks.filter((q) => q.traderId === PRAPOR_ID),
       },
       {
         traderId: THERAPIST_ID,
         name: "Therapist",
-        quests: quests.filter((q) => q.traderId === THERAPIST_ID),
+        tasks: tasks.filter((q) => q.traderId === THERAPIST_ID),
       },
     ],
   };
-  return buildQuestIndex(tree, meta);
+  return buildTaskIndex(tree, meta);
 }
 
-function makeQuest(
-  questId: string,
+function makeTask(
+  taskId: string,
   title: string,
   traderId: string,
-  objectives: QuestBranchDto["objectives"]
-): QuestBranchDto {
+  objectives: TaskBranchDto["objectives"]
+): TaskBranchDto {
   return {
-    questId,
-    questName: title,
+    taskId,
+    taskName: title,
     title,
     traderId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -89,7 +89,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives,
     failConditions: [],
     failRules: [],
@@ -106,7 +106,7 @@ describe("liveLoadout domain engine", () => {
     expect(res.checks).toHaveLength(0);
   });
 
-  it("evaluates bring items, quest items, single-weapon mod rules, DNF equipment, and forbidden items", () => {
+  it("evaluates bring items, task items, single-weapon mod rules, DNF equipment, and forbidden items", () => {
     const markerTpl = "tpl-marker";
     const cameraTpl = "tpl-camera";
     const folderTpl = "tpl-folder-0022";
@@ -120,16 +120,16 @@ describe("liveLoadout domain engine", () => {
     const rigAltTpl = "tpl-idea-rig";
     const nvgTpl = "tpl-gpnvg";
 
-    const quests: QuestBranchDto[] = [
-      makeQuest("q-plant", "Plant Prep", PRAPOR_ID, [
+    const tasks: TaskBranchDto[] = [
+      makeTask("q-plant", "Plant Prep", PRAPOR_ID, [
         {
           objectiveId: "obj-marker",
           conditionId: "c-marker",
           rootConditionId: "c-marker",
-          questId: "q-plant",
+          taskId: "q-plant",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "PlaceBeacon",
-          targetQuestId: null,
+          taskType: "PlaceBeacon",
+          targetTaskId: null,
           conditionText: "Mark 3 tankers",
           requiredCount: 3,
           requiredItems: [
@@ -151,10 +151,10 @@ describe("liveLoadout domain engine", () => {
           objectiveId: "obj-cam",
           conditionId: "c-cam",
           rootConditionId: "c-cam",
-          questId: "q-plant",
+          taskId: "q-plant",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Stash 1 WI-FI Camera",
           requiredCount: 1,
           requiredItems: [
@@ -176,10 +176,10 @@ describe("liveLoadout domain engine", () => {
           objectiveId: "obj-folder",
           conditionId: "c-folder",
           rootConditionId: "c-folder",
-          questId: "q-plant",
+          taskId: "q-plant",
           map: { id: "factory4_night", name: "Factory", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Leave Document 0022",
           requiredCount: 1,
           requiredItems: [
@@ -189,7 +189,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -199,15 +199,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-test-drive", "Test Drive", PRAPOR_ID, [
+      makeTask("q-test-drive", "Test Drive", PRAPOR_ID, [
         {
           objectiveId: "obj-td",
           conditionId: "c-td",
           rootConditionId: "c-td",
-          questId: "q-test-drive",
+          taskId: "q-test-drive",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kills",
-          targetQuestId: null,
+          taskType: "Kills",
+          targetTaskId: null,
           conditionText: "Eliminate PMCs with M1A + Hybrid 46 + REAP-IR",
           requiredCount: 5,
           requiredItems: null,
@@ -232,11 +232,11 @@ describe("liveLoadout domain engine", () => {
       ]),
     ];
 
-    const index = makeIndex(quests);
+    const index = makeIndex(tasks);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-plant",
-        status: QuestStatus.Started,
+        taskId: "q-plant",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [
           {
@@ -249,8 +249,8 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-test-drive",
-        status: QuestStatus.Started,
+        taskId: "q-test-drive",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -297,8 +297,8 @@ describe("liveLoadout domain engine", () => {
           inSecuredContainerCount: 2,
         },
       ],
-      questRaidItems: [],
-      questStashItems: [{ itemId: "qi-1", templateId: folderTpl, label: "Secure Folder 0022" }],
+      taskRaidItems: [],
+      taskStashItems: [{ itemId: "qi-1", templateId: folderTpl, label: "Secure Folder 0022" }],
     };
 
     const customsEval = evaluateRaidLoadout("bigmap", index, statusMaps, stacks, badLoadout);
@@ -335,7 +335,7 @@ describe("liveLoadout domain engine", () => {
       expect.arrayContaining(["GPNVG-18", "FLIR RS-32"])
     );
 
-    // Factory check (normalized from factory4_night -> factory4_day): quest item in Quest Stash -> pack_from_stash
+    // Factory check (normalized from factory4_night -> factory4_day): task item in Quest Stash -> pack_from_stash
     const factoryEval = evaluateRaidLoadout(
       "factory4_night",
       index,
@@ -344,9 +344,9 @@ describe("liveLoadout domain engine", () => {
       badLoadout
     );
     expect(factoryEval.checks).toHaveLength(1);
-    expect(factoryEval.checks[0].kind).toBe("quest_item");
+    expect(factoryEval.checks[0].kind).toBe("task_item");
     expect(factoryEval.checks[0].status).toBe("pack_from_stash");
-    expect(factoryEval.checks[0].inQuestStashCount).toBe(1);
+    expect(factoryEval.checks[0].inTaskStashCount).toBe(1);
 
     // "all" map evaluates both Customs and Factory objectives
     const allEval = evaluateRaidLoadout("all", index, statusMaps, stacks, badLoadout);
@@ -388,8 +388,8 @@ describe("liveLoadout domain engine", () => {
           inSecuredContainerCount: 0,
         },
       ],
-      questRaidItems: [{ itemId: "qi-1", templateId: folderTpl, label: "Secure Folder 0022" }],
-      questStashItems: [],
+      taskRaidItems: [{ itemId: "qi-1", templateId: folderTpl, label: "Secure Folder 0022" }],
+      taskStashItems: [],
     };
 
     const readyCustoms = evaluateRaidLoadout("bigmap", index, statusMaps, stacks, readyLoadout);
@@ -425,23 +425,23 @@ describe("liveLoadout domain engine", () => {
     expect(forbiddenM1aEval.checks.some((c) => c.kind === "forbidden_mod")).toBe(true);
   });
 
-  it("analyzes quest raid/stash inventory risk and hand-in ready objectives", () => {
+  it("analyzes task raid/stash inventory risk and hand-in ready objectives", () => {
     const watchTpl = "tpl-watch";
     const folderTpl = "tpl-folder";
-    const unknownTpl = "tpl-unknown-quest";
+    const unknownTpl = "tpl-unknown-task";
     const salewaTpl = "tpl-salewa";
     const dogtagTpl = "tpl-dogtag";
 
-    const quests: QuestBranchDto[] = [
-      makeQuest("q-checking", "Checking", PRAPOR_ID, [
+    const tasks: TaskBranchDto[] = [
+      makeTask("q-checking", "Checking", PRAPOR_ID, [
         {
           objectiveId: "obj-handover-watch",
           conditionId: "c-ho-watch",
           rootConditionId: "c-ho-watch",
-          questId: "q-checking",
+          taskId: "q-checking",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over Bronze pocket watch",
           requiredCount: 1,
           requiredItems: [
@@ -451,7 +451,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -461,15 +461,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-delivery", "Delivery", PRAPOR_ID, [
+      makeTask("q-delivery", "Delivery", PRAPOR_ID, [
         {
           objectiveId: "obj-plant-folder",
           conditionId: "c-plant-folder",
           rootConditionId: "c-plant-folder",
-          questId: "q-delivery",
+          taskId: "q-delivery",
           map: { id: "factory4_day", name: "Factory", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Leave folder in Factory",
           requiredCount: 1,
           requiredItems: [
@@ -479,7 +479,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -489,15 +489,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-shortage", "Shortage", THERAPIST_ID, [
+      makeTask("q-shortage", "Shortage", THERAPIST_ID, [
         {
           objectiveId: "obj-salewa",
           conditionId: "c-salewa",
           rootConditionId: "c-salewa",
-          questId: "q-shortage",
+          taskId: "q-shortage",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over 3 Salewas",
           requiredCount: 3,
           requiredItems: [
@@ -516,15 +516,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-punisher", "Punisher", PRAPOR_ID, [
+      makeTask("q-punisher", "Punisher", PRAPOR_ID, [
         {
           objectiveId: "obj-dogtag",
           conditionId: "c-dogtag",
           rootConditionId: "c-dogtag",
-          questId: "q-punisher",
+          taskId: "q-punisher",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over Lv.15+ dogtag",
           requiredCount: 2,
           requiredItems: [
@@ -546,23 +546,23 @@ describe("liveLoadout domain engine", () => {
       ]),
     ];
 
-    const index = makeIndex(quests);
+    const index = makeIndex(tasks);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-checking",
-        status: QuestStatus.AvailableForFinish,
+        taskId: "q-checking",
+        status: TaskStatus.AvailableForFinish,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-delivery",
-        status: QuestStatus.Started,
+        taskId: "q-delivery",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-shortage",
-        status: QuestStatus.Started,
+        taskId: "q-shortage",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [
           {
@@ -575,8 +575,8 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-punisher",
-        status: QuestStatus.Started,
+        taskId: "q-punisher",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -586,21 +586,21 @@ describe("liveLoadout domain engine", () => {
       equippedWeapons: [],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [
+      taskRaidItems: [
         { itemId: "id-b", templateId: unknownTpl, label: "Mystery Case" },
         { itemId: "id-a", templateId: watchTpl, label: "Bronze pocket watch" },
       ],
-      questStashItems: [{ itemId: "id-c", templateId: folderTpl, label: "Secure Folder" }],
+      taskStashItems: [{ itemId: "id-c", templateId: folderTpl, label: "Secure Folder" }],
     };
 
-    const repeatables: RepeatableQuestDto[] = [
+    const repeatables: RepeatableTaskDto[] = [
       {
-        questId: "rep-ho",
+        taskId: "rep-ho",
         category: "Daily",
         traderId: THERAPIST_ID,
         traderName: "Therapist",
         title: "Daily Meds",
-        status: QuestStatus.Started,
+        status: TaskStatus.Started,
         endTimeUnix: null,
         xpReward: 1500,
         rewards: [],
@@ -628,7 +628,7 @@ describe("liveLoadout domain engine", () => {
       },
     ];
 
-    const risk = analyzeQuestInventory(loadout, index, statusMaps, repeatables);
+    const risk = analyzeTaskInventory(loadout, index, statusMaps, repeatables);
     expect(risk.hasLoadoutData).toBe(true);
     expect(risk.atRiskCount).toBe(2);
     expect(risk.stashCount).toBe(1);
@@ -648,27 +648,44 @@ describe("liveLoadout domain engine", () => {
     ];
 
     const handIns = findHandInReadyObjectives(index, statusMaps, stacks, loadout, {
-      repeatableQuests: repeatables,
+      repeatableTasks: repeatables,
     });
-    expect(handIns.alerts).toHaveLength(4); // Checking watch + Shortage Salewa + Daily Meds Salewa + Punisher Dogtags
+    // Shared stash pool prevents double-counting 2 FIR Salewas across Shortage (2) + Daily Meds (1):
+    // story Shortage claims the 2 FIR Salewas first, leaving 3 simultaneously ready hand-ins
+    expect(handIns.alerts).toHaveLength(3); // Checking watch + Shortage Salewa + Punisher Dogtags
     expect(handIns.byTraderId.get(PRAPOR_ID)).toBe(2);
-    expect(handIns.byTraderId.get(THERAPIST_ID)).toBe(2);
-    expect(handIns.byQuestId.get("q-shortage")?.[0].remainingNeeded).toBe(2);
-    expect(handIns.byQuestId.get("q-checking")?.[0].isQuestItem).toBe(true);
+    expect(handIns.byTraderId.get(THERAPIST_ID)).toBe(1);
+    expect(handIns.byTaskId.get("q-shortage")?.[0].remainingNeeded).toBe(2);
+    expect(handIns.byTaskId.get("q-checking")?.[0].isTaskItem).toBe(true);
+
+    // With 3 FIR Salewas, both Shortage (2) and Daily Meds (1) are simultaneously hand-in ready
+    const stacksWithExtraFirSalewa: RequiredItemInventoryStackDto[] = [
+      { templateId: salewaTpl, count: 3, foundInRaid: true },
+      ...stacks.slice(1),
+    ];
+    const allFourHandIns = findHandInReadyObjectives(
+      index,
+      statusMaps,
+      stacksWithExtraFirSalewa,
+      loadout,
+      { repeatableTasks: repeatables }
+    );
+    expect(allFourHandIns.alerts).toHaveLength(4);
+    expect(allFourHandIns.byTraderId.get(THERAPIST_ID)).toBe(2);
   });
 
   it("diffs post-raid baselines accurately and respects profileId and indexVersion guards", () => {
     const salewaTpl = "tpl-salewa";
     const watchTpl = "tpl-watch";
-    const q1 = makeQuest("q1", "Shortage", THERAPIST_ID, [
+    const q1 = makeTask("q1", "Shortage", THERAPIST_ID, [
       {
         objectiveId: "o1",
         conditionId: "c1",
         rootConditionId: "c1",
-        questId: "q1",
+        taskId: "q1",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over 3 Salewa",
         requiredCount: 3,
         requiredItems: [
@@ -687,15 +704,15 @@ describe("liveLoadout domain engine", () => {
         children: [],
       },
     ]);
-    const q2 = makeQuest("q2", "Next Quest", PRAPOR_ID, [
+    const q2 = makeTask("q2", "Next Quest", PRAPOR_ID, [
       {
         objectiveId: "o2",
         conditionId: "c2",
         rootConditionId: "c2",
-        questId: "q2",
+        taskId: "q2",
         map: { id: "bigmap", name: "Customs", source: "LocationId" },
-        questType: "Kills",
-        targetQuestId: null,
+        taskType: "Kills",
+        targetTaskId: null,
         conditionText: "Eliminate 5 Scavs",
         requiredCount: 5,
         requiredItems: null,
@@ -706,15 +723,15 @@ describe("liveLoadout domain engine", () => {
         children: [],
       },
     ]);
-    const qNewSeasonal = makeQuest("q-seasonal", "Christmas Quest", PRAPOR_ID, []);
+    const qNewSeasonal = makeTask("q-seasonal", "Christmas Quest", PRAPOR_ID, []);
 
     const indexV1 = makeIndex([q1, q2], "v1");
     const indexV2 = makeIndex([q1, q2, qNewSeasonal], "v2");
 
     const prevStatus = buildLiveStatusMaps([
       {
-        questId: "q1",
-        status: QuestStatus.Started,
+        taskId: "q1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [
           {
@@ -727,8 +744,8 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q2",
-        status: QuestStatus.Locked,
+        taskId: "q2",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
@@ -739,7 +756,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "v1",
       level: 14,
       experience: 100000,
-      questIndex: indexV1,
+      taskIndex: indexV1,
       statusMaps: prevStatus,
       inventoryStacks: [{ templateId: salewaTpl, count: 1, foundInRaid: true }],
       loadout: null,
@@ -748,8 +765,8 @@ describe("liveLoadout domain engine", () => {
 
     const nextStatus = buildLiveStatusMaps([
       {
-        questId: "q1",
-        status: QuestStatus.AvailableForFinish,
+        taskId: "q1",
+        status: TaskStatus.AvailableForFinish,
         completedConditionIds: ["c1"],
         objectives: [
           {
@@ -762,14 +779,14 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q2",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q2",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-seasonal",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-seasonal",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
@@ -780,15 +797,15 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "v2",
       level: 15,
       experience: 108500,
-      questIndex: indexV2,
+      taskIndex: indexV2,
       statusMaps: nextStatus,
       inventoryStacks: [{ templateId: salewaTpl, count: 3, foundInRaid: true }],
       loadout: {
         equippedWeapons: [],
         equippedGear: [],
         carriedItems: [],
-        questRaidItems: [{ itemId: "qr-1", templateId: watchTpl, label: "Bronze pocket watch" }],
-        questStashItems: [],
+        taskRaidItems: [{ itemId: "qr-1", templateId: watchTpl, label: "Bronze pocket watch" }],
+        taskStashItems: [],
       },
       capturedAtUtc: "2026-01-01T00:10:00Z",
     });
@@ -801,16 +818,16 @@ describe("liveLoadout domain engine", () => {
 
     expect(events.some((e) => e.kind === "level_up" && e.delta === 1)).toBe(true);
     expect(events.some((e) => e.kind === "xp_gained" && e.delta === 8500)).toBe(true);
-    expect(events.some((e) => e.kind === "quest_ready" && e.questId === "q1")).toBe(true);
-    expect(events.some((e) => e.kind === "objective_completed" && e.questId === "q1")).toBe(true);
-    expect(events.some((e) => e.kind === "quest_unlocked" && e.questId === "q2")).toBe(true);
+    expect(events.some((e) => e.kind === "task_ready" && e.taskId === "q1")).toBe(true);
+    expect(events.some((e) => e.kind === "objective_completed" && e.taskId === "q1")).toBe(true);
+    expect(events.some((e) => e.kind === "task_unlocked" && e.taskId === "q2")).toBe(true);
     expect(
       events.some((e) => e.kind === "item_acquired" && e.tpl === salewaTpl && e.delta === 2)
     ).toBe(true);
-    expect(events.some((e) => e.kind === "quest_raid_item" && e.tpl === watchTpl)).toBe(true);
+    expect(events.some((e) => e.kind === "task_raid_item" && e.tpl === watchTpl)).toBe(true);
 
-    // indexVersion mismatch guard: newly visible q-seasonal MUST NOT trigger quest_unlocked!
-    expect(events.some((e) => e.questId === "q-seasonal")).toBe(false);
+    // indexVersion mismatch guard: newly visible q-seasonal MUST NOT trigger task_unlocked!
+    expect(events.some((e) => e.taskId === "q-seasonal")).toBe(false);
   });
 
   it("evaluates weapon + mod DNF combinations, unequipped/missing mods, and exclusive scope violations", () => {
@@ -823,16 +840,16 @@ describe("liveLoadout domain engine", () => {
     const puScopeTpl = "tpl-pu-scope";
     const tac30Tpl = "tpl-tac30";
 
-    const quests: QuestBranchDto[] = [
-      makeQuest("q-silent", "Silent Caliber", PRAPOR_ID, [
+    const tasks: TaskBranchDto[] = [
+      makeTask("q-silent", "Silent Caliber", PRAPOR_ID, [
         {
           objectiveId: "obj-silent",
           conditionId: "c-silent",
           rootConditionId: "c-silent",
-          questId: "q-silent",
+          taskId: "q-silent",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kills",
-          targetQuestId: null,
+          taskType: "Kills",
+          targetTaskId: null,
           conditionText: "Eliminate targets with suppressed 12ga shotgun",
           requiredCount: 10,
           requiredItems: null,
@@ -851,15 +868,15 @@ describe("liveLoadout domain engine", () => {
           },
         },
       ]),
-      makeQuest("q-ts1", "Tarkov Shooter - Part 1", PRAPOR_ID, [
+      makeTask("q-ts1", "Tarkov Shooter - Part 1", PRAPOR_ID, [
         {
           objectiveId: "obj-ts1",
           conditionId: "c-ts1",
           rootConditionId: "c-ts1",
-          questId: "q-ts1",
+          taskId: "q-ts1",
           map: { id: "woods", name: "Woods", source: "LocationId" },
-          questType: "Kills",
-          targetQuestId: null,
+          taskType: "Kills",
+          targetTaskId: null,
           conditionText: "Eliminate Scavs with bolt-action rifle without optics",
           requiredCount: 5,
           requiredItems: null,
@@ -878,17 +895,17 @@ describe("liveLoadout domain engine", () => {
       ]),
     ];
 
-    const index = makeIndex(quests);
+    const index = makeIndex(tasks);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-silent",
-        status: QuestStatus.Started,
+        taskId: "q-silent",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-ts1",
-        status: QuestStatus.Started,
+        taskId: "q-ts1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -906,8 +923,8 @@ describe("liveLoadout domain engine", () => {
       ],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(dnfReady.overallStatus).toBe("ready");
     expect(dnfReady.checks.find((c) => c.kind === "weapon")?.status).toBe("ready");
@@ -927,8 +944,8 @@ describe("liveLoadout domain engine", () => {
       ],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(wrongGunNoStash.overallStatus).toBe("missing");
     expect(wrongGunNoStash.checks.find((c) => c.kind === "weapon")?.status).toBe("missing");
@@ -954,8 +971,8 @@ describe("liveLoadout domain engine", () => {
         ],
         equippedGear: [],
         carriedItems: [],
-        questRaidItems: [],
-        questStashItems: [],
+        taskRaidItems: [],
+        taskStashItems: [],
       }
     );
     expect(wrongGunInStash.overallStatus).toBe("attention");
@@ -976,8 +993,8 @@ describe("liveLoadout domain engine", () => {
       ],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(bareGunNoMod.checks.find((c) => c.kind === "weapon")?.status).toBe("ready");
     expect(bareGunNoMod.checks.find((c) => c.kind === "weapon_mod")?.status).toBe("missing");
@@ -997,8 +1014,8 @@ describe("liveLoadout domain engine", () => {
       ],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(mixedForbidden.overallStatus).toBe("forbidden");
     const forbiddenSilent = mixedForbidden.checks.find((c) => c.kind === "forbidden_mod")!;
@@ -1018,8 +1035,8 @@ describe("liveLoadout domain engine", () => {
       ],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(ts1Violation.overallStatus).toBe("forbidden");
     const ts1Forbidden = ts1Violation.checks.find((c) => c.kind === "forbidden_mod")!;
@@ -1035,18 +1052,18 @@ describe("liveLoadout domain engine", () => {
     const nvgTpl = "tpl-n15";
     const markerTpl = "tpl-marker";
     const jammerTpl = "tpl-jammer";
-    const caseTpl = "tpl-quest-case";
+    const caseTpl = "tpl-task-case";
 
-    const quests: QuestBranchDto[] = [
-      makeQuest("q-setup", "Setup", PRAPOR_ID, [
+    const tasks: TaskBranchDto[] = [
+      makeTask("q-setup", "Setup", PRAPOR_ID, [
         {
           objectiveId: "obj-setup",
           conditionId: "c-setup",
           rootConditionId: "c-setup",
-          questId: "q-setup",
+          taskId: "q-setup",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kills",
-          targetQuestId: null,
+          taskType: "Kills",
+          targetTaskId: null,
           conditionText: "Eliminate PMCs wearing Ushanka and Scav vest",
           requiredCount: 8,
           requiredItems: null,
@@ -1061,15 +1078,15 @@ describe("liveLoadout domain engine", () => {
           },
         },
       ]),
-      makeQuest("q-unprotected", "Unprotected but Dangerous", THERAPIST_ID, [
+      makeTask("q-unprotected", "Unprotected but Dangerous", THERAPIST_ID, [
         {
           objectiveId: "obj-unprotected",
           conditionId: "c-unprotected",
           rootConditionId: "c-unprotected",
-          questId: "q-unprotected",
+          taskId: "q-unprotected",
           map: { id: "woods", name: "Woods", source: "LocationId" },
-          questType: "Kills",
-          targetQuestId: null,
+          taskType: "Kills",
+          targetTaskId: null,
           conditionText: "Eliminate Scavs without body armor or NVGs",
           requiredCount: 5,
           requiredItems: null,
@@ -1084,15 +1101,15 @@ describe("liveLoadout domain engine", () => {
           },
         },
       ]),
-      makeQuest("q-bring", "Supply Drop", PRAPOR_ID, [
+      makeTask("q-bring", "Supply Drop", PRAPOR_ID, [
         {
           objectiveId: "obj-jammer",
           conditionId: "c-jammer",
           rootConditionId: "c-jammer",
-          questId: "q-bring",
+          taskId: "q-bring",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "PlaceBeacon",
-          targetQuestId: null,
+          taskType: "PlaceBeacon",
+          targetTaskId: null,
           conditionText: "Plant 2 Signal Jammers",
           requiredCount: 2,
           requiredItems: [
@@ -1114,10 +1131,10 @@ describe("liveLoadout domain engine", () => {
           objectiveId: "obj-marker-miss",
           conditionId: "c-marker-miss",
           rootConditionId: "c-marker-miss",
-          questId: "q-bring",
+          taskId: "q-bring",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Place 1 Marker",
           requiredCount: 1,
           requiredItems: [
@@ -1139,10 +1156,10 @@ describe("liveLoadout domain engine", () => {
           objectiveId: "obj-case",
           conditionId: "c-case",
           rootConditionId: "c-case",
-          questId: "q-bring",
+          taskId: "q-bring",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Stash Quest Case",
           requiredCount: 1,
           requiredItems: [
@@ -1152,7 +1169,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -1164,29 +1181,29 @@ describe("liveLoadout domain engine", () => {
       ]),
     ];
 
-    const index = makeIndex(quests);
+    const index = makeIndex(tasks);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-setup",
-        status: QuestStatus.Started,
+        taskId: "q-setup",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-unprotected",
-        status: QuestStatus.Started,
+        taskId: "q-unprotected",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-bring",
-        status: QuestStatus.Started,
+        taskId: "q-bring",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
-    // Ready multi-piece gear + rig/pocket jammer (not secure container) + quest item in questRaidItems + missing marker
+    // Ready multi-piece gear + rig/pocket jammer (not secure container) + task item in taskRaidItems + missing marker
     const customsPartial = evaluateRaidLoadout(
       "bigmap",
       index,
@@ -1207,8 +1224,8 @@ describe("liveLoadout domain engine", () => {
             inSecuredContainerCount: 0,
           },
         ],
-        questRaidItems: [{ itemId: "qc-1", templateId: caseTpl, label: "Quest Case" }],
-        questStashItems: [],
+        taskRaidItems: [{ itemId: "qc-1", templateId: caseTpl, label: "Quest Case" }],
+        taskStashItems: [],
       }
     );
 
@@ -1225,12 +1242,12 @@ describe("liveLoadout domain engine", () => {
     expect(markerMissing.status).toBe("missing");
 
     const caseReady = customsPartial.checks.find((c) => c.objectiveId === "obj-case")!;
-    expect(caseReady.kind).toBe("quest_item");
+    expect(caseReady.kind).toBe("task_item");
     expect(caseReady.status).toBe("ready");
     expect(caseReady.packedCount).toBe(1);
-    expect(caseReady.inQuestStashCount).toBe(0);
+    expect(caseReady.inTaskStashCount).toBe(0);
 
-    // Jammer packed in pockets/rig (2/2, inSecuredContainerCount: 0) vs missing quest item
+    // Jammer packed in pockets/rig (2/2, inSecuredContainerCount: 0) vs missing task item
     const rigPackedEval = evaluateRaidLoadout("bigmap", index, statusMaps, [], {
       equippedWeapons: [],
       equippedGear: [{ templateId: ushankaTpl, label: "Ushanka", slotId: "Headwear" }],
@@ -1243,8 +1260,8 @@ describe("liveLoadout domain engine", () => {
           inSecuredContainerCount: 0,
         },
       ],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     const setupMissingVest = rigPackedEval.checks.find((c) => c.objectiveId === "obj-setup")!;
     expect(setupMissingVest.status).toBe("partial");
@@ -1264,8 +1281,8 @@ describe("liveLoadout domain engine", () => {
       equippedWeapons: [],
       equippedGear: [{ templateId: pacaTpl, label: "PACA Soft Armor", slotId: "ArmorVest" }],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     });
     expect(woodsArmorViolation.overallStatus).toBe("forbidden");
     const armorCheck = woodsArmorViolation.checks.find((c) => c.kind === "forbidden_gear")!;
@@ -1273,23 +1290,23 @@ describe("liveLoadout domain engine", () => {
     expect(armorCheck.offendingItems).toEqual(["PACA Soft Armor"]);
   });
 
-  it("handles null loadout and deterministic riskSignature in analyzeQuestInventory, plus negative qualifier/FIR cases in findHandInReadyObjectives", () => {
+  it("handles null loadout and deterministic riskSignature in analyzeTaskInventory, plus negative qualifier/FIR cases in findHandInReadyObjectives", () => {
     const salewaTpl = "tpl-salewa";
     const bandageTpl = "tpl-bandage";
     const dogtagTpl = "tpl-dogtag";
     const watchTpl = "tpl-watch";
     const folderTpl = "tpl-folder";
 
-    const quests: QuestBranchDto[] = [
-      makeQuest("q-fir", "FIR Meds", THERAPIST_ID, [
+    const tasks: TaskBranchDto[] = [
+      makeTask("q-fir", "FIR Meds", THERAPIST_ID, [
         {
           objectiveId: "obj-fir",
           conditionId: "c-fir",
           rootConditionId: "c-fir",
-          questId: "q-fir",
+          taskId: "q-fir",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over 2 FIR Salewas",
           requiredCount: 2,
           requiredItems: [
@@ -1308,15 +1325,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-nonfir", "Standard Meds", THERAPIST_ID, [
+      makeTask("q-nonfir", "Standard Meds", THERAPIST_ID, [
         {
           objectiveId: "obj-nonfir",
           conditionId: "c-nonfir",
           rootConditionId: "c-nonfir",
-          questId: "q-nonfir",
+          taskId: "q-nonfir",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over 2 Bandages",
           requiredCount: 2,
           requiredItems: [
@@ -1335,15 +1352,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-tags", "Dogtag Collection", PRAPOR_ID, [
+      makeTask("q-tags", "Dogtag Collection", PRAPOR_ID, [
         {
           objectiveId: "obj-tags",
           conditionId: "c-tags",
           rootConditionId: "c-tags",
-          questId: "q-tags",
+          taskId: "q-tags",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over Lv.15+ dogtag",
           requiredCount: 1,
           requiredItems: [
@@ -1363,15 +1380,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-watch", "Pocket Watch", PRAPOR_ID, [
+      makeTask("q-watch", "Pocket Watch", PRAPOR_ID, [
         {
           objectiveId: "obj-watch",
           conditionId: "c-watch",
           rootConditionId: "c-watch",
-          questId: "q-watch",
+          taskId: "q-watch",
           map: null,
-          questType: "HandoverItem",
-          targetQuestId: null,
+          taskType: "HandoverItem",
+          targetTaskId: null,
           conditionText: "Hand over Bronze pocket watch",
           requiredCount: 1,
           requiredItems: [
@@ -1381,7 +1398,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -1391,15 +1408,15 @@ describe("liveLoadout domain engine", () => {
           children: [],
         },
       ]),
-      makeQuest("q-future", "Future Delivery", PRAPOR_ID, [
+      makeTask("q-future", "Future Delivery", PRAPOR_ID, [
         {
           objectiveId: "obj-future",
           conditionId: "c-future",
           rootConditionId: "c-future",
-          questId: "q-future",
+          taskId: "q-future",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Leave folder",
           requiredCount: 1,
           requiredItems: [
@@ -1409,7 +1426,7 @@ describe("liveLoadout domain engine", () => {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -1421,12 +1438,12 @@ describe("liveLoadout domain engine", () => {
       ]),
     ];
 
-    const index = makeIndex(quests);
+    const index = makeIndex(tasks);
     const statusMaps = buildLiveStatusMaps([
-      { questId: "q-fir", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-fir", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
       {
-        questId: "q-nonfir",
-        status: QuestStatus.Started,
+        taskId: "q-nonfir",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [
           {
@@ -1438,22 +1455,22 @@ describe("liveLoadout domain engine", () => {
           },
         ],
       },
-      { questId: "q-tags", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-tags", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
       {
-        questId: "q-watch",
-        status: QuestStatus.Started,
+        taskId: "q-watch",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-future",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-future",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
-    expect(analyzeQuestInventory(null, index, statusMaps)).toEqual({
+    expect(analyzeTaskInventory(null, index, statusMaps)).toEqual({
       hasLoadoutData: false,
       raidItems: [],
       stashItems: [],
@@ -1468,20 +1485,20 @@ describe("liveLoadout domain engine", () => {
       equippedWeapons: [],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [
+      taskRaidItems: [
         { itemId: "i-2", templateId: folderTpl, label: "Secure Folder" },
         { itemId: "i-1", templateId: watchTpl, label: "Bronze pocket watch" },
       ],
-      questStashItems: [{ itemId: "s-1", templateId: watchTpl, label: "Bronze pocket watch" }],
+      taskStashItems: [{ itemId: "s-1", templateId: watchTpl, label: "Bronze pocket watch" }],
     };
     const loadoutOrderB: PmcLoadoutSnapshotDto = {
       ...loadoutOrderA,
-      questRaidItems: [...loadoutOrderA.questRaidItems].reverse(),
-      questStashItems: [],
+      taskRaidItems: [...loadoutOrderA.taskRaidItems].reverse(),
+      taskStashItems: [],
     };
 
-    const riskA = analyzeQuestInventory(loadoutOrderA, index, statusMaps);
-    const riskB = analyzeQuestInventory(loadoutOrderB, index, statusMaps);
+    const riskA = analyzeTaskInventory(loadoutOrderA, index, statusMaps);
+    const riskB = analyzeTaskInventory(loadoutOrderB, index, statusMaps);
     expect(riskA.riskSignature).toBe(riskB.riskSignature);
     expect(riskA.raidItems.every((r) => r.isAtRiskInRaidPouch)).toBe(true);
     expect(riskA.stashItems.every((s) => !s.isAtRiskInRaidPouch)).toBe(true);
@@ -1490,7 +1507,7 @@ describe("liveLoadout domain engine", () => {
 
     // Non-FIR Salewas must NOT satisfy q-fir; Lv.10 dogtag must NOT satisfy q-tags;
     // 1 non-FIR Bandage satisfies remainingNeeded (2 - 1 = 1) on q-nonfir;
-    // q-watch finds quest item split across questRaidItems (1) + questStashItems (1)
+    // q-watch finds task item split across taskRaidItems (1) + taskStashItems (1)
     const stacks: RequiredItemInventoryStackDto[] = [
       { templateId: salewaTpl, count: 5, foundInRaid: false },
       { templateId: bandageTpl, count: 1, foundInRaid: false },
@@ -1498,31 +1515,31 @@ describe("liveLoadout domain engine", () => {
     ];
 
     const handIns = findHandInReadyObjectives(index, statusMaps, stacks, loadoutOrderA);
-    expect(handIns.byQuestId.has("q-fir")).toBe(false);
-    expect(handIns.byQuestId.has("q-tags")).toBe(false);
-    expect(handIns.byQuestId.get("q-nonfir")?.[0].remainingNeeded).toBe(1);
-    const watchAlert = handIns.byQuestId.get("q-watch")?.[0];
-    expect(watchAlert?.isQuestItem).toBe(true);
-    expect(watchAlert?.inQuestRaidCount).toBe(1);
-    expect(watchAlert?.inQuestStashCount).toBe(1);
+    expect(handIns.byTaskId.has("q-fir")).toBe(false);
+    expect(handIns.byTaskId.has("q-tags")).toBe(false);
+    expect(handIns.byTaskId.get("q-nonfir")?.[0].remainingNeeded).toBe(1);
+    const watchAlert = handIns.byTaskId.get("q-watch")?.[0];
+    expect(watchAlert?.isTaskItem).toBe(true);
+    expect(watchAlert?.inTaskRaidCount).toBe(1);
+    expect(watchAlert?.inTaskStashCount).toBe(1);
     expect(watchAlert?.matchingOwned).toBe(2);
 
-    // Without loadout, quest-item alerts are omitted
+    // Without loadout, task-item alerts are omitted
     const handInsNoLoadout = findHandInReadyObjectives(index, statusMaps, stacks, null);
-    expect(handInsNoLoadout.byQuestId.has("q-watch")).toBe(false);
-    expect(handInsNoLoadout.byQuestId.has("q-nonfir")).toBe(true);
+    expect(handInsNoLoadout.byTaskId.has("q-watch")).toBe(false);
+    expect(handInsNoLoadout.byTaskId.has("q-nonfir")).toBe(true);
   });
 
   it("diffs cold-start empty profileId, kill counter progress, status transitions, and new objectives across indexVersion", () => {
-    const qActive = makeQuest("q-kills", "Kill Scavs", PRAPOR_ID, [
+    const qActive = makeTask("q-kills", "Kill Scavs", PRAPOR_ID, [
       {
         objectiveId: "o-kills",
         conditionId: "c-kills",
         rootConditionId: "c-kills",
-        questId: "q-kills",
+        taskId: "q-kills",
         map: { id: "bigmap", name: "Customs", source: "LocationId" },
-        questType: "Kills",
-        targetQuestId: null,
+        taskType: "Kills",
+        targetTaskId: null,
         conditionText: "Eliminate 5 Scavs",
         requiredCount: 5,
         requiredItems: null,
@@ -1533,15 +1550,15 @@ describe("liveLoadout domain engine", () => {
         children: [],
       },
     ]);
-    const qComplete = makeQuest("q-done", "Debut", PRAPOR_ID, [
+    const qComplete = makeTask("q-done", "Debut", PRAPOR_ID, [
       {
         objectiveId: "o-done",
         conditionId: "c-done",
         rootConditionId: "c-done",
-        questId: "q-done",
+        taskId: "q-done",
         map: null,
-        questType: "Kills",
-        targetQuestId: null,
+        taskType: "Kills",
+        targetTaskId: null,
         conditionText: "Eliminate 5 Scavs",
         requiredCount: 5,
         requiredItems: null,
@@ -1552,11 +1569,11 @@ describe("liveLoadout domain engine", () => {
         children: [],
       },
     ]);
-    const qAccept = makeQuest("q-accept", "Accepted Quest", THERAPIST_ID, []);
-    const qFail = makeQuest("q-fail", "Failed Quest", THERAPIST_ID, []);
+    const qAccept = makeTask("q-accept", "Accepted Quest", THERAPIST_ID, []);
+    const qFail = makeTask("q-fail", "Failed Quest", THERAPIST_ID, []);
 
     const indexV1 = makeIndex([qActive, qComplete, qAccept, qFail], "v1");
-    const qActiveWithNewObj: QuestBranchDto = {
+    const qActiveWithNewObj: TaskBranchDto = {
       ...qActive,
       objectives: [
         ...qActive.objectives,
@@ -1564,10 +1581,10 @@ describe("liveLoadout domain engine", () => {
           objectiveId: "o-new-in-v2",
           conditionId: "c-new-in-v2",
           rootConditionId: "c-new-in-v2",
-          questId: "q-kills",
+          taskId: "q-kills",
           map: null,
-          questType: "VisitPlace",
-          targetQuestId: null,
+          taskType: "VisitPlace",
+          targetTaskId: null,
           conditionText: "Added in v2",
           requiredCount: 1,
           requiredItems: null,
@@ -1583,8 +1600,8 @@ describe("liveLoadout domain engine", () => {
 
     const prevStatus = buildLiveStatusMaps([
       {
-        questId: "q-kills",
-        status: QuestStatus.Started,
+        taskId: "q-kills",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [
           {
@@ -1597,8 +1614,8 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-done",
-        status: QuestStatus.AvailableForFinish,
+        taskId: "q-done",
+        status: TaskStatus.AvailableForFinish,
         completedConditionIds: [],
         objectives: [
           {
@@ -1611,14 +1628,14 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-accept",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-accept",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-fail",
-        status: QuestStatus.Started,
+        taskId: "q-fail",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -1629,7 +1646,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "v1",
       level: 10,
       experience: 50000,
-      questIndex: indexV1,
+      taskIndex: indexV1,
       statusMaps: prevStatus,
       capturedAtUtc: "2026-01-01T00:00:00Z",
     });
@@ -1640,8 +1657,8 @@ describe("liveLoadout domain engine", () => {
 
     const nextStatus = buildLiveStatusMaps([
       {
-        questId: "q-kills",
-        status: QuestStatus.Started,
+        taskId: "q-kills",
+        status: TaskStatus.Started,
         completedConditionIds: ["c-new-in-v2"],
         objectives: [
           {
@@ -1661,8 +1678,8 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-done",
-        status: QuestStatus.Success,
+        taskId: "q-done",
+        status: TaskStatus.Success,
         completedConditionIds: ["c-done"],
         objectives: [
           {
@@ -1675,14 +1692,14 @@ describe("liveLoadout domain engine", () => {
         ],
       },
       {
-        questId: "q-accept",
-        status: QuestStatus.Started,
+        taskId: "q-accept",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-fail",
-        status: QuestStatus.FailRestartable,
+        taskId: "q-fail",
+        status: TaskStatus.FailRestartable,
         completedConditionIds: [],
         objectives: [],
       },
@@ -1693,7 +1710,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "v2",
       level: 10,
       experience: 51200,
-      questIndex: indexV2,
+      taskIndex: indexV2,
       statusMaps: nextStatus,
       capturedAtUtc: "2026-01-01T00:15:00Z",
     });
@@ -1703,18 +1720,18 @@ describe("liveLoadout domain engine", () => {
       events.some(
         (e) =>
           e.kind === "objective_progress" &&
-          e.questId === "q-kills" &&
+          e.taskId === "q-kills" &&
           e.delta === 2 &&
           e.detail?.includes("(3/5)")
       )
     ).toBe(true);
-    expect(events.some((e) => e.kind === "quest_completed" && e.questId === "q-done")).toBe(true);
-    // Suppresses redundant objective_completed when quest itself transitions to Success
-    expect(events.some((e) => e.kind === "objective_completed" && e.questId === "q-done")).toBe(
+    expect(events.some((e) => e.kind === "task_completed" && e.taskId === "q-done")).toBe(true);
+    // Suppresses redundant objective_completed when task itself transitions to Success
+    expect(events.some((e) => e.kind === "objective_completed" && e.taskId === "q-done")).toBe(
       false
     );
-    expect(events.some((e) => e.kind === "quest_started" && e.questId === "q-accept")).toBe(true);
-    expect(events.some((e) => e.kind === "quest_failed" && e.questId === "q-fail")).toBe(true);
+    expect(events.some((e) => e.kind === "task_started" && e.taskId === "q-accept")).toBe(true);
+    expect(events.some((e) => e.kind === "task_failed" && e.taskId === "q-fail")).toBe(true);
     // indexVersion mismatch guard also prevents newly indexed objectives from firing spurious completions
     expect(events.some((e) => e.id.includes("o-new-in-v2"))).toBe(false);
   });
@@ -1827,7 +1844,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "h-recap-1",
       level: 10,
       experience: 50000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       capturedAtUtc: "2026-01-01T00:00:00Z",
     });
@@ -1838,7 +1855,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "h-recap-1",
       level: 10,
       experience: 50000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       hideoutProgress: nextHideout,
       capturedAtUtc: "2026-01-01T00:20:00Z",
@@ -1861,7 +1878,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "h-recap-1",
       level: 10,
       experience: 50000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       hideoutProgress: prevHideout,
       capturedAtUtc: "2026-01-01T00:00:00Z",
@@ -1937,7 +1954,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "h-recap-1",
       level: 10,
       experience: 50000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       hideoutProgress: laterHideout,
       capturedAtUtc: "2026-01-01T00:30:00Z",
@@ -2061,7 +2078,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "ach-recap-1",
       level: 15,
       experience: 100000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       capturedAtUtc: "2026-01-01T00:00:00Z",
     });
@@ -2073,7 +2090,7 @@ describe("liveLoadout domain engine", () => {
         indexVersion: "ach-recap-1",
         level: 15,
         experience: 100000,
-        questIndex: index,
+        taskIndex: index,
         statusMaps,
         capturedAtUtc: "2026-01-01T00:10:00Z",
       },
@@ -2091,7 +2108,7 @@ describe("liveLoadout domain engine", () => {
       indexVersion: "ach-recap-1",
       level: 15,
       experience: 100000,
-      questIndex: index,
+      taskIndex: index,
       statusMaps,
       achievementsProgress: prevAchievements,
       capturedAtUtc: "2026-01-01T00:00:00Z",
@@ -2128,7 +2145,7 @@ describe("liveLoadout domain engine", () => {
       modVersion: "4.1.0",
       indexVersion: "vex-loadout-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [{ traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
       maps: [
         {
@@ -2152,15 +2169,15 @@ describe("liveLoadout domain engine", () => {
       ],
       specialItemTpls: [],
     };
-    const quest = makeQuest("q-vex", "Burning Rubber", PRAPOR_ID, [
+    const task = makeTask("q-vex", "Burning Rubber", PRAPOR_ID, [
       {
         objectiveId: "obj-vex",
         conditionId: "c-vex",
         rootConditionId: "c-vex",
-        questId: "q-vex",
+        taskId: "q-vex",
         map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
-        questType: "ExitName",
-        targetQuestId: null,
+        taskType: "ExitName",
+        targetTaskId: null,
         exitName: "Sandbox_VExit",
         conditionText: "Extract at Police Cordon V-Ex",
         requiredCount: 1,
@@ -2172,26 +2189,26 @@ describe("liveLoadout domain engine", () => {
         children: [],
       },
     ]);
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "vex-loadout-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
-      traders: [{ traderId: PRAPOR_ID, name: "Prapor", quests: [quest] }],
+      stats: { traderCount: 1, taskCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      traders: [{ traderId: PRAPOR_ID, name: "Prapor", tasks: [task] }],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
-      { questId: "q-vex", status: QuestStatus.Started, completedConditionIds: [], objectives: [] },
+      { taskId: "q-vex", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
     ]);
 
     const emptyLoadout: PmcLoadoutSnapshotDto = {
       equippedWeapons: [],
       equippedGear: [],
       carriedItems: [],
-      questRaidItems: [],
-      questStashItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
     };
 
     // 1. Ready when carried in secure container / pockets / rig / backpack >= 5,000

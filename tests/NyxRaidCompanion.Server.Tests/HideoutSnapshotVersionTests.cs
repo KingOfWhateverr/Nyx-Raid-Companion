@@ -10,7 +10,7 @@ public sealed class HideoutSnapshotVersionTests
     [Fact]
     public void CatalogRequirementChangesInvalidateHideoutVersion()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 10);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 10);
         var original = ComputeVersion(profile, CreateDefinitions(requiredCount: 2));
         var changed = ComputeVersion(profile, CreateDefinitions(requiredCount: 3));
 
@@ -20,7 +20,7 @@ public sealed class HideoutSnapshotVersionTests
     [Fact]
     public void ParentAreaChangesInvalidateHideoutVersion()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 10);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 10);
         var root = ComputeVersion(profile, CreateDefinitions(requiredCount: 2));
         var child = ComputeVersion(profile, CreateDefinitions(requiredCount: 2, parentAreaId: "parent"));
 
@@ -30,7 +30,7 @@ public sealed class HideoutSnapshotVersionTests
     [Fact]
     public void NonFirTotalsCompleteTimeProductionCatalogAndActiveCraftsInvalidateHideoutVersion()
     {
-        var profile = new QuestStatusProfileDto("profile", "PMC", "Usec", 10);
+        var profile = new TaskStatusProfileDto("profile", "PMC", "Usec", 10);
         var baseCraft = new HideoutActiveCraftDto(
             RecipeId: "r1",
             AreaType: 10,
@@ -217,7 +217,7 @@ public sealed class HideoutSnapshotVersionTests
     }
 
     private static string ComputeVersion(
-        QuestStatusProfileDto profile,
+        TaskStatusProfileDto profile,
         IReadOnlyList<HideoutAreaDefinition> definitions)
     {
         return ProfileHideoutProgressSnapshotProvider.ComputeHideoutVersion(

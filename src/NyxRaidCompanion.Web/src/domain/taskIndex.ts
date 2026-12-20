@@ -1,0 +1,1449 @@
+import { getBcp47LocaleTag, LOCALE_DICTIONARIES, normalizeSptLocaleCode, t } from "../i18n";
+import type {
+  MapRefDto,
+  RaidBoardMetaDto,
+  RaidBoardMetaMapDto,
+  RaidBoardMetaTraderDto,
+  RepeatableTaskDto,
+  TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskLinkDtoV2,
+  TaskRewardDto,
+  TaskStatusObjectiveDto,
+  TaskStatusTaskDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
+} from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
+
+export type TaskStatusCategory = "complete" | "active" | "available" | "failed" | "locked";
+
+export interface FlattenedObjective {
+  node: TaskConditionNodeDto;
+  depth: number;
+  isLeaf: boolean;
+}
+
+export interface LiveStatusMaps {
+  taskStatusById: Map<string, TaskStatus>;
+  taskDataById: Map<string, TaskStatusTaskDto>;
+  objectiveById: Map<string, TaskStatusObjectiveDto>;
+  completedConditionIdsByTaskId: Map<string, Set<string>>;
+  availableAfterUnlockUnixByTaskId: Map<string, number>;
+}
+
+export interface BtrVariantFamily {
+  familyKey: string;
+  taskName: string;
+  summaryTaskId: string;
+  taskIds: string[];
+}
+
+export interface BuiltTaskIndex {
+  indexVersion: string;
+  collectorTaskId: string;
+  fleaMarketMinLevel: number;
+  taskById: Map<string, TaskBranchDto>;
+  allTasks: TaskBranchDto[];
+  traders: RaidBoardMetaTraderDto[];
+  traderById: Map<string, RaidBoardMetaTraderDto>;
+  traderColorById: Map<string, string>;
+  maps: RaidBoardMetaMapDto[];
+  mapById: Map<string, RaidBoardMetaMapDto>;
+  specialItemTplSet: Set<string>;
+  dependentsByTaskId: Map<string, string[]>;
+  kappaRequiredIds: Set<string>;
+  kappaChainIds: Set<string>;
+  lightkeeperTraderId: string | null;
+  lightkeeperUnlockTaskId: string | null;
+  lightkeeperChainIds: Set<string>;
+  btrFamilyByTaskId: Map<string, BtrVariantFamily>;
+  flattenedObjectivesByTaskId: Map<string, FlattenedObjective[]>;
+}
+
+const KNOWN_TRADER_COLORS: Record<string, string> = {
+  prapor: "#f97316",
+  therapist: "#22c55e",
+  skier: "#06b6d4",
+  peacekeeper: "#3b82f6",
+  mechanic: "#a855f7",
+  ragman: "#ec4899",
+  jaeger: "#eab308",
+  fence: "#9ca3af",
+  lightkeeper: "#14b8a6",
+  "btr-driver": "#ef4444",
+  ref: "#84cc16",
+};
+
+const MODDED_TRADER_PALETTE = [
+  "#38bdf8",
+  "#fb7185",
+  "#c084fc",
+  "#34d399",
+  "#fbbf24",
+  "#f472b6",
+  "#818cf8",
+  "#2dd4bf",
+];
+
+const NON_RAID_MAP_IDS = new Set([
+  "any",
+  "__unresolved__",
+  "__task__",
+  "any_location",
+  "skill_progress",
+  "task_progress",
+  "quest_progress",
+  "loyalty_progress",
+  "gunsmith_progress",
+  "sell_progress",
+  "equipment_progress",
+  "no_map",
+  "hideout",
+  "arena",
+  "hand_in",
+]);
+
+export const BTR_DRIVER_TRADER_ID = "656f0f98d80a697f855d34b1";
+export const LIGHTKEEPER_TRADER_ID = "638f541a29ffd1183d187f57";
+
+export function normalizeMapBucketId(mapId: string | null | undefined): string | null {
+  if (!mapId) {
+    return null;
+  }
+  const trimmed = mapId.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === "factory4_night" || lower === "factory4_day") {
+    return "factory4_day";
+  }
+  if (lower === "sandbox_high" || lower === "sandbox") {
+    return "sandbox";
+  }
+  return trimmed;
+}
+
+export function isNonRaidMapId(mapId: string | null | undefined): boolean {
+  const norm = normalizeMapBucketId(mapId);
+  if (!norm) {
+    return true;
+  }
+  return NON_RAID_MAP_IDS.has(norm.toLowerCase());
+}
+
+export function getTaskDisplayTitle(
+  task: Pick<TaskBranchDto, "taskId" | "title" | "taskName">
+): string {
+  const title = task.title?.trim();
+  if (title) {
+    return title;
+  }
+  const name = task.taskName?.trim();
+  if (name) {
+    return name;
+  }
+  return task.taskId || "(Unknown task)";
+}
+
+export function flattenObjectives(
+  roots: readonly TaskConditionNodeDto[] | null | undefined
+): FlattenedObjective[] {
+  if (!roots || roots.length === 0) {
+    return [];
+  }
+  const out: FlattenedObjective[] = [];
+  const visit = (node: TaskConditionNodeDto, depth: number) => {
+    const children = node.children ?? [];
+    out.push({
+      node,
+      depth,
+      isLeaf: children.length === 0,
+    });
+    for (const child of children) {
+      visit(child, depth + 1);
+    }
+  };
+  for (const root of roots) {
+    visit(root, 0);
+  }
+  return out;
+}
+
+export function getTrackableObjectives(
+  flattened: readonly FlattenedObjective[]
+): TaskConditionNodeDto[] {
+  const leaves = flattened.filter((entry) => entry.isLeaf && entry.node.objectiveId);
+  if (leaves.length > 0) {
+    return leaves.map((entry) => entry.node);
+  }
+  return flattened.filter((entry) => entry.node.objectiveId).map((entry) => entry.node);
+}
+
+function hashString(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function resolveTraderColor(trader: RaidBoardMetaTraderDto): string {
+  const bySlug = KNOWN_TRADER_COLORS[trader.slug.toLowerCase()];
+  if (bySlug) {
+    return bySlug;
+  }
+  const idx = hashString(trader.traderId) % MODDED_TRADER_PALETTE.length;
+  return MODDED_TRADER_PALETTE[idx] ?? "#64748b";
+}
+
+function collectAncestorSet(
+  startIds: string[],
+  taskById: Map<string, TaskBranchDto>,
+  includeStart: boolean
+): Set<string> {
+  const result = new Set<string>();
+  const visited = new Set<string>();
+  const stack: string[] = [...startIds];
+
+  if (includeStart) {
+    for (const id of startIds) {
+      if (taskById.has(id)) {
+        result.add(id);
+      }
+    }
+  }
+
+  while (stack.length > 0) {
+    const currentId = stack.pop();
+    if (!currentId || visited.has(currentId)) {
+      continue;
+    }
+    visited.add(currentId);
+
+    const task = taskById.get(currentId);
+    if (!task) {
+      continue;
+    }
+
+    const prereqIds = new Set<string>();
+    for (const pid of task.prerequisiteTaskIds ?? []) {
+      if (pid) prereqIds.add(pid);
+    }
+    for (const edge of task.unlockedBy ?? []) {
+      if (edge.sourceTaskId) prereqIds.add(edge.sourceTaskId);
+    }
+
+    for (const pid of prereqIds) {
+      if (!taskById.has(pid)) {
+        continue;
+      }
+      result.add(pid);
+      if (!visited.has(pid)) {
+        stack.push(pid);
+      }
+    }
+  }
+
+  return result;
+}
+
+function buildTraderFallbackList(tree: TaskTreeIndexResponseDto): RaidBoardMetaTraderDto[] {
+  return tree.traders.map((trader, index) => {
+    const name = trader.name?.trim() || trader.traderId;
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "trader";
+    return {
+      traderId: trader.traderId,
+      name,
+      slug,
+      order: index,
+      avatarUrl: null,
+    };
+  });
+}
+
+function detectLightkeeperInfo(
+  traders: RaidBoardMetaTraderDto[],
+  taskById: Map<string, TaskBranchDto>,
+  allTasks: TaskBranchDto[]
+): {
+  lightkeeperTraderId: string | null;
+  lightkeeperUnlockTaskId: string | null;
+  lightkeeperChainIds: Set<string>;
+} {
+  const lkTrader =
+    traders.find((t) => t.traderId.toLowerCase() === LIGHTKEEPER_TRADER_ID) ??
+    traders.find((t) => t.slug.toLowerCase() === "lightkeeper") ??
+    traders.find((t) => t.name.toLowerCase() === "lightkeeper") ??
+    null;
+
+  if (!lkTrader) {
+    return {
+      lightkeeperTraderId: null,
+      lightkeeperUnlockTaskId: null,
+      lightkeeperChainIds: new Set<string>(),
+    };
+  }
+
+  const lkTasks = allTasks.filter((q) => q.traderId === lkTrader.traderId);
+  if (lkTasks.length === 0) {
+    return {
+      lightkeeperTraderId: lkTrader.traderId,
+      lightkeeperUnlockTaskId: null,
+      lightkeeperChainIds: new Set<string>(),
+    };
+  }
+
+  const lkTaskIdSet = new Set(lkTasks.map((q) => q.taskId));
+  // Root Lightkeeper tasks are those with no same-trader Lightkeeper prerequisite
+  const lkRoots = lkTasks.filter((q) => {
+    const prereqs = new Set<string>(q.prerequisiteTaskIds ?? []);
+    for (const edge of q.unlockedBy ?? []) {
+      if (edge.sourceTaskId) prereqs.add(edge.sourceTaskId);
+    }
+    for (const pid of prereqs) {
+      if (lkTaskIdSet.has(pid)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const candidateRoots = lkRoots.length > 0 ? lkRoots : [lkTasks[0]];
+  let bestRoot = candidateRoots[0];
+  let bestChain = collectAncestorSet([bestRoot.taskId], taskById, true);
+
+  for (let i = 1; i < candidateRoots.length; i++) {
+    const candidate = candidateRoots[i];
+    const chain = collectAncestorSet([candidate.taskId], taskById, true);
+    if (chain.size > bestChain.size) {
+      bestRoot = candidate;
+      bestChain = chain;
+    }
+  }
+
+  const fullLkChain = collectAncestorSet(
+    lkTasks.map((q) => q.taskId),
+    taskById,
+    true
+  );
+
+  return {
+    lightkeeperTraderId: lkTrader.traderId,
+    lightkeeperUnlockTaskId: bestRoot.taskId,
+    lightkeeperChainIds: fullLkChain,
+  };
+}
+
+export function buildTaskIndex(
+  tree: TaskTreeIndexResponseDto,
+  meta?: RaidBoardMetaDto | null
+): BuiltTaskIndex {
+  const traders = [...(meta?.traders?.length ? meta.traders : buildTraderFallbackList(tree))].sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name)
+  );
+  const traderById = new Map<string, RaidBoardMetaTraderDto>();
+  const traderColorById = new Map<string, string>();
+  const traderOrderMap = new Map<string, number>();
+
+  for (const trader of traders) {
+    traderById.set(trader.traderId, trader);
+    traderColorById.set(trader.traderId, resolveTraderColor(trader));
+    traderOrderMap.set(trader.traderId, trader.order);
+  }
+
+  const maps = [...(meta?.maps ?? [])].sort(
+    (a, b) => a.order - b.order || a.name.localeCompare(b.name)
+  );
+  const mapById = new Map<string, RaidBoardMetaMapDto>();
+  for (const map of maps) {
+    mapById.set(map.mapId, map);
+  }
+
+  const specialItemTplSet = new Set<string>(
+    (meta?.specialItemTpls ?? []).map((tpl) => tpl.trim().toLowerCase()).filter(Boolean)
+  );
+
+  const taskById = new Map<string, TaskBranchDto>();
+  const allTasksRaw: TaskBranchDto[] = [];
+  const flattenedObjectivesByTaskId = new Map<string, FlattenedObjective[]>();
+
+  for (const trader of tree.traders) {
+    if (!traderById.has(trader.traderId)) {
+      const name = trader.name?.trim() || trader.traderId;
+      const fallback: RaidBoardMetaTraderDto = {
+        traderId: trader.traderId,
+        name,
+        slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        order: traders.length,
+        avatarUrl: null,
+      };
+      traders.push(fallback);
+      traderById.set(trader.traderId, fallback);
+      traderColorById.set(trader.traderId, resolveTraderColor(fallback));
+      traderOrderMap.set(trader.traderId, fallback.order);
+    }
+
+    for (const task of trader.tasks) {
+      if (!task.taskId || taskById.has(task.taskId)) {
+        continue;
+      }
+      taskById.set(task.taskId, task);
+      allTasksRaw.push(task);
+      flattenedObjectivesByTaskId.set(task.taskId, flattenObjectives(task.objectives));
+    }
+  }
+
+  const allTasks = [...allTasksRaw].sort((a, b) => {
+    const orderDiff =
+      (traderOrderMap.get(a.traderId) ?? 999) - (traderOrderMap.get(b.traderId) ?? 999);
+    if (orderDiff !== 0) return orderDiff;
+    const lvlA = a.minLevel ?? 999;
+    const lvlB = b.minLevel ?? 999;
+    if (lvlA !== lvlB) return lvlA - lvlB;
+    return getTaskDisplayTitle(a).localeCompare(getTaskDisplayTitle(b));
+  });
+
+  const dependentsByTaskId = new Map<string, string[]>();
+  for (const q of allTasks) {
+    dependentsByTaskId.set(q.taskId, []);
+  }
+  for (const q of allTasks) {
+    const seenPrereqs = new Set<string>();
+    for (const pid of q.prerequisiteTaskIds ?? []) {
+      if (pid && taskById.has(pid) && !seenPrereqs.has(pid)) {
+        seenPrereqs.add(pid);
+        dependentsByTaskId.get(pid)?.push(q.taskId);
+      }
+    }
+    for (const edge of q.unlockedBy ?? []) {
+      if (
+        edge.sourceTaskId &&
+        taskById.has(edge.sourceTaskId) &&
+        !seenPrereqs.has(edge.sourceTaskId)
+      ) {
+        seenPrereqs.add(edge.sourceTaskId);
+        dependentsByTaskId.get(edge.sourceTaskId)?.push(q.taskId);
+      }
+    }
+  }
+
+  const collectorTaskId = meta?.collectorTaskId || "5c51aac186f77432ea65c552";
+  const fleaMarketMinLevel =
+    typeof meta?.fleaMarketMinLevel === "number" &&
+    Number.isFinite(meta.fleaMarketMinLevel) &&
+    meta.fleaMarketMinLevel > 0
+      ? meta.fleaMarketMinLevel
+      : 15;
+  const kappaChainIds = collectAncestorSet([collectorTaskId], taskById, true);
+  // Required tasks for Kappa = Collector + all its prerequisites
+  const kappaRequiredIds = new Set<string>(kappaChainIds);
+
+  const lk = detectLightkeeperInfo(traders, taskById, allTasks);
+
+  // BTR variant family detection (same TaskName across BTR Driver variants)
+  const btrGroups = new Map<string, TaskBranchDto[]>();
+  for (const q of allTasks) {
+    if (q.traderId.toLowerCase() === BTR_DRIVER_TRADER_ID && q.taskName?.trim()) {
+      const key = q.taskName.trim();
+      const list = btrGroups.get(key) ?? [];
+      list.push(q);
+      btrGroups.set(key, list);
+    }
+  }
+  const btrFamilyByTaskId = new Map<string, BtrVariantFamily>();
+  for (const [taskName, members] of btrGroups.entries()) {
+    if (members.length <= 1) continue;
+    const taskIds = members.map((m) => m.taskId);
+    const family: BtrVariantFamily = {
+      familyKey: `btr-family::${taskName}`,
+      taskName,
+      summaryTaskId: taskIds[0],
+      taskIds,
+    };
+    for (const tid of taskIds) {
+      btrFamilyByTaskId.set(tid, family);
+    }
+  }
+
+  return {
+    indexVersion: tree.indexVersion,
+    collectorTaskId,
+    fleaMarketMinLevel,
+    taskById,
+    allTasks,
+    traders,
+    traderById,
+    traderColorById,
+    maps,
+    mapById,
+    specialItemTplSet,
+    dependentsByTaskId,
+    kappaRequiredIds,
+    kappaChainIds,
+    lightkeeperTraderId: lk.lightkeeperTraderId,
+    lightkeeperUnlockTaskId: lk.lightkeeperUnlockTaskId,
+    lightkeeperChainIds: lk.lightkeeperChainIds,
+    btrFamilyByTaskId,
+    flattenedObjectivesByTaskId,
+  };
+}
+
+export function buildLiveStatusMaps(
+  tasks: readonly TaskStatusTaskDto[] | null | undefined
+): LiveStatusMaps {
+  const taskStatusById = new Map<string, TaskStatus>();
+  const taskDataById = new Map<string, TaskStatusTaskDto>();
+  const objectiveById = new Map<string, TaskStatusObjectiveDto>();
+  const completedConditionIdsByTaskId = new Map<string, Set<string>>();
+  const availableAfterUnlockUnixByTaskId = new Map<string, number>();
+
+  for (const q of tasks ?? []) {
+    if (!q.taskId) continue;
+    taskStatusById.set(q.taskId, q.status);
+    taskDataById.set(q.taskId, q);
+    completedConditionIdsByTaskId.set(
+      q.taskId,
+      new Set((q.completedConditionIds ?? []).filter(Boolean))
+    );
+    if (
+      typeof q.availableAfterUnlockUnix === "number" &&
+      Number.isFinite(q.availableAfterUnlockUnix) &&
+      q.availableAfterUnlockUnix > 0
+    ) {
+      availableAfterUnlockUnixByTaskId.set(q.taskId, q.availableAfterUnlockUnix);
+    }
+    for (const obj of q.objectives ?? []) {
+      if (obj.objectiveId) {
+        objectiveById.set(obj.objectiveId, obj);
+      }
+    }
+  }
+
+  return {
+    taskStatusById,
+    taskDataById,
+    objectiveById,
+    completedConditionIdsByTaskId,
+    availableAfterUnlockUnixByTaskId,
+  };
+}
+
+export function getTaskStatus(
+  taskId: string,
+  statusMaps: LiveStatusMaps | Map<string, TaskStatus> | null | undefined
+): TaskStatus {
+  if (!statusMaps) {
+    return TaskStatus.Locked;
+  }
+  if (statusMaps instanceof Map) {
+    return statusMaps.get(taskId) ?? TaskStatus.Locked;
+  }
+  return statusMaps.taskStatusById.get(taskId) ?? TaskStatus.Locked;
+}
+
+export function isTaskFailedStatus(status: TaskStatus): boolean {
+  return (
+    status === TaskStatus.Fail ||
+    status === TaskStatus.FailRestartable ||
+    status === TaskStatus.MarkedAsFailed ||
+    status === TaskStatus.Expired
+  );
+}
+
+export function isTaskActiveStatus(status: TaskStatus): boolean {
+  return status === TaskStatus.Started || status === TaskStatus.AvailableForFinish;
+}
+
+export function isTaskAvailableStatus(status: TaskStatus): boolean {
+  return status === TaskStatus.AvailableForStart || status === TaskStatus.AvailableAfter;
+}
+
+export function isRepeatableTaskExpired(
+  task: Pick<RepeatableTaskDto, "status" | "endTimeUnix">,
+  nowSec?: number
+): boolean {
+  if (task.status === TaskStatus.Expired) {
+    return true;
+  }
+  const rawEnd =
+    task.endTimeUnix ?? (task as { endTimestampUnix?: number | null }).endTimestampUnix ?? null;
+  if (typeof rawEnd === "number" && Number.isFinite(rawEnd) && rawEnd > 0) {
+    const effectiveNow =
+      typeof nowSec === "number" && Number.isFinite(nowSec)
+        ? Math.floor(nowSec)
+        : Math.floor(Date.now() / 1000);
+    return Math.floor(rawEnd) <= effectiveNow;
+  }
+  return false;
+}
+
+export function getTaskStatusLabel(status: TaskStatus, localeCode?: string | null): string {
+  switch (status) {
+    case TaskStatus.Success:
+      return t(localeCode, "status.completed");
+    case TaskStatus.AvailableForFinish:
+      return t(localeCode, "status.readyToTurnIn");
+    case TaskStatus.Started:
+      return t(localeCode, "status.inProgress");
+    case TaskStatus.AvailableForStart:
+      return t(localeCode, "status.available");
+    case TaskStatus.AvailableAfter:
+      return t(localeCode, "status.timeGated");
+    case TaskStatus.FailRestartable:
+      return t(localeCode, "status.failedRetry");
+    case TaskStatus.Fail:
+    case TaskStatus.MarkedAsFailed:
+    case TaskStatus.Expired:
+      return t(localeCode, "status.failed");
+    default:
+      return t(localeCode, "status.locked");
+  }
+}
+
+export function getTaskStatusCategory(status: TaskStatus): TaskStatusCategory {
+  if (status === TaskStatus.Success) return "complete";
+  if (isTaskActiveStatus(status)) return "active";
+  if (isTaskAvailableStatus(status)) return "available";
+  if (isTaskFailedStatus(status)) return "failed";
+  return "locked";
+}
+
+export function getObjectiveProgressSummary(
+  task: TaskBranchDto,
+  statusMaps: LiveStatusMaps | null | undefined,
+  flattened?: readonly FlattenedObjective[]
+): { completed: number; total: number; percent: number } {
+  const flat = flattened ?? flattenObjectives(task.objectives);
+  const trackable = getTrackableObjectives(flat);
+  const total = trackable.length;
+  if (total === 0) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    return {
+      completed: status === TaskStatus.Success ? 1 : 0,
+      total: 0,
+      percent: status === TaskStatus.Success ? 100 : 0,
+    };
+  }
+
+  const taskStatus = getTaskStatus(task.taskId, statusMaps);
+  if (taskStatus === TaskStatus.Success) {
+    return { completed: total, total, percent: 100 };
+  }
+
+  const completedConditionIds = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
+  let completed = 0;
+  for (const obj of trackable) {
+    const liveObj = statusMaps?.objectiveById.get(obj.objectiveId);
+    if (
+      liveObj?.state === ObjectiveProgressState.Complete ||
+      (obj.conditionId && completedConditionIds?.has(obj.conditionId))
+    ) {
+      completed++;
+    }
+  }
+
+  return {
+    completed,
+    total,
+    percent: Math.round((completed / total) * 100),
+  };
+}
+
+export function formatDurationSeconds(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    return "";
+  }
+  const rounded = Math.round(seconds);
+  if (rounded >= 3600) {
+    const hours = Math.floor(rounded / 3600);
+    const mins = Math.floor((rounded % 3600) / 60);
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (rounded >= 60) {
+    const mins = Math.floor(rounded / 60);
+    const secs = rounded % 60;
+    return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  }
+  return `${rounded}s`;
+}
+
+export function formatDurationRangeSeconds(
+  minSeconds: number | null | undefined,
+  maxSeconds?: number | null
+): string {
+  const minVal =
+    typeof minSeconds === "number" && Number.isFinite(minSeconds) && minSeconds > 0
+      ? minSeconds
+      : 0;
+  const maxVal =
+    typeof maxSeconds === "number" && Number.isFinite(maxSeconds) && maxSeconds > 0
+      ? maxSeconds
+      : 0;
+
+  if (maxVal > minVal) {
+    if (minVal <= 0) {
+      return formatDurationSeconds(maxVal);
+    }
+    const minFormatted = formatDurationSeconds(minVal);
+    const maxFormatted = formatDurationSeconds(maxVal);
+    if (!minFormatted) {
+      return maxFormatted;
+    }
+    return minFormatted === maxFormatted ? minFormatted : `${minFormatted}–${maxFormatted}`;
+  }
+
+  return formatDurationSeconds(minSeconds);
+}
+
+function resolveTriggerFromTargetStatuses(
+  trigger: string | null | undefined,
+  targetStatuses?: readonly number[] | null
+): string {
+  const trimmed = (trigger ?? "").trim();
+  if (
+    trimmed === "OnAcceptCompleteOrFail" ||
+    trimmed === "OnAcceptOrComplete" ||
+    trimmed === "OnCompleteOrFail" ||
+    trimmed === "OnAccept" ||
+    trimmed === "OnFail"
+  ) {
+    return trimmed;
+  }
+
+  if (targetStatuses && targetStatuses.length > 0) {
+    const hasAccept =
+      targetStatuses.includes(TaskStatus.Started) ||
+      targetStatuses.includes(TaskStatus.AvailableForFinish);
+    const hasComplete = targetStatuses.includes(TaskStatus.Success);
+    const hasFail = targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus));
+
+    if ((hasAccept && hasComplete && hasFail) || (hasAccept && hasFail)) {
+      return "OnAcceptCompleteOrFail";
+    }
+    if (hasAccept && hasComplete) {
+      return "OnAcceptOrComplete";
+    }
+    if (hasComplete && hasFail) {
+      return "OnCompleteOrFail";
+    }
+    if (hasFail) {
+      return "OnFail";
+    }
+    if (hasAccept) {
+      return "OnAccept";
+    }
+    if (hasComplete) {
+      return "OnComplete";
+    }
+  }
+
+  return trimmed;
+}
+
+export function formatTriggerLabel(
+  trigger: string | null | undefined,
+  localeCode?: string | null,
+  targetStatuses?: readonly number[] | null
+): string {
+  switch (resolveTriggerFromTargetStatuses(trigger, targetStatuses)) {
+    case "OnComplete":
+    case "Complete":
+      return t(localeCode, "trigger.onComplete");
+    case "OnAccept":
+      return t(localeCode, "trigger.onAccept");
+    case "OnFail":
+      return t(localeCode, "trigger.onFail");
+    case "OnAcceptOrComplete":
+      return t(localeCode, "trigger.onAcceptOrComplete");
+    case "OnCompleteOrFail":
+      return t(localeCode, "trigger.onCompleteOrFail");
+    case "OnAcceptCompleteOrFail": {
+      const code = normalizeSptLocaleCode(localeCode);
+      const dict = LOCALE_DICTIONARIES[code] as Record<string, string | undefined>;
+      const enDict = LOCALE_DICTIONARIES.en as Record<string, string | undefined>;
+      const translated =
+        dict?.["trigger.onAcceptCompleteOrFail"] ?? enDict?.["trigger.onAcceptCompleteOrFail"];
+      if (translated) {
+        return translated;
+      }
+      if (code === "en") {
+        return "On Accept / Complete / Fail";
+      }
+      return `${t(localeCode, "trigger.onAcceptOrComplete")} / ${t(localeCode, "trigger.onFail")}`;
+    }
+    default:
+      return t(localeCode, "trigger.prerequisite");
+  }
+}
+
+export type EdgeTriggerKind = "complete" | "accept" | "fail" | "mixed";
+
+export function classifyEdgeTrigger(
+  trigger: string | null | undefined,
+  targetStatuses?: readonly number[] | null
+): EdgeTriggerKind {
+  switch (resolveTriggerFromTargetStatuses(trigger, targetStatuses)) {
+    case "OnAccept":
+      return "accept";
+    case "OnFail":
+      return "fail";
+    case "OnAcceptOrComplete":
+    case "OnCompleteOrFail":
+    case "OnAcceptCompleteOrFail":
+      return "mixed";
+    default:
+      return "complete";
+  }
+}
+
+export function extractMapIdsFromRef(map: MapRefDto | null | undefined): string[] {
+  if (!map) return [];
+  const result = new Set<string>();
+  if (map.ids && map.ids.length > 0) {
+    for (const id of map.ids) {
+      const norm = normalizeMapBucketId(id);
+      if (norm) result.add(norm);
+    }
+  } else if (map.id) {
+    const norm = normalizeMapBucketId(map.id);
+    if (norm) result.add(norm);
+  }
+  return Array.from(result);
+}
+
+export function formatMapRefLabel(
+  map: MapRefDto | null | undefined,
+  mapById?: Map<string, RaidBoardMetaMapDto>
+): string {
+  if (!map) return "";
+  if (map.names && map.names.length > 0) {
+    const clean = map.names.filter(Boolean);
+    if (clean.length > 0) return clean.join(" / ");
+  }
+  if (map.name?.trim()) {
+    return map.name.trim();
+  }
+  const ids = extractMapIdsFromRef(map);
+  if (ids.length > 0 && mapById) {
+    return ids.map((id) => mapById.get(id)?.name ?? id).join(" / ");
+  }
+  return ids.join(" / ");
+}
+
+export function resolveBtrActiveFamilyMember(
+  family: BtrVariantFamily,
+  statusMaps: LiveStatusMaps | null | undefined
+): string | null {
+  let bestId: string | null = null;
+  let bestRank = 0;
+  let positiveCount = 0;
+  let ambiguous = false;
+
+  const rankOf = (s: TaskStatus): number => {
+    switch (s) {
+      case TaskStatus.Started:
+        return 60;
+      case TaskStatus.AvailableForFinish:
+        return 50;
+      case TaskStatus.Success:
+        return 40;
+      case TaskStatus.AvailableForStart:
+      case TaskStatus.AvailableAfter:
+        return 30;
+      case TaskStatus.Fail:
+      case TaskStatus.FailRestartable:
+      case TaskStatus.MarkedAsFailed:
+      case TaskStatus.Expired:
+        return 10;
+      default:
+        return 0;
+    }
+  };
+
+  for (const tid of family.taskIds) {
+    const st = getTaskStatus(tid, statusMaps);
+    if (st > 0) positiveCount++;
+    const rank = rankOf(st);
+    if (rank > bestRank) {
+      bestRank = rank;
+      bestId = tid;
+      ambiguous = false;
+    } else if (rank > 0 && rank === bestRank) {
+      ambiguous = true;
+    }
+  }
+
+  if (bestRank >= 30 && !ambiguous) return bestId;
+  if (positiveCount === 1 && bestRank >= 30) return bestId;
+  return null;
+}
+
+export function isInactiveBtrChoiceTask(
+  task: TaskBranchDto,
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  pinnedTaskIds?: ReadonlySet<string> | null
+): boolean {
+  const status = getTaskStatus(task.taskId, statusMaps);
+  if (isTaskActiveStatus(status) || status === TaskStatus.Success) {
+    return false;
+  }
+  if (isTaskFailedStatus(status)) {
+    return true;
+  }
+
+  const btrFamily = index.btrFamilyByTaskId.get(task.taskId);
+  if (btrFamily) {
+    const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
+    if (activeMember) {
+      return task.taskId !== activeMember;
+    }
+    if (pinnedTaskIds && btrFamily.taskIds.some((id) => pinnedTaskIds.has(id))) {
+      return !pinnedTaskIds.has(task.taskId);
+    }
+    return task.taskId !== btrFamily.summaryTaskId;
+  }
+
+  const isBtrTask = task.traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
+  const checkConsequenceTrigger = (
+    targetTaskId: string,
+    targetStatuses: readonly number[] | null | undefined,
+    treatStartedAsChosen: boolean
+  ): boolean => {
+    const siblingStatus = getTaskStatus(targetTaskId, statusMaps);
+    if (treatStartedAsChosen) {
+      if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
+        return true;
+      }
+    }
+    if (targetStatuses && targetStatuses.length > 0) {
+      if (targetStatuses.includes(siblingStatus)) {
+        return true;
+      }
+      if (
+        targetStatuses.includes(TaskStatus.Started) &&
+        (siblingStatus === TaskStatus.AvailableForFinish || siblingStatus === TaskStatus.Success)
+      ) {
+        return true;
+      }
+      if (
+        isTaskFailedStatus(siblingStatus) &&
+        targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus))
+      ) {
+        return true;
+      }
+      return false;
+    }
+    return siblingStatus === TaskStatus.Success;
+  };
+
+  for (const rule of task.failRules ?? []) {
+    const cat = rule.category.trim().toLowerCase();
+    if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+    const siblingId = rule.targetTaskId?.trim();
+    if (!siblingId || siblingId === task.taskId) continue;
+    const sibling = index.taskById.get(siblingId);
+    const isBtrChoicePair =
+      isBtrTask || sibling?.traderId.trim().toLowerCase() === BTR_DRIVER_TRADER_ID;
+    if (checkConsequenceTrigger(siblingId, rule.targetStatuses, isBtrChoicePair)) {
+      return true;
+    }
+  }
+
+  if (isBtrTask) {
+    for (const candidate of index.allTasks) {
+      if (candidate.taskId === task.taskId) continue;
+      const candidateMarksThisTask = (candidate.failRules ?? []).some((rule) => {
+        const cat = rule.category.trim().toLowerCase();
+        return (
+          (cat === "questconsequence" || cat === "taskconsequence") &&
+          rule.targetTaskId?.trim() === task.taskId
+        );
+      });
+      if (!candidateMarksThisTask) continue;
+      const siblingStatus = getTaskStatus(candidate.taskId, statusMaps);
+      if (isTaskActiveStatus(siblingStatus) || siblingStatus === TaskStatus.Success) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export interface GunsmithTaskEntry {
+  task: TaskBranchDto;
+  title: string;
+  partNumber: number | null;
+  objectives: TaskConditionNodeDto[];
+}
+
+export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[] {
+  const raw: GunsmithTaskEntry[] = [];
+  const gunsmithPartRe = /^gunsmith\s*-\s*part\s*(\d+)/i;
+
+  for (const task of index.allTasks) {
+    const invariantName = task.taskName?.trim() ?? "";
+    const title = getTaskDisplayTitle(task);
+    const matchesInvariant = invariantName.toLowerCase().startsWith("gunsmith - ");
+    const matchesTitle = title.toLowerCase().startsWith("gunsmith - ");
+    if (!matchesInvariant && !matchesTitle) {
+      continue;
+    }
+
+    const match = gunsmithPartRe.exec(invariantName) ?? gunsmithPartRe.exec(title);
+    const partNumber = match ? Number.parseInt(match[1], 10) : null;
+    const flat =
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+    raw.push({
+      task,
+      title,
+      partNumber: Number.isFinite(partNumber) ? partNumber : null,
+      objectives: getTrackableObjectives(flat),
+    });
+  }
+
+  // Sort topologically by Gunsmith prerequisites, tie-breaking by minLevel then partNumber
+  const entryMap = new Map(raw.map((e) => [e.task.taskId, e]));
+  const inDegree = new Map<string, number>();
+  const children = new Map<string, string[]>();
+  for (const e of raw) {
+    inDegree.set(e.task.taskId, 0);
+    children.set(e.task.taskId, []);
+  }
+
+  for (const e of raw) {
+    const seen = new Set<string>();
+    const stack = [...(e.task.prerequisiteTaskIds ?? [])];
+    const visited = new Set<string>();
+    while (stack.length > 0) {
+      const pid = stack.pop();
+      if (!pid || visited.has(pid)) continue;
+      visited.add(pid);
+      if (pid !== e.task.taskId && entryMap.has(pid) && !seen.has(pid)) {
+        seen.add(pid);
+        inDegree.set(e.task.taskId, (inDegree.get(e.task.taskId) ?? 0) + 1);
+        children.get(pid)?.push(e.task.taskId);
+      }
+      const parent = index.taskById.get(pid);
+      if (parent) {
+        for (const grand of parent.prerequisiteTaskIds ?? []) {
+          stack.push(grand);
+        }
+      }
+    }
+  }
+
+  const compareEntries = (a: GunsmithTaskEntry, b: GunsmithTaskEntry): number => {
+    const lvlA = a.task.minLevel ?? Number.MAX_SAFE_INTEGER;
+    const lvlB = b.task.minLevel ?? Number.MAX_SAFE_INTEGER;
+    if (lvlA !== lvlB) return lvlA - lvlB;
+    const pA = a.partNumber ?? Number.MAX_SAFE_INTEGER;
+    const pB = b.partNumber ?? Number.MAX_SAFE_INTEGER;
+    if (pA !== pB) return pA - pB;
+    return a.title.localeCompare(b.title);
+  };
+
+  const remaining = new Set(raw.map((e) => e.task.taskId));
+  const ordered: GunsmithTaskEntry[] = [];
+
+  while (remaining.size > 0) {
+    const ready = Array.from(remaining)
+      .filter((id) => (inDegree.get(id) ?? 0) === 0)
+      .map((id) => entryMap.get(id))
+      .filter((e): e is GunsmithTaskEntry => e !== undefined)
+      .sort(compareEntries);
+
+    const next =
+      ready.length > 0
+        ? ready[0]
+        : Array.from(remaining)
+            .map((id) => entryMap.get(id))
+            .filter((e): e is GunsmithTaskEntry => e !== undefined)
+            .sort(compareEntries)[0];
+    if (!next) break;
+
+    remaining.delete(next.task.taskId);
+    ordered.push(next);
+
+    for (const childId of children.get(next.task.taskId) ?? []) {
+      if (remaining.has(childId)) {
+        inDegree.set(childId, Math.max(0, (inDegree.get(childId) ?? 0) - 1));
+      }
+    }
+  }
+
+  return ordered;
+}
+
+export function dedupeLinks(links: readonly TaskLinkDtoV2[] | null | undefined): TaskLinkDtoV2[] {
+  const map = new Map<string, TaskLinkDtoV2>();
+  for (const link of links ?? []) {
+    if (!link.sourceTaskId || !link.targetTaskId) continue;
+    const key = `${link.sourceTaskId}->${link.targetTaskId}`;
+    if (!map.has(key)) {
+      map.set(key, link);
+    }
+  }
+  return Array.from(map.values());
+}
+
+export function formatRewardAmount(reward: TaskRewardDto, localeCode?: string | null): string {
+  if (reward.amount === null || reward.amount === undefined) {
+    return "";
+  }
+  const tpl = reward.sourceItemTpl?.trim().toLowerCase();
+  const label = reward.label?.toLowerCase() ?? "";
+  const formatted = new Intl.NumberFormat(getBcp47LocaleTag(localeCode)).format(reward.amount);
+  if (tpl === "5449016a4bdc2d6f028b456f" || (!tpl && label.includes("roubles"))) {
+    return `₽${formatted}`;
+  }
+  if (tpl === "5696686a4bdc2da3298b456a" || (!tpl && label.includes("dollars"))) {
+    return `$${formatted}`;
+  }
+  if (tpl === "569668774bdc2da2298b4568" || (!tpl && label.includes("euros"))) {
+    return `€${formatted}`;
+  }
+  return formatted;
+}
+
+export function isTraderLocked(
+  traderId: string,
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null
+): boolean {
+  if (!traderId || !traderStatusById) {
+    return false;
+  }
+  const info = traderStatusById.get(traderId);
+  if (!info) {
+    return false;
+  }
+  return !info.unlocked || info.disabled;
+}
+
+export function findTraderUnlockTask(
+  traderId: string,
+  taskIndex: BuiltTaskIndex,
+  _traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null,
+  statusMaps?: LiveStatusMaps | null
+): TaskBranchDto | null {
+  const targetId = traderId.trim().toLowerCase();
+  if (!targetId) {
+    return null;
+  }
+
+  const trader =
+    taskIndex.traderById.get(traderId) ??
+    taskIndex.traders.find((t) => t.traderId.toLowerCase() === targetId);
+  const normalizedTraderName = trader?.name?.trim().toLowerCase() ?? "";
+
+  let fallbackFailed: TaskBranchDto | null = null;
+  for (const task of taskIndex.allTasks) {
+    const matches = (task.rewards ?? []).some((reward) => {
+      if (reward.type.trim().toLowerCase() !== "traderunlock") {
+        return false;
+      }
+      const rewardTargetId = reward.targetTraderId?.trim().toLowerCase();
+      if (rewardTargetId) {
+        return rewardTargetId === targetId;
+      }
+      if (!normalizedTraderName) {
+        return false;
+      }
+      return (reward.label ?? "").trim().toLowerCase().includes(normalizedTraderName);
+    });
+
+    if (!matches) {
+      continue;
+    }
+
+    const isFailed = statusMaps
+      ? isTaskFailedStatus(getTaskStatus(task.taskId, statusMaps))
+      : task.completionState?.trim().toLowerCase() === "fail";
+    if (!isFailed) {
+      return task;
+    }
+    if (!fallbackFailed) {
+      fallbackFailed = task;
+    }
+  }
+
+  return fallbackFailed;
+}
+
+export type TraderAccessKind = "unlocked" | "trader_locked" | "tasks_locked";
+
+export interface TraderAccessInfo {
+  kind: TraderAccessKind;
+  unlockLevel: number | null;
+  unlockTaskId: string | null;
+  unlockTaskTitle: string | null;
+  activeOrAvailableCount: number;
+  completedCount: number;
+  lockedTaskCount: number;
+}
+
+const KNOWN_TRADER_UNLOCK_TASK_FALLBACKS: Record<string, readonly string[]> = {
+  // Jaeger <- Introduction
+  "5c0647fdd443bc2504c2d371": ["5d2495a886f77425cd51e403"],
+};
+
+export function isTaskLinkSatisfied(
+  link: Pick<TaskLinkDtoV2, "sourceTaskId" | "trigger" | "targetStatuses">,
+  statusMaps: LiveStatusMaps | Map<string, TaskStatus> | null | undefined,
+  targetTask?: Pick<TaskBranchDto, "startRequirements"> | null
+): boolean {
+  const status = getTaskStatus(link.sourceTaskId, statusMaps);
+  const targetStatuses =
+    link.targetStatuses && link.targetStatuses.length > 0
+      ? link.targetStatuses
+      : (targetTask?.startRequirements ?? []).find(
+          (r) => r.taskId === link.sourceTaskId && r.statuses && r.statuses.length > 0
+        )?.statuses;
+
+  if (targetStatuses && targetStatuses.length > 0) {
+    if (targetStatuses.includes(status)) {
+      return true;
+    }
+    if (
+      isTaskFailedStatus(status) &&
+      targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus))
+    ) {
+      return true;
+    }
+    if (
+      (status === TaskStatus.AvailableForFinish || status === TaskStatus.Success) &&
+      targetStatuses.includes(TaskStatus.Started)
+    ) {
+      return true;
+    }
+    if (status === TaskStatus.Success && targetStatuses.includes(TaskStatus.AvailableForFinish)) {
+      return true;
+    }
+    if (
+      status === TaskStatus.Started &&
+      (link.trigger ?? "").trim() === "OnAcceptCompleteOrFail" &&
+      targetStatuses.includes(TaskStatus.AvailableForFinish)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  switch ((link.trigger ?? "").trim()) {
+    case "OnFail":
+      return isTaskFailedStatus(status);
+    case "OnAccept":
+    case "OnAcceptOrComplete":
+      return (
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success
+      );
+    case "OnCompleteOrFail":
+      return status === TaskStatus.Success || isTaskFailedStatus(status);
+    case "OnAcceptCompleteOrFail":
+      return (
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success ||
+        isTaskFailedStatus(status)
+      );
+    default:
+      return status === TaskStatus.Success;
+  }
+}
+
+export function isPrerequisiteTaskMet(
+  task: TaskBranchDto,
+  prereqId: string,
+  statusMaps: LiveStatusMaps | Map<string, TaskStatus> | null | undefined
+): boolean {
+  const edge = (task.unlockedBy ?? []).find((e) => e.sourceTaskId === prereqId);
+  if (edge) {
+    return isTaskLinkSatisfied(edge, statusMaps, task);
+  }
+  return isTaskLinkSatisfied(
+    {
+      sourceTaskId: prereqId,
+      trigger: "OnComplete",
+      targetStatuses: null,
+    },
+    statusMaps,
+    task
+  );
+}
+
+function getUnmetPrerequisites(
+  task: TaskBranchDto,
+  traderId: string,
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Array<{ taskId: string; task: TaskBranchDto | null; isCrossTrader: boolean }> {
+  const seen = new Set<string>();
+  const unmet: Array<{ taskId: string; task: TaskBranchDto | null; isCrossTrader: boolean }> = [];
+  const normTraderId = traderId.trim().toLowerCase();
+
+  for (const rawPid of task.prerequisiteTaskIds ?? []) {
+    const pid = rawPid.trim();
+    if (!pid || seen.has(pid)) continue;
+    seen.add(pid);
+    if (isPrerequisiteTaskMet(task, pid, statusMaps)) continue;
+    const prereqTask = taskIndex.taskById.get(pid) ?? null;
+    const isCrossTrader = prereqTask
+      ? prereqTask.traderId.trim().toLowerCase() !== normTraderId
+      : false;
+    unmet.push({ taskId: pid, task: prereqTask, isCrossTrader });
+  }
+
+  unmet.sort((a, b) => {
+    if (a.isCrossTrader !== b.isCrossTrader) return a.isCrossTrader ? -1 : 1;
+    const lvlA = a.task?.minLevel ?? Number.MAX_SAFE_INTEGER;
+    const lvlB = b.task?.minLevel ?? Number.MAX_SAFE_INTEGER;
+    if (lvlA !== lvlB) return lvlA - lvlB;
+    const titleA = a.task ? getTaskDisplayTitle(a.task) : a.taskId;
+    const titleB = b.task ? getTaskDisplayTitle(b.task) : b.taskId;
+    return titleA.localeCompare(titleB);
+  });
+
+  return unmet;
+}
+
+export function getTraderAccessState(
+  traderId: string,
+  traderTasks: readonly TaskBranchDto[],
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
+  playerLevel: number
+): TraderAccessInfo {
+  let activeOrAvailableCount = 0;
+  let completedCount = 0;
+  let lockedTaskCount = 0;
+
+  for (const task of traderTasks) {
+    const cat = getTaskStatusCategory(getTaskStatus(task.taskId, statusMaps));
+    if (cat === "active" || cat === "available") {
+      activeOrAvailableCount++;
+    } else if (cat === "complete") {
+      completedCount++;
+    } else if (cat === "locked") {
+      lockedTaskCount++;
+    }
+  }
+
+  const normTraderId = traderId.trim().toLowerCase();
+  const traderStatus =
+    traderStatusById.get(traderId) ??
+    Array.from(traderStatusById.values()).find(
+      (info) => info.traderId.trim().toLowerCase() === normTraderId
+    );
+  const traderLocked = traderStatus ? !traderStatus.unlocked || traderStatus.disabled : false;
+
+  if (traderLocked) {
+    let unlockTask = findTraderUnlockTask(traderId, taskIndex, traderStatusById, statusMaps);
+    if (!unlockTask) {
+      for (const fallbackId of KNOWN_TRADER_UNLOCK_TASK_FALLBACKS[normTraderId] ?? []) {
+        const candidate = taskIndex.taskById.get(fallbackId);
+        if (candidate) {
+          unlockTask = candidate;
+          break;
+        }
+      }
+    }
+    if (
+      !unlockTask &&
+      taskIndex.lightkeeperTraderId?.trim().toLowerCase() === normTraderId &&
+      taskIndex.lightkeeperUnlockTaskId
+    ) {
+      const lkRoot = taskIndex.taskById.get(taskIndex.lightkeeperUnlockTaskId);
+      if (lkRoot) {
+        const unmet = getUnmetPrerequisites(lkRoot, traderId, taskIndex, statusMaps);
+        unlockTask = unmet[0]?.task ?? lkRoot;
+      }
+    }
+
+    const unlockLevel =
+      unlockTask?.minLevel != null && unlockTask.minLevel > playerLevel
+        ? unlockTask.minLevel
+        : null;
+
+    return {
+      kind: "trader_locked",
+      unlockLevel,
+      unlockTaskId: unlockTask?.taskId ?? null,
+      unlockTaskTitle: unlockTask ? getTaskDisplayTitle(unlockTask) : null,
+      activeOrAvailableCount,
+      completedCount,
+      lockedTaskCount,
+    };
+  }
+
+  if (activeOrAvailableCount === 0 && completedCount === 0 && lockedTaskCount > 0) {
+    const traderTaskIdSet = new Set(traderTasks.map((q) => q.taskId));
+    const rootsRaw = traderTasks.filter(
+      (q) => !(q.prerequisiteTaskIds ?? []).some((pid) => traderTaskIdSet.has(pid))
+    );
+    const candidates = (rootsRaw.length > 0 ? rootsRaw : [...traderTasks]).map((task) => ({
+      task,
+      unmet: getUnmetPrerequisites(task, traderId, taskIndex, statusMaps),
+    }));
+
+    candidates.sort((a, b) => {
+      const lvlDiff = (a.task.minLevel ?? 0) - (b.task.minLevel ?? 0);
+      if (lvlDiff !== 0) return lvlDiff;
+      const unmetDiff = a.unmet.length - b.unmet.length;
+      if (unmetDiff !== 0) return unmetDiff;
+      return getTaskDisplayTitle(a.task).localeCompare(getTaskDisplayTitle(b.task));
+    });
+
+    const earliest = candidates[0];
+    if (earliest) {
+      const { task: root, unmet } = earliest;
+      const unlockLevel =
+        root.minLevel != null && root.minLevel > playerLevel ? root.minLevel : null;
+
+      if (unmet.length > 0) {
+        const primaryUnmet = unmet[0];
+        return {
+          kind: "tasks_locked",
+          unlockLevel,
+          unlockTaskId: primaryUnmet.task?.taskId ?? primaryUnmet.taskId,
+          unlockTaskTitle: primaryUnmet.task
+            ? getTaskDisplayTitle(primaryUnmet.task)
+            : primaryUnmet.taskId,
+          activeOrAvailableCount,
+          completedCount,
+          lockedTaskCount,
+        };
+      }
+
+      return {
+        kind: "tasks_locked",
+        unlockLevel,
+        unlockTaskId: root.taskId,
+        unlockTaskTitle: getTaskDisplayTitle(root),
+        activeOrAvailableCount,
+        completedCount,
+        lockedTaskCount,
+      };
+    }
+  }
+
+  return {
+    kind: "unlocked",
+    unlockLevel: null,
+    unlockTaskId: null,
+    unlockTaskTitle: null,
+    activeOrAvailableCount,
+    completedCount,
+    lockedTaskCount,
+  };
+}

@@ -1,43 +1,30 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
-import { GlobalPinnedLootPanel } from "../../components/GlobalPinnedLootPanel";
-import { IconPin } from "../../components/Icons";
-import { formatQuestInventoryActionLabel } from "../../components/LiveAlertsBar";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { IconLock } from "../../components/Icons";
 import { RecapEventList } from "../../components/PostRaidRecapPopover";
-import { RaidPrepPanel } from "../../components/RaidPrepPanel";
 import {
-  ChoiceForkBadge,
-  DerankRiskBadge,
-  PinQuestButton,
-  QuestStatusBadge,
+  PinTaskButton,
   RepeatableCategoryBadge,
+  TaskStatusBadge,
 } from "../../components/StatusViews";
-import { buildDashboardCraftingAvailability, parseHideoutPinKey } from "../../domain/hideoutIntel";
+import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
+import { parseHideoutPinKey } from "../../domain/hideoutIntel";
+import type { PostRaidRecapEvent } from "../../domain/liveLoadout";
 import {
-  analyzeQuestInventory,
-  findHandInReadyObjectives,
-  type PostRaidRecapEvent,
-} from "../../domain/liveLoadout";
-import {
-  buildChoiceForkMap,
   buildXpMilestoneForecast,
-  collectQuestDerankRisks,
+  computeKappaRemainingTaskIds,
   formatUnlockCountdown,
-  getChoiceComparisonForQuest,
 } from "../../domain/progressionIntel";
+import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
 import {
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   formatRewardAmount,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isNonRaidMapId,
-  isQuestActiveStatus,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  getTraderAccessState,
+  isTaskActiveStatus,
   type LiveStatusMaps,
-  normalizeMapBucketId,
-} from "../../domain/questIndex";
-import { rankRecommendedRaidMaps } from "../../domain/raidPrep";
-import { evaluateRepeatableQuestsTriage } from "../../domain/repeatableTriage";
+} from "../../domain/taskIndex";
 import { formatNumber, type Translator } from "../../i18n";
 import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -45,22 +32,47 @@ import { appStore, useAppStore } from "../../state/store";
 import type {
   AchievementProgressResponseDto,
   HideoutAreaProgressDto,
+  HideoutCraftRecipeDto,
   HideoutProgressResponseDto,
   PmcLoadoutSnapshotDto,
-  QuestStatusProfileDto,
-  RepeatableQuestDto,
+  RaidBoardMetaTraderDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskStatusProfileDto,
 } from "../../types/api";
-import { QuestStatus } from "../../types/api";
-import { clampPercent, formatCountdown } from "./dashboardUtils";
+import { TaskStatus } from "../../types/api";
+import { clampPercent, computeNextLoyaltyGap, formatTraderSalesCompact } from "./dashboardUtils";
+
+function translateWithFallback(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = params[name];
+    return value !== undefined ? String(value) : match;
+  });
+}
 
 export interface DashboardOverviewTabProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   pmcLevelCumulativeXp?: readonly number[] | null;
-  activeProfile?: QuestStatusProfileDto | null;
-  repeatableQuests?: readonly RepeatableQuestDto[];
-  pinnedQuestIds?: ReadonlySet<string>;
+  activeProfile?: TaskStatusProfileDto | null;
+  repeatableTasks?: readonly RepeatableTaskDto[];
+  pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
   pinnedCraftIds?: ReadonlySet<string>;
   hideoutProgress?: HideoutProgressResponseDto | null;
@@ -73,38 +85,31 @@ export interface DashboardOverviewTabProps {
 }
 
 export function DashboardOverviewTab({
-  questIndex,
+  taskIndex,
   statusMaps,
   pmcLevelCumulativeXp,
   activeProfile,
-  repeatableQuests,
-  pinnedQuestIds,
+  repeatableTasks,
+  pinnedTaskIds,
   pinnedHideoutTargets,
   pinnedCraftIds,
   hideoutProgress,
   inventoryStacks,
-  loadout,
   recapEvents,
   achievementsProgress,
-  selectedMapId,
   t,
 }: DashboardOverviewTabProps): JSX.Element {
   const { locale } = useTranslation();
   const state = useAppStore();
-  const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
-  const raidPrepRef = useRef<HTMLDivElement>(null);
+  const effectivePinnedTaskIds = pinnedTaskIds ?? state.pinnedTaskIds;
+  const effectivePinnedHideoutTargets = pinnedHideoutTargets ?? state.pinnedHideoutTargets;
   const effectivePinnedCraftIds = pinnedCraftIds ?? state.pinnedCraftIds;
-  const effectiveRepeatables = repeatableQuests ?? state.repeatableQuests;
+  const effectiveRepeatables = repeatableTasks ?? state.repeatableTasks;
   const effectiveInventoryStacks = inventoryStacks ?? state.inventoryStacks;
-  const effectivePinnedQuestIds = pinnedQuestIds ?? state.pinnedQuestIds;
-  const activeCraftsRaw = hideoutProgress?.activeCrafts ?? [];
-  const hasRunningCraftTimer = useMemo(
-    () =>
-      activeCraftsRaw.some(
-        (c) => !c.isReadyToCollect && Boolean(c.completeTimeUnix && c.completeTimeUnix > 0)
-      ),
-    [activeCraftsRaw]
-  );
+  const effectiveProfile = activeProfile ?? state.activeProfile;
+  const effectiveRecapEvents = recapEvents ?? state.recapEvents;
+  const playerLevel = effectiveProfile?.level ?? 1;
+
   const hasRepeatableExpiryTimer = useMemo(
     () => effectiveRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
     [effectiveRepeatables]
@@ -113,43 +118,64 @@ export function DashboardOverviewTab({
 
   useEffect(() => {
     setNowUnix(Math.floor(Date.now() / 1000));
-    if (!hasRunningCraftTimer && !hasRepeatableExpiryTimer) return;
-    const intervalMs = hasRunningCraftTimer ? 1000 : 30000;
+    if (!hasRepeatableExpiryTimer) return;
     const timer = window.setInterval(() => {
       setNowUnix(Math.floor(Date.now() / 1000));
-    }, intervalMs);
+    }, 30000);
     return () => window.clearInterval(timer);
-  }, [hasRunningCraftTimer, hasRepeatableExpiryTimer]);
+  }, [hasRepeatableExpiryTimer]);
 
-  const scrollToRaidPrep = () => {
-    window.setTimeout(() => {
-      raidPrepRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 30);
-  };
+  const traderMetaById = useMemo(() => {
+    const map = new Map<string, RaidBoardMetaTraderDto>();
+    for (const metaTrader of taskIndex.traders) {
+      map.set(metaTrader.traderId, metaTrader);
+    }
+    for (const metaTrader of state.meta?.traders ?? []) {
+      map.set(metaTrader.traderId, metaTrader);
+    }
+    return map;
+  }, [taskIndex.traders, state.meta?.traders]);
+
+  const { traderStatsById, tasksByTraderId } = useMemo(() => {
+    const map = new Map<string, { total: number; complete: number; active: number }>();
+    const qMap = new Map<string, TaskBranchDto[]>();
+    for (const tr of taskIndex.traders) {
+      map.set(tr.traderId, { total: 0, complete: 0, active: 0 });
+      qMap.set(tr.traderId, []);
+    }
+    for (const q of taskIndex.allTasks) {
+      const status = getTaskStatus(q.taskId, statusMaps);
+      const tb = map.get(q.traderId);
+      if (tb) {
+        tb.total++;
+        if (status === TaskStatus.Success) tb.complete++;
+        else if (isTaskActiveStatus(status)) tb.active++;
+      }
+      qMap.get(q.traderId)?.push(q);
+    }
+    return { traderStatsById: map, tasksByTraderId: qMap };
+  }, [taskIndex, statusMaps]);
 
   const summary = useMemo(() => {
     let total = 0;
     let complete = 0;
     let active = 0;
     let available = 0;
-    let kappaTotal = 0;
-    let kappaComplete = 0;
 
-    for (const q of questIndex.allQuests) {
+    for (const q of taskIndex.allTasks) {
       total++;
-      const status = getQuestStatus(q.questId, statusMaps);
-      const isDone = status === QuestStatus.Success;
+      const status = getTaskStatus(q.taskId, statusMaps);
+      const isDone = status === TaskStatus.Success;
       if (isDone) complete++;
-      else if (isQuestActiveStatus(status)) active++;
-      else if (status === QuestStatus.AvailableForStart || status === QuestStatus.AvailableAfter) {
+      else if (isTaskActiveStatus(status)) active++;
+      else if (status === TaskStatus.AvailableForStart || status === TaskStatus.AvailableAfter) {
         available++;
       }
-
-      if (questIndex.kappaRequiredIds.has(q.questId)) {
-        kappaTotal++;
-        if (isDone) kappaComplete++;
-      }
     }
+
+    const kappaTotal = taskIndex.kappaRequiredIds.size;
+    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
+    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
 
     return {
       total,
@@ -161,7 +187,7 @@ export function DashboardOverviewTab({
       kappaComplete,
       kappaPct: clampPercent(kappaComplete, kappaTotal),
     };
-  }, [questIndex, statusMaps]);
+  }, [taskIndex, statusMaps]);
 
   const achSummary = achievementsProgress?.summary ?? {
     total: 0,
@@ -178,82 +204,67 @@ export function DashboardOverviewTab({
   const xpForecast = useMemo(
     () =>
       buildXpMilestoneForecast({
-        level: activeProfile?.level ?? 1,
-        experience: activeProfile?.experience ?? 0,
+        level: effectiveProfile?.level ?? 1,
+        experience: effectiveProfile?.experience ?? 0,
         pmcLevelCumulativeXp,
-        questIndex,
+        taskIndex,
         statusMaps,
-        repeatableQuests,
+        repeatableTasks: effectiveRepeatables,
+        traderStatusById: state.traderStatusById,
       }),
-    [activeProfile, pmcLevelCumulativeXp, questIndex, statusMaps, repeatableQuests]
+    [
+      effectiveProfile,
+      pmcLevelCumulativeXp,
+      taskIndex,
+      statusMaps,
+      effectiveRepeatables,
+      state.traderStatusById,
+    ]
   );
 
-  const pinnedRecommendedMaps = useMemo(() => {
-    if (!pinnedQuestIds || pinnedQuestIds.size === 0) return [];
-    return rankRecommendedRaidMaps(questIndex, statusMaps, {
-      pinnedQuestIds,
-      repeatableQuests,
-      includeAvailable: includeAvailableInPrep,
-      pinnedOnly: true,
-    })
-      .filter(
-        (m) =>
-          m.pinnedQuestCount > 0 &&
-          (m.score > 0 || m.activeQuestCount > 0 || m.availableQuestCount > 0)
-      )
-      .slice(0, 4);
-  }, [questIndex, statusMaps, pinnedQuestIds, repeatableQuests, includeAvailableInPrep]);
-
-  const recommendedMaps = useMemo(
-    () =>
-      rankRecommendedRaidMaps(questIndex, statusMaps, {
-        pinnedQuestIds,
-        repeatableQuests,
-        includeAvailable: includeAvailableInPrep,
-        pinnedOnly: false,
-      })
-        .filter((m) => m.score > 0 || m.activeQuestCount > 0 || m.availableQuestCount > 0)
-        .slice(0, 4),
-    [questIndex, statusMaps, pinnedQuestIds, repeatableQuests, includeAvailableInPrep]
-  );
-
-  const pinnedQuests = useMemo(() => {
-    if (!pinnedQuestIds || pinnedQuestIds.size === 0) return [];
+  const pinnedTasks = useMemo(() => {
+    if (effectivePinnedTaskIds.size === 0) return [];
     const list: Array<{
-      questId: string;
+      taskId: string;
       title: string;
+      traderId: string;
       traderName: string;
       traderColor: string;
-      status: QuestStatus;
+      status: TaskStatus;
+      isRepeatable: boolean;
     }> = [];
-    for (const qid of pinnedQuestIds) {
-      const q = questIndex.questById.get(qid);
+    for (const tid of effectivePinnedTaskIds) {
+      const q = taskIndex.taskById.get(tid);
       if (q) {
         list.push({
-          questId: q.questId,
-          title: getQuestDisplayTitle(q),
-          traderName: questIndex.traderById.get(q.traderId)?.name ?? q.traderId,
-          traderColor: questIndex.traderColorById.get(q.traderId) ?? "#64748b",
-          status: getQuestStatus(q.questId, statusMaps),
+          taskId: q.taskId,
+          title: getTaskDisplayTitle(q),
+          traderId: q.traderId,
+          traderName: taskIndex.traderById.get(q.traderId)?.name ?? q.traderId,
+          traderColor: taskIndex.traderColorById.get(q.traderId) ?? "#64748b",
+          status: getTaskStatus(q.taskId, statusMaps),
+          isRepeatable: false,
         });
       } else {
-        const rq = repeatableQuests?.find((r) => r.questId === qid);
+        const rq = effectiveRepeatables.find((r) => r.taskId === tid);
         if (rq) {
           list.push({
-            questId: rq.questId,
+            taskId: rq.taskId,
             title: rq.title,
+            traderId: rq.traderId,
             traderName: rq.traderName,
-            traderColor: questIndex.traderColorById.get(rq.traderId) ?? "#64748b",
+            traderColor: taskIndex.traderColorById.get(rq.traderId) ?? "#64748b",
             status: rq.status,
+            isRepeatable: true,
           });
         }
       }
     }
     return list;
-  }, [pinnedQuestIds, questIndex, statusMaps, repeatableQuests]);
+  }, [effectivePinnedTaskIds, taskIndex, statusMaps, effectiveRepeatables]);
 
   const pinnedHideoutEntries = useMemo(() => {
-    if (!pinnedHideoutTargets || pinnedHideoutTargets.size === 0) return [];
+    if (effectivePinnedHideoutTargets.size === 0) return [];
     const areaByType = new Map<number, HideoutAreaProgressDto>();
     for (const area of hideoutProgress?.areas ?? []) {
       areaByType.set(area.type, area);
@@ -266,7 +277,7 @@ export function DashboardOverviewTab({
       canUpgradeNow: boolean;
       isBuilt: boolean;
     }> = [];
-    for (const rawKey of pinnedHideoutTargets) {
+    for (const rawKey of effectivePinnedHideoutTargets) {
       const parsed = parseHideoutPinKey(rawKey);
       if (!parsed) continue;
       const area = areaByType.get(parsed.areaType);
@@ -279,113 +290,70 @@ export function DashboardOverviewTab({
         key: rawKey,
         areaType: parsed.areaType,
         level: parsed.level,
-        label: `${areaName} Lv.${parsed.level}`,
+        label: `${areaName} ${t("hideout.craftLevelTag", { level: parsed.level })}`,
         canUpgradeNow,
         isBuilt,
       });
     }
     return list.sort((a, b) => a.label.localeCompare(b.label));
-  }, [pinnedHideoutTargets, hideoutProgress]);
+  }, [effectivePinnedHideoutTargets, hideoutProgress, t]);
 
-  const readyHideoutAreas = useMemo(
-    () => (hideoutProgress?.areas ?? []).filter((a) => a.canUpgradeNow),
-    [hideoutProgress]
-  );
-
-  const readyCrafts = useMemo(
-    () => (hideoutProgress?.activeCrafts ?? []).filter((c) => c.isReadyToCollect),
-    [hideoutProgress]
-  );
-
-  const craftingAvailability = useMemo(
-    () =>
-      buildDashboardCraftingAvailability({
-        hideoutProgress: hideoutProgress ?? null,
-        questIndex,
-        statusMaps,
-        inventoryStacks: inventoryStacks ?? [],
-        pinnedQuestIds,
-        pinnedHideoutTargets,
-        pinnedCraftIds: effectivePinnedCraftIds,
-        repeatableQuests,
-        nowUnix,
-      }),
-    [
-      hideoutProgress,
-      questIndex,
-      statusMaps,
-      inventoryStacks,
-      pinnedQuestIds,
-      pinnedHideoutTargets,
-      effectivePinnedCraftIds,
-      repeatableQuests,
-      nowUnix,
-    ]
-  );
-
-  const hideoutReadyCount = readyHideoutAreas.length + readyCrafts.length;
-
-  const handInSummary = useMemo(
-    () =>
-      findHandInReadyObjectives(questIndex, statusMaps, inventoryStacks ?? [], loadout, {
-        repeatableQuests,
-      }),
-    [questIndex, statusMaps, inventoryStacks, loadout, repeatableQuests]
-  );
-
-  const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(questIndex, statusMaps, state.traderStatusById),
-    [questIndex, statusMaps, state.traderStatusById]
-  );
-
-  const questInventory = useMemo(
-    () => analyzeQuestInventory(loadout, questIndex, statusMaps, repeatableQuests),
-    [loadout, questIndex, statusMaps, repeatableQuests]
-  );
+  const pinnedCraftEntries = useMemo(() => {
+    if (effectivePinnedCraftIds.size === 0) return [];
+    const recipeByLowerId = new Map<string, HideoutCraftRecipeDto>();
+    for (const recipe of hideoutProgress?.craftRecipes ?? []) {
+      recipeByLowerId.set(recipe.recipeId.trim().toLowerCase(), recipe);
+    }
+    const list: Array<{
+      recipeId: string;
+      areaType: number | null;
+      areaName: string;
+      title: string;
+      count: number;
+    }> = [];
+    for (const rawId of effectivePinnedCraftIds) {
+      const recipe = recipeByLowerId.get(rawId.trim().toLowerCase());
+      if (recipe) {
+        list.push({
+          recipeId: recipe.recipeId,
+          areaType: recipe.areaType,
+          areaName: recipe.areaName,
+          title: recipe.endProductLabel,
+          count: recipe.count,
+        });
+      } else {
+        list.push({
+          recipeId: rawId,
+          areaType: null,
+          areaName: "",
+          title: rawId,
+          count: 1,
+        });
+      }
+    }
+    return list.sort((a, b) => a.title.localeCompare(b.title));
+  }, [effectivePinnedCraftIds, hideoutProgress?.craftRecipes]);
 
   const repeatableTriageItems = useMemo(
     () =>
-      evaluateRepeatableQuestsTriage(
+      evaluateRepeatableTasksTriage(
         effectiveRepeatables,
-        questIndex,
+        taskIndex,
         statusMaps,
         effectiveInventoryStacks,
         nowUnix
       ),
-    [effectiveRepeatables, questIndex, statusMaps, effectiveInventoryStacks, nowUnix]
+    [effectiveRepeatables, taskIndex, statusMaps, effectiveInventoryStacks, nowUnix]
   );
 
-  const hasQuestStorage =
-    questInventory.raidItems.length > 0 || questInventory.stashItems.length > 0;
-  const recentRecapEvents = (recapEvents ?? []).slice(0, 8);
-  const showIntelGrid =
-    hideoutReadyCount > 0 ||
-    handInSummary.alerts.length > 0 ||
-    hasQuestStorage ||
-    recentRecapEvents.length > 0;
-
+  const recentRecapEvents = effectiveRecapEvents.slice(0, 8);
   const levelPct = Math.round(xpForecast.currentLevelProgress01 * 100);
-  const totalPinnedCount = pinnedQuests.length + pinnedHideoutEntries.length;
-
-  const raidMaps = useMemo(
-    () => questIndex.maps.filter((m) => !m.isSynthetic && !isNonRaidMapId(m.mapId)),
-    [questIndex.maps]
-  );
-  const normalizedSelected = normalizeMapBucketId(selectedMapId);
-  const validRaidSelected = normalizedSelected
-    ? (raidMaps.find((m) => m.mapId.toLowerCase() === normalizedSelected.toLowerCase())?.mapId ??
-      null)
-    : null;
-  const effectiveRaidPrepMapId =
-    validRaidSelected ??
-    (state.raidPrepPinnedOnly ? pinnedRecommendedMaps[0]?.mapId : undefined) ??
-    recommendedMaps[0]?.mapId ??
-    raidMaps[0]?.mapId ??
-    null;
+  const totalPinnedCount =
+    effectivePinnedTaskIds.size + effectivePinnedHideoutTargets.size + effectivePinnedCraftIds.size;
 
   return (
     <div class="nrc-overview-tab">
-      {/* a. Top KPI Strip */}
+      {/* 1. Top Campaign KPI Strip */}
       <div class="nrc-kpi-grid">
         <div class="nrc-kpi-card">
           <span class="nrc-kpi-label">{t("dashboard.overallCompletion")}</span>
@@ -411,11 +379,11 @@ export function DashboardOverviewTab({
             <div class="nrc-progress-fill is-gold" style={{ width: `${summary.kappaPct}%` }} />
           </div>
           <div class="nrc-kpi-actions">
-            {questIndex.questById.has(questIndex.collectorQuestId) && (
+            {taskIndex.taskById.has(taskIndex.collectorTaskId) && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
-                onClick={() => appStore.focusQuestPath(questIndex.collectorQuestId)}
+                onClick={() => appStore.focusTaskPath(taskIndex.collectorTaskId)}
               >
                 {t("dashboard.focusKappaPath")}
               </button>
@@ -441,13 +409,20 @@ export function DashboardOverviewTab({
               {t("dashboard.availableSummary", { count: summary.available })}
             </span>
           </strong>
-          {raidMaps.length > 0 && (
-            <div class="nrc-kpi-actions">
-              <button type="button" class="nrc-btn nrc-btn-xs" onClick={scrollToRaidPrep}>
-                {t("overview.jumpToRaidPrep")}
-              </button>
+          {totalPinnedCount > 0 && (
+            <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+              <span>{t("pin.countBadge", { count: totalPinnedCount })}</span>
             </div>
           )}
+          <div class="nrc-kpi-actions">
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.setView("raid-prep")}
+            >
+              {t("overview.jumpToRaidPrep")}
+            </button>
+          </div>
         </div>
 
         <div class="nrc-kpi-card">
@@ -486,7 +461,7 @@ export function DashboardOverviewTab({
         </div>
       </div>
 
-      {/* b. Compact XP & Milestone Forecast */}
+      {/* 2. XP & Milestone Forecast */}
       <section class="nrc-forecast-card nrc-forecast-compact">
         <div class="nrc-forecast-head">
           <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
@@ -510,7 +485,7 @@ export function DashboardOverviewTab({
             <span class="nrc-ok-text">{t("dashboard.readyTurnInXp")}</span>
             <span>
               {t("dashboard.xpQuestsSummary", {
-                count: xpForecast.readyQuestCount,
+                count: xpForecast.readyTaskCount,
                 xp: formatNumber(xpForecast.readyXp, locale),
                 level: xpForecast.projectedReadyLevel,
               })}
@@ -520,7 +495,7 @@ export function DashboardOverviewTab({
             <span class="nrc-gold-text">{t("dashboard.activeInProgressXp")}</span>
             <span>
               {t("dashboard.xpQuestsSummary", {
-                count: xpForecast.inProgressQuestCount,
+                count: xpForecast.inProgressTaskCount,
                 xp: formatNumber(xpForecast.inProgressXp, locale),
                 level: xpForecast.projectedActiveLevel,
               })}
@@ -532,283 +507,138 @@ export function DashboardOverviewTab({
           <div class="nrc-forecast-milestones">
             <span class="nrc-text-muted nrc-text-xs">{t("dashboard.milestonesCrossed")}</span>
             <div class="nrc-tag-row">
-              {xpForecast.milestones.map((m) => (
-                <span
-                  key={m.id}
-                  class={`nrc-tag ${m.scope === "ready" ? "nrc-tag-synergy" : "nrc-tag-kappa"}`}
-                >
-                  {m.kind === "flea_market"
-                    ? t("dashboard.milestoneFlea")
-                    : `${m.label} (Lv ${m.level})`}{" "}
-                  ·{" "}
-                  {m.scope === "ready"
+              {xpForecast.milestones.map((m) => {
+                const needsRepOrSpend = m.kind === "trader_loyalty" && m.levelMet && !m.isUnlocked;
+                const tagClass = needsRepOrSpend
+                  ? "nrc-tag-timegate"
+                  : m.scope === "ready"
+                    ? "nrc-tag-synergy"
+                    : "nrc-tag-kappa";
+                const statusSuffix = needsRepOrSpend
+                  ? translateWithFallback(
+                      t,
+                      "dashboard.milestoneNeedsRepOrSpend",
+                      "Needs Rep/Spend"
+                    )
+                  : m.scope === "ready"
                     ? t("dashboard.milestoneReady")
-                    : t("dashboard.milestoneActive")}
-                </span>
-              ))}
+                    : t("dashboard.milestoneActive");
+
+                return (
+                  <span key={m.id} class={`nrc-tag ${tagClass}`}>
+                    {m.kind === "flea_market"
+                      ? t("dashboard.milestoneFlea", { level: m.level })
+                      : `${m.label} (Lv ${m.level})`}{" "}
+                    · {statusSuffix}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )}
       </section>
 
-      {/* c. Live Action Grid */}
-      {showIntelGrid && (
-        <div class="nrc-command-center-grid">
-          {hideoutReadyCount > 0 && (
-            <section class="nrc-forecast-card">
-              <div class="nrc-forecast-head">
-                <h3 class="nrc-section-heading">
-                  {t("overview.hideoutReadyTitle", { count: hideoutReadyCount })}
-                </h3>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => appStore.setDashboardTab("hideout")}
-                >
-                  {t("overview.openHideout")}
-                </button>
-              </div>
-              <div class="nrc-mini-list">
-                {readyHideoutAreas.map((area) => {
-                  const nextLevel = area.nextStage?.level ?? area.currentLevel + 1;
-                  return (
-                    <button
-                      key={`area-${area.type}`}
-                      type="button"
-                      class="nrc-mini-row"
-                      onClick={() => appStore.setDashboardTab("hideout")}
-                    >
-                      <span class="nrc-mini-row-title">
-                        {area.name} Lv.{nextLevel}
-                      </span>
-                      <span class="nrc-status-badge is-complete is-compact">
-                        {t("hideout.readyToBuild")}
-                      </span>
-                    </button>
-                  );
-                })}
-                {readyCrafts.map((craft, idx) => (
-                  <button
-                    key={`craft-${craft.recipeId}-${idx}`}
-                    type="button"
-                    class="nrc-mini-row"
-                    onClick={() => appStore.setDashboardTab("hideout")}
-                  >
-                    <span class="nrc-mini-row-title">
-                      {craft.productLabel}
-                      {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
-                    </span>
-                    <span class="nrc-text-muted nrc-text-xs">{craft.areaName}</span>
-                    <span class="nrc-status-badge is-complete is-compact">
-                      {t("hideout.readyToCollect")}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+      {/* 3. Trader Standing & Loyalty Progress Grid */}
+      {taskIndex.traders.length > 0 && (
+        <section class="nrc-section-block">
+          <div class="nrc-forecast-head">
+            <h3 class="nrc-section-heading">{t("dashboard.traderProgress")}</h3>
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => appStore.setDashboardTab("kappa")}
+            >
+              {t("dashboard.openTradersKappa")}
+            </button>
+          </div>
+          <div class="nrc-trader-progress-grid">
+            {taskIndex.traders.map((trader) => {
+              const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
+              const stats = traderStatsById.get(trader.traderId) ?? {
+                total: 0,
+                complete: 0,
+                active: 0,
+              };
+              const pct = clampPercent(stats.complete, stats.total);
+              const info = state.traderStatusById.get(trader.traderId);
+              const traderMeta = traderMetaById.get(trader.traderId) ?? trader;
+              const access = getTraderAccessState(
+                trader.traderId,
+                tasksByTraderId.get(trader.traderId) ?? [],
+                taskIndex,
+                statusMaps,
+                state.traderStatusById,
+                playerLevel
+              );
+              const accessDisplay = describeTraderAccess(trader.traderId, access, taskIndex, t);
+              const loyaltyGap = !accessDisplay.isHardLocked
+                ? computeNextLoyaltyGap(info, traderMeta.loyaltyThresholds, playerLevel)
+                : null;
+              const salesCurrencyKey = traderMeta.slug || trader.traderId;
 
-          {handInSummary.alerts.length > 0 && (
-            <section class="nrc-forecast-card">
-              <div class="nrc-forecast-head">
-                <h3 class="nrc-section-heading">
-                  {t("overview.handInReadyTitle", { count: handInSummary.alerts.length })}
-                </h3>
-                <span class="nrc-tag nrc-tag-handin">{t("handIn.badge")}</span>
-              </div>
-              <div class="nrc-mini-list">
-                {handInSummary.alerts.map((alert) => {
-                  const color = questIndex.traderColorById.get(alert.traderId) ?? "#64748b";
-                  const canOpen = !alert.isRepeatable && questIndex.questById.has(alert.questId);
-                  const questObj = canOpen ? questIndex.questById.get(alert.questId) : undefined;
-                  const fork = questObj
-                    ? getChoiceComparisonForQuest(questObj.questId, choiceForkMap)
-                    : null;
-                  const derankRisks = questObj
-                    ? collectQuestDerankRisks(questObj, questIndex, state.traderStatusById, fork)
-                    : [];
-                  const hasWarnings = Boolean(fork || derankRisks.length > 0);
-                  return (
-                    <div
-                      key={alert.id}
-                      class={`nrc-handin-row ${hasWarnings ? "has-warning" : ""}`}
-                    >
-                      <div class="nrc-handin-row-top">
-                        <span class="nrc-trader-dot" style={{ backgroundColor: color }} />
-                        {canOpen ? (
-                          <button
-                            type="button"
-                            class="nrc-link-btn nrc-mini-row-title"
-                            onClick={() => appStore.openQuestDrawer(alert.questId)}
-                          >
-                            {alert.questTitle}
-                          </button>
+              return (
+                <button
+                  key={trader.traderId}
+                  type="button"
+                  class={`nrc-trader-prog-card ${accessDisplay.isHardLocked ? "is-locked" : accessDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
+                  onClick={() =>
+                    appStore.navigate({ view: "tasks", mode: "trader", trader: trader.traderId })
+                  }
+                >
+                  <div class="nrc-trader-prog-head">
+                    <TraderAvatar
+                      traderId={trader.traderId}
+                      name={trader.name}
+                      avatarUrl={trader.avatarUrl}
+                      color={color}
+                      size={32}
+                      locked={accessDisplay.isHardLocked}
+                    />
+                    <div class="nrc-trader-prog-title">
+                      <strong>{trader.name}</strong>
+                      <div class="nrc-mono nrc-text-xs nrc-text-muted nrc-trader-prog-sub">
+                        {accessDisplay.isHardLocked ? (
+                          <span class="nrc-ll-badge is-locked">
+                            <IconLock size={10} /> {accessDisplay.badgeText}
+                          </span>
                         ) : (
-                          <span class="nrc-mini-row-title">{alert.questTitle}</span>
-                        )}
-                        <span class="nrc-tag nrc-tag-handin is-compact">{t("handIn.badge")}</span>
-                      </div>
-                      <div class="nrc-handin-row-meta nrc-mono">
-                        <span style={{ color }}>{alert.traderName}</span>
-                        <span>
-                          {alert.itemLabel} · {formatNumber(alert.matchingOwned, locale)} /{" "}
-                          {formatNumber(alert.remainingNeeded, locale)}
-                        </span>
-                        {alert.foundInRaid && (
-                          <span class="nrc-fir-badge" title={t("tooltip.fir")}>
-                            {t("common.fir")}
+                          <span>
+                            {info
+                              ? `${info.loyaltyLevel >= 4 ? t("dashboard.llMax") : `LL${info.loyaltyLevel}`} · ${t("dashboard.traderRep", { rep: info.standing.toFixed(2) })}`
+                              : t("dashboard.traderStatusFallback")}
                           </span>
                         )}
                       </div>
-                      {hasWarnings && (
-                        <div class="nrc-handin-row-warnings">
-                          <ChoiceForkBadge questId={alert.questId} fork={fork} compact />
-                          <DerankRiskBadge risks={derankRisks} compact />
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {hasQuestStorage && (
-            <section class="nrc-forecast-card">
-              <h3 class="nrc-section-heading">{t("overview.questStorageTitle")}</h3>
-
-              {questInventory.raidItems.length > 0 && (
-                <div class="nrc-storage-group is-risk">
-                  <div class="nrc-storage-group-head">
-                    <strong>{t("overview.inRaidPouchHeading")}</strong>
-                    <span class="nrc-mono nrc-text-xs">{questInventory.raidItems.length}</span>
+                    <span class="nrc-mono nrc-trader-prog-pct">{pct}%</span>
                   </div>
-                  <div class="nrc-mini-list">
-                    {questInventory.raidItems.map((item) => {
-                      const primaryQuest = item.linkedQuests[0] ?? null;
-                      const canOpen = Boolean(
-                        primaryQuest &&
-                          !primaryQuest.isRepeatable &&
-                          questIndex.questById.has(primaryQuest.questId)
-                      );
-                      return (
-                        <div key={item.itemId || item.templateId} class="nrc-storage-row">
-                          <div class="nrc-storage-row-top">
-                            <span class="nrc-storage-item-label">{item.label}</span>
-                            <span
-                              class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
-                            >
-                              {formatQuestInventoryActionLabel(
-                                item.recommendedAction,
-                                primaryQuest,
-                                t,
-                                true
-                              )}
-                            </span>
-                          </div>
-                          {primaryQuest &&
-                            (canOpen ? (
-                              <button
-                                type="button"
-                                class="nrc-link-btn nrc-text-xs"
-                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
-                              >
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
-                              </button>
-                            ) : (
-                              <span class="nrc-text-muted nrc-text-xs">
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
-                              </span>
-                            ))}
-                        </div>
-                      );
-                    })}
+                  <div class="nrc-progress-track">
+                    <div
+                      class="nrc-progress-fill"
+                      style={{ width: `${pct}%`, backgroundColor: color }}
+                    />
                   </div>
-                </div>
-              )}
-
-              {questInventory.stashItems.length > 0 && (
-                <div class="nrc-storage-group is-safe">
-                  <div class="nrc-storage-group-head">
-                    <strong>{t("overview.offRaidStashHeading")}</strong>
-                    <span class="nrc-mono nrc-text-xs">{questInventory.stashItems.length}</span>
-                  </div>
-                  <div class="nrc-mini-list">
-                    {questInventory.stashItems.map((item) => {
-                      const primaryQuest = item.linkedQuests[0] ?? null;
-                      const canOpen = Boolean(
-                        primaryQuest &&
-                          !primaryQuest.isRepeatable &&
-                          questIndex.questById.has(primaryQuest.questId)
-                      );
-                      return (
-                        <div key={item.itemId || item.templateId} class="nrc-storage-row">
-                          <div class="nrc-storage-row-top">
-                            <span class="nrc-storage-item-label">{item.label}</span>
-                            <span
-                              class={`nrc-tag nrc-live-alert-action is-${item.recommendedAction}`}
-                            >
-                              {formatQuestInventoryActionLabel(
-                                item.recommendedAction,
-                                primaryQuest,
-                                t,
-                                false
-                              )}
-                            </span>
-                          </div>
-                          {primaryQuest &&
-                            (canOpen ? (
-                              <button
-                                type="button"
-                                class="nrc-link-btn nrc-text-xs"
-                                onClick={() => appStore.openQuestDrawer(primaryQuest.questId)}
-                              >
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
-                              </button>
-                            ) : (
-                              <span class="nrc-text-muted nrc-text-xs">
-                                {primaryQuest.questTitle}
-                                {primaryQuest.traderName ? ` · ${primaryQuest.traderName}` : ""}
-                              </span>
-                            ))}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </section>
-          )}
-
-          {recentRecapEvents.length > 0 && (
-            <section class="nrc-forecast-card">
-              <div class="nrc-forecast-head">
-                <h3 class="nrc-section-heading">
-                  {t("overview.recentRecapTitle", { count: recapEvents?.length ?? 0 })}
-                </h3>
-                <button
-                  type="button"
-                  class="nrc-btn nrc-btn-xs"
-                  onClick={() => appStore.clearRecapEvents()}
-                >
-                  {t("recap.clear")}
+                  {loyaltyGap && info && !loyaltyGap.isMaxLevel && (
+                    <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs nrc-text-muted">
+                      {t("dashboard.nextLoyaltyLine", { level: loyaltyGap.nextLoyaltyLevel })}{" "}
+                      {!loyaltyGap.levelMet &&
+                        t("dashboard.nextLoyaltyLv", { level: loyaltyGap.requiredLevel })}{" "}
+                      {!loyaltyGap.salesMet &&
+                        formatTraderSalesCompact(loyaltyGap.salesGap, salesCurrencyKey)}{" "}
+                      {!loyaltyGap.standingMet &&
+                        t("dashboard.nextLoyaltyRep", {
+                          rep: loyaltyGap.requiredStanding.toFixed(2),
+                        })}
+                    </div>
+                  )}
                 </button>
-              </div>
-              <RecapEventList
-                events={recentRecapEvents}
-                questIndex={questIndex}
-                onOpenQuest={(questId) => appStore.openQuestDrawer(questId)}
-                compact
-              />
-            </section>
-          )}
-        </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      {/* c2. Operational Quests (Dailies & Weeklies) Triage */}
+      {/* 4. Operational Task ROI Triage */}
       {repeatableTriageItems.length > 0 && (
         <section class="nrc-forecast-card nrc-ops-triage-card">
           <div class="nrc-forecast-head">
@@ -825,27 +655,40 @@ export function DashboardOverviewTab({
           </div>
           <div class="nrc-ops-list">
             {repeatableTriageItems.map((item) => {
-              const rq = item.quest;
-              const traderColor = questIndex.traderColorById.get(rq.traderId) ?? "#64748b";
+              const rq = item.task;
+              const traderColor = taskIndex.traderColorById.get(rq.traderId) ?? "#64748b";
               const traderName =
-                rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+                rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
               const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-              const isPinned = effectivePinnedQuestIds.has(rq.questId);
+              const isPinned = effectivePinnedTaskIds.has(rq.taskId);
               const targetMapId = item.primaryMapId;
+              const mapSynergyCount = targetMapId
+                ? (item.synergyStoryCountByMapId[targetMapId] ?? item.synergyStoryTaskCount)
+                : item.synergyStoryTaskCount;
+              const targetMapName =
+                (targetMapId ? taskIndex.mapById.get(targetMapId)?.name : null) ??
+                item.synergyMapNames[0] ??
+                targetMapId;
               const nonXpRewards = rq.rewards
                 .filter((r) => r.type.trim().toLowerCase() !== "experience")
                 .slice(0, 3);
 
               return (
                 <div
-                  key={rq.questId}
+                  key={rq.taskId}
                   class={`nrc-ops-row ${item.isInstantTurnIn ? "is-instant" : ""}`}
                 >
                   <div class="nrc-ops-row-top">
                     <div class="nrc-ops-row-title-wrap">
                       <span class="nrc-trader-dot" style={{ backgroundColor: traderColor }} />
                       <RepeatableCategoryBadge category={rq.category} compact />
-                      <strong class="nrc-ops-title">{rq.title}</strong>
+                      <button
+                        type="button"
+                        class="nrc-link-btn nrc-ops-title"
+                        onClick={() => appStore.openOperationalTask(rq.traderId, rq.taskId)}
+                      >
+                        {rq.title}
+                      </button>
                       <span class="nrc-text-secondary nrc-text-xs">{traderName}</span>
                     </div>
                     <div class="nrc-tag-row">
@@ -854,24 +697,23 @@ export function DashboardOverviewTab({
                           {t("ops.instantTurnIn")}
                         </span>
                       )}
-                      {item.synergyStoryQuestCount > 0 && targetMapId && (
+                      {mapSynergyCount > 0 && targetMapId && (
                         <button
                           type="button"
                           class="nrc-tag nrc-tag-synergy is-compact nrc-ops-synergy-btn"
                           title={t("ops.mapSynergyTitle", {
-                            map: item.synergyMapNames[0] ?? targetMapId,
+                            map: targetMapName ?? targetMapId,
                           })}
                           onClick={() => {
                             appStore.openRaidPrepForMap(targetMapId);
-                            scrollToRaidPrep();
                           }}
                         >
-                          {t("ops.mapSynergy", { count: item.synergyStoryQuestCount })}
-                          {item.synergyMapNames[0] ? ` · ${item.synergyMapNames[0]}` : ""}
+                          {t("ops.mapSynergy", { count: mapSynergyCount })}
+                          {targetMapName ? ` · ${targetMapName}` : ""}
                         </button>
                       )}
-                      <QuestStatusBadge status={rq.status} compact />
-                      <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={rq.status} compact />
+                      <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
                     </div>
                   </div>
 
@@ -906,7 +748,7 @@ export function DashboardOverviewTab({
                         const disp = formatRewardDisplay(r, locale);
                         const amt = formatRewardAmount(r, locale);
                         return (
-                          <span key={`${rq.questId}-r-${idx}`} class="nrc-tag">
+                          <span key={`${rq.taskId}-r-${idx}`} class="nrc-tag">
                             {amt ? `${amt} ` : ""}
                             {disp.label}
                           </span>
@@ -921,9 +763,8 @@ export function DashboardOverviewTab({
         </section>
       )}
 
-      {/* d. Pinned Focus & Separate Raid Map Suggestions Grid */}
+      {/* 5. Pinned Goals & Recent Post-Raid Recap */}
       <div class="nrc-command-center-grid">
-        {/* Card 1: Pinned Tasks & Hideout */}
         <section class="nrc-forecast-card">
           <div class="nrc-forecast-head">
             <h3 class="nrc-section-heading">
@@ -945,28 +786,32 @@ export function DashboardOverviewTab({
             </div>
           ) : (
             <div class="nrc-mini-list">
-              {pinnedQuests.map((pq) => {
-                const isMainQuest = questIndex.questById.has(pq.questId);
+              {pinnedTasks.map((pq) => {
+                const openPinnedTask = () => {
+                  if (!pq.isRepeatable && taskIndex.taskById.has(pq.taskId)) {
+                    appStore.openTaskDrawer(pq.taskId);
+                  } else if (pq.isRepeatable && pq.traderId) {
+                    appStore.openOperationalTask(pq.traderId, pq.taskId);
+                  }
+                };
                 return (
                   <div
-                    key={pq.questId}
+                    key={pq.taskId}
                     role="button"
                     tabIndex={0}
                     class="nrc-mini-row"
-                    onClick={() => {
-                      if (isMainQuest) appStore.openQuestDrawer(pq.questId);
-                    }}
+                    onClick={openPinnedTask}
                     onKeyDown={(e) => {
-                      if ((e.key === "Enter" || e.key === " ") && isMainQuest) {
+                      if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        appStore.openQuestDrawer(pq.questId);
+                        openPinnedTask();
                       }
                     }}
                   >
                     <span class="nrc-trader-dot" style={{ backgroundColor: pq.traderColor }} />
                     <span class="nrc-mini-row-title">{pq.title}</span>
-                    <QuestStatusBadge status={pq.status} compact />
-                    <PinQuestButton questId={pq.questId} pinned compact />
+                    <TaskStatusBadge status={pq.status} compact />
+                    <PinTaskButton taskId={pq.taskId} pinned compact />
                   </div>
                 );
               })}
@@ -982,11 +827,11 @@ export function DashboardOverviewTab({
                       role="button"
                       tabIndex={0}
                       class="nrc-mini-row"
-                      onClick={() => appStore.setDashboardTab("hideout")}
+                      onClick={() => appStore.openHideoutStation(entry.areaType)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          appStore.setDashboardTab("hideout");
+                          appStore.openHideoutStation(entry.areaType);
                         }
                       }}
                     >
@@ -1017,361 +862,85 @@ export function DashboardOverviewTab({
                   ))}
                 </>
               )}
+
+              {pinnedCraftEntries.length > 0 && (
+                <>
+                  <div class="nrc-overview-pinned-subhead">
+                    {t("overview.craftSubPinned", { count: pinnedCraftEntries.length })}
+                  </div>
+                  {pinnedCraftEntries.map((craft) => (
+                    <div
+                      key={craft.recipeId}
+                      role="button"
+                      tabIndex={0}
+                      class="nrc-mini-row"
+                      onClick={() => {
+                        if (craft.areaType !== null) {
+                          appStore.openHideoutStation(craft.areaType);
+                        } else {
+                          appStore.setDashboardTab("hideout");
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          if (craft.areaType !== null) {
+                            appStore.openHideoutStation(craft.areaType);
+                          } else {
+                            appStore.setDashboardTab("hideout");
+                          }
+                        }
+                      }}
+                    >
+                      {craft.areaName && <span class="nrc-tag is-compact">{craft.areaName}</span>}
+                      <span class="nrc-mini-row-title">
+                        {craft.title}
+                        {craft.count > 1 && (
+                          <span class="nrc-mono"> ×{formatNumber(craft.count, locale)}</span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        class="nrc-global-unpin-btn"
+                        aria-label={t("globalLoot.unpinAria", { target: craft.title })}
+                        title={t("globalLoot.unpinAria", { target: craft.title })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          appStore.togglePinCraft(craft.recipeId);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           )}
         </section>
 
-        {/* Card 2: Pinned Task Raid Suggestions */}
-        {pinnedRecommendedMaps.length > 0 && (
+        {recentRecapEvents.length > 0 && (
           <section class="nrc-forecast-card">
             <div class="nrc-forecast-head">
-              <h3 class="nrc-section-heading">{t("dashboard.pinnedRaidsTitle")}</h3>
+              <h3 class="nrc-section-heading">
+                {t("overview.recentRecapTitle", { count: effectiveRecapEvents.length })}
+              </h3>
               <button
                 type="button"
-                class={`nrc-btn nrc-btn-xs ${state.raidPrepPinnedOnly ? "is-highlight" : ""}`}
-                aria-pressed={state.raidPrepPinnedOnly}
-                onClick={() => {
-                  const next = !state.raidPrepPinnedOnly;
-                  if (next) {
-                    const topPinnedMap = pinnedRecommendedMaps[0];
-                    if (
-                      topPinnedMap &&
-                      !pinnedRecommendedMaps.some((m) => m.mapId === effectiveRaidPrepMapId)
-                    ) {
-                      appStore.openRaidPrepForMap(topPinnedMap.mapId, { pinnedOnly: true });
-                    } else {
-                      appStore.setRaidPrepPinnedOnly(true);
-                    }
-                    scrollToRaidPrep();
-                  } else {
-                    appStore.setRaidPrepPinnedOnly(false);
-                  }
-                }}
+                class="nrc-btn nrc-btn-xs"
+                onClick={() => appStore.clearRecapEvents()}
               >
-                {t("dashboard.prepPinnedBtn")}
+                {t("recap.clear")}
               </button>
             </div>
-            <div class="nrc-mini-list">
-              {pinnedRecommendedMaps.map((rec, idx) => (
-                <button
-                  key={rec.mapId}
-                  type="button"
-                  class="nrc-mini-row"
-                  onClick={() => {
-                    appStore.openRaidPrepForMap(rec.mapId, { pinnedOnly: true });
-                    scrollToRaidPrep();
-                  }}
-                >
-                  <span class="nrc-rec-rank nrc-mono">#{idx + 1}</span>
-                  <span class="nrc-mini-row-title">{rec.mapName}</span>
-                  <span class="nrc-mono nrc-text-xs nrc-gold-text">
-                    {t("pin.countBadge", { count: rec.pinnedQuestCount })}
-                  </span>
-                  {rec.activeObjectiveCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-badge-active">
-                      {t("maps.recObjectives", { count: rec.activeObjectiveCount })}
-                    </span>
-                  )}
-                  {rec.availableQuestCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-badge-avail">
-                      {t("maps.availBadge", { count: rec.availableQuestCount })}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+            <RecapEventList
+              events={recentRecapEvents}
+              taskIndex={taskIndex}
+              onOpenTask={(taskId) => appStore.openTaskDrawer(taskId)}
+              compact
+            />
           </section>
         )}
-
-        {/* Card 3: Recommended Next Raids */}
-        <section class="nrc-forecast-card">
-          <div class="nrc-forecast-head">
-            <h3 class="nrc-section-heading">{t("dashboard.allActiveRaidsTitle")}</h3>
-          </div>
-          {recommendedMaps.length === 0 ? (
-            <p class="nrc-text-muted nrc-text-sm">{t("common.none")}</p>
-          ) : (
-            <div class="nrc-mini-list">
-              {recommendedMaps.map((rec, idx) => (
-                <button
-                  key={rec.mapId}
-                  type="button"
-                  class="nrc-mini-row"
-                  onClick={() => {
-                    appStore.openRaidPrepForMap(rec.mapId, { pinnedOnly: false });
-                    scrollToRaidPrep();
-                  }}
-                >
-                  <span class="nrc-rec-rank nrc-mono">#{idx + 1}</span>
-                  <span class="nrc-mini-row-title">{rec.mapName}</span>
-                  {rec.activeObjectiveCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-badge-active">
-                      {t("maps.recObjectives", { count: rec.activeObjectiveCount })}
-                    </span>
-                  )}
-                  {rec.availableQuestCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-badge-avail">
-                      {t("maps.availBadge", { count: rec.availableQuestCount })}
-                    </span>
-                  )}
-                  {rec.pinnedQuestCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-gold-text">
-                      {t("pin.countBadge", { count: rec.pinnedQuestCount })}
-                    </span>
-                  )}
-                  {rec.synergyCount > 0 && (
-                    <span class="nrc-mono nrc-text-xs nrc-ok-text">
-                      {t("maps.recSynergies", { count: rec.synergyCount })}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* d2. Crafting Availability */}
-      <section class="nrc-forecast-card nrc-crafting-card">
-        <div class="nrc-forecast-head">
-          <h3 class="nrc-section-heading">{t("overview.craftingAvailabilityTitle")}</h3>
-          <div class="nrc-craft-kpi-strip nrc-mono">
-            <span class="nrc-craft-kpi-pill is-ready">
-              <span class="nrc-text-muted">{t("overview.craftKpiReadyToCollect")}:</span>{" "}
-              <strong>{formatNumber(craftingAvailability.readyToCollectCount, locale)}</strong>
-            </span>
-            <span class="nrc-craft-kpi-pill is-active">
-              <span class="nrc-text-muted">{t("overview.craftKpiInProgress")}:</span>{" "}
-              <strong>{formatNumber(craftingAvailability.inProgressCount, locale)}</strong>
-            </span>
-            <span class="nrc-craft-kpi-pill is-needs">
-              <span class="nrc-text-muted">{t("overview.craftKpiCraftableForNeeds")}:</span>{" "}
-              <strong>{formatNumber(craftingAvailability.craftableForNeedsCount, locale)}</strong>
-            </span>
-            <span class="nrc-craft-kpi-pill is-pinned">
-              <span class="nrc-text-muted">{t("overview.craftKpiPinned")}:</span>{" "}
-              <strong>{formatNumber(craftingAvailability.pinnedCount, locale)}</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            onClick={() => appStore.setDashboardTab("hideout")}
-          >
-            {t("overview.openHideout")}
-          </button>
-        </div>
-
-        {craftingAvailability.activeCrafts.length === 0 &&
-        craftingAvailability.pinnedCrafts.length === 0 &&
-        craftingAvailability.readyForNeeds.length === 0 ? (
-          <p class="nrc-text-muted nrc-text-sm nrc-pinned-empty-hint">
-            {t("overview.craftEmptyHint")}
-          </p>
-        ) : (
-          <div class="nrc-crafting-sections">
-            {craftingAvailability.activeCrafts.length > 0 && (
-              <div class="nrc-crafting-subsection">
-                <div class="nrc-overview-pinned-subhead">
-                  {t("overview.craftSubActive", {
-                    count: craftingAvailability.activeCrafts.length,
-                  })}
-                </div>
-                <div class="nrc-mini-list">
-                  {craftingAvailability.activeCrafts.map((craft, idx) => {
-                    const countdown = formatCountdown(craft.completeTimeUnix, nowUnix);
-                    return (
-                      <div key={`active-${craft.recipeId}-${idx}`} class="nrc-mini-row">
-                        <span class="nrc-tag is-compact">{craft.areaName}</span>
-                        <span class="nrc-mini-row-title">
-                          {craft.productLabel}
-                          {craft.count > 1 && (
-                            <span class="nrc-mono"> ×{formatNumber(craft.count, locale)}</span>
-                          )}
-                        </span>
-                        {craft.isScavCase && (
-                          <span class="nrc-tag is-compact">{t("hideout.scavCase")}</span>
-                        )}
-                        {craft.isCultistCircle && (
-                          <span class="nrc-tag is-compact">{t("hideout.cultistCircle")}</span>
-                        )}
-                        {craft.isContinuous && (
-                          <span class="nrc-tag is-compact">{t("hideout.continuous")}</span>
-                        )}
-                        {craft.isReadyToCollect ? (
-                          <span class="nrc-status-badge is-complete is-compact">
-                            {t("hideout.readyToCollect")}
-                          </span>
-                        ) : countdown ? (
-                          <span class="nrc-timegate-pill">{countdown}</span>
-                        ) : (
-                          <span class="nrc-tag is-compact">{t("overview.craftInProgress")}</span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {craftingAvailability.pinnedCrafts.length > 0 && (
-              <div class="nrc-crafting-subsection">
-                <div class="nrc-overview-pinned-subhead">
-                  {t("overview.craftSubPinned", {
-                    count: craftingAvailability.pinnedCrafts.length,
-                  })}
-                </div>
-                <div class="nrc-mini-list">
-                  {craftingAvailability.pinnedCrafts.map((pc) => {
-                    const statusBadge = pc.isReadyToCollect ? (
-                      <span class="nrc-status-badge is-complete is-compact">
-                        {t("hideout.readyToCollect")}
-                      </span>
-                    ) : pc.isCurrentlyCrafting ? (
-                      <span class="nrc-timegate-pill">{t("overview.craftInProgress")}</span>
-                    ) : pc.canCraftNow ? (
-                      <span class="nrc-status-badge is-complete is-compact">
-                        {t("overview.craftableNow")}
-                      </span>
-                    ) : pc.stationLocked ? (
-                      <span class="nrc-craft-status is-blocked">
-                        {t("overview.craftNeedsStation", {
-                          area: pc.areaName,
-                          level: pc.requiredAreaLevel,
-                        })}
-                      </span>
-                    ) : !pc.questUnlocked ? (
-                      <span class="nrc-craft-status is-quest-locked">
-                        {t("overview.craftQuestLocked")}
-                      </span>
-                    ) : (
-                      <span class="nrc-shortage-badge nrc-mono">
-                        {t("overview.craftMissingIngredients", {
-                          count: formatNumber(pc.missingIngredientCount, locale),
-                        })}
-                      </span>
-                    );
-
-                    return (
-                      <div key={`pinned-${pc.recipeId}`} class="nrc-mini-row">
-                        <span class="nrc-tag is-compact">
-                          {pc.areaName} Lv.{pc.requiredAreaLevel}
-                        </span>
-                        <span class="nrc-mini-row-title">
-                          {pc.title}
-                          {pc.count > 1 && (
-                            <span class="nrc-mono"> ×{formatNumber(pc.count, locale)}</span>
-                          )}
-                        </span>
-                        {statusBadge}
-                        <button
-                          type="button"
-                          class="nrc-btn nrc-btn-xs"
-                          onClick={() => appStore.togglePinCraft(pc.recipeId)}
-                        >
-                          {t("overview.craftUnpin")}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {craftingAvailability.readyForNeeds.length > 0 && (
-              <div class="nrc-crafting-subsection">
-                <div class="nrc-overview-pinned-subhead">
-                  {t("overview.craftSubNeeds", {
-                    count: craftingAvailability.readyForNeeds.length,
-                  })}
-                </div>
-                <div class="nrc-mini-list">
-                  {craftingAvailability.readyForNeeds.map((need) => {
-                    const isPinned = isCraftRecipePinned(effectivePinnedCraftIds, need.recipeId);
-                    const targetsText = need.neededForLabels.slice(0, 2).join(", ");
-
-                    return (
-                      <div key={`need-${need.recipeId}`} class="nrc-mini-row nrc-craft-need-row">
-                        <span class="nrc-tag is-compact">
-                          {need.areaName} Lv.{need.requiredAreaLevel}
-                        </span>
-                        <div class="nrc-craft-need-main">
-                          <span class="nrc-mini-row-title">
-                            {need.endProductLabel}
-                            {need.count > 1 && (
-                              <span class="nrc-mono"> ×{formatNumber(need.count, locale)}</span>
-                            )}
-                          </span>
-                          {targetsText && (
-                            <span class="nrc-text-muted nrc-text-xs">
-                              {t("overview.craftNeededFor", { targets: targetsText })}
-                              {need.neededForLabels.length > 2
-                                ? ` (+${need.neededForLabels.length - 2})`
-                                : ""}
-                            </span>
-                          )}
-                        </div>
-                        <span class="nrc-shortage-badge nrc-mono">
-                          -{formatNumber(need.shortageCount, locale)}
-                        </span>
-                        {need.canCraftNow ? (
-                          <span class="nrc-status-badge is-complete is-compact">
-                            {t("overview.craftableNow")}
-                          </span>
-                        ) : need.stationLocked ? (
-                          <span class="nrc-craft-status is-blocked">
-                            {t("overview.craftStationLv", { level: need.requiredAreaLevel })}
-                          </span>
-                        ) : !need.questUnlocked ? (
-                          <span class="nrc-craft-status is-quest-locked">
-                            {t("overview.craftQuestLocked")}
-                          </span>
-                        ) : (
-                          <span class="nrc-craft-status is-blocked">
-                            {t("overview.craftMissingIngredients", {
-                              count: formatNumber(need.missingIngredientCount, locale),
-                            })}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          class={`nrc-pin-btn is-compact ${isPinned ? "is-pinned" : ""}`}
-                          aria-pressed={isPinned}
-                          onClick={() => appStore.togglePinCraft(need.recipeId)}
-                        >
-                          <IconPin size={10} filled={isPinned} />
-                          <span>{isPinned ? t("craft.pinned") : t("craft.pinCraft")}</span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* e. Global Pinned Loot Goals */}
-      <GlobalPinnedLootPanel
-        questIndex={questIndex}
-        statusMaps={statusMaps}
-        inventoryStacks={inventoryStacks ?? []}
-        hideoutProgress={hideoutProgress ?? null}
-      />
-
-      {/* f. Raid Prep Panel */}
-      <div ref={raidPrepRef} id="nrc-raid-prep-anchor">
-        <RaidPrepPanel
-          questIndex={questIndex}
-          statusMaps={statusMaps}
-          inventoryStacks={inventoryStacks ?? []}
-          selectedMapId={effectiveRaidPrepMapId}
-          includeAvailable={includeAvailableInPrep}
-          onIncludeAvailableChange={setIncludeAvailableInPrep}
-          pinnedOnly={state.raidPrepPinnedOnly}
-          onPinnedOnlyChange={(v) => appStore.setRaidPrepPinnedOnly(v)}
-        />
       </div>
     </div>
   );

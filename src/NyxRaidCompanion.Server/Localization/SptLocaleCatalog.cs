@@ -13,7 +13,7 @@ namespace NyxRaidCompanion.Server.Localization;
 public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 {
     private const string FallbackLanguage = "en";
-    private static readonly TimeSpan s_retryDelay = TimeSpan.FromSeconds(1);
+    private const long RetryDelayMilliseconds = 1000;
 
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
@@ -22,7 +22,8 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 
     private bool _loaded;
     private string _loadedLocaleCode = string.Empty;
-    private DateTime _lastLoadAttemptUtc = DateTime.MinValue;
+    private string _lastAttemptLocaleCode = string.Empty;
+    private long _lastLoadAttemptMilliseconds;
     private IReadOnlyDictionary<string, string> _englishLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, string> _activeLocale = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -62,6 +63,9 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
         }
     }
 
+    public void Invalidate()
+        => Refresh();
+
     private string ResolveConfiguredLocaleCode()
     {
         var configured = _localeSettings?.Get().LocaleCode;
@@ -75,14 +79,13 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
         var targetLocale = ResolveConfiguredLocaleCode();
         lock (_gate)
         {
-            var localeChanged = _loaded
-                && !string.Equals(_loadedLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase);
-            if (_loaded && !localeChanged)
+            if (_loaded && string.Equals(_loadedLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            if (!_loaded && (DateTime.UtcNow - _lastLoadAttemptUtc) < s_retryDelay)
+            if (string.Equals(_lastAttemptLocaleCode, targetLocale, StringComparison.OrdinalIgnoreCase)
+                && Environment.TickCount64 - _lastLoadAttemptMilliseconds < RetryDelayMilliseconds)
             {
                 return;
             }
@@ -93,7 +96,8 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
 
     private void TryLoadSnapshotUnsafe(string targetLocale)
     {
-        _lastLoadAttemptUtc = DateTime.UtcNow;
+        _lastLoadAttemptMilliseconds = Environment.TickCount64;
+        _lastAttemptLocaleCode = targetLocale;
 
         try
         {
@@ -104,6 +108,7 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
             }
 
             var active = new Dictionary<string, string>(english, StringComparer.OrdinalIgnoreCase);
+            var loadedLocaleCode = targetLocale;
             if (!string.Equals(targetLocale, FallbackLanguage, StringComparison.OrdinalIgnoreCase))
             {
                 try
@@ -122,13 +127,15 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
                 }
                 catch (Exception ex)
                 {
+                    active = english;
+                    loadedLocaleCode = FallbackLanguage;
                     _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Failed to load locale overlay '{targetLocale}', falling back to '{FallbackLanguage}': {ex.Message}");
                 }
             }
 
             _englishLocale = english;
             _activeLocale = active;
-            _loadedLocaleCode = targetLocale;
+            _loadedLocaleCode = loadedLocaleCode;
             _loaded = true;
         }
         catch (Exception ex)

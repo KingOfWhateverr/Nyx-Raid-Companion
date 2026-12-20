@@ -8,13 +8,13 @@ internal static class AtomicFileWriter
 {
     private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static void WriteAllText(string path, string contents)
+    public static void WriteAllText(string path, string contents, bool overwrite = true)
     {
         ArgumentNullException.ThrowIfNull(contents);
-        WriteAllBytes(path, Utf8WithoutBom.GetBytes(contents));
+        WriteAllBytes(path, Utf8WithoutBom.GetBytes(contents), overwrite);
     }
 
-    public static void WriteAllBytes(string path, ReadOnlySpan<byte> contents)
+    public static void WriteAllBytes(string path, ReadOnlySpan<byte> contents, bool overwrite = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -41,7 +41,7 @@ internal static class AtomicFileWriter
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporaryPath, destinationPath, overwrite: true);
+            File.Move(temporaryPath, destinationPath, overwrite);
         }
         finally
         {

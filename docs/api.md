@@ -11,14 +11,17 @@ https://127.0.0.1:6969/raidboard
 
 - Send `Accept: application/json` for JSON responses.
 - Send `Content-Type: application/json` when a POST includes a JSON body.
-- JSON request bodies are limited to 1 MiB.
-- GET requests are read-only. Options that rebuild indexes or write diagnostic files require POST; requesting
-  those options with GET returns `400` and `post_required_for_mutation`.
+- JSON request bodies are limited to 4 MiB.
+- `/raidboard/api/index` is GET-only. `/raidboard/api/admin/rebuild` is POST-only and returns
+  `405 Method Not Allowed` for GET.
 - Responses containing live profile or index state use `Cache-Control: no-store`.
-- Embedded SPA assets (`app.css`, `app.js`) use immutable caching with `ETag`; map banners, trader avatars, and
-  achievement icons use public `ETag` / `Last-Modified` caching.
+- Embedded SPA assets (`app.css`, `app.js`) use immutable caching when the `v` query parameter matches the asset
+  ETag. Other bundle requests and image requests use `Cache-Control: public, max-age=300, must-revalidate`.
+  Images (`/raidboard/assets/traders/*`, `/raidboard/assets/maps/*`, `/raidboard/assets/handbook/*`,
+  `/raidboard/assets/achievements/*`, etc.) provide `Last-Modified` and RFC-compliant weak `W/"..."` `ETag`
+  validators derived from `(Length, LastWriteUtc)`.
 - All versioned HTTP API responses (`index`, `status`, `items`, `hideout`, `skills`, `achievements`) report the
-  unified contract `apiVersion: "1.0.0"` (`RaidBoardVersions.ApiVersion`).
+  unified contract `apiVersion: "1.1.0"` (`RaidBoardVersions.ApiVersion`).
 
 ## Main routes
 
@@ -31,90 +34,127 @@ https://127.0.0.1:6969/raidboard
 | GET | `/raidboard/assets/maps/{bannerFile}` | Read a configured map banner asset. |
 | GET | `/raidboard/assets/traders/{traderId}` | Read a configured trader avatar asset. |
 | GET | `/raidboard/assets/achievements/{iconFile}` | Read a configured achievement icon asset. |
-| GET | `/raidboard/api/meta` | Read UI metadata (`modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorQuestId`, `pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`). |
-| GET | `/raidboard/api/index` | Read the tree-shaped quest index (`apiVersion: "1.0.0"`). |
-| POST | `/raidboard/api/admin/rebuild` | Invalidate catalog/snapshot caches and start a background index rebuild (`202 Accepted`). |
+| GET | `/raidboard/assets/tasks/{taskId}` | Read a task image asset resolved by `TaskImageResolver`. |
+| GET | `/raidboard/assets/handbook/{iconFile}` | Read a handbook category icon. |
+| GET | `/raidboard/assets/factions/{side}` | Read the `usec` or `bear` faction crest. |
+| GET | `/raidboard/assets/hideout/{iconName}` | Read a Hideout station or module icon. |
+| GET | `/raidboard/api/meta` | Read UI metadata (supports `?profileId=`). |
+| GET | `/raidboard/api/index` | Read the tree-shaped task index (supports `?profileId=`). |
+| POST | `/raidboard/api/admin/rebuild` | Invalidate caches and queue an index rebuild (`202 Accepted`). |
 | GET | `/raidboard/api/admin/rebuild/status` | Read index rebuild state. |
 | GET | `/raidboard/api/profiles` | Read available profiles and the selected profile. |
 | GET | `/raidboard/api/versions?profileId=...` | Read the unified profile and index version tokens. |
-| GET | `/raidboard/api/status` | Read quest progress for the selected profile (supports `?knownStatusVersion=`). |
-| GET | `/raidboard/api/items` | Read qualifier-aware selected-profile inventory stacks, optional category counts, and optional live PMC loadout/quest-pouch state (supports `?knownItemsVersion=`). |
+| GET | `/raidboard/api/status` | Read task progress for the selected profile (supports `?knownStatusVersion=`). |
+| GET | `/raidboard/api/items` | Read profile inventory and loadout data (supports `?knownItemsVersion=`). |
 | GET | `/raidboard/api/hideout` | Read hideout progress for the selected profile (supports `?knownHideoutVersion=`). |
 | GET | `/raidboard/api/skills` | Read skill progress for the selected profile (supports `?knownSkillsVersion=`). |
-| GET | `/raidboard/api/achievements` | Read achievement catalog, summary counts, and live condition progress for the selected profile (supports `?knownAchievementsVersion=`). |
-| GET/POST | `/raidboard/api/settings/quest-visibility` | Read or update 3-state event (`auto`/`show`/`hide`) and Arena quest visibility settings. |
+| GET | `/raidboard/api/achievements` | Read achievement progress (supports `?knownAchievementsVersion=`). |
+| GET/POST | `/raidboard/api/settings/task-visibility` | Read or update event and Arena task visibility. |
 | GET/POST | `/raidboard/api/settings/locale` | Read or update the active display locale across the 17 SPT languages. |
-| GET/POST | `/raidboard/api/settings/pins` | Read or update per-profile pinned quest IDs, Hideout targets, and craft IDs persisted in `data/pins.json`. |
-| POST | `/raidboard/api/settings/profile` | Persist the profile selected in the settings dropdown. Nyx keeps that selection until another profile is chosen manually; activity is used only to establish an initial fallback when the stored profile is unavailable. |
+| GET/POST | `/raidboard/api/settings/pins` | Read or update per-profile pins in `data/pins.json`. |
+| GET/POST | `/raidboard/api/settings/notes` | Read or update per-profile task notes in `data/notes.json`. |
+| POST | `/raidboard/api/settings/profile` | Persist the profile selected in the settings dropdown. |
+
+Both `/raidboard/api/meta` and `/raidboard/api/index` accept `?profileId=<id>` and default to the resolved selected
+profile when omitted. Metadata includes `modVersion`, `indexVersion`, `localeCode`, `indexState`, `collectorTaskId`,
+`pmcLevelCumulativeXp`, `traders`, `maps`, `specialItemTpls`, `traderOffers`, and `itemHandbook`.
+
+Nyx keeps the selected profile until the user changes it. If the stored profile is unavailable, Nyx uses profile
+activity to establish an initial fallback.
 
 ## Version polling
 
 `GET /raidboard/api/versions?profileId=<id>` returns `RaidBoardVersionsResponseDto` with `apiVersion`,
-`indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`, and
-`achievementsVersion`. Domain endpoints also accept their corresponding `known*Version` query parameter and return
-`unchanged: true` when it matches.
+`indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`,
+`achievementsVersion`, and `settingsVersion` (combining profile pins revision, notes revision, and task visibility
+revision for multi-tab live sync). Domain endpoints also accept their corresponding `known*Version` query parameter
+and return `unchanged: true` when it matches.
+
+## Cold-build and error statuses
+
+- `/raidboard/api/meta`, `/raidboard/api/versions`, `/raidboard/api/index`, and progress endpoints
+  (`/raidboard/api/status`, `/raidboard/api/items`, `/raidboard/api/hideout`, `/raidboard/api/skills`,
+  `/raidboard/api/achievements`) return `503 Service Unavailable` (`index_unavailable_building`) during cold index
+  build or database initialization, and `500 Internal Server Error` (`index_build_failed`) on uncached build failures.
 
 ## Settings endpoints
 
-### Quest visibility (`/raidboard/api/settings/quest-visibility`)
+Shared error responses for profile-scoped settings endpoints (`/raidboard/api/settings/pins`,
+`/raidboard/api/settings/notes`, `/raidboard/api/settings/profile`) across both `GET` and `POST`:
+
+- `503 Service Unavailable` (`settings_store_unavailable`) on transient disk read locks or corrupt store reads
+- `400 Bad Request` (`invalid_profile_id`) on non-string `profileId`
+- `404 Not Found` (`profile_not_found`) on unknown explicit `profileId`
+
+### Task visibility (`/raidboard/api/settings/task-visibility`)
 
 - **GET** returns the configured modes (`christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode` as
-  `"auto"`, `"show"`, or `"hide"`, plus `showArenaQuests`), resolved `effective` flags (`christmas`, `halloween`,
-  `mortarStrikes`, `otherEvents`, `arena`), live `sptState` (`automaticDetectionEnabled`, `christmasActive`,
-  `halloweenActive`, `showNonSeasonalEventQuests`).
-- **POST** accepts `christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode`
-  and `showArenaQuests`, saves `data/quest-visibility.json`, starts an async index rebuild (`settings.quest_visibility`),
-  and returns `{ ok, kicked, ...snapshot }`. Invalid mode values return `400` (`invalid_visibility_mode`).
-- The HTTP contract accepts v2 mode fields; `QuestVisibilityStore` auto-migrates v1 disk settings to v2.
+  `"auto"`, `"show"`, or `"hide"`, plus `showArenaTasks`), resolved `effective` flags (`christmas`, `halloween`,
+  `mortarStrikes`, `otherEvents`, `arena`), and live `sptState` (`automaticDetectionEnabled`, `christmasActive`,
+  `halloweenActive`, `showNonSeasonalEventTasks`).
+- **POST** accepts `christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode`, and `showArenaTasks`,
+  saves `data/task-visibility.json` using clean `schemaVersion: 1` (no legacy `quest-visibility.json` or v1 boolean
+  shims), starts an async index rebuild (`settings.task_visibility`), and returns `{ ok, kicked, ...snapshot }`.
+  Invalid mode values return `400` (`invalid_visibility_mode`).
 
 ### Locale (`/raidboard/api/settings/locale`)
 
 - **GET** returns `ok`, `currentLocaleCode`, `availableLocaleCodes`, `enabledLocaleCodes` (all discovered SPT codes are
   enabled), and `languages` (`{ code, name }` entries discovered by `SptGlobalLocaleDiscovery` across SPT's 17 locales).
 - **POST** accepts `{ "localeCode": "<code>" }`, validates via `SptGlobalLocaleDiscovery`, persists `data/locale.json`,
-  refreshes `SptLocaleCatalog`, invalidates `TraderQuestAssortUnlockIndex`, `TraderQuestServiceUnlockIndex`,
-  `HideoutQuestProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
+  refreshes `SptLocaleCatalog`, invalidates `TraderTaskAssortUnlockIndex`, `TraderTaskServiceUnlockIndex`,
+  `HideoutTaskProductionUnlockIndex`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
   `RaidBoardSnapshotCache`, and triggers an async index rebuild (`settings.locale`), returning
   `{ ok: true, localeCode, kicked }`. Unsupported codes return `400` (`unsupported_locale`).
 
 ### Admin rebuild (`/raidboard/api/admin/rebuild` & `/status`)
 
-- **POST `/raidboard/api/admin/rebuild`** invalidates `HideoutCatalogFileService`, `HideoutProductionCatalogFileService`,
-  `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears `RaidBoardSnapshotCache`, kicks off an async
+- **POST `/raidboard/api/admin/rebuild`** invalidates `HideoutCatalogFileService`,
+  `HideoutProductionCatalogFileService`, `SptTraderAssortOfferCatalog`, and `SptAchievementCatalog`, clears
+  `RaidBoardSnapshotCache`, kicks off an async
   index rebuild (`"manual"`), and returns `202` with `{ ok: true, started, state }`.
 - **GET `/raidboard/api/admin/rebuild/status`** returns `{ ok: true, state }` (`Cache-Control: no-store`).
 
-### Pinned quests, Hideout stages, and crafts (`/raidboard/api/settings/pins`)
+### Pinned tasks, Hideout stages, and crafts (`/raidboard/api/settings/pins`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets, pinnedCraftIds }` (`Cache-Control: no-store`).
-- **POST** accepts `{ "pinnedQuestIds"?: string[], "pinnedHideoutTargets"?: string[], "pinnedCraftIds"?: string[],
-  "profileId"?: string }` (defaulting `profileId` to the resolved selected profile when omitted; at least one of
-  `pinnedQuestIds`, `pinnedHideoutTargets`, or `pinnedCraftIds` must be supplied, and omitting any array preserves the
-  existing list for that profile). `pinnedQuestIds` and `pinnedCraftIds` are trimmed and deduplicated
-  case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept `"<areaType>:<level>"` strings
-  (`areaType >= 0`, `level >= 1`), trimmed, normalized, deduplicated, and capped at 500 per profile. Persists
-  `data/pins.json` and returns `{ ok: true, profileId, pinnedQuestIds, pinnedHideoutTargets, pinnedCraftIds }`. Invalid
-  JSON (`invalid_json`), invalid `pinnedQuestIds` or missing all three arrays (`invalid_pinned_quest_ids`), invalid
-  `pinnedHideoutTargets` (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or
-  an unresolved profile (`no_profile_selected`) return `400`.
+  returns `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, initialized }`
+  (`Cache-Control: no-store`). The `initialized` flag records whether pins have been saved for the profile,
+  including an explicitly empty selection.
+- **POST** accepts `{ "pinnedTaskIds"?: string[], "pinnedHideoutTargets"?: string[], "pinnedCraftIds"?: string[],
+  "profileId"?: string }` (accepting legacy `pinnedQuestIds` as an input alias; defaulting `profileId` to the resolved
+  selected profile when omitted; at least one of `pinnedTaskIds`, `pinnedHideoutTargets`, or `pinnedCraftIds` must be
+  supplied, and omitting any array preserves the existing list for that profile). `pinnedTaskIds` and `pinnedCraftIds`
+  are trimmed and deduplicated case-insensitively (capped at 500 per profile); `pinnedHideoutTargets` accept
+  `"<areaType>:<level>"` strings (`areaType >= 0`, `level >= 1`), trimmed, normalized, deduplicated, and capped at 500
+  per profile. Persists `data/pins.json` and returns
+  `{ ok: true, profileId, pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, initialized: true }`.
+  Invalid JSON (`invalid_json`), invalid `pinnedTaskIds` or missing all three arrays (`invalid_pinned_task_ids`),
+  invalid `pinnedHideoutTargets`
+  (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or an unresolved profile
+  (`no_profile_selected`) return `400`.
 
 ### Client settings backup (`nyx-raid-companion-backup` v1)
 
-The **Settings** tab provides a portable client-side JSON export/import (`nyx-raid-companion-backup`, version `1`) for
-backing up and restoring Raid Board UI preferences, profile pins (syncing via `/raidboard/api/settings/pins`), and
-optional per-quest notes (syncing via `/raidboard/api/settings/notes`).
+The **Settings** tab provides a portable client-side JSON export/import (`nyx-raid-companion-backup`, `version: 1`)
+for backing up and restoring Raid Board UI preferences alongside server-authoritative profile pins (`data/pins.json`,
+`MaxProfiles = 64`, synced via `/raidboard/api/settings/pins`) and optional per-task notes (`data/notes.json`,
+`MaxProfiles = 64`, synced via `/raidboard/api/settings/notes`).
 
-### Per-quest notes (`/raidboard/api/settings/notes`)
+### Per-task notes (`/raidboard/api/settings/notes`)
 
 - **GET** accepts an optional `?profileId=<id>` query parameter (defaulting to the resolved selected profile) and
-  returns `{ ok: true, profileId, notes }` (`Record<string, string>`, `Cache-Control: no-store`).
-- **POST** accepts either a single-quest update `{ "questId": string, "note"?: string | null, "profileId"?: string }`
-  (trimmed, capped at `1000` characters; blank or `null` deletes the note) or a bulk map replacement
-  `{ "notes": Record<string, string>, "profileId"?: string }` (up to `500` notes per profile, used by Settings backup
-  restore). Persists `data/notes.json` and returns `{ ok: true, profileId, notes }`. Invalid JSON (`invalid_json`),
-  invalid `questId` (`invalid_quest_id`), invalid `note` (`invalid_note`), invalid `notes` map (`invalid_notes_map`), or
-  an unresolved profile (`no_profile_selected`) return `400`.
+  returns `{ ok: true, profileId, notes, initialized }` (`notes` is a `Record<string, string>`,
+  `Cache-Control: no-store`). The `initialized` flag records whether notes have been saved for the profile,
+  including an explicitly empty map.
+- **POST** accepts either a single-task update `{ "taskId": string, "note"?: string | null, "profileId"?: string }`
+  (accepting legacy `questId` as an input alias; trimmed, capped at `1000` characters; blank or `null` deletes the note)
+  or a bulk map replacement `{ "notes": Record<string, string>, "profileId"?: string }` (up to `500` notes per profile,
+  used by Settings backup restore). Persists `data/notes.json` and returns
+  `{ ok: true, profileId, notes, initialized: true }`. Adding a new note when the profile already has 500 notes
+  returns `409` with `{ ok: false, error: "note_limit_reached" }`. Existing notes can still be edited or deleted.
+  Invalid JSON (`invalid_json`), invalid `taskId` (`invalid_task_id`), invalid `note` (`invalid_note`),
+  an invalid `notes` map (`invalid_notes_map`), or an unresolved profile (`no_profile_selected`) return `400`.
 
 ## Additive response fields
 
@@ -122,8 +162,17 @@ Recent progression, raid-prep, and item-planning endpoints expose additive field
 compatible:
 
 - **`GET /raidboard/api/index`**:
-  - `traders[].quests[].requiredKeys`: optional array of `QuestKeyRequirementDto` (`templateId`, `label`, `mapId`,
-    `room`, `optional?`; omitted when null/empty) mapped from `Assets/quest-keys.json`.
+  - `traders[].tasks[].requiredKeys`: optional array of `TaskKeyRequirementDto` (`templateId`, `label`, `mapId`, `room`,
+    `optional?`) mapped from `Assets/task-keys.json` and omitted when null or empty.
+  - `TaskConditionNodeDto`: `targetTaskId` is emitted strictly when `conditionType == "Quest"`; optional `killTargets`
+    emits structured bot-role/target tokens on `Kills`/`Shots` nodes.
+  - `TaskLinkDtoV2` (`leadsTo`, `unlockedBy`, `linkedOtherTraderTasks`): includes optional `availableAfterSecondsMax`
+    when EFT `dispersion` defines a randomized unlock window (`> availableAfterSeconds`), and supports
+    `"OnAcceptCompleteOrFail"` (`[2, 4, 5]`).
+  - Condition nodes may carry a `TaskRaidConstraintsDto` in `raidConstraints`. Optional fields include `bodyParts`,
+    `weaponCalibers`, `healthEffects`, `distanceMin` and `distanceMax` (each `{ compareMethod, value }`),
+    `exitStatuses`, `plantTimeSeconds`, and `oneSessionOnly`. Repeatable task objectives use the same DTO.
+  - `traders[].tasks[].failRules[]` may include `counterThreshold`, the counter value that triggers the failure rule.
 - **`GET /raidboard/api/meta`**:
   - `pmcLevelCumulativeXp`: array of cumulative PMC XP thresholds ordered by level (index `0` = level 1) for XP and
     level-milestone forecasting.
@@ -133,34 +182,43 @@ compatible:
     for concrete maps (empty array for synthetic map buckets).
   - `traderOffers`: dictionary keyed by item template ID (`string -> TraderItemOfferDto[]`) exposing live trader cash
     and barter offers (`assortId`, `itemTpl`, `traderId`, `traderName`, `loyaltyLevel`, `isBarter`, `costs`,
-    `requiredQuestId?`, `requiredQuestStage?`, `buyRestrictionMax?`) filtered to tracked templates across quests
+    `requiredTaskId?`, `requiredTaskStage?`, `buyRestrictionMax?`) filtered to tracked templates across tasks
     (including `requiredKeys`), Hideout upgrades, and Hideout production recipes (`endProductTpl` plus
-    `Item`/`Tool`/`Resource` ingredients).
+    `Item`/`Tool`/`Resource` ingredients). `roubleEquivalent` gives the RUB equivalent for cash offers.
+    `bundleItemTpl` and `bundleItemLabel` identify the parent item when a mod is sold as part of a bundle.
+  - `itemHandbook`: dictionary keyed by tracked item template ID exposing handbook category icon metadata
+    (`icon`, `iconUrl` pointing to `/raidboard/assets/handbook/{iconFile}`, and `priceRub`).
 - **`GET /raidboard/api/status`**:
   - `profile.experience`: selected profile's cumulative PMC experience (`long`, defaulting to `0`).
-  - `quests[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
-    time-gated `AvailableAfter` (`9`) quest becomes available.
-  - `repeatableQuests`: optional array (omitted when `null`) of active/available repeatable quests (`RepeatableQuestDto`
-    with `questId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
+  - `tasks[].availableAfterUnlockUnix`: optional Unix timestamp in seconds (omitted when `null`) indicating when a
+    time-gated `AvailableAfter` (`9`) task becomes available.
+  - `repeatableTasks`: optional array (omitted when `null`) of active/available repeatable tasks (`RepeatableTaskDto`
+    with `taskId`, `category`, `traderId`, `traderName`, `title`, `status`, `endTimeUnix`, `xpReward`, `rewards`, and
     `objectives`).
 - **`GET /raidboard/api/items`**:
-  - `trackedTemplateCount`: count of tracked item templates across non-quest-item quest requirements (including
-    `weaponAssembly`, curated quest keys, and active repeatable quests), Hideout upgrade `Item` requirements, and
+  - `trackedTemplateCount`: count of tracked item templates across non-task-item task requirements (including
+    `weaponAssembly`, curated task keys, and active repeatable tasks), Hideout upgrade `Item` requirements, and
     unlocked Hideout production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
   - `items[]` (`RequiredItemInventoryStackDto`): qualifier-aware inventory stack buckets. Includes optional
-    `equippedCount` (integer omitted when `0`), tracking items currently worn in PMC equipment slots or attached to
-    equipped weapons without counting backpack/rig pockets/stash cargo.
+    `equippedCount` (integer omitted when `0`, tracking items currently worn in PMC equipment slots or attached to
+    equipped weapons without counting backpack/rig pockets/stash cargo) and optional `carriedCount` (integer omitted
+    when `0`, tracking items in carried PMC containers). `dogtagSide` identifies the dogtag's faction when known.
+  - `cashBalances`: optional `{ rub, usd, eur }` totals for the selected profile.
   - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
     counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.
   - `loadout`: optional `PmcLoadoutSnapshotDto` object (omitted when `null`) with `equippedWeapons`, `equippedGear`,
-    `carriedItems`, `questRaidItems`, and `questStashItems` extracted from the selected PMC's equipped slots, carried
-    containers, in-raid quest pouch, and quest stash.
+    `carriedItems`, `taskRaidItems`, and `taskStashItems` extracted from the selected PMC's equipped slots, carried
+    containers, in-raid task pouch, and task stash. `carriedItems[]` (`CarriedLoadoutItemDto`) includes
+    `inSpecialSlotCount` when the count of items in PMC special slots is nonzero.
   - `ownedKeys`: optional array of `OwnedKeyStatusDto` objects (omitted when `null`) summarizing tracked key and
-    keycard counts (`inPouchCount`, `inStashCount`, `carriedCount`, `remainingUses?`, `maxUses?`).
+    keycard counts. `inPouchCount`, `carriedCount`, and `inStashCount` count usable
+    (`remainingUses == null || remainingUses > 0`) copies only; optional `pouchRemainingUses`,
+    `carriedRemainingUses`, `stashRemainingUses`, and `exhaustedCount` report per-location key durability and
+    `0/maxUses` dead copies alongside `remainingUses?` and `maxUses?`.
   - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items` (including
-    `equippedCount`), `categoryCounts`, the canonicalized `loadout` snapshot (including equipped weapons/mods, gear,
-    carried containers, `questRaidItems`, and `questStashItems`), and `ownedKeys` so loadout, key placement, key-use,
-    or quest-pouch edits trigger fresh snapshots on conditional `?knownItemsVersion=` polls.
+    `equippedCount`, `carriedCount`, and `dogtagSide`), `categoryCounts`, the canonicalized `loadout` snapshot,
+    `ownedKeys`, and `cashBalances`. These values trigger fresh snapshots when they change on conditional
+    `?knownItemsVersion=` polls.
 - **`GET /raidboard/api/hideout`**:
   - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
     non-currency Hideout upgrade item requirements require Found-in-Raid status.
@@ -171,13 +229,14 @@ compatible:
     integer construction duration in seconds (omitted when `null`).
   - `areas[].nextStage.requirements[].areaType` / `areas[].upcomingStages[].requirements[].areaType`: optional
     integer prerequisite station type ID (omitted when `null`) populated on `kind: "Area"` requirements.
-  - `craftRecipes`: optional array of `HideoutCraftRecipeDto` objects (omitted when `null`) exposing unlocked,
+  - `craftRecipes`: optional array of `HideoutCraftRecipeDto` objects (omitted when `null`) exposing
     non-continuous Hideout recipes (`recipeId`, `areaType`, `areaName`, `requiredAreaLevel`, `endProductTpl`,
-    `endProductLabel`, `count`, `productionTimeSeconds`, `requiredQuestIds`, `ingredients`).
+    `endProductLabel`, `count`, `productionTimeSeconds`, `requiredTaskIds`, `ingredients`, `isLocked`, `isUnlocked`).
+    Each `HideoutCraftIngredientDto` can include `inActiveCraftCount` for units committed to active crafts.
   - `activeCrafts`: optional array of `HideoutActiveCraftDto` objects (omitted when `null`) exposing in-progress and
     ready-to-collect Hideout crafts (`recipeId`, `areaType`, `areaName`, `endProductTpl`, `productLabel`, `count`,
     `startTimestampUnix`, `productionTimeSeconds`, `completeTimeUnix`, `isReadyToCollect`, `isContinuous`,
-    `isScavCase`, `isCultistCircle`).
+    `isScavCase`, `isCultistCircle`, `isPaused`, `remainingSeconds`).
 - **`GET /raidboard/api/achievements`**:
   - Supports `?profileId=<id>` and conditional `?knownAchievementsVersion=<hash>` (`unchanged: true` when matching).
   - Full responses (`AchievementProgressResponseDto`) return `apiVersion`, `achievementsVersion`, `generatedAtUtc`,
@@ -185,4 +244,4 @@ compatible:
     `rareTotal`, `rareUnlocked`, `legendaryTotal`, `legendaryUnlocked`), and `achievements` (`AchievementEntryDto[]`
     with `achievementId`, `name`, `description`, `rarity`, `side`, `hidden`, `isCustom`, `index`, `imageUrl`,
     `isUnlocked`, `unlockedAtUnix`, `progressPercent`, `showConditions`, `showProgress`, `progressBarEnabled`,
-    `conditions`, `rewards`).
+    `conditions`, `rewards`, `isUnobtainable`). `isUnobtainable` marks achievements that cannot currently be earned.

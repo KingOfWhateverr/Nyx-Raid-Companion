@@ -16,13 +16,13 @@ public sealed class Spt41HostIntegrationTests
     private const string SecondProfileId = "222222222222222222222222";
 
     [Fact]
-    public void QuestIndexWarmupUsesThePostLoadLifecycle()
+    public void TaskIndexWarmupUsesThePostLoadLifecycle()
     {
-        Assert.True(typeof(IOnLoad).IsAssignableFrom(typeof(QuestIndexProvider)));
+        Assert.True(typeof(IOnLoad).IsAssignableFrom(typeof(TaskIndexProvider)));
 
-        var injectable = typeof(QuestIndexProvider).GetCustomAttribute<Injectable>();
+        var injectable = typeof(TaskIndexProvider).GetCustomAttribute<Injectable>();
         Assert.NotNull(injectable);
-        Assert.Equal(OnLoadOrder.PostLoad, injectable.TypePriority);
+        Assert.Equal(OnLoadOrder.PostLoad + 100_000, injectable.TypePriority);
     }
 
     [Fact]

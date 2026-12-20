@@ -66,6 +66,9 @@ internal static class EmbeddedWebAssets
         return ComputeHashPrefix(Encoding.UTF8.GetBytes(combined));
     }
 
+    private const string InlineFaviconHref =
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23171a17' stroke='%23c5b38a' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='800' font-size='12' fill='%23c5b38a'%3ENRC%3C/text%3E%3C/svg%3E";
+
     private static string BuildHtmlShell()
     {
         var cssVersion = CssAsset.Value.HashPrefix;
@@ -78,7 +81,8 @@ internal static class EmbeddedWebAssets
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>Nyx Raid Companion — Raid Board</title>
-            <style>html,body{margin:0;background:#0b0e13;color:#e6edf3;}</style>
+            <link rel="icon" type="image/svg+xml" href="{{InlineFaviconHref}}" />
+            <style>html,body{margin:0;background:#0c0d0c;color:#e8e4d8;}</style>
             <link rel="stylesheet" href="{{RaidBoardRoutes.UiRoot}}/assets/app.css?v={{cssVersion}}" />
             </head>
             <body>

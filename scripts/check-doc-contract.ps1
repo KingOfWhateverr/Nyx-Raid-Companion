@@ -60,20 +60,33 @@ function Test-PathPrefixMatch {
   return $false
 }
 
+function Test-HasMergeBase {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$Candidate
+  )
+
+  $null = git rev-parse --verify --quiet $Candidate 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    return $false
+  }
+
+  $null = git merge-base $Candidate HEAD 2>$null
+  return $LASTEXITCODE -eq 0
+}
+
 function Resolve-BaseRef {
   param(
     [string]$RequestedBaseRef
   )
 
   if (-not [string]::IsNullOrWhiteSpace($RequestedBaseRef)) {
-    $null = git rev-parse --verify --quiet $RequestedBaseRef 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    if (Test-HasMergeBase -Candidate $RequestedBaseRef) {
       return $RequestedBaseRef
     }
 
-    Write-Host "Base ref '$RequestedBaseRef' not found; falling back to HEAD~1." -ForegroundColor Yellow
-    $null = git rev-parse --verify --quiet 'HEAD~1' 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    Write-Host "Base ref '$RequestedBaseRef' is unavailable or unrelated; falling back to HEAD~1." -ForegroundColor Yellow
+    if (Test-HasMergeBase -Candidate 'HEAD~1') {
       return 'HEAD~1'
     }
 
@@ -86,15 +99,14 @@ function Resolve-BaseRef {
     $candidates.Add($upstream.Trim())
   }
 
-  foreach ($candidate in @('origin/4.1', 'origin/development-5.0', 'origin/development', 'origin/main', 'HEAD~1')) {
+  foreach ($candidate in @('origin/4.1', 'origin/main', 'HEAD~1')) {
     if (-not $candidates.Contains($candidate)) {
       $candidates.Add($candidate)
     }
   }
 
   foreach ($candidate in $candidates) {
-    $null = git rev-parse --verify --quiet $candidate 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    if (Test-HasMergeBase -Candidate $candidate) {
       return $candidate
     }
   }
@@ -104,16 +116,43 @@ function Resolve-BaseRef {
 
 Push-Location $repoRoot
 try {
-  $resolvedBaseRef = Resolve-BaseRef -RequestedBaseRef $BaseRef
-  if ([string]::IsNullOrWhiteSpace($resolvedBaseRef)) {
-    Write-Host 'SUMMARY: FAIL (unable to resolve base ref for diff).' -ForegroundColor Red
-    exit 1
+  $requireBase = $env:GITHUB_EVENT_NAME -eq 'pull_request' -or $PSBoundParameters.ContainsKey('BaseRef')
+  if (-not $PSBoundParameters.ContainsKey('BaseRef') -and $env:GITHUB_EVENT_NAME -eq 'pull_request') {
+    $BaseRef = if ($env:GITHUB_BASE_REF) { "origin/$env:GITHUB_BASE_REF" } else { 'HEAD~1' }
+  }
+  elseif ($requireBase -and [string]::IsNullOrWhiteSpace($BaseRef)) {
+    $BaseRef = 'HEAD~1'
   }
 
-  $committedFiles = git diff --name-only "${resolvedBaseRef}...HEAD"
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host 'SUMMARY: FAIL (committed git diff failed).' -ForegroundColor Red
-    exit 1
+  $resolvedBaseRef = Resolve-BaseRef -RequestedBaseRef $BaseRef
+  if (-not [string]::IsNullOrWhiteSpace($resolvedBaseRef)) {
+    $committedFiles = git diff --name-only "${resolvedBaseRef}...HEAD"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'SUMMARY: FAIL (committed git diff failed).' -ForegroundColor Red
+      exit 1
+    }
+  }
+  else {
+    if ($requireBase) {
+      throw 'Documentation contract check requires a merge base with the requested branch or HEAD~1.'
+    }
+
+    $commitCount = git rev-list --count HEAD
+    if ($LASTEXITCODE -ne 0 -or $commitCount -ne '1') {
+      throw 'Unable to resolve a documentation comparison base or verify a single-commit HEAD.'
+    }
+
+    $isShallow = git rev-parse --is-shallow-repository
+    if ($LASTEXITCODE -ne 0 -or $isShallow -ne 'false') {
+      throw 'Documentation contract check requires full history to verify an orphan root.'
+    }
+
+    # A local orphan root has no parent to diff against.
+    $committedFiles = git diff-tree --no-commit-id --name-only -r --root HEAD
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'SUMMARY: FAIL (unable to inspect root commit files).' -ForegroundColor Red
+      exit 1
+    }
   }
 
   $workingTreeFiles = git diff --name-only HEAD

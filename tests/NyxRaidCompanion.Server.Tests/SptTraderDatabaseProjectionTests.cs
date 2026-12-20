@@ -13,11 +13,11 @@ public sealed class SptTraderDatabaseProjectionTests
     private const string TraderId = "aaaaaaaaaaaaaaaaaaaaaaaa";
     private const string AssortId = "bbbbbbbbbbbbbbbbbbbbbbbb";
     private const string ItemTpl = "cccccccccccccccccccccccc";
-    private const string StartedQuestId = "dddddddddddddddddddddddd";
-    private const string SuccessQuestId = "eeeeeeeeeeeeeeeeeeeeeeee";
+    private const string StartedTaskId = "dddddddddddddddddddddddd";
+    private const string SuccessTaskId = "eeeeeeeeeeeeeeeeeeeeeeee";
     private const string CustomizationId = "ffffffffffffffffffffffff";
-    private const string SuitQuestId = "111111111111111111111111";
-    private const string LaterQuestId = "222222222222222222222222";
+    private const string SuitTaskId = "111111111111111111111111";
+    private const string LaterTaskId = "222222222222222222222222";
     private const string FirstReceivedItemTpl = "333333333333333333333333";
     private const string SecondReceivedItemTpl = "444444444444444444444444";
 
@@ -26,7 +26,7 @@ public sealed class SptTraderDatabaseProjectionTests
     {
         var traders = new TradersTable();
         var catalog = new TraderServiceCatalog(traders);
-        var index = new TraderQuestServiceUnlockIndex(
+        var index = new TraderTaskServiceUnlockIndex(
             catalog,
             _ => "Test Trader",
             (serviceType, items) => $"{serviceType}:{items.Count}");
@@ -40,13 +40,13 @@ public sealed class SptTraderDatabaseProjectionTests
                 ItemsToReceive = [SecondReceivedItemTpl, FirstReceivedItemTpl, SecondReceivedItemTpl],
                 Requirements = new TraderServiceRequirementsModel
                 {
-                    CompletedQuests = [SuccessQuestId, StartedQuestId, SuccessQuestId]
+                    CompletedQuests = [SuccessTaskId, StartedTaskId, SuccessTaskId]
                 }
             },
             new TraderServiceModel
             {
                 ServiceType = null,
-                Requirements = new TraderServiceRequirementsModel { CompletedQuests = [LaterQuestId] }
+                Requirements = new TraderServiceRequirementsModel { CompletedQuests = [LaterTaskId] }
             }
         ];
         traders[new MongoId(TraderId)] = trader;
@@ -54,10 +54,10 @@ public sealed class SptTraderDatabaseProjectionTests
         var service = Assert.Single(catalog.LoadServices());
         Assert.Equal(TraderId, service.TraderId);
         Assert.Equal("CultistsAid", service.ServiceType);
-        Assert.Equal([StartedQuestId, SuccessQuestId], service.CompletedQuestIds);
+        Assert.Equal([StartedTaskId, SuccessTaskId], service.CompletedTaskIds);
         Assert.Equal([FirstReceivedItemTpl, SecondReceivedItemTpl], service.ItemsToReceive);
 
-        var reward = Assert.Single(index.GetRewardsForQuest(StartedQuestId));
+        var reward = Assert.Single(index.GetRewardsForTask(StartedTaskId));
         Assert.Equal("TraderServiceUnlock", reward.Type);
         Assert.Equal("Unlocks the Test Trader service \"CultistsAid:2\"", reward.Label);
     }
@@ -72,29 +72,29 @@ public sealed class SptTraderDatabaseProjectionTests
             new TraderServiceModel
             {
                 ServiceType = TraderServiceType.ZryachiyAid,
-                Requirements = new TraderServiceRequirementsModel { CompletedQuests = [StartedQuestId] }
+                Requirements = new TraderServiceRequirementsModel { CompletedQuests = [StartedTaskId] }
             }
         ];
         traders[new MongoId(TraderId)] = trader;
 
-        var index = new TraderQuestServiceUnlockIndex(
+        var index = new TraderTaskServiceUnlockIndex(
             new TraderServiceCatalog(traders),
             _ => "Test Trader",
             (serviceType, _) => serviceType);
 
-        Assert.Single(index.GetRewardsForQuest(StartedQuestId));
+        Assert.Single(index.GetRewardsForTask(StartedTaskId));
 
         trader.Services.Add(new TraderServiceModel
         {
             ServiceType = TraderServiceType.ExUsecLoyalty,
-            Requirements = new TraderServiceRequirementsModel { CompletedQuests = [LaterQuestId] }
+            Requirements = new TraderServiceRequirementsModel { CompletedQuests = [LaterTaskId] }
         });
 
-        Assert.Empty(index.GetRewardsForQuest(LaterQuestId));
+        Assert.Empty(index.GetRewardsForTask(LaterTaskId));
 
         index.Invalidate();
 
-        Assert.Single(index.GetRewardsForQuest(LaterQuestId));
+        Assert.Single(index.GetRewardsForTask(LaterTaskId));
     }
 
     [Fact]
@@ -113,11 +113,11 @@ public sealed class SptTraderDatabaseProjectionTests
         trader.Assort.LoyalLevelItems[new MongoId(AssortId)] = 3;
         trader.QuestAssort["started"] = new Dictionary<MongoId, MongoId>
         {
-            [new MongoId(AssortId)] = new MongoId(StartedQuestId)
+            [new MongoId(AssortId)] = new MongoId(StartedTaskId)
         };
         trader.QuestAssort["success"] = new Dictionary<MongoId, MongoId>
         {
-            [new MongoId(AssortId)] = new MongoId(SuccessQuestId)
+            [new MongoId(AssortId)] = new MongoId(SuccessTaskId)
         };
 
         var suit = new Suit
@@ -126,7 +126,7 @@ public sealed class SptTraderDatabaseProjectionTests
             Requirements = new SuitRequirements
             {
                 LoyaltyLevel = 2,
-                QuestRequirements = [SuitQuestId, StartedQuestId]
+                QuestRequirements = [SuitTaskId, StartedTaskId]
             }
         };
         trader.Suits = [suit, suit];
@@ -146,17 +146,17 @@ public sealed class SptTraderDatabaseProjectionTests
         };
 
         var expectedAssortLabel = "Unlock purchase of Test Item at Test Trader LL3";
-        var startedRewards = index.GetRewardsForQuest(StartedQuestId);
+        var startedRewards = index.GetRewardsForTask(StartedTaskId);
         Assert.Equal(2, startedRewards.Count);
         Assert.Equal("AssortmentUnlock", startedRewards[0].Type);
         Assert.Equal(expectedAssortLabel, startedRewards[0].Label);
         Assert.Equal("CustomizationUnlock", startedRewards[1].Type);
-        Assert.Equal(expectedAssortLabel, Assert.Single(index.GetRewardsForQuest(SuccessQuestId)).Label);
+        Assert.Equal(expectedAssortLabel, Assert.Single(index.GetRewardsForTask(SuccessTaskId)).Label);
         Assert.True(index.TryGetAssortmentUnlockLabel(AssortId.ToUpperInvariant(), out var assortLabel));
         Assert.Equal(expectedAssortLabel, assortLabel);
 
         var expectedSuitLabel = "[USEC] Unlock purchase of Field Jacket clothing at Test Trader LL2";
-        Assert.Equal(expectedSuitLabel, Assert.Single(index.GetRewardsForQuest(SuitQuestId)).Label);
+        Assert.Equal(expectedSuitLabel, Assert.Single(index.GetRewardsForTask(SuitTaskId)).Label);
         Assert.True(index.TryGetCustomizationUnlockLabel(CustomizationId.ToUpperInvariant(), out var suitLabel));
         Assert.Equal(expectedSuitLabel, suitLabel);
     }
@@ -173,26 +173,26 @@ public sealed class SptTraderDatabaseProjectionTests
         });
         trader.QuestAssort["success"] = new Dictionary<MongoId, MongoId>
         {
-            [new MongoId(AssortId)] = new MongoId(SuccessQuestId)
+            [new MongoId(AssortId)] = new MongoId(SuccessTaskId)
         };
         traders[new MongoId(TraderId)] = trader;
 
         var index = CreateAssortIndex(traders, CreateTemplateTable());
-        Assert.Single(index.GetRewardsForQuest(SuccessQuestId));
+        Assert.Single(index.GetRewardsForTask(SuccessTaskId));
 
         trader.QuestAssort["fail"] = new Dictionary<MongoId, MongoId>
         {
-            [new MongoId(AssortId)] = new MongoId(LaterQuestId)
+            [new MongoId(AssortId)] = new MongoId(LaterTaskId)
         };
 
-        Assert.Empty(index.GetRewardsForQuest(LaterQuestId));
+        Assert.Empty(index.GetRewardsForTask(LaterTaskId));
 
         index.Invalidate();
 
-        Assert.Single(index.GetRewardsForQuest(LaterQuestId));
+        Assert.Single(index.GetRewardsForTask(LaterTaskId));
     }
 
-    private static TraderQuestAssortUnlockIndex CreateAssortIndex(TradersTable traders, TemplateTable templates)
+    private static TraderTaskAssortUnlockIndex CreateAssortIndex(TradersTable traders, TemplateTable templates)
         => new(
             traders,
             templates,

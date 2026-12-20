@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
@@ -38,6 +39,27 @@ public sealed class HideoutProductionCatalogFileService
             ResetCacheUnsafe();
         }
     }
+
+    internal double GeneratorSpeedWithoutFuel
+    {
+        get
+        {
+            var speed = _hideout.Settings?.GeneratorSpeedWithoutFuel;
+            return speed is >= 0d && double.IsFinite(speed.Value) ? speed.Value : 0.07d;
+        }
+    }
+
+    internal double GpuBoostRate
+    {
+        get
+        {
+            var rate = _hideout.Settings?.GpuBoostRate;
+            return rate is >= 0d && double.IsFinite(rate.Value) ? rate.Value : 0.041225d;
+        }
+    }
+
+    internal static string NormalizeEdition(string edition)
+        => EditionTokenNormalizer.Normalize(edition);
 
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
     {
@@ -188,10 +210,13 @@ public sealed class HideoutProductionCatalogFileService
                 var isLocked = TryGetBool(el, "locked") ?? false;
                 var productionTimeSeconds = TryGetNonNegativeRoundedSeconds(el, "productionTime");
                 var continuous = TryGetBool(el, "continuous") ?? false;
+                var needFuelForAllProductionTime = TryGetBool(el, "needFuelForAllProductionTime");
+                var productionLimitCount = TryGetInt(el, "productionLimitCount");
 
                 var requirements = new List<HideoutProductionRequirementDefinition>();
-                var questIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var taskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var requiredAreaLevel = default(int?);
+                var allowedEditions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 if (TryGetProperty(el, "requirements", out var reqsEl) && reqsEl.ValueKind == JsonValueKind.Array)
                 {
@@ -208,11 +233,24 @@ public sealed class HideoutProductionCatalogFileService
                             continue;
                         }
 
-                        var questId = TryGetString(req, "questId");
-                        if (!string.IsNullOrWhiteSpace(questId)
+                        if (kind.Equals("GameVersion", StringComparison.OrdinalIgnoreCase)
+                            && TryGetProperty(req, "gameVersions", out var editions)
+                            && editions.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var edition in editions.EnumerateArray())
+                            {
+                                if (edition.ValueKind == JsonValueKind.String && edition.GetString()?.Trim() is { Length: > 0 } name)
+                                {
+                                    allowedEditions.Add(NormalizeEdition(name));
+                                }
+                            }
+                        }
+
+                        var taskId = TryGetString(req, "questId");
+                        if (!string.IsNullOrWhiteSpace(taskId)
                             && string.Equals(kind, "QuestComplete", StringComparison.OrdinalIgnoreCase))
                         {
-                            questIds.Add(questId);
+                            taskIds.Add(taskId);
                         }
 
                         var reqAreaType = TryGetInt(req, "areaType");
@@ -229,7 +267,7 @@ public sealed class HideoutProductionCatalogFileService
 
                         requirements.Add(new HideoutProductionRequirementDefinition(
                             kind,
-                            questId,
+                            taskId,
                             reqAreaType,
                             reqLevel,
                             req.Clone()));
@@ -244,10 +282,13 @@ public sealed class HideoutProductionCatalogFileService
                     endProductTpl,
                     count,
                     isLocked,
-                    questIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    taskIds.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
                     requirements,
                     productionTimeSeconds,
-                    continuous));
+                    continuous,
+                    needFuelForAllProductionTime,
+                    allowedEditions.Count == 0 ? null : allowedEditions.ToArray(),
+                    productionLimitCount));
             }
         }
 
@@ -375,16 +416,19 @@ public sealed record HideoutProductionRecipeDefinition(
     string? EndProductTpl,
     int? Count,
     bool IsLocked,
-    IReadOnlyList<string> QuestIds,
+    IReadOnlyList<string> TaskIds,
     IReadOnlyList<HideoutProductionRequirementDefinition> Requirements,
     int? ProductionTimeSeconds = null,
-    bool Continuous = false);
+    bool Continuous = false,
+    bool? NeedFuelForAllProductionTime = null,
+    IReadOnlyList<string>? AllowedEditions = null,
+    int? ProductionLimitCount = null);
 
 // Keep the raw requirement payload because the SPT schema drifts and downstream checks still
 // need fields we do not normalize yet.
 public sealed record HideoutProductionRequirementDefinition(
     string Kind,
-    string? QuestId,
+    string? TaskId,
     int? AreaType,
     int? RequiredLevel,
     JsonElement Payload);

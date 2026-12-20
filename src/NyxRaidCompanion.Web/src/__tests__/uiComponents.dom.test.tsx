@@ -5,28 +5,36 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { CommandSearchModal } from "../components/CommandSearchModal";
+import { CraftSuggestionsBadge } from "../components/CraftSuggestionsBadge";
 import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
-import { QuestDetailDrawer } from "../components/QuestDetailDrawer";
+import { PostRaidRecapPopover } from "../components/PostRaidRecapPopover";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
+import { TaskDetailContent } from "../components/TaskDetailContent";
+import { TaskDetailDrawer } from "../components/TaskDetailDrawer";
+import { TopBar } from "../components/TopBar";
 import { TraderOffersBadge } from "../components/TraderOffersBadge";
+import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
+import type { PostRaidRecapEvent } from "../domain/liveLoadout";
 import { buildSettingsBackupPayload } from "../domain/settingsBackup";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { createTranslator } from "../i18n";
 import { appStore, useAppStore } from "../state/store";
 import type {
+  AchievementProgressResponseDto,
   HideoutProgressResponseDto,
-  QuestBranchDto,
-  QuestStatusQuestDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
   RaidBoardMetaDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskStatusTaskDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
   TraderItemOfferDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { ByTraderView } from "../views/ByTraderView";
+import { AchievementsTab } from "../views/dashboard/AchievementsTab";
 import { DashboardOverviewTab } from "../views/dashboard/DashboardOverviewTab";
 import { GunsmithTab } from "../views/dashboard/GunsmithTab";
 import { HideoutTab } from "../views/dashboard/HideoutTab";
@@ -52,21 +60,21 @@ const GRIP_TPL = "5a7c147ce899ef001503ffb5";
 const STOCK_CAT_ID = "55818a594bdc2db9688b456a";
 
 const LEAKED_KEY_RE =
-  /\b(?:common|status|event|reward|objectiveType|trigger|topbar|boot|search|detail|tree|traders|maps|catalog|progress|settings|pin|repeatable|timegate|constraint|derank|fork|pathCost|alert|recap|loadout|handIn|overview|craft|globalLoot|hideout|verdict|dashboard|tasks|unlocks|achievements|raidPrep|traderOffer|tooltip|keys|notes)\.[a-zA-Z0-9_]+/;
+  /\b(?:common|status|event|reward|objectiveType|trigger|topbar|boot|search|detail|tree|traders|maps|catalog|progress|settings|pin|repeatable|timegate|constraint|derank|fork|pathCost|alert|recap|loadout|handIn|overview|craft|globalLoot|hideout|verdict|dashboard|dossier|stash|items|tasks|unlocks|achievements|raidPrep|traderOffer|tooltip|keys|notes)\.[a-zA-Z0-9_]+/;
 
 interface BackendFixture {
   indexVersion: string;
   localeCode?: string;
   playerLevel?: number;
   meta: RaidBoardMetaDto;
-  tree: QuestTreeIndexResponseDto;
-  questsStatus: QuestStatusQuestDto[];
-  tradersStatus: QuestStatusTraderInfoDto[];
-  repeatableQuests?: RepeatableQuestDto[];
+  tree: TaskTreeIndexResponseDto;
+  questsStatus: TaskStatusTaskDto[];
+  tradersStatus: TaskStatusTraderInfoDto[];
+  repeatableTasks?: RepeatableTaskDto[];
   inventoryStacks?: RequiredItemInventoryStackDto[];
   categoryCounts?: Record<string, RequiredItemCategoryCountDto>;
   hideoutProgress?: HideoutProgressResponseDto | null;
-  pinnedQuestIds?: string[];
+  pinnedTaskIds?: string[];
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
 }
@@ -110,15 +118,15 @@ function findCheckboxByLabel(root: ParentNode, labelText: string): HTMLInputElem
   throw new Error(`Checkbox with label "${labelText}" not found`);
 }
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -128,7 +136,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -190,7 +198,7 @@ function setupFetchMock(): void {
         statusVersion: `st-${fx.indexVersion}`,
         generatedAtUtc: "2026-01-01T00:00:00Z",
         stats: {
-          questCount: fx.questsStatus.length,
+          taskCount: fx.questsStatus.length,
           objectiveCount: 0,
           completeObjectiveCount: 0,
           inProgressObjectiveCount: 0,
@@ -198,8 +206,8 @@ function setupFetchMock(): void {
         },
         profile,
         traders: fx.tradersStatus,
-        quests: fx.questsStatus,
-        repeatableQuests: fx.repeatableQuests ?? [],
+        tasks: fx.questsStatus,
+        repeatableTasks: fx.repeatableTasks ?? [],
       });
     }
     if (path === "/raidboard/api/items") {
@@ -258,13 +266,13 @@ function setupFetchMock(): void {
         achievements: [],
       });
     }
-    if (path === "/raidboard/api/settings/quest-visibility") {
+    if (path === "/raidboard/api/settings/task-visibility") {
       return jsonResponse({
         christmasMode: "auto",
         halloweenMode: "auto",
         mortarStrikesMode: "auto",
         otherEventsMode: "auto",
-        showArenaQuests: true,
+        showArenaTasks: true,
         effective: {
           christmas: false,
           halloween: false,
@@ -291,11 +299,11 @@ function setupFetchMock(): void {
     if (path === "/raidboard/api/settings/pins") {
       if (init?.method === "POST" && typeof init.body === "string") {
         const body = JSON.parse(init.body) as {
-          pinnedQuestIds?: string[];
+          pinnedTaskIds?: string[];
           pinnedHideoutTargets?: string[];
           pinnedCraftIds?: string[];
         };
-        if (body.pinnedQuestIds !== undefined) fx.pinnedQuestIds = [...body.pinnedQuestIds];
+        if (body.pinnedTaskIds !== undefined) fx.pinnedTaskIds = [...body.pinnedTaskIds];
         if (body.pinnedHideoutTargets !== undefined) {
           fx.pinnedHideoutTargets = [...body.pinnedHideoutTargets];
         }
@@ -304,7 +312,7 @@ function setupFetchMock(): void {
       return jsonResponse({
         ok: true,
         profileId: profile.profileId,
-        pinnedQuestIds: fx.pinnedQuestIds ?? [],
+        pinnedTaskIds: fx.pinnedTaskIds ?? [],
         pinnedHideoutTargets: fx.pinnedHideoutTargets ?? [],
         pinnedCraftIds: fx.pinnedCraftIds ?? [],
       });
@@ -330,18 +338,18 @@ async function hydrateStore(fixture: BackendFixture): Promise<void> {
   appStore.destroy();
   appStore.navigate(
     {
-      view: "dashboard",
+      view: "raid-prep",
       tab: "overview",
       mode: "trader",
       trader: null,
       map: null,
-      quest: null,
+      task: null,
       focus: null,
     },
     { replace: true }
   );
   appStore.setRaidPrepPinnedOnly(false);
-  appStore.setAllocationPriority("quests_first");
+  appStore.setAllocationPriority("tasks_first");
   appStore.setIncludeRepeatablesInItems(true);
 
   await act(async () => {
@@ -353,12 +361,12 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
   const armbandTpls = Array.from({ length: 14 }, (_, idx) => `tpl-armband-${idx + 1}`);
   const armbandLabels = Array.from({ length: 14 }, (_, idx) => `Armband Variant ${idx + 1}`);
 
-  const qActiveCustoms = makeQuest({
-    questId: "q-customs-raid",
+  const qActiveCustoms = makeTask({
+    taskId: "q-customs-raid",
     title: "BP Depot",
     traderId: PRAPOR_ID,
     minLevel: 5,
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     failRules: [
       {
         rootConditionId: "fr-fork-1",
@@ -367,7 +375,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
         triggerKind: "QuestStatus",
         effectKind: "FailQuest",
         effectScope: "Quest",
-        targetQuestId: "q-rival-therapist",
+        targetTaskId: "q-rival-therapist",
         targetStatuses: [4],
       },
     ],
@@ -376,10 +384,10 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
         objectiveId: "obj-marker",
         conditionId: "c-marker",
         rootConditionId: "c-marker",
-        questId: "q-customs-raid",
+        taskId: "q-customs-raid",
         map: { id: "bigmap", name: "Customs", source: "LocationId" },
-        questType: "PlaceBeacon",
-        targetQuestId: null,
+        taskType: "PlaceBeacon",
+        targetTaskId: null,
         conditionText: "Mark fuel tanks on Customs",
         requiredCount: 2,
         requiredItems: [
@@ -401,10 +409,10 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
         objectiveId: "obj-vex-extract",
         conditionId: "c-vex",
         rootConditionId: "c-vex",
-        questId: "q-customs-raid",
+        taskId: "q-customs-raid",
         map: { id: "bigmap", name: "Customs", source: "LocationId" },
-        questType: "Extract",
-        targetQuestId: null,
+        taskType: "Extract",
+        targetTaskId: null,
         conditionText: "Extract through Dorms V-Ex",
         requiredCount: 1,
         requiredItems: null,
@@ -416,13 +424,13 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
         exitName: "Dorms V-Ex",
       },
       {
-        objectiveId: "obj-hose-quest",
+        objectiveId: "obj-hose-task",
         conditionId: "c-hose",
         rootConditionId: "c-hose",
-        questId: "q-customs-raid",
+        taskId: "q-customs-raid",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over Corrugated hose",
         requiredCount: 2,
         requiredItems: [
@@ -444,10 +452,10 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
         objectiveId: "obj-multi-armband",
         conditionId: "c-multi",
         rootConditionId: "c-multi",
-        questId: "q-customs-raid",
+        taskId: "q-customs-raid",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over any Armband",
         requiredCount: 3,
         requiredItems: [
@@ -468,20 +476,32 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     ],
   });
 
-  const qRivalTherapist = makeQuest({
-    questId: "q-rival-therapist",
+  const qRivalTherapist = makeTask({
+    taskId: "q-rival-therapist",
     title: "Supply Plans",
     traderId: THERAPIST_ID,
     minLevel: 6,
+    failRules: [
+      {
+        rootConditionId: "fr-fork-2",
+        rootConditionType: "Quest",
+        category: "QuestConsequence",
+        triggerKind: "QuestStatus",
+        effectKind: "FailQuest",
+        effectScope: "Quest",
+        targetTaskId: "q-customs-raid",
+        targetStatuses: [4],
+      },
+    ],
     objectives: [
       {
         objectiveId: "obj-gasan",
         conditionId: "c-gasan",
         rootConditionId: "c-gasan",
-        questId: "q-rival-therapist",
+        taskId: "q-rival-therapist",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over Gas analyzer",
         requiredCount: 1,
         requiredItems: [
@@ -502,21 +522,21 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     ],
   });
 
-  const qLockedFuture = makeQuest({
-    questId: "q-locked-future",
+  const qLockedFuture = makeTask({
+    taskId: "q-locked-future",
     title: "Later Chain Task",
     traderId: SKIER_ID,
     minLevel: 20,
-    prerequisiteQuestIds: ["q-customs-raid"],
+    prerequisiteTaskIds: ["q-customs-raid"],
     objectives: [
       {
         objectiveId: "obj-locked-bolts",
         conditionId: "c-bolts",
         rootConditionId: "c-bolts",
-        questId: "q-locked-future",
+        taskId: "q-locked-future",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over Screw nuts",
         requiredCount: 2,
         requiredItems: [
@@ -537,21 +557,21 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     ],
   });
 
-  const qPinnedLocked = makeQuest({
-    questId: "q-pinned-locked",
+  const qPinnedLocked = makeTask({
+    taskId: "q-pinned-locked",
     title: "Pinned Future Task",
     traderId: PEACEKEEPER_ID,
     minLevel: 12,
-    prerequisiteQuestIds: ["q-customs-raid"],
+    prerequisiteTaskIds: ["q-customs-raid"],
     objectives: [
       {
         objectiveId: "obj-pinned-salewa",
         conditionId: "c-salewa",
         rootConditionId: "c-salewa",
-        questId: "q-pinned-locked",
+        taskId: "q-pinned-locked",
         map: null,
-        questType: "HandoverItem",
-        targetQuestId: null,
+        taskType: "HandoverItem",
+        targetTaskId: null,
         conditionText: "Hand over Salewa",
         requiredCount: 2,
         requiredItems: [
@@ -623,7 +643,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     modVersion: "4.1.0",
     indexVersion,
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "q-collector",
+    collectorTaskId: "q-collector",
     localeCode,
     traders: [
       { traderId: PRAPOR_ID, name: "Prapor", slug: "prapor", order: 0 },
@@ -655,24 +675,24 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     traderOffers,
   };
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion,
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
-    stats: { traderCount: 4, questCount: 4, leafCount: 5, unresolvedLeafCount: 0 },
+    stats: { traderCount: 4, taskCount: 4, leafCount: 5, unresolvedLeafCount: 0 },
     traders: [
-      { traderId: PRAPOR_ID, name: "Prapor", quests: [qActiveCustoms] },
-      { traderId: THERAPIST_ID, name: "Therapist", quests: [qRivalTherapist] },
-      { traderId: SKIER_ID, name: "Skier", quests: [qLockedFuture] },
-      { traderId: PEACEKEEPER_ID, name: "Peacekeeper", quests: [qPinnedLocked] },
+      { traderId: PRAPOR_ID, name: "Prapor", tasks: [qActiveCustoms] },
+      { traderId: THERAPIST_ID, name: "Therapist", tasks: [qRivalTherapist] },
+      { traderId: SKIER_ID, name: "Skier", tasks: [qLockedFuture] },
+      { traderId: PEACEKEEPER_ID, name: "Peacekeeper", tasks: [qPinnedLocked] },
     ],
   };
 
-  const questsStatus: QuestStatusQuestDto[] = [
+  const questsStatus: TaskStatusTaskDto[] = [
     {
-      questId: "q-customs-raid",
-      status: QuestStatus.Started,
+      taskId: "q-customs-raid",
+      status: TaskStatus.Started,
       completedConditionIds: [],
       objectives: [
         {
@@ -690,7 +710,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
           quantity: null,
         },
         {
-          objectiveId: "obj-hose-quest",
+          objectiveId: "obj-hose-task",
           conditionId: "c-hose",
           state: ObjectiveProgressState.InProgress,
           progress: { current: 0, required: 2, percent: 0 },
@@ -706,26 +726,26 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
       ],
     },
     {
-      questId: "q-rival-therapist",
-      status: QuestStatus.Started,
+      taskId: "q-rival-therapist",
+      status: TaskStatus.Started,
       completedConditionIds: [],
       objectives: [],
     },
     {
-      questId: "q-locked-future",
-      status: QuestStatus.Locked,
+      taskId: "q-locked-future",
+      status: TaskStatus.Locked,
       completedConditionIds: [],
       objectives: [],
     },
     {
-      questId: "q-pinned-locked",
-      status: QuestStatus.Locked,
+      taskId: "q-pinned-locked",
+      status: TaskStatus.Locked,
       completedConditionIds: [],
       objectives: [],
     },
   ];
 
-  const tradersStatus: QuestStatusTraderInfoDto[] = [
+  const tradersStatus: TaskStatusTraderInfoDto[] = [
     {
       traderId: PRAPOR_ID,
       loyaltyLevel: 2,
@@ -759,7 +779,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     // 1x FIR Gas analyzer owned (need 1) + 2 non-FIR surplus -> triggers surplus verdict for Gas analyzer!
     { templateId: GASAN_TPL, count: 1, foundInRaid: true },
     { templateId: GASAN_TPL, count: 2, foundInRaid: false },
-    // 1x FIR Corrugated hose (need 2 quest + 1 hideout = 3 -> contended!)
+    // 1x FIR Corrugated hose (need 2 task + 1 hideout = 3 -> contended!)
     { templateId: HOSE_TPL, count: 1, foundInRaid: true },
     // 2 owned armband variants so defaultLimit=8 while totalCount=14
     { templateId: armbandTpls[0], count: 1, foundInRaid: true },
@@ -836,7 +856,7 @@ function makeRichDomainFixture(indexVersion: string, localeCode = "en"): Backend
     tradersStatus,
     inventoryStacks,
     hideoutProgress,
-    pinnedQuestIds: ["q-pinned-locked"],
+    pinnedTaskIds: ["q-pinned-locked"],
     pinnedHideoutTargets: [],
     pinnedCraftIds: [],
   };
@@ -869,7 +889,7 @@ afterEach(async () => {
 });
 
 describe("uiComponents happy-dom integration", () => {
-  it("1. Overlay Escape layering closes strictly the topmost overlay without closing underlying QuestDetailDrawer", async () => {
+  it("1. Overlay Escape layering closes strictly the topmost overlay without closing underlying TaskDetailDrawer", async () => {
     const fixture = makeRichDomainFixture("escape-layer-1");
     activeFixture = fixture;
     window.localStorage.clear();
@@ -890,12 +910,12 @@ describe("uiComponents happy-dom integration", () => {
 
     expect(appStore.getState().bootPhase).toBe("ready");
 
-    // Open underlying QuestDetailDrawer
+    // Open underlying TaskDetailDrawer
     await act(async () => {
-      appStore.openQuestDrawer("q-customs-raid");
+      appStore.openTaskDrawer("q-customs-raid");
     });
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
 
     // Open middle PostRaidRecapPopover
     const recapBtn = mustQuery<HTMLButtonElement>(root, ".nrc-recap-trigger");
@@ -905,59 +925,63 @@ describe("uiComponents happy-dom integration", () => {
     expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
     expect(root.querySelector(".nrc-recap-popover")).not.toBeNull();
 
-    // Open topmost CommandSearchModal
+    // Open topmost CommandSearchModal: U-18 intentionally closes PostRaidRecapPopover so popovers never linger behind modals
     const searchBtn = mustQuery<HTMLButtonElement>(root, ".nrc-search-trigger");
     await act(async () => {
       searchBtn.click();
     });
     expect(root.querySelector(".nrc-command-modal")).not.toBeNull();
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector(".nrc-recap-popover")).toBeNull();
 
-    // First Escape: closes ONLY CommandSearchModal; Recap & Drawer remain open
+    // First Escape: closes ONLY CommandSearchModal; underlying TaskDetailDrawer remains open
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
     expect(root.querySelector(".nrc-command-modal")).toBeNull();
-    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
-
-    // Second Escape: closes ONLY PostRaidRecapPopover; Drawer remains open
-    await act(async () => {
-      window.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
-      );
-    });
     expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
 
-    // Third Escape: closes QuestDetailDrawer
+    // Second Escape: closes TaskDetailDrawer
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
     expect(root.querySelector(".nrc-drawer")).toBeNull();
-    expect(appStore.getState().route.quest).toBeNull();
+    expect(appStore.getState().route.task).toBeNull();
 
-    // Also verify direct coordinated CommandSearchModal + QuestDetailDrawer with suppressEscape
+    // Reopen PostRaidRecapPopover standalone and verify Escape closes it cleanly
+    await act(async () => {
+      recapBtn.click();
+    });
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Also verify direct coordinated CommandSearchModal + TaskDetailDrawer with suppressEscape
     let searchOpen = true;
     const renderCoordinated = () => {
       const state = appStore.getState();
-      if (!state.questIndex) return;
+      if (!state.taskIndex) return;
       render(
         <div>
-          <QuestDetailDrawer
-            questId={state.route.quest}
-            questIndex={state.questIndex}
+          <TaskDetailDrawer
+            taskId={state.route.task}
+            taskIndex={state.taskIndex}
             statusMaps={state.statusMaps}
             suppressEscape={searchOpen}
           />
           <CommandSearchModal
             open={searchOpen}
-            questIndex={state.questIndex}
+            taskIndex={state.taskIndex}
             statusMaps={state.statusMaps}
             onClose={() => {
               searchOpen = false;
@@ -970,7 +994,7 @@ describe("uiComponents happy-dom integration", () => {
     };
 
     await act(async () => {
-      appStore.openQuestDrawer("q-customs-raid");
+      appStore.openTaskDrawer("q-customs-raid");
       renderCoordinated();
     });
     expect(root.querySelector(".nrc-command-modal")).not.toBeNull();
@@ -984,7 +1008,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(searchOpen).toBe(false);
     expect(root.querySelector(".nrc-command-modal")).toBeNull();
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
   });
 
   it("2. RequiredItemsTab handles Scope, Surplus vs Shortage exclusion, Shared disable on Quests, Accepted Items expand, TraderOffersBadge FIR note, and Reset Filters", async () => {
@@ -997,10 +1021,10 @@ describe("uiComponents happy-dom integration", () => {
 
     function Harness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <RequiredItemsTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           inventoryStacks={state.inventoryStacks}
           hideoutProgress={state.hideoutProgress}
@@ -1015,7 +1039,7 @@ describe("uiComponents happy-dom integration", () => {
     });
 
     const getVisibleItemTitles = () =>
-      Array.from(root.querySelectorAll(".nrc-item-row .nrc-quest-row-title")).map(
+      Array.from(root.querySelectorAll(".nrc-item-row .nrc-task-row-title")).map(
         (el) => el.textContent?.trim() ?? ""
       );
 
@@ -1030,7 +1054,7 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(getVisibleItemTitles()).toContain("Screw nuts");
 
-    // Scope -> Pinned Only: restricts to pinned quest items (Salewa first aid kit)
+    // Scope -> Pinned Only: restricts to pinned task items (Salewa first aid kit)
     await act(async () => {
       findButtonByText(root, "Pinned Only").click();
     });
@@ -1063,7 +1087,7 @@ describe("uiComponents happy-dom integration", () => {
     await act(async () => {
       findButtonByText(root, "Reset Filters").click();
     });
-    const sharedChk = findCheckboxByLabel(root, "Shared (Quest + Hideout)");
+    const sharedChk = findCheckboxByLabel(root, "Shared (Task + Hideout)");
     await act(async () => {
       sharedChk.click();
     });
@@ -1072,7 +1096,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(getVisibleItemTitles()).toEqual(["Corrugated hose"]);
 
     await act(async () => {
-      findButtonByText(root, /^Quests$/).click();
+      findButtonByText(root, /^Tasks$/).click();
     });
     expect(sharedChk.disabled).toBe(true);
     expect(sharedChk.checked).toBe(false);
@@ -1104,34 +1128,34 @@ describe("uiComponents happy-dom integration", () => {
     expect(offersCard.textContent).toContain("Therapist");
     expect(offersCard.textContent).toContain("₽24,500");
     expect(mustQuery(offersCard, ".nrc-trader-offers-fir-note").textContent).toContain(
-      "not Found in Raid"
+      "FIR task hand-ins"
     );
   });
 
   it("3. GunsmithTab renders Next Up fallback, TraderOffersBadge on missing parts, Hardware Owned, and RaidPrepPanel shows Paid V-Ex, markers offers & ChoiceForkBadge", async () => {
-    const gs1 = makeQuest({
-      questId: "gs-1",
-      questName: "Gunsmith - Part 1",
+    const gs1 = makeTask({
+      taskId: "gs-1",
+      taskName: "Gunsmith - Part 1",
       title: "Gunsmith - Part 1",
       traderId: MECHANIC_ID,
       minLevel: 2,
     });
-    const gs2 = makeQuest({
-      questId: "gs-2",
-      questName: "Gunsmith - Part 2",
+    const gs2 = makeTask({
+      taskId: "gs-2",
+      taskName: "Gunsmith - Part 2",
       title: "Gunsmith - Part 2",
       traderId: MECHANIC_ID,
       minLevel: 5,
-      prerequisiteQuestIds: ["gs-1"],
+      prerequisiteTaskIds: ["gs-1"],
       objectives: [
         {
           objectiveId: "obj-gs2",
           conditionId: "c-gs2",
           rootConditionId: "c-gs2",
-          questId: "gs-2",
+          taskId: "gs-2",
           map: null,
-          questType: "WeaponAssembly",
-          targetQuestId: null,
+          taskType: "WeaponAssembly",
+          targetTaskId: null,
           conditionText: "Modify MP-133 to meet specifications",
           requiredCount: 1,
           requiredItems: null,
@@ -1162,13 +1186,13 @@ describe("uiComponents happy-dom integration", () => {
         },
       ],
     });
-    const gs3 = makeQuest({
-      questId: "gs-3",
-      questName: "Gunsmith - Part 3",
+    const gs3 = makeTask({
+      taskId: "gs-3",
+      taskName: "Gunsmith - Part 3",
       title: "Gunsmith - Part 3",
       traderId: MECHANIC_ID,
       minLevel: 10,
-      prerequisiteQuestIds: ["gs-2"],
+      prerequisiteTaskIds: ["gs-2"],
     });
 
     const base = makeRichDomainFixture("gunsmith-locked-1");
@@ -1206,12 +1230,12 @@ describe("uiComponents happy-dom integration", () => {
     base.tree.traders.push({
       traderId: MECHANIC_ID,
       name: "Mechanic",
-      quests: [gs1, gs2, gs3],
+      tasks: [gs1, gs2, gs3],
     });
     base.questsStatus.push(
-      { questId: "gs-1", status: QuestStatus.Success, completedConditionIds: [], objectives: [] },
-      { questId: "gs-2", status: QuestStatus.Locked, completedConditionIds: [], objectives: [] },
-      { questId: "gs-3", status: QuestStatus.Locked, completedConditionIds: [], objectives: [] }
+      { taskId: "gs-1", status: TaskStatus.Success, completedConditionIds: [], objectives: [] },
+      { taskId: "gs-2", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+      { taskId: "gs-3", status: TaskStatus.Locked, completedConditionIds: [], objectives: [] }
     );
     base.tradersStatus.push({
       traderId: MECHANIC_ID,
@@ -1231,10 +1255,10 @@ describe("uiComponents happy-dom integration", () => {
     // 3a) Locked Gunsmith Next Up fallback + TraderOffersBadge on missing base weapon & attachment
     function GunsmithHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <GunsmithTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           inventoryStacks={state.inventoryStacks}
           categoryCounts={state.categoryCounts}
@@ -1263,7 +1287,7 @@ describe("uiComponents happy-dom integration", () => {
       ...base,
       indexVersion: "gunsmith-owned-1",
       questsStatus: base.questsStatus.map((q) =>
-        q.questId === "gs-2" ? { ...q, status: QuestStatus.Started } : q
+        q.taskId === "gs-2" ? { ...q, status: TaskStatus.Started } : q
       ),
       inventoryStacks: [
         ...(base.inventoryStacks ?? []),
@@ -1289,10 +1313,10 @@ describe("uiComponents happy-dom integration", () => {
     // 3c) RaidPrepPanel: Paid V-Ex card, marker TraderOffersBadge, and ChoiceForkBadge on Action Checklist
     function RaidPrepHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <RaidPrepPanel
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           inventoryStacks={state.inventoryStacks}
           selectedMapId="bigmap"
@@ -1308,15 +1332,22 @@ describe("uiComponents happy-dom integration", () => {
       render(<RaidPrepHarness />, root);
     });
 
-    expect(root.textContent).toContain("Required Exfils & Transits (1)");
-    expect(root.textContent).toContain("Dorms V-Ex");
-    expect(root.textContent).toContain("Paid V-Ex · 5,000 Roubles");
-    expect(root.textContent).toContain("V-Ex Fee · Dorms V-Ex");
+    expect(root.textContent).not.toContain("Required Exfils & Transits");
+    expect(root.textContent).not.toContain("V-Ex Fee · Dorms V-Ex");
+    expect(root.querySelectorAll(".nrc-exfil-readiness-card")).toHaveLength(1);
+    const mapInfo = mustQuery(root, "details.nrc-map-info-dropdown");
+    expect(mustQuery(mapInfo, "summary").textContent).toBe("Map Info");
+    const extracts = mustQuery(mapInfo, ".nrc-exfil-readiness-card");
+    expect(mustQuery(extracts, "h3").textContent).toBe("Map Extracts");
+    const vex = mustQuery(extracts, ".nrc-prep-item");
+    expect(mustQuery(vex, ".nrc-exfil-item-label").textContent).toContain("Dorms V-Ex");
+    expect(mustQuery(vex, ".nrc-tag-vex").textContent).toBe("Paid V-Ex");
+    expect(mustQuery(vex, ".nrc-exfil-tip").textContent).toContain("5,000× Roubles");
     const markerOffer = mustQuery(root, ".nrc-prep-item-offers .nrc-trader-offers-card");
     expect(markerOffer.textContent).toContain("Prapor");
     expect(markerOffer.textContent).toContain("₽17,000");
 
-    const choicePill = mustQuery(root, ".nrc-checklist-quest .nrc-choice-fork-pill");
+    const choicePill = mustQuery(root, ".nrc-checklist-task .nrc-choice-fork-pill");
     expect(choicePill.textContent).toContain("Choice Fork · Fails 1");
   });
 
@@ -1362,7 +1393,7 @@ describe("uiComponents happy-dom integration", () => {
           endProductLabel: "Salewa first aid kit",
           count: 1,
           productionTimeSeconds: 1800,
-          requiredQuestIds: [],
+          requiredTaskIds: [],
           ingredients: [
             {
               templateId: "tpl-car-medkit",
@@ -1391,7 +1422,7 @@ describe("uiComponents happy-dom integration", () => {
           endProductLabel: "Wires",
           count: 8,
           productionTimeSeconds: 2400,
-          requiredQuestIds: [],
+          requiredTaskIds: [],
           ingredients: [
             {
               templateId: "tpl-powercord",
@@ -1406,7 +1437,7 @@ describe("uiComponents happy-dom integration", () => {
       ],
       activeCrafts: [],
     };
-    base.pinnedQuestIds = [];
+    base.pinnedTaskIds = [];
 
     await hydrateStore(base);
     const root = mountContainer;
@@ -1415,18 +1446,18 @@ describe("uiComponents happy-dom integration", () => {
 
     function HideoutAndLootHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <div>
           <GlobalPinnedLootPanel
-            questIndex={state.questIndex}
+            taskIndex={state.taskIndex}
             statusMaps={state.statusMaps}
             inventoryStacks={state.inventoryStacks}
             hideoutProgress={state.hideoutProgress}
           />
           <HideoutTab
             hideoutProgress={state.hideoutProgress}
-            questIndex={state.questIndex}
+            taskIndex={state.taskIndex}
             statusMaps={state.statusMaps}
             locale="en"
             t={t}
@@ -1499,46 +1530,46 @@ describe("uiComponents happy-dom integration", () => {
     expect(lootPanel.textContent).toContain("Aseptic bandage");
   });
 
-  it("5. ByTraderView shows Ragman Tasks Lv 15+ locked card and Show all locked quests toggle, and TradersKappaTab shows Next-LL gaps and Playable Now vs Locked Chain Kappa groups", async () => {
-    const qRagman1 = makeQuest({
-      questId: "q-ragman-only-business",
+  it("5. ByTraderView shows Ragman Tasks Lv 15+ locked card and Show all locked tasks toggle, and TradersKappaTab shows Next-LL gaps and Playable Now vs Locked Chain Kappa groups", async () => {
+    const qRagman1 = makeTask({
+      taskId: "q-ragman-only-business",
       title: "Only Business",
       traderId: RAGMAN_ID,
       minLevel: 15,
     });
-    const qRagman2 = makeQuest({
-      questId: "q-ragman-ultra",
+    const qRagman2 = makeTask({
+      taskId: "q-ragman-ultra",
       title: "Make ULTRA Great Again",
       traderId: RAGMAN_ID,
       minLevel: 15,
-      prerequisiteQuestIds: ["q-ragman-only-business"],
+      prerequisiteTaskIds: ["q-ragman-only-business"],
     });
-    const qKappaPlayable = makeQuest({
-      questId: "q-kappa-playable",
+    const qKappaPlayable = makeTask({
+      taskId: "q-kappa-playable",
       title: "Debut",
       traderId: PRAPOR_ID,
       minLevel: 1,
     });
-    const qKappaLocked = makeQuest({
-      questId: "q-kappa-locked",
+    const qKappaLocked = makeTask({
+      taskId: "q-kappa-locked",
       title: "Punisher - Part 1",
       traderId: PRAPOR_ID,
       minLevel: 17,
-      prerequisiteQuestIds: ["q-kappa-playable"],
+      prerequisiteTaskIds: ["q-kappa-playable"],
     });
-    const qCollector = makeQuest({
-      questId: "q-collector",
+    const qCollector = makeTask({
+      taskId: "q-collector",
       title: "Collector",
       traderId: PRAPOR_ID,
       minLevel: 45,
-      prerequisiteQuestIds: ["q-kappa-locked"],
+      prerequisiteTaskIds: ["q-kappa-locked"],
     });
 
     const meta: RaidBoardMetaDto = {
       modVersion: "4.1.0",
       indexVersion: "traders-kappa-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "q-collector",
+      collectorTaskId: "q-collector",
       traders: [
         {
           traderId: PRAPOR_ID,
@@ -1575,20 +1606,20 @@ describe("uiComponents happy-dom integration", () => {
       specialItemTpls: [],
     };
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "traders-kappa-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 3, questCount: 5, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 3, taskCount: 5, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
         {
           traderId: PRAPOR_ID,
           name: "Prapor",
-          quests: [qKappaPlayable, qKappaLocked, qCollector],
+          tasks: [qKappaPlayable, qKappaLocked, qCollector],
         },
-        { traderId: PEACEKEEPER_ID, name: "Peacekeeper", quests: [] },
-        { traderId: RAGMAN_ID, name: "Ragman", quests: [qRagman1, qRagman2] },
+        { traderId: PEACEKEEPER_ID, name: "Peacekeeper", tasks: [] },
+        { traderId: RAGMAN_ID, name: "Ragman", tasks: [qRagman1, qRagman2] },
       ],
     };
 
@@ -1599,32 +1630,32 @@ describe("uiComponents happy-dom integration", () => {
       tree,
       questsStatus: [
         {
-          questId: "q-kappa-playable",
-          status: QuestStatus.Started,
+          taskId: "q-kappa-playable",
+          status: TaskStatus.Started,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-kappa-locked",
-          status: QuestStatus.Locked,
+          taskId: "q-kappa-locked",
+          status: TaskStatus.Locked,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-collector",
-          status: QuestStatus.Locked,
+          taskId: "q-collector",
+          status: TaskStatus.Locked,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-ragman-only-business",
-          status: QuestStatus.Locked,
+          taskId: "q-ragman-only-business",
+          status: TaskStatus.Locked,
           completedConditionIds: [],
           objectives: [],
         },
         {
-          questId: "q-ragman-ultra",
-          status: QuestStatus.Locked,
+          taskId: "q-ragman-ultra",
+          status: TaskStatus.Locked,
           completedConditionIds: [],
           objectives: [],
         },
@@ -1667,10 +1698,10 @@ describe("uiComponents happy-dom integration", () => {
     // 5a) ByTraderView on Ragman
     function ByTraderHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <ByTraderView
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           traderStatusById={state.traderStatusById}
           selectedTraderId={RAGMAN_ID}
@@ -1688,7 +1719,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(lockedCard.textContent).toContain("Only Business");
 
     await act(async () => {
-      findButtonByText(lockedCard, "Show all 2 locked quests").click();
+      findButtonByText(lockedCard, "Show all 2 locked tasks").click();
     });
     expect(root.querySelector(".nrc-trader-tasks-locked-card")).toBeNull();
     expect(root.textContent).toContain("Only Business");
@@ -1697,13 +1728,13 @@ describe("uiComponents happy-dom integration", () => {
     // 5b) TradersKappaTab: Next-LL gap lines + Playable Now vs Locked Chain Kappa grouping
     function TradersKappaHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <TradersKappaTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           traderStatusById={state.traderStatusById}
-          pinnedQuestIds={state.pinnedQuestIds}
+          pinnedTaskIds={state.pinnedTaskIds}
           t={t}
         />
       );
@@ -1724,7 +1755,15 @@ describe("uiComponents happy-dom integration", () => {
     expect(kappaGroups[0].textContent).toContain("Playable Now (1)");
     expect(kappaGroups[0].textContent).toContain("Debut");
     expect(kappaGroups[0].querySelector(".nrc-kappa-card.is-playable")).not.toBeNull();
-    expect(kappaGroups[1].textContent).toContain("Locked / Prerequisite Chain (2)");
+    const lockedToggle = findButtonByText(kappaGroups[1], "Show Locked Tasks");
+    expect(lockedToggle.textContent).toMatch(/Show Locked Tasks\s*\(2\)/);
+    expect(lockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(kappaGroups[1].querySelector(".nrc-kappa-card")).toBeNull();
+    await act(async () => {
+      lockedToggle.click();
+    });
+    expect(lockedToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(kappaGroups[1].querySelectorAll(".nrc-kappa-card")).toHaveLength(2);
     expect(kappaGroups[1].textContent).toContain("Punisher - Part 1");
     expect(kappaGroups[1].textContent).toContain("Collector");
   });
@@ -1738,12 +1777,12 @@ describe("uiComponents happy-dom integration", () => {
       const fixture = makeRichDomainFixture(`i18n-smoke-${loc}`, loc);
       await hydrateStore(fixture);
       const state = appStore.getState();
-      const questIndex = state.questIndex;
-      if (!questIndex) throw new Error(`questIndex missing for locale ${loc}`);
+      const taskIndex = state.taskIndex;
+      if (!taskIndex) throw new Error(`taskIndex missing for locale ${loc}`);
 
       const offers = evaluateTraderOffersForTpls([HOSE_TPL, MARKER_TPL], {
         traderOffers: state.meta?.traderOffers,
-        questIndex,
+        taskIndex,
         statusMaps: state.statusMaps,
         traderStatusById: state.traderStatusById,
         inventoryStacks: state.inventoryStacks,
@@ -1758,7 +1797,7 @@ describe("uiComponents happy-dom integration", () => {
           <div>
             <TraderOffersBadge offers={offers} requiresFir />
             <RaidPrepPanel
-              questIndex={questIndex}
+              taskIndex={taskIndex}
               statusMaps={state.statusMaps}
               inventoryStacks={state.inventoryStacks}
               selectedMapId="bigmap"
@@ -1768,7 +1807,7 @@ describe("uiComponents happy-dom integration", () => {
               onPinnedOnlyChange={() => {}}
             />
             <RequiredItemsTab
-              questIndex={questIndex}
+              taskIndex={taskIndex}
               statusMaps={state.statusMaps}
               inventoryStacks={state.inventoryStacks}
               hideoutProgress={state.hideoutProgress}
@@ -1793,9 +1832,9 @@ describe("uiComponents happy-dom integration", () => {
   });
 
   it("7. RequiredItemsTab and GunsmithTab display equipped-on-PMC pills and surplus protection note when equippedCount > 0", async () => {
-    const gs2 = makeQuest({
-      questId: "gs-2-equipped",
-      questName: "Gunsmith - Part 2",
+    const gs2 = makeTask({
+      taskId: "gs-2-equipped",
+      taskName: "Gunsmith - Part 2",
       title: "Gunsmith - Part 2",
       traderId: MECHANIC_ID,
       minLevel: 5,
@@ -1804,10 +1843,10 @@ describe("uiComponents happy-dom integration", () => {
           objectiveId: "obj-gs2-eq",
           conditionId: "c-gs2-eq",
           rootConditionId: "c-gs2-eq",
-          questId: "gs-2-equipped",
+          taskId: "gs-2-equipped",
           map: null,
-          questType: "WeaponAssembly",
-          targetQuestId: null,
+          taskType: "WeaponAssembly",
+          targetTaskId: null,
           conditionText: "Modify MP-133 to meet specifications",
           requiredCount: 1,
           requiredItems: null,
@@ -1849,11 +1888,11 @@ describe("uiComponents happy-dom integration", () => {
     fixture.tree.traders.push({
       traderId: MECHANIC_ID,
       name: "Mechanic",
-      quests: [gs2],
+      tasks: [gs2],
     });
     fixture.questsStatus.push({
-      questId: "gs-2-equipped",
-      status: QuestStatus.Started,
+      taskId: "gs-2-equipped",
+      status: TaskStatus.Started,
       completedConditionIds: [],
       objectives: [],
     });
@@ -1885,10 +1924,10 @@ describe("uiComponents happy-dom integration", () => {
 
     function RequiredItemsHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <RequiredItemsTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           inventoryStacks={state.inventoryStacks}
           hideoutProgress={state.hideoutProgress}
@@ -1925,10 +1964,10 @@ describe("uiComponents happy-dom integration", () => {
 
     function GunsmithHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <GunsmithTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           inventoryStacks={state.inventoryStacks}
           categoryCounts={state.categoryCounts}
@@ -1947,7 +1986,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(gunsmithEquippedPills).toEqual(["on PMC (1 equipped)", "on PMC (1 equipped)"]);
   });
 
-  it("8. Global ? shortcut ignores inputs, opens KeyboardShortcutsModal outside inputs, and Escape closes modal without closing underlying QuestDetailDrawer", async () => {
+  it("8. Global ? shortcut ignores inputs, opens KeyboardShortcutsModal outside inputs, and Escape closes modal without closing underlying TaskDetailDrawer", async () => {
     const fixture = makeRichDomainFixture("shortcuts-modal-1");
     activeFixture = fixture;
     window.localStorage.clear();
@@ -1981,12 +2020,12 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(root.querySelector(".nrc-shortcuts-modal")).toBeNull();
 
-    // Open underlying QuestDetailDrawer
+    // Open underlying TaskDetailDrawer
     await act(async () => {
-      appStore.openQuestDrawer("q-customs-raid");
+      appStore.openTaskDrawer("q-customs-raid");
     });
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
 
     // Typing ? outside editable inputs opens KeyboardShortcutsModal
     await act(async () => {
@@ -1997,7 +2036,7 @@ describe("uiComponents happy-dom integration", () => {
     expect(root.querySelector(".nrc-shortcuts-modal")).not.toBeNull();
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
 
-    // Pressing Escape closes KeyboardShortcutsModal WITHOUT closing underlying QuestDetailDrawer
+    // Pressing Escape closes KeyboardShortcutsModal WITHOUT closing underlying TaskDetailDrawer
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
@@ -2005,21 +2044,21 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(root.querySelector(".nrc-shortcuts-modal")).toBeNull();
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
-    expect(appStore.getState().route.quest).toBe("q-customs-raid");
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
 
-    // Pressing Escape again closes QuestDetailDrawer
+    // Pressing Escape again closes TaskDetailDrawer
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
     expect(root.querySelector(".nrc-drawer")).toBeNull();
-    expect(appStore.getState().route.quest).toBeNull();
+    expect(appStore.getState().route.task).toBeNull();
   });
 
   it("9. SettingsView provides 2-step inline Clear All Profile Pins (no window.confirm) and imports valid .json backup files", async () => {
     const fixture = makeRichDomainFixture("settings-backup-1");
-    fixture.pinnedQuestIds = ["q-customs-raid"];
+    fixture.pinnedTaskIds = ["q-customs-raid"];
     fixture.pinnedHideoutTargets = ["10:2"];
     fixture.pinnedCraftIds = ["craft-salewa"];
     await hydrateStore(fixture);
@@ -2039,7 +2078,7 @@ describe("uiComponents happy-dom integration", () => {
     });
 
     expect(mustQuery(root, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "1 Quests · 1 Hideout · 1 Crafts"
+      "1 Tasks · 1 Hideout · 1 Crafts"
     );
 
     // Step 1: Click Clear All Profile Pins -> shows Confirm Clear All & Cancel without window.confirm
@@ -2056,9 +2095,9 @@ describe("uiComponents happy-dom integration", () => {
       findButtonByText(root, "Cancel").click();
     });
     expect(root.querySelector(".nrc-confirm-inline")).toBeNull();
-    expect(appStore.getState().pinnedQuestIds.size).toBe(1);
+    expect(appStore.getState().pinnedTaskIds.size).toBe(1);
 
-    // Confirm clears quest, hideout, and craft pins atomically
+    // Confirm clears task, hideout, and craft pins atomically
     await act(async () => {
       findButtonByText(root, "Clear All Profile Pins").click();
     });
@@ -2067,14 +2106,14 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(confirmSpy).not.toHaveBeenCalled();
 
-    expect(appStore.getState().pinnedQuestIds.size).toBe(0);
+    expect(appStore.getState().pinnedTaskIds.size).toBe(0);
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
     expect(appStore.getState().pinnedCraftIds.size).toBe(0);
     expect(mustQuery(root, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "0 Quests · 0 Hideout · 0 Crafts"
+      "0 Tasks · 0 Hideout · 0 Crafts"
     );
     expect(mustQuery(root, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
-      "Cleared all quest, hideout, and craft pins for the active profile."
+      "Cleared all task, hideout, and craft pins for the active profile."
     );
 
     const fetchMock = vi.mocked(globalThis.fetch);
@@ -2086,21 +2125,22 @@ describe("uiComponents happy-dom integration", () => {
     expect(clearPinsCall).toBeDefined();
     expect(JSON.parse(String(clearPinsCall?.[1]?.body))).toEqual({
       profileId: "pmc-test-1",
-      pinnedQuestIds: [],
+      pinnedTaskIds: [],
       pinnedHideoutTargets: [],
       pinnedCraftIds: [],
+      pinnedItemTpls: [],
     });
 
     // Import valid .json backup file -> populates pins + preferences and displays importSuccess
     const backupPayload = buildSettingsBackupPayload({
       selectedProfileId: "pmc-test-1",
       activeProfile: { profileId: "pmc-test-1", nickname: "NyxTester" },
-      pinnedQuestIds: ["q-customs-raid", "q-pinned-locked"],
+      pinnedTaskIds: ["q-customs-raid", "q-pinned-locked"],
       pinnedHideoutTargets: ["10:2"],
       pinnedCraftIds: ["craft-salewa"],
       allocationPriority: "hideout_first",
       includeRepeatablesInItems: false,
-      questVisibility: null,
+      taskVisibility: null,
     });
     const backupJson = JSON.stringify(backupPayload);
     const backupFile = new File([backupJson], "nrc-backup.json", { type: "application/json" });
@@ -2129,7 +2169,7 @@ describe("uiComponents happy-dom integration", () => {
       });
     }
 
-    expect(Array.from(appStore.getState().pinnedQuestIds)).toEqual([
+    expect(Array.from(appStore.getState().pinnedTaskIds)).toEqual([
       "q-customs-raid",
       "q-pinned-locked",
     ]);
@@ -2138,10 +2178,10 @@ describe("uiComponents happy-dom integration", () => {
     expect(appStore.getState().allocationPriority).toBe("hideout_first");
     expect(appStore.getState().includeRepeatablesInItems).toBe(false);
     expect(mustQuery(root, ".nrc-backup-pin-summary").textContent?.trim()).toBe(
-      "2 Quests · 1 Hideout · 1 Crafts"
+      "2 Tasks · 1 Hideout · 1 Crafts"
     );
     expect(mustQuery(root, ".nrc-backup-feedback.is-success").textContent?.trim()).toBe(
-      "Imported 2 quest pins, 1 hideout pins, 1 craft pins, and preferences."
+      "Imported 2 task pins, 1 hideout pins, 1 craft pins, and preferences."
     );
 
     // Invalid JSON backup shows localized error without wiping existing pins
@@ -2166,18 +2206,18 @@ describe("uiComponents happy-dom integration", () => {
     expect(mustQuery(root, ".nrc-backup-feedback.is-error").textContent?.trim()).toBe(
       "Could not parse backup file — invalid JSON."
     );
-    expect(appStore.getState().pinnedQuestIds.size).toBe(2);
+    expect(appStore.getState().pinnedTaskIds.size).toBe(2);
   });
 
   it("10. DashboardOverviewTab and ByTraderView render Instant Turn-In, Map Synergy (+N), and Expiring Soon operational triage pills", async () => {
     const nowUnix = Math.floor(Date.now() / 1000);
-    const rqInstant: RepeatableQuestDto = {
-      questId: "rq-prapor-instant",
+    const rqInstant: RepeatableTaskDto = {
+      taskId: "rq-prapor-instant",
       category: "Daily",
       traderId: PRAPOR_ID,
       traderName: "Prapor",
       title: "Immediate Customs Supply",
-      status: QuestStatus.Started,
+      status: TaskStatus.Started,
       endTimeUnix: nowUnix + 3600, // 1h left -> <= 7200s -> Expiring Soon
       xpReward: 4200,
       rewards: [],
@@ -2204,13 +2244,13 @@ describe("uiComponents happy-dom integration", () => {
       ],
     };
 
-    const rqCombat: RepeatableQuestDto = {
-      questId: "rq-prapor-elim",
+    const rqCombat: RepeatableTaskDto = {
+      taskId: "rq-prapor-elim",
       category: "Weekly",
       traderId: PRAPOR_ID,
       traderName: "Prapor",
       title: "Customs Scav Sweep",
-      status: QuestStatus.Started,
+      status: TaskStatus.Started,
       endTimeUnix: nowUnix + 86400, // 24h left -> NOT Expiring Soon
       xpReward: 15000,
       rewards: [],
@@ -2230,7 +2270,7 @@ describe("uiComponents happy-dom integration", () => {
 
     const fixture = makeRichDomainFixture("ops-triage-1");
     // Pass non-instant first to also assert UI renders Instant Turn-In sorted first
-    fixture.repeatableQuests = [rqCombat, rqInstant];
+    fixture.repeatableTasks = [rqCombat, rqInstant];
     await hydrateStore(fixture);
 
     const root = mountContainer;
@@ -2239,14 +2279,14 @@ describe("uiComponents happy-dom integration", () => {
 
     function OverviewHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <DashboardOverviewTab
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           activeProfile={state.activeProfile}
-          repeatableQuests={state.repeatableQuests}
-          pinnedQuestIds={state.pinnedQuestIds}
+          repeatableTasks={state.repeatableTasks}
+          pinnedTaskIds={state.pinnedTaskIds}
           pinnedHideoutTargets={state.pinnedHideoutTargets}
           pinnedCraftIds={state.pinnedCraftIds}
           hideoutProgress={state.hideoutProgress}
@@ -2262,7 +2302,7 @@ describe("uiComponents happy-dom integration", () => {
     });
 
     const opsCard = mustQuery(root, ".nrc-ops-triage-card");
-    expect(opsCard.textContent).toContain("Operational Quests (Dailies & Weeklies) (2)");
+    expect(opsCard.textContent).toContain("Operational Tasks (Dailies & Weeklies) (2)");
     const opsRows = Array.from(opsCard.querySelectorAll(".nrc-ops-row"));
     expect(opsRows).toHaveLength(2);
     expect(opsRows[0].classList.contains("is-instant")).toBe(true);
@@ -2284,10 +2324,10 @@ describe("uiComponents happy-dom integration", () => {
 
     function ByTraderHarness() {
       const state = useAppStore();
-      if (!state.questIndex) return null;
+      if (!state.taskIndex) return null;
       return (
         <ByTraderView
-          questIndex={state.questIndex}
+          taskIndex={state.taskIndex}
           statusMaps={state.statusMaps}
           traderStatusById={state.traderStatusById}
           selectedTraderId={PRAPOR_ID}
@@ -2300,7 +2340,7 @@ describe("uiComponents happy-dom integration", () => {
     });
 
     const repSection = mustQuery(root, ".nrc-repeatable-section");
-    expect(repSection.textContent).toContain("Operational Quests (2)");
+    expect(repSection.textContent).toContain("Operational Tasks (2)");
     const repCards = Array.from(repSection.querySelectorAll(".nrc-repeatable-card"));
     expect(repCards).toHaveLength(2);
     expect(repCards[0].classList.contains("is-instant")).toBe(true);
@@ -2313,5 +2353,281 @@ describe("uiComponents happy-dom integration", () => {
       "Expiring Soon · "
     );
     expect(repCards[1].querySelector(".nrc-ops-expiring-pill")).toBeNull();
+  });
+
+  it("11. PostRaidRecapPopover renders canonical, legacy quest_*, and unknown event kinds safely", async () => {
+    await hydrateStore(makeRichDomainFixture("recap-safety-1"));
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+    const taskIndex = appStore.getState().taskIndex;
+    const onOpenTask = vi.fn();
+    const onClose = vi.fn();
+    const onClear = vi.fn();
+
+    const events = [
+      {
+        id: "ev-canonical",
+        timestampUtc: "2026-04-01T12:00:00Z",
+        kind: "task_completed",
+        title: "Customs Sweep",
+        taskId: "q-customs-raid",
+      },
+      {
+        id: "ev-legacy",
+        timestampUtc: "2026-04-01T12:01:00Z",
+        kind: "quest_ready",
+        title: "Supply Plans",
+        questId: "q-rival-therapist",
+      },
+      {
+        id: "ev-unknown",
+        timestampUtc: "2026-04-01T12:02:00Z",
+        kind: "future_unknown_kind",
+        title: "Future Event Title",
+        detail: "Safe fallback detail",
+      },
+    ] as unknown as PostRaidRecapEvent[];
+
+    await act(async () => {
+      render(
+        <PostRaidRecapPopover
+          events={events}
+          taskIndex={taskIndex}
+          onClose={onClose}
+          onOpenTask={onOpenTask}
+          onClear={onClear}
+        />,
+        root
+      );
+    });
+
+    const rows = Array.from(root.querySelectorAll(".nrc-recap-row"));
+    expect(rows).toHaveLength(3);
+    expect(mustQuery(rows[0], ".nrc-recap-delta-tag").textContent?.trim()).toBe("Completed");
+    expect(mustQuery(rows[1], ".nrc-recap-delta-tag").textContent?.trim()).toBe("Ready to Turn In");
+    expect(mustQuery(rows[2], ".nrc-recap-delta-tag").textContent?.trim()).toBe(
+      "Future Event Title"
+    );
+    expect(rows[2].textContent).toContain("Safe fallback detail");
+
+    const taskLinks = Array.from(root.querySelectorAll<HTMLButtonElement>(".nrc-recap-task-link"));
+    expect(taskLinks).toHaveLength(2);
+    await act(async () => {
+      taskLinks[0].click();
+      taskLinks[1].click();
+    });
+    expect(onOpenTask).toHaveBeenNthCalledWith(1, "q-customs-raid");
+    expect(onOpenTask).toHaveBeenNthCalledWith(2, "q-rival-therapist");
+  });
+
+  it("12. Wave 4 UI: 6-tab TopBar with crest & cash, floating CraftSuggestionsBadge Escape safety, AchievementsTab single sort & Archived Event badge, TaskDetailContent briefing, and showTaskInTraderTree highlight", async () => {
+    const fixture = makeRichDomainFixture("wave4-ui-1");
+    fixture.tree.traders[0].tasks[0] = {
+      ...fixture.tree.traders[0].tasks[0],
+      description: "Eliminate threats near the fuel tankers and extract safely.",
+    };
+    await hydrateStore(fixture);
+    const root = mountContainer;
+    if (!root) throw new Error("mountContainer missing");
+    const t = createTranslator("en");
+
+    // 12a) TopBar renders all 6 tabs + faction crest + cash strip
+    appStore.selectProfile("pmc-test-1").catch(() => null);
+    function TopBarHarness() {
+      const state = useAppStore();
+      return (
+        <TopBar
+          state={{
+            ...state,
+            cashBalances: { rub: 1500000, usd: 4200, eur: 850 },
+          }}
+          onOpenSearch={() => {}}
+        />
+      );
+    }
+
+    await act(async () => {
+      render(<TopBarHarness />, root);
+    });
+
+    const navLabels = Array.from(root.querySelectorAll(".nrc-nav-tab")).map((el) =>
+      el.textContent?.trim()
+    );
+    expect(navLabels).toEqual([
+      "Raid Prep",
+      "Tasks",
+      "Task Tree",
+      "Stash & Hideout",
+      "Profile",
+      "Settings",
+    ]);
+    const crest = root.querySelector<HTMLImageElement>(".nrc-profile-faction-crest");
+    expect(crest?.getAttribute("src")).toBe("/raidboard/assets/factions/usec");
+    expect(root.querySelector(".nrc-profile-cash-strip")?.textContent).toContain("1,500,000");
+
+    // 12b) Floating CraftSuggestionsBadge Escape closes popover WITHOUT closing TaskDetailDrawer
+    const suggestions: HideoutCraftSuggestion[] = [
+      {
+        recipe: {
+          recipeId: "craft-meds-1",
+          areaType: 7,
+          areaName: "Medstation",
+          requiredAreaLevel: 1,
+          endProductTpl: SALEWA_TPL,
+          endProductLabel: "Salewa first aid kit",
+          count: 1,
+          productionTimeSeconds: 1800,
+          requiredTaskIds: [],
+          ingredients: [],
+        },
+        recipeId: "craft-meds-1",
+        areaType: 7,
+        areaName: "Medstation",
+        requiredAreaLevel: 1,
+        stationCurrentLevel: 1,
+        stationReady: true,
+        taskUnlocked: true,
+        missingTaskIds: [],
+        missingTaskTitles: [],
+        ingredientsReadyCount: 0,
+        ingredientsTotalCount: 0,
+        hasBusyToolBlock: false,
+        canCraftNow: true,
+        endProductTpl: SALEWA_TPL,
+        endProductLabel: "Salewa first aid kit",
+        count: 1,
+        productionTimeSeconds: 1800,
+        ingredients: [],
+      },
+    ];
+
+    await act(async () => {
+      appStore.openTaskDrawer("q-customs-raid");
+    });
+
+    function DrawerAndCraftHarness() {
+      const state = useAppStore();
+      if (!state.taskIndex) return null;
+      return (
+        <div>
+          <CraftSuggestionsBadge suggestions={suggestions} />
+          <TaskDetailDrawer
+            taskId={state.route.task}
+            taskIndex={state.taskIndex}
+            statusMaps={state.statusMaps}
+          />
+        </div>
+      );
+    }
+
+    await act(async () => {
+      render(<DrawerAndCraftHarness />, root);
+    });
+    expect(root.querySelector(".nrc-drawer")).not.toBeNull();
+
+    await act(async () => {
+      findButtonByText(root, /Craft/).click();
+    });
+    expect(root.querySelector(".nrc-craft-popover")).not.toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+    });
+    expect(root.querySelector(".nrc-craft-popover")).toBeNull();
+    expect(root.querySelector(".nrc-drawer")).not.toBeNull();
+    expect(appStore.getState().route.task).toBe("q-customs-raid");
+
+    // 12c) showTaskInTraderTree closes Drawer and sets treeHighlightedTaskId
+    await act(async () => {
+      appStore.showTaskInTraderTree("q-customs-raid");
+    });
+    expect(appStore.getState().route.view).toBe("tree");
+    expect(appStore.getState().route.task).toBeNull();
+    expect(appStore.getState().treeHighlightedTaskId).toBe("q-customs-raid");
+
+    // 12d) TaskDetailContent renders briefing photo & collapsible Trader Briefing
+    const taskIndex = appStore.getState().taskIndex;
+    const customsTask = taskIndex?.taskById.get("q-customs-raid");
+    if (!taskIndex || !customsTask) throw new Error("customsTask missing");
+
+    await act(async () => {
+      render(
+        <TaskDetailContent
+          task={customsTask}
+          taskIndex={taskIndex}
+          statusMaps={appStore.getState().statusMaps}
+          onSelectTask={() => {}}
+        />,
+        root
+      );
+    });
+    const briefingImg = root.querySelector<HTMLImageElement>(".nrc-task-briefing-photo");
+    expect(briefingImg?.getAttribute("src")).toBe("/raidboard/assets/tasks/q-customs-raid");
+    await act(async () => {
+      findButtonByText(root, "Show Trader Briefing").click();
+    });
+    expect(root.querySelector(".nrc-task-briefing-text")?.textContent).toContain(
+      "Eliminate threats near the fuel tankers"
+    );
+
+    // 12e) AchievementsTab has strictly 1 sort select and shows Archived Event badge for isUnobtainable
+    const achProgress: AchievementProgressResponseDto = {
+      apiVersion: "1.1.0",
+      achievementsVersion: "ach-w4",
+      generatedAtUtc: "2026-01-01T00:00:00Z",
+      profile: { profileId: "pmc-test-1", nickname: "NyxTester", side: "Usec", level: 10 },
+      summary: {
+        total: 1,
+        unlocked: 0,
+        commonTotal: 1,
+        commonUnlocked: 0,
+        rareTotal: 0,
+        rareUnlocked: 0,
+        legendaryTotal: 0,
+        legendaryUnlocked: 0,
+      },
+      achievements: [
+        {
+          achievementId: "ach-old-event",
+          name: "Winter Miracle",
+          description: "Limited event achievement",
+          rarity: "Common",
+          side: "Pmc",
+          hidden: false,
+          isCustom: false,
+          index: 1,
+          imageUrl: null,
+          isUnlocked: false,
+          unlockedAtUnix: null,
+          progressPercent: 0,
+          showConditions: false,
+          showProgress: true,
+          progressBarEnabled: false,
+          conditions: [],
+          rewards: [],
+          isUnobtainable: true,
+        },
+      ],
+    };
+
+    await act(async () => {
+      render(
+        <AchievementsTab
+          achievementsProgress={achProgress}
+          taskIndex={taskIndex}
+          locale="en"
+          t={t}
+        />,
+        root
+      );
+    });
+
+    const sortButtonsCount = Array.from(root.querySelectorAll("button")).filter((btn) =>
+      btn.textContent?.includes("Closest to Complete")
+    ).length;
+    expect(sortButtonsCount).toBe(1);
+    expect(root.textContent).toContain("Archived Event");
   });
 });

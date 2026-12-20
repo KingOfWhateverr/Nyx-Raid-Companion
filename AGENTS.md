@@ -6,7 +6,7 @@ Nyx Raid Companion is an SPT mod built mainly in C# (.NET 10).
 
 The current repo is centered on:
 
-- `src/NyxRaidCompanion.Server` for the SPT mod, ASP.NET controller REST API, quest/profile indexing, map resolution,
+- `src/NyxRaidCompanion.Server` for the SPT mod, ASP.NET controller REST API, task/profile indexing, map resolution,
   and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)
 - `src/NyxRaidCompanion.Core` for DTOs and core logic without direct SPT runtime references
 - `src/NyxRaidCompanion.Web` for the Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into
@@ -41,8 +41,8 @@ and served by `Web/Ui/EmbeddedWebAssets.cs`. Packaged mod output deploys zero `.
 
 - C# formatting and analyzers: `dotnet format --verify-no-changes` and `dotnet build`
 - Web SPA lint, typecheck, and tests: Biome (`npm run lint` / `npm run format`), `npm run typecheck`, `npm test`
-- PowerShell and Markdown: `scripts/tasks.ps1 -Task lint` (`Parser::ParseFile`, optional `PSScriptAnalyzer`,
-  `markdownlint-cli2`)
+- PowerShell, i18n, and Markdown: `scripts/tasks.ps1 -Task lint` (`Parser::ParseFile`, optional `PSScriptAnalyzer`,
+  `scripts/check-i18n-consistency.ps1`, `markdownlint-cli2`)
 
 ## References worth checking during changes
 

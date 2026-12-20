@@ -10,19 +10,20 @@ public static partial class ConditionFlattener
 {
     private const int MaxCombinedDisjunctiveGroups = 256;
 
-    private static QuestRaidConstraintsDto? ExtractStandaloneRaidConstraints(JsonElement node, string nodeType)
+    private static TaskRaidConstraintsDto? ExtractStandaloneRaidConstraints(JsonElement node, string nodeType)
     {
-        if (!nodeType.Equals("Kills", StringComparison.OrdinalIgnoreCase)
-            && !nodeType.Equals("Shots", StringComparison.OrdinalIgnoreCase)
-            && !nodeType.Equals("Equipment", StringComparison.OrdinalIgnoreCase))
+        if (nodeType.ToUpperInvariant() is "KILLS" or "SHOTS" or "EQUIPMENT" or "EXITSTATUS" or "COUNTERCREATOR" or "HEALTHEFFECT" or "HEALTHBUFF"
+            || IsPlantItemConditionType(nodeType))
         {
-            return null;
+            return ExtractRaidConstraintsFromNode(node);
         }
 
-        return ExtractRaidConstraintsFromNode(node);
+        return TryGetBool(node, "oneSessionOnly") == true || TryGetBool(node, "resetOnSessionEnd") == true
+            ? new TaskRaidConstraintsDto(OneSessionOnly: true)
+            : null;
     }
 
-    private static QuestRaidConstraintsDto? ExtractCounterCreatorRaidConstraints(IReadOnlyList<JsonElement> children)
+    private static TaskRaidConstraintsDto? ExtractCounterCreatorRaidConstraints(IReadOnlyList<JsonElement> children)
     {
         int? daytimeFrom = null;
         int? daytimeTo = null;
@@ -34,10 +35,23 @@ public static partial class ConditionFlattener
         List<IReadOnlyList<string>>? equipmentGroups = null;
         List<IReadOnlyList<string>>? equipmentExclusiveGroups = null;
         HashSet<string>? equipmentExclusiveGroupKeys = null;
-        QuestNumericComparisonDto? distance = null;
+        TaskNumericComparisonDto? distance = null;
+        TaskNumericComparisonDto? distanceMin = null;
+        TaskNumericComparisonDto? distanceMax = null;
+        var bodyParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var weaponCalibers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var exitStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var healthEffects = new List<JsonElement>();
+        double? plantTimeSeconds = null;
+        var oneSessionOnly = false;
 
         for (var i = 0; i < children.Count; i++)
         {
+            if (TryGetBool(children[i], "resetOnSessionEnd") == true)
+            {
+                oneSessionOnly = true;
+            }
+
             var extracted = ExtractRaidConstraintsFromNode(children[i]);
             if (extracted is null)
             {
@@ -70,6 +84,26 @@ public static partial class ConditionFlattener
             MergeExclusiveGroups(ref equipmentExclusiveGroups, ref equipmentExclusiveGroupKeys, extracted.EquipmentExclusiveGroups);
 
             distance ??= extracted.Distance;
+            if (extracted.DistanceMin is { } min
+                && (distanceMin is null || min.Value > distanceMin.Value
+                    || (min.Value == distanceMin.Value && min.CompareMethod == ">")))
+            {
+                distanceMin = min;
+            }
+
+            if (extracted.DistanceMax is { } max
+                && (distanceMax is null || max.Value < distanceMax.Value
+                    || (max.Value == distanceMax.Value && max.CompareMethod == "<")))
+            {
+                distanceMax = max;
+            }
+
+            bodyParts.UnionWith(extracted.BodyParts ?? []);
+            weaponCalibers.UnionWith(extracted.WeaponCalibers ?? []);
+            exitStatuses.UnionWith(extracted.ExitStatuses ?? []);
+            healthEffects.AddRange(extracted.HealthEffects ?? []);
+            plantTimeSeconds ??= extracted.PlantTimeSeconds;
+            oneSessionOnly |= extracted.OneSessionOnly;
         }
 
         return BuildRaidConstraintsOrNull(
@@ -80,10 +114,18 @@ public static partial class ConditionFlattener
             weaponModExclusiveGroups,
             equipmentGroups,
             equipmentExclusiveGroups,
-            distance);
+            distance,
+            bodyParts.Count == 0 ? null : bodyParts.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            weaponCalibers.Count == 0 ? null : weaponCalibers.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            healthEffects.Count == 0 ? null : healthEffects.DistinctBy(static effect => effect.GetRawText()).ToArray(),
+            distanceMin,
+            distanceMax,
+            exitStatuses.Count == 0 ? null : exitStatuses.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
+            plantTimeSeconds,
+            oneSessionOnly);
     }
 
-    private static QuestRaidConstraintsDto? ExtractRaidConstraintsFromNode(JsonElement node)
+    private static TaskRaidConstraintsDto? ExtractRaidConstraintsFromNode(JsonElement node)
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
@@ -98,6 +140,21 @@ public static partial class ConditionFlattener
         var equipmentExclusiveGroups = ReadNestedStringGroups(node, "equipmentExclusive");
         var rawDistance = ReadComparison(node, "distance");
         var distance = rawDistance is { Value: > 0 } ? rawDistance : null;
+        var distanceMin = distance is { CompareMethod: ">" or ">=" } ? distance : null;
+        var distanceMax = distance is { CompareMethod: "<" or "<=" } ? distance : null;
+        if (TryGet(node, "distance", out var range) && range.ValueKind == JsonValueKind.Object)
+        {
+            var from = TryGetDouble(range, "from") ?? TryGetDouble(range, "min");
+            var to = TryGetDouble(range, "to") ?? TryGetDouble(range, "max");
+            distanceMin ??= from is >= 0 ? new TaskNumericComparisonDto(">=", from.Value) : ReadComparison(range, "min");
+            distanceMax ??= to is > 0 ? new TaskNumericComparisonDto("<=", to.Value) : ReadComparison(range, "max");
+        }
+
+        var conditionType = TryGetString(node, "conditionType") ?? string.Empty;
+        var plantTime = IsPlantItemConditionType(conditionType) ? TryGetDouble(node, "plantTime") : null;
+        var exitStatuses = conditionType.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase)
+            ? ReadDistinctStringList(node, "status") ?? ReadDistinctStringList(node, "target")
+            : null;
 
         return BuildRaidConstraintsOrNull(
             daytimeFrom,
@@ -107,10 +164,18 @@ public static partial class ConditionFlattener
             weaponModExclusiveGroups,
             equipmentGroups,
             equipmentExclusiveGroups,
-            distance);
+            distance ?? distanceMin ?? distanceMax,
+            ReadDistinctStringList(node, "bodyPart"),
+            ReadDistinctStringList(node, "weaponCaliber"),
+            ReadHealthEffects(node, conditionType),
+            distanceMin,
+            distanceMax,
+            exitStatuses,
+            plantTime is > 0 && double.IsFinite(plantTime.Value) ? plantTime : null,
+            TryGetBool(node, "oneSessionOnly") == true || TryGetBool(node, "resetOnSessionEnd") == true);
     }
 
-    private static QuestRaidConstraintsDto? BuildRaidConstraintsOrNull(
+    private static TaskRaidConstraintsDto? BuildRaidConstraintsOrNull(
         int? daytimeFrom,
         int? daytimeTo,
         IReadOnlyList<string>? weaponTpls,
@@ -118,7 +183,15 @@ public static partial class ConditionFlattener
         IReadOnlyList<IReadOnlyList<string>>? weaponModExclusiveGroups,
         IReadOnlyList<IReadOnlyList<string>>? equipmentGroups,
         IReadOnlyList<IReadOnlyList<string>>? equipmentExclusiveGroups,
-        QuestNumericComparisonDto? distance)
+        TaskNumericComparisonDto? distance,
+        IReadOnlyList<string>? bodyParts,
+        IReadOnlyList<string>? weaponCalibers,
+        IReadOnlyList<JsonElement>? healthEffects,
+        TaskNumericComparisonDto? distanceMin,
+        TaskNumericComparisonDto? distanceMax,
+        IReadOnlyList<string>? exitStatuses,
+        double? plantTimeSeconds,
+        bool oneSessionOnly)
     {
         if (daytimeFrom is null
             && daytimeTo is null
@@ -127,12 +200,18 @@ public static partial class ConditionFlattener
             && weaponModExclusiveGroups is not { Count: > 0 }
             && equipmentGroups is not { Count: > 0 }
             && equipmentExclusiveGroups is not { Count: > 0 }
-            && distance is null)
+            && distance is null
+            && bodyParts is null
+            && weaponCalibers is null
+            && healthEffects is null
+            && exitStatuses is null
+            && plantTimeSeconds is null
+            && !oneSessionOnly)
         {
             return null;
         }
 
-        return new QuestRaidConstraintsDto(
+        return new TaskRaidConstraintsDto(
             DaytimeFrom: daytimeFrom,
             DaytimeTo: daytimeTo,
             WeaponTpls: weaponTpls is { Count: > 0 } ? weaponTpls : null,
@@ -140,7 +219,139 @@ public static partial class ConditionFlattener
             EquipmentGroups: equipmentGroups is { Count: > 0 } ? equipmentGroups : null,
             Distance: distance,
             WeaponModExclusiveGroups: weaponModExclusiveGroups is { Count: > 0 } ? weaponModExclusiveGroups : null,
-            EquipmentExclusiveGroups: equipmentExclusiveGroups is { Count: > 0 } ? equipmentExclusiveGroups : null);
+            EquipmentExclusiveGroups: equipmentExclusiveGroups is { Count: > 0 } ? equipmentExclusiveGroups : null,
+            BodyParts: bodyParts,
+            WeaponCalibers: weaponCalibers,
+            HealthEffects: healthEffects,
+            DistanceMin: distanceMin,
+            DistanceMax: distanceMax,
+            ExitStatuses: exitStatuses,
+            PlantTimeSeconds: plantTimeSeconds,
+            OneSessionOnly: oneSessionOnly);
+    }
+
+    private static IReadOnlyList<JsonElement>? ReadHealthEffects(JsonElement node, string conditionType)
+    {
+        var effects = new List<JsonElement>();
+        foreach (var key in new[] { "healthEffect", "healthEffects", "enemyHealthEffects", "buff" })
+        {
+            if (!TryGet(node, key, out var raw))
+            {
+                continue;
+            }
+
+            if (raw.ValueKind == JsonValueKind.Array)
+            {
+                effects.AddRange(raw.EnumerateArray().Select(static effect => effect.Clone()));
+            }
+            else if (raw.ValueKind is JsonValueKind.Object or JsonValueKind.String)
+            {
+                effects.Add(raw.Clone());
+            }
+        }
+
+        if (conditionType.Equals("HealthBuff", StringComparison.OrdinalIgnoreCase)
+            && TryGet(node, "target", out var buffTarget))
+        {
+            if (buffTarget.ValueKind == JsonValueKind.String)
+            {
+                if (!string.IsNullOrWhiteSpace(buffTarget.GetString()))
+                {
+                    effects.Add(buffTarget.Clone());
+                }
+            }
+            else if (buffTarget.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in buffTarget.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(entry.GetString()))
+                    {
+                        effects.Add(entry.Clone());
+                    }
+                }
+            }
+        }
+
+        if (TryGet(node, "bodyPartsWithEffects", out var bodyPartsWithEffects)
+            && bodyPartsWithEffects.ValueKind == JsonValueKind.Array)
+        {
+            var duration = ReadComparison(node, "time");
+            var effectiveDuration = duration is { Value: > 0 } && double.IsFinite(duration.Value) ? duration : null;
+
+            foreach (var entry in bodyPartsWithEffects.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object || !HasNamedHealthEffects(entry))
+                {
+                    continue;
+                }
+
+                effects.Add(CloneBodyPartHealthEffectEntry(entry, effectiveDuration));
+            }
+        }
+
+        return effects.Count == 0 ? null : effects;
+    }
+
+    private static bool HasNamedHealthEffects(JsonElement entry)
+    {
+        if (!TryGet(entry, "effects", out var effectsElement))
+        {
+            return false;
+        }
+
+        if (effectsElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in effectsElement.EnumerateObject())
+            {
+                if (!string.IsNullOrWhiteSpace(prop.Name))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (effectsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in effectsElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static JsonElement CloneBodyPartHealthEffectEntry(JsonElement entry, TaskNumericComparisonDto? duration)
+    {
+        if (duration is null || TryGet(entry, "time", out _))
+        {
+            return entry.Clone();
+        }
+
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in entry.EnumerateObject())
+            {
+                prop.WriteTo(writer);
+            }
+
+            writer.WritePropertyName("time");
+            writer.WriteStartObject();
+            writer.WriteString("compareMethod", duration.CompareMethod);
+            writer.WriteNumber("value", duration.Value);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+        return doc.RootElement.Clone();
     }
 
     private static (int? From, int? To) ReadDaytimeRange(JsonElement node)
@@ -186,7 +397,7 @@ public static partial class ConditionFlattener
             return null;
         }
 
-        var raw = ExtractStringList(value);
+        var raw = ExtractScalarStringList(value);
         if (raw.Count == 0)
         {
             return null;

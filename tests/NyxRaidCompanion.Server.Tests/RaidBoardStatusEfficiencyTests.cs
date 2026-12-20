@@ -5,6 +5,7 @@ using NyxRaidCompanion.Server.Items;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
 using Xunit;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Tests;
 
@@ -13,19 +14,19 @@ public sealed class RaidBoardStatusEfficiencyTests
     [Fact]
     public void StatusVersionIgnoresProfileStateThatCannotAffectTheProjection()
     {
-        var keys = new QuestStatusVersionKeys(
-            new HashSet<string>(["quest-a"], StringComparer.OrdinalIgnoreCase),
+        var keys = new TaskStatusVersionKeys(
+            new HashSet<string>(["task-a"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["condition-a"], StringComparer.OrdinalIgnoreCase));
 
         var baseline = ComputeStatusVersion(
             keys,
-            new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started
+                ["task-a"] = TaskStatus.Started
             },
             new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = ["condition-a"]
+                ["task-a"] = ["condition-a"]
             },
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
@@ -34,15 +35,15 @@ public sealed class RaidBoardStatusEfficiencyTests
 
         var withIrrelevantState = ComputeStatusVersion(
             keys,
-            new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started,
-                ["quest-b"] = QuestStatus.Success
+                ["task-a"] = TaskStatus.Started,
+                ["task-b"] = TaskStatus.Success
             },
             new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = ["condition-a"],
-                ["quest-b"] = ["condition-b"]
+                ["task-a"] = ["condition-a"],
+                ["task-b"] = ["condition-b"]
             },
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
@@ -52,13 +53,13 @@ public sealed class RaidBoardStatusEfficiencyTests
 
         var withRelevantChange = ComputeStatusVersion(
             keys,
-            new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started
+                ["task-a"] = TaskStatus.Started
             },
             new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = ["condition-a"]
+                ["task-a"] = ["condition-a"]
             },
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
@@ -70,24 +71,24 @@ public sealed class RaidBoardStatusEfficiencyTests
     }
 
     [Fact]
-    public void AchievementCountersKeepFractionsAndExcludeUnrelatedQuestCounters()
+    public void AchievementCountersKeepFractionsAndExcludeUnrelatedTaskCounters()
     {
         var pmc = new
         {
             TaskConditionCounters = new Dictionary<string, object>
             {
                 [" medal "] = new { Value = 1.75d },
-                ["quest"] = 5,
+                ["task"] = 5,
                 ["negative"] = -2,
             },
         };
         var filter = new HashSet<string>(["MEDAL"], StringComparer.OrdinalIgnoreCase);
         var achievements = PmcProfileReader.ExtractTaskConditionCounters(pmc, filter);
         Assert.Equal(1.75d, Assert.Single(achievements).Value);
-        var quests = PmcProfileReader.ExtractTaskConditionCounters(pmc);
-        Assert.Equal(1, quests["medal"]);
-        Assert.Equal(5, quests["quest"]);
-        Assert.Equal(0, quests["negative"]);
+        var tasks = PmcProfileReader.ExtractTaskConditionCounters(pmc);
+        Assert.Equal(1, tasks["medal"]);
+        Assert.Equal(5, tasks["task"]);
+        Assert.Equal(0, tasks["negative"]);
     }
 
     [Fact]
@@ -134,19 +135,19 @@ public sealed class RaidBoardStatusEfficiencyTests
     }
 
     private static string ComputeStatusVersion(
-        QuestStatusVersionKeys keys,
-        IReadOnlyDictionary<string, QuestStatus> questStatuses,
+        TaskStatusVersionKeys keys,
+        IReadOnlyDictionary<string, TaskStatus> taskStatuses,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> completedConditions,
         IReadOnlyDictionary<string, int> counters)
-        => ProfileQuestStatusSnapshotProvider.ComputeStatusVersion(
+        => ProfileTaskStatusSnapshotProvider.ComputeStatusVersion(
             keys,
             profileId: "profile",
             nickname: "PMC",
             side: "Usec",
             level: 10,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: questStatuses,
-            completedByQuestId: completedConditions,
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: taskStatuses,
+            completedByTaskId: completedConditions,
             taskConditionCounters: counters,
             indexVersion: "index");
 }

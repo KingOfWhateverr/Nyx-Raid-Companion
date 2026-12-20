@@ -30,18 +30,45 @@ internal static class ProfileValueReader
             var cacheKey = (type, propertyName);
             var property = PropertyCache.GetOrAdd(
                 cacheKey,
-                static key => new PropertyLookup(
-                    key.Type.GetProperty(
-                        key.PropertyName,
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase)))
+                static key => new PropertyLookup(ResolveProperty(key.Type, key.PropertyName)))
                 .Property;
             if (property is not null)
             {
-                return property.GetValue(target);
+                var value = property.GetValue(target);
+                if (value is not null)
+                {
+                    return value;
+                }
             }
         }
 
         return null;
+    }
+
+    private static PropertyInfo? ResolveProperty(Type type, string propertyName)
+    {
+        var exact = type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public);
+        if (exact is not null)
+        {
+            return exact;
+        }
+
+        try
+        {
+            return type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+        }
+        catch (AmbiguousMatchException)
+        {
+            foreach (var candidate in type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
+            {
+                if (string.Equals(candidate.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
     }
 
     internal static string? GetString(object? target, params string[] propertyNames)

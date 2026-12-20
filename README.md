@@ -4,46 +4,43 @@ By [KingofWhateverr](https://github.com/KingOfWhateverr/Nyx-Raid-Companion).
 
 Nyx Raid Companion is a standalone SPT server mod written in C# on .NET 10 with an interactive Raid Board web UI.
 
-It reads quest, Hideout, skill, item, and live profile data directly from SPT in memory, exposes read-only progression
+It reads task, Hideout, skill, item, and live profile data directly from SPT in memory, exposes read-only progression
 endpoints inside the SPT server host (`https://127.0.0.1:6969/raidboard`), and serves the UI from embedded resources
 inside `NyxRaidCompanion-Server.dll`.
 
 - Zero external mod dependencies
 - Zero modifications to core SPT database files or the in-game version watermark
-- Zero outbound network requests, analytics, or telemetry (localhost only)
+- Zero outbound network requests, analytics, or telemetry
 
 ## Key Features
 
-- **Dashboard (Overview & Raid Prep, Required Items, Hideout, Gunsmith, Skills, Achievements, Traders & Kappa):**
-  Recommended next raid ranking, map synergies & weapon/time conflict alerts, **Keys to Bring** readiness (`In Pouch`
-  / `In Stash` / `Missing`, remaining uses, and trader buy/barter hints backed by `Assets/quest-keys.json`),
-  **Required Exfils & Transits** (paid V-Ex fees, transit chains, and slot/world-event rules), live **Pre-Raid Loadout
-  Checker** against equipped weapons/mods/gear/cargo and V-Ex fees, **Global Pinned Loot Goals** (quests, Hideout
-  stages, and pinned crafts), **Crafting Availability** overview, "Focus on the Now" default views (`Now (Active & Next)`
-  items, `Hide Completed` / `Hide Locked` with Gunsmith `Next Up` + Hardware/Specs split, and accurate Trader Task Locks),
-  shared Quest vs. Hideout stash allocation (`Quests First` / `Hideout First`) with **Keep / Safe to Sell** verdicts,
-  **Equipped-on-PMC** surplus protection (`equippedCount` protecting worn gear and equipped weapon attachments), and a
-  **Surplus / Safe to Sell** item filter, **Trader Buy & Barter** source hints (`traderOffers` across items, Hideout,
-  Gunsmith, quest keys, and `Ctrl+K` search), live **Achievements** tracking (via `/raidboard/api/achievements` &
-  `/raidboard/api/versions`), and Kappa / Trader progression with **Next-Loyalty-Level** gaps.
-- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader quest lists with locked-trader unlock hints, map quest
-  breakdowns with quick Raid Prep jump, per-quest **Personal Notes** (`data/notes.json`) with **`Has Note`** and
-  **`Modded`** quick filters, and full quest + achievement reward reverse-lookup (`Unlocks`).
-- **Quest Tree:** Interactive prerequisite graph per trader (`dagre`) with completed-node dimming (`dimCompleted`),
-  Lightkeeper/Kappa/BTR/choice-fork tracking, choice-fork & trader-derank pre-hand-in warnings, live `AvailableAfter`
-  time-gate countdowns, and **Daily/Weekly Operational Triage** for active repeatable quests.
-- **Live Stash, Hand-In Ready & Quest Pouch Alerts:** Instant **Hand-In Ready in Stash** indicators, **In-Raid Quest
-  Pouch** alerts when `QuestRaidItems` holds perishable quest items, and a **Post-Raid Recap** diff feed (including
-  newly unlocked achievements).
-- **Hideout Integration, `Ctrl+K` Search & Companion Layout:** Live station readiness, non-FIR Hideout mod detection,
-  construction countdowns, active crafts with `Ready to Collect` status, recursive prerequisite upgrade chains,
-  **Craftable in Hideout** suggestions with craft pinning (`pinnedCraftIds`) feeding **Global Pinned Loot Goals** and
-  **Crafting Availability**, global `Ctrl+K` search with item keep/sell verdict parity, `?` keyboard-shortcuts overlay,
-  Settings JSON Backup/Restore (`nyx-raid-companion-backup` v1), **17 SPT locales**, and a responsive layout for desktops,
-  vertical side-monitors, tablets, and phones.
+The top bar organizes the Raid Board into six primary views (`1`–`6` hotkeys):
 
-The top bar organizes the Raid Board into four primary views: **Dashboard**, **Tasks**, **Quest Tree**, and
-**Settings**.
+- **Raid Prep:** Recommended next-raid map ranking, map synergies and weapon/time-window conflict alerts,
+  **Keys to Bring** readiness (`In Pouch` / `On PMC` / `In Stash` / `Missing`, remaining uses, and trader buy/barter
+  hints backed by `Assets/task-keys.json`), **Required Exfils & Transits** (paid V-Ex fees, transit chains, and
+  conditional slot/gear rules), live **Pre-Raid Loadout Checker** against equipped weapons/mods/gear/cargo and V-Ex
+  cash, and **Global Pinned Loot Goals** combining tasks, Hideout stages, and pinned crafts.
+- **Tasks (`By Trader`, `By Map`, `Unlocks`):** Trader task lists with locked-trader unlock hints and active
+  daily/weekly operational triage, map task breakdowns with quick Raid Prep jump, per-task **Personal Notes**
+  (`data/notes.json`) with **`Has Note`** and **`Modded`** quick filters, and reverse reward lookup across tasks and
+  achievements (`Unlocks`).
+- **Task Tree:** Interactive prerequisite graph per trader (`dagre`) with Focus Path ancestry/downstream views,
+  completed-node dimming, Lightkeeper/Kappa/BTR tracking, directed choice-fork & trader-derank warnings, and live
+  `AvailableAfter` time-gate countdowns.
+- **Stash & Hideout (`Required Items`, `Hideout`, `Gunsmith`):** Shared Tasks + Hideout + Pinned Crafts stash
+  allocation (`Tasks First` / `Balanced` / `Hideout First`) with **Keep / Safe to Sell** verdicts, **Equipped-on-PMC**
+  surplus protection, a **Surplus / Safe to Sell** filter, and **Trader Buy & Barter** offers; live Hideout station
+  readiness, non-FIR Hideout mod detection, construction timers, active crafts (`Ready to Collect`), recursive upgrade
+  chains, and **Craftable in Hideout** suggestions with craft pinning; plus Gunsmith hardware/spec readiness.
+- **Dossier (`Overview`, `Traders & Kappa`, `Skills`, `Achievements`):** Level/XP milestone forecast, instant
+  **Hand-In Ready in Stash** and perishable **In-Raid Task Pouch** alerts, **Crafting Availability**, Kappa progression
+  (`Playable Now` vs. `Locked Chain`) with **Next-Loyalty-Level** gaps, live skill progress against task/Hideout
+  thresholds, and SPT **Achievements** tracking.
+- **Settings, `Ctrl+K` Search & Companion UX:** Instant `Ctrl+K` task/item/craft search with Keep/Sell verdicts,
+  `?` keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore
+  (`nyx-raid-companion-backup` v1), **17 SPT locales**, one-click privacy-safe **Copy Diagnostics**, and a responsive
+  layout for desktops, vertical side-monitors, tablets, and phones.
 
 ## Requirements & Compatibility
 
@@ -68,33 +65,42 @@ The top bar organizes the Raid Board into four primary views: **Dashboard**, **T
 
 ## Basic Usage & Configuration
 
-- **Selecting a Profile:** Use the profile dropdown in the top bar. Changes in stash, gear, Hideout, and quests poll
+- **Selecting a Profile:** Use the profile dropdown in the top bar. Changes in stash, gear, Hideout, and tasks poll
   automatically every few seconds while the SPT server is running.
-- **Pinning Goals:** Pin quests from **Tasks** or **Quest Tree**, or pin Hideout upgrades and crafts
-  (`pinnedCraftIds`) under **Dashboard -> Hideout** or **Craftable Suggestions**. Pins are saved per profile in your
-  browser and on disk at `SPT_Runtime/user/mods/NyxRaidCompanion/data/pins.json`.
-- **Settings Tab & Shortcuts:** Switch among the 17 SPT-supported languages, configure seasonal event quest
+- **Pinning Goals & Notes:** Pin tasks from **Tasks** or **Task Tree**, or pin Hideout upgrades and crafts
+  (`pinnedCraftIds`) under **Stash & Hideout -> Hideout** or **Craftable Suggestions**. Pins and task notes are
+  server-saved per profile on disk at `SPT_Runtime/user/mods/NyxRaidCompanion/data/pins.json` and `data/notes.json`.
+- **Settings Tab & Shortcuts:** Switch among the 17 SPT-supported languages, configure seasonal event task
   visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyx-raid-companion-backup` v1), trigger
-  an index rebuild if you add/update other quest or Hideout mods, or press `?` anywhere for keyboard shortcuts.
-- **LAN / Companion Devices:** Responsive across desktop, vertical side-monitor, tablet, and phone screens. To open
-  the Raid Board from another device on your Wi-Fi/LAN, bind SPT's server IP in `SPT_Data/configs/http.json` (instead
-  of `127.0.0.1`) and visit `https://<host-lan-ip>:6969/raidboard`.
+  an index rebuild if you add/update other task or Hideout mods, or press `?` anywhere for keyboard shortcuts.
+- **LAN / Companion Devices:** The Raid Board inherits the SPT HTTP server's bind address, which defaults to localhost
+  (`127.0.0.1`). Its endpoints are unauthenticated and intended for a single user. Binding SPT to a LAN interface in
+  `SPT_Data/configs/http.json` lets you visit `https://<host-lan-ip>:6969/raidboard` from another device. It also
+  exposes profile status, notes, pins, and the index rebuild endpoints to devices on that LAN.
 - **Runtime Data Files:** All user state files stay confined inside
-  `SPT_Runtime/user/mods/NyxRaidCompanion/data/` (`locale.json`, `quest-visibility.json`,
-  `profile-selection.json`, `pins.json`, `notes.json`, `event-quests.json`).
+  `SPT_Runtime/user/mods/NyxRaidCompanion/data/` (`locale.json`, `task-visibility.json`,
+  `profile-selection.json`, `pins.json`, `notes.json`, `event-tasks.json`).
 
 ## Uninstallation
 
 1. Stop the SPT Server.
 2. Delete the `SPT_Runtime/user/mods/NyxRaidCompanion/` folder.
 
-## Support
+## Troubleshooting & Support
+
+- **Browser HTTPS Warning:** SPT hosts endpoints over HTTPS using its local self-signed Kestrel certificate. Accept the
+  browser prompt when opening `https://127.0.0.1:6969/raidboard` (or `https://<host-lan-ip>:6969/raidboard` on a phone
+  or tablet).
+- **Fresh SPT Install / No PMC Yet:** If you open `/raidboard` before creating your first character in SPT Launcher and
+  Escape from Tarkov, Raid Board displays a waiting banner and syncs automatically within seconds once your PMC exists.
+- **Upgrading:** When updating from an older build, remove any old mod folder under `SPT_Runtime/user/mods/` before
+  extracting the new archive (preserve `data/*.json` if keeping existing pins/notes).
 
 If you hit an issue, please include:
 
-- Your SPT version and Nyx Raid Companion version (`build.json` / Top Bar or `/raidboard/api/meta`)
-- Relevant lines from `SPT_Runtime/user/logs/` and any browser console/network errors
-- Your mod list (especially mods that alter quests, traders, or Hideout FIR rules)
+- The output from **Settings -> Copy Diagnostics** (redacts your nickname and profile ID automatically)
+- Relevant `[Nyx Raid Companion]` lines from `SPT_Runtime/user/logs/` and any browser console/network errors
+- Your mod list (especially mods that alter tasks, traders, or Hideout FIR rules)
 
 ## License & Third-Party Notices
 
@@ -106,13 +112,13 @@ If you hit an issue, please include:
 
 ## Repository layout (Development)
 
-- `src/NyxRaidCompanion.Server/` - SPT mod entrypoints, quest/profile indexing, runtime map resolution, ASP.NET
+- `src/NyxRaidCompanion.Server/` - SPT mod entrypoints, task/profile indexing, runtime map resolution, ASP.NET
   controller REST API, and embedded resource UI host (`Web/Ui/EmbeddedWebAssets.cs`)
 - `src/NyxRaidCompanion.Core/` - SPT-free domain logic, condition flattener, and DTOs
 - `src/NyxRaidCompanion.Web/` - Vite + TypeScript + Preact + `@dagrejs/dagre` SPA compiled into `<EmbeddedResource>`
   bundles (`Web/Ui/Dist/app.js` and `app.css`) inside `NyxRaidCompanion-Server.dll`
 - `docs/` - focused notes on development workflow, API routes, data shapes, conditions, rewards, and edge cases
-- `scripts/` - local build, validation, quest data audit, packaging, and cleanup scripts
+- `scripts/` - local build, validation, task data audit, i18n consistency, packaging, and cleanup scripts
 - `tools/` - dev-only tooling (`NyxRaidCompanion.DataAudit`), never packaged into `dist/`
 
 If you are trying to find route ownership, start with:
@@ -150,8 +156,11 @@ pwsh -File .\scripts\tasks.ps1 -Task release -Configuration Release -NoDeploy -W
 # Clean build, publish, dist, and temporary outputs
 pwsh -File .\scripts\tasks.ps1 -Task clean
 
-# Dev-only quest data audit against an SPT install or database directory
-pwsh -File .\scripts\audit-quest-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
+# Dev-only task data audit against an SPT install or database directory
+pwsh -File .\scripts\audit-task-data.ps1 -SptDatabasePath "C:\SPT" -ReportOut .\tmp\spt-audit
+
+# Validate i18n key/placeholder parity and localization consistency
+pwsh -File .\scripts\check-i18n-consistency.ps1
 
 # Live-server HTTP smoke checks against a running SPT server (add -SkipRebuild to skip rebuild polling)
 pwsh -File .\scripts\smoke-live-server.ps1
@@ -161,10 +170,10 @@ A few details that matter:
 
 - `build` and `lint` run version consistency validation, NuGet restore, C# formatting checks, Markdown linting, Web SPA
   Biome (`npm run lint` / `npm run format`), `npm run typecheck`, and `npm run build`, and the .NET build (`lint` also
-  runs PowerShell syntax/lint checks and forces `-NoDeploy`).
-- `ci` runs the verify-only Release path: restore, C# formatting check, PowerShell syntax/lint checks, Markdown lint,
-  Web SPA Biome (`npm run lint`) + `npm run typecheck` + Vitest tests + build, Release .NET build
-  (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
+  runs PowerShell syntax/lint checks, i18n consistency validation, and forces `-NoDeploy`).
+- `ci` runs the verify-only Release path: restore, C# formatting check, PowerShell syntax/lint checks, i18n consistency
+  validation, Markdown lint, Web SPA Biome (`npm run lint`) + `npm run typecheck` + Vitest tests + build, Release .NET
+  build (`-NoDeploy -WarningsAsErrors`), and `dotnet test`.
 - `release` runs the verification checks before publishing the server project, writing a packaged mod zip and `.sha256`
   checksum to `dist/`, and validating the archive contents.
 - Build auto-deploy is supported for local SPT installs when `NYX_SPT_ROOT` is set.
@@ -184,7 +193,7 @@ Read these first if you are opening the repo cold:
 - `docs/development.md` - local environment, headless testing, and build/deploy setup
 - `docs/api.md` - HTTP routes, mutation rules, and request limits
 - `docs/data-formats.md` - main DTO, condition flattening, map resolution, and file shapes
-- `docs/conditions.md` - quest condition handling notes
+- `docs/conditions.md` - task condition handling notes
 - `docs/rewards.md` - reward modeling and display notes
 - `docs/spt-5-0-migration.md` - SPT 5.0 prerelease SDK and lockfile migration notes (`development-5.0`)
 - [CHANGELOG.md](./CHANGELOG.md) - release history for SPT 4.1 and SPT 5.0-pre
@@ -203,21 +212,20 @@ before changing docs.
 
 ## Branches and releases
 
+- `development-5.0` targets the SPT 5.0 prerelease SDK.
 - `4.1` is the active SPT 4.1.x maintenance and release branch.
-- `development-5.0` is the active SPT 5.0 development branch.
-- `development` is the legacy/shared integration branch.
 - `main` is the stable branch used for release snapshots and tags.
 
-GitHub Actions runs CI for pull requests and pushes targeting `main`, `development`, `4.1`, and `development-5.0`.
+GitHub Actions runs CI for pull requests and pushes targeting `main` and `4.1`.
 
-Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`, which verifies branch containment (`main`,
-`4.1`, or `development-5.0`), builds and packages `dist/*.zip` plus `.sha256` checksums, and creates an automated GitHub
-Release via `softprops/action-gh-release@v2` (marking tags containing `-`, such as `v1.1.0-pre.1`, as prereleases). See
+Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`. It verifies that the commit belongs to
+`main` or `4.1` and that the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums and creates a
+GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v1.1.0-pre.1`, are prereleases. See
 [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Future Roadmap (Tabled)
 
-- FIKA / multiplayer support and third-party quest framework integrations are tabled for future milestones.
+- FIKA / multiplayer support and third-party task framework integrations are tabled for future milestones.
 
 ## Automation note
 

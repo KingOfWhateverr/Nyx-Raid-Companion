@@ -10,8 +10,8 @@ public sealed class RaidBoardReliabilityTests
     [Fact]
     public async Task BackgroundWorkCoordinatorPublishesOneTaskAndRejectsASecondClaim()
     {
-        var state = new QuestIndexRuntimeState();
-        var service = new QuestIndexWarmupService(state, null!, null!);
+        var state = new TaskIndexRuntimeState();
+        var service = new TaskIndexWarmupService(state, null!, null!);
         var workStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -39,7 +39,7 @@ public sealed class RaidBoardReliabilityTests
         releaseWork.SetResult();
         await publishedWork;
 
-        Assert.Equal(QuestIndexRuntimeState.BuildState.Ready, state.GetBuildStateSnapshot().State);
+        Assert.Equal(TaskIndexRuntimeState.BuildState.Ready, state.GetBuildStateSnapshot().State);
     }
 
     [Fact]

@@ -1,0 +1,922 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using NyxRaidCompanion.Core.Indexing;
+using NyxRaidCompanion.Core.Maps;
+using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Items;
+using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Traders;
+using NyxRaidCompanion.Server.Util;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Helpers;
+using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Utils;
+using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
+using SptQuestCondition = SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestCondition;
+
+namespace NyxRaidCompanion.Server.Indexing;
+
+[Injectable(InjectionType.Singleton)]
+public sealed partial class TaskIndexBuilder
+{
+    internal readonly ObjectiveMapAssigner _objectiveMapAssigner;
+    internal readonly EventTaskCatalogFileService _eventTaskCatalogFile;
+    internal readonly ISptLogger<NyxRaidCompanionMod> _logger;
+    internal readonly SptDisplayNameResolver _displayNameResolver;
+    internal readonly ProfileSelectionService _profileSelection;
+    internal readonly TaskVisibilityStore _taskVisibility;
+    internal readonly SptSeasonalEventVisibilityResolver _seasonalVisibility;
+    internal readonly SptTaskConfigProvider _taskConfig;
+    internal readonly MapLocaleResolver _mapLocale;
+    internal readonly TraderLocaleResolver _traderLocale;
+    internal readonly TraderTaskAssortUnlockIndex _taskAssortUnlockIndex;
+    internal readonly TraderTaskServiceUnlockIndex _taskServiceUnlockIndex;
+    internal readonly HideoutLocaleResolver _hideoutLocale;
+    internal readonly HideoutTaskProductionUnlockIndex _taskProductionUnlockIndex;
+    internal readonly SptQuestSourceReader _taskSourceReader;
+    internal readonly TaskIndexRewardExtractor _rewardExtractor;
+    internal readonly JsonUtil _jsonUtil;
+    internal readonly TaskKeyCatalog? _taskKeyCatalog;
+    internal readonly TaskMapOverrideCatalog? _taskMapOverrideCatalog;
+
+    public TaskIndexBuilder(
+        JsonUtil jsonUtil,
+        ProfileSelectionService profileSelection,
+        TaskVisibilityStore taskVisibility,
+        SptSeasonalEventVisibilityResolver seasonalVisibility,
+        SptTaskConfigProvider taskConfig,
+        ObjectiveMapAssigner objectiveMapAssigner,
+        EventTaskCatalogFileService eventTaskCatalogFile,
+        MapLocaleResolver mapLocale,
+        TraderLocaleResolver traderLocale,
+        TraderTaskAssortUnlockIndex taskAssortUnlockIndex,
+        TraderTaskServiceUnlockIndex taskServiceUnlockIndex,
+        HideoutLocaleResolver hideoutLocale,
+        HideoutTaskProductionUnlockIndex taskProductionUnlockIndex,
+        SptQuestSourceReader taskSourceReader,
+        TaskIndexRewardExtractor rewardExtractor,
+        ISptLogger<NyxRaidCompanionMod> logger,
+        SptDisplayNameResolver displayNameResolver,
+        TaskKeyCatalog? taskKeyCatalog = null,
+        TaskMapOverrideCatalog? taskMapOverrideCatalog = null)
+    {
+        _jsonUtil = jsonUtil;
+        _profileSelection = profileSelection;
+        _taskVisibility = taskVisibility;
+        _seasonalVisibility = seasonalVisibility;
+        _taskConfig = taskConfig;
+        _objectiveMapAssigner = objectiveMapAssigner;
+        _eventTaskCatalogFile = eventTaskCatalogFile;
+        _mapLocale = mapLocale;
+        _traderLocale = traderLocale;
+        _taskAssortUnlockIndex = taskAssortUnlockIndex;
+        _taskServiceUnlockIndex = taskServiceUnlockIndex;
+        _hideoutLocale = hideoutLocale;
+        _taskProductionUnlockIndex = taskProductionUnlockIndex;
+        _taskSourceReader = taskSourceReader;
+        _rewardExtractor = rewardExtractor;
+        _logger = logger;
+        _displayNameResolver = displayNameResolver;
+        _taskKeyCatalog = taskKeyCatalog;
+        _taskMapOverrideCatalog = taskMapOverrideCatalog;
+    }
+
+    internal TaskIndexBuildResult Build(TaskIndexBuildContext context, string? selectedSide = null)
+    {
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            _displayNameResolver.RefreshLocaleSnapshot();
+            var activeLocaleCode = _displayNameResolver.ActiveLocaleCode;
+            _taskAssortUnlockIndex.Invalidate();
+            _taskServiceUnlockIndex.Invalidate();
+            _taskProductionUnlockIndex.Refresh();
+            _taskKeyCatalog?.Invalidate();
+            _taskMapOverrideCatalog?.Invalidate();
+            var taskKeyCatalogHash = _taskKeyCatalog?.GetContentHash();
+            var mapOverrideCatalogHash = _taskMapOverrideCatalog?.GetContentHash();
+            var diagnostics = new BuildDiagnostics();
+            var mapResolutionCounters = new MapResolutionCounters();
+            var definitionProjector = new TaskDefinitionProjector(this);
+            var objectiveExtractor = new TaskObjectiveExtractor(this);
+            var prerequisiteExtractor = new TaskPrerequisiteExtractor(this);
+            var dtoAssembler = new TaskIndexDtoAssembler();
+
+            // Ensure the shipped/runtime event task catalog exists and is loaded for this build.
+            // SPT's eventTasks are offer gates; descendants are classified after all
+            // prerequisite edges have been extracted below.
+            _eventTaskCatalogFile.LoadOrCreate();
+            var eventCatalog = _eventTaskCatalogFile.GetClassificationSnapshot();
+
+            var tasksFromDb = _taskSourceReader.TryReadTasksForIndexBuild();
+            var taskNameHintsById = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawQuest in tasksFromDb)
+            {
+                if (rawQuest is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var rawId = rawQuest.Id.ToString();
+                    if (!string.IsNullOrWhiteSpace(rawId))
+                    {
+                        taskNameHintsById[rawId] = SelectTaskNameHint(rawId, rawQuest.Name, TryGetLegacyQuestName(rawQuest));
+                    }
+                }
+                catch
+                {
+                    // Malformed quest entries are isolated and logged during projection below.
+                }
+            }
+
+            var builtTasks = new List<TaskIndexTaskDto>(tasksFromDb.Count);
+            var profileFilter = (selectedSide ?? GetSelectedProfileSideToken()).Split('|', 2);
+            var profileSide = NormalizeRequiredSide(profileFilter[0]);
+            var profileEdition = profileFilter.Length > 1 ? profileFilter[1] : null;
+            var visibility = _seasonalVisibility.Resolve(_taskVisibility.Get()).Effective;
+            var taskConfig = _taskConfig.GetOrLoad();
+
+            var totalObjectiveRoots = 0;
+            var totalObjectiveLeaves = 0;
+            var faultedTaskCount = 0;
+            var cleanTaskCount = 0;
+
+            // Do not apply profile or event visibility while projecting definitions. Event
+            // membership is derived from the complete prerequisite graph, including tasks
+            // that will not be visible for the selected profile.
+            var preparedDefinitions = new List<TaskPreparedDefinitionBuildModel>(tasksFromDb.Count);
+            foreach (var task in tasksFromDb)
+            {
+                if (task is null)
+                {
+                    faultedTaskCount++;
+                    var nullMsg = "Skipped null quest entry in raw quest source.";
+                    diagnostics.TaskIsolationWarnings.Add(nullMsg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {nullMsg}");
+                    continue;
+                }
+
+                try
+                {
+                    var definition = definitionProjector.Project(
+                        task,
+                        taskConfig,
+                        context.MaxValidTaskLevel);
+                    var (eventPrerequisiteTaskIds, serializedStartConditions) = SerializeAndScanStartConditions(
+                        definition.TaskId,
+                        definition.StartConditions.Cast<object?>().ToArray(),
+                        SerializeToJsonElement,
+                        diagnostics.EventGraphWarnings);
+                    preparedDefinitions.Add(new TaskPreparedDefinitionBuildModel(
+                        definition,
+                        eventPrerequisiteTaskIds,
+                        serializedStartConditions));
+                }
+                catch (Exception ex)
+                {
+                    faultedTaskCount++;
+                    var rawTaskId = TryFormatRawQuestId(task);
+                    var msg = $"Skipped malformed task during definition projection (taskId={rawTaskId}): {ex.Message}";
+                    diagnostics.TaskIsolationWarnings.Add(msg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+                }
+            }
+
+            var eventClassification = EventTaskChainClassifier.Classify(
+                BuildEventTaskGraphNodes(preparedDefinitions),
+                eventCatalog);
+            var editionDisallowedTaskIds = ComputeEditionDisallowedTaskIds(
+                preparedDefinitions,
+                taskConfig.AllowsEdition,
+                profileEdition);
+
+            var prerequisiteGroupsByTaskId = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prepared in preparedDefinitions)
+            {
+                var definition = prepared.Definition;
+                if (prepared.SerializedStartConditions is not null && !string.IsNullOrWhiteSpace(definition.TaskId))
+                {
+                    prerequisiteGroupsByTaskId[definition.TaskId] =
+                        TaskConditionTreeScanner.ExtractPrerequisiteGroups(prepared.SerializedStartConditions);
+                }
+
+                eventClassification.MetadataByTaskId.TryGetValue(definition.TaskId, out var eventMetadata);
+
+                if (editionDisallowedTaskIds.Contains(definition.TaskId)
+                    || !TaskIndexVisibilityFilter.ShouldInclude(
+                        definition.RequiredSide,
+                        profileSide,
+                        eventMetadata,
+                        visibility))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var buildErrorsBeforeTask = diagnostics.BuildErrors.Count;
+                    var warningsBeforeTask = diagnostics.TaskIsolationWarnings.Count;
+                    var taskMapCounters = new MapResolutionCounters();
+
+                    var extractedObjectives = objectiveExtractor.Extract(
+                        definition,
+                        taskNameHintsById,
+                        taskMapCounters,
+                        diagnostics);
+
+                    if (!visibility.Arena && TaskContainsArenaObjectives(extractedObjectives.Objectives, extractedObjectives.FailObjectives))
+                    {
+                        continue;
+                    }
+
+                    var prerequisites = prerequisiteExtractor.Extract(
+                        definition,
+                        diagnostics.UnknownConditionTypes,
+                        prepared.SerializedStartConditions);
+                    var rewards = AssembleRewards(definition, profileEdition);
+                    var taskDto = dtoAssembler.AssembleTask(
+                        definition,
+                        extractedObjectives,
+                        prerequisites,
+                        rewards,
+                        _traderLocale.GetNickname(definition.TraderId),
+                        eventMetadata) with
+                    {
+                        Description = _displayNameResolver.TryGetGlobalLocaleValue($"{definition.TaskId} description", out var description)
+                            && !string.IsNullOrWhiteSpace(description) ? description.Trim() : null,
+                    };
+
+                    mapResolutionCounters.MergeFrom(taskMapCounters);
+                    totalObjectiveRoots += extractedObjectives.RootCount;
+                    totalObjectiveLeaves += extractedObjectives.LeafCount;
+                    builtTasks.Add(taskDto);
+
+                    if (diagnostics.BuildErrors.Count == buildErrorsBeforeTask
+                        && diagnostics.TaskIsolationWarnings.Count == warningsBeforeTask)
+                    {
+                        cleanTaskCount++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    faultedTaskCount++;
+                    var msg = $"Skipped malformed task during index extraction (taskId={definition.TaskId}): {ex.Message}";
+                    diagnostics.TaskIsolationWarnings.Add(msg);
+                    _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} {msg}");
+                }
+            }
+
+            var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(ApplyInferredMinLevels(builtTasks, prerequisiteGroupsByTaskId));
+            sw.Stop();
+
+            var dto = dtoAssembler.AssembleResponse(
+                context.ApiVersion,
+                finalizedTasks,
+                totalObjectiveRoots,
+                totalObjectiveLeaves,
+                mapResolutionCounters,
+                sw.ElapsedMilliseconds,
+                activeLocaleCode,
+                taskKeyCatalogHash,
+                mapOverrideCatalogHash);
+
+            var hasAnyFault = faultedTaskCount > 0
+                || diagnostics.BuildErrors.Count > 0
+                || diagnostics.TaskIsolationWarnings.Count > 0;
+            var success = tasksFromDb.Count > 0 && (cleanTaskCount > 0 || !hasAnyFault);
+            diagnostics.Log(_logger, success);
+
+            return new TaskIndexBuildResult(
+                dto,
+                diagnostics.UnknownConditionTypes,
+                success,
+                dto.IndexVersion);
+        }
+        catch (Exception ex)
+        {
+            // Never throw from the index builder—callers must always get a response.
+            _logger.Error($"{NyxRaidCompanionMod.LogPrefix} Fatal error building task index (returning empty index): {ex}");
+
+            var emptyStats = new TaskIndexStatsDto(TaskCount: 0, ObjectiveRootCount: 0, ObjectiveLeafCount: 0);
+            var emptyHash = ComputeContentHash(
+                context.ApiVersion,
+                emptyStats,
+                Array.Empty<TaskIndexTaskDto>(),
+                _displayNameResolver.ActiveLocaleCode,
+                _taskKeyCatalog?.GetContentHash(),
+                _taskMapOverrideCatalog?.GetContentHash());
+
+            var dto = new TaskIndexResponseDto(
+                ApiVersion: context.ApiVersion,
+                IndexVersion: emptyHash,
+                GeneratedAtUtc: DateTime.UtcNow.ToString("O"),
+                BuildDurationMs: 0,
+                Stats: emptyStats,
+                Tasks: []
+            );
+
+            return new TaskIndexBuildResult(dto, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), false, dto.IndexVersion);
+        }
+    }
+
+    internal sealed class BuildDiagnostics
+    {
+        public Dictionary<string, int> UnknownConditionTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<string> BuildErrors { get; } = new(64);
+
+        public List<string> EventGraphWarnings { get; } = new(16);
+
+        public List<string> TaskIsolationWarnings { get; } = new(16);
+
+        public void Log(ISptLogger<NyxRaidCompanionMod> logger)
+            => Log(logger, buildSucceeded: true);
+
+        public void Log(ISptLogger<NyxRaidCompanionMod> logger, bool buildSucceeded)
+        {
+            if (BuildErrors.Count > 0)
+            {
+                var top = string.Join(" | ", BuildErrors.Take(8));
+                if (buildSucceeded)
+                {
+                    logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index build isolated {BuildErrors.Count} condition error(s). Top: {top}");
+                }
+                else
+                {
+                    logger.Error($"{NyxRaidCompanionMod.LogPrefix} Task index build encountered {BuildErrors.Count} error(s). Top: {top}");
+                }
+            }
+
+            if (TaskIsolationWarnings.Count > 0)
+            {
+                var top = string.Join(" | ", TaskIsolationWarnings.Take(8));
+                logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index isolated {TaskIsolationWarnings.Count} malformed task fault(s). Top: {top}");
+            }
+
+            if (UnknownConditionTypes.Count > 0)
+            {
+                var unknownTop = string.Join(", ", UnknownConditionTypes
+                    .OrderByDescending(kv => kv.Value)
+                    .Take(10)
+                    .Select(kv => $"{kv.Key}={kv.Value}"));
+                logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Unknown condition types observed (count={UnknownConditionTypes.Count}). Top: {unknownTop}");
+            }
+
+            if (EventGraphWarnings.Count > 0)
+            {
+                var top = string.Join(" | ", EventGraphWarnings.Take(8));
+                logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Event-chain graph skipped {EventGraphWarnings.Count} malformed condition root(s). Top: {top}");
+            }
+        }
+    }
+
+    internal IReadOnlyList<TaskLinkDto> ExtractTaskLinks(
+        string taskId,
+        IReadOnlyList<object?> startConditions,
+        IReadOnlyList<object?> failConditions,
+        Dictionary<string, int> unknownConditionTypes)
+    {
+        return new TaskConditionTreeScanner(this)
+            .ExtractTaskLinks(taskId, startConditions, failConditions, unknownConditionTypes);
+    }
+
+    internal static HashSet<string> ComputeEditionDisallowedTaskIds(
+        IReadOnlyList<TaskPreparedDefinitionBuildModel> preparedDefinitions,
+        Func<string, string?, bool> allowsEdition,
+        string? profileEdition)
+    {
+        var disallowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (preparedDefinitions.Count == 0)
+        {
+            return disallowed;
+        }
+
+        var positivePrereqGroupsByTaskId = new Dictionary<string, List<IReadOnlyList<string>>>(
+            preparedDefinitions.Count,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var prepared in preparedDefinitions)
+        {
+            var taskId = prepared.Definition.TaskId;
+            if (string.IsNullOrWhiteSpace(taskId))
+            {
+                continue;
+            }
+
+            if (!allowsEdition(taskId, profileEdition))
+            {
+                disallowed.Add(taskId);
+            }
+
+            var groups = new List<IReadOnlyList<string>>();
+            if (prepared.SerializedStartConditions is not null)
+            {
+                foreach (var root in prepared.SerializedStartConditions)
+                {
+                    TaskConditionTreeScanner.ScanForPositiveQuestPrerequisites(root, targets => groups.Add(targets));
+                }
+            }
+            else if (prepared.EventPrerequisiteTaskIds.Count > 0)
+            {
+                foreach (var prereqId in prepared.EventPrerequisiteTaskIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(prereqId))
+                    {
+                        groups.Add(new[] { prereqId.Trim() });
+                    }
+                }
+            }
+
+            if (groups.Count > 0)
+            {
+                positivePrereqGroupsByTaskId[taskId] = groups;
+            }
+        }
+
+        if (disallowed.Count == 0)
+        {
+            return disallowed;
+        }
+
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var (taskId, groups) in positivePrereqGroupsByTaskId)
+            {
+                if (disallowed.Contains(taskId))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < groups.Count; i++)
+                {
+                    var targets = groups[i];
+                    if (targets.Count > 0 && targets.All(targetId => disallowed.Contains(targetId)))
+                    {
+                        disallowed.Add(taskId);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return disallowed;
+    }
+
+    private static string TryFormatRawQuestId(SptQuest task)
+    {
+        try
+        {
+            var id = task.Id.ToString();
+            return string.IsNullOrWhiteSpace(id) ? "<empty>" : id;
+        }
+        catch
+        {
+            return "<unknown>";
+        }
+    }
+
+    internal static IReadOnlyList<EventTaskGraphNode> BuildEventTaskGraphNodes(
+        IEnumerable<TaskPreparedDefinitionBuildModel> preparedDefinitions)
+    {
+        return preparedDefinitions
+            .Select(prepared => new EventTaskGraphNode(
+                prepared.Definition.TaskId,
+                prepared.EventPrerequisiteTaskIds
+                    .Where(taskId => !string.IsNullOrWhiteSpace(taskId))
+                    .Select(taskId => taskId.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(taskId => taskId, StringComparer.OrdinalIgnoreCase)
+                    .ToArray()))
+            .ToArray();
+    }
+
+    internal static IReadOnlyList<string> ExtractEventPrerequisiteTaskIds(
+        string taskId,
+        IReadOnlyList<object?> startConditions,
+        Func<object, JsonElement> serialize,
+        ICollection<string> warnings)
+    {
+        return SerializeAndScanStartConditions(taskId, startConditions, serialize, warnings).EventPrerequisiteTaskIds;
+    }
+
+    internal static (IReadOnlyList<string> EventPrerequisiteTaskIds, IReadOnlyList<JsonElement>? SerializedStartConditions) SerializeAndScanStartConditions(
+        string taskId,
+        IReadOnlyList<object?> startConditions,
+        Func<object, JsonElement> serialize,
+        ICollection<string> warnings)
+    {
+        ArgumentNullException.ThrowIfNull(startConditions);
+        ArgumentNullException.ThrowIfNull(serialize);
+        ArgumentNullException.ThrowIfNull(warnings);
+
+        var prerequisiteTaskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var serializedRoots = new List<JsonElement>(startConditions.Count);
+        var allSerialized = true;
+
+        for (var conditionIndex = 0; conditionIndex < startConditions.Count; conditionIndex++)
+        {
+            var condition = startConditions[conditionIndex];
+            if (condition is null)
+            {
+                warnings.Add($"task={taskId}, start[{conditionIndex}]: null condition");
+                allSerialized = false;
+                continue;
+            }
+
+            try
+            {
+                var root = serialize(condition);
+                serializedRoots.Add(root);
+                ScanForTaskLinks(
+                    root,
+                    TaskLinkKinds.Prerequisite,
+                    (kind, targetTaskId, _) =>
+                    {
+                        if (kind == TaskLinkKinds.Prerequisite)
+                        {
+                            prerequisiteTaskIds.Add(targetTaskId.Trim());
+                        }
+                    });
+            }
+            catch (Exception ex)
+            {
+                warnings.Add($"task={taskId}, start[{conditionIndex}]: {ex.Message}");
+                allSerialized = false;
+            }
+        }
+
+        var sortedPrereqs = prerequisiteTaskIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return (sortedPrereqs, allSerialized ? serializedRoots.ToArray() : null);
+    }
+
+    internal IReadOnlyList<TaskStartRequirementDto> ExtractStartRequirements(
+        string taskId,
+        IReadOnlyList<object?> startConditions,
+        Dictionary<string, int> unknownConditionTypes)
+    {
+        return new TaskConditionTreeScanner(this)
+            .ExtractStartRequirements(taskId, startConditions, unknownConditionTypes);
+    }
+
+    internal IEnumerable<JsonElement> SafeSerializeConditionRoots(
+        IReadOnlyList<object?> conditions,
+        Dictionary<string, int> unknownConditionTypes,
+        string taskId,
+        string category)
+    {
+        return new TaskConditionTreeScanner(this)
+            .SafeSerializeConditionRoots(conditions, unknownConditionTypes, taskId, category);
+    }
+
+    internal static void ScanForTaskLinks(JsonElement element, string kind, Action<string, string, IReadOnlyList<int>?> emit)
+    {
+        TaskConditionTreeScanner.ScanForTaskLinks(element, kind, emit);
+    }
+
+    internal static void ScanForStartRequirements(JsonElement element, Action<TaskStartRequirementDto> emit)
+    {
+        TaskConditionTreeScanner.ScanForStartRequirements(element, emit);
+    }
+
+    internal (int? MinSeconds, int? MaxSeconds) ExtractAcceptDelaySecondsRange(
+        string taskId,
+        IReadOnlyList<object?> startConditions,
+        Dictionary<string, int> unknownConditionTypes)
+    {
+        return new TaskConditionTreeScanner(this)
+            .ExtractAcceptDelaySecondsRange(taskId, startConditions, unknownConditionTypes);
+    }
+
+    internal static void ScanForAcceptDelayRanges(JsonElement element, Action<int, int> emit)
+    {
+        TaskConditionTreeScanner.ScanForAcceptDelayRanges(element, emit);
+    }
+
+    internal IReadOnlyList<TaskIndexObjectiveDto> FinalizeObjectives(
+        string taskId,
+        string? dbLocation,
+        IReadOnlyList<TaskIndexObjectiveDto> objectives,
+        MapResolutionCounters counters)
+    {
+        return new TaskObjectiveMapFinalizer(this)
+            .Finalize(taskId, dbLocation, objectives, counters);
+    }
+
+
+    // SPT's JsonUtil preserves MongoId/ObjectId fields that System.Text.Json would flatten incorrectly.
+    internal JsonElement SerializeToJsonElement(object value)
+    {
+        var json = _jsonUtil.Serialize(value) ?? "null";
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+
+    internal string GetCurrentFilterSignature(string? selectedSide = null)
+    {
+        var side = selectedSide ?? GetSelectedProfileSideToken();
+        var activeLocale = _displayNameResolver.ActiveLocaleCode;
+        var effective = _seasonalVisibility.Resolve(_taskVisibility.Get()).Effective;
+        var eventCatalogRevision = _eventTaskCatalogFile.GetClassificationSnapshot().Revision;
+
+        var signature = $"side={side}|locale={activeLocale}|eventCatalog={eventCatalogRevision}|other={(effective.OtherEvents ? "1" : "0")}|xmas={(effective.Christmas ? "1" : "0")}|hall={(effective.Halloween ? "1" : "0")}|mortar={(effective.MortarStrikes ? "1" : "0")}|arena={(effective.Arena ? "1" : "0")}";
+        if (_taskKeyCatalog is not null)
+        {
+            signature += $"|keys={_taskKeyCatalog.GetContentHash()}";
+        }
+
+        if (_taskMapOverrideCatalog is not null)
+        {
+            signature += $"|mapOverrides={_taskMapOverrideCatalog.GetContentHash()}";
+        }
+
+        return signature;
+    }
+
+    internal string GetSelectedProfileSideToken(SelectedPmcProfileResult? resolved = null)
+    {
+        if (_profileSelection is null)
+        {
+            return "any";
+        }
+
+        try
+        {
+            if (resolved is not null)
+            {
+                var resolvedToken = GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
+                if (!string.Equals(resolvedToken, "any", StringComparison.OrdinalIgnoreCase))
+                {
+                    return resolvedToken;
+                }
+            }
+
+            var selected = _profileSelection.ResolveSelected();
+            if (string.IsNullOrWhiteSpace(selected.ProfileId))
+            {
+                return "any";
+            }
+
+            var selectedInfo = ProfileValueReader.GetObject(selected.PmcData, "Info");
+            var selectedSide = ProfileValueReader.GetString(selectedInfo, "Side") ?? string.Empty;
+            return GetProfileFilterToken(selectedSide, selected.PmcData);
+        }
+        catch
+        {
+            // If profile data isn't available yet during early startup, do not filter by side.
+            return "any";
+        }
+    }
+
+    internal static bool TaskContainsArenaObjectives(
+        IReadOnlyList<TaskIndexObjectiveDto> objectives,
+        IReadOnlyList<TaskIndexObjectiveDto> failObjectives)
+    {
+        static bool HasArenaMapId(TaskIndexObjectiveLeafDto leaf)
+        {
+            if (leaf.Map is null)
+            {
+                return false;
+            }
+
+            if (string.Equals(leaf.Map.Id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (leaf.Map.Ids is null)
+            {
+                return false;
+            }
+
+            return leaf.Map.Ids.Any(id => string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        _ = failObjectives;
+        return objectives.Any(o => o.Leaves.Any(HasArenaMapId));
+    }
+
+    internal static string? TryGetLegacyQuestName(SptQuest quest)
+    {
+        if (quest.ExtensionData is not null
+            && quest.ExtensionData.TryGetValue("QuestName", out var raw))
+        {
+            switch (raw)
+            {
+                case string text when !string.IsNullOrWhiteSpace(text):
+                    return text;
+                case JsonElement el when el.ValueKind == JsonValueKind.String:
+                    var elText = el.GetString();
+                    if (!string.IsNullOrWhiteSpace(elText))
+                    {
+                        return elText;
+                    }
+
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    private string? SelectTaskNameHint(string taskId, string? localeKeyOrName, string? taskName)
+    {
+        if (!string.IsNullOrWhiteSpace(localeKeyOrName))
+        {
+            var candidate = localeKeyOrName.Trim();
+            if (_displayNameResolver.TryGetGlobalLocaleValue(candidate, out var resolved)
+                && !string.IsNullOrWhiteSpace(resolved))
+            {
+                return candidate;
+            }
+
+            if (!LooksLikeTaskLocaleKey(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(taskName))
+        {
+            return taskName.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(localeKeyOrName) ? taskId : localeKeyOrName.Trim();
+    }
+
+    private static bool LooksLikeTaskLocaleKey(string value)
+    {
+        var parts = value.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2)
+        {
+            return false;
+        }
+
+        var id = parts[0].Replace("-", string.Empty, StringComparison.Ordinal);
+        if (id.Length < 20 || !id.All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        var suffix = parts[1];
+        return suffix.Equals("name", StringComparison.OrdinalIgnoreCase)
+               || suffix.Equals("title", StringComparison.OrdinalIgnoreCase)
+               || suffix.Equals("description", StringComparison.OrdinalIgnoreCase)
+               || suffix.EndsWith("MessageText", StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    internal static string GetProfileFilterToken(SelectedPmcProfileResult? resolved)
+    {
+        if (resolved is null)
+        {
+            return "any";
+        }
+
+        return GetProfileFilterToken(resolved.Profile.Side, resolved.PmcData);
+    }
+
+    internal static string GetProfileFilterToken(string? side, object? pmc)
+    {
+        // The pipeline passes the same profile token to its cache and to the index build.
+        var normalizedSide = NormalizeRequiredSide(side ?? string.Empty);
+        var edition = ProfileValueReader.GetString(ProfileValueReader.GetObject(pmc, "Info"), "GameVersion");
+        return GetProfileFilterToken(normalizedSide, edition);
+    }
+
+    internal static string GetProfileFilterToken(string? side, string? edition)
+    {
+        var normalizedSide = NormalizeRequiredSide(side ?? string.Empty);
+        return string.IsNullOrWhiteSpace(edition)
+            ? normalizedSide
+            : $"{normalizedSide}|{edition.Trim().ToLowerInvariant()}";
+    }
+
+    internal static string NormalizeRequiredSide(string side)
+    {
+        // The SPT task model uses "Pmc" or "Scav".
+        // Some datasets may use BEAR/USEC; we catalog them when present but do not infer.
+        if (string.Equals(side, "Usec", StringComparison.OrdinalIgnoreCase)) return "usec";
+        if (string.Equals(side, "Bear", StringComparison.OrdinalIgnoreCase)) return "bear";
+
+        return "any";
+    }
+
+    internal static int RequiredSideSortKey(string requiredSide)
+    {
+        if (string.Equals(requiredSide, "usec", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (string.Equals(requiredSide, "bear", StringComparison.OrdinalIgnoreCase)) return 2;
+        return 0;
+    }
+
+
+    internal MapRefDto NormalizeMapRef(MapRefDto map)
+        => NormalizeMapRef(map, _mapLocale);
+
+    internal static MapRefDto NormalizeMapRef(MapRefDto map, MapLocaleResolver? mapLocale)
+    {
+        if (map.Id is null)
+        {
+            return map;
+        }
+
+        var rawId = map.Id.Trim();
+        if (rawId.Length == 0)
+        {
+            return map;
+        }
+
+        // First: collapse known aliases (e.g. sandbox_high -> sandbox).
+        var canonicalId = MapIdentityRegistry.TryResolveCanonicalId(rawId) ?? rawId;
+
+        // Second: resolve MongoId -> canonical shortname when known.
+        if (MapIdentityRegistry.TryResolveCanonicalIdFromMongoId(canonicalId, out var mongoCanonical) && !string.IsNullOrWhiteSpace(mongoCanonical))
+        {
+            canonicalId = mongoCanonical;
+        }
+
+        // Locale-backed display name (English-only for now, but sourced from global locale packs).
+        var pretty = mapLocale?.GetDisplayName(canonicalId) ?? map.Name;
+
+        return map with { Id = canonicalId, Name = pretty };
+    }
+
+    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition, string? profileEdition)
+    {
+        JsonElement taskJson;
+        try
+        {
+            taskJson = _rewardExtractor.SerializeTask(definition.Task, SerializeToJsonElement);
+        }
+        catch
+        {
+            taskJson = default;
+        }
+
+        var rejectedProductionTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rewards = taskJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractTaskSuccessRewards(taskJson, definition.TraderId, profileEdition, rejectedProductionTpls)
+            : Array.Empty<TaskRewardDto>();
+        var startedUnlockRewards = taskJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractTaskStartedUnlockRewards(taskJson, definition.TraderId, profileEdition, rejectedProductionTpls)
+            : Array.Empty<TaskRewardDto>();
+        if (rejectedProductionTpls.Count > 0)
+        {
+            foreach (var accepted in rewards.Concat(startedUnlockRewards))
+            {
+                if (string.Equals(accepted.Type, "ProductionScheme", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(accepted.SourceItemTpl))
+                {
+                    rejectedProductionTpls.Remove(accepted.SourceItemTpl.Trim());
+                }
+            }
+        }
+
+        var derivedAssortRewards = _taskAssortUnlockIndex.GetRewardsForTask(definition.TaskId);
+        var derivedServiceRewards = _taskServiceUnlockIndex.GetRewardsForTask(definition.TaskId);
+        var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId, profileEdition);
+        if (rejectedProductionTpls.Count > 0 && derivedProductionRewards.Count > 0)
+        {
+            derivedProductionRewards = derivedProductionRewards
+                .Where(r => string.IsNullOrWhiteSpace(r.SourceItemTpl)
+                    || !rejectedProductionTpls.Contains(r.SourceItemTpl.Trim()))
+                .ToArray();
+        }
+
+        rewards = _rewardExtractor.MergeRewards(
+            rewards,
+            startedUnlockRewards,
+            derivedAssortRewards,
+            derivedServiceRewards,
+            derivedProductionRewards);
+
+        var startingItems = taskJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractTaskStartedItemRewards(taskJson, profileEdition)
+            : Array.Empty<TaskRewardDto>();
+
+        var failRewards = taskJson.ValueKind == JsonValueKind.Object
+            ? _rewardExtractor.ExtractTaskFailRewards(taskJson, definition.TraderId, profileEdition)
+            : Array.Empty<TaskRewardDto>();
+
+        return new TaskRewardBuildModel(startingItems, rewards, failRewards);
+    }
+
+}

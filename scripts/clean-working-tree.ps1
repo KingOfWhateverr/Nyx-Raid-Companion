@@ -23,7 +23,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+$repoPrefix = $repoRoot + [IO.Path]::DirectorySeparatorChar
+$pathComparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 
 $explicitPaths = @(
   'dist',
@@ -39,27 +41,71 @@ $explicitPaths = @(
 
 $recursiveDirNames = @('bin', 'obj', '.idea', 'node_modules')
 
-function Remove-TargetPath {
+function Test-SafeTarget {
+  param([string]$FullPath)
+
+  if (-not $FullPath.StartsWith($repoPrefix, $pathComparison)) {
+    return $false
+  }
+
+  # An explicit output path can have a junction in one of its parent directories.
+  $path = $repoRoot
+  $separators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+  foreach ($segment in $FullPath.Substring($repoPrefix.Length).Split($separators)) {
+    $path = [IO.Path]::Combine($path, $segment)
+    if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) {
+      return $false
+    }
+  }
+
+  return $true
+}
+
+function Invoke-TargetPathCleanup {
   param(
     [Parameter(Mandatory = $true)]
-    [string]$TargetPath
+    [string]$TargetPath,
+
+    [switch]$Quiet
   )
 
-  if (-not (Test-Path -LiteralPath $TargetPath)) {
-    return
-  }
-
-  if ($WhatIf) {
-    Write-Host "[WhatIf] Remove: $TargetPath" -ForegroundColor Yellow
-    return
-  }
-
   try {
-    Remove-Item -LiteralPath $TargetPath -Recurse -Force -ErrorAction Stop
-    Write-Host "Removed: $TargetPath" -ForegroundColor DarkGray
+    $fullPath = [IO.Path]::GetFullPath($TargetPath)
+    if (-not (Test-SafeTarget -FullPath $fullPath)) {
+      return
+    }
+
+    if ($WhatIf) {
+      Write-Host "[WhatIf] Remove: $fullPath" -ForegroundColor Yellow
+      return
+    }
+
+    if ([IO.Directory]::Exists($fullPath)) {
+      $directory = [IO.DirectoryInfo]::new($fullPath)
+      foreach ($child in $directory.EnumerateFileSystemInfos()) {
+        if (-not ($child.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+          Invoke-TargetPathCleanup -TargetPath $child.FullName -Quiet
+        }
+      }
+
+      # Leave the parent in place if it still contains a skipped entry.
+      if (-not (Test-SafeTarget -FullPath $fullPath) -or
+        ($directory.EnumerateFileSystemInfos() | Select-Object -First 1)) {
+        return
+      }
+
+      $directory.Delete()
+    }
+    else {
+      Remove-Item -LiteralPath $fullPath -Force -ErrorAction Stop
+    }
+
+    if (-not $Quiet) {
+      Write-Host "Removed: $fullPath" -ForegroundColor DarkGray
+    }
   }
   catch [System.IO.DirectoryNotFoundException], [System.IO.FileNotFoundException] {
-    # Already deleted as part of a parent removal.
+    Write-Verbose "Already deleted as part of a parent removal: $TargetPath"
   }
   catch {
     if (Test-Path -LiteralPath $TargetPath) {
@@ -70,9 +116,13 @@ function Remove-TargetPath {
 
 Write-Host "Cleaning working tree artifacts (WhatIf=$WhatIf)" -ForegroundColor Cyan
 
+if ([IO.File]::GetAttributes($repoRoot) -band [IO.FileAttributes]::ReparsePoint) {
+  throw "Repository root is a reparse point: $repoRoot"
+}
+
 foreach ($relativePath in $explicitPaths) {
   $normalizedRelativePath = $relativePath -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar
-  Remove-TargetPath -TargetPath (Join-Path $repoRoot $normalizedRelativePath)
+  Invoke-TargetPathCleanup -TargetPath (Join-Path $repoRoot $normalizedRelativePath)
 }
 
 $stack = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
@@ -80,18 +130,18 @@ $stack.Push([System.IO.DirectoryInfo]::new($repoRoot))
 
 while ($stack.Count -gt 0) {
   $currentDir = $stack.Pop()
-  if (-not $currentDir.Exists) {
+  if (-not $currentDir.Exists -or ($currentDir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     continue
   }
 
   try {
     foreach ($subDir in $currentDir.EnumerateDirectories()) {
-      if ($subDir.Name -ieq '.git') {
+      if ($subDir.Name -ieq '.git' -or ($subDir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         continue
       }
 
       if ($recursiveDirNames -contains $subDir.Name) {
-        Remove-TargetPath -TargetPath $subDir.FullName
+        Invoke-TargetPathCleanup -TargetPath $subDir.FullName
         continue
       }
 
@@ -99,13 +149,17 @@ while ($stack.Count -gt 0) {
     }
 
     foreach ($file in $currentDir.EnumerateFiles()) {
+      if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        continue
+      }
+
       if (
         $file.Name -like '*.user' -or
         $file.Name -like '*.suo' -or
         $file.Name -like '*.rsuser' -or
         $file.Name -like 'npm-debug.log*'
       ) {
-        Remove-TargetPath -TargetPath $file.FullName
+        Invoke-TargetPathCleanup -TargetPath $file.FullName
       }
     }
   }

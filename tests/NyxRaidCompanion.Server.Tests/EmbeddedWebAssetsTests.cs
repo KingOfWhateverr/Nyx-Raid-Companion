@@ -1,7 +1,9 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Web.Endpoints;
 using NyxRaidCompanion.Server.Web.Ui;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using Xunit;
 
 namespace NyxRaidCompanion.Server.Tests;
@@ -16,6 +18,9 @@ public sealed class EmbeddedWebAssetsTests
 
         Assert.True(byteCount < 2048, $"Expected HTML shell under 2 KB, got {byteCount} bytes.");
         Assert.Contains("<title>Nyx Raid Companion — Raid Board</title>", html, StringComparison.Ordinal);
+        Assert.Contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,", html, StringComparison.Ordinal);
+        Assert.Contains("background:#0c0d0c;color:#e8e4d8;", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("#0b0e13", html, StringComparison.Ordinal);
         Assert.Contains("<noscript>Enable JavaScript to use Nyx Raid Companion.</noscript>", html, StringComparison.Ordinal);
         Assert.Contains("/raidboard/assets/app.css?v=", html, StringComparison.Ordinal);
         Assert.Contains("/raidboard/assets/app.js?v=", html, StringComparison.Ordinal);
@@ -124,6 +129,49 @@ public sealed class EmbeddedWebAssetsTests
             .ToList();
 
         Assert.Empty(disallowedFiles);
+    }
+
+    [Fact]
+    public void FormatReadyRaidBoardUrlHandlesDefaultWildcardLoopbackAndLanAddresses()
+    {
+        Assert.Equal(
+            "https://127.0.0.1:6969/raidboard",
+            TaskIndexWarmupService.FormatReadyRaidBoardUrl(httpConfig: null));
+
+        Assert.Equal(
+            "https://127.0.0.1:6969/raidboard",
+            TaskIndexWarmupService.FormatReadyRaidBoardUrl(CreateHttpConfig(ip: "127.0.0.1", port: 6969)));
+
+        Assert.Equal(
+            "https://127.0.0.1:6969/raidboard (LAN enabled on port 6969)",
+            TaskIndexWarmupService.FormatReadyRaidBoardUrl(CreateHttpConfig(ip: "0.0.0.0", port: 6969)));
+
+        Assert.Equal(
+            "https://[::1]:6969/raidboard",
+            TaskIndexWarmupService.FormatReadyRaidBoardUrl(CreateHttpConfig(ip: "::1", port: 6969)));
+
+        Assert.Equal(
+            "https://192.168.1.42:7000/raidboard (LAN enabled)",
+            TaskIndexWarmupService.FormatReadyRaidBoardUrl(
+                CreateHttpConfig(ip: "127.0.0.1", port: 6969, backendIp: "192.168.1.42", backendPort: 7000)));
+    }
+
+    private static HttpConfig CreateHttpConfig(
+        string ip,
+        int port,
+        string backendIp = "",
+        int backendPort = 0)
+    {
+        return new HttpConfig
+        {
+            Ip = ip,
+            Port = port,
+            BackendIp = backendIp,
+            BackendPort = backendPort,
+            LogRequests = false,
+            ServerImagePathOverride = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            WebAuthenticationConfig = null!,
+        };
     }
 
     private static void AssertValidETag(string etag)

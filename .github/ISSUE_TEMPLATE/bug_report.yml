@@ -1,0 +1,54 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Nyx Raid Companion
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: mod_version
+    attributes:
+      label: Mod Version
+      description: Version of Nyx Raid Companion (from build.json, release archive name, or Settings tab)
+      placeholder: e.g. 1.0.0-bc.1
+    validations:
+      required: true
+
+  - type: input
+    id: spt_version
+    attributes:
+      label: SPT Version
+      description: Version of SPT you are running
+      placeholder: e.g. 4.1.6
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: Clear steps to reproduce the issue
+      placeholder: |
+        1. Start SPT Server and open https://127.0.0.1:6969/raidboard
+        2. Select profile ...
+        3. Navigate to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs Actual Behavior
+      description: Describe what you expected to happen and what actually happened
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser / Server Log Snippet
+      description: Relevant SPT server console/log output or browser DevTools console/network errors (remove any personal paths if desired)
+      render: text
+    validations:
+      required: false

@@ -89,7 +89,7 @@ public sealed class PmcLoadoutSnapshotExtractor
         SptDisplayNameResolver? displayNameResolver,
         bool collectEquippedIds)
     {
-        var (equipmentRootId, questRaidRootId, questStashRootId, allItems, itemsById, childrenByParentId) = inventory;
+        var (equipmentRootId, taskRaidRootId, taskStashRootId, allItems, itemsById, childrenByParentId) = inventory;
         if (allItems.Count == 0)
         {
             return (EmptySnapshot, null);
@@ -127,25 +127,26 @@ public sealed class PmcLoadoutSnapshotExtractor
                     label,
                     ClampToInt(entry.Value.Count),
                     ClampToInt(entry.Value.FirCount),
-                    ClampToInt(entry.Value.InSecuredContainerCount));
+                    ClampToInt(entry.Value.InSecuredContainerCount),
+                    ClampToInt(entry.Value.InSpecialSlotCount));
             })
             .OrderBy(static item => item.Label, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var (questRaidItems, questStashItems) = ExtractQuestInventoryItems(
+        var (taskRaidItems, taskStashItems) = ExtractTaskInventoryItems(
             allItems,
             itemsById,
-            questRaidRootId,
-            questStashRootId,
+            taskRaidRootId,
+            taskStashRootId,
             displayNameResolver);
 
         var snapshot = new PmcLoadoutSnapshotDto(
             sortedWeapons,
             equippedGear,
             sortedCarried,
-            questRaidItems,
-            questStashItems);
+            taskRaidItems,
+            taskStashItems);
         return (snapshot, equippedItemIds);
     }
 
@@ -197,18 +198,49 @@ public sealed class PmcLoadoutSnapshotExtractor
                 gearItems.Add(child);
             }
 
-            if (string.Equals(child.SlotId, "Pockets", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(child.SlotId, "Backpack", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(child.SlotId, "Pockets", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateContainerDescendants(child, childrenByParentId, isSecuredContainer: false, carriedTotals);
+                if (equippedItemIds is not null
+                    && !string.IsNullOrEmpty(child.Id)
+                    && childrenByParentId.TryGetValue(child.Id, out var pocketChildren))
+                {
+                    foreach (var pocketChild in pocketChildren)
+                    {
+                        if (IsSpecialSlot(pocketChild.SlotId) && !string.IsNullOrEmpty(pocketChild.Id))
+                        {
+                            equippedItemIds.Add(pocketChild.Id);
+                        }
+                    }
+                }
+
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals);
+            }
+            else if (string.Equals(child.SlotId, "Backpack", StringComparison.OrdinalIgnoreCase))
+            {
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "SecuredContainer", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateContainerDescendants(child, childrenByParentId, isSecuredContainer: true, carriedTotals);
+                if (!string.IsNullOrEmpty(child.Id))
+                {
+                    equippedItemIds?.Add(child.Id);
+                }
+
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SecuredContainer, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "TacticalVest", StringComparison.OrdinalIgnoreCase))
             {
-                AccumulateTacticalVestCargo(child, childrenByParentId, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals, skipDirectArmorInserts: true);
+            }
+            else if (IsSpecialSlot(child.SlotId))
+            {
+                if (!string.IsNullOrEmpty(child.Id))
+                {
+                    equippedItemIds?.Add(child.Id);
+                }
+
+                AddCarriedItem(child, CarriedSlot.SpecialSlot, carriedTotals);
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SpecialSlot, carriedTotals);
             }
         }
 
@@ -260,7 +292,8 @@ public sealed class PmcLoadoutSnapshotExtractor
         TraverseDescendants(
             weapon.Id,
             childrenByParentId,
-            static _ => true,
+            static item => item.SlotId?.StartsWith("patron_in_weapon", StringComparison.OrdinalIgnoreCase) != true
+                && !string.Equals(item.SlotId, "cartridges", StringComparison.OrdinalIgnoreCase),
             descendant =>
             {
                 if (!string.IsNullOrEmpty(descendant.Id))
@@ -360,57 +393,22 @@ public sealed class PmcLoadoutSnapshotExtractor
     private static void AccumulateContainerDescendants(
         ParsedInventoryItem container,
         Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
-        bool isSecuredContainer,
-        Dictionary<string, CarriedAccumulator> carriedTotals)
+        CarriedSlot slot,
+        Dictionary<string, CarriedAccumulator> carriedTotals,
+        bool skipDirectArmorInserts = false)
     {
         if (string.IsNullOrEmpty(container.Id))
         {
             return;
         }
 
-        TraverseDescendants(
-            container.Id,
-            childrenByParentId,
-            static _ => true,
-            descendant => AddCarriedItem(descendant, isSecuredContainer, carriedTotals));
-    }
-
-    private static void AccumulateTacticalVestCargo(
-        ParsedInventoryItem tacticalVest,
-        Dictionary<string, List<ParsedInventoryItem>> childrenByParentId,
-        Dictionary<string, CarriedAccumulator> carriedTotals)
-    {
-        if (string.IsNullOrEmpty(tacticalVest.Id)
-            || !childrenByParentId.TryGetValue(tacticalVest.Id, out var directChildren))
-        {
-            return;
-        }
-
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { tacticalVest.Id };
-        var queue = new Queue<(string ItemId, int Depth)>();
-
-        foreach (var directChild in directChildren)
-        {
-            if (IsArmorInsertSlot(directChild.SlotId))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(directChild.Id) && !visited.Add(directChild.Id))
-            {
-                continue;
-            }
-
-            AddCarriedItem(directChild, isSecuredContainer: false, carriedTotals);
-            if (!string.IsNullOrEmpty(directChild.Id))
-            {
-                queue.Enqueue((directChild.Id, 1));
-            }
-        }
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { container.Id };
+        var queue = new Queue<(string ItemId, int Depth, CarriedSlot Slot)>();
+        queue.Enqueue((container.Id, 0, slot));
 
         while (queue.Count > 0)
         {
-            var (currentId, depth) = queue.Dequeue();
+            var (currentId, depth, parentSlot) = queue.Dequeue();
             if (depth >= MaxTraversalDepth || !childrenByParentId.TryGetValue(currentId, out var children))
             {
                 continue;
@@ -418,15 +416,17 @@ public sealed class PmcLoadoutSnapshotExtractor
 
             foreach (var child in children)
             {
-                if (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id))
+                if ((skipDirectArmorInserts && depth == 0 && IsArmorInsertSlot(child.SlotId))
+                    || (!string.IsNullOrEmpty(child.Id) && !visited.Add(child.Id)))
                 {
                     continue;
                 }
 
-                AddCarriedItem(child, isSecuredContainer: false, carriedTotals);
+                var childSlot = IsSpecialSlot(child.SlotId) ? CarriedSlot.SpecialSlot : parentSlot;
+                AddCarriedItem(child, childSlot, carriedTotals);
                 if (!string.IsNullOrEmpty(child.Id))
                 {
-                    queue.Enqueue((child.Id, depth + 1));
+                    queue.Enqueue((child.Id, depth + 1, childSlot));
                 }
             }
         }
@@ -473,7 +473,7 @@ public sealed class PmcLoadoutSnapshotExtractor
 
     private static void AddCarriedItem(
         ParsedInventoryItem item,
-        bool isSecuredContainer,
+        CarriedSlot slot,
         Dictionary<string, CarriedAccumulator> carriedTotals)
     {
         if (string.IsNullOrEmpty(item.TemplateId))
@@ -488,30 +488,34 @@ public sealed class PmcLoadoutSnapshotExtractor
             acc.FirCount += item.StackCount;
         }
 
-        if (isSecuredContainer)
+        if (slot == CarriedSlot.SecuredContainer)
         {
             acc.InSecuredContainerCount += item.StackCount;
+        }
+        else if (slot == CarriedSlot.SpecialSlot)
+        {
+            acc.InSpecialSlotCount += item.StackCount;
         }
 
         carriedTotals[item.TemplateId] = acc;
     }
 
     private static (
-        IReadOnlyList<QuestInventoryItemDto> QuestRaidItems,
-        IReadOnlyList<QuestInventoryItemDto> QuestStashItems) ExtractQuestInventoryItems(
+        IReadOnlyList<TaskInventoryItemDto> TaskRaidItems,
+        IReadOnlyList<TaskInventoryItemDto> TaskStashItems) ExtractTaskInventoryItems(
         List<ParsedInventoryItem> allItems,
         Dictionary<string, ParsedInventoryItem> itemsById,
-        string? questRaidRootId,
-        string? questStashRootId,
+        string? taskRaidRootId,
+        string? taskStashRootId,
         SptDisplayNameResolver? displayNameResolver)
     {
-        if (string.IsNullOrEmpty(questRaidRootId) && string.IsNullOrEmpty(questStashRootId))
+        if (string.IsNullOrEmpty(taskRaidRootId) && string.IsNullOrEmpty(taskStashRootId))
         {
-            return (Array.Empty<QuestInventoryItemDto>(), Array.Empty<QuestInventoryItemDto>());
+            return (Array.Empty<TaskInventoryItemDto>(), Array.Empty<TaskInventoryItemDto>());
         }
 
-        var questRaidItems = new List<QuestInventoryItemDto>();
-        var questStashItems = new List<QuestInventoryItemDto>();
+        var taskRaidItems = new List<TaskInventoryItemDto>();
+        var taskStashItems = new List<TaskInventoryItemDto>();
 
         foreach (var entry in allItems)
         {
@@ -520,14 +524,14 @@ public sealed class PmcLoadoutSnapshotExtractor
                 continue;
             }
 
-            if (!string.IsNullOrEmpty(questRaidRootId)
-                && string.Equals(entry.Id, questRaidRootId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(taskRaidRootId)
+                && string.Equals(entry.Id, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (!string.IsNullOrEmpty(questStashRootId)
-                && string.Equals(entry.Id, questStashRootId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(taskStashRootId)
+                && string.Equals(entry.Id, taskStashRootId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -541,20 +545,20 @@ public sealed class PmcLoadoutSnapshotExtractor
             var currentParentId = entry.ParentId;
             for (var depth = 0; depth < MaxTraversalDepth && !string.IsNullOrEmpty(currentParentId); depth++)
             {
-                if (!string.IsNullOrEmpty(questRaidRootId)
-                    && string.Equals(currentParentId, questRaidRootId, StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(taskRaidRootId)
+                    && string.Equals(currentParentId, taskRaidRootId, StringComparison.OrdinalIgnoreCase))
                 {
-                    questRaidItems.Add(new QuestInventoryItemDto(
+                    taskRaidItems.Add(new TaskInventoryItemDto(
                         entry.Id,
                         entry.TemplateId,
                         ResolveLabel(entry.TemplateId, displayNameResolver)));
                     break;
                 }
 
-                if (!string.IsNullOrEmpty(questStashRootId)
-                    && string.Equals(currentParentId, questStashRootId, StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(taskStashRootId)
+                    && string.Equals(currentParentId, taskStashRootId, StringComparison.OrdinalIgnoreCase))
                 {
-                    questStashItems.Add(new QuestInventoryItemDto(
+                    taskStashItems.Add(new TaskInventoryItemDto(
                         entry.Id,
                         entry.TemplateId,
                         ResolveLabel(entry.TemplateId, displayNameResolver)));
@@ -570,14 +574,14 @@ public sealed class PmcLoadoutSnapshotExtractor
             }
         }
 
-        return (SortQuestInventoryItems(questRaidItems), SortQuestInventoryItems(questStashItems));
+        return (SortTaskInventoryItems(taskRaidItems), SortTaskInventoryItems(taskStashItems));
     }
 
-    private static IReadOnlyList<QuestInventoryItemDto> SortQuestInventoryItems(List<QuestInventoryItemDto> items)
+    private static IReadOnlyList<TaskInventoryItemDto> SortTaskInventoryItems(List<TaskInventoryItemDto> items)
     {
         if (items.Count == 0)
         {
-            return Array.Empty<QuestInventoryItemDto>();
+            return Array.Empty<TaskInventoryItemDto>();
         }
 
         return items
@@ -587,7 +591,10 @@ public sealed class PmcLoadoutSnapshotExtractor
             .ToArray();
     }
 
-    private static bool IsArmorInsertSlot(string? slotId)
+    private static bool IsSpecialSlot(string? slotId)
+        => slotId?.StartsWith("SpecialSlot", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static bool IsArmorInsertSlot(string? slotId)
     {
         if (string.IsNullOrWhiteSpace(slotId))
         {
@@ -595,6 +602,8 @@ public sealed class PmcLoadoutSnapshotExtractor
         }
 
         return slotId.StartsWith("Soft_armor_", StringComparison.OrdinalIgnoreCase)
+            || slotId.StartsWith("Soft_insert", StringComparison.OrdinalIgnoreCase)
+            || slotId.Equals("Plate", StringComparison.OrdinalIgnoreCase)
             || slotId.EndsWith("_plate", StringComparison.OrdinalIgnoreCase)
             || slotId.StartsWith("Plate_", StringComparison.OrdinalIgnoreCase)
             || ArmorInsertExactSlotIds.Contains(slotId);
@@ -625,10 +634,18 @@ public sealed class PmcLoadoutSnapshotExtractor
         return ranks;
     }
 
+    private enum CarriedSlot
+    {
+        Regular,
+        SecuredContainer,
+        SpecialSlot
+    }
+
     private struct CarriedAccumulator
     {
         public long Count;
         public long FirCount;
         public long InSecuredContainerCount;
+        public long InSpecialSlotCount;
     }
 }

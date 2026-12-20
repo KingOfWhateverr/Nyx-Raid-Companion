@@ -15,13 +15,15 @@ public sealed class RaidBoardSettingsController : ControllerBase
         _logger = logger;
     }
 
+    [HttpGet("api/settings/task-visibility")]
     [HttpGet("api/settings/quest-visibility")]
-    public Task GetQuestVisibilityAsync()
-        => RaidBoardSettingsEndpoints.HandleQuestVisibilityGetAsync(HttpContext, _logger);
+    public Task GetTaskVisibilityAsync()
+        => RaidBoardSettingsEndpoints.HandleTaskVisibilityGetAsync(HttpContext, _logger);
 
+    [HttpPost("api/settings/task-visibility")]
     [HttpPost("api/settings/quest-visibility")]
-    public Task SetQuestVisibilityAsync()
-        => RaidBoardSettingsEndpoints.HandleQuestVisibilityPostAsync(HttpContext, _logger);
+    public Task SetTaskVisibilityAsync()
+        => RaidBoardSettingsEndpoints.HandleTaskVisibilityPostAsync(HttpContext, _logger);
 
     [HttpGet("api/settings/locale")]
     public Task GetLocaleAsync()

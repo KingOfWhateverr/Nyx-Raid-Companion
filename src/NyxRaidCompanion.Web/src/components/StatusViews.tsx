@@ -3,28 +3,28 @@ import { useEffect, useState } from "preact/hooks";
 import {
   type ChoiceForkGroup,
   formatUnlockCountdown,
-  getQuestUnlockRemainingSeconds,
+  getTaskUnlockRemainingSeconds,
   type TraderDerankWarning,
 } from "../domain/progressionIntel";
-import { getQuestStatusCategory, getQuestStatusLabel } from "../domain/questIndex";
 import { summarizeConstraintGroups } from "../domain/raidPrep";
+import { getTaskStatusCategory, getTaskStatusLabel } from "../domain/taskIndex";
 import { formatTime, t } from "../i18n";
 import { getEventBadgeDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore, getActiveLocale } from "../state/store";
-import type { QuestEventMetadataDto, QuestRaidConstraintsDto, QuestStatus } from "../types/api";
+import type { TaskEventMetadataDto, TaskRaidConstraintsDto, TaskStatus } from "../types/api";
 import { IconAlert, IconClock, IconPin, IconRefresh } from "./Icons";
 
-export function QuestStatusBadge({
+export function TaskStatusBadge({
   status,
   compact = false,
 }: {
-  status: QuestStatus;
+  status: TaskStatus;
   compact?: boolean;
 }): JSX.Element {
   const { locale } = useTranslation();
-  const cat = getQuestStatusCategory(status);
-  const label = getQuestStatusLabel(status, locale);
+  const cat = getTaskStatusCategory(status);
+  const label = getTaskStatusLabel(status, locale);
   return <span class={`nrc-status-badge is-${cat} ${compact ? "is-compact" : ""}`}>{label}</span>;
 }
 
@@ -32,7 +32,7 @@ export function EventCategoryBadge({
   event,
   compact = false,
 }: {
-  event: QuestEventMetadataDto | null | undefined;
+  event: TaskEventMetadataDto | null | undefined;
   compact?: boolean;
 }): JSX.Element | null {
   const { locale } = useTranslation();
@@ -48,13 +48,13 @@ export function EventCategoryBadge({
   );
 }
 
-export function PinQuestButton({
-  questId,
+export function PinTaskButton({
+  taskId,
   pinned,
   compact = false,
   showLabel = false,
 }: {
-  questId: string;
+  taskId: string;
   pinned: boolean;
   compact?: boolean;
   showLabel?: boolean;
@@ -69,9 +69,14 @@ export function PinQuestButton({
       aria-pressed={pinned}
       aria-label={title}
       title={title}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         e.stopPropagation();
-        appStore.togglePinnedQuest(questId);
+        appStore.togglePinnedTask(taskId);
       }}
     >
       <IconPin size={compact ? 11 : 13} filled={pinned} />
@@ -121,7 +126,7 @@ export function TimeGateBadge({
 
   useEffect(() => {
     if (!unlockUnix || unlockUnix <= 0) return;
-    if (getQuestUnlockRemainingSeconds(unlockUnix, Date.now()) <= 0) return;
+    if (getTaskUnlockRemainingSeconds(unlockUnix, Date.now()) <= 0) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, [unlockUnix]);
@@ -179,20 +184,20 @@ export function DerankRiskBadge({
 }
 
 export function ChoiceForkBadge({
-  questId,
+  taskId,
   fork,
   compact = false,
-  onOpenQuest,
+  onOpenTask,
 }: {
-  questId: string;
+  taskId: string;
   fork: ChoiceForkGroup | null | undefined;
   compact?: boolean;
-  onOpenQuest?: (questId: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }): JSX.Element | null {
   const { t: tr } = useTranslation();
   if (!fork || fork.options.length <= 1) return null;
 
-  const otherOptions = fork.options.filter((opt) => opt.questId !== questId);
+  const otherOptions = fork.options.filter((opt) => opt.taskId !== taskId);
   if (otherOptions.length === 0) return null;
 
   const title = tr("fork.failsTooltip", {
@@ -204,12 +209,17 @@ export function ChoiceForkBadge({
       type="button"
       class={`nrc-tag nrc-choice-fork-pill ${compact ? "is-compact" : ""}`}
       title={title}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.stopPropagation();
+        }
+      }}
       onClick={(e) => {
         e.stopPropagation();
-        if (onOpenQuest) {
-          onOpenQuest(questId);
+        if (onOpenTask) {
+          onOpenTask(taskId);
         } else {
-          appStore.openQuestDrawer(questId);
+          appStore.openTaskDrawer(taskId);
         }
       }}
     >
@@ -229,7 +239,7 @@ export function RaidConstraintsPills({
   daytimeFrom,
   daytimeTo,
 }: {
-  constraints?: QuestRaidConstraintsDto | null;
+  constraints?: TaskRaidConstraintsDto | null;
   daytimeFrom?: number | null;
   daytimeTo?: number | null;
 }): JSX.Element | null {

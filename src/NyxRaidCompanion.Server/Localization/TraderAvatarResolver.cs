@@ -14,15 +14,26 @@ public sealed class TraderAvatarResolver
     private readonly TradersTable _traders;
     private readonly ImageRouterService _imageRoutes;
     private readonly FileUtil _fileUtil;
+    private readonly string? _imagesDirectory;
 
     public TraderAvatarResolver(
         TradersTable traders,
         ImageRouterService imageRoutes,
         FileUtil fileUtil)
+        : this(traders, imageRoutes, fileUtil, imagesDirectory: null)
+    {
+    }
+
+    internal TraderAvatarResolver(
+        TradersTable traders,
+        ImageRouterService imageRoutes,
+        FileUtil fileUtil,
+        string? imagesDirectory)
     {
         _traders = traders;
         _imageRoutes = imageRoutes;
         _fileUtil = fileUtil;
+        _imagesDirectory = imagesDirectory;
     }
 
     public bool TryGetAvatarFilePath(string? traderId, out string? filePath)
@@ -55,22 +66,139 @@ public sealed class TraderAvatarResolver
     }
 
     private string? ResolveAvatarFilePath(string avatarPath)
+        => ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, avatarPath, _imagesDirectory);
+}
+
+internal static class ImageAssetPathResolver
+{
+    internal static string? ResolveRoute(
+        ImageRouterService imageRoutes, FileUtil fileUtil, string rawPath, string? imagesDirectory)
     {
+        if (!SptImageFiles.TryUnescapeSafely(rawPath.Trim(), out var unescaped)
+            || SptImageFiles.HasUnsafeRawPathToken(unescaped)
+            || !SptImageFiles.IsSafeSingleFileName(Path.GetFileName(unescaped)))
+        {
+            return null;
+        }
+
         try
         {
-            var routeKey = Uri.UnescapeDataString(_fileUtil.StripExtension(avatarPath, true))
-                .ToLowerInvariant();
-            if (!_imageRoutes.ExistsByKey(routeKey))
+            var stripped = fileUtil.StripExtension(rawPath.Trim(), true);
+            if (!SptImageFiles.TryUnescapeSafely(stripped, out var key) || string.IsNullOrWhiteSpace(key)
+                || SptImageFiles.HasUnsafeRawPathToken(key))
             {
                 return null;
             }
 
-            var filePath = _imageRoutes.GetByKey(routeKey);
-            return File.Exists(filePath) ? filePath : null;
+            var lowerKey = key.ToLowerInvariant();
+            var routed = imageRoutes.ExistsByKey(lowerKey) ? imageRoutes.GetByKey(lowerKey) : null;
+            var path = ValidateRouteFile(routed, imagesDirectory);
+            if (path is null && !string.Equals(lowerKey, key, StringComparison.Ordinal) && imageRoutes.ExistsByKey(key))
+            {
+                path = ValidateRouteFile(imageRoutes.GetByKey(key), imagesDirectory);
+            }
+
+            return path;
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            // The avatar is optional; callers already provide a fallback when the asset is unavailable.
+            return null;
+        }
+    }
+
+    internal static bool TryGetFileName(string rawPath, out string fileName)
+    {
+        fileName = string.Empty;
+        if (!SptImageFiles.TryUnescapeSafely(rawPath.Trim(), out var unescaped)
+            || SptImageFiles.HasUnsafeRawPathToken(unescaped))
+        {
+            return false;
+        }
+
+        fileName = Path.GetFileName(unescaped);
+        return SptImageFiles.IsSafeSingleFileName(fileName) && SptImageFiles.IsImageExtension(fileName);
+    }
+
+    private static string? ValidateRouteFile(string? path, string? imagesDirectory)
+    {
+        if (imagesDirectory is not null)
+        {
+            return GetContainedImage(path, imagesDirectory);
+        }
+
+        return GetValidatedRoutedImage(path);
+    }
+
+    internal static string? GetValidatedRoutedImage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !SptImageFiles.IsImageExtension(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(path, AppContext.BaseDirectory);
+            if (!SptImageFiles.IsSafeSingleFileName(Path.GetFileName(fullPath)) || !File.Exists(fullPath))
+            {
+                return null;
+            }
+
+            if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            {
+                return null;
+            }
+
+            if (Path.GetDirectoryName(fullPath) is { Length: > 0 } parentDir
+                && (File.GetAttributes(parentDir) & FileAttributes.ReparsePoint) != 0)
+            {
+                return null;
+            }
+
+            return fullPath;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? GetContainedImage(string? path, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !SptImageFiles.IsImageExtension(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+            var fullPath = Path.GetFullPath(path, AppContext.BaseDirectory);
+            var relative = Path.GetRelativePath(root, fullPath);
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || Path.IsPathRooted(relative) || !SptImageFiles.IsSafeSingleFileName(Path.GetFileName(relative))
+                || !File.Exists(fullPath))
+            {
+                return null;
+            }
+
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            for (string? current = fullPath; current is not null; current = Path.GetDirectoryName(current))
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return null;
+                }
+
+                if (string.Equals(current, root, comparison))
+                {
+                    return fullPath;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
         }
 
         return null;

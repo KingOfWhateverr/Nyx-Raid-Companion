@@ -1,6 +1,7 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using SPTarkov.DI.Annotations;
 
 namespace NyxRaidCompanion.Server.Status;
@@ -8,9 +9,19 @@ namespace NyxRaidCompanion.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class RaidBoardSnapshotCache
 {
-    private readonly ConcurrentDictionary<string, CacheSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly long PruneIntervalTicks = 2 * Stopwatch.Frequency;
 
-    public void Clear() => _slots.Clear();
+    private readonly object _gate = new();
+    private readonly Dictionary<string, CacheSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
+    private long _nextPruneTimestamp;
+
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _slots.Clear();
+        }
+    }
 
     internal T GetOrCreate<T>(
         string category,
@@ -24,8 +35,48 @@ public sealed class RaidBoardSnapshotCache
 
         var normalizedCategory = string.IsNullOrWhiteSpace(category) ? "snapshot" : category.Trim();
         var normalizedProfileId = string.IsNullOrWhiteSpace(profileId) ? "<none>" : profileId.Trim();
-        var slot = _slots.GetOrAdd($"{normalizedCategory}|{normalizedProfileId}", static _ => new CacheSlot());
-        return slot.GetOrCreate(lifetime, factory, canReuse);
+        var key = $"{normalizedCategory}|{normalizedProfileId}";
+        CacheSlot slot;
+        lock (_gate)
+        {
+            PruneExpiredSlots();
+            if (!_slots.TryGetValue(key, out var existing))
+            {
+                existing = new CacheSlot();
+                _slots.Add(key, existing);
+            }
+
+            slot = existing;
+            slot.Users++;
+        }
+
+        try
+        {
+            return slot.GetOrCreate(lifetime, factory, canReuse);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                slot.Users--;
+            }
+        }
+    }
+
+    private void PruneExpiredSlots()
+    {
+        var now = Stopwatch.GetTimestamp();
+        if (now < _nextPruneTimestamp)
+        {
+            return;
+        }
+
+        _nextPruneTimestamp = now + PruneIntervalTicks;
+        foreach (var key in _slots.Where(entry => entry.Value.Users == 0 && entry.Value.IsExpired(now))
+                     .Select(entry => entry.Key).ToArray())
+        {
+            _slots.Remove(key);
+        }
     }
 
     private sealed class CacheSlot
@@ -33,6 +84,11 @@ public sealed class RaidBoardSnapshotCache
         private readonly object _gate = new();
         private object? _value;
         private long _expiresAtTimestamp;
+
+        // Accessed under the cache gate. Idle slots can be removed without racing a factory.
+        public int Users { get; set; }
+
+        public bool IsExpired(long now) => now >= _expiresAtTimestamp;
 
         public T GetOrCreate<T>(TimeSpan lifetime, Func<T> factory, Func<T, bool>? canReuse)
             where T : class

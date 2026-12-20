@@ -15,7 +15,7 @@ public sealed class MapLocaleResolver
         {
             [MapConstants.AnyLocationId] = "map.any_location",
             [MapConstants.SkillId] = "map.skill_progress",
-            [MapConstants.QuestId] = "map.quest_progress",
+            [MapConstants.TaskId] = "map.task_progress",
             [MapConstants.LoyaltyId] = "map.loyalty_progress",
             [MapConstants.GunsmithId] = "map.gunsmith_progress",
             [MapConstants.SellId] = "map.sell_progress",

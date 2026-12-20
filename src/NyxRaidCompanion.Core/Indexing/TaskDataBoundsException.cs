@@ -1,0 +1,41 @@
+using System;
+
+namespace NyxRaidCompanion.Core.Indexing;
+
+/// <summary>
+/// Thrown when task data is missing fields the tracker depends on.
+/// </summary>
+public sealed class TaskDataBoundsException : Exception
+{
+    public TaskDataBoundsException(
+        string message,
+        string? taskId = null,
+        string? category = null,
+        string? conditionType = null,
+        string? path = null,
+        string? rawJsonExcerpt = null,
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+        TaskId = taskId;
+        Category = category;
+        ConditionType = conditionType;
+        Path = path;
+        RawJsonExcerpt = rawJsonExcerpt;
+    }
+
+    /// <summary>Task id tied to the failure, if known.</summary>
+    public string? TaskId { get; }
+
+    /// <summary>Caller-supplied category such as finish, start, fail, visibility, or counter.</summary>
+    public string? Category { get; }
+
+    /// <summary>Condition type tied to the failure, if known.</summary>
+    public string? ConditionType { get; }
+
+    /// <summary>Traversal path for the offending node, if available.</summary>
+    public string? Path { get; }
+
+    /// <summary>Raw JSON excerpt kept for diagnostics.</summary>
+    public string? RawJsonExcerpt { get; }
+}

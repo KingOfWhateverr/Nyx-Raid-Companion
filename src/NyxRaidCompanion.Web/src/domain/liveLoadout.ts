@@ -1,19 +1,23 @@
+import { formatNumber, t } from "../i18n";
 import type {
   AchievementEntryDto,
   AchievementProgressResponseDto,
+  CarriedLoadoutItemDto,
+  CashBalancesDto,
   EquippedWeaponSnapshotDto,
   HideoutActiveCraftDto,
   HideoutProgressResponseDto,
   LoadoutItemRefDto,
   PmcLoadoutSnapshotDto,
-  QuestBranchDto,
-  QuestConditionNodeDto,
-  QuestItemRequirementDto,
-  QuestRaidConstraintsDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskConditionNodeDto,
+  TaskInventoryItemDto,
+  TaskItemRequirementDto,
+  TaskRaidConstraintsDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 import {
   type ItemQualifierInfo,
@@ -21,41 +25,42 @@ import {
   stackMatchesQualifiers,
 } from "./itemAllocation";
 import {
-  type BuiltQuestIndex,
-  extractMapIdsFromRef,
-  flattenObjectives,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  getTrackableObjectives,
-  isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
-  isQuestFailedStatus,
-  type LiveStatusMaps,
-  normalizeMapBucketId,
-  resolveBtrActiveFamilyMember,
-} from "./questIndex";
-import {
   collectMapExfilRequirements,
+  isBringIntoRaidObjectiveType,
+  isOperationalTaskExpired,
   objectiveMatchesMap,
   type RaidPrepExfilRequirement,
   type RaidPrepOptions,
   type RaidPrepSummary,
   summarizeConstraintGroups,
 } from "./raidPrep";
+import {
+  type BuiltTaskIndex,
+  extractMapIdsFromRef,
+  flattenObjectives,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  getTrackableObjectives,
+  isInactiveBtrChoiceTask,
+  isNonRaidMapId,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
+  isTaskFailedStatus,
+  type LiveStatusMaps,
+  normalizeMapBucketId,
+} from "./taskIndex";
 
 // ---------------------------------------------------------------------------
 // Shared Constants & Normalization Helpers
 // ---------------------------------------------------------------------------
 
-const BRING_OR_PLANT_TYPES = new Set([
-  "placebeacon",
-  "leaveitematlocation",
+const TASK_ITEM_PLANT_TYPES = new Set([
   "placeitem",
-  "launchflare",
+  "plant",
+  "leaveitematlocation",
+  "leaveitematlocationcondition",
+  "placebeacon",
 ]);
-
-const QUEST_ITEM_PLANT_TYPES = new Set(["placeitem", "leaveitematlocation", "placebeacon"]);
 
 const MAX_DIFF_BATCH_EVENTS = 30;
 
@@ -90,48 +95,43 @@ function normalizeTplGroups(groups: readonly (readonly string[])[] | null | unde
 }
 
 function isObjectiveComplete(
-  questId: string,
-  obj: Pick<QuestConditionNodeDto, "objectiveId" | "conditionId">,
+  taskId: string,
+  obj: Pick<TaskConditionNodeDto, "objectiveId" | "conditionId">,
   statusMaps: LiveStatusMaps | null | undefined
 ): boolean {
   const live = statusMaps?.objectiveById.get(obj.objectiveId);
   if (live?.state === ObjectiveProgressState.Complete) {
     return true;
   }
-  const completedSet = statusMaps?.completedConditionIdsByQuestId.get(questId);
+  const completedSet = statusMaps?.completedConditionIdsByTaskId.get(taskId);
   if (obj.conditionId && completedSet?.has(obj.conditionId)) {
     return true;
   }
   return false;
 }
 
-function isQuestIncludedForChecklist(
-  quest: QuestBranchDto,
-  status: QuestStatus,
+function isTaskIncludedForChecklist(
+  task: TaskBranchDto,
+  status: TaskStatus,
   includeAvailable: boolean,
-  index: BuiltQuestIndex,
-  statusMaps: LiveStatusMaps | null | undefined
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  pinnedTaskIds?: ReadonlySet<string>
 ): boolean {
-  const btrFamily = index.btrFamilyByQuestId.get(quest.questId);
-  if (btrFamily) {
-    const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
-    if (activeMember) {
-      if (quest.questId !== activeMember) return false;
-    } else if (quest.questId !== btrFamily.summaryQuestId) {
-      return false;
-    }
+  if (isInactiveBtrChoiceTask(task, index, statusMaps, pinnedTaskIds)) {
+    return false;
   }
 
-  if (isQuestActiveStatus(status)) {
+  if (isTaskActiveStatus(status)) {
     return true;
   }
-  if (includeAvailable && isQuestAvailableStatus(status)) {
+  if (includeAvailable && isTaskAvailableStatus(status)) {
     return true;
   }
   return false;
 }
 
-function resolveRequirementLabel(req: QuestItemRequirementDto): string {
+function resolveRequirementLabel(req: TaskItemRequirementDto): string {
   const labels = (req.targetItemLabels ?? []).map((l) => l.trim()).filter(Boolean);
   if (labels.length > 0) {
     return Array.from(new Set(labels)).join(" / ");
@@ -143,7 +143,7 @@ function resolveRequirementLabel(req: QuestItemRequirementDto): string {
   return "(Unknown item)";
 }
 
-function buildQualifiers(req: QuestItemRequirementDto): ItemQualifierInfo {
+function buildQualifiers(req: TaskItemRequirementDto): ItemQualifierInfo {
   return {
     dogtagLevel: req.dogtagLevel ?? null,
     minDurability: req.minDurability ?? null,
@@ -208,26 +208,26 @@ function populatePairLabelMap(
 }
 
 /**
- * Builds a case-normalized templateId -> display label lookup from the quest index
- * and optional live loadout / hideout / repeatable quest payloads.
+ * Builds a case-normalized templateId -> display label lookup from the task index
+ * and optional live loadout / hideout / repeatable task payloads.
  */
 export function buildItemLabelsByTpl(
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   options?: {
-    repeatableQuests?: readonly RepeatableQuestDto[] | null;
+    repeatableTasks?: readonly RepeatableTaskDto[] | null;
     loadout?: PmcLoadoutSnapshotDto | null;
     hideoutProgress?: HideoutProgressResponseDto | null;
   }
 ): Map<string, string> {
   const map = new Map<string, string>();
 
-  const ingestRequiredItems = (reqs: readonly QuestItemRequirementDto[] | null | undefined) => {
+  const ingestRequiredItems = (reqs: readonly TaskItemRequirementDto[] | null | undefined) => {
     for (const req of reqs ?? []) {
       populatePairLabelMap(req.targetItemTpls, req.targetItemLabels, map);
     }
   };
 
-  const ingestRaidConstraints = (rc: QuestRaidConstraintsDto | null | undefined) => {
+  const ingestRaidConstraints = (rc: TaskRaidConstraintsDto | null | undefined) => {
     if (!rc) return;
     populatePairLabelMap(rc.weaponTpls, rc.weaponLabels, map);
     populateGroupLabelMap(rc.weaponModGroups, rc.weaponModGroupLabels, map);
@@ -236,10 +236,9 @@ export function buildItemLabelsByTpl(
     populateGroupLabelMap(rc.equipmentExclusiveGroups, rc.equipmentExclusiveGroupLabels, map);
   };
 
-  for (const quest of questIndex.allQuests) {
+  for (const task of taskIndex.allTasks) {
     const flat =
-      questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     for (const { node } of flat) {
       ingestRequiredItems(node.requiredItems);
       if (node.weaponAssembly) {
@@ -258,7 +257,7 @@ export function buildItemLabelsByTpl(
     }
   }
 
-  for (const rq of options?.repeatableQuests ?? []) {
+  for (const rq of options?.repeatableTasks ?? []) {
     for (const obj of rq.objectives) {
       ingestRequiredItems(obj.requiredItems);
       ingestRaidConstraints(obj.raidConstraints);
@@ -329,7 +328,7 @@ export function buildItemLabelsByTpl(
         map.set(tpl, c.label.trim());
       }
     }
-    for (const q of [...(loadout.questRaidItems ?? []), ...(loadout.questStashItems ?? [])]) {
+    for (const q of [...(loadout.taskRaidItems ?? []), ...(loadout.taskStashItems ?? [])]) {
       const tpl = normalizeTpl(q.templateId);
       if (tpl && q.label?.trim() && !map.has(tpl)) {
         map.set(tpl, q.label.trim());
@@ -370,7 +369,7 @@ export type LoadoutCheckStatus =
 
 export type LoadoutCheckKind =
   | "bring_item"
-  | "quest_item"
+  | "task_item"
   | "exfil_fee"
   | "weapon"
   | "weapon_mod"
@@ -378,22 +377,54 @@ export type LoadoutCheckKind =
   | "forbidden_mod"
   | "forbidden_gear";
 
+export type LoadoutGuidanceKind =
+  | "bring_ready"
+  | "bring_pack_from_stash"
+  | "bring_partial"
+  | "bring_missing"
+  | "task_item_ready"
+  | "task_item_transfer_from_stash"
+  | "task_item_partial"
+  | "task_item_missing"
+  | "exfil_fee_ready"
+  | "exfil_fee_pack_from_stash"
+  | "exfil_fee_missing"
+  | "weapon_equipped"
+  | "weapon_in_stash"
+  | "weapon_missing"
+  | "weapon_mod_mounted"
+  | "weapon_mod_has_forbidden"
+  | "weapon_mod_in_stash"
+  | "weapon_mod_partial"
+  | "weapon_mod_missing"
+  | "forbidden_mod_remove"
+  | "equipment_equipped"
+  | "equipment_partial_in_stash"
+  | "equipment_in_stash"
+  | "equipment_partial_worn"
+  | "equipment_partial_stash"
+  | "equipment_missing"
+  | "forbidden_gear_remove";
+
 export interface RaidLoadoutCheckItem {
   id: string;
   kind: LoadoutCheckKind;
   status: LoadoutCheckStatus;
-  questId: string;
-  questTitle: string;
+  taskId: string;
+  taskTitle: string;
   traderName: string;
   objectiveId: string;
   objectiveText: string;
   label: string;
   detail: string;
+  guidanceKind?: LoadoutGuidanceKind;
+  guidanceParams?: Record<string, string | number>;
   neededCount?: number;
   packedCount?: number;
   inStashCount?: number;
   inSecuredContainerCount?: number;
-  inQuestStashCount?: number;
+  inSpecialSlotCount?: number;
+  inTaskStashCount?: number;
   matchedItems?: string[];
   missingItems?: string[];
   offendingItems?: string[];
@@ -416,24 +447,29 @@ export interface RaidLoadoutEvaluation {
   attentionCount: number;
   missingCount: number;
   forbiddenCount: number;
+  missingMandatoryKeyCount: number;
+  stashMandatoryKeyCount: number;
+  blockedRequiredExfilCount: number;
+  stashRequiredExfilCount: number;
   overallStatus: "ready" | "attention" | "missing" | "forbidden" | "unavailable";
 }
 
 interface NormalizedLoadoutObjective {
-  questId: string;
-  questTitle: string;
+  taskId: string;
+  taskTitle: string;
   traderName: string;
+  taskStatus: TaskStatus;
   objectiveId: string;
-  questType: string;
+  taskType: string;
   objectiveText: string;
   currentProgress: number;
-  requiredItems: QuestItemRequirementDto[] | null;
-  raidConstraints: QuestRaidConstraintsDto | null;
+  requiredItems: TaskItemRequirementDto[] | null;
+  raidConstraints: TaskRaidConstraintsDto | null;
 }
 
 function collectLoadoutObjectives(
   mapId: string,
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options: RaidPrepOptions
 ): NormalizedLoadoutObjective[] {
@@ -445,28 +481,30 @@ function collectLoadoutObjectives(
 
   const includeAvailable = options.includeAvailable ?? false;
   const pinnedOnly = options.pinnedOnly ?? false;
-  const pinnedQuestIds = options.pinnedQuestIds;
+  const pinnedTaskIds = options.pinnedTaskIds;
   const results: NormalizedLoadoutObjective[] = [];
 
-  for (const quest of index.allQuests) {
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (!isQuestIncludedForChecklist(quest, status, includeAvailable, index, statusMaps)) {
+  for (const task of index.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (
+      !isTaskIncludedForChecklist(task, status, includeAvailable, index, statusMaps, pinnedTaskIds)
+    ) {
       continue;
     }
-    if (pinnedOnly && !pinnedQuestIds?.has(quest.questId)) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
       continue;
     }
 
-    const questTitle = getQuestDisplayTitle(quest);
-    const traderName = index.traderById.get(quest.traderId)?.name ?? quest.traderId;
+    const taskTitle = getTaskDisplayTitle(task);
+    const traderName = index.traderById.get(task.traderId)?.name ?? task.traderId;
     const flat =
-      index.flattenedObjectivesByQuestId.get(quest.questId) ?? flattenObjectives(quest.objectives);
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     for (const { node: obj, isLeaf } of flat) {
       if (!isAllMaps && normalizedMap && !objectiveMatchesMap(obj.map, normalizedMap)) {
         continue;
       }
-      if (isObjectiveComplete(quest.questId, obj, statusMaps)) {
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) {
         continue;
       }
       if (!isLeaf && !obj.requiredItems?.length && !obj.weaponAssembly && !obj.raidConstraints) {
@@ -477,11 +515,12 @@ function collectLoadoutObjectives(
       const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
 
       results.push({
-        questId: quest.questId,
-        questTitle,
+        taskId: task.taskId,
+        taskTitle,
         traderName,
+        taskStatus: status,
         objectiveId: obj.objectiveId,
-        questType: obj.questType ?? "",
+        taskType: obj.taskType ?? "",
         objectiveText: obj.conditionText?.trim() || "Complete objective",
         currentProgress,
         requiredItems: obj.requiredItems ?? null,
@@ -490,13 +529,17 @@ function collectLoadoutObjectives(
     }
   }
 
-  for (const rq of options.repeatableQuests ?? []) {
+  const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
+  for (const rq of options.repeatableTasks ?? []) {
+    if (isOperationalTaskExpired(rq, nowSec)) {
+      continue;
+    }
     const isIncludedStatus =
-      isQuestActiveStatus(rq.status) || (includeAvailable && isQuestAvailableStatus(rq.status));
+      isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) {
       continue;
     }
-    if (pinnedOnly && !pinnedQuestIds?.has(rq.questId)) {
+    if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) {
       continue;
     }
 
@@ -510,11 +553,12 @@ function collectLoadoutObjectives(
       }
 
       results.push({
-        questId: rq.questId,
-        questTitle: rq.title,
+        taskId: rq.taskId,
+        taskTitle: rq.title,
         traderName,
+        taskStatus: rq.status,
         objectiveId: obj.objectiveId,
-        questType: obj.conditionType ?? "",
+        taskType: obj.conditionType ?? "",
         objectiveText: obj.text?.trim() || "Complete objective",
         currentProgress: Math.max(0, obj.currentCount),
         requiredItems: obj.requiredItems ?? null,
@@ -545,7 +589,7 @@ function buildOwnedCountByTpl(
 }
 
 function buildConstraintLabelResolver(
-  rc: QuestRaidConstraintsDto,
+  rc: TaskRaidConstraintsDto,
   loadout: PmcLoadoutSnapshotDto
 ): Map<string, string> {
   const map = new Map<string, string>();
@@ -654,7 +698,14 @@ function evaluateModGroupsAgainstStashAndWeapons(
   candidateWeapons: readonly EquippedWeaponSnapshotDto[],
   ownedCountByTpl: ReadonlyMap<string, number>,
   labelResolver: ReadonlyMap<string, string>
-): { status: LoadoutCheckStatus; matchedItems: string[]; missingItems: string[]; detail: string } {
+): {
+  status: LoadoutCheckStatus;
+  matchedItems: string[];
+  missingItems: string[];
+  detail: string;
+  guidanceKind: LoadoutGuidanceKind;
+  guidanceParams: Record<string, string | number>;
+} {
   const candidateModTpls = new Set<string>();
   for (const w of candidateWeapons) {
     const wtpl = normalizeTpl(w.templateId);
@@ -703,20 +754,26 @@ function evaluateModGroupsAgainstStashAndWeapons(
   }
 
   if (bestAllAvailable) {
+    const missingItems = dedupePreserveCase(bestMissing);
     return {
       status: "pack_from_stash",
       matchedItems: dedupePreserveCase(bestMatched),
-      missingItems: dedupePreserveCase(bestMissing),
+      missingItems,
       detail: `Required mod(s) owned in stash (${bestMissing.join(", ")}) — attach before raid`,
+      guidanceKind: "weapon_mod_in_stash",
+      guidanceParams: { items: missingItems.join(", ") },
     };
   }
 
   if (bestMatched.length > 0 || bestScore > 0) {
+    const missingItems = dedupePreserveCase(bestMissing);
     return {
       status: "partial",
       matchedItems: dedupePreserveCase(bestMatched),
-      missingItems: dedupePreserveCase(bestMissing),
+      missingItems,
       detail: `Missing required mod(s): ${bestMissing.join(", ")}`,
+      guidanceKind: "weapon_mod_partial",
+      guidanceParams: { items: missingItems.join(", ") },
     };
   }
 
@@ -725,87 +782,475 @@ function evaluateModGroupsAgainstStashAndWeapons(
     matchedItems: [],
     missingItems: dedupePreserveCase(bestMissing),
     detail: "No matching weapon mod equipped or owned in stash",
+    guidanceKind: "weapon_mod_missing",
+    guidanceParams: {},
   };
 }
 
-function measureCarriedItem(
-  loadout: PmcLoadoutSnapshotDto,
-  tplSet: ReadonlySet<string>
-): { packedOnPmc: number; inSecuredContainer: number } {
-  let packedOnPmc = 0;
-  let inSecuredContainer = 0;
-  for (const carried of loadout.carriedItems ?? []) {
-    if (!tplSet.has(normalizeTpl(carried.templateId))) continue;
-    packedOnPmc += Math.max(0, carried.count);
-    inSecuredContainer += Math.max(0, carried.inSecuredContainerCount);
+const CASH_ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
+const CASH_DOLLARS_TPL = "5696686a4bdc2da3298b456a";
+const CASH_EUROS_TPL = "569668774bdc2da2298b4568";
+
+function isCashCurrencyTemplate(tplLower: string): boolean {
+  return (
+    tplLower === CASH_ROUBLES_TPL || tplLower === CASH_DOLLARS_TPL || tplLower === CASH_EUROS_TPL
+  );
+}
+
+function getCashBalanceForTemplate(
+  tplLower: string,
+  cashBalances?: CashBalancesDto | null
+): number {
+  if (!cashBalances) return 0;
+  if (tplLower === CASH_ROUBLES_TPL) return Math.max(0, cashBalances.rub ?? 0);
+  if (tplLower === CASH_DOLLARS_TPL) return Math.max(0, cashBalances.usd ?? 0);
+  if (tplLower === CASH_EUROS_TPL) return Math.max(0, cashBalances.eur ?? 0);
+  return 0;
+}
+
+function getCarriedSpecialSlotCount(carried: CarriedLoadoutItemDto): number {
+  const raw = (carried as { inSpecialSlotCount?: number | null }).inSpecialSlotCount ?? 0;
+  if (!Number.isFinite(raw) || raw <= 0 || carried.count <= 0) {
+    return 0;
   }
-  return { packedOnPmc, inSecuredContainer };
+  return Math.min(carried.count, raw);
+}
+
+function hasActiveQualifiers(q: ItemQualifierInfo): boolean {
+  return (
+    (q.dogtagLevel !== null && q.dogtagLevel > 0) ||
+    q.minDurability !== null ||
+    q.maxDurability !== null ||
+    q.isEncoded
+  );
+}
+
+function qualifierSpecificity(q: ItemQualifierInfo): number {
+  let score = 0;
+  if (q.dogtagLevel !== null && q.dogtagLevel > 0) score++;
+  if (q.minDurability !== null) score++;
+  if (q.maxDurability !== null) score++;
+  if (q.isEncoded) score++;
+  return score;
+}
+
+function formatCarriedContainerSuffix(inSecuredContainer: number, inSpecialSlot: number): string {
+  if (inSecuredContainer > 0 && inSpecialSlot > 0) {
+    return ` (${inSecuredContainer} in secure container, ${inSpecialSlot} in special slot)`;
+  }
+  if (inSecuredContainer > 0) {
+    return ` (${inSecuredContainer} in secure container)`;
+  }
+  if (inSpecialSlot > 0) {
+    return ` (${inSpecialSlot} in special slot)`;
+  }
+  return "";
+}
+
+interface CarriedPoolEntry {
+  tpl: string;
+  label: string;
+  remainingNonFir: number;
+  remainingFir: number;
+  remainingSecured: number;
+  remainingSpecial: number;
+}
+
+interface StackPoolEntry {
+  stack: RequiredItemInventoryStackDto;
+  tpl: string;
+  remaining: number;
+  remainingCarried: number;
+  idx: number;
+}
+
+interface SharedLoadoutInventoryPool {
+  carriedPool: CarriedPoolEntry[];
+  stackPool: StackPoolEntry[];
+  hasStackCarriedCounts: boolean;
+  remainingTaskRaid: TaskInventoryItemDto[];
+  remainingTaskStash: TaskInventoryItemDto[];
+  cashRemainingByTpl: Map<string, number>;
+  carriedCashRemainingByTpl: Map<string, number>;
+}
+
+function createSharedLoadoutInventoryPool(
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
+  loadout: PmcLoadoutSnapshotDto,
+  cashBalances?: CashBalancesDto | null
+): SharedLoadoutInventoryPool {
+  const carriedPool: CarriedPoolEntry[] = [];
+  for (const carried of loadout.carriedItems ?? []) {
+    const tpl = normalizeTpl(carried.templateId);
+    const total = Math.max(0, carried.count);
+    if (!tpl || total <= 0) continue;
+    const fir = Math.min(total, Math.max(0, carried.firCount ?? 0));
+    const nonFir = Math.max(0, total - fir);
+    const secured = Math.min(total, Math.max(0, carried.inSecuredContainerCount ?? 0));
+    const special = Math.min(Math.max(0, total - secured), getCarriedSpecialSlotCount(carried));
+    carriedPool.push({
+      tpl,
+      label: carried.label,
+      remainingNonFir: nonFir,
+      remainingFir: fir,
+      remainingSecured: secured,
+      remainingSpecial: special,
+    });
+  }
+
+  const stackPool: StackPoolEntry[] = [];
+  const rawStacks = inventoryStacks ?? [];
+  const hasStackCarriedCounts = rawStacks.some((s) => typeof s.carriedCount === "number");
+  for (let i = 0; i < rawStacks.length; i++) {
+    const stack = rawStacks[i];
+    const tpl = normalizeTpl(stack.templateId);
+    if (!tpl || stack.count <= 0) continue;
+    const remainingCarried = Math.min(stack.count, Math.max(0, stack.carriedCount ?? 0));
+    stackPool.push({
+      stack,
+      tpl,
+      remaining: stack.count,
+      remainingCarried,
+      idx: i,
+    });
+  }
+
+  const cashRemainingByTpl = new Map<string, number>();
+  const carriedCashRemainingByTpl = new Map<string, number>();
+  for (const cashTpl of [CASH_ROUBLES_TPL, CASH_DOLLARS_TPL, CASH_EUROS_TPL]) {
+    let stackTotal = 0;
+    let stackCarriedTotal = 0;
+    for (const entry of stackPool) {
+      if (entry.tpl === cashTpl) {
+        stackTotal += entry.remaining;
+        stackCarriedTotal += entry.remainingCarried;
+      }
+    }
+    let carriedTotal = 0;
+    for (const entry of carriedPool) {
+      if (entry.tpl === cashTpl) carriedTotal += entry.remainingNonFir + entry.remainingFir;
+    }
+    const cashTotal = Math.max(
+      stackTotal,
+      carriedTotal,
+      getCashBalanceForTemplate(cashTpl, cashBalances)
+    );
+    const extraCash = Math.max(0, cashTotal - stackTotal);
+    if (extraCash > 0) {
+      cashRemainingByTpl.set(cashTpl, extraCash);
+    }
+    const extraCarriedCash = Math.min(extraCash, Math.max(0, carriedTotal - stackCarriedTotal));
+    if (extraCarriedCash > 0) {
+      carriedCashRemainingByTpl.set(cashTpl, extraCarriedCash);
+    }
+  }
+
+  return {
+    carriedPool,
+    stackPool,
+    hasStackCarriedCounts,
+    remainingTaskRaid: [...(loadout.taskRaidItems ?? [])],
+    remainingTaskStash: [...(loadout.taskStashItems ?? [])],
+    cashRemainingByTpl,
+    carriedCashRemainingByTpl,
+  };
+}
+
+function claimFromSharedInventoryPool(
+  pool: SharedLoadoutInventoryPool,
+  tplSet: Set<string>,
+  qualifiers: ItemQualifierInfo,
+  requiresFir: boolean,
+  needed: number
+): {
+  packedOnPmc: number;
+  inStashCount: number;
+  totalOwned: number;
+  inSecuredContainer: number;
+  inSpecialSlot: number;
+} {
+  const qualifiersActive = hasActiveQualifiers(qualifiers);
+  const matchingStacks = pool.stackPool.filter(
+    (entry) =>
+      entry.remaining > 0 &&
+      stackMatchesQualifiers(tplSet, qualifiers, entry.stack) &&
+      (!requiresFir || entry.stack.foundInRaid === true)
+  );
+  matchingStacks.sort((a, b) => {
+    if (!requiresFir && a.stack.foundInRaid !== b.stack.foundInRaid) {
+      return a.stack.foundInRaid ? 1 : -1;
+    }
+    const dogA = a.stack.dogtagLevel ?? -1;
+    const dogB = b.stack.dogtagLevel ?? -1;
+    if (dogA !== dogB) return dogA - dogB;
+    const durA = a.stack.durabilityPercent ?? -1;
+    const durB = b.stack.durabilityPercent ?? -1;
+    if (durA !== durB) return durA - durB;
+    return a.idx - b.idx;
+  });
+
+  let extraCashAvailable = 0;
+  let extraCarriedCashAvailable = 0;
+  if (!requiresFir && !qualifiersActive) {
+    for (const tpl of tplSet) {
+      extraCashAvailable += pool.cashRemainingByTpl.get(tpl) ?? 0;
+      extraCarriedCashAvailable += pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
+    }
+  }
+
+  const totalFromStacks =
+    matchingStacks.reduce((sum, entry) => sum + entry.remaining, 0) + extraCashAvailable;
+
+  // Measure matching carried units (strictly from stack-qualified carriedCount when provided by server snapshots,
+  // preserving legacy fallback for mock fixtures that omit carriedCount on stacks).
+  const matchingCarried = pool.carriedPool.filter((entry) => {
+    if (!tplSet.has(entry.tpl)) return false;
+    const avail = requiresFir ? entry.remainingFir : entry.remainingNonFir + entry.remainingFir;
+    return avail > 0;
+  });
+
+  const rawCarriedAvailable = matchingCarried.reduce(
+    (sum, entry) =>
+      sum + (requiresFir ? entry.remainingFir : entry.remainingNonFir + entry.remainingFir),
+    0
+  );
+  const effectiveCarriedAvailable = pool.hasStackCarriedCounts
+    ? matchingStacks.reduce((sum, entry) => sum + entry.remainingCarried, 0) +
+      extraCarriedCashAvailable
+    : qualifiersActive
+      ? Math.min(rawCarriedAvailable, totalFromStacks)
+      : rawCarriedAvailable;
+
+  const totalOwned = Math.max(totalFromStacks, effectiveCarriedAvailable);
+  const packedToClaim = Math.min(needed, effectiveCarriedAvailable);
+
+  let remainingCarriedClaim = packedToClaim;
+  let claimedSecured = 0;
+  let claimedSpecial = 0;
+
+  for (const entry of matchingCarried) {
+    if (remainingCarriedClaim <= 0) break;
+    let entryTaken = 0;
+    if (requiresFir) {
+      const takeFir = Math.min(remainingCarriedClaim, entry.remainingFir);
+      entry.remainingFir -= takeFir;
+      entryTaken = takeFir;
+    } else {
+      const takeNonFir = Math.min(remainingCarriedClaim, entry.remainingNonFir);
+      entry.remainingNonFir -= takeNonFir;
+      const takeFir = Math.min(remainingCarriedClaim - takeNonFir, entry.remainingFir);
+      entry.remainingFir -= takeFir;
+      entryTaken = takeNonFir + takeFir;
+    }
+
+    if (entryTaken > 0) {
+      remainingCarriedClaim -= entryTaken;
+      const fromSecured = Math.min(entryTaken, entry.remainingSecured);
+      entry.remainingSecured -= fromSecured;
+      claimedSecured += fromSecured;
+      const fromSpecial = Math.min(entryTaken - fromSecured, entry.remainingSpecial);
+      entry.remainingSpecial -= fromSpecial;
+      claimedSpecial += fromSpecial;
+    }
+  }
+
+  // Also count any additional available carried units beyond `needed` for display accuracy when 1 objective needs < carried
+  const packedOnPmc = effectiveCarriedAvailable;
+  let extraSecured = 0;
+  let extraSpecial = 0;
+  if (packedOnPmc > packedToClaim) {
+    let extraWindow = packedOnPmc - packedToClaim;
+    for (const entry of matchingCarried) {
+      if (extraWindow <= 0) break;
+      const avail = requiresFir ? entry.remainingFir : entry.remainingNonFir + entry.remainingFir;
+      const consider = Math.min(extraWindow, avail);
+      const sec = Math.min(consider, entry.remainingSecured);
+      const spec = Math.min(consider - sec, entry.remainingSpecial);
+      extraSecured += sec;
+      extraSpecial += spec;
+      extraWindow -= consider;
+    }
+  }
+
+  // Claim up to `needed` total units from stackPool (+ cash supplement) so subsequent objectives share remaining inventory
+  if (pool.hasStackCarriedCounts) {
+    let carriedStackToClaim = packedToClaim;
+    for (const entry of matchingStacks) {
+      if (carriedStackToClaim <= 0) break;
+      const takeCarried = Math.min(carriedStackToClaim, entry.remainingCarried, entry.remaining);
+      if (takeCarried <= 0) continue;
+      entry.remainingCarried -= takeCarried;
+      entry.remaining -= takeCarried;
+      carriedStackToClaim -= takeCarried;
+    }
+    if (carriedStackToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (carriedStackToClaim <= 0) break;
+        const carriedCashRem = pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
+        if (carriedCashRem <= 0) continue;
+        const take = Math.min(carriedStackToClaim, carriedCashRem);
+        pool.carriedCashRemainingByTpl.set(tpl, carriedCashRem - take);
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        pool.cashRemainingByTpl.set(tpl, Math.max(0, cashRem - take));
+        carriedStackToClaim -= take;
+      }
+    }
+
+    let stashUnitsToClaim = Math.max(0, Math.min(needed, totalFromStacks) - packedToClaim);
+    for (const entry of matchingStacks) {
+      if (stashUnitsToClaim <= 0) break;
+      const stashAvail = Math.max(0, entry.remaining - entry.remainingCarried);
+      if (stashAvail <= 0) continue;
+      const take = Math.min(stashUnitsToClaim, stashAvail);
+      entry.remaining -= take;
+      stashUnitsToClaim -= take;
+    }
+    if (stashUnitsToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (stashUnitsToClaim <= 0) break;
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        const carriedCashRem = pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
+        const stashCashRem = Math.max(0, cashRem - carriedCashRem);
+        if (stashCashRem <= 0) continue;
+        const take = Math.min(stashUnitsToClaim, stashCashRem);
+        pool.cashRemainingByTpl.set(tpl, cashRem - take);
+        stashUnitsToClaim -= take;
+      }
+    }
+    if (stashUnitsToClaim > 0) {
+      for (const entry of matchingStacks) {
+        if (stashUnitsToClaim <= 0) break;
+        const take = Math.min(stashUnitsToClaim, entry.remaining);
+        entry.remaining -= take;
+        entry.remainingCarried = Math.min(entry.remainingCarried, entry.remaining);
+        stashUnitsToClaim -= take;
+      }
+    }
+  } else {
+    let stackUnitsToClaim = Math.min(needed, totalFromStacks);
+    for (const entry of matchingStacks) {
+      if (stackUnitsToClaim <= 0) break;
+      const take = Math.min(stackUnitsToClaim, entry.remaining);
+      entry.remaining -= take;
+      stackUnitsToClaim -= take;
+    }
+    if (stackUnitsToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (stackUnitsToClaim <= 0) break;
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        if (cashRem <= 0) continue;
+        const take = Math.min(stackUnitsToClaim, cashRem);
+        pool.cashRemainingByTpl.set(tpl, cashRem - take);
+        stackUnitsToClaim -= take;
+      }
+    }
+  }
+
+  const inStashCount = Math.max(0, totalOwned - packedOnPmc);
+  return {
+    packedOnPmc,
+    inStashCount,
+    totalOwned,
+    inSecuredContainer: claimedSecured + extraSecured,
+    inSpecialSlot: claimedSpecial + extraSpecial,
+  };
 }
 
 function evaluateExfilFeeCheck(
   exfil: RaidPrepExfilRequirement,
-  index: BuiltQuestIndex,
-  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
-  loadout: PmcLoadoutSnapshotDto
+  index: BuiltTaskIndex,
+  pool: SharedLoadoutInventoryPool
 ): RaidLoadoutCheckItem | null {
   const normTpl = normalizeTpl(exfil.requiredItemTpl);
   const needed = Math.max(0, exfil.requiredItemCount ?? 0);
   if (!normTpl || needed <= 0) {
     return null;
   }
-
-  const tplSet = new Set([normTpl]);
-  const { packedOnPmc, inSecuredContainer } = measureCarriedItem(loadout, tplSet);
-
-  let totalFromStacks = 0;
-  for (const stack of inventoryStacks ?? []) {
-    if (stack.count <= 0) continue;
-    if (normalizeTpl(stack.templateId) === normTpl) {
-      totalFromStacks += stack.count;
-    }
+  const passageLower = exfil.passageRequirement.trim().toLowerCase();
+  if (
+    !exfil.isPaidVex &&
+    passageLower !== "transferitem" &&
+    passageLower !== "secrettransferitem"
+  ) {
+    return null;
   }
 
-  const totalOwned = Math.max(totalFromStacks, packedOnPmc);
-  const inStashCount = Math.max(0, totalOwned - packedOnPmc);
+  const isActualCurrencyFee = exfil.isPaidVex && isCashCurrencyTemplate(normTpl);
+  const tplSet = new Set([normTpl]);
+  const emptyQualifiers: ItemQualifierInfo = {
+    dogtagLevel: null,
+    minDurability: null,
+    maxDurability: null,
+    isEncoded: false,
+  };
+  const { packedOnPmc, inStashCount, totalOwned, inSecuredContainer, inSpecialSlot } =
+    claimFromSharedInventoryPool(pool, tplSet, emptyQualifiers, false, needed);
+
   const itemLabel = exfil.requiredItemLabel?.trim() || exfil.requiredItemTpl || normTpl;
+  const containerSuffix = formatCarriedContainerSuffix(inSecuredContainer, inSpecialSlot);
 
   let status: LoadoutCheckStatus;
   let detail: string;
+  let guidanceKind: LoadoutGuidanceKind;
+  let guidanceParams: Record<string, string | number>;
   if (packedOnPmc >= needed) {
     status = "ready";
-    detail =
-      inSecuredContainer > 0
-        ? `${packedOnPmc}/${needed} carried on PMC (${inSecuredContainer} in secure container) for ${exfil.displayName}`
-        : `${packedOnPmc}/${needed} carried on PMC for ${exfil.displayName}`;
+    detail = `${packedOnPmc}/${needed} carried on PMC${containerSuffix} for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_ready";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      secured: inSecuredContainer,
+      special: inSpecialSlot,
+      exfil: exfil.displayName,
+    };
   } else if (totalOwned >= needed) {
     status = "pack_from_stash";
     detail = `${packedOnPmc}/${needed} carried · ${inStashCount} in stash — pack for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_pack_from_stash";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      stash: inStashCount,
+      exfil: exfil.displayName,
+    };
   } else {
     status = "missing";
     detail = `${totalOwned}/${needed} owned — bring ${itemLabel} for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_missing";
+    guidanceParams = {
+      owned: totalOwned,
+      needed,
+      item: itemLabel,
+      exfil: exfil.displayName,
+    };
   }
 
-  const primaryQuestId = exfil.questIds[0] ?? "";
-  const primaryQuest = primaryQuestId ? index.questById.get(primaryQuestId) : undefined;
-  const traderName = primaryQuest
-    ? (index.traderById.get(primaryQuest.traderId)?.name ?? primaryQuest.traderId)
+  const primaryTaskId = exfil.taskIds[0] ?? "";
+  const primaryTask = primaryTaskId ? index.taskById.get(primaryTaskId) : undefined;
+  const traderName = primaryTask
+    ? (index.traderById.get(primaryTask.traderId)?.name ?? primaryTask.traderId)
     : "Exfil";
+  const checkKind: LoadoutCheckKind = isActualCurrencyFee ? "exfil_fee" : "bring_item";
 
   return {
-    id: `exfil_fee|${exfil.key}`,
-    kind: "exfil_fee",
+    id: `${checkKind}|${exfil.key}`,
+    kind: checkKind,
     status,
-    questId: primaryQuestId,
-    questTitle: exfil.questTitles.length > 0 ? exfil.questTitles.join(" · ") : exfil.displayName,
+    taskId: primaryTaskId,
+    taskTitle: exfil.taskTitles.length > 0 ? exfil.taskTitles.join(" · ") : exfil.displayName,
     traderName,
     objectiveId: exfil.key,
     objectiveText: exfil.objectiveSummaries[0] || exfil.displayName,
     label: `${exfil.displayName} · ${itemLabel}`,
     detail,
+    guidanceKind,
+    guidanceParams,
     neededCount: needed,
     packedCount: packedOnPmc,
     inStashCount,
     inSecuredContainerCount: inSecuredContainer,
+    ...(inSpecialSlot > 0 ? { inSpecialSlotCount: inSpecialSlot } : {}),
     matchedItems: packedOnPmc > 0 ? [itemLabel] : undefined,
     missingItems: packedOnPmc >= needed ? [] : [itemLabel],
     exfilName: exfil.exitName,
@@ -816,9 +1261,9 @@ function evaluateExfilFeeCheck(
 
 function evaluateBringItemCheck(
   obj: NormalizedLoadoutObjective,
-  req: QuestItemRequirementDto,
-  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
-  loadout: PmcLoadoutSnapshotDto
+  req: TaskItemRequirementDto,
+  needed: number,
+  pool: SharedLoadoutInventoryPool
 ): RaidLoadoutCheckItem | null {
   const tpls = normalizeTplList(req.targetItemTpls);
   if (tpls.length === 0) {
@@ -827,109 +1272,143 @@ function evaluateBringItemCheck(
 
   const tplSet = new Set(tpls);
   const label = resolveRequirementLabel(req);
-  const baseQty = Math.max(1, req.quantity || 1);
-  const needed = Math.max(0, baseQty - Math.max(0, obj.currentProgress));
-  if (needed <= 0) {
-    return null;
-  }
 
   const primaryKey = tpls[0] ?? label.toLowerCase();
 
-  if (req.isQuestItem === true) {
-    const matchedRaid = (loadout.questRaidItems ?? []).filter((item) =>
-      tplSet.has(normalizeTpl(item.templateId))
-    );
-    const matchedStash = (loadout.questStashItems ?? []).filter((item) =>
-      tplSet.has(normalizeTpl(item.templateId))
-    );
+  if (req.isTaskItem === true) {
+    const matchedRaid: TaskInventoryItemDto[] = [];
+    for (const item of pool.remainingTaskRaid) {
+      if (tplSet.has(normalizeTpl(item.templateId))) {
+        matchedRaid.push(item);
+      }
+    }
+    const matchedStash: TaskInventoryItemDto[] = [];
+    for (const item of pool.remainingTaskStash) {
+      if (tplSet.has(normalizeTpl(item.templateId))) {
+        matchedStash.push(item);
+      }
+    }
+
     const packedOnPmc = matchedRaid.length;
-    const inQuestStash = matchedStash.length;
-    const totalQuestItems = packedOnPmc + inQuestStash;
+    const inTaskStash = matchedStash.length;
+    const totalTaskItems = packedOnPmc + inTaskStash;
+
+    // Consume up to `needed` from shared taskRaidItems first, then taskStashItems
+    const toClaimRaid = Math.min(needed, packedOnPmc);
+    if (toClaimRaid > 0) {
+      const claimedRaidIds = new Set(matchedRaid.slice(0, toClaimRaid));
+      pool.remainingTaskRaid = pool.remainingTaskRaid.filter((item) => !claimedRaidIds.has(item));
+    }
+    const toClaimStash = Math.min(Math.max(0, needed - toClaimRaid), inTaskStash);
+    if (toClaimStash > 0) {
+      const claimedStashIds = new Set(matchedStash.slice(0, toClaimStash));
+      pool.remainingTaskStash = pool.remainingTaskStash.filter(
+        (item) => !claimedStashIds.has(item)
+      );
+    }
 
     let status: LoadoutCheckStatus;
     let detail: string;
+    let guidanceKind: LoadoutGuidanceKind;
+    let guidanceParams: Record<string, string | number>;
     if (packedOnPmc >= needed) {
       status = "ready";
-      detail = `${packedOnPmc}/${needed} in quest raid inventory`;
-    } else if (totalQuestItems >= needed) {
+      detail = `${packedOnPmc}/${needed} in task raid inventory`;
+      guidanceKind = "task_item_ready";
+      guidanceParams = { packed: packedOnPmc, needed };
+    } else if (totalTaskItems >= needed) {
       status = "pack_from_stash";
-      detail = `${packedOnPmc}/${needed} on PMC · ${inQuestStash} in Quest Stash — transfer before raid`;
-    } else if (totalQuestItems > 0) {
+      detail = `${packedOnPmc}/${needed} on PMC · ${inTaskStash} in Task Stash — transfer before raid`;
+      guidanceKind = "task_item_transfer_from_stash";
+      guidanceParams = { packed: packedOnPmc, needed, taskStash: inTaskStash };
+    } else if (totalTaskItems > 0) {
       status = "partial";
-      detail = `${packedOnPmc}/${needed} on PMC · ${inQuestStash} in Quest Stash`;
+      detail = `${packedOnPmc}/${needed} on PMC · ${inTaskStash} in Task Stash`;
+      guidanceKind = "task_item_partial";
+      guidanceParams = { packed: packedOnPmc, needed, taskStash: inTaskStash };
     } else {
       status = "missing";
-      detail = `0/${needed} in quest inventory`;
+      detail = `0/${needed} in task inventory`;
+      guidanceKind = "task_item_missing";
+      guidanceParams = { needed };
     }
 
     return {
-      id: `${obj.questId}|${obj.objectiveId}|quest_item|${primaryKey}`,
-      kind: "quest_item",
+      id: `${obj.taskId}|${obj.objectiveId}|task_item|${primaryKey}`,
+      kind: "task_item",
       status,
-      questId: obj.questId,
-      questTitle: obj.questTitle,
+      taskId: obj.taskId,
+      taskTitle: obj.taskTitle,
       traderName: obj.traderName,
       objectiveId: obj.objectiveId,
       objectiveText: obj.objectiveText,
       label,
       detail,
+      guidanceKind,
+      guidanceParams,
       neededCount: needed,
       packedCount: packedOnPmc,
-      inQuestStashCount: inQuestStash,
+      inTaskStashCount: inTaskStash,
       matchedItems:
         matchedRaid.length > 0 ? dedupePreserveCase(matchedRaid.map((i) => i.label)) : undefined,
       missingItems: packedOnPmc >= needed ? [] : [label],
     };
   }
 
-  const { packedOnPmc, inSecuredContainer } = measureCarriedItem(loadout, tplSet);
-
   const qualifiers = buildQualifiers(req);
-  let totalFromStacks = 0;
-  for (const stack of inventoryStacks ?? []) {
-    if (stack.count <= 0) continue;
-    if (stackMatchesQualifiers(tplSet, qualifiers, stack)) {
-      totalFromStacks += stack.count;
-    }
-  }
-
-  const totalOwned = Math.max(totalFromStacks, packedOnPmc);
-  const inStashCount = Math.max(0, totalOwned - packedOnPmc);
+  const { packedOnPmc, inStashCount, totalOwned, inSecuredContainer, inSpecialSlot } =
+    claimFromSharedInventoryPool(pool, tplSet, qualifiers, req.foundInRaid === true, needed);
+  const containerSuffix = formatCarriedContainerSuffix(inSecuredContainer, inSpecialSlot);
 
   let status: LoadoutCheckStatus;
   let detail: string;
+  let guidanceKind: LoadoutGuidanceKind;
+  let guidanceParams: Record<string, string | number>;
   if (packedOnPmc >= needed) {
     status = "ready";
-    detail =
-      inSecuredContainer > 0
-        ? `${packedOnPmc}/${needed} packed on PMC (${inSecuredContainer} in secure container)`
-        : `${packedOnPmc}/${needed} packed on PMC`;
+    detail = `${packedOnPmc}/${needed} packed on PMC${containerSuffix}`;
+    guidanceKind = "bring_ready";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      secured: inSecuredContainer,
+      special: inSpecialSlot,
+    };
   } else if (totalOwned >= needed) {
     status = "pack_from_stash";
     detail = `${packedOnPmc}/${needed} packed · ${inStashCount} in stash — pack before raid`;
+    guidanceKind = "bring_pack_from_stash";
+    guidanceParams = { packed: packedOnPmc, needed, stash: inStashCount };
   } else if (totalOwned > 0) {
     status = "partial";
     detail = `${totalOwned}/${needed} owned (${packedOnPmc} packed, ${inStashCount} in stash)`;
+    guidanceKind = "bring_partial";
+    guidanceParams = { owned: totalOwned, needed, packed: packedOnPmc, stash: inStashCount };
   } else {
     status = "missing";
     detail = `0/${needed} owned`;
+    guidanceKind = "bring_missing";
+    guidanceParams = { needed };
   }
 
   return {
-    id: `${obj.questId}|${obj.objectiveId}|bring|${primaryKey}`,
+    id: `${obj.taskId}|${obj.objectiveId}|bring|${primaryKey}`,
     kind: "bring_item",
     status,
-    questId: obj.questId,
-    questTitle: obj.questTitle,
+    taskId: obj.taskId,
+    taskTitle: obj.taskTitle,
     traderName: obj.traderName,
     objectiveId: obj.objectiveId,
     objectiveText: obj.objectiveText,
     label,
     detail,
+    guidanceKind,
+    guidanceParams,
     neededCount: needed,
     packedCount: packedOnPmc,
     inStashCount,
     inSecuredContainerCount: inSecuredContainer,
+    ...(inSpecialSlot > 0 ? { inSpecialSlotCount: inSpecialSlot } : {}),
     matchedItems: packedOnPmc > 0 ? [label] : undefined,
     missingItems: packedOnPmc >= needed ? [] : [label],
   };
@@ -972,16 +1451,18 @@ function evaluateCandidateWeaponMods(params: {
   const uniqueOffending = dedupePreserveCase(offendingModLabels);
   if (uniqueOffending.length > 0) {
     checks.push({
-      id: `${obj.questId}|${obj.objectiveId}|forbidden_mod`,
+      id: `${obj.taskId}|${obj.objectiveId}|forbidden_mod`,
       kind: "forbidden_mod",
       status: "forbidden_equipped",
-      questId: obj.questId,
-      questTitle: obj.questTitle,
+      taskId: obj.taskId,
+      taskTitle: obj.taskTitle,
       traderName: obj.traderName,
       objectiveId: obj.objectiveId,
       objectiveText: obj.objectiveText,
       label: `Forbidden mod: ${uniqueOffending.join(", ")}`,
       detail: `Remove forbidden mod(s) from equipped weapon: ${uniqueOffending.join(", ")}`,
+      guidanceKind: "forbidden_mod_remove",
+      guidanceParams: { items: uniqueOffending.join(", ") },
       offendingItems: uniqueOffending,
     });
   }
@@ -992,32 +1473,39 @@ function evaluateCandidateWeaponMods(params: {
     );
     if (cleanMatch?.matchedMods) {
       checks.push({
-        id: `${obj.questId}|${obj.objectiveId}|weapon_mod`,
+        id: `${obj.taskId}|${obj.objectiveId}|weapon_mod`,
         kind: "weapon_mod",
         status: "ready",
-        questId: obj.questId,
-        questTitle: obj.questTitle,
+        taskId: obj.taskId,
+        taskTitle: obj.taskTitle,
         traderName: obj.traderName,
         objectiveId: obj.objectiveId,
         objectiveText: obj.objectiveText,
         label: modLabel,
         detail: `Mounted on ${cleanMatch.weapon.label}: ${cleanMatch.matchedMods.join(" + ")}`,
+        guidanceKind: "weapon_mod_mounted",
+        guidanceParams: {
+          weapon: cleanMatch.weapon.label,
+          mods: cleanMatch.matchedMods.join(" + "),
+        },
         matchedItems: cleanMatch.matchedMods,
       });
     } else {
       const violatedMatch = weaponAnalysis.find((entry) => entry.matchedMods !== null);
       if (violatedMatch?.matchedMods) {
         checks.push({
-          id: `${obj.questId}|${obj.objectiveId}|weapon_mod`,
+          id: `${obj.taskId}|${obj.objectiveId}|weapon_mod`,
           kind: "weapon_mod",
           status: "partial",
-          questId: obj.questId,
-          questTitle: obj.questTitle,
+          taskId: obj.taskId,
+          taskTitle: obj.taskTitle,
           traderName: obj.traderName,
           objectiveId: obj.objectiveId,
           objectiveText: obj.objectiveText,
           label: modLabel,
           detail: `Required mod(s) mounted on ${violatedMatch.weapon.label}, but weapon has forbidden mod(s)`,
+          guidanceKind: "weapon_mod_has_forbidden",
+          guidanceParams: { weapon: violatedMatch.weapon.label },
           matchedItems: violatedMatch.matchedMods,
         });
       } else {
@@ -1028,16 +1516,18 @@ function evaluateCandidateWeaponMods(params: {
           labelResolver
         );
         checks.push({
-          id: `${obj.questId}|${obj.objectiveId}|weapon_mod`,
+          id: `${obj.taskId}|${obj.objectiveId}|weapon_mod`,
           kind: "weapon_mod",
           status: modEval.status,
-          questId: obj.questId,
-          questTitle: obj.questTitle,
+          taskId: obj.taskId,
+          taskTitle: obj.taskTitle,
           traderName: obj.traderName,
           objectiveId: obj.objectiveId,
           objectiveText: obj.objectiveText,
           label: modLabel,
           detail: modEval.detail,
+          guidanceKind: modEval.guidanceKind,
+          guidanceParams: modEval.guidanceParams,
           matchedItems: modEval.matchedItems.length > 0 ? modEval.matchedItems : undefined,
           missingItems: modEval.missingItems.length > 0 ? modEval.missingItems : undefined,
         });
@@ -1050,7 +1540,7 @@ function evaluateCandidateWeaponMods(params: {
 
 function evaluateObjectiveWeaponConstraints(
   obj: NormalizedLoadoutObjective,
-  rc: QuestRaidConstraintsDto,
+  rc: TaskRaidConstraintsDto,
   loadout: PmcLoadoutSnapshotDto,
   ownedCountByTpl: ReadonlyMap<string, number>,
   labelResolver: ReadonlyMap<string, string>
@@ -1097,11 +1587,11 @@ function evaluateObjectiveWeaponConstraints(
   if (matchingWeapons.length === 0) {
     const weaponInStash = weaponTpls.some((tpl) => (ownedCountByTpl.get(tpl) ?? 0) > 0);
     checks.push({
-      id: `${obj.questId}|${obj.objectiveId}|weapon`,
+      id: `${obj.taskId}|${obj.objectiveId}|weapon`,
       kind: "weapon",
       status: weaponInStash ? "pack_from_stash" : "missing",
-      questId: obj.questId,
-      questTitle: obj.questTitle,
+      taskId: obj.taskId,
+      taskTitle: obj.taskTitle,
       traderName: obj.traderName,
       objectiveId: obj.objectiveId,
       objectiveText: obj.objectiveText,
@@ -1109,6 +1599,8 @@ function evaluateObjectiveWeaponConstraints(
       detail: weaponInStash
         ? "Required weapon in stash — equip before raid"
         : "No matching weapon equipped or in stash",
+      guidanceKind: weaponInStash ? "weapon_in_stash" : "weapon_missing",
+      guidanceParams: { item: weaponLabel },
       missingItems: [weaponLabel],
     });
 
@@ -1120,16 +1612,18 @@ function evaluateObjectiveWeaponConstraints(
         labelResolver
       );
       checks.push({
-        id: `${obj.questId}|${obj.objectiveId}|weapon_mod`,
+        id: `${obj.taskId}|${obj.objectiveId}|weapon_mod`,
         kind: "weapon_mod",
         status: modEval.status,
-        questId: obj.questId,
-        questTitle: obj.questTitle,
+        taskId: obj.taskId,
+        taskTitle: obj.taskTitle,
         traderName: obj.traderName,
         objectiveId: obj.objectiveId,
         objectiveText: obj.objectiveText,
         label: modLabel,
         detail: modEval.detail,
+        guidanceKind: modEval.guidanceKind,
+        guidanceParams: modEval.guidanceParams,
         matchedItems: modEval.matchedItems.length > 0 ? modEval.matchedItems : undefined,
         missingItems: modEval.missingItems.length > 0 ? modEval.missingItems : undefined,
       });
@@ -1138,18 +1632,21 @@ function evaluateObjectiveWeaponConstraints(
     return checks;
   }
 
+  const matchedWeaponNames = dedupePreserveCase(matchingWeapons.map((w) => w.label));
   checks.push({
-    id: `${obj.questId}|${obj.objectiveId}|weapon`,
+    id: `${obj.taskId}|${obj.objectiveId}|weapon`,
     kind: "weapon",
     status: "ready",
-    questId: obj.questId,
-    questTitle: obj.questTitle,
+    taskId: obj.taskId,
+    taskTitle: obj.taskTitle,
     traderName: obj.traderName,
     objectiveId: obj.objectiveId,
     objectiveText: obj.objectiveText,
     label: weaponLabel,
-    detail: `Equipped: ${dedupePreserveCase(matchingWeapons.map((w) => w.label)).join(", ")}`,
-    matchedItems: dedupePreserveCase(matchingWeapons.map((w) => w.label)),
+    detail: `Equipped: ${matchedWeaponNames.join(", ")}`,
+    guidanceKind: "weapon_equipped",
+    guidanceParams: { items: matchedWeaponNames.join(", ") },
+    matchedItems: matchedWeaponNames,
   });
 
   checks.push(
@@ -1169,7 +1666,7 @@ function evaluateObjectiveWeaponConstraints(
 
 function evaluateObjectiveEquipmentConstraints(
   obj: NormalizedLoadoutObjective,
-  rc: QuestRaidConstraintsDto,
+  rc: TaskRaidConstraintsDto,
   loadout: PmcLoadoutSnapshotDto,
   ownedCountByTpl: ReadonlyMap<string, number>,
   labelResolver: ReadonlyMap<string, string>
@@ -1252,50 +1749,74 @@ function evaluateObjectiveEquipmentConstraints(
 
     if (satisfiedWorn) {
       checks.push({
-        id: `${obj.questId}|${obj.objectiveId}|equipment`,
+        id: `${obj.taskId}|${obj.objectiveId}|equipment`,
         kind: "equipment",
         status: "ready",
-        questId: obj.questId,
-        questTitle: obj.questTitle,
+        taskId: obj.taskId,
+        taskTitle: obj.taskTitle,
         traderName: obj.traderName,
         objectiveId: obj.objectiveId,
         objectiveText: obj.objectiveText,
         label: eqSummaryLabel,
         detail: `Equipped: ${satisfiedWorn.join(" + ")}`,
+        guidanceKind: "equipment_equipped",
+        guidanceParams: { items: satisfiedWorn.join(" + ") },
         matchedItems: satisfiedWorn,
         missingItems: [],
       });
     } else if (bestOption) {
       let status: LoadoutCheckStatus;
       let detail: string;
+      let guidanceKind: LoadoutGuidanceKind;
+      let guidanceParams: Record<string, string | number>;
       if (bestOption.allMissingOwned) {
         status = "pack_from_stash";
-        detail =
-          bestOption.worn.length > 0
-            ? `Wearing ${bestOption.worn.join(" + ")}; equip ${bestOption.missingLabels.join(" + ")} from stash`
-            : `Owned in stash — equip ${bestOption.missingLabels.join(" + ")}`;
+        if (bestOption.worn.length > 0) {
+          detail = `Wearing ${bestOption.worn.join(" + ")}; equip ${bestOption.missingLabels.join(" + ")} from stash`;
+          guidanceKind = "equipment_partial_in_stash";
+          guidanceParams = {
+            worn: bestOption.worn.join(" + "),
+            missing: bestOption.missingLabels.join(" + "),
+          };
+        } else {
+          detail = `Owned in stash — equip ${bestOption.missingLabels.join(" + ")}`;
+          guidanceKind = "equipment_in_stash";
+          guidanceParams = { missing: bestOption.missingLabels.join(" + ") };
+        }
       } else if (bestOption.worn.length > 0 || bestOption.ownedMissingCount > 0) {
         status = "partial";
-        detail =
-          bestOption.worn.length > 0
-            ? `Wearing ${bestOption.worn.join(" + ")}; missing ${bestOption.missingLabels.join(", ")}`
-            : `Partially owned in stash; missing ${bestOption.missingLabels.join(", ")}`;
+        if (bestOption.worn.length > 0) {
+          detail = `Wearing ${bestOption.worn.join(" + ")}; missing ${bestOption.missingLabels.join(", ")}`;
+          guidanceKind = "equipment_partial_worn";
+          guidanceParams = {
+            worn: bestOption.worn.join(" + "),
+            missing: bestOption.missingLabels.join(", "),
+          };
+        } else {
+          detail = `Partially owned in stash; missing ${bestOption.missingLabels.join(", ")}`;
+          guidanceKind = "equipment_partial_stash";
+          guidanceParams = { missing: bestOption.missingLabels.join(", ") };
+        }
       } else {
         status = "missing";
         detail = `Missing required gear: ${bestOption.missingLabels.join(", ")}`;
+        guidanceKind = "equipment_missing";
+        guidanceParams = { missing: bestOption.missingLabels.join(", ") };
       }
 
       checks.push({
-        id: `${obj.questId}|${obj.objectiveId}|equipment`,
+        id: `${obj.taskId}|${obj.objectiveId}|equipment`,
         kind: "equipment",
         status,
-        questId: obj.questId,
-        questTitle: obj.questTitle,
+        taskId: obj.taskId,
+        taskTitle: obj.taskTitle,
         traderName: obj.traderName,
         objectiveId: obj.objectiveId,
         objectiveText: obj.objectiveText,
         label: eqSummaryLabel,
         detail,
+        guidanceKind,
+        guidanceParams,
         matchedItems: bestOption.worn.length > 0 ? bestOption.worn : undefined,
         missingItems: bestOption.missingLabels,
       });
@@ -1340,16 +1861,18 @@ function evaluateObjectiveEquipmentConstraints(
     const uniqueOffendingGear = dedupePreserveCase(offendingGear);
     if (uniqueOffendingGear.length > 0) {
       checks.push({
-        id: `${obj.questId}|${obj.objectiveId}|forbidden_gear`,
+        id: `${obj.taskId}|${obj.objectiveId}|forbidden_gear`,
         kind: "forbidden_gear",
         status: "forbidden_equipped",
-        questId: obj.questId,
-        questTitle: obj.questTitle,
+        taskId: obj.taskId,
+        taskTitle: obj.taskTitle,
         traderName: obj.traderName,
         objectiveId: obj.objectiveId,
         objectiveText: obj.objectiveText,
         label: `Forbidden gear: ${uniqueOffendingGear.join(", ")}`,
         detail: `Remove forbidden equipped item(s): ${uniqueOffendingGear.join(", ")}`,
+        guidanceKind: "forbidden_gear_remove",
+        guidanceParams: { items: uniqueOffendingGear.join(", ") },
         offendingItems: uniqueOffendingGear,
       });
     }
@@ -1359,12 +1882,12 @@ function evaluateObjectiveEquipmentConstraints(
 }
 
 /**
- * Evaluates the live PMC loadout snapshot against incomplete quest objectives on `mapId`
- * (or `"all"` maps) for bring/plant items, quest items, weapons, weapon mods, and gear constraints.
+ * Evaluates the live PMC loadout snapshot against incomplete task objectives on `mapId`
+ * (or `"all"` maps) for bring/plant items, task items, weapons, weapon mods, and gear constraints.
  */
 export function evaluateRaidLoadout(
   mapId: string,
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   loadout: PmcLoadoutSnapshotDto | null | undefined,
@@ -1380,45 +1903,120 @@ export function evaluateRaidLoadout(
       attentionCount: 0,
       missingCount: 0,
       forbiddenCount: 0,
+      missingMandatoryKeyCount: 0,
+      stashMandatoryKeyCount: 0,
+      blockedRequiredExfilCount: 0,
+      stashRequiredExfilCount: 0,
       overallStatus: "unavailable",
     };
   }
 
   const objectives = collectLoadoutObjectives(mapId, index, statusMaps, options);
   const ownedCountByTpl = buildOwnedCountByTpl(inventoryStacks, loadout);
+  const sharedPool = createSharedLoadoutInventoryPool(
+    inventoryStacks,
+    loadout,
+    options.cashBalances
+  );
   const checks: RaidLoadoutCheckItem[] = [];
 
+  // Allocate carried/stash items across all bring/plant objectives using deterministic priority
+  // (active before available, FIR before non-FIR, stricter qualifiers first) while preserving display order.
+  interface PendingBringSlot {
+    obj: NormalizedLoadoutObjective;
+    req: TaskItemRequirementDto;
+    needed: number;
+    checksSlotIndex: number;
+    priorityTuple: [number, number, number, number, number];
+  }
+
+  const pendingSlots: PendingBringSlot[] = [];
+  const bringByTarget = new Map<string, PendingBringSlot>();
+  const placeholderChecks: Array<RaidLoadoutCheckItem | null> = [];
+  let jobOrder = 0;
+
   for (const obj of objectives) {
-    const qType = obj.questType.trim().toLowerCase();
-    if (BRING_OR_PLANT_TYPES.has(qType) && obj.requiredItems && obj.requiredItems.length > 0) {
+    if (obj.requiredItems && obj.requiredItems.length > 0) {
       for (const req of obj.requiredItems) {
-        const itemCheck = evaluateBringItemCheck(obj, req, inventoryStacks, loadout);
-        if (itemCheck) {
-          checks.push(itemCheck);
+        if (!isBringIntoRaidObjectiveType(obj.taskType, req.foundInRaid)) {
+          continue;
         }
+        const needed = Math.max(1, req.quantity || 1) - Math.max(0, obj.currentProgress);
+        if (needed <= 0) continue;
+        const q = buildQualifiers(req);
+        const tpls = normalizeTplList(req.targetItemTpls);
+        // Only pool requirements that can consume the same inventory stacks.
+        const key = req.isTaskItem
+          ? null
+          : JSON.stringify([obj.taskId, tpls.sort(), req.foundInRaid === true, q]);
+        const existing = key && bringByTarget.get(key);
+        if (existing) {
+          existing.needed += needed;
+          continue;
+        }
+        const slot: PendingBringSlot = {
+          obj,
+          req,
+          needed,
+          checksSlotIndex: placeholderChecks.length,
+          priorityTuple: [
+            isTaskActiveStatus(obj.taskStatus) ? 0 : 1,
+            req.foundInRaid ? 0 : 1,
+            -qualifierSpecificity(q),
+            tpls.length,
+            jobOrder++,
+          ],
+        };
+        if (key) bringByTarget.set(key, slot);
+        pendingSlots.push(slot);
+        placeholderChecks.push(null);
       }
     }
 
     if (obj.raidConstraints) {
       const labelResolver = buildConstraintLabelResolver(obj.raidConstraints, loadout);
-      checks.push(
-        ...evaluateObjectiveWeaponConstraints(
-          obj,
-          obj.raidConstraints,
-          loadout,
-          ownedCountByTpl,
-          labelResolver
-        )
-      );
-      checks.push(
-        ...evaluateObjectiveEquipmentConstraints(
-          obj,
-          obj.raidConstraints,
-          loadout,
-          ownedCountByTpl,
-          labelResolver
-        )
-      );
+      for (const c of evaluateObjectiveWeaponConstraints(
+        obj,
+        obj.raidConstraints,
+        loadout,
+        ownedCountByTpl,
+        labelResolver
+      )) {
+        placeholderChecks.push(c);
+      }
+      for (const c of evaluateObjectiveEquipmentConstraints(
+        obj,
+        obj.raidConstraints,
+        loadout,
+        ownedCountByTpl,
+        labelResolver
+      )) {
+        placeholderChecks.push(c);
+      }
+    }
+  }
+
+  pendingSlots.sort((a, b) => {
+    for (let i = 0; i < a.priorityTuple.length; i++) {
+      if (a.priorityTuple[i] !== b.priorityTuple[i]) {
+        return a.priorityTuple[i] - b.priorityTuple[i];
+      }
+    }
+    return 0;
+  });
+
+  for (const slot of pendingSlots) {
+    placeholderChecks[slot.checksSlotIndex] = evaluateBringItemCheck(
+      slot.obj,
+      slot.req,
+      slot.needed,
+      sharedPool
+    );
+  }
+
+  for (const item of placeholderChecks) {
+    if (item) {
+      checks.push(item);
     }
   }
 
@@ -1444,7 +2042,7 @@ export function evaluateRaidLoadout(
         : collectMapExfilRequirements(mapId, index, statusMaps, options);
 
   for (const exfil of exfilReqs) {
-    const exfilCheck = evaluateExfilFeeCheck(exfil, index, inventoryStacks, loadout);
+    const exfilCheck = evaluateExfilFeeCheck(exfil, index, sharedPool);
     if (exfilCheck) {
       checks.push(exfilCheck);
     }
@@ -1473,12 +2071,55 @@ export function evaluateRaidLoadout(
     }
   }
 
+  let missingMandatoryKeyCount = 0;
+  let stashMandatoryKeyCount = 0;
+  for (const key of options.plan?.requiredKeys ?? []) {
+    if (key.optional) continue;
+    if (key.status === "missing") {
+      missingMandatoryKeyCount++;
+    } else if (key.status === "in_stash") {
+      stashMandatoryKeyCount++;
+    }
+  }
+
+  let blockedRequiredExfilCount = 0;
+  let stashRequiredExfilCount = 0;
+  if (
+    exfilReqs.length > 0 &&
+    options.plan?.exfilReadiness &&
+    options.plan.exfilReadiness.length > 0
+  ) {
+    const requiredExitNames = new Set<string>();
+    const requiredDisplayNames = new Set<string>();
+    for (const exfil of exfilReqs) {
+      const exitLower = exfil.exitName.trim().toLowerCase();
+      if (exitLower) requiredExitNames.add(exitLower);
+      const displayLower = exfil.displayName.trim().toLowerCase();
+      if (displayLower) requiredDisplayNames.add(displayLower);
+    }
+
+    for (const exfilItem of options.plan.exfilReadiness) {
+      const exitLower = exfilItem.exitName.trim().toLowerCase();
+      const displayLower = exfilItem.displayName.trim().toLowerCase();
+      const isRequired =
+        (exitLower !== "" && requiredExitNames.has(exitLower)) ||
+        (displayLower !== "" && requiredDisplayNames.has(displayLower));
+      if (!isRequired) continue;
+
+      if (exfilItem.status === "blocked" || exfilItem.status === "missing") {
+        blockedRequiredExfilCount++;
+      } else if (exfilItem.status === "in_stash") {
+        stashRequiredExfilCount++;
+      }
+    }
+  }
+
   let overallStatus: RaidLoadoutEvaluation["overallStatus"] = "ready";
   if (forbiddenCount > 0) {
     overallStatus = "forbidden";
-  } else if (missingCount > 0) {
+  } else if (missingCount > 0 || missingMandatoryKeyCount > 0 || blockedRequiredExfilCount > 0) {
     overallStatus = "missing";
-  } else if (attentionCount > 0) {
+  } else if (attentionCount > 0 || stashMandatoryKeyCount > 0 || stashRequiredExfilCount > 0) {
     overallStatus = "attention";
   }
 
@@ -1491,44 +2132,48 @@ export function evaluateRaidLoadout(
     attentionCount,
     missingCount,
     forbiddenCount,
+    missingMandatoryKeyCount,
+    stashMandatoryKeyCount,
+    blockedRequiredExfilCount,
+    stashRequiredExfilCount,
     overallStatus,
   };
 }
 
 // ---------------------------------------------------------------------------
-// B. In-Raid Quest Inventory Risk Analyzer
+// B. In-Raid Task Inventory Risk Analyzer
 // ---------------------------------------------------------------------------
 
-export type QuestInventoryRecommendedAction = "turn_in_now" | "plant_on_map" | "keep_safe";
+export type TaskInventoryRecommendedAction = "turn_in_now" | "plant_on_map" | "keep_safe";
 
-export interface QuestInventoryLinkedQuest {
-  questId: string;
-  questTitle: string;
+export interface TaskInventoryLinkedTask {
+  taskId: string;
+  taskTitle: string;
   traderId: string;
   traderName: string;
-  questStatus: QuestStatus;
+  taskStatus: TaskStatus;
   objectiveId: string;
   objectiveType: string;
   objectiveText: string;
   mapId: string | null;
   mapName: string | null;
-  action: QuestInventoryRecommendedAction;
+  action: TaskInventoryRecommendedAction;
   isRepeatable?: boolean;
 }
 
-export interface QuestInventoryRiskItem {
+export interface TaskInventoryRiskItem {
   itemId: string;
   templateId: string;
   label: string;
   isAtRiskInRaidPouch: boolean;
-  recommendedAction: QuestInventoryRecommendedAction;
-  linkedQuests: QuestInventoryLinkedQuest[];
+  recommendedAction: TaskInventoryRecommendedAction;
+  linkedTasks: TaskInventoryLinkedTask[];
 }
 
-export interface QuestInventoryRiskAnalysis {
+export interface TaskInventoryRiskAnalysis {
   hasLoadoutData: boolean;
-  raidItems: QuestInventoryRiskItem[];
-  stashItems: QuestInventoryRiskItem[];
+  raidItems: TaskInventoryRiskItem[];
+  stashItems: TaskInventoryRiskItem[];
   atRiskCount: number;
   stashCount: number;
   turnInNowCount: number;
@@ -1536,7 +2181,7 @@ export interface QuestInventoryRiskAnalysis {
   riskSignature: string;
 }
 
-function actionPriority(action: QuestInventoryRecommendedAction): number {
+function actionPriority(action: TaskInventoryRecommendedAction): number {
   switch (action) {
     case "turn_in_now":
       return 3;
@@ -1547,49 +2192,50 @@ function actionPriority(action: QuestInventoryRecommendedAction): number {
   }
 }
 
-function classifyQuestInventoryAction(
+function classifyTaskInventoryAction(
   objectiveType: string,
-  questStatus: QuestStatus
-): QuestInventoryRecommendedAction {
-  if (!isQuestActiveStatus(questStatus)) {
+  taskStatus: TaskStatus
+): TaskInventoryRecommendedAction {
+  if (!isTaskActiveStatus(taskStatus)) {
     return "keep_safe";
   }
   if (isHandInObjectiveType(objectiveType)) {
     return "turn_in_now";
   }
   const lower = objectiveType.trim().toLowerCase();
-  if (QUEST_ITEM_PLANT_TYPES.has(lower)) {
+  if (TASK_ITEM_PLANT_TYPES.has(lower)) {
     return "plant_on_map";
   }
   return "keep_safe";
 }
 
-function addLinkedQuestCandidate(
-  bucketMap: Map<string, Map<string, QuestInventoryLinkedQuest>>,
+function addLinkedTaskCandidate(
+  bucketMap: Map<string, Map<string, TaskInventoryLinkedTask>>,
   tpl: string,
-  candidate: QuestInventoryLinkedQuest
+  candidate: TaskInventoryLinkedTask
 ): void {
-  let byQuest = bucketMap.get(tpl);
-  if (!byQuest) {
-    byQuest = new Map();
-    bucketMap.set(tpl, byQuest);
+  let byTask = bucketMap.get(tpl);
+  if (!byTask) {
+    byTask = new Map();
+    bucketMap.set(tpl, byTask);
   }
-  const existing = byQuest.get(candidate.questId);
+  const existing = byTask.get(candidate.taskId);
   if (!existing || actionPriority(candidate.action) > actionPriority(existing.action)) {
-    byQuest.set(candidate.questId, candidate);
+    byTask.set(candidate.taskId, candidate);
   }
 }
 
 /**
- * Analyzes in-raid quest pouch items (`questRaidItems`, lost on death) and quest stash items
- * (`questStashItems`) against incomplete objectives to recommend immediate turn-ins or plantings.
+ * Analyzes in-raid task pouch items (`taskRaidItems`, lost on death) and task stash items
+ * (`taskStashItems`) against incomplete objectives to recommend immediate turn-ins or plantings.
  */
-export function analyzeQuestInventory(
+export function analyzeTaskInventory(
   loadout: PmcLoadoutSnapshotDto | null | undefined,
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  repeatableQuests?: readonly RepeatableQuestDto[] | null
-): QuestInventoryRiskAnalysis {
+  repeatableTasks?: readonly RepeatableTaskDto[] | null,
+  options?: { nowUnix?: number }
+): TaskInventoryRiskAnalysis {
   if (!loadout) {
     return {
       hasLoadoutData: false,
@@ -1603,52 +2249,45 @@ export function analyzeQuestInventory(
     };
   }
 
-  const primaryByTpl = new Map<string, Map<string, QuestInventoryLinkedQuest>>();
-  const fallbackByTpl = new Map<string, Map<string, QuestInventoryLinkedQuest>>();
+  const primaryByTpl = new Map<string, Map<string, TaskInventoryLinkedTask>>();
+  const fallbackByTpl = new Map<string, Map<string, TaskInventoryLinkedTask>>();
 
-  for (const quest of questIndex.allQuests) {
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (status === QuestStatus.Success) {
+  for (const task of taskIndex.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (status === TaskStatus.Success) {
       continue;
     }
 
-    const btrFamily = questIndex.btrFamilyByQuestId.get(quest.questId);
-    if (btrFamily) {
-      const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
-      if (activeMember) {
-        if (quest.questId !== activeMember) continue;
-      } else if (quest.questId !== btrFamily.summaryQuestId) {
-        continue;
-      }
+    if (isInactiveBtrChoiceTask(task, taskIndex, statusMaps)) {
+      continue;
     }
 
-    const isPrimaryScope = isQuestActiveStatus(status) || isQuestAvailableStatus(status);
+    const isPrimaryScope = isTaskActiveStatus(status) || isTaskAvailableStatus(status);
     const targetMap = isPrimaryScope ? primaryByTpl : fallbackByTpl;
-    const questTitle = getQuestDisplayTitle(quest);
-    const traderName = questIndex.traderById.get(quest.traderId)?.name ?? quest.traderId;
+    const taskTitle = getTaskDisplayTitle(task);
+    const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
     const flat =
-      questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     for (const { node: obj } of flat) {
       if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
-      if (isObjectiveComplete(quest.questId, obj, statusMaps)) continue;
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) continue;
 
-      const objType = obj.questType ?? "";
-      const action = isPrimaryScope ? classifyQuestInventoryAction(objType, status) : "keep_safe";
+      const objType = obj.taskType ?? "";
+      const action = isPrimaryScope ? classifyTaskInventoryAction(objType, status) : "keep_safe";
       const mapIds = extractMapIdsFromRef(obj.map);
       const primaryMapId = mapIds[0] ?? null;
       const primaryMapName =
-        (primaryMapId ? questIndex.mapById.get(primaryMapId)?.name : null) ?? obj.map?.name ?? null;
+        (primaryMapId ? taskIndex.mapById.get(primaryMapId)?.name : null) ?? obj.map?.name ?? null;
 
       for (const req of obj.requiredItems) {
         for (const tpl of normalizeTplList(req.targetItemTpls)) {
-          addLinkedQuestCandidate(targetMap, tpl, {
-            questId: quest.questId,
-            questTitle,
-            traderId: quest.traderId,
+          addLinkedTaskCandidate(targetMap, tpl, {
+            taskId: task.taskId,
+            taskTitle,
+            traderId: task.traderId,
             traderName,
-            questStatus: status,
+            taskStatus: status,
             objectiveId: obj.objectiveId,
             objectiveType: objType,
             objectiveText: obj.conditionText?.trim() || "Complete objective",
@@ -1662,33 +2301,32 @@ export function analyzeQuestInventory(
     }
   }
 
-  for (const rq of repeatableQuests ?? []) {
-    if (rq.status === QuestStatus.Success) continue;
-    const isPrimaryScope = isQuestActiveStatus(rq.status);
+  const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
+  for (const rq of repeatableTasks ?? []) {
+    if (rq.status === TaskStatus.Success || isOperationalTaskExpired(rq, nowSec)) continue;
+    const isPrimaryScope = isTaskActiveStatus(rq.status);
     const targetMap = isPrimaryScope ? primaryByTpl : fallbackByTpl;
     const traderName =
-      rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+      rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
 
     for (const obj of rq.objectives) {
       if (obj.state === ObjectiveProgressState.Complete) continue;
       if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
       const objType = obj.conditionType ?? "";
-      const action = isPrimaryScope
-        ? classifyQuestInventoryAction(objType, rq.status)
-        : "keep_safe";
+      const action = isPrimaryScope ? classifyTaskInventoryAction(objType, rq.status) : "keep_safe";
       const mapIds = extractMapIdsFromRef(obj.map);
       const primaryMapId = mapIds[0] ?? null;
       const primaryMapName =
-        (primaryMapId ? questIndex.mapById.get(primaryMapId)?.name : null) ?? obj.map?.name ?? null;
+        (primaryMapId ? taskIndex.mapById.get(primaryMapId)?.name : null) ?? obj.map?.name ?? null;
 
       for (const req of obj.requiredItems) {
         for (const tpl of normalizeTplList(req.targetItemTpls)) {
-          addLinkedQuestCandidate(targetMap, tpl, {
-            questId: rq.questId,
-            questTitle: rq.title,
+          addLinkedTaskCandidate(targetMap, tpl, {
+            taskId: rq.taskId,
+            taskTitle: rq.title,
             traderId: rq.traderId,
             traderName,
-            questStatus: rq.status,
+            taskStatus: rq.status,
             objectiveId: obj.objectiveId,
             objectiveType: objType,
             objectiveText: obj.text?.trim() || "Complete objective",
@@ -1703,20 +2341,19 @@ export function analyzeQuestInventory(
   }
 
   const projectItem = (
-    item: PmcLoadoutSnapshotDto["questRaidItems"][number],
+    item: PmcLoadoutSnapshotDto["taskRaidItems"][number],
     isAtRiskInRaidPouch: boolean
-  ): QuestInventoryRiskItem => {
+  ): TaskInventoryRiskItem => {
     const tpl = normalizeTpl(item.templateId);
     const primaryLinks = primaryByTpl.get(tpl);
     const fallbackLinks = !primaryLinks || primaryLinks.size === 0 ? fallbackByTpl.get(tpl) : null;
-    const linkedQuests = Array.from((primaryLinks ?? fallbackLinks)?.values() ?? []).sort(
+    const linkedTasks = Array.from((primaryLinks ?? fallbackLinks)?.values() ?? []).sort(
       (a, b) =>
         actionPriority(b.action) - actionPriority(a.action) ||
-        a.questTitle.localeCompare(b.questTitle)
+        a.taskTitle.localeCompare(b.taskTitle)
     );
 
-    const recommendedAction: QuestInventoryRecommendedAction =
-      linkedQuests[0]?.action ?? "keep_safe";
+    const recommendedAction: TaskInventoryRecommendedAction = linkedTasks[0]?.action ?? "keep_safe";
 
     return {
       itemId: item.itemId,
@@ -1724,12 +2361,12 @@ export function analyzeQuestInventory(
       label: item.label?.trim() || item.templateId,
       isAtRiskInRaidPouch,
       recommendedAction,
-      linkedQuests,
+      linkedTasks,
     };
   };
 
-  const raidItems = (loadout.questRaidItems ?? []).map((item) => projectItem(item, true));
-  const stashItems = (loadout.questStashItems ?? []).map((item) => projectItem(item, false));
+  const raidItems = (loadout.taskRaidItems ?? []).map((item) => projectItem(item, true));
+  const stashItems = (loadout.taskStashItems ?? []).map((item) => projectItem(item, false));
 
   let turnInNowCount = 0;
   let plantOnMapCount = 0;
@@ -1738,7 +2375,7 @@ export function analyzeQuestInventory(
     else if (entry.recommendedAction === "plant_on_map") plantOnMapCount++;
   }
 
-  const riskSignature = (loadout.questRaidItems ?? [])
+  const riskSignature = (loadout.taskRaidItems ?? [])
     .map((item) => `${normalizeTpl(item.itemId)}:${normalizeTpl(item.templateId)}`)
     .sort()
     .join("|");
@@ -1761,54 +2398,76 @@ export function analyzeQuestInventory(
 
 export interface HandInReadyAlert {
   id: string;
-  questId: string;
-  questTitle: string;
+  taskId: string;
+  taskTitle: string;
   traderId: string;
   traderName: string;
-  questStatus: QuestStatus;
+  taskStatus: TaskStatus;
   objectiveId: string;
   objectiveText: string;
   itemLabel: string;
   templateIds: string[];
   foundInRaid: boolean;
-  isQuestItem: boolean;
+  isTaskItem: boolean;
   remainingNeeded: number;
   matchingOwned: number;
-  inQuestRaidCount?: number;
-  inQuestStashCount?: number;
+  inTaskRaidCount?: number;
+  inTaskStashCount?: number;
   isRepeatable?: boolean;
 }
 
 export interface HandInReadySummary {
   alerts: HandInReadyAlert[];
   byTraderId: Map<string, number>;
-  byQuestId: Map<string, HandInReadyAlert[]>;
+  byTaskId: Map<string, HandInReadyAlert[]>;
 }
 
 /**
  * Finds incomplete hand-in (`HandoverItem` / `ItemHandover` / `ItemDelivery`) objectives across
- * active quests and active repeatables that the player already has enough matching items to submit.
+ * active tasks and active repeatables that the player already has enough matching items to submit.
  */
 export function findHandInReadyObjectives(
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   loadout?: PmcLoadoutSnapshotDto | null,
-  options?: { repeatableQuests?: readonly RepeatableQuestDto[] }
+  options?: { repeatableTasks?: readonly RepeatableTaskDto[]; nowUnix?: number }
 ): HandInReadySummary {
-  const alerts: HandInReadyAlert[] = [];
-
-  const evaluateObjectiveReq = (params: {
-    questId: string;
-    questTitle: string;
+  interface HandInCandidate {
+    taskId: string;
+    taskTitle: string;
     traderId: string;
     traderName: string;
-    questStatus: QuestStatus;
+    taskStatus: TaskStatus;
     objectiveId: string;
     objectiveText: string;
     currentProgress: number;
-    req: QuestItemRequirementDto;
+    req: TaskItemRequirementDto;
     isRepeatable: boolean;
+    isKappaRequired: boolean;
+    tpls: string[];
+    tplSet: Set<string>;
+    qualifiers: ItemQualifierInfo;
+    specificity: number;
+    remainingNeeded: number;
+    order: number;
+  }
+
+  const candidates: HandInCandidate[] = [];
+  let candidateOrder = 0;
+
+  const enqueueCandidate = (params: {
+    taskId: string;
+    taskTitle: string;
+    traderId: string;
+    traderName: string;
+    taskStatus: TaskStatus;
+    objectiveId: string;
+    objectiveText: string;
+    currentProgress: number;
+    req: TaskItemRequirementDto;
+    isRepeatable: boolean;
+    isKappaRequired: boolean;
   }) => {
     const { req } = params;
     if (!req || req.quantity <= 0) return;
@@ -1820,110 +2479,66 @@ export function findHandInReadyObjectives(
     const remainingNeeded = Math.max(0, req.quantity - alreadyHandedOver);
     if (remainingNeeded <= 0) return;
 
-    const tplSet = new Set(tpls);
-    const isQuestItem = req.isQuestItem === true;
-    let matchingOwned = 0;
-    let inQuestRaidCount: number | undefined;
-    let inQuestStashCount: number | undefined;
-
-    if (isQuestItem) {
-      if (loadout) {
-        inQuestRaidCount = (loadout.questRaidItems ?? []).filter((item) =>
-          tplSet.has(normalizeTpl(item.templateId))
-        ).length;
-        inQuestStashCount = (loadout.questStashItems ?? []).filter((item) =>
-          tplSet.has(normalizeTpl(item.templateId))
-        ).length;
-        matchingOwned = inQuestRaidCount + inQuestStashCount;
-      }
-    } else {
-      const qualifiers = buildQualifiers(req);
-      for (const stack of inventoryStacks ?? []) {
-        if (stack.count <= 0) continue;
-        if (req.foundInRaid && stack.foundInRaid !== true) continue;
-        if (stackMatchesQualifiers(tplSet, qualifiers, stack)) {
-          matchingOwned += stack.count;
-        }
-      }
-    }
-
-    if (matchingOwned < remainingNeeded) {
-      return;
-    }
-
-    const itemLabel = resolveRequirementLabel(req);
-    alerts.push({
-      id: `${params.questId}|${params.objectiveId}|${tpls[0]}`,
-      questId: params.questId,
-      questTitle: params.questTitle,
-      traderId: params.traderId,
-      traderName: params.traderName,
-      questStatus: params.questStatus,
-      objectiveId: params.objectiveId,
-      objectiveText: params.objectiveText,
-      itemLabel,
-      templateIds: req.targetItemTpls.map((t) => t.trim()).filter(Boolean),
-      foundInRaid: req.foundInRaid,
-      isQuestItem,
+    const qualifiers = buildQualifiers(req);
+    candidates.push({
+      ...params,
+      tpls,
+      tplSet: new Set(tpls),
+      qualifiers,
+      specificity: qualifierSpecificity(qualifiers),
       remainingNeeded,
-      matchingOwned,
-      inQuestRaidCount,
-      inQuestStashCount,
-      isRepeatable: params.isRepeatable,
+      order: candidateOrder++,
     });
   };
 
-  for (const quest of questIndex.allQuests) {
-    const status = getQuestStatus(quest.questId, statusMaps);
-    if (!isQuestActiveStatus(status)) {
+  for (const task of taskIndex.allTasks) {
+    const status = getTaskStatus(task.taskId, statusMaps);
+    if (!isTaskActiveStatus(status)) {
+      continue;
+    }
+    if (isInactiveBtrChoiceTask(task, taskIndex, statusMaps)) {
       continue;
     }
 
-    const btrFamily = questIndex.btrFamilyByQuestId.get(quest.questId);
-    if (btrFamily) {
-      const activeMember = resolveBtrActiveFamilyMember(btrFamily, statusMaps);
-      if (activeMember && quest.questId !== activeMember) {
-        continue;
-      }
-    }
-
-    const questTitle = getQuestDisplayTitle(quest);
-    const traderName = questIndex.traderById.get(quest.traderId)?.name ?? quest.traderId;
+    const taskTitle = getTaskDisplayTitle(task);
+    const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
+    const isKappaRequired = taskIndex.kappaRequiredIds.has(task.taskId);
     const flat =
-      questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
 
     for (const { node: obj } of flat) {
-      if (!isHandInObjectiveType(obj.questType)) continue;
-      if (isObjectiveComplete(quest.questId, obj, statusMaps)) continue;
+      if (!isHandInObjectiveType(obj.taskType)) continue;
+      if (isObjectiveComplete(task.taskId, obj, statusMaps)) continue;
       if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
 
       const live = statusMaps?.objectiveById.get(obj.objectiveId);
       const currentProgress = live?.progress?.current ?? live?.quantity?.current ?? 0;
 
       for (const req of obj.requiredItems) {
-        evaluateObjectiveReq({
-          questId: quest.questId,
-          questTitle,
-          traderId: quest.traderId,
+        enqueueCandidate({
+          taskId: task.taskId,
+          taskTitle,
+          traderId: task.traderId,
           traderName,
-          questStatus: status,
+          taskStatus: status,
           objectiveId: obj.objectiveId,
           objectiveText: obj.conditionText?.trim() || "Hand over item",
           currentProgress,
           req,
           isRepeatable: false,
+          isKappaRequired,
         });
       }
     }
   }
 
-  for (const rq of options?.repeatableQuests ?? []) {
-    if (!isQuestActiveStatus(rq.status)) {
+  const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
+  for (const rq of options?.repeatableTasks ?? []) {
+    if (!isTaskActiveStatus(rq.status) || isOperationalTaskExpired(rq, nowSec)) {
       continue;
     }
     const traderName =
-      rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+      rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
 
     for (const obj of rq.objectives) {
       if (!isHandInObjectiveType(obj.conditionType)) continue;
@@ -1931,42 +2546,161 @@ export function findHandInReadyObjectives(
       if (!obj.requiredItems || obj.requiredItems.length === 0) continue;
 
       for (const req of obj.requiredItems) {
-        evaluateObjectiveReq({
-          questId: rq.questId,
-          questTitle: rq.title,
+        enqueueCandidate({
+          taskId: rq.taskId,
+          taskTitle: rq.title,
           traderId: rq.traderId,
           traderName,
-          questStatus: rq.status,
+          taskStatus: rq.status,
           objectiveId: obj.objectiveId,
           objectiveText: obj.text?.trim() || "Hand over item",
           currentProgress: Math.max(0, obj.currentCount),
           req,
           isRepeatable: true,
+          isKappaRequired: false,
         });
       }
     }
   }
 
+  // Allocate shared stash stacks and task items across hand-in candidates so 1 owned item
+  // cannot simultaneously badge 2 separate tasks as "Hand-In Ready".
+  candidates.sort((a, b) => {
+    if (a.isRepeatable !== b.isRepeatable) return a.isRepeatable ? 1 : -1;
+    if (a.isKappaRequired !== b.isKappaRequired) return a.isKappaRequired ? -1 : 1;
+    if (a.req.foundInRaid !== b.req.foundInRaid) return a.req.foundInRaid ? -1 : 1;
+    if (b.specificity !== a.specificity) return b.specificity - a.specificity;
+    if (a.tpls.length !== b.tpls.length) return a.tpls.length - b.tpls.length;
+    return a.order - b.order;
+  });
+
+  const stackPool = (inventoryStacks ?? [])
+    .filter((s) => s.count > 0 && Boolean(s.templateId))
+    .map((stack, idx) => ({
+      stack,
+      remaining: stack.count,
+      idx,
+    }));
+
+  let remainingTaskRaid = [...(loadout?.taskRaidItems ?? [])];
+  let remainingTaskStash = [...(loadout?.taskStashItems ?? [])];
+
+  const alerts: HandInReadyAlert[] = [];
+
+  for (const candidate of candidates) {
+    const { req, tplSet, qualifiers, remainingNeeded } = candidate;
+    const isTaskItem = req.isTaskItem === true;
+    let matchingOwned = 0;
+    let inTaskRaidCount: number | undefined;
+    let inTaskStashCount: number | undefined;
+
+    if (isTaskItem) {
+      if (loadout) {
+        const matchedRaid = remainingTaskRaid.filter((item) =>
+          tplSet.has(normalizeTpl(item.templateId))
+        );
+        const matchedStash = remainingTaskStash.filter((item) =>
+          tplSet.has(normalizeTpl(item.templateId))
+        );
+        inTaskRaidCount = matchedRaid.length;
+        inTaskStashCount = matchedStash.length;
+        matchingOwned = inTaskRaidCount + inTaskStashCount;
+
+        if (matchingOwned >= remainingNeeded) {
+          const claimRaidCount = Math.min(remainingNeeded, matchedRaid.length);
+          if (claimRaidCount > 0) {
+            const claimedRaid = new Set(matchedRaid.slice(0, claimRaidCount));
+            remainingTaskRaid = remainingTaskRaid.filter((item) => !claimedRaid.has(item));
+          }
+          const claimStashCount = Math.min(
+            Math.max(0, remainingNeeded - claimRaidCount),
+            matchedStash.length
+          );
+          if (claimStashCount > 0) {
+            const claimedStash = new Set(matchedStash.slice(0, claimStashCount));
+            remainingTaskStash = remainingTaskStash.filter((item) => !claimedStash.has(item));
+          }
+        }
+      }
+    } else {
+      const matchingStacks = stackPool.filter(
+        (entry) =>
+          entry.remaining > 0 &&
+          (!req.foundInRaid || entry.stack.foundInRaid === true) &&
+          stackMatchesQualifiers(tplSet, qualifiers, entry.stack)
+      );
+      matchingStacks.sort((a, b) => {
+        if (!req.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+          return a.stack.foundInRaid ? 1 : -1;
+        }
+        const dogA = a.stack.dogtagLevel ?? -1;
+        const dogB = b.stack.dogtagLevel ?? -1;
+        if (dogA !== dogB) return dogA - dogB;
+        const durA = a.stack.durabilityPercent ?? -1;
+        const durB = b.stack.durabilityPercent ?? -1;
+        if (durA !== durB) return durA - durB;
+        return a.idx - b.idx;
+      });
+
+      matchingOwned = matchingStacks.reduce((sum, entry) => sum + entry.remaining, 0);
+
+      if (matchingOwned >= remainingNeeded) {
+        let toClaim = remainingNeeded;
+        for (const entry of matchingStacks) {
+          if (toClaim <= 0) break;
+          const take = Math.min(toClaim, entry.remaining);
+          entry.remaining -= take;
+          toClaim -= take;
+        }
+      }
+    }
+
+    if (matchingOwned < remainingNeeded) {
+      continue;
+    }
+
+    const itemLabel = resolveRequirementLabel(req);
+    alerts.push({
+      id: `${candidate.taskId}|${candidate.objectiveId}|${candidate.tpls[0]}`,
+      taskId: candidate.taskId,
+      taskTitle: candidate.taskTitle,
+      traderId: candidate.traderId,
+      traderName: candidate.traderName,
+      taskStatus: candidate.taskStatus,
+      objectiveId: candidate.objectiveId,
+      objectiveText: candidate.objectiveText,
+      itemLabel,
+      templateIds: req.targetItemTpls.map((t) => t.trim()).filter(Boolean),
+      foundInRaid: req.foundInRaid,
+      isTaskItem,
+      remainingNeeded,
+      matchingOwned,
+      inTaskRaidCount,
+      inTaskStashCount,
+      isRepeatable: candidate.isRepeatable,
+    });
+  }
+
   alerts.sort(
     (a, b) =>
       a.traderName.localeCompare(b.traderName) ||
-      a.questTitle.localeCompare(b.questTitle) ||
+      a.taskTitle.localeCompare(b.taskTitle) ||
       a.itemLabel.localeCompare(b.itemLabel)
   );
 
   const byTraderId = new Map<string, number>();
-  const byQuestId = new Map<string, HandInReadyAlert[]>();
+  const byTaskId = new Map<string, HandInReadyAlert[]>();
   for (const alert of alerts) {
     byTraderId.set(alert.traderId, (byTraderId.get(alert.traderId) ?? 0) + 1);
-    const list = byQuestId.get(alert.questId);
+    const list = byTaskId.get(alert.taskId);
     if (list) {
       list.push(alert);
     } else {
-      byQuestId.set(alert.questId, [alert]);
+      byTaskId.set(alert.taskId, [alert]);
     }
   }
 
-  return { alerts, byTraderId, byQuestId };
+  return { alerts, byTraderId, byTaskId };
 }
 
 // ---------------------------------------------------------------------------
@@ -1985,16 +2719,17 @@ export interface RecapItemCountEntry {
 }
 
 export interface ProfileRecapBaseline {
-  version: 1;
+  version: 2;
   profileId: string;
   indexVersion: string;
   capturedAtUtc: string;
   level: number;
   experience: number;
-  questStatuses: Record<string, QuestStatus>;
+  taskStatuses: Record<string, TaskStatus>;
   objectiveProgress: Record<string, RecapObjectiveProgressEntry>;
   itemCounts: Record<string, RecapItemCountEntry>;
-  questRaidTpls: string[];
+  trackedTpls?: string[];
+  taskRaidTpls: string[];
   hideoutLevels?: Record<string, number>;
   hideoutReadyKeys?: string[];
   readyCraftIds?: string[];
@@ -2005,30 +2740,36 @@ export type PostRaidRecapEventKind =
   | "level_up"
   | "xp_gained"
   | "achievement_unlocked"
-  | "quest_completed"
-  | "quest_ready"
-  | "quest_started"
-  | "quest_unlocked"
-  | "quest_failed"
+  | "task_completed"
+  | "task_ready"
+  | "task_started"
+  | "task_unlocked"
+  | "task_failed"
   | "objective_completed"
   | "objective_progress"
   | "item_acquired"
-  | "quest_raid_item"
+  | "task_raid_item"
   | "hideout_upgraded"
   | "hideout_ready"
   | "craft_ready";
 
 export interface PostRaidRecapEvent {
+  source?: "raid" | "hideout" | "task" | "stash";
   id: string;
   timestampUtc: string;
   kind: PostRaidRecapEventKind;
-  questId?: string;
+  taskId?: string;
   achievementId?: string;
+  areaType?: number;
   traderId?: string;
   tpl?: string;
   title: string;
   detail?: string;
   delta?: number;
+  titleI18nKey?: string;
+  titleI18nParams?: Record<string, string | number>;
+  i18nKey?: string;
+  i18nParams?: Record<string, string | number>;
 }
 
 export interface BuildRecapBaselineInput {
@@ -2036,9 +2777,9 @@ export interface BuildRecapBaselineInput {
   indexVersion: string;
   level: number;
   experience: number;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps | null | undefined;
-  repeatableQuests?: readonly RepeatableQuestDto[] | null;
+  repeatableTasks?: readonly RepeatableTaskDto[] | null;
   inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null;
   loadout?: PmcLoadoutSnapshotDto | null;
   hideoutProgress?: HideoutProgressResponseDto | null;
@@ -2047,31 +2788,31 @@ export interface BuildRecapBaselineInput {
 }
 
 /**
- * Captures a serializable snapshot of quest statuses, objective progress, FIR/total tracked
- * item counts, and in-raid quest items for post-raid change diffing.
+ * Captures a serializable snapshot of task statuses, objective progress, FIR/total tracked
+ * item counts, and in-raid task items for post-raid change diffing.
  */
 export function buildRecapBaseline(
   input: BuildRecapBaselineInput,
   achievementsProgress?: AchievementProgressResponseDto | null
 ): ProfileRecapBaseline {
-  const questStatuses: Record<string, QuestStatus> = {};
+  const taskStatuses: Record<string, TaskStatus> = {};
   const objectiveProgress: Record<string, RecapObjectiveProgressEntry> = {};
 
-  for (const quest of input.questIndex.allQuests) {
-    const status = getQuestStatus(quest.questId, input.statusMaps);
-    questStatuses[quest.questId] = status;
+  for (const task of input.taskIndex.allTasks) {
+    const status = getTaskStatus(task.taskId, input.statusMaps);
+    taskStatuses[task.taskId] = status;
 
     const flat =
-      input.questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      input.taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+      flattenObjectives(task.objectives);
     const trackable = getTrackableObjectives(flat);
-    const completedSet = input.statusMaps?.completedConditionIdsByQuestId.get(quest.questId);
+    const completedSet = input.statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
 
     for (const obj of trackable) {
       if (!obj.objectiveId) continue;
       const live = input.statusMaps?.objectiveById.get(obj.objectiveId);
       const complete =
-        status === QuestStatus.Success ||
+        status === TaskStatus.Success ||
         live?.state === ObjectiveProgressState.Complete ||
         Boolean(obj.conditionId && completedSet?.has(obj.conditionId));
       const required = Math.max(
@@ -2084,13 +2825,13 @@ export function buildRecapBaseline(
     }
   }
 
-  for (const rq of input.repeatableQuests ?? []) {
-    if (!rq.questId) continue;
-    questStatuses[rq.questId] = rq.status;
+  for (const rq of input.repeatableTasks ?? []) {
+    if (!rq.taskId) continue;
+    taskStatuses[rq.taskId] = rq.status;
     for (const obj of rq.objectives) {
       if (!obj.objectiveId) continue;
       const complete =
-        rq.status === QuestStatus.Success || obj.state === ObjectiveProgressState.Complete;
+        rq.status === TaskStatus.Success || obj.state === ObjectiveProgressState.Complete;
       const required = Math.max(1, obj.requiredCount || 1);
       const current = complete ? required : Math.min(required, Math.max(0, obj.currentCount));
       objectiveProgress[obj.objectiveId] = { current, required, complete };
@@ -2098,9 +2839,72 @@ export function buildRecapBaseline(
   }
 
   const itemCounts: Record<string, RecapItemCountEntry> = {};
+  const trackedTplSet = new Set<string>();
+
+  for (const task of input.taskIndex.allTasks) {
+    const flat =
+      input.taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+      flattenObjectives(task.objectives);
+    for (const { node } of flat) {
+      for (const req of node.requiredItems ?? []) {
+        for (const rawTpl of req.targetItemTpls ?? []) {
+          const tpl = normalizeTpl(rawTpl);
+          if (tpl) trackedTplSet.add(tpl);
+        }
+      }
+      if (node.weaponAssembly) {
+        for (const rawTpl of node.weaponAssembly.targetItemTpls ?? []) {
+          const tpl = normalizeTpl(rawTpl);
+          if (tpl) trackedTplSet.add(tpl);
+        }
+        for (const rawTpl of node.weaponAssembly.containsItemTpls ?? []) {
+          const tpl = normalizeTpl(rawTpl);
+          if (tpl) trackedTplSet.add(tpl);
+        }
+      }
+    }
+  }
+
+  for (const rq of input.repeatableTasks ?? []) {
+    for (const obj of rq.objectives) {
+      for (const req of obj.requiredItems ?? []) {
+        for (const rawTpl of req.targetItemTpls ?? []) {
+          const tpl = normalizeTpl(rawTpl);
+          if (tpl) trackedTplSet.add(tpl);
+        }
+      }
+    }
+  }
+
+  if (input.hideoutProgress) {
+    for (const area of input.hideoutProgress.areas ?? []) {
+      const stages =
+        area.upcomingStages && area.upcomingStages.length > 0
+          ? area.upcomingStages
+          : area.nextStage
+            ? [area.nextStage]
+            : [];
+      for (const stage of stages) {
+        for (const req of stage.requirements ?? []) {
+          if (req.kind.trim().toLowerCase() === "item" && req.templateId) {
+            const tpl = normalizeTpl(req.templateId);
+            if (tpl) trackedTplSet.add(tpl);
+          }
+        }
+      }
+    }
+    for (const recipe of input.hideoutProgress.craftRecipes ?? []) {
+      for (const ing of recipe.ingredients ?? []) {
+        const tpl = normalizeTpl(ing.templateId);
+        if (tpl) trackedTplSet.add(tpl);
+      }
+    }
+  }
+
   for (const stack of input.inventoryStacks ?? []) {
     const tpl = normalizeTpl(stack.templateId);
     if (!tpl || stack.count <= 0) continue;
+    trackedTplSet.add(tpl);
     const entry = itemCounts[tpl] ?? { total: 0, fir: 0 };
     entry.total += stack.count;
     if (stack.foundInRaid) {
@@ -2109,7 +2913,9 @@ export function buildRecapBaseline(
     itemCounts[tpl] = entry;
   }
 
-  const questRaidTpls = (input.loadout?.questRaidItems ?? [])
+  const trackedTpls = Array.from(trackedTplSet).sort();
+
+  const taskRaidTpls = (input.loadout?.taskRaidItems ?? [])
     .map((item) => normalizeTpl(item.templateId))
     .filter(Boolean)
     .sort();
@@ -2159,16 +2965,17 @@ export function buildRecapBaseline(
   }
 
   return {
-    version: 1,
+    version: 2,
     profileId: input.profileId,
     indexVersion: input.indexVersion,
     capturedAtUtc: input.capturedAtUtc ?? new Date().toISOString(),
     level: Math.max(0, input.level),
     experience: Math.max(0, input.experience),
-    questStatuses,
+    taskStatuses,
     objectiveProgress,
     itemCounts,
-    questRaidTpls,
+    trackedTpls,
+    taskRaidTpls,
     ...(hideoutLevels !== undefined ? { hideoutLevels } : {}),
     ...(hideoutReadyKeys !== undefined ? { hideoutReadyKeys } : {}),
     ...(readyCraftIds !== undefined ? { readyCraftIds } : {}),
@@ -2182,25 +2989,25 @@ function recapEventPriority(kind: PostRaidRecapEventKind): number {
       return 15;
     case "achievement_unlocked":
       return 14;
-    case "quest_completed":
+    case "task_completed":
       return 13;
     case "hideout_upgraded":
       return 12;
-    case "quest_ready":
+    case "task_ready":
       return 11;
     case "hideout_ready":
       return 10;
     case "craft_ready":
       return 9;
-    case "quest_failed":
+    case "task_failed":
       return 8;
-    case "quest_raid_item":
+    case "task_raid_item":
       return 7;
     case "objective_completed":
       return 6;
-    case "quest_started":
+    case "task_started":
       return 5;
-    case "quest_unlocked":
+    case "task_unlocked":
       return 4;
     case "objective_progress":
       return 3;
@@ -2212,69 +3019,72 @@ function recapEventPriority(kind: PostRaidRecapEventKind): number {
 }
 
 interface ObjectiveMetaRef {
-  questId: string;
-  questTitle: string;
+  taskId: string;
+  taskTitle: string;
   traderId: string;
   objectiveText: string;
 }
 
 /**
  * Computes a prioritized, capped diff of meaningful post-raid events between two baselines.
- * Returns an empty array if `profileId` differs, and restricts quest/objective key comparisons
+ * Returns an empty array if `profileId` differs, and restricts task/objective key comparisons
  * to keys already present in `prev` when `indexVersion` changes.
  */
 export function diffRecapBaselines(
   prev: ProfileRecapBaseline,
   next: ProfileRecapBaseline,
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   _statusMaps?: LiveStatusMaps | null,
-  repeatableQuests?: readonly RepeatableQuestDto[] | null,
+  repeatableTasks?: readonly RepeatableTaskDto[] | null,
   itemLabelsByTpl?: ReadonlyMap<string, string> | null,
   hideoutProgress?: HideoutProgressResponseDto | null,
-  achievementsProgress?: AchievementProgressResponseDto | null
+  achievementsProgress?: AchievementProgressResponseDto | null,
+  localeCode?: string | null
 ): PostRaidRecapEvent[] {
   if (!prev.profileId || prev.profileId !== next.profileId) {
     return [];
   }
 
+  const fmtNum = (value: number): string =>
+    localeCode ? formatNumber(value, localeCode) : value.toLocaleString("en-US");
+
   const timestampUtc = next.capturedAtUtc || new Date().toISOString();
   const sameIndexVersion = prev.indexVersion === next.indexVersion;
-  const fallbackLabels = buildItemLabelsByTpl(questIndex, { repeatableQuests, hideoutProgress });
+  const fallbackLabels = buildItemLabelsByTpl(taskIndex, { repeatableTasks, hideoutProgress });
 
-  const questMetaById = new Map<
+  const taskMetaById = new Map<
     string,
     { title: string; traderId: string; traderName: string; isRepeatable: boolean }
   >();
   const objectiveMetaById = new Map<string, ObjectiveMetaRef>();
 
-  for (const quest of questIndex.allQuests) {
-    const title = getQuestDisplayTitle(quest);
-    const traderName = questIndex.traderById.get(quest.traderId)?.name ?? quest.traderId;
-    questMetaById.set(quest.questId, {
+  for (const task of taskIndex.allTasks) {
+    const title = getTaskDisplayTitle(task);
+    const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
+    taskMetaById.set(task.taskId, {
       title,
-      traderId: quest.traderId,
+      traderId: task.traderId,
       traderName,
       isRepeatable: false,
     });
     const flat =
-      questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-      flattenObjectives(quest.objectives);
+      taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     for (const { node } of flat) {
       if (node.objectiveId) {
         objectiveMetaById.set(node.objectiveId, {
-          questId: quest.questId,
-          questTitle: title,
-          traderId: quest.traderId,
+          taskId: task.taskId,
+          taskTitle: title,
+          traderId: task.traderId,
           objectiveText: node.conditionText?.trim() || "Objective",
         });
       }
     }
   }
 
-  for (const rq of repeatableQuests ?? []) {
+  for (const rq of repeatableTasks ?? []) {
     const traderName =
-      rq.traderName || (questIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
-    questMetaById.set(rq.questId, {
+      rq.traderName || (taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderId);
+    taskMetaById.set(rq.taskId, {
       title: rq.title,
       traderId: rq.traderId,
       traderName,
@@ -2283,8 +3093,8 @@ export function diffRecapBaselines(
     for (const obj of rq.objectives) {
       if (obj.objectiveId) {
         objectiveMetaById.set(obj.objectiveId, {
-          questId: rq.questId,
-          questTitle: rq.title,
+          taskId: rq.taskId,
+          taskTitle: rq.title,
           traderId: rq.traderId,
           objectiveText: obj.text?.trim() || "Objective",
         });
@@ -2302,6 +3112,10 @@ export function diffRecapBaselines(
       title: `Reached Level ${next.level}`,
       detail: `PMC level ${prev.level} → ${next.level}`,
       delta: next.level - prev.level,
+      titleI18nKey: "recap.titleLevelUp",
+      titleI18nParams: { level: next.level },
+      i18nKey: "recap.detailLevelUp",
+      i18nParams: { prev: prev.level, next: next.level },
     });
   }
 
@@ -2311,91 +3125,108 @@ export function diffRecapBaselines(
       id: `${timestampUtc}|xp_gained|${next.experience}`,
       timestampUtc,
       kind: "xp_gained",
-      title: `+${xpDelta.toLocaleString("en-US")} XP`,
-      detail: `${prev.experience.toLocaleString("en-US")} → ${next.experience.toLocaleString("en-US")} XP`,
+      title: `+${fmtNum(xpDelta)} XP`,
+      detail: `${fmtNum(prev.experience)} → ${fmtNum(next.experience)} XP`,
       delta: xpDelta,
+      titleI18nKey: "recap.kindXp",
+      titleI18nParams: { xp: xpDelta },
+      i18nKey: "recap.detailXpGained",
+      i18nParams: { prev: prev.experience, next: next.experience },
     });
   }
 
-  const completedQuestIds = new Set<string>();
+  const completedTaskIds = new Set<string>();
 
-  for (const [questId, nextStatus] of Object.entries(next.questStatuses)) {
-    const hasPrevKey = Object.hasOwn(prev.questStatuses, questId);
+  for (const [taskId, nextStatus] of Object.entries(next.taskStatuses)) {
+    const hasPrevKey = Object.hasOwn(prev.taskStatuses, taskId);
     if (!sameIndexVersion && !hasPrevKey) {
       continue;
     }
 
-    const meta = questMetaById.get(questId);
-    const prevStatus = hasPrevKey ? prev.questStatuses[questId] : QuestStatus.Locked;
+    const meta = taskMetaById.get(taskId);
+    const prevStatus = hasPrevKey ? prev.taskStatuses[taskId] : TaskStatus.Locked;
     if (prevStatus === nextStatus) {
       continue;
     }
 
     // Avoid reporting new repeatable rotations as freshly unlocked unless already tracked or active
-    if (!hasPrevKey && meta?.isRepeatable && nextStatus === QuestStatus.AvailableForStart) {
+    if (!hasPrevKey && meta?.isRepeatable && nextStatus === TaskStatus.AvailableForStart) {
       continue;
     }
 
-    const title = meta?.title ?? questId;
+    const title = meta?.title ?? taskId;
     const traderId = meta?.traderId;
-    const traderPrefix = meta?.traderName ? `${meta.traderName} · ` : "";
+    const traderName = meta?.traderName ?? "";
+    const traderPrefix = traderName ? `${traderName} · ` : "";
 
-    if (nextStatus === QuestStatus.Success) {
-      completedQuestIds.add(questId);
+    if (nextStatus === TaskStatus.Success) {
+      completedTaskIds.add(taskId);
+      const statusText = localeCode ? t(localeCode, "recap.kindCompleted") : "Completed";
       events.push({
-        id: `${timestampUtc}|quest_completed|${questId}`,
+        id: `${timestampUtc}|task_completed|${taskId}`,
         timestampUtc,
-        kind: "quest_completed",
-        questId,
+        kind: "task_completed",
+        taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Completed`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskCompletedWithTrader" : "recap.kindCompleted",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
-    } else if (nextStatus === QuestStatus.AvailableForFinish) {
+    } else if (nextStatus === TaskStatus.AvailableForFinish) {
+      const statusText = localeCode ? t(localeCode, "recap.kindReady") : "Ready to turn in";
       events.push({
-        id: `${timestampUtc}|quest_ready|${questId}`,
+        id: `${timestampUtc}|task_ready|${taskId}`,
         timestampUtc,
-        kind: "quest_ready",
-        questId,
+        kind: "task_ready",
+        taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Ready to turn in`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskReadyWithTrader" : "recap.kindReady",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
-    } else if (isQuestFailedStatus(nextStatus) && !isQuestFailedStatus(prevStatus)) {
+    } else if (isTaskFailedStatus(nextStatus) && !isTaskFailedStatus(prevStatus)) {
+      const statusText = localeCode ? t(localeCode, "recap.kindFailed") : "Failed";
       events.push({
-        id: `${timestampUtc}|quest_failed|${questId}`,
+        id: `${timestampUtc}|task_failed|${taskId}`,
         timestampUtc,
-        kind: "quest_failed",
-        questId,
+        kind: "task_failed",
+        taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Failed`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskFailedWithTrader" : "recap.kindFailed",
+        i18nParams: traderName ? { trader: traderName } : {},
+      });
+    } else if (nextStatus === TaskStatus.Started && prevStatus !== TaskStatus.AvailableForFinish) {
+      const statusText = localeCode ? t(localeCode, "recap.kindStarted") : "Accepted";
+      events.push({
+        id: `${timestampUtc}|task_started|${taskId}`,
+        timestampUtc,
+        kind: "task_started",
+        taskId,
+        traderId,
+        title,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskStartedWithTrader" : "recap.kindStarted",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     } else if (
-      nextStatus === QuestStatus.Started &&
-      prevStatus !== QuestStatus.AvailableForFinish
+      nextStatus === TaskStatus.AvailableForStart &&
+      (prevStatus === TaskStatus.Locked || prevStatus === TaskStatus.AvailableAfter)
     ) {
+      const statusText = localeCode ? t(localeCode, "recap.kindUnlocked") : "Unlocked";
       events.push({
-        id: `${timestampUtc}|quest_started|${questId}`,
+        id: `${timestampUtc}|task_unlocked|${taskId}`,
         timestampUtc,
-        kind: "quest_started",
-        questId,
+        kind: "task_unlocked",
+        taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Accepted`,
-      });
-    } else if (
-      nextStatus === QuestStatus.AvailableForStart &&
-      (prevStatus === QuestStatus.Locked || prevStatus === QuestStatus.AvailableAfter)
-    ) {
-      events.push({
-        id: `${timestampUtc}|quest_unlocked|${questId}`,
-        timestampUtc,
-        kind: "quest_unlocked",
-        questId,
-        traderId,
-        title,
-        detail: `${traderPrefix}Unlocked`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskUnlockedWithTrader" : "recap.kindUnlocked",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     }
   }
@@ -2411,8 +3242,8 @@ export function diffRecapBaselines(
       : { current: 0, required: nextObj.required, complete: false };
 
     const meta = objectiveMetaById.get(objectiveId);
-    // Avoid emitting redundant per-objective completion noise when the whole quest just completed
-    if (meta && completedQuestIds.has(meta.questId)) {
+    // Avoid emitting redundant per-objective completion noise when the whole task just completed
+    if (meta && completedTaskIds.has(meta.taskId)) {
       continue;
     }
 
@@ -2422,11 +3253,13 @@ export function diffRecapBaselines(
         id: `${timestampUtc}|objective_completed|${objectiveId}`,
         timestampUtc,
         kind: "objective_completed",
-        questId: meta?.questId,
+        taskId: meta?.taskId,
         traderId: meta?.traderId,
-        title: meta?.questTitle ?? "Objective completed",
+        title: meta?.taskTitle ?? "Objective completed",
         detail: meta?.objectiveText ?? "Completed",
         delta: delta > 0 ? delta : undefined,
+        ...(meta?.taskTitle ? {} : { titleI18nKey: "recap.kindObjDone" }),
+        ...(meta?.objectiveText ? {} : { i18nKey: "recap.kindCompleted", i18nParams: {} }),
       });
     } else if (!nextObj.complete && nextObj.current > prevObj.current) {
       const delta = nextObj.current - prevObj.current;
@@ -2434,17 +3267,42 @@ export function diffRecapBaselines(
         id: `${timestampUtc}|objective_progress|${objectiveId}`,
         timestampUtc,
         kind: "objective_progress",
-        questId: meta?.questId,
+        taskId: meta?.taskId,
         traderId: meta?.traderId,
-        title: meta?.questTitle ?? "Objective progress",
+        title: meta?.taskTitle ?? "Objective progress",
         detail: `${meta?.objectiveText ?? "Progress"} (${nextObj.current}/${nextObj.required})`,
         delta,
+        ...(meta?.taskTitle ? {} : { titleI18nKey: "recap.kindProgress" }),
+        i18nKey: "recap.detailObjectiveProgress",
+        i18nParams: {
+          text: meta?.objectiveText ?? "",
+          current: nextObj.current,
+          required: nextObj.required,
+        },
       });
     }
   }
 
+  const indexVersionChanged = Boolean(
+    prev.indexVersion && next.indexVersion && prev.indexVersion !== next.indexVersion
+  );
+  const prevTrackedTplSet = new Set<string>();
+  for (const rawKey of Object.keys(prev.itemCounts)) {
+    const norm = normalizeTpl(rawKey);
+    if (norm) prevTrackedTplSet.add(norm);
+  }
+  for (const rawTpl of prev.trackedTpls ?? []) {
+    const norm = normalizeTpl(rawTpl);
+    if (norm) prevTrackedTplSet.add(norm);
+  }
+
   for (const [rawTpl, nextCounts] of Object.entries(next.itemCounts)) {
     const tpl = normalizeTpl(rawTpl);
+    const hasPrevItemKey =
+      Object.hasOwn(prev.itemCounts, tpl) || Object.hasOwn(prev.itemCounts, rawTpl);
+    if (indexVersionChanged && !hasPrevItemKey && !prevTrackedTplSet.has(tpl)) {
+      continue;
+    }
     const prevCounts = prev.itemCounts[tpl] ?? prev.itemCounts[rawTpl];
     const firDelta = nextCounts.fir - (prevCounts?.fir ?? 0);
     if (firDelta <= 0) {
@@ -2458,38 +3316,42 @@ export function diffRecapBaselines(
       kind: "item_acquired",
       tpl,
       title: label,
-      detail: `+${firDelta} Found in Raid (${nextCounts.fir} FIR total)`,
+      detail: `+${fmtNum(firDelta)} Found in Raid (${fmtNum(nextCounts.fir)} FIR total)`,
       delta: firDelta,
+      i18nKey: "recap.detailItemAcquired",
+      i18nParams: { delta: firDelta, total: nextCounts.fir },
     });
   }
 
-  const prevQuestTplCounts = new Map<string, number>();
-  for (const rawTpl of prev.questRaidTpls) {
+  const prevTaskTplCounts = new Map<string, number>();
+  for (const rawTpl of prev.taskRaidTpls) {
     const tpl = normalizeTpl(rawTpl);
     if (tpl) {
-      prevQuestTplCounts.set(tpl, (prevQuestTplCounts.get(tpl) ?? 0) + 1);
+      prevTaskTplCounts.set(tpl, (prevTaskTplCounts.get(tpl) ?? 0) + 1);
     }
   }
-  const nextQuestTplCounts = new Map<string, number>();
-  for (const rawTpl of next.questRaidTpls) {
+  const nextTaskTplCounts = new Map<string, number>();
+  for (const rawTpl of next.taskRaidTpls) {
     const tpl = normalizeTpl(rawTpl);
     if (tpl) {
-      nextQuestTplCounts.set(tpl, (nextQuestTplCounts.get(tpl) ?? 0) + 1);
+      nextTaskTplCounts.set(tpl, (nextTaskTplCounts.get(tpl) ?? 0) + 1);
     }
   }
-  for (const [tpl, nextCount] of nextQuestTplCounts.entries()) {
-    const prevCount = prevQuestTplCounts.get(tpl) ?? 0;
+  for (const [tpl, nextCount] of nextTaskTplCounts.entries()) {
+    const prevCount = prevTaskTplCounts.get(tpl) ?? 0;
     const delta = nextCount - prevCount;
     if (delta <= 0) continue;
     const label = lookupItemLabel(tpl, itemLabelsByTpl, fallbackLabels);
     events.push({
-      id: `${timestampUtc}|quest_raid_item|${tpl}`,
+      id: `${timestampUtc}|task_raid_item|${tpl}`,
       timestampUtc,
-      kind: "quest_raid_item",
+      kind: "task_raid_item",
       tpl,
       title: label,
-      detail: "Picked up in in-raid quest inventory",
+      detail: "Picked up in in-raid task inventory",
       delta,
+      i18nKey: "recap.detailTaskRaidItem",
+      i18nParams: { delta },
     });
   }
 
@@ -2506,16 +3368,20 @@ export function diffRecapBaselines(
       const prevLevel = prev.hideoutLevels[areaTypeKey];
       if (nextLevel > prevLevel) {
         const areaType = Number.parseInt(areaTypeKey, 10);
+        const validAreaType = Number.isFinite(areaType) ? areaType : undefined;
         const areaName =
-          (Number.isFinite(areaType) ? areaNameByType.get(areaType) : undefined) ||
+          (validAreaType !== undefined ? areaNameByType.get(validAreaType) : undefined) ||
           `Station ${areaTypeKey}`;
         events.push({
           id: `${timestampUtc}|hideout_upgraded|${areaTypeKey}|${nextLevel}`,
           timestampUtc,
           kind: "hideout_upgraded",
+          areaType: validAreaType,
           title: areaName,
           detail: `Lv.${prevLevel} → Lv.${nextLevel}`,
           delta: nextLevel - prevLevel,
+          i18nKey: "recap.detailHideoutUpgraded",
+          i18nParams: { prev: prevLevel, next: nextLevel },
         });
       }
     }
@@ -2531,12 +3397,16 @@ export function diffRecapBaselines(
           (parsed ? areaNameByType.get(parsed.areaType) : undefined) ||
           (parsed ? `Station ${parsed.areaType}` : readyKey);
         const title = parsed ? `${areaName} Lv.${parsed.level}` : readyKey;
+        const readyDetail = localeCode ? t(localeCode, "hideout.readyToBuild") : "Ready to upgrade";
         events.push({
           id: `${timestampUtc}|hideout_ready|${readyKey}`,
           timestampUtc,
           kind: "hideout_ready",
+          areaType: parsed?.areaType,
           title,
-          detail: "Ready to upgrade",
+          detail: readyDetail,
+          i18nKey: "hideout.readyToBuild",
+          i18nParams: parsed ? { area: areaName, level: parsed.level } : {},
         });
       }
     }
@@ -2558,17 +3428,22 @@ export function diffRecapBaselines(
         }
         const craft = activeCraftById.get(normId);
         const title = craft?.productLabel?.trim() || craft?.areaName?.trim() || recipeId;
-        const detail = craft?.areaName
-          ? `${craft.areaName} · Ready to collect`
+        const areaName = craft?.areaName?.trim() || "";
+        const collectText = localeCode
+          ? t(localeCode, "hideout.readyToCollect")
           : "Ready to collect";
+        const detail = areaName ? `${areaName} · ${collectText}` : collectText;
         events.push({
           id: `${timestampUtc}|craft_ready|${recipeId}`,
           timestampUtc,
           kind: "craft_ready",
+          areaType: typeof craft?.areaType === "number" ? craft.areaType : undefined,
           tpl: craft?.endProductTpl ?? undefined,
           title,
           detail,
           delta: craft && craft.count > 1 ? craft.count : undefined,
+          i18nKey: areaName ? "recap.detailCraftReadyWithArea" : "hideout.readyToCollect",
+          i18nParams: areaName ? { area: areaName } : {},
         });
       }
     }
@@ -2593,9 +3468,8 @@ export function diffRecapBaselines(
       }
       const entry = achievementById.get(achievementId);
       const title = entry?.name?.trim() || achievementId;
-      const detail = entry?.rarity?.trim()
-        ? `Achievement Unlocked · ${entry.rarity.trim()}`
-        : "Achievement Unlocked";
+      const rarity = entry?.rarity?.trim() || "";
+      const detail = rarity ? `Achievement Unlocked · ${rarity}` : "Achievement Unlocked";
       events.push({
         id: `${timestampUtc}|achievement_unlocked|${achievementId}`,
         timestampUtc,
@@ -2603,6 +3477,8 @@ export function diffRecapBaselines(
         achievementId,
         title,
         detail,
+        i18nKey: rarity ? "recap.detailAchievementWithRarity" : "recap.detailAchievement",
+        i18nParams: rarity ? { rarity } : {},
       });
     }
   }

@@ -1,153 +1,263 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
-import { EventCategoryBadge, PinQuestButton, QuestStatusBadge } from "../components/StatusViews";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  type BuiltQuestIndex,
+  EventCategoryBadge,
+  PinTaskButton,
+  RepeatableCategoryBadge,
+  TaskStatusBadge,
+} from "../components/StatusViews";
+import { TraderAvatar } from "../components/TraderBadge";
+import { formatUnlockCountdown } from "../domain/progressionIntel";
+import { objectiveMatchesMap } from "../domain/raidPrep";
+import { EXPIRING_SOON_THRESHOLD_SECONDS } from "../domain/repeatableTriage";
+import {
+  type BuiltTaskIndex,
   extractMapIdsFromRef,
   flattenObjectives,
   getObjectiveProgressSummary,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  getTaskDisplayTitle,
+  getTaskStatus,
   isNonRaidMapId,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  isRepeatableTaskExpired,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
-} from "../domain/questIndex";
-import { objectiveMatchesMap } from "../domain/raidPrep";
+} from "../domain/taskIndex";
+import { formatNumber } from "../i18n";
 import { formatObjectiveTypeLabel } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
-import type { QuestBranchDto, RaidBoardMetaMapDto } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import type { RaidBoardMetaMapDto, RepeatableTaskDto, TaskBranchDto } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
+
+function translateWithFallback(
+  t: (key: never, params?: Record<string, string | number>) => string,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{(\w+)\}/g, (_match, name: string) =>
+    name in params ? String(params[name]) : `{${name}}`
+  );
+}
 
 interface ByMapViewProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
   selectedMapId: string | null;
 }
 
-export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewProps): JSX.Element {
+export function ByMapView({ taskIndex, statusMaps, selectedMapId }: ByMapViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const pinnedQuestIds = state.pinnedQuestIds;
-  const repeatableQuests = state.repeatableQuests;
+  const pinnedTaskIds = state.pinnedTaskIds;
+  const repeatableTasks = state.repeatableTasks;
 
   const [showSynthetic, setShowSynthetic] = useState(false);
   const [search, setSearch] = useState("");
-  const [hideLockedQuests, setHideLockedQuests] = useState(true);
-  const [hideCompletedQuests, setHideCompletedQuests] = useState(true);
+  const [hideLockedTasks, setHideLockedTasks] = useState(true);
+  const [hideCompletedTasks, setHideCompletedTasks] = useState(true);
   const [kappaOnly, setKappaOnly] = useState(false);
   const [moddedOnly, setModdedOnly] = useState(false);
   const [hasNoteOnly, setHasNoteOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
-  const questNotes = state.questNotes;
+  const taskNotes = state.taskNotes;
+
+  const hasRepeatableTimer = useMemo(
+    () => repeatableTasks.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
+    [repeatableTasks]
+  );
+  const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    setNowUnix(Math.floor(Date.now() / 1000));
+    if (!hasRepeatableTimer) return;
+    const timer = window.setInterval(() => {
+      setNowUnix(Math.floor(Date.now() / 1000));
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [hasRepeatableTimer]);
 
   const normalizedSelected =
     normalizeMapBucketId(selectedMapId) ??
-    questIndex.maps.find((m) => !m.isSynthetic)?.mapId ??
-    questIndex.maps[0]?.mapId ??
+    taskIndex.maps.find((m) => !m.isSynthetic)?.mapId ??
+    taskIndex.maps[0]?.mapId ??
     "bigmap";
 
-  // Count active, available, pinned, and repeatable objectives per map
-  const mapObjectiveCounts = useMemo(() => {
+  const query = search.trim().toLowerCase();
+  const tasksMatchingFilters = useMemo(
+    () =>
+      taskIndex.allTasks.filter((task) => {
+        if (hideCompletedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Success) {
+          return false;
+        }
+        if (pinnedOnly && !pinnedTaskIds.has(task.taskId)) return false;
+        if (kappaOnly && !taskIndex.kappaRequiredIds.has(task.taskId)) return false;
+        if (moddedOnly && !task.isModded) return false;
+        if (hasNoteOnly && !taskNotes[task.taskId]) return false;
+        return (
+          !query ||
+          getTaskDisplayTitle(task).toLowerCase().includes(query) ||
+          task.taskId.toLowerCase().includes(query) ||
+          (taskIndex.traderById.get(task.traderId)?.name ?? "").toLowerCase().includes(query)
+        );
+      }),
+    [
+      taskIndex,
+      statusMaps,
+      hideCompletedTasks,
+      pinnedOnly,
+      pinnedTaskIds,
+      kappaOnly,
+      moddedOnly,
+      hasNoteOnly,
+      taskNotes,
+      query,
+    ]
+  );
+
+  const eligibleRepeatables = useMemo(() => {
+    if (kappaOnly || moddedOnly || hasNoteOnly) return [];
+    const list: RepeatableTaskDto[] = [];
+    for (const rq of repeatableTasks) {
+      if (isRepeatableTaskExpired(rq, nowUnix)) continue;
+      if (!isTaskActiveStatus(rq.status) && !isTaskAvailableStatus(rq.status)) continue;
+      if (pinnedOnly && !pinnedTaskIds.has(rq.taskId)) continue;
+      if (
+        query &&
+        !rq.title.toLowerCase().includes(query) &&
+        !rq.taskId.toLowerCase().includes(query) &&
+        !(taskIndex.traderById.get(rq.traderId)?.name ?? rq.traderName ?? "")
+          .toLowerCase()
+          .includes(query)
+      ) {
+        continue;
+      }
+      list.push(rq);
+    }
+    return list;
+  }, [
+    repeatableTasks,
+    nowUnix,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+    pinnedOnly,
+    pinnedTaskIds,
+    query,
+    taskIndex.traderById,
+  ]);
+
+  const mapTaskCounts = useMemo(() => {
     const counts = new Map<
       string,
       {
-        activeObj: number;
-        availableObj: number;
-        totalQuests: number;
-        pinnedQuests: Set<string>;
-        repeatableQuests: Set<string>;
+        activeTasks: Set<string>;
+        availableTasks: Set<string>;
+        totalTasks: Set<string>;
+        pinnedTasks: Set<string>;
+        repeatableTasks: Set<string>;
       }
     >();
     const ensureBucket = (mid: string) => {
       let bucket = counts.get(mid);
       if (!bucket) {
         bucket = {
-          activeObj: 0,
-          availableObj: 0,
-          totalQuests: 0,
-          pinnedQuests: new Set(),
-          repeatableQuests: new Set(),
+          activeTasks: new Set(),
+          availableTasks: new Set(),
+          totalTasks: new Set(),
+          pinnedTasks: new Set(),
+          repeatableTasks: new Set(),
         };
         counts.set(mid, bucket);
       }
       return bucket;
     };
 
-    for (const m of questIndex.maps) {
+    for (const m of taskIndex.maps) {
       ensureBucket(m.mapId);
     }
 
-    for (const quest of questIndex.allQuests) {
-      const status = getQuestStatus(quest.questId, statusMaps);
-      const isActive = isQuestActiveStatus(status);
-      const isAvail = isQuestAvailableStatus(status);
-      const isPinned = pinnedQuestIds.has(quest.questId);
-      const completedSet = statusMaps.completedConditionIdsByQuestId.get(quest.questId);
+    for (const task of tasksMatchingFilters) {
+      const status = getTaskStatus(task.taskId, statusMaps);
+      if (hideLockedTasks && status === TaskStatus.Locked) continue;
+      const isActive = isTaskActiveStatus(status);
+      const isAvail = isTaskAvailableStatus(status);
+      const isPinned = pinnedTaskIds.has(task.taskId);
+      const completedSet = statusMaps.completedConditionIdsByTaskId.get(task.taskId);
       const flat =
-        questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-        flattenObjectives(quest.objectives);
+        taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+        flattenObjectives(task.objectives);
 
-      const touchedMapsForQuest = new Set<string>();
       for (const { node, isLeaf } of flat) {
-        if (!isLeaf && !node.requiredItems?.length) continue;
         const mapIds = extractMapIdsFromRef(node.map);
         if (mapIds.length === 0) continue;
+        for (const mid of mapIds) {
+          ensureBucket(mid).totalTasks.add(task.taskId);
+        }
+        if (!isLeaf && !node.requiredItems?.length) continue;
 
         const live = statusMaps.objectiveById.get(node.objectiveId);
         const objIncomplete =
-          status !== QuestStatus.Success &&
+          status !== TaskStatus.Success &&
           live?.state !== ObjectiveProgressState.Complete &&
           !(node.conditionId && completedSet?.has(node.conditionId));
 
+        if (!objIncomplete) continue;
         for (const mid of mapIds) {
-          touchedMapsForQuest.add(mid);
           const bucket = ensureBucket(mid);
-          if (objIncomplete) {
-            if (isActive) bucket.activeObj++;
-            else if (isAvail) bucket.availableObj++;
-            if (isPinned && (isActive || isAvail)) {
-              bucket.pinnedQuests.add(quest.questId);
-            }
+          if (isActive) bucket.activeTasks.add(task.taskId);
+          else if (isAvail) bucket.availableTasks.add(task.taskId);
+          if (isPinned && (isActive || isAvail)) {
+            bucket.pinnedTasks.add(task.taskId);
           }
         }
       }
-
-      for (const mid of touchedMapsForQuest) {
-        const bucket = ensureBucket(mid);
-        bucket.totalQuests++;
-      }
     }
 
-    for (const rq of repeatableQuests) {
-      if (!isQuestActiveStatus(rq.status) && !isQuestAvailableStatus(rq.status)) continue;
-      const isPinned = pinnedQuestIds.has(rq.questId);
+    for (const rq of eligibleRepeatables) {
+      const isActive = isTaskActiveStatus(rq.status);
+      const isPinned = pinnedTaskIds.has(rq.taskId);
       for (const obj of rq.objectives) {
         if (obj.state === ObjectiveProgressState.Complete) continue;
         for (const mid of extractMapIdsFromRef(obj.map)) {
           const bucket = ensureBucket(mid);
-          if (isQuestActiveStatus(rq.status)) {
-            bucket.repeatableQuests.add(rq.questId);
-            bucket.activeObj++;
-          } else {
-            bucket.availableObj++;
-          }
+          bucket.repeatableTasks.add(rq.taskId);
+          bucket.totalTasks.add(rq.taskId);
+          if (isActive) bucket.activeTasks.add(rq.taskId);
+          else bucket.availableTasks.add(rq.taskId);
           if (isPinned) {
-            bucket.pinnedQuests.add(rq.questId);
+            bucket.pinnedTasks.add(rq.taskId);
           }
         }
       }
     }
 
     return counts;
-  }, [questIndex, statusMaps, pinnedQuestIds, repeatableQuests]);
+  }, [
+    taskIndex,
+    tasksMatchingFilters,
+    statusMaps,
+    pinnedTaskIds,
+    eligibleRepeatables,
+    hideLockedTasks,
+  ]);
 
   const { raidMaps, nonRaidMaps } = useMemo(() => {
     const raid: RaidBoardMetaMapDto[] = [];
     const nonRaid: RaidBoardMetaMapDto[] = [];
-    for (const m of questIndex.maps) {
+    for (const m of taskIndex.maps) {
       if (!m.isSynthetic) {
         raid.push(m);
       } else if (showSynthetic || m.mapId === normalizedSelected) {
@@ -155,95 +265,89 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
       }
     }
     return { raidMaps: raid, nonRaidMaps: nonRaid };
-  }, [questIndex.maps, showSynthetic, normalizedSelected]);
+  }, [taskIndex.maps, showSynthetic, normalizedSelected]);
 
-  const activeMapMeta = questIndex.mapById.get(normalizedSelected);
+  const activeMapMeta = taskIndex.mapById.get(normalizedSelected);
   const isRaidMap = !isNonRaidMapId(normalizedSelected);
 
-  const { mapQuests, hiddenLockedCount } = useMemo(() => {
-    const qLower = search.trim().toLowerCase();
-    const result: QuestBranchDto[] = [];
+  const { mapTasks, hiddenLockedCount } = useMemo(() => {
+    const result: TaskBranchDto[] = [];
     let lockedCount = 0;
 
-    for (const quest of questIndex.allQuests) {
-      const flat = questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [];
-      const hasMatch = flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected));
-      if (!hasMatch) continue;
+    for (const task of tasksMatchingFilters) {
+      const flat =
+        taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+        flattenObjectives(task.objectives);
+      if (!flat.some(({ node }) => objectiveMatchesMap(node.map, normalizedSelected))) continue;
 
-      const status = getQuestStatus(quest.questId, statusMaps);
-      if (status === QuestStatus.Locked) {
+      if (hideLockedTasks && getTaskStatus(task.taskId, statusMaps) === TaskStatus.Locked) {
         lockedCount++;
+        continue;
       }
 
-      if (hideLockedQuests && status === QuestStatus.Locked) continue;
-      if (hideCompletedQuests && status === QuestStatus.Success) continue;
-      if (pinnedOnly && !pinnedQuestIds.has(quest.questId)) continue;
-      if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) continue;
-      if (moddedOnly && !quest.isModded) continue;
-      if (hasNoteOnly && !questNotes[quest.questId]) continue;
-
-      if (qLower) {
-        const title = getQuestDisplayTitle(quest).toLowerCase();
-        const traderName = (questIndex.traderById.get(quest.traderId)?.name ?? "").toLowerCase();
-        if (
-          !title.includes(qLower) &&
-          !quest.questId.toLowerCase().includes(qLower) &&
-          !traderName.includes(qLower)
-        ) {
-          continue;
-        }
-      }
-
-      result.push(quest);
+      result.push(task);
     }
 
     result.sort((a, b) => {
-      const pA = pinnedQuestIds.has(a.questId) ? 0 : 1;
-      const pB = pinnedQuestIds.has(b.questId) ? 0 : 1;
+      const pA = pinnedTaskIds.has(a.taskId) ? 0 : 1;
+      const pB = pinnedTaskIds.has(b.taskId) ? 0 : 1;
       if (pA !== pB) return pA - pB;
 
-      const sA = getQuestStatus(a.questId, statusMaps);
-      const sB = getQuestStatus(b.questId, statusMaps);
-      const prio = (s: QuestStatus) =>
-        isQuestActiveStatus(s)
-          ? 0
-          : isQuestAvailableStatus(s)
-            ? 1
-            : s === QuestStatus.Success
-              ? 3
-              : 2;
+      const sA = getTaskStatus(a.taskId, statusMaps);
+      const sB = getTaskStatus(b.taskId, statusMaps);
+      const prio = (s: TaskStatus) =>
+        isTaskActiveStatus(s) ? 0 : isTaskAvailableStatus(s) ? 1 : s === TaskStatus.Success ? 3 : 2;
       const pDiff = prio(sA) - prio(sB);
       if (pDiff !== 0) return pDiff;
       return (a.minLevel ?? 999) - (b.minLevel ?? 999);
     });
 
-    return { mapQuests: result, hiddenLockedCount: lockedCount };
+    return { mapTasks: result, hiddenLockedCount: lockedCount };
   }, [
-    questIndex,
+    taskIndex,
+    tasksMatchingFilters,
     normalizedSelected,
     statusMaps,
-    search,
-    hideLockedQuests,
-    hideCompletedQuests,
-    kappaOnly,
-    moddedOnly,
-    hasNoteOnly,
-    questNotes,
-    pinnedOnly,
-    pinnedQuestIds,
+    hideLockedTasks,
+    pinnedTaskIds,
   ]);
 
+  const mapRepeatables = useMemo(() => {
+    const matching = eligibleRepeatables.filter((rq) =>
+      rq.objectives.some(
+        (obj) =>
+          obj.state !== ObjectiveProgressState.Complete &&
+          extractMapIdsFromRef(obj.map).includes(normalizedSelected)
+      )
+    );
+
+    matching.sort((a, b) => {
+      const pA = pinnedTaskIds.has(a.taskId) ? 0 : 1;
+      const pB = pinnedTaskIds.has(b.taskId) ? 0 : 1;
+      if (pA !== pB) return pA - pB;
+
+      const actA = isTaskActiveStatus(a.status) ? 0 : 1;
+      const actB = isTaskActiveStatus(b.status) ? 0 : 1;
+      if (actA !== actB) return actA - actB;
+
+      const endA = a.endTimeUnix && a.endTimeUnix > 0 ? a.endTimeUnix : Number.MAX_SAFE_INTEGER;
+      const endB = b.endTimeUnix && b.endTimeUnix > 0 ? b.endTimeUnix : Number.MAX_SAFE_INTEGER;
+      if (endA !== endB) return endA - endB;
+
+      return a.title.localeCompare(b.title);
+    });
+
+    return matching;
+  }, [eligibleRepeatables, normalizedSelected, pinnedTaskIds]);
+
   const renderMapCard = (m: RaidBoardMetaMapDto) => {
-    const c = mapObjectiveCounts.get(m.mapId) ?? {
-      activeObj: 0,
-      availableObj: 0,
-      totalQuests: 0,
-      pinnedQuests: new Set<string>(),
-      repeatableQuests: new Set<string>(),
-    };
+    const counts = mapTaskCounts.get(m.mapId);
     const active = m.mapId === normalizedSelected;
-    const pinnedCount = c.pinnedQuests.size;
-    const repCount = c.repeatableQuests.size;
+    const activeCount = counts?.activeTasks.size ?? 0;
+    const availableCount = counts?.availableTasks.size ?? 0;
+    const totalCount = counts?.totalTasks.size ?? 0;
+    const pinnedCount = counts?.pinnedTasks.size ?? 0;
+    const repCount = counts?.repeatableTasks.size ?? 0;
 
     return (
       <button
@@ -273,17 +377,17 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
             )}
           </div>
           <div class="nrc-map-card-counts nrc-mono">
-            {c.activeObj > 0 && (
-              <span class="nrc-badge-active">{t("maps.activeBadge", { count: c.activeObj })}</span>
+            {activeCount > 0 && (
+              <span class="nrc-badge-active">{t("maps.activeBadge", { count: activeCount })}</span>
             )}
-            {c.availableObj > 0 && (
-              <span class="nrc-badge-avail">{t("maps.availBadge", { count: c.availableObj })}</span>
+            {availableCount > 0 && (
+              <span class="nrc-badge-avail">{t("maps.availBadge", { count: availableCount })}</span>
             )}
             {repCount > 0 && (
               <span class="nrc-badge-rep">{t("repeatable.countBadge", { count: repCount })}</span>
             )}
-            {c.activeObj === 0 && c.availableObj === 0 && (
-              <span class="nrc-text-muted">{t("maps.totalBadge", { count: c.totalQuests })}</span>
+            {activeCount === 0 && availableCount === 0 && (
+              <span class="nrc-text-muted">{t("maps.totalBadge", { count: totalCount })}</span>
             )}
           </div>
         </div>
@@ -320,22 +424,22 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
         )}
       </section>
 
-      {/* Map Quests List */}
-      <section class="nrc-map-quests-section">
+      {/* Map Tasks List */}
+      <section class="nrc-map-tasks-section">
         <div class="nrc-section-bar">
           <div class="nrc-tag-row">
             <h3>
-              {hideCompletedQuests
+              {hideCompletedTasks
                 ? t("maps.uncompletedQuestsOnMap", {
                     map: activeMapName,
-                    count: mapQuests.length,
+                    count: mapTasks.length,
                   })
                 : t("maps.questsOnMap", {
                     map: activeMapName,
-                    count: mapQuests.length,
+                    count: mapTasks.length,
                   })}
             </h3>
-            {hideLockedQuests && hiddenLockedCount > 0 && (
+            {hideLockedTasks && hiddenLockedCount > 0 && (
               <span class="nrc-count-pill nrc-mono">
                 {t("maps.lockedHiddenHint", { count: hiddenLockedCount })}
               </span>
@@ -364,16 +468,16 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
           <label class="nrc-toggle-chip">
             <input
               type="checkbox"
-              checked={hideLockedQuests}
-              onChange={(e) => setHideLockedQuests(e.currentTarget.checked)}
+              checked={hideLockedTasks}
+              onChange={(e) => setHideLockedTasks(e.currentTarget.checked)}
             />
             <span>{t("maps.hideLocked")}</span>
           </label>
           <label class="nrc-toggle-chip">
             <input
               type="checkbox"
-              checked={hideCompletedQuests}
-              onChange={(e) => setHideCompletedQuests(e.currentTarget.checked)}
+              checked={hideCompletedTasks}
+              onChange={(e) => setHideCompletedTasks(e.currentTarget.checked)}
             />
             <span>{t("maps.hideCompleted")}</span>
           </label>
@@ -411,12 +515,139 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
           </label>
         </div>
 
-        {mapQuests.length === 0 ? (
+        {mapRepeatables.length > 0 && (
+          <div class="nrc-map-ops-section">
+            <h4 class="nrc-maps-group-title nrc-map-ops-heading">
+              {translateWithFallback(
+                t,
+                "maps.operationalQuestsOnMap",
+                "Operational Tasks on {map} ({count})",
+                {
+                  map: activeMapName,
+                  count: formatNumber(mapRepeatables.length, locale),
+                }
+              )}
+            </h4>
+            <div class="nrc-task-cards-grid">
+              {mapRepeatables.map((rep) => {
+                const trader = taskIndex.traderById.get(rep.traderId);
+                const traderName = trader?.name ?? rep.traderName ?? rep.traderId;
+                const color = taskIndex.traderColorById.get(rep.traderId) ?? "#64748b";
+                const isPinned = pinnedTaskIds.has(rep.taskId);
+                const expiry = formatUnlockCountdown(rep.endTimeUnix, nowUnix * 1000);
+                const remainingSec =
+                  rep.endTimeUnix && rep.endTimeUnix > 0 ? rep.endTimeUnix - nowUnix : 0;
+                const isExpiringSoon =
+                  remainingSec > 0 && remainingSec <= EXPIRING_SOON_THRESHOLD_SECONDS;
+                const matchingObjs = rep.objectives.filter(
+                  (obj) =>
+                    obj.state !== ObjectiveProgressState.Complete &&
+                    extractMapIdsFromRef(obj.map).includes(normalizedSelected)
+                );
+                const totalObjs = rep.objectives.length;
+                const completedObjs = rep.objectives.filter(
+                  (o) =>
+                    o.state === ObjectiveProgressState.Complete ||
+                    (o.requiredCount > 0 && o.currentCount >= o.requiredCount)
+                ).length;
+                const pct = totalObjs > 0 ? Math.round((completedObjs / totalObjs) * 100) : 0;
+
+                return (
+                  <div
+                    key={rep.taskId}
+                    class="nrc-map-task-card nrc-map-op-card"
+                    style={{ borderLeftColor: color }}
+                  >
+                    <div class="nrc-task-row-top">
+                      <span class="nrc-task-row-title">{rep.title}</span>
+                      <div class="nrc-tag-row">
+                        <PinTaskButton taskId={rep.taskId} pinned={isPinned} compact />
+                        <RepeatableCategoryBadge category={rep.category} compact />
+                        <TaskStatusBadge status={rep.status} compact />
+                      </div>
+                    </div>
+                    <div class="nrc-task-row-meta">
+                      <span class="nrc-trader-inline">
+                        <TraderAvatar
+                          traderId={rep.traderId}
+                          name={traderName}
+                          avatarUrl={trader?.avatarUrl}
+                          color={color}
+                          size={20}
+                        />
+                        <span style={{ color }}>{traderName}</span>
+                      </span>
+                      {isExpiringSoon && expiry ? (
+                        <span class="nrc-ops-expiring-pill nrc-mono">
+                          {t("ops.expiringSoon", { duration: expiry })}
+                        </span>
+                      ) : expiry ? (
+                        <span class="nrc-timegate-pill">
+                          {t("repeatable.expiresIn", { duration: expiry })}
+                        </span>
+                      ) : null}
+                      {rep.xpReward > 0 && (
+                        <span class="nrc-mono nrc-ok-text">
+                          {t("repeatable.xpReward", { xp: formatNumber(rep.xpReward, locale) })}
+                        </span>
+                      )}
+                    </div>
+                    {matchingObjs.length > 0 && (
+                      <ul class="nrc-map-task-objs">
+                        {matchingObjs.slice(0, 3).map((obj) => {
+                          const reqCount = Math.max(1, obj.requiredCount || 1);
+                          const curCount = Math.min(reqCount, Math.max(0, obj.currentCount || 0));
+                          return (
+                            <li key={obj.objectiveId}>
+                              <span>{obj.text}</span>{" "}
+                              <span class="nrc-mono nrc-text-muted">
+                                ({formatNumber(curCount, locale)}/{formatNumber(reqCount, locale)})
+                              </span>
+                            </li>
+                          );
+                        })}
+                        {matchingObjs.length > 3 && (
+                          <li class="nrc-text-muted">
+                            {t("common.moreCount", { count: matchingObjs.length - 3 })}
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                    <div class="nrc-map-op-footer">
+                      {totalObjs > 0 && (
+                        <div class="nrc-task-row-progress nrc-map-op-progress">
+                          <div class="nrc-progress-track is-thin">
+                            <div
+                              class={`nrc-progress-fill ${pct >= 100 ? "is-complete" : ""}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span class="nrc-mono nrc-text-muted">
+                            {completedObjs}/{totalObjs}
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        class="nrc-btn nrc-btn-xs"
+                        onClick={() => appStore.openOperationalTask(rep.traderId, rep.taskId)}
+                      >
+                        {translateWithFallback(t, "maps.openOperationalTask", "View in Trader")}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {mapTasks.length === 0 && mapRepeatables.length === 0 ? (
           <div class="nrc-empty-state">
             <strong>{t("maps.emptyFiltered", { map: activeMapName })}</strong>
             {(search ||
-              hideLockedQuests ||
-              hideCompletedQuests ||
+              hideLockedTasks ||
+              hideCompletedTasks ||
               pinnedOnly ||
               kappaOnly ||
               moddedOnly ||
@@ -427,8 +658,8 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
                   class="nrc-btn nrc-btn-xs"
                   onClick={() => {
                     setSearch("");
-                    setHideLockedQuests(false);
-                    setHideCompletedQuests(false);
+                    setHideLockedTasks(false);
+                    setHideCompletedTasks(false);
                     setPinnedOnly(false);
                     setKappaOnly(false);
                     setModdedOnly(false);
@@ -440,71 +671,70 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
               </div>
             )}
           </div>
-        ) : (
-          <div class="nrc-quest-cards-grid">
-            {mapQuests.map((quest) => {
-              const trader = questIndex.traderById.get(quest.traderId);
-              const color = questIndex.traderColorById.get(quest.traderId) ?? "#64748b";
-              const status = getQuestStatus(quest.questId, statusMaps);
+        ) : mapTasks.length > 0 ? (
+          <div class="nrc-task-cards-grid">
+            {mapTasks.map((task) => {
+              const trader = taskIndex.traderById.get(task.traderId);
+              const color = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
+              const status = getTaskStatus(task.taskId, statusMaps);
               const progress = getObjectiveProgressSummary(
-                quest,
+                task,
                 statusMaps,
-                questIndex.flattenedObjectivesByQuestId.get(quest.questId)
+                taskIndex.flattenedObjectivesByTaskId.get(task.taskId)
               );
-              const mapObjs = (
-                questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? []
-              ).filter(
+              const mapObjs = (taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? []).filter(
                 ({ node, isLeaf }) => isLeaf && objectiveMatchesMap(node.map, normalizedSelected)
               );
-              const isPinned = pinnedQuestIds.has(quest.questId);
+              const isPinned = pinnedTaskIds.has(task.taskId);
 
               return (
                 <div
-                  key={quest.questId}
+                  key={task.taskId}
                   role="button"
                   tabIndex={0}
-                  class="nrc-map-quest-card"
+                  class="nrc-map-task-card"
                   style={{ borderLeftColor: color }}
-                  onClick={() => appStore.openQuestDrawer(quest.questId)}
+                  onClick={() => appStore.openTaskDrawer(task.taskId)}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      appStore.openQuestDrawer(quest.questId);
+                      appStore.openTaskDrawer(task.taskId);
                     }
                   }}
                 >
-                  <div class="nrc-quest-row-top">
-                    <span class="nrc-quest-row-title">{getQuestDisplayTitle(quest)}</span>
+                  <div class="nrc-task-row-top">
+                    <span class="nrc-task-row-title">{getTaskDisplayTitle(task)}</span>
                     <div class="nrc-tag-row">
-                      <PinQuestButton questId={quest.questId} pinned={isPinned} compact />
-                      <QuestStatusBadge status={status} compact />
+                      <PinTaskButton taskId={task.taskId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={status} compact />
                     </div>
                   </div>
-                  <div class="nrc-quest-row-meta">
-                    <span style={{ color }}>{trader?.name ?? quest.traderId}</span>
-                    {quest.minLevel !== null && (
+                  <div class="nrc-task-row-meta">
+                    <span style={{ color }}>{trader?.name ?? task.traderId}</span>
+                    {task.minLevel !== null && (
                       <span class="nrc-mono nrc-text-muted">
-                        {t("common.levelPlus", { level: quest.minLevel })}
+                        {t("common.levelPlus", { level: task.minLevel })}
                       </span>
                     )}
-                    {questIndex.kappaRequiredIds.has(quest.questId) && (
+                    {taskIndex.kappaRequiredIds.has(task.taskId) && (
                       <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>
                     )}
-                    {quest.isModded && (
+                    {task.isModded && (
                       <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>
                     )}
-                    {questNotes[quest.questId] && (
-                      <span class="nrc-tag nrc-tag-note" title={questNotes[quest.questId]}>
+                    {taskNotes[task.taskId] && (
+                      <span class="nrc-tag nrc-tag-note" title={taskNotes[task.taskId]}>
                         {t("notes.badge")}
                       </span>
                     )}
-                    <EventCategoryBadge event={quest.event} compact />
+                    <EventCategoryBadge event={task.event} compact />
                   </div>
                   {mapObjs.length > 0 && (
-                    <ul class="nrc-map-quest-objs">
+                    <ul class="nrc-map-task-objs">
                       {mapObjs.slice(0, 3).map(({ node }) => (
                         <li key={node.objectiveId}>
-                          {node.conditionText || formatObjectiveTypeLabel(node.questType, locale)}
+                          {node.conditionText || formatObjectiveTypeLabel(node.taskType, locale)}
                         </li>
                       ))}
                       {mapObjs.length > 3 && (
@@ -515,10 +745,10 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
                     </ul>
                   )}
                   {progress.total > 0 && (
-                    <div class="nrc-quest-row-progress">
+                    <div class="nrc-task-row-progress">
                       <div class="nrc-progress-track is-thin">
                         <div
-                          class={`nrc-progress-fill ${status === QuestStatus.Success ? "is-complete" : ""}`}
+                          class={`nrc-progress-fill ${status === TaskStatus.Success ? "is-complete" : ""}`}
                           style={{ width: `${progress.percent}%` }}
                         />
                       </div>
@@ -531,7 +761,7 @@ export function ByMapView({ questIndex, statusMaps, selectedMapId }: ByMapViewPr
               );
             })}
           </div>
-        )}
+        ) : null}
       </section>
     </div>
   );

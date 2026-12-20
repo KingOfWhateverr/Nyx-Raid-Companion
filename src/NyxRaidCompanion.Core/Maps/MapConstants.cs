@@ -5,7 +5,7 @@ public static class MapConstants
 {
     public const string AnyLocationId = "any_location";
     public const string SkillId = "skill_progress";
-    public const string QuestId = "quest_progress";
+    public const string TaskId = "__task__";
     public const string LoyaltyId = "loyalty_progress";
     public const string GunsmithId = "gunsmith_progress";
     public const string SellId = "sell_progress";
@@ -17,7 +17,7 @@ public static class MapConstants
 
     public const string AnyLocationName = "Any Location";
     public const string SkillName = "Skills";
-    public const string QuestName = "Quest";
+    public const string TaskName = "Task";
     public const string LoyaltyName = "Loyalty";
     public const string GunsmithName = "Gunsmith";
     public const string SellName = "Sell";

@@ -15,13 +15,13 @@ public static partial class ConditionFlattener
         string path,
         int depth,
         LocationHints inheritedHints,
-        List<QuestIndexObjectiveLeafDto> leaves,
+        List<TaskIndexObjectiveLeafDto> leaves,
         IDictionary<string, int> unknownConditionTypesOut)
     {
         if (node.ValueKind != JsonValueKind.Object)
         {
-            throw new QuestDataBoundsException(
-                message: "Quest condition node is not a JSON object.",
+            throw new TaskDataBoundsException(
+                message: "Task condition node is not a JSON object.",
                 conditionType: null,
                 path: path,
                 rawJsonExcerpt: node.GetRawText());
@@ -30,8 +30,8 @@ public static partial class ConditionFlattener
         var nodeType = TryGetString(node, "conditionType");
         if (string.IsNullOrWhiteSpace(nodeType))
         {
-            throw new QuestDataBoundsException(
-                message: "Quest condition node is missing required 'conditionType'.",
+            throw new TaskDataBoundsException(
+                message: "Task condition node is missing required 'conditionType'.",
                 conditionType: null,
                 path: path,
                 rawJsonExcerpt: node.GetRawText());
@@ -57,7 +57,7 @@ public static partial class ConditionFlattener
             // Best-effort synthetic text for condition shapes that often lack locale strings
             // (especially fail conditions like TraderStanding).
             var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHints);
-            leaves.Add(new QuestIndexObjectiveLeafDto(
+            leaves.Add(new TaskIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
                 ConditionGuid: null,
@@ -79,7 +79,8 @@ public static partial class ConditionFlattener
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
                 WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
-                RaidConstraints: ExtractStandaloneRaidConstraints(node, nodeType)
+                RaidConstraints: ExtractStandaloneRaidConstraints(node, nodeType),
+                LiveCondition: ReadLiveCondition(node, nodeType)
             ));
             return;
         }
@@ -156,6 +157,7 @@ public static partial class ConditionFlattener
             var childHintFill = LocationHints.Empty;
             string? primaryChildType = null;
             var primaryChildIndex = -1;
+            var primaryChildPriority = -1;
             for (var c = 0; c < children.Count; c++)
             {
                 var ct = TryGetString(children[c], "conditionType");
@@ -164,28 +166,33 @@ public static partial class ConditionFlattener
                     continue;
                 }
 
-                // CounterCreator bundles often express a spatial gameplay objective with one or more
-                // modifier/filter siblings. Example: an Equipment child followed by a Kills child and a
-                // Location child should still classify as a kill objective on that map, not as a synthetic
-                // Equipment objective. Prefer Kills when present; otherwise preserve the first non-Location child.
-                if (primaryChildIndex < 0)
+                // CounterCreator bundles often combine a spatial gameplay objective with modifier/filter
+                // siblings (e.g. Equipment + ExitStatus + Location). Prioritize Kills, then other spatial
+                // gameplay actions, ahead of modifier/filter children so map resolution does not misroute
+                // the objective into a synthetic category like equipment_progress.
+                var priority = GetCounterCreatorChildPriority(ct);
+                if (primaryChildIndex < 0 || priority > primaryChildPriority)
                 {
                     primaryChildIndex = c;
                     primaryChildType = ct;
+                    primaryChildPriority = priority;
                     childHintFill = LocationHints.FromTuple(ExtractLocationHints(children[c]));
-                }
-
-                if (ct.Equals("Kills", StringComparison.OrdinalIgnoreCase))
-                {
-                    primaryChildIndex = c;
-                    primaryChildType = ct;
-                    childHintFill = LocationHints.FromTuple(ExtractLocationHints(children[c]));
-                    break;
+                    if (priority == CounterCreatorKillsPriority)
+                    {
+                        break;
+                    }
                 }
             }
 
-            var requiredCount = ExtractRequiredCount(node, primaryChildType ?? nodeType);
-            var requiredItems = ExtractItemRequirements(node, nodeType);
+            var counterThreshold = TryGetInt(node, "value")
+                                   ?? TryGetInt(node, "count")
+                                   ?? TryGetInt(node, "amount");
+            var requiredCount = counterThreshold is > 0
+                ? counterThreshold
+                : ExtractRequiredCount(node, primaryChildType ?? nodeType);
+            var requiredItems = children
+                .SelectMany(child => ExtractItemRequirements(child, TryGetString(child, "conditionType") ?? string.Empty) ?? [])
+                .ToArray();
             var effectiveHintsForLeaf = effectiveHints
                 .MergeFillOnly(siblingLocationFill)
                 .MergeFillOnly(siblingChildHintFill)
@@ -194,7 +201,7 @@ public static partial class ConditionFlattener
             // Best-effort synthetic label for CounterCreator roots (often used for raid-outcome fail rules).
             var syntheticText = TryBuildSyntheticObjectiveText(nodeType, node, effectiveHintsForLeaf);
 
-            leaves.Add(new QuestIndexObjectiveLeafDto(
+            leaves.Add(new TaskIndexObjectiveLeafDto(
                 ObjectiveId: nodeId,
                 ConditionId: nodeId,
                 ConditionGuid: null,
@@ -210,13 +217,13 @@ public static partial class ConditionFlattener
                 BotRoles: botRolesFill,
                 ObjectiveText: syntheticText,
                 RequiredCount: requiredCount,
-                RequiredItems: requiredItems,
+                RequiredItems: requiredItems.Length == 0 ? null : requiredItems,
                 Map: new MapRefDto(Id: null, Name: null, Source: MapSource.Unresolved),
                 ConditionIndex: conditionIndex,
                 ParentId: parentId,
                 VisibilityConditionTargets: visibilityConditionTargets,
                 WeaponAssembly: ExtractWeaponAssemblyRequirement(node, nodeType),
-                RaidConstraints: ExtractCounterCreatorRaidConstraints(children)
+                RaidConstraints: ExtractCounterCreatorRaidConstraints([node, .. children])
             ));
 
             return;
@@ -228,5 +235,45 @@ public static partial class ConditionFlattener
         {
             Walk(children[i], rootId, path: $"{path}/{i}", depth: depth + 1, inheritedHints: effectiveHintsForChildren, leaves, unknownConditionTypesOut);
         }
+    }
+
+    private const int CounterCreatorKillsPriority = 3;
+
+    private static int GetCounterCreatorChildPriority(string conditionType)
+    {
+        if (conditionType.Equals("Kills", StringComparison.OrdinalIgnoreCase))
+        {
+            return CounterCreatorKillsPriority;
+        }
+
+        if (conditionType.Equals("Shots", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("ExitName", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("VisitPlace", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("InZone", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("ConditionInZone", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("PlaceBeacon", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("LeaveItemAtLocation", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("LeaveItemAtLocationCondition", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("PlaceItem", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("Plant", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("LaunchFlare", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("UseItem", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        if (conditionType.Equals("Equipment", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("HealthBuff", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("HealthEffect", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("HealthEffects", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("Location", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("Time", StringComparison.OrdinalIgnoreCase)
+            || conditionType.Equals("BodyPart", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        return 1;
     }
 }

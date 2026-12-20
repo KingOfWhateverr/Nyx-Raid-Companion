@@ -8,7 +8,7 @@ public sealed record SkillProgressResponseDto(
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
     [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile,
     [property: JsonPropertyName("groups")] IReadOnlyList<SkillProgressGroupDto> Groups);
 
 public sealed record SkillProgressVersionResponseDto(
@@ -16,7 +16,7 @@ public sealed record SkillProgressVersionResponseDto(
     [property: JsonPropertyName("indexVersion")] string IndexVersion,
     [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record SkillProgressUnchangedResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
@@ -24,7 +24,7 @@ public sealed record SkillProgressUnchangedResponseDto(
     [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("unchanged")] bool Unchanged,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record SkillProgressGroupDto(
     [property: JsonPropertyName("skillId")] string SkillId,
@@ -34,11 +34,11 @@ public sealed record SkillProgressGroupDto(
     [property: JsonPropertyName("currentLevelStartXp")] int CurrentLevelStartXp,
     [property: JsonPropertyName("nextLevelXp")] int NextLevelXp,
     [property: JsonPropertyName("isElite")] bool IsElite,
-    [property: JsonPropertyName("requirements")] IReadOnlyList<SkillRequirementProgressDto> Requirements);
+    [property: JsonPropertyName("requirements")] IReadOnlyList<SkillProgressTaskRequirementDto> Requirements);
 
-public sealed record SkillRequirementProgressDto(
-    [property: JsonPropertyName("questId")] string QuestId,
-    [property: JsonPropertyName("questTitle")] string QuestTitle,
+public sealed record SkillProgressTaskRequirementDto(
+    [property: JsonPropertyName("taskId")] string TaskId,
+    [property: JsonPropertyName("taskTitle")] string TaskTitle,
     [property: JsonPropertyName("traderName")] string TraderName,
     [property: JsonPropertyName("objectiveId")] string ObjectiveId,
     [property: JsonPropertyName("requiredLevel")] int RequiredLevel,

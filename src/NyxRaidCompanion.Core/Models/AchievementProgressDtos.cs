@@ -30,7 +30,8 @@ public sealed record AchievementEntryDto(
     [property: JsonPropertyName("showProgress")] bool ShowProgress,
     [property: JsonPropertyName("progressBarEnabled")] bool ProgressBarEnabled,
     [property: JsonPropertyName("conditions")] IReadOnlyList<AchievementConditionProgressDto> Conditions,
-    [property: JsonPropertyName("rewards")] IReadOnlyList<QuestRewardDto> Rewards);
+    [property: JsonPropertyName("rewards")] IReadOnlyList<TaskRewardDto> Rewards,
+    [property: JsonPropertyName("isUnobtainable")] bool IsUnobtainable = false);
 
 public sealed record AchievementProgressSummaryDto(
     [property: JsonPropertyName("total")] int Total,
@@ -46,19 +47,19 @@ public sealed record AchievementProgressVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("achievementsVersion")] string AchievementsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record AchievementProgressUnchangedResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("achievementsVersion")] string AchievementsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
     [property: JsonPropertyName("unchanged")] bool Unchanged,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile);
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile);
 
 public sealed record AchievementProgressResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
     [property: JsonPropertyName("achievementsVersion")] string AchievementsVersion,
     [property: JsonPropertyName("generatedAtUtc")] string GeneratedAtUtc,
-    [property: JsonPropertyName("profile")] QuestStatusProfileDto Profile,
+    [property: JsonPropertyName("profile")] TaskStatusProfileDto Profile,
     [property: JsonPropertyName("summary")] AchievementProgressSummaryDto Summary,
     [property: JsonPropertyName("achievements")] IReadOnlyList<AchievementEntryDto> Achievements);

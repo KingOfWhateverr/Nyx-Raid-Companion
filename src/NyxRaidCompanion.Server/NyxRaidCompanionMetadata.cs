@@ -35,7 +35,7 @@ public sealed record NyxRaidCompanionMetadata : IModMetadata, IModBlazorMetadata
 
     public string? HomePage { get; init; } = "/raidboard";
 
-    public string? HomePageDescription { get; init; } = "Quest, progression, hideout, skill, and unlock tracking.";
+    public string? HomePageDescription { get; init; } = "Task, progression, hideout, skill, and unlock tracking.";
 }
 
 internal static class NyxRaidCompanionBuildInfo

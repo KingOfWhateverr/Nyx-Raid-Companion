@@ -5,11 +5,13 @@
 .DESCRIPTION
   Directory.Build.props is the source of truth for the mod and SPT versions.
   build.json must repeat those values for the external packaging format, so this
-  check fails fast when either copy drifts.
+  check fails fast when either copy drifts. Release builds can also validate the tag.
 #>
 
 [CmdletBinding()]
-param()
+param(
+  [string]$ExpectedTag
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,6 +20,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 [xml]$buildProperties = Get-Content -Raw -Path (Join-Path $repoRoot 'Directory.Build.props')
 $packageConfig = Get-Content -Raw -Path (Join-Path $repoRoot 'build.json') | ConvertFrom-Json
 $webPackageJson = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxRaidCompanion.Web\package.json') | ConvertFrom-Json
+$webPackageLock = Get-Content -Raw -Path (Join-Path $repoRoot 'src\NyxRaidCompanion.Web\package-lock.json') | ConvertFrom-Json -AsHashtable
+$noticesPath = Join-Path $repoRoot 'THIRD-PARTY-NOTICES.txt'
+$noticesText = if (Test-Path -LiteralPath $noticesPath) { Get-Content -Raw -Path $noticesPath } else { '' }
 
 $canonicalModVersion = [string]$buildProperties.Project.PropertyGroup.NyxModVersion
 $canonicalSptVersion = [string]$buildProperties.Project.PropertyGroup.NyxSptVersion
@@ -26,7 +31,14 @@ $packagedSptVersion = [string]$packageConfig.info.spt
 $webModVersion = [string]$webPackageJson.version
 
 $mismatches = @()
-if ($packagedModVersion -ne $canonicalModVersion) {
+if ($PSBoundParameters.ContainsKey('ExpectedTag')) {
+  $tagVersion = $ExpectedTag -creplace '\Arefs/tags/', '' -creplace '\Av', ''
+  if (-not [string]::Equals($tagVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
+    $mismatches += "Release tag '$ExpectedTag' does not match NyxModVersion '$canonicalModVersion'."
+  }
+}
+
+if (-not [string]::Equals($packagedModVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
   $mismatches += "build.json info.version '$packagedModVersion' does not match NyxModVersion '$canonicalModVersion'."
 }
 
@@ -34,8 +46,35 @@ if ($packagedSptVersion -ne $canonicalSptVersion) {
   $mismatches += "build.json info.spt '$packagedSptVersion' does not match NyxSptVersion '$canonicalSptVersion'."
 }
 
-if ($webModVersion -ne $canonicalModVersion) {
+if (-not [string]::Equals($webModVersion, $canonicalModVersion, [StringComparison]::Ordinal)) {
   $mismatches += "src/NyxRaidCompanion.Web/package.json version '$webModVersion' does not match NyxModVersion '$canonicalModVersion'."
+}
+
+if (-not [string]::Equals([string]$webPackageLock.version, $canonicalModVersion, [StringComparison]::Ordinal)) {
+  $mismatches += "src/NyxRaidCompanion.Web/package-lock.json version '$($webPackageLock.version)' does not match NyxModVersion '$canonicalModVersion'."
+}
+
+if (-not $noticesText) {
+  $mismatches += "Missing THIRD-PARTY-NOTICES.txt at $noticesPath."
+}
+else {
+  $lockedPackages = $webPackageLock['packages']
+  foreach ($pkgCheck in @(
+      @{ PackageKey = 'node_modules/preact'; Display = 'Preact' },
+      @{ PackageKey = 'node_modules/@dagrejs/dagre'; Display = '@dagrejs/dagre' },
+      @{ PackageKey = 'node_modules/@dagrejs/graphlib'; Display = '@dagrejs/graphlib' }
+    )) {
+    $pkgEntry = $lockedPackages[$pkgCheck.PackageKey]
+    if (-not $pkgEntry -or -not $pkgEntry['version']) {
+      $mismatches += "package-lock.json is missing '$($pkgCheck.PackageKey)'."
+      continue
+    }
+
+    $expectedVer = [string]$pkgEntry['version']
+    if ($noticesText -notmatch ("{0}\s*\(version\s+{1}\b" -f [regex]::Escape($pkgCheck.Display), [regex]::Escape($expectedVer))) {
+      $mismatches += "THIRD-PARTY-NOTICES.txt is missing '$($pkgCheck.Display) (version $expectedVer ...)' matching package-lock.json."
+    }
+  }
 }
 
 if ($mismatches.Count -gt 0) {

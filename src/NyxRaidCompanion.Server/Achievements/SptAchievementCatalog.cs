@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Core.Indexing;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Indexing;
@@ -22,6 +23,16 @@ namespace NyxRaidCompanion.Server.Achievements;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptAchievementCatalog
 {
+    // BSG achievements SPT ships in customAchievements.json to implement server-side triggers.
+    private static readonly FrozenSet<string> VanillaCustomTriggerIds = new[]
+    {
+        "651413e9c31fcb0e163577c9", "65141c30ec10ff011f17cc3b", "65141ab70dc723592b0f9482",
+        "6634ca69ee506a5c3e61be56", "6513f28cb49e3253755f47f3", "6512f16bde333c33d5127cbc",
+        "65141e37cf2f1c285e606361", "6514184ec31fcb0e163577d2", "65141eb5c31fcb0e163577dd",
+        "6514174fb1c08b0feb216d73", "6527ee4a647c29201011defe", "6634cae870af846d2868dada",
+        "6634c8886e083a141f4aa3f4", "67fce0c2f18dc20eae02240b",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     private static readonly string[] ConditionLocaleSuffixes =
     [
         string.Empty,
@@ -34,7 +45,7 @@ public sealed class SptAchievementCatalog
     private readonly TemplateTable _templates;
     private readonly JsonUtil _jsonUtil;
     private readonly SptDisplayNameResolver _displayNames;
-    private readonly QuestIndexRewardExtractor _rewardExtractor;
+    private readonly TaskIndexRewardExtractor _rewardExtractor;
     private readonly MapLocaleResolver _mapLocale;
     private SptAchievementCatalogSnapshot _snapshot = SptAchievementCatalogSnapshot.Empty;
     private AchievementSourceKey _cachedSourceKey;
@@ -45,7 +56,7 @@ public sealed class SptAchievementCatalog
         TemplateTable templates,
         JsonUtil jsonUtil,
         SptDisplayNameResolver displayNames,
-        QuestIndexRewardExtractor rewardExtractor,
+        TaskIndexRewardExtractor rewardExtractor,
         MapLocaleResolver mapLocale)
     {
         _templates = templates;
@@ -163,20 +174,32 @@ public sealed class SptAchievementCatalog
                 continue;
             }
 
-            var entry = ParseAchievement(achievement, achievementId, isCustom);
+            var isPrestige = achievementId.ToLowerInvariant() is
+                "676091c0f457869a94017a23" or "676094451fec2f7426093be6" // Prestige 1 and 2
+                or "6842c25bd02bc07d70054019" or "6842c27a38482d35ac0bd847"; // Prestige 3 and 4
+            var entry = ParseAchievement(
+                achievement,
+                achievementId,
+                isCustom && (!targetById.TryGetValue(achievementId, out var existing) || existing.IsCustom) && !isPrestige
+                    && !VanillaCustomTriggerIds.Contains(achievementId),
+                isPrestige);
             targetById[achievementId] = entry;
         }
     }
 
-    private AchievementCatalogEntry ParseAchievement(Achievement achievement, string achievementId, bool isCustom)
+    private AchievementCatalogEntry ParseAchievement(Achievement achievement, string achievementId, bool isCustom, bool isPrestige)
     {
         var name = _displayNames.AchievementNameOrId(achievementId);
         var description = _displayNames.AchievementDescriptionOrEmpty(achievementId);
         var rarity = string.IsNullOrWhiteSpace(achievement.Rarity) ? "Common" : achievement.Rarity.Trim();
         var side = string.IsNullOrWhiteSpace(achievement.Side) ? "All" : achievement.Side.Trim();
         var rawImageUrl = string.IsNullOrWhiteSpace(achievement.ImageUrl) ? null : achievement.ImageUrl.Trim();
-        var conditions = ParseConditions(achievement.Conditions);
+        var conditions = ParseConditions(achievement.Conditions, isPrestige, out var hasDummyBtrCondition);
         var rewards = ParseRewards(achievement.Rewards);
+        var isArchivedEvent = hasDummyBtrCondition && achievementId.ToLowerInvariant() is
+            "675998a894008342eb04e47f" // Khorovod
+            or "670febed5ee0fc738a0965a4" or "670feb95a4e71050310cc14b" // Halloween 2024
+            or "67a0e57b972c11a3f50773b2" or "67a0e57117e34930e50075f3"; // Labyrinth 2025
 
         return new AchievementCatalogEntry(
             AchievementId: achievementId,
@@ -190,13 +213,20 @@ public sealed class SptAchievementCatalog
             RawImageUrl: rawImageUrl,
             ShowConditions: achievement.ShowConditions,
             ShowProgress: achievement.ShowProgress,
-            ProgressBarEnabled: achievement.ProgressBarEnabled,
+            ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige,
             Conditions: conditions,
-            Rewards: rewards);
+            Rewards: rewards)
+        {
+            IsArchivedEvent = isArchivedEvent,
+        };
     }
 
-    private IReadOnlyList<AchievementCatalogConditionEntry> ParseConditions(AchievementQuestConditionTypes? conditions)
+    private IReadOnlyList<AchievementCatalogConditionEntry> ParseConditions(
+        AchievementQuestConditionTypes? conditions,
+        bool isPrestige,
+        out bool hasDummyBtrCondition)
     {
+        hasDummyBtrCondition = false;
         var finishConditions = conditions?.AvailableForFinish;
         if (finishConditions is null || finishConditions.Count == 0)
         {
@@ -218,20 +248,30 @@ public sealed class SptAchievementCatalog
                 continue;
             }
 
-            var conditionId = (QuestIndexJsonElementReader.TryGetStringIgnoreCase(node, "id")
-                ?? QuestIndexJsonElementReader.TryGetStringIgnoreCase(node, "_id"))?.Trim();
-            if (string.IsNullOrWhiteSpace(conditionId))
-            {
-                continue;
-            }
-
-            var conditionType = QuestIndexJsonElementReader.TryGetStringIgnoreCase(node, "conditionType")?.Trim();
+            var conditionId = (TaskIndexJsonElementReader.TryGetStringIgnoreCase(node, "id")
+                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(node, "_id"))?.Trim();
+            var conditionType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(node, "conditionType")?.Trim();
             if (string.IsNullOrWhiteSpace(conditionType))
             {
                 conditionType = "Unknown";
             }
 
-            var rawValue = QuestIndexJsonElementReader.TryGetDoubleIgnoreCase(node, "value");
+            if (isPrestige && conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(conditionId))
+            {
+                if (!conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                conditionId = $"block-{parsed.Count.ToString(CultureInfo.InvariantCulture)}";
+            }
+
+            var rawValue = TaskIndexJsonElementReader.TryGetDoubleIgnoreCase(node, "value");
             var target = rawValue.HasValue
                 && !double.IsNaN(rawValue.Value)
                 && !double.IsInfinity(rawValue.Value)
@@ -240,8 +280,18 @@ public sealed class SptAchievementCatalog
                 : 1d;
 
             var innerConditions = ReadInnerCounterConditions(node);
+            if (target >= 10_000 && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
+            {
+                hasDummyBtrCondition = true;
+                continue;
+            }
+
             var (mapId, mapName) = ResolveConditionMap(node, conditionType, innerConditions);
-            var text = ResolveConditionText(conditionId, conditionType, target, mapName, innerConditions);
+            var text = ResolveConditionText(conditionId, conditionType, target, mapName, node, innerConditions);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
 
             parsed.Add(new AchievementCatalogConditionEntry(
                 ConditionId: conditionId,
@@ -249,34 +299,101 @@ public sealed class SptAchievementCatalog
                 Text: text,
                 Target: target,
                 MapId: mapId,
-                MapName: mapName));
+                MapName: mapName,
+                LiveCondition: ConditionFlattener.ReadLiveCondition(node, conditionType)));
         }
 
         return parsed;
     }
 
-    private IReadOnlyList<QuestRewardDto> ParseRewards(IEnumerable<Reward>? rewards)
+    private static bool IsBtrKill(JsonElement condition)
+        => string.Equals(TaskIndexJsonElementReader.TryGetStringIgnoreCase(condition, "conditionType"), "Kills", StringComparison.OrdinalIgnoreCase)
+            && (HasBtrToken(condition, "savageRole") || HasBtrToken(condition, "target"));
+
+    private static bool HasBtrToken(JsonElement condition, string property)
+        => TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(condition, property, out var value)
+            && ReadStringOrArrayTokens(value).Contains("shooterBTR", StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<TaskRewardDto> ParseRewards(IEnumerable<Reward>? rewards)
     {
         if (rewards is null)
         {
-            return Array.Empty<QuestRewardDto>();
+            return Array.Empty<TaskRewardDto>();
         }
 
         var rewardsJson = _jsonUtil.Serialize(rewards) ?? "[]";
         using var doc = JsonDocument.Parse(rewardsJson);
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
         {
-            return Array.Empty<QuestRewardDto>();
+            return Array.Empty<TaskRewardDto>();
         }
 
-        return _rewardExtractor.ExtractRewardArray(doc.RootElement);
+        var customizationLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var parsed = new List<TaskRewardDto>();
+        foreach (var reward in _rewardExtractor.ExtractRewardArray(doc.RootElement))
+        {
+            if (reward.Type is "CustomizationOffer" or "CustomizationDirect")
+            {
+                var label = reward.Label;
+                var type = reward.Type;
+                if (type == "CustomizationOffer")
+                {
+                    label = CleanClothingRewardLabel(label);
+                    type = "CustomizationUnlock";
+                }
+
+                if (!string.IsNullOrWhiteSpace(label) && !customizationLabels.Add(label))
+                {
+                    continue;
+                }
+
+                parsed.Add(reward with { Type = type, Label = label });
+                continue;
+            }
+
+            parsed.Add(reward);
+        }
+
+        return parsed;
+    }
+
+    private string? CleanClothingRewardLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return label;
+        }
+
+        var template = ServerPhraseCatalog.Get(_displayNames.ActiveLocaleCode, "reward.customization_named");
+        var placeholder = template.IndexOf("{0}", StringComparison.Ordinal);
+        if (placeholder >= 0)
+        {
+            var prefix = template[..placeholder];
+            var suffix = template[(placeholder + 3)..];
+            if (label.Length >= prefix.Length + suffix.Length
+                && label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && label.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                label = label[prefix.Length..(label.Length - suffix.Length)].Trim();
+            }
+        }
+
+        foreach (var prefix in new[] { "CustomizationOffer:", "Hideout Customization:" })
+        {
+            if (label.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                label = label[prefix.Length..].Trim();
+            }
+        }
+
+        return label;
     }
 
     private static IReadOnlyList<JsonElement> ReadInnerCounterConditions(JsonElement node)
     {
-        if (!QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(node, "counter", out var counter)
+        if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(node, "counter", out var counter)
             || counter.ValueKind != JsonValueKind.Object
-            || !QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(counter, "conditions", out var innerArr)
+            || !TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(counter, "conditions", out var innerArr)
             || innerArr.ValueKind != JsonValueKind.Array)
         {
             return Array.Empty<JsonElement>();
@@ -301,13 +418,13 @@ public sealed class SptAchievementCatalog
     {
         foreach (var inner in innerConditions)
         {
-            var innerType = QuestIndexJsonElementReader.TryGetStringIgnoreCase(inner, "conditionType");
+            var innerType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(inner, "conditionType");
             if (!string.Equals(innerType, "Location", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(inner, "target", out var targetElement))
+            if (TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(inner, "target", out var targetElement))
             {
                 var resolved = ResolveLocationTarget(targetElement);
                 if (resolved.MapId is not null)
@@ -318,7 +435,7 @@ public sealed class SptAchievementCatalog
         }
 
         if (string.Equals(conditionType, "Location", StringComparison.OrdinalIgnoreCase)
-            && QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(outerCondition, "target", out var outerTarget))
+            && TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(outerCondition, "target", out var outerTarget))
         {
             return ResolveLocationTarget(outerTarget);
         }
@@ -372,6 +489,7 @@ public sealed class SptAchievementCatalog
         string conditionType,
         double target,
         string? mapName,
+        JsonElement outerCondition,
         IReadOnlyList<JsonElement> innerConditions)
     {
         foreach (var suffix in ConditionLocaleSuffixes)
@@ -386,10 +504,15 @@ public sealed class SptAchievementCatalog
         if (innerConditions.Count > 0)
         {
             var fallback = BuildCounterFallbackText(innerConditions, target, mapName);
-            if (!string.IsNullOrWhiteSpace(fallback))
+            if (fallback is not null)
             {
                 return fallback;
             }
+        }
+
+        if (conditionType.Equals("VisitPlace", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildVisitFallbackText(outerCondition, mapName);
         }
 
         return !string.IsNullOrWhiteSpace(conditionType) ? conditionType : conditionId;
@@ -405,10 +528,11 @@ public sealed class SptAchievementCatalog
         JsonElement? exitName = null;
         JsonElement? visitPlace = null;
         string? firstOtherType = null;
+        var statusQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var inner in innerConditions)
         {
-            var type = QuestIndexJsonElementReader.TryGetStringIgnoreCase(inner, "conditionType")?.Trim();
+            var type = TaskIndexJsonElementReader.TryGetStringIgnoreCase(inner, "conditionType")?.Trim();
             if (string.IsNullOrWhiteSpace(type))
             {
                 continue;
@@ -430,9 +554,10 @@ public sealed class SptAchievementCatalog
             {
                 visitPlace = inner;
             }
-            else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase) && firstOtherType is null)
+            else if (!type.Equals("Location", StringComparison.OrdinalIgnoreCase))
             {
-                firstOtherType = type;
+                firstOtherType ??= type;
+                CollectStatusQualifiers(inner, type, statusQualifiers);
             }
         }
 
@@ -440,95 +565,218 @@ public sealed class SptAchievementCatalog
 
         if (kills is { } killCond)
         {
-            var killTarget = FormatKillTarget(killCond);
-            var baseText = target > 1d ? $"Eliminate {countText} {killTarget}" : $"Eliminate {killTarget}";
-            return string.IsNullOrWhiteSpace(mapName) ? baseText : $"{baseText} on {mapName}";
+            var (killTarget, isGenericTarget) = FormatKillTarget(killCond);
+            var targetText = target > 1d ? $"{countText} {killTarget}" : killTarget;
+            var baseText = target <= 1d && isGenericTarget
+                ? FormatAchievementPhrase("achievement.eliminateTargets", "Eliminate targets")
+                : FormatAchievementPhrase("achievement.eliminateTargetNamed", "Eliminate {0}", targetText);
+            if (statusQualifiers.Remove("flash"))
+            {
+                baseText = FormatAchievementPhrase("achievement.whileFlashed", "{0} while affected by flashbang", baseText);
+            }
+
+            if (statusQualifiers.Count > 0)
+            {
+                baseText = FormatAchievementPhrase(
+                    "achievement.while_affected_by",
+                    "{0} while affected by {1}",
+                    baseText,
+                    string.Join(", ", statusQualifiers));
+            }
+
+            return string.IsNullOrWhiteSpace(mapName)
+                ? baseText
+                : FormatAchievementPhrase("achievement.on_map", "{0} on {1}", baseText, mapName);
         }
 
         if (exitStatus is not null || exitName is not null)
         {
             var statuses = exitStatus is { } exitStatusCond
-                && QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(exitStatusCond, "status", out var statusEl)
+                && TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(exitStatusCond, "status", out var statusEl)
                 ? ReadStringOrArrayTokens(statusEl)
                 : Array.Empty<string>();
             var exfilName = exitName is { } exitNameCond
-                ? QuestIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")?.Trim()
+                ? TaskIndexJsonElementReader.TryGetStringIgnoreCase(exitNameCond, "exitName")?.Trim()
                 : null;
 
             string action;
             if (statuses.Any(static s => s.Equals("Transit", StringComparison.OrdinalIgnoreCase)))
             {
-                action = string.IsNullOrWhiteSpace(mapName) ? "Transit" : $"Transit from {mapName}";
+                action = string.IsNullOrWhiteSpace(mapName)
+                    ? FormatAchievementPhrase("achievement.transit", "Transit")
+                    : FormatAchievementPhrase("achievement.transit_from", "Transit from {0}", mapName);
             }
             else if (statuses.Any(static s => s.Equals("Killed", StringComparison.OrdinalIgnoreCase)))
             {
-                action = string.IsNullOrWhiteSpace(mapName) ? "Die in raid" : $"Die in raid on {mapName}";
+                action = string.IsNullOrWhiteSpace(mapName)
+                    ? FormatAchievementPhrase("achievement.die_in_raid", "Die in raid")
+                    : FormatAchievementPhrase("achievement.die_in_raid_on", "Die in raid on {0}", mapName);
             }
             else if (statuses.Any(static s => s.Equals("Survived", StringComparison.OrdinalIgnoreCase)))
             {
-                action = "Survive and extract";
+                action = FormatAchievementPhrase("achievement.survive_and_extract", "Survive and extract");
                 if (!string.IsNullOrWhiteSpace(exfilName))
                 {
-                    action = $"{action} via {exfilName}";
+                    action = FormatAchievementPhrase("achievement.via_exit", "{0} via {1}", action, exfilName);
                 }
 
                 if (!string.IsNullOrWhiteSpace(mapName))
                 {
-                    action = $"{action} on {mapName}";
+                    action = FormatAchievementPhrase("achievement.on_map", "{0} on {1}", action, mapName);
                 }
             }
             else if (statuses.Count > 0)
             {
-                action = $"Extract ({string.Join("/", statuses)})";
+                action = FormatAchievementPhrase("achievement.extract_status", "Extract ({0})", string.Join("/", statuses));
                 if (!string.IsNullOrWhiteSpace(exfilName))
                 {
-                    action = $"{action} via {exfilName}";
+                    action = FormatAchievementPhrase("achievement.via_exit", "{0} via {1}", action, exfilName);
                 }
 
                 if (!string.IsNullOrWhiteSpace(mapName))
                 {
-                    action = $"{action} on {mapName}";
+                    action = FormatAchievementPhrase("achievement.on_map", "{0} on {1}", action, mapName);
                 }
             }
             else if (!string.IsNullOrWhiteSpace(exfilName))
             {
                 action = string.IsNullOrWhiteSpace(mapName)
-                    ? $"Extract via {exfilName}"
-                    : $"Extract via {exfilName} on {mapName}";
+                    ? FormatAchievementPhrase("achievement.extract_via", "Extract via {0}", exfilName)
+                    : FormatAchievementPhrase("achievement.extract_via_on", "Extract via {0} on {1}", exfilName, mapName);
             }
             else
             {
-                action = string.IsNullOrWhiteSpace(mapName) ? "Extract from raid" : $"Extract on {mapName}";
+                action = string.IsNullOrWhiteSpace(mapName)
+                    ? FormatAchievementPhrase("achievement.extract_from_raid", "Extract from raid")
+                    : FormatAchievementPhrase("achievement.extract_on", "Extract on {0}", mapName);
             }
 
-            return target > 1d ? $"{action} ({countText}x)" : action;
+            return target > 1d
+                ? FormatAchievementPhrase("achievement.count_times", "{0} ({1}x)", action, countText)
+                : action;
         }
 
         if (visitPlace is { } visitCond)
         {
-            var zoneTarget = QuestIndexJsonElementReader.TryGetStringIgnoreCase(visitCond, "target")?.Trim();
-            var label = !string.IsNullOrWhiteSpace(zoneTarget)
-                && _displayNames.TryGetGlobalLocaleValue(zoneTarget, out var localizedZone)
-                && !string.IsNullOrWhiteSpace(localizedZone)
-                ? localizedZone.Trim()
-                : zoneTarget;
-            var baseText = string.IsNullOrWhiteSpace(label) ? "Visit location" : $"Visit {label}";
-            return string.IsNullOrWhiteSpace(mapName) ? baseText : $"{baseText} on {mapName}";
+            return BuildVisitFallbackText(visitCond, mapName);
         }
 
         if (!string.IsNullOrWhiteSpace(mapName))
         {
             return !string.IsNullOrWhiteSpace(firstOtherType)
-                ? $"{firstOtherType} on {mapName}"
+                ? FormatAchievementPhrase("achievement.on_map", "{0} on {1}", firstOtherType, mapName)
                 : mapName;
         }
 
         return firstOtherType;
     }
 
-    private static string FormatKillTarget(JsonElement killCond)
+    private string BuildVisitFallbackText(JsonElement visitCondition, string? mapName)
     {
-        if (QuestIndexJsonElementReader.TryGetPropertyIgnoreCase(killCond, "savageRole", out var roleEl))
+        var zones = TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(visitCondition, "target", out var target)
+            ? ReadStringOrArrayTokens(target)
+            : Array.Empty<string>();
+        var labels = new List<string>(zones.Count);
+        foreach (var zone in zones)
+        {
+            if (_displayNames.TryGetGlobalLocaleValue(zone, out var localizedZone)
+                && !string.IsNullOrWhiteSpace(localizedZone)
+                && !string.Equals(zone, localizedZone.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                labels.Add(localizedZone.Trim());
+            }
+            else if (!zone.Contains('_') || zone.Any(char.IsWhiteSpace))
+            {
+                labels.Add(zone);
+            }
+        }
+
+        if (zones.Count > 0 && labels.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = labels.Count == 0
+            ? FormatAchievementPhrase("achievement.visit_location", "Visit location")
+            : FormatAchievementPhrase("achievement.visit_named", "Visit {0}", string.Join(", ", labels));
+        return string.IsNullOrWhiteSpace(mapName)
+            ? text
+            : FormatAchievementPhrase("achievement.on_map", "{0} on {1}", text, mapName);
+    }
+
+    private string FormatAchievementPhrase(string key, string fallback, params object?[] args)
+    {
+        var template = ServerPhraseCatalog.Get(_displayNames.ActiveLocaleCode, key);
+        return string.Format(CultureInfo.InvariantCulture, template == key ? fallback : template, args);
+    }
+
+    private static void CollectStatusQualifiers(JsonElement condition, string type, HashSet<string> qualifiers)
+    {
+        if (IsFlashQualifier(type))
+        {
+            qualifiers.Add("flash");
+            return;
+        }
+
+        if (type.ToLowerInvariant() is "healtheffect" or "healtheffects" or "playerhealtheffect"
+            or "healthbuff" or "status" or "statuseffect" or "playerstatus")
+        {
+            ReadStatusQualifiers(condition, qualifiers);
+        }
+    }
+
+    private static void ReadStatusQualifiers(JsonElement element, HashSet<string> qualifiers)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String when element.GetString()?.Trim() is { Length: > 0 } value:
+                qualifiers.Add(FormatStatusQualifier(value));
+                break;
+            case JsonValueKind.Array:
+                foreach (var child in element.EnumerateArray())
+                {
+                    ReadStatusQualifiers(child, qualifiers);
+                }
+
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (property.Name.ToLowerInvariant() is "effect" or "effects" or "effectname"
+                        or "status" or "statuses" or "target" or "bodypartswitheffects")
+                    {
+                        ReadStatusQualifiers(property.Value, qualifiers);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private static string FormatStatusQualifier(string value)
+    {
+        if (IsFlashQualifier(value))
+        {
+            return "flash";
+        }
+
+        if (value.Equals("Buffs_drink_vodka", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Alcohol";
+        }
+
+        return value.StartsWith("Buffs_", StringComparison.OrdinalIgnoreCase) && value.Length > "Buffs_".Length
+            ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value["Buffs_".Length..].Replace('_', ' ').ToLowerInvariant())
+            : value;
+    }
+
+    private static bool IsFlashQualifier(string value)
+        => value.ToLowerInvariant() is "flash" or "flashed" or "flashbang" or "flasheffect" or "flashbangeffect"
+            or "blind" or "blinded" or "blindness";
+
+    private (string Label, bool IsGenericTarget) FormatKillTarget(JsonElement killCond)
+    {
+        if (TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(killCond, "savageRole", out var roleEl))
         {
             var roles = ReadStringOrArrayTokens(roleEl);
             if (roles.Count > 0)
@@ -539,20 +787,20 @@ public sealed class SptAchievementCatalog
                     .ToArray();
                 if (formatted.Length > 0)
                 {
-                    return string.Join(", ", formatted);
+                    return (string.Join(", ", formatted), false);
                 }
             }
         }
 
-        var target = QuestIndexJsonElementReader.TryGetStringIgnoreCase(killCond, "target")?.Trim() ?? string.Empty;
+        var target = TaskIndexJsonElementReader.TryGetStringIgnoreCase(killCond, "target")?.Trim() ?? string.Empty;
         return target switch
         {
-            "Savage" => "Scavs",
-            "Pmc" or "AnyPmc" => "PMCs",
-            "Usec" => "USEC PMCs",
-            "Bear" => "BEAR PMCs",
-            "Any" or "" => "targets",
-            _ => target,
+            "Savage" => (FormatAchievementPhrase("achievement.target_scavs", "Scavs"), false),
+            "Pmc" or "AnyPmc" => (FormatAchievementPhrase("achievement.target_pmcs", "PMCs"), false),
+            "Usec" => (FormatAchievementPhrase("achievement.target_usec", "USEC PMCs"), false),
+            "Bear" => (FormatAchievementPhrase("achievement.target_bear", "BEAR PMCs"), false),
+            "Any" or "" => (FormatAchievementPhrase("achievement.target_any", "targets"), true),
+            _ => (target, false),
         };
     }
 
@@ -562,7 +810,7 @@ public sealed class SptAchievementCatalog
             "shooterBTR" => "BTR",
             "sectantPriest" => "Cultist Priest",
             "sectantWarrior" => "Cultist Warrior",
-            var other => QuestIndexBuilder.FormatBotRoleLabel(other),
+            var other => TaskIndexBuilder.FormatBotRoleLabel(other),
         };
 
     private static IReadOnlyList<string> ReadStringOrArrayTokens(JsonElement element)
@@ -614,6 +862,7 @@ public sealed class SptAchievementCatalog
                 .Append(entry.ShowConditions ? '1' : '0').Append('\u001f')
                 .Append(entry.ShowProgress ? '1' : '0').Append('\u001f')
                 .Append(entry.ProgressBarEnabled ? '1' : '0').Append('\u001f');
+            canonical.Append(entry.IsArchivedEvent ? '1' : '0').Append('\u001f');
 
             foreach (var cond in entry.Conditions)
             {
@@ -623,7 +872,11 @@ public sealed class SptAchievementCatalog
                     .Append(cond.Text).Append(':')
                     .Append(cond.Target.ToString("R", CultureInfo.InvariantCulture)).Append(':')
                     .Append(cond.MapId ?? string.Empty).Append(':')
-                    .Append(cond.MapName ?? string.Empty).Append(';');
+                    .Append(cond.MapName ?? string.Empty).Append(':')
+                    .Append(cond.LiveCondition?.TargetId).Append(':')
+                    .Append(cond.LiveCondition?.Value?.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                    .Append(cond.LiveCondition?.CompareMethod).Append(':')
+                    .Append(string.Join(',', cond.LiveCondition?.TaskStatuses ?? [])).Append(';');
             }
 
             canonical.Append('\u001f');
@@ -635,7 +888,10 @@ public sealed class SptAchievementCatalog
                     .Append(reward.Label ?? string.Empty).Append(':')
                     .Append(reward.Amount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(':')
                     .Append(reward.SourceItemTpl ?? string.Empty).Append(':')
-                    .Append(reward.TargetTraderId ?? string.Empty).Append(';');
+                    .Append(reward.TargetTraderId ?? string.Empty).Append(':')
+                    .Append(reward.TargetTaskId).Append(':')
+                    .Append(reward.StandingValue?.ToString("R", CultureInfo.InvariantCulture)).Append(':')
+                    .Append(reward.FindInRaid).Append(';');
             }
 
             canonical.Append('\u001e');
@@ -689,7 +945,10 @@ public sealed record AchievementCatalogEntry(
     bool ShowProgress,
     bool ProgressBarEnabled,
     IReadOnlyList<AchievementCatalogConditionEntry> Conditions,
-    IReadOnlyList<QuestRewardDto> Rewards);
+    IReadOnlyList<TaskRewardDto> Rewards)
+{
+    internal bool IsArchivedEvent { get; init; }
+}
 
 public sealed record AchievementCatalogConditionEntry(
     string ConditionId,
@@ -697,7 +956,8 @@ public sealed record AchievementCatalogConditionEntry(
     string Text,
     double Target,
     string? MapId,
-    string? MapName);
+    string? MapName,
+    TaskLiveConditionDto? LiveCondition = null);
 
 internal sealed record SptAchievementCatalogSnapshot(
     string Version,

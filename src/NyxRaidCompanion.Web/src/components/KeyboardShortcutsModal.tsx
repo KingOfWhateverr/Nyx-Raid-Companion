@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { Translator } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
+import { useDialogFocusTrap } from "./focusTrap";
 import { IconClose } from "./Icons";
 
 interface KeyboardShortcutsModalProps {
@@ -30,6 +31,18 @@ export function buildKeyboardShortcutGroups(t: Translator): ShortcutGroupSpec[] 
         { id: "open-search", keys: ["Ctrl+K", "/"], label: t("shortcuts.openSearch") },
         { id: "toggle-shortcuts", keys: ["?"], label: t("shortcuts.toggleShortcuts") },
         { id: "close-overlay", keys: ["Esc"], label: t("shortcuts.closeOverlay") },
+      ],
+    },
+    {
+      id: "views",
+      heading: t("topbar.navLabel"),
+      rows: [
+        { id: "view-raid-prep", keys: ["1"], label: t("topbar.navRaidPrep") },
+        { id: "view-tasks", keys: ["2"], label: t("topbar.navTasks") },
+        { id: "view-tree", keys: ["3"], label: t("topbar.navTree") },
+        { id: "view-stash", keys: ["4"], label: t("topbar.navStashHideout") },
+        { id: "view-dossier", keys: ["5"], label: t("topbar.navDossier") },
+        { id: "view-settings", keys: ["6"], label: t("topbar.navSettings") },
       ],
     },
     {
@@ -63,32 +76,10 @@ export function KeyboardShortcutsModal({
   onClose,
 }: KeyboardShortcutsModalProps): JSX.Element | null {
   const { t } = useTranslation();
+  const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const prevFocusedRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
 
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      wasOpenRef.current = true;
-      prevFocusedRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const timer = window.setTimeout(() => closeBtnRef.current?.focus(), 10);
-      return () => window.clearTimeout(timer);
-    }
-    if (!open && wasOpenRef.current) {
-      wasOpenRef.current = false;
-      const prev = prevFocusedRef.current;
-      prevFocusedRef.current = null;
-      if (prev?.isConnected) {
-        window.setTimeout(() => {
-          const drawerEl = document.querySelector(".nrc-drawer-backdrop");
-          if (prev.isConnected && (!drawerEl || drawerEl.contains(prev))) {
-            prev.focus();
-          }
-        }, 0);
-      }
-    }
-  }, [open]);
+  useDialogFocusTrap(open, modalRef, closeBtnRef);
 
   useEffect(() => {
     if (!open) return;
@@ -110,7 +101,7 @@ export function KeyboardShortcutsModal({
 
   return (
     <div
-      class="nrc-modal-backdrop"
+      class="nrc-modal-backdrop nrc-shortcuts-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -127,7 +118,7 @@ export function KeyboardShortcutsModal({
       aria-modal="true"
       aria-label={t("shortcuts.dialogAria")}
     >
-      <div class="nrc-shortcuts-modal">
+      <div ref={modalRef} tabIndex={-1} class="nrc-shortcuts-modal">
         <div class="nrc-shortcuts-head">
           <strong>{t("shortcuts.title")}</strong>
           <button

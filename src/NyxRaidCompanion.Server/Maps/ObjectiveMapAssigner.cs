@@ -20,10 +20,10 @@ public sealed partial class ObjectiveMapAssigner
         _mapLocale = mapLocale;
     }
 
-    public MapRefDto ResolveMap(string questId, QuestIndexObjectiveLeafDto leaf, string? dbLocation = null)
+    public MapRefDto ResolveMap(string taskId, TaskIndexObjectiveLeafDto leaf, string? dbLocation = null)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
-        var hasQuestItemOnlyRequirement = HasQuestItemOnlyRequirement(leaf);
+        var hasTaskItemOnlyRequirement = HasTaskItemOnlyRequirement(leaf);
 
         // 1. Non-map synthetic categories.
         if (TryResolveSyntheticCategory(type, out var synthetic))
@@ -31,8 +31,8 @@ public sealed partial class ObjectiveMapAssigner
             return synthetic;
         }
 
-        // 2. Explicit CounterCreator Location condition (and Location / ExitStatus.target) before quest-level dbLocation.
-        if (TryResolveExplicitLocationCondition(type, leaf, hasQuestItemOnlyRequirement, out var explicitLocation))
+        // 2. Explicit CounterCreator Location condition (and Location / ExitStatus.target) before task-level dbLocation.
+        if (TryResolveExplicitLocationCondition(type, leaf, hasTaskItemOnlyRequirement, out var explicitLocation))
         {
             return explicitLocation;
         }
@@ -40,25 +40,25 @@ public sealed partial class ObjectiveMapAssigner
         // 3 & 4. Scoped/token overrides first, then live SPT location signals (with concrete dbLocation narrowing).
         var preferredDbMapId = TryGetSingleCanonicalMapId(dbLocation);
 
-        if (_tables.TryResolveScopedOverride(questId, leaf.ConditionId, out var scopedOverride))
+        if (_tables.TryResolveScopedOverride(taskId, leaf.ConditionId, out var scopedOverride))
         {
             return scopedOverride;
         }
 
-        var tokenOrSignalResolved = ResolveByOverridesAndLiveSignals(type, questId, leaf, preferredDbMapId);
+        var tokenOrSignalResolved = ResolveByOverridesAndLiveSignals(type, taskId, leaf, preferredDbMapId);
         if (tokenOrSignalResolved.Source != MapSource.Unresolved)
         {
             return tokenOrSignalResolved;
         }
 
-        // 5. Quest-level dbLocation (when non-empty and != "any").
+        // 5. Task-level dbLocation (when non-empty and != "any").
         if (!string.IsNullOrWhiteSpace(dbLocation) &&
             !dbLocation.Trim().Equals("any", StringComparison.OrdinalIgnoreCase))
         {
-            var questLocation = ResolveFromLocationIdHint(dbLocation, MapSource.LocationId);
-            if (questLocation is not null && questLocation.Source != MapSource.Unresolved)
+            var taskLocation = ResolveFromLocationIdHint(dbLocation, MapSource.LocationId);
+            if (taskLocation is not null && taskLocation.Source != MapSource.Unresolved)
             {
-                return questLocation;
+                return taskLocation;
             }
         }
 
@@ -101,7 +101,7 @@ public sealed partial class ObjectiveMapAssigner
                 return true;
 
             case "Quest":
-                mapRef = ObjectiveMapTables.Quest();
+                mapRef = ObjectiveMapTables.Task();
                 return true;
 
             case "TraderLoyalty":
@@ -133,8 +133,8 @@ public sealed partial class ObjectiveMapAssigner
 
     private bool TryResolveExplicitLocationCondition(
         string type,
-        QuestIndexObjectiveLeafDto leaf,
-        bool hasQuestItemOnlyRequirement,
+        TaskIndexObjectiveLeafDto leaf,
+        bool hasTaskItemOnlyRequirement,
         out MapRefDto resolved)
     {
         if (type.Equals("Location", StringComparison.OrdinalIgnoreCase))
@@ -155,8 +155,8 @@ public sealed partial class ObjectiveMapAssigner
             }
         }
 
-        var isQuestItemFindOrHandIn = hasQuestItemOnlyRequirement && IsFindOrHandInConditionType(type);
-        if (!isQuestItemFindOrHandIn &&
+        var isTaskItemFindOrHandIn = hasTaskItemOnlyRequirement && IsFindOrHandInConditionType(type);
+        if (!isTaskItemFindOrHandIn &&
             !string.IsNullOrWhiteSpace(leaf.LocationId) &&
             !leaf.LocationId.Trim().Equals("any", StringComparison.OrdinalIgnoreCase))
         {
@@ -174,8 +174,8 @@ public sealed partial class ObjectiveMapAssigner
 
     private MapRefDto ResolveByOverridesAndLiveSignals(
         string type,
-        string questId,
-        QuestIndexObjectiveLeafDto leaf,
+        string taskId,
+        TaskIndexObjectiveLeafDto leaf,
         string? preferredDbMapId)
     {
         switch (type)
@@ -185,10 +185,10 @@ public sealed partial class ObjectiveMapAssigner
                 {
                     var token = !string.IsNullOrWhiteSpace(leaf.ZoneId)
                         ? leaf.ZoneId
-                        : TryGetFirstQuestItemTpl(leaf);
+                        : TryGetFirstTaskItemTpl(leaf);
 
                     return !string.IsNullOrWhiteSpace(token)
-                        ? _tables.ResolvePlaceItemZoneId(token, questId, leaf.ConditionId, preferredDbMapId)
+                        ? _tables.ResolvePlaceItemZoneId(token, taskId, leaf.ConditionId, preferredDbMapId)
                         : ObjectiveMapTables.Unresolved();
                 }
 
@@ -196,27 +196,27 @@ public sealed partial class ObjectiveMapAssigner
             case "PlaceBeacon":
             case "PlaceItem":
             case "LeaveItemAtLocationCondition":
-                return _tables.ResolvePlaceItemZoneId(leaf.ZoneId, questId, leaf.ConditionId, preferredDbMapId);
+                return _tables.ResolvePlaceItemZoneId(leaf.ZoneId, taskId, leaf.ConditionId, preferredDbMapId);
 
             case "VisitPlace":
-                return _tables.ResolveVisitZoneId(leaf.Target, questId, leaf.ConditionId);
+                return _tables.ResolveVisitZoneId(leaf.Target, taskId, leaf.ConditionId);
 
             case "InZone":
             case "ConditionInZone":
-                return _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                return _tables.ResolveInZoneZoneId(leaf.ZoneId, taskId, leaf.ConditionId);
 
             case "ExitName":
-                return _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferredDbMapId, questId, leaf.ConditionId);
+                return _tables.ResolveExfilId(leaf.ExitName ?? leaf.Target, preferredDbMapId, taskId, leaf.ConditionId);
 
             case "ExitStatus":
                 if (!string.IsNullOrWhiteSpace(leaf.ExitName))
                 {
-                    return _tables.ResolveExfilId(leaf.ExitName, preferredDbMapId, questId, leaf.ConditionId);
+                    return _tables.ResolveExfilId(leaf.ExitName, preferredDbMapId, taskId, leaf.ConditionId);
                 }
 
                 if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
                 {
-                    return _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                    return _tables.ResolveInZoneZoneId(leaf.ZoneId, taskId, leaf.ConditionId);
                 }
 
                 return ObjectiveMapTables.Unresolved();
@@ -224,14 +224,14 @@ public sealed partial class ObjectiveMapAssigner
             case "Kills":
                 if (!string.IsNullOrWhiteSpace(leaf.ZoneId))
                 {
-                    var zoneMap = _tables.ResolveInZoneZoneId(leaf.ZoneId, questId, leaf.ConditionId);
+                    var zoneMap = _tables.ResolveInZoneZoneId(leaf.ZoneId, taskId, leaf.ConditionId);
                     if (zoneMap.Source != MapSource.Unresolved)
                     {
                         return zoneMap;
                     }
                 }
 
-                return _tables.ResolveBotRoles(leaf.BotRoles, questId, leaf.ConditionId, preferredDbMapId);
+                return _tables.ResolveBotRoles(leaf.BotRoles, taskId, leaf.ConditionId, preferredDbMapId);
 
             default:
                 return ObjectiveMapTables.Unresolved();
@@ -249,7 +249,7 @@ public sealed partial class ObjectiveMapAssigner
             || type.Equals("ItemDelivery", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static bool HasQuestItemOnlyRequirement(QuestIndexObjectiveLeafDto leaf)
+    internal static bool HasTaskItemOnlyRequirement(TaskIndexObjectiveLeafDto leaf)
     {
         if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
         {
@@ -258,7 +258,7 @@ public sealed partial class ObjectiveMapAssigner
 
         for (var i = 0; i < leaf.RequiredItems.Count; i++)
         {
-            if (leaf.RequiredItems[i]?.IsQuestItem == true)
+            if (leaf.RequiredItems[i]?.IsTaskItem == true)
             {
                 return true;
             }
@@ -267,7 +267,7 @@ public sealed partial class ObjectiveMapAssigner
         return false;
     }
 
-    private static string? TryGetFirstQuestItemTpl(QuestIndexObjectiveLeafDto leaf)
+    private static string? TryGetFirstTaskItemTpl(TaskIndexObjectiveLeafDto leaf)
     {
         if (leaf.RequiredItems is null || leaf.RequiredItems.Count == 0)
         {
@@ -277,7 +277,7 @@ public sealed partial class ObjectiveMapAssigner
         for (var i = 0; i < leaf.RequiredItems.Count; i++)
         {
             var r = leaf.RequiredItems[i];
-            if (r?.IsQuestItem == true && r.TargetItemTpls is { Count: > 0 })
+            if (r?.IsTaskItem == true && r.TargetItemTpls is { Count: > 0 })
             {
                 return r.TargetItemTpls[0];
             }

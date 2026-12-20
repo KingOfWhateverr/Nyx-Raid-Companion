@@ -1,25 +1,25 @@
 import type { JSX } from "preact";
-import type { BuiltQuestIndex, LiveStatusMaps } from "../domain/questIndex";
+import type { BuiltTaskIndex, LiveStatusMaps } from "../domain/taskIndex";
 import { useTranslation } from "../i18n/useTranslation";
 import type { TasksMode } from "../state/router";
 import { appStore } from "../state/store";
-import type { QuestStatusTraderInfoDto } from "../types/api";
+import type { TaskStatusTraderInfoDto } from "../types/api";
 import { ByMapView } from "./ByMapView";
 import { ByTraderView } from "./ByTraderView";
 import { UnlocksView } from "./UnlocksView";
 
 interface TasksViewProps {
   mode: TasksMode;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
-  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  traderStatusById: Map<string, TaskStatusTraderInfoDto>;
   selectedTraderId: string | null;
   selectedMapId: string | null;
 }
 
 export function TasksView({
   mode,
-  questIndex,
+  taskIndex,
   statusMaps,
   traderStatusById,
   selectedTraderId,
@@ -50,23 +50,53 @@ export function TasksView({
         ))}
       </div>
 
-      <div class="nrc-tasks-body">
+      {mode === "trader" && (
+        <style>{`
+          .nrc-trader-sidebar-badges .nrc-trader-rail-item {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 4px 8px;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-info {
+            display: contents;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-top {
+            flex-wrap: wrap;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-name {
+            overflow: visible;
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+          .nrc-trader-sidebar-badges :is(.nrc-progress-track, .nrc-trader-rail-meta) {
+            grid-column: 1 / -1;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-meta {
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 4px 8px;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-meta > span {
+            white-space: nowrap;
+          }
+        `}</style>
+      )}
+      <div
+        class={mode === "trader" ? "nrc-tasks-body nrc-trader-sidebar-badges" : "nrc-tasks-body"}
+      >
         {mode === "trader" && (
           <ByTraderView
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={traderStatusById}
             selectedTraderId={selectedTraderId}
           />
         )}
         {mode === "map" && (
-          <ByMapView
-            questIndex={questIndex}
-            statusMaps={statusMaps}
-            selectedMapId={selectedMapId}
-          />
+          <ByMapView taskIndex={taskIndex} statusMaps={statusMaps} selectedMapId={selectedMapId} />
         )}
-        {mode === "unlocks" && <UnlocksView questIndex={questIndex} statusMaps={statusMaps} />}
+        {mode === "unlocks" && <UnlocksView taskIndex={taskIndex} statusMaps={statusMaps} />}
       </div>
     </div>
   );

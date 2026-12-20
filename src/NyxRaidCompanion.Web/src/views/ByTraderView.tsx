@@ -1,74 +1,75 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconLock } from "../components/Icons";
-import { QuestDetailContent } from "../components/QuestDetailContent";
 import {
   ChoiceForkBadge,
   DerankRiskBadge,
   EventCategoryBadge,
-  PinQuestButton,
-  QuestStatusBadge,
+  PinTaskButton,
   RaidConstraintsPills,
   RepeatableCategoryBadge,
+  TaskStatusBadge,
+  TimeGateBadge,
 } from "../components/StatusViews";
+import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
   buildChoiceForkMap,
-  collectQuestDerankRisks,
+  collectTaskDerankRisks,
   formatUnlockCountdown,
-  getChoiceComparisonForQuest,
+  getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
 import {
-  type BuiltQuestIndex,
+  evaluateRepeatableTasksTriage,
+  type RepeatableTaskTriageItem,
+} from "../domain/repeatableTriage";
+import {
+  type BuiltTaskIndex,
   formatMapRefLabel,
   formatRewardAmount,
   getObjectiveProgressSummary,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  getQuestStatusCategory,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  getTaskStatusCategory,
   getTraderAccessState,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
   resolveBtrActiveFamilyMember,
   type TraderAccessInfo,
-} from "../domain/questIndex";
-import {
-  evaluateRepeatableQuestsTriage,
-  type RepeatableQuestTriageItem,
-} from "../domain/repeatableTriage";
+} from "../domain/taskIndex";
 import { formatNumber } from "../i18n";
 import { formatRewardDisplay } from "../i18n/labels";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
-import type { QuestBranchDto, QuestStatusTraderInfoDto } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import type { TaskBranchDto, TaskStatusTraderInfoDto } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
 interface ByTraderViewProps {
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps;
-  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  traderStatusById: Map<string, TaskStatusTraderInfoDto>;
   selectedTraderId: string | null;
 }
 
 type StatusFilter = "all" | "active" | "available" | "complete" | "locked" | "failed";
 
 export function ByTraderView({
-  questIndex,
+  taskIndex,
   statusMaps,
   traderStatusById,
   selectedTraderId,
 }: ByTraderViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const pinnedQuestIds = state.pinnedQuestIds;
-  const repeatableQuests = state.repeatableQuests;
+  const pinnedTaskIds = state.pinnedTaskIds;
+  const repeatableTasks = state.repeatableTasks;
 
   const activeTraderId =
-    selectedTraderId && questIndex.traderById.has(selectedTraderId)
+    selectedTraderId && taskIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
-      : (questIndex.traders[0]?.traderId ?? "");
+      : (taskIndex.traders[0]?.traderId ?? "");
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
@@ -77,58 +78,64 @@ export function ByTraderView({
   const [hasNoteOnly, setHasNoteOnly] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(true);
   const [hideLocked, setHideLocked] = useState(true);
-  const [selectedQuestId, setSelectedQuestId] = useState<string | null>(null);
-  const questNotes = state.questNotes;
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [highlightedOpTaskId, setHighlightedOpTaskId] = useState<string | null>(null);
+  const detailPaneRef = useRef<HTMLElement>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
+  const repeatableSectionRef = useRef<HTMLDivElement>(null);
+  const opCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const taskNotes = state.taskNotes;
   const playerLevel = state.activeProfile?.level ?? 1;
+  const selectedOperationalTaskId = state.selectedOperationalTaskId;
 
-  const traderCountsAndQuests = useMemo(() => {
+  const traderCountsAndTasks = useMemo(() => {
     const countsMap = new Map<string, { total: number; complete: number; active: number }>();
-    const questsMap = new Map<string, QuestBranchDto[]>();
-    for (const trader of questIndex.traders) {
+    const tasksMap = new Map<string, TaskBranchDto[]>();
+    for (const trader of taskIndex.traders) {
       countsMap.set(trader.traderId, { total: 0, complete: 0, active: 0 });
-      questsMap.set(trader.traderId, []);
+      tasksMap.set(trader.traderId, []);
     }
-    for (const q of questIndex.allQuests) {
+    for (const q of taskIndex.allTasks) {
       const b = countsMap.get(q.traderId);
       if (b) {
         b.total++;
-        const s = getQuestStatus(q.questId, statusMaps);
-        if (s === QuestStatus.Success) b.complete++;
-        else if (isQuestActiveStatus(s)) b.active++;
+        const s = getTaskStatus(q.taskId, statusMaps);
+        if (s === TaskStatus.Success) b.complete++;
+        else if (isTaskActiveStatus(s)) b.active++;
       }
-      questsMap.get(q.traderId)?.push(q);
+      tasksMap.get(q.traderId)?.push(q);
     }
-    return { countsMap, questsMap };
-  }, [questIndex, statusMaps]);
+    return { countsMap, tasksMap };
+  }, [taskIndex, statusMaps]);
 
-  const traderCounts = traderCountsAndQuests.countsMap;
+  const traderCounts = traderCountsAndTasks.countsMap;
 
   const traderAccessById = useMemo(() => {
     const map = new Map<
       string,
       { access: TraderAccessInfo; display: ReturnType<typeof describeTraderAccess> }
     >();
-    for (const trader of questIndex.traders) {
-      const quests = traderCountsAndQuests.questsMap.get(trader.traderId) ?? [];
+    for (const trader of taskIndex.traders) {
+      const tasks = traderCountsAndTasks.tasksMap.get(trader.traderId) ?? [];
       const access = getTraderAccessState(
         trader.traderId,
-        quests,
-        questIndex,
+        tasks,
+        taskIndex,
         statusMaps,
         traderStatusById,
         playerLevel
       );
       map.set(trader.traderId, {
         access,
-        display: describeTraderAccess(trader.traderId, access, questIndex, t),
+        display: describeTraderAccess(trader.traderId, access, taskIndex, t),
       });
     }
     return map;
-  }, [questIndex, traderCountsAndQuests.questsMap, statusMaps, traderStatusById, playerLevel, t]);
+  }, [taskIndex, traderCountsAndTasks.tasksMap, statusMaps, traderStatusById, playerLevel, t]);
 
   const traderRepeatables = useMemo(() => {
-    return repeatableQuests.filter((rq) => rq.traderId === activeTraderId);
-  }, [repeatableQuests, activeTraderId]);
+    return repeatableTasks.filter((rq) => rq.traderId === activeTraderId);
+  }, [repeatableTasks, activeTraderId]);
 
   const hasRepeatableTimer = useMemo(
     () => traderRepeatables.some((rq) => Boolean(rq.endTimeUnix && rq.endTimeUnix > 0)),
@@ -146,82 +153,118 @@ export function ByTraderView({
   }, [hasRepeatableTimer]);
 
   const { sortedTraderRepeatables, repeatableTriageById } = useMemo(() => {
-    const map = new Map<string, RepeatableQuestTriageItem>();
-    const triaged = evaluateRepeatableQuestsTriage(
+    const map = new Map<string, RepeatableTaskTriageItem>();
+    const triaged = evaluateRepeatableTasksTriage(
       traderRepeatables,
-      questIndex,
+      taskIndex,
       statusMaps,
       state.inventoryStacks,
       nowUnix
     );
     for (const item of triaged) {
-      map.set(item.quest.questId, item);
+      map.set(item.task.taskId, item);
     }
-    const ordered: typeof traderRepeatables = triaged.map((item) => item.quest);
-    const seenIds = new Set(ordered.map((rq) => rq.questId));
+    const ordered: typeof traderRepeatables = triaged.map((item) => item.task);
+    const seenIds = new Set(ordered.map((rq) => rq.taskId));
     for (const rq of traderRepeatables) {
-      if (!seenIds.has(rq.questId)) {
+      if (!seenIds.has(rq.taskId)) {
         ordered.push(rq);
       }
     }
     return { sortedTraderRepeatables: ordered, repeatableTriageById: map };
-  }, [traderRepeatables, questIndex, statusMaps, state.inventoryStacks, nowUnix]);
+  }, [traderRepeatables, taskIndex, statusMaps, state.inventoryStacks, nowUnix]);
+
+  const filteredTraderRepeatables = useMemo(() => {
+    if (kappaOnly || moddedOnly || hasNoteOnly) return [];
+    const qLower = search.trim().toLowerCase();
+    return sortedTraderRepeatables.filter((rq) => {
+      const cat = getTaskStatusCategory(rq.status);
+      if (hideCompleted && statusFilter !== "complete" && rq.status === TaskStatus.Success) {
+        return false;
+      }
+      if (hideLocked && statusFilter !== "locked" && rq.status === TaskStatus.Locked) {
+        return false;
+      }
+      if (statusFilter !== "all" && cat !== statusFilter) {
+        return false;
+      }
+      if (qLower) {
+        const titleMatch = rq.title.toLowerCase().includes(qLower);
+        const idMatch = rq.taskId.toLowerCase().includes(qLower);
+        const objMatch = rq.objectives.some((o) => o.text?.toLowerCase().includes(qLower));
+        if (!titleMatch && !idMatch && !objMatch) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    sortedTraderRepeatables,
+    search,
+    statusFilter,
+    hideCompleted,
+    hideLocked,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+  ]);
 
   const handInSummary = useMemo(
     () =>
-      findHandInReadyObjectives(questIndex, statusMaps, state.inventoryStacks, state.loadout, {
-        repeatableQuests,
+      findHandInReadyObjectives(taskIndex, statusMaps, state.inventoryStacks, state.loadout, {
+        repeatableTasks,
       }),
-    [questIndex, statusMaps, state.inventoryStacks, state.loadout, repeatableQuests]
+    [taskIndex, statusMaps, state.inventoryStacks, state.loadout, repeatableTasks]
   );
 
   const choiceForkMap = useMemo(
-    () => buildChoiceForkMap(questIndex, statusMaps, traderStatusById),
-    [questIndex, statusMaps, traderStatusById]
+    () => buildChoiceForkMap(taskIndex, statusMaps, traderStatusById),
+    [taskIndex, statusMaps, traderStatusById]
   );
 
-  const { filteredQuests, totalLockedForTrader, totalCompletedForTrader } = useMemo(() => {
+  const { filteredTasks, totalLockedForTrader, totalCompletedForTrader } = useMemo(() => {
     const qLower = search.trim().toLowerCase();
     const seenBtrFamilies = new Set<string>();
-    const list: QuestBranchDto[] = [];
+    const list: TaskBranchDto[] = [];
 
-    for (const quest of questIndex.allQuests) {
-      if (quest.traderId !== activeTraderId) continue;
+    for (const task of taskIndex.allTasks) {
+      if (task.traderId !== activeTraderId) continue;
 
       // Collapse BTR variant duplicates cleanly
-      const fam = questIndex.btrFamilyByQuestId.get(quest.questId);
+      const fam = taskIndex.btrFamilyByTaskId.get(task.taskId);
       if (fam) {
         if (seenBtrFamilies.has(fam.familyKey)) continue;
         seenBtrFamilies.add(fam.familyKey);
-        const resolvedId = resolveBtrActiveFamilyMember(fam, statusMaps) ?? fam.summaryQuestId;
-        const resolvedQuest = questIndex.questById.get(resolvedId) ?? quest;
-        list.push(resolvedQuest);
+        const resolvedId = resolveBtrActiveFamilyMember(fam, statusMaps) ?? fam.summaryTaskId;
+        const resolvedTask = taskIndex.taskById.get(resolvedId) ?? task;
+        list.push(resolvedTask);
         continue;
       }
 
-      list.push(quest);
+      list.push(task);
     }
 
     let lockedCount = 0;
     let completedCount = 0;
     for (const q of list) {
-      const st = getQuestStatus(q.questId, statusMaps);
-      if (st === QuestStatus.Locked) lockedCount++;
-      else if (st === QuestStatus.Success) completedCount++;
+      const st = getTaskStatus(q.taskId, statusMaps);
+      if (st === TaskStatus.Locked) lockedCount++;
+      else if (st === TaskStatus.Success) completedCount++;
     }
 
-    const filtered = list.filter((quest) => {
-      const status = getQuestStatus(quest.questId, statusMaps);
-      const cat = getQuestStatusCategory(status);
-      if (hideCompleted && status === QuestStatus.Success) return false;
-      if (hideLocked && status === QuestStatus.Locked) return false;
+    const filtered = list.filter((task) => {
+      const status = getTaskStatus(task.taskId, statusMaps);
+      const cat = getTaskStatusCategory(status);
+      if (hideCompleted && statusFilter !== "complete" && status === TaskStatus.Success)
+        return false;
+      if (hideLocked && statusFilter !== "locked" && status === TaskStatus.Locked) return false;
       if (statusFilter !== "all" && cat !== statusFilter) return false;
-      if (kappaOnly && !questIndex.kappaRequiredIds.has(quest.questId)) return false;
-      if (moddedOnly && !quest.isModded) return false;
-      if (hasNoteOnly && !questNotes[quest.questId]) return false;
+      if (kappaOnly && !taskIndex.kappaRequiredIds.has(task.taskId)) return false;
+      if (moddedOnly && !task.isModded) return false;
+      if (hasNoteOnly && !taskNotes[task.taskId]) return false;
       if (qLower) {
-        const title = getQuestDisplayTitle(quest).toLowerCase();
-        if (!title.includes(qLower) && !quest.questId.toLowerCase().includes(qLower)) {
+        const title = getTaskDisplayTitle(task).toLowerCase();
+        if (!title.includes(qLower) && !task.taskId.toLowerCase().includes(qLower)) {
           return false;
         }
       }
@@ -229,12 +272,12 @@ export function ByTraderView({
     });
 
     return {
-      filteredQuests: filtered,
+      filteredTasks: filtered,
       totalLockedForTrader: lockedCount,
       totalCompletedForTrader: completedCount,
     };
   }, [
-    questIndex,
+    taskIndex,
     activeTraderId,
     statusMaps,
     statusFilter,
@@ -242,44 +285,164 @@ export function ByTraderView({
     kappaOnly,
     moddedOnly,
     hasNoteOnly,
-    questNotes,
+    taskNotes,
     hideCompleted,
     hideLocked,
   ]);
 
-  // Keep selectedQuestId valid inside active trader list
+  // Keep selectedTaskId valid inside active trader list
   useEffect(() => {
-    if (selectedQuestId && filteredQuests.some((q) => q.questId === selectedQuestId)) {
+    if (selectedTaskId && filteredTasks.some((q) => q.taskId === selectedTaskId)) {
       return;
     }
     const firstActive =
-      filteredQuests.find((q) => isQuestActiveStatus(getQuestStatus(q.questId, statusMaps))) ??
-      filteredQuests.find((q) => isQuestAvailableStatus(getQuestStatus(q.questId, statusMaps))) ??
-      filteredQuests[0] ??
+      filteredTasks.find((q) => isTaskActiveStatus(getTaskStatus(q.taskId, statusMaps))) ??
+      filteredTasks.find((q) => isTaskAvailableStatus(getTaskStatus(q.taskId, statusMaps))) ??
+      filteredTasks[0] ??
       null;
-    setSelectedQuestId(firstActive?.questId ?? null);
-  }, [filteredQuests, selectedQuestId, statusMaps]);
+    setSelectedTaskId(firstActive?.taskId ?? null);
+  }, [filteredTasks, selectedTaskId, statusMaps]);
 
-  const selectedQuest = selectedQuestId
-    ? (questIndex.questById.get(selectedQuestId) ?? null)
-    : null;
+  // Reset detail scroll position whenever selected task changes (U-02)
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  }, [selectedTaskId]);
 
-  const activeTraderName = questIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
+  // Deep-link scroll & highlight for Operational Tasks (U-09)
+  useEffect(() => {
+    if (!selectedOperationalTaskId) return;
+    const isSpecificTask = selectedOperationalTaskId !== "__section__";
+    const matchingRep = isSpecificTask
+      ? sortedTraderRepeatables.find((rq) => rq.taskId === selectedOperationalTaskId)
+      : undefined;
+    const isCurrentlyVisible =
+      !isSpecificTask ||
+      !matchingRep ||
+      filteredTraderRepeatables.some((rq) => rq.taskId === selectedOperationalTaskId);
+
+    const needsFilterClear =
+      kappaOnly ||
+      moddedOnly ||
+      hasNoteOnly ||
+      (isSpecificTask && Boolean(matchingRep) && !isCurrentlyVisible);
+
+    if (needsFilterClear) {
+      if (kappaOnly) setKappaOnly(false);
+      if (moddedOnly) setModdedOnly(false);
+      if (hasNoteOnly) setHasNoteOnly(false);
+      if (matchingRep) {
+        if (statusFilter !== "all" && getTaskStatusCategory(matchingRep.status) !== statusFilter) {
+          setStatusFilter("all");
+        }
+        if (hideCompleted && matchingRep.status === TaskStatus.Success) {
+          setHideCompleted(false);
+        }
+        if (hideLocked && matchingRep.status === TaskStatus.Locked) {
+          setHideLocked(false);
+        }
+        if (search.trim()) {
+          setSearch("");
+        }
+      }
+      return;
+    }
+
+    const targetEl = isSpecificTask
+      ? (opCardRefs.current.get(selectedOperationalTaskId) ?? repeatableSectionRef.current)
+      : repeatableSectionRef.current;
+
+    setHighlightedOpTaskId(selectedOperationalTaskId);
+    const rafId = window.requestAnimationFrame(() => {
+      targetEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    appStore.clearSelectedOperationalTask();
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    selectedOperationalTaskId,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+    statusFilter,
+    hideCompleted,
+    hideLocked,
+    search,
+    sortedTraderRepeatables,
+    filteredTraderRepeatables,
+  ]);
+
+  useEffect(() => {
+    if (!highlightedOpTaskId) return;
+    const timer = window.setTimeout(() => setHighlightedOpTaskId(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedOpTaskId]);
+
+  const handleSelectTask = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+      window.requestAnimationFrame(() => {
+        detailPaneRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+  };
+
+  const selectedTask = selectedTaskId ? (taskIndex.taskById.get(selectedTaskId) ?? null) : null;
+
+  const selectPrerequisite = (taskId: string) => {
+    const target = taskIndex.taskById.get(taskId);
+    const family = taskIndex.btrFamilyByTaskId.get(taskId);
+    const visibleFamilyId = family
+      ? (resolveBtrActiveFamilyMember(family, statusMaps) ?? family.summaryTaskId)
+      : taskId;
+    if (!target || target.traderId !== activeTraderId || taskId !== visibleFamilyId) {
+      appStore.openTaskDrawer(taskId);
+      return;
+    }
+
+    const status = getTaskStatus(taskId, statusMaps);
+    const category = getTaskStatusCategory(status);
+    const nextStatusFilter = statusFilter === category ? statusFilter : "all";
+    if (statusFilter !== nextStatusFilter) setStatusFilter(nextStatusFilter);
+    if (hideCompleted && status === TaskStatus.Success && nextStatusFilter !== "complete") {
+      setHideCompleted(false);
+    }
+    if (hideLocked && status === TaskStatus.Locked && nextStatusFilter !== "locked") {
+      setHideLocked(false);
+    }
+    if (kappaOnly && !taskIndex.kappaRequiredIds.has(taskId)) setKappaOnly(false);
+    if (moddedOnly && !target.isModded) setModdedOnly(false);
+    if (hasNoteOnly && !taskNotes[taskId]) setHasNoteOnly(false);
+    const query = search.trim().toLowerCase();
+    if (
+      !getTaskDisplayTitle(target).toLowerCase().includes(query) &&
+      !taskId.toLowerCase().includes(query)
+    ) {
+      setSearch("");
+    }
+    setSelectedTaskId(taskId);
+  };
+
+  const activeTraderName = taskIndex.traderById.get(activeTraderId)?.name ?? activeTraderId;
   const activeAccessEntry = traderAccessById.get(activeTraderId);
   const activeAccess = activeAccessEntry?.access ?? {
     kind: "unlocked" as const,
     unlockLevel: null,
-    unlockQuestId: null,
-    unlockQuestTitle: null,
+    unlockTaskId: null,
+    unlockTaskTitle: null,
     activeOrAvailableCount: 0,
     completedCount: 0,
-    lockedQuestCount: 0,
+    lockedTaskCount: 0,
   };
   const activeDisplay =
-    activeAccessEntry?.display ?? describeTraderAccess(activeTraderId, activeAccess, questIndex, t);
-  const activeUnlockQuestId =
-    activeAccess.unlockQuestId && questIndex.questById.has(activeAccess.unlockQuestId)
-      ? activeAccess.unlockQuestId
+    activeAccessEntry?.display ?? describeTraderAccess(activeTraderId, activeAccess, taskIndex, t);
+  const activeUnlockTaskId =
+    activeAccess.unlockTaskId && taskIndex.taskById.has(activeAccess.unlockTaskId)
+      ? activeAccess.unlockTaskId
       : null;
 
   return (
@@ -288,8 +451,8 @@ export function ByTraderView({
       <aside class="nrc-trader-rail" aria-label={t("traders.railAria")}>
         <div class="nrc-panel-head">{t("traders.railTitle")}</div>
         <div class="nrc-trader-rail-list">
-          {questIndex.traders.map((trader) => {
-            const color = questIndex.traderColorById.get(trader.traderId) ?? "#64748b";
+          {taskIndex.traders.map((trader) => {
+            const color = taskIndex.traderColorById.get(trader.traderId) ?? "#64748b";
             const counts = traderCounts.get(trader.traderId) ?? {
               total: 0,
               complete: 0,
@@ -299,7 +462,7 @@ export function ByTraderView({
             const info = traderStatusById.get(trader.traderId);
             const accessDisplay = traderAccessById.get(trader.traderId)?.display;
             const hardLocked = Boolean(accessDisplay?.isHardLocked);
-            const questsLocked = Boolean(accessDisplay?.isQuestsLocked);
+            const tasksLocked = Boolean(accessDisplay?.isTasksLocked);
             const active = trader.traderId === activeTraderId;
             const readyCount = handInSummary.byTraderId.get(trader.traderId) ?? 0;
 
@@ -308,9 +471,9 @@ export function ByTraderView({
                 key={trader.traderId}
                 type="button"
                 aria-pressed={active}
-                class={`nrc-trader-rail-item ${active ? "is-active" : ""} ${hardLocked ? "is-locked" : questsLocked ? "is-quests-locked" : ""}`}
+                class={`nrc-trader-rail-item ${active ? "is-active" : ""} ${hardLocked ? "is-locked" : tasksLocked ? "is-tasks-locked" : ""}`}
                 style={{ borderLeftColor: active ? color : "transparent" }}
-                title={hardLocked || questsLocked ? accessDisplay?.detailText : undefined}
+                title={hardLocked || tasksLocked ? accessDisplay?.detailText : undefined}
                 onClick={() => appStore.selectTrader(trader.traderId)}
               >
                 <TraderAvatar
@@ -330,8 +493,8 @@ export function ByTraderView({
                       </span>
                     ) : (
                       <div class="nrc-tag-row">
-                        {questsLocked && accessDisplay && (
-                          <span class="nrc-tasks-locked-pill is-quests-locked">
+                        {tasksLocked && accessDisplay && (
+                          <span class="nrc-tasks-locked-pill is-tasks-locked">
                             {accessDisplay.badgeText}
                           </span>
                         )}
@@ -381,11 +544,11 @@ export function ByTraderView({
         </div>
       </aside>
 
-      {/* Center Quest List */}
+      {/* Center Task List */}
       <section class="nrc-list-pane" aria-label={t("traders.listAria")}>
-        {(activeDisplay.isHardLocked || activeDisplay.isQuestsLocked) && (
+        {(activeDisplay.isHardLocked || activeDisplay.isTasksLocked) && (
           <div
-            class={`nrc-trader-locked-banner ${activeDisplay.isQuestsLocked ? "is-quests-locked" : ""}`}
+            class={`nrc-trader-locked-banner ${activeDisplay.isTasksLocked ? "is-tasks-locked" : ""}`}
           >
             <div class="nrc-trader-locked-banner-title">
               <IconLock size={13} />
@@ -395,26 +558,26 @@ export function ByTraderView({
                   : t("traders.tasksLockedTitle", { trader: activeTraderName })}
               </strong>
             </div>
-            {activeUnlockQuestId ? (
+            {activeUnlockTaskId ? (
               <div class="nrc-trader-locked-banner-actions">
                 <button
                   type="button"
                   class="nrc-link-btn"
-                  onClick={() => appStore.openQuestDrawer(activeUnlockQuestId)}
+                  onClick={() => appStore.openTaskDrawer(activeUnlockTaskId)}
                 >
                   {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
                     ? t("traders.tasksLevelRequirement", {
-                        quest: activeAccess.unlockQuestTitle ?? activeUnlockQuestId,
+                        quest: activeAccess.unlockTaskTitle ?? activeUnlockTaskId,
                         level: activeAccess.unlockLevel,
                       })
                     : t("traders.unlockedByQuest", {
-                        quest: activeAccess.unlockQuestTitle ?? activeUnlockQuestId,
+                        quest: activeAccess.unlockTaskTitle ?? activeUnlockTaskId,
                       })}
                 </button>
                 <button
                   type="button"
                   class="nrc-btn-ghost-xs"
-                  onClick={() => appStore.focusQuestPath(activeUnlockQuestId)}
+                  onClick={() => appStore.focusTaskPath(activeUnlockTaskId)}
                 >
                   {t("detail.focusPath")}
                 </button>
@@ -490,25 +653,43 @@ export function ByTraderView({
           </div>
         </div>
 
-        <div class="nrc-quest-list-scroll">
-          {traderRepeatables.length > 0 && (
-            <div class="nrc-repeatable-section">
+        <div class="nrc-task-list-scroll">
+          {filteredTraderRepeatables.length > 0 && (
+            <div
+              ref={repeatableSectionRef}
+              class={`nrc-repeatable-section ${highlightedOpTaskId === "__section__" ? "is-highlighted" : ""}`}
+            >
               <div class="nrc-repeatable-head">
-                {t("repeatable.heading", { count: traderRepeatables.length })}
+                {t("repeatable.heading", { count: filteredTraderRepeatables.length })}
               </div>
-              {sortedTraderRepeatables.map((rq) => {
+              {filteredTraderRepeatables.map((rq) => {
                 const expiry = formatUnlockCountdown(rq.endTimeUnix, nowUnix * 1000);
-                const isPinned = pinnedQuestIds.has(rq.questId);
-                const triage = repeatableTriageById.get(rq.questId);
-                const hasHandInReady = handInSummary.byQuestId.has(rq.questId);
+                const isPinned = pinnedTaskIds.has(rq.taskId);
+                const triage = repeatableTriageById.get(rq.taskId);
+                const hasHandInReady = handInSummary.byTaskId.has(rq.taskId);
                 const targetMapId = triage?.primaryMapId ?? null;
+                const targetMapName = targetMapId
+                  ? (taskIndex.mapById.get(targetMapId)?.name ??
+                    triage?.synergyMapNames[0] ??
+                    targetMapId)
+                  : null;
+                const targetMapSynergyCount =
+                  targetMapId && triage ? (triage.synergyStoryCountByMapId[targetMapId] ?? 0) : 0;
+                const isOpHighlighted = highlightedOpTaskId === rq.taskId;
                 return (
                   <div
-                    key={rq.questId}
-                    class={`nrc-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""}`}
+                    key={rq.taskId}
+                    ref={(el) => {
+                      if (el) {
+                        opCardRefs.current.set(rq.taskId, el);
+                      } else {
+                        opCardRefs.current.delete(rq.taskId);
+                      }
+                    }}
+                    class={`nrc-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""} ${isOpHighlighted ? "is-highlighted" : ""}`}
                   >
-                    <div class="nrc-quest-row-top">
-                      <span class="nrc-quest-row-title">{rq.title}</span>
+                    <div class="nrc-task-row-top">
+                      <span class="nrc-task-row-title">{rq.title}</span>
                       <div class="nrc-tag-row">
                         {triage?.isInstantTurnIn ? (
                           <span class="nrc-tag nrc-tag-handin is-compact">
@@ -521,25 +702,25 @@ export function ByTraderView({
                             </span>
                           )
                         )}
-                        {triage && triage.synergyStoryQuestCount > 0 && targetMapId && (
+                        {triage && targetMapId && targetMapSynergyCount > 0 && (
                           <button
                             type="button"
                             class="nrc-tag nrc-tag-synergy is-compact nrc-ops-synergy-btn"
                             title={t("ops.mapSynergyTitle", {
-                              map: triage.synergyMapNames[0] ?? targetMapId,
+                              map: targetMapName ?? targetMapId,
                             })}
                             onClick={() => appStore.openRaidPrepForMap(targetMapId)}
                           >
-                            {t("ops.mapSynergy", { count: triage.synergyStoryQuestCount })}
-                            {triage.synergyMapNames[0] ? ` · ${triage.synergyMapNames[0]}` : ""}
+                            {t("ops.mapSynergy", { count: targetMapSynergyCount })}
+                            {targetMapName ? ` · ${targetMapName}` : ""}
                           </button>
                         )}
-                        <PinQuestButton questId={rq.questId} pinned={isPinned} compact />
+                        <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
                         <RepeatableCategoryBadge category={rq.category} compact />
-                        <QuestStatusBadge status={rq.status} compact />
+                        <TaskStatusBadge status={rq.status} compact />
                       </div>
                     </div>
-                    <div class="nrc-quest-row-meta nrc-mono">
+                    <div class="nrc-task-row-meta nrc-mono">
                       {triage?.isExpiringSoon && expiry ? (
                         <span class="nrc-ops-expiring-pill">
                           {t("ops.expiringSoon", { duration: expiry })}
@@ -566,7 +747,7 @@ export function ByTraderView({
                             obj.state === ObjectiveProgressState.Complete
                               ? 100
                               : Math.min(100, Math.round((curCount / reqCount) * 100));
-                          const mapLbl = formatMapRefLabel(obj.map, questIndex.mapById);
+                          const mapLbl = formatMapRefLabel(obj.map, taskIndex.mapById);
                           return (
                             <div key={obj.objectiveId} class="nrc-repeatable-obj">
                               <div class="nrc-repeatable-obj-top">
@@ -610,7 +791,7 @@ export function ByTraderView({
             </div>
           )}
 
-          {filteredQuests.length === 0 ? (
+          {filteredTasks.length === 0 ? (
             activeAccess.kind !== "unlocked" || (hideLocked && totalLockedForTrader > 0) ? (
               <div class="nrc-trader-tasks-locked-card">
                 <div class="nrc-trader-locked-banner-title">
@@ -624,21 +805,21 @@ export function ByTraderView({
                 <p class="nrc-text-secondary nrc-text-sm nrc-trader-tasks-locked-desc">
                   {activeDisplay.isPureLevelGate && activeAccess.unlockLevel !== null
                     ? t("traders.tasksLevelRequirement", {
-                        quest: activeAccess.unlockQuestTitle ?? "",
+                        quest: activeAccess.unlockTaskTitle ?? "",
                         level: activeAccess.unlockLevel,
                       })
-                    : activeAccess.unlockQuestTitle
-                      ? t("traders.unlockViaQuest", { quest: activeAccess.unlockQuestTitle })
+                    : activeAccess.unlockTaskTitle
+                      ? t("traders.unlockViaQuest", { quest: activeAccess.unlockTaskTitle })
                       : t("traders.tasksLockedGeneric", { count: totalLockedForTrader })}
                 </p>
                 <div class="nrc-trader-locked-card-actions">
-                  {activeUnlockQuestId && (
+                  {activeUnlockTaskId && (
                     <button
                       type="button"
                       class="nrc-btn nrc-btn-xs"
-                      onClick={() => appStore.openQuestDrawer(activeUnlockQuestId)}
+                      onClick={() => appStore.openTaskDrawer(activeUnlockTaskId)}
                     >
-                      {activeAccess.unlockQuestTitle ?? activeUnlockQuestId}
+                      {activeAccess.unlockTaskTitle ?? activeUnlockTaskId}
                     </button>
                   )}
                   {totalLockedForTrader > 0 && (hideLocked || statusFilter !== "all") && (
@@ -690,82 +871,90 @@ export function ByTraderView({
               </div>
             )
           ) : (
-            filteredQuests.map((quest) => {
-              const status = getQuestStatus(quest.questId, statusMaps);
+            filteredTasks.map((task) => {
+              const status = getTaskStatus(task.taskId, statusMaps);
               const progress = getObjectiveProgressSummary(
-                quest,
+                task,
                 statusMaps,
-                questIndex.flattenedObjectivesByQuestId.get(quest.questId)
+                taskIndex.flattenedObjectivesByTaskId.get(task.taskId)
               );
-              const isSelected = quest.questId === selectedQuestId;
-              const isKappa = questIndex.kappaRequiredIds.has(quest.questId);
-              const isPinned = pinnedQuestIds.has(quest.questId);
-              const fork = getChoiceComparisonForQuest(quest.questId, choiceForkMap);
-              const derankRisks = collectQuestDerankRisks(
-                quest,
-                questIndex,
+              const isSelected = task.taskId === selectedTaskId;
+              const isKappa = taskIndex.kappaRequiredIds.has(task.taskId);
+              const isLightkeeperUnlock = taskIndex.lightkeeperUnlockTaskId === task.taskId;
+              const isPinned = pinnedTaskIds.has(task.taskId);
+              const fork = getChoiceComparisonForTask(task.taskId, choiceForkMap);
+              const derankRisks = collectTaskDerankRisks(
+                task,
+                taskIndex,
                 traderStatusById,
-                fork
+                fork,
+                statusMaps
               );
+              const unlockUnix =
+                status === TaskStatus.AvailableAfter
+                  ? statusMaps.availableAfterUnlockUnixByTaskId.get(task.taskId)
+                  : null;
               const mapLabels = Array.from(
                 new Set(
-                  (questIndex.flattenedObjectivesByQuestId.get(quest.questId) ?? [])
-                    .map((o) => formatMapRefLabel(o.node.map, questIndex.mapById))
+                  (taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? [])
+                    .map((o) => formatMapRefLabel(o.node.map, taskIndex.mapById))
                     .filter(Boolean)
                 )
               ).slice(0, 2);
 
               return (
                 <div
-                  key={quest.questId}
+                  key={task.taskId}
                   role="button"
                   tabIndex={0}
-                  class={`nrc-quest-row ${isSelected ? "is-active" : ""}`}
-                  onClick={() => setSelectedQuestId(quest.questId)}
+                  class={`nrc-task-row ${isSelected ? "is-active" : ""}`}
+                  onClick={() => handleSelectTask(task.taskId)}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedQuestId(quest.questId);
+                      handleSelectTask(task.taskId);
                     }
                   }}
                 >
-                  <div class="nrc-quest-row-top">
-                    <span class="nrc-quest-row-title">{getQuestDisplayTitle(quest)}</span>
+                  <div class="nrc-task-row-top">
+                    <span class="nrc-task-row-title">{getTaskDisplayTitle(task)}</span>
                     <div class="nrc-tag-row">
-                      {handInSummary.byQuestId.has(quest.questId) && (
+                      {handInSummary.byTaskId.has(task.taskId) && (
                         <span class="nrc-tag nrc-tag-handin is-compact">{t("handIn.badge")}</span>
                       )}
-                      <PinQuestButton questId={quest.questId} pinned={isPinned} compact />
-                      <QuestStatusBadge status={status} compact />
+                      <PinTaskButton taskId={task.taskId} pinned={isPinned} compact />
+                      <TaskStatusBadge status={status} compact />
                     </div>
                   </div>
-                  <div class="nrc-quest-row-meta">
-                    {quest.minLevel !== null && (
+                  <div class="nrc-task-row-meta">
+                    {task.minLevel !== null && (
                       <span class="nrc-mono nrc-text-muted">
-                        {t("common.levelPlus", { level: quest.minLevel })}
+                        {t("common.levelPlus", { level: task.minLevel })}
                       </span>
                     )}
                     {mapLabels.length > 0 && (
                       <span class="nrc-text-secondary">{mapLabels.join(", ")}</span>
                     )}
                     {isKappa && <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>}
-                    {quest.isModded && (
-                      <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>
+                    {isLightkeeperUnlock && (
+                      <span class="nrc-tag nrc-tag-kappa">{t("tree.presetLightkeeper")}</span>
                     )}
-                    {questNotes[quest.questId] && (
-                      <span class="nrc-tag nrc-tag-note" title={questNotes[quest.questId]}>
+                    {taskNotes[task.taskId] && (
+                      <span class="nrc-tag nrc-tag-note is-compact" title={taskNotes[task.taskId]}>
                         {t("notes.badge")}
                       </span>
                     )}
-                    <EventCategoryBadge event={quest.event} compact />
-                    <ChoiceForkBadge questId={quest.questId} fork={fork} compact />
+                    <TimeGateBadge unlockUnix={unlockUnix} compact />
+                    <EventCategoryBadge event={task.event} compact />
+                    <ChoiceForkBadge taskId={task.taskId} fork={fork} compact />
                     <DerankRiskBadge risks={derankRisks} compact />
                   </div>
                   {progress.total > 0 && (
-                    <div class="nrc-quest-row-progress">
+                    <div class="nrc-task-row-progress">
                       <div class="nrc-progress-track is-thin">
                         <div
-                          class={`nrc-progress-fill ${status === QuestStatus.Success ? "is-complete" : ""}`}
+                          class={`nrc-progress-fill ${status === TaskStatus.Success ? "is-complete" : ""}`}
                           style={{ width: `${progress.percent}%` }}
                         />
                       </div>
@@ -782,21 +971,14 @@ export function ByTraderView({
       </section>
 
       {/* Right Split Detail Pane */}
-      <section class="nrc-detail-pane" aria-label={t("traders.detailAria")}>
-        {selectedQuest ? (
-          <div class="nrc-detail-pane-scroll">
-            <QuestDetailContent
-              quest={selectedQuest}
-              questIndex={questIndex}
+      <section ref={detailPaneRef} class="nrc-detail-pane" aria-label={t("traders.detailAria")}>
+        {selectedTask ? (
+          <div ref={detailScrollRef} class="nrc-detail-pane-scroll">
+            <TaskDetailContent
+              task={selectedTask}
+              taskIndex={taskIndex}
               statusMaps={statusMaps}
-              onSelectQuest={(nextId) => {
-                const target = questIndex.questById.get(nextId);
-                if (target && target.traderId === activeTraderId) {
-                  setSelectedQuestId(nextId);
-                } else {
-                  appStore.openQuestDrawer(nextId);
-                }
-              }}
+              onSelectTask={selectPrerequisite}
             />
           </div>
         ) : (

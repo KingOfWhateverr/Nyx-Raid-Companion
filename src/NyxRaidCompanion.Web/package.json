@@ -12,8 +12,8 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^1.1.4",
-    "preact": "^10.25.4"
+    "@dagrejs/dagre": "^1.1.8",
+    "preact": "^10.29.8"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

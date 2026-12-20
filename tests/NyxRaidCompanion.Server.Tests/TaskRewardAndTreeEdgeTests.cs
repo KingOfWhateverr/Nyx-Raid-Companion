@@ -1,0 +1,462 @@
+using System.Text.Json;
+using NyxRaidCompanion.Core.Maps;
+using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Skills;
+using NyxRaidCompanion.Server.Tests.TestSupport;
+using NyxRaidCompanion.Server.Traders;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Services.Locales;
+using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Utils.Json;
+using Xunit;
+
+namespace NyxRaidCompanion.Server.Tests;
+
+public sealed class TaskRewardAndTreeEdgeTests
+{
+    private const string PraporId = "54cb50c76803fa8b248b4571";
+    private const string AmmoItemTpl = "54527ac44bdc2d36668b4567";
+
+    [Theory]
+    [InlineData(new[] { 5 }, "OnFail")]
+    [InlineData(new[] { 2 }, "OnAccept")]
+    [InlineData(new[] { 3 }, "OnAccept")]
+    [InlineData(new[] { 2, 4 }, "OnAcceptOrComplete")]
+    [InlineData(new[] { 3, 4 }, "OnAcceptOrComplete")]
+    [InlineData(new[] { 2, 4, 5 }, "OnAcceptCompleteOrFail")]
+    [InlineData(new[] { 3, 4, 5 }, "OnAcceptCompleteOrFail")]
+    [InlineData(new[] { 4, 5 }, "OnCompleteOrFail")]
+    [InlineData(new[] { 4 }, "OnComplete")]
+    [InlineData(new int[0], "Unknown")]
+    public void InferTriggerMapsStatusSetsCorrectly(int[] statuses, string expectedTrigger)
+    {
+        Assert.Equal(expectedTrigger, TaskIndexTreeBuilder.InferTrigger(statuses));
+    }
+
+    [Fact]
+    public void BuildTreeFromIndexPopulatesPrerequisiteTriggerAndAvailableAfterSeconds()
+    {
+        var treeBuilder = CreateTreeBuilder();
+
+        var prereqTask = CreateIndexTask("q-prev", links: [], startRequirements: []);
+        var nextTask = CreateIndexTask(
+            "q-next",
+            links: [new TaskLinkDto("Prerequisite", "q-prev", [2, 4])],
+            startRequirements:
+            [
+                new TaskStartRequirementDto(
+                    Kind: "Task",
+                    TaskId: "q-prev",
+                    Statuses: [2, 4],
+                    AvailableAfterSecondsMin: 75600,
+                    AvailableAfterSecondsMax: 75600)
+            ]);
+        var immediateTask = CreateIndexTask(
+            "q-immediate",
+            links: [new TaskLinkDto("Prerequisite", "q-prev", [4])],
+            startRequirements:
+            [
+                new TaskStartRequirementDto(
+                    Kind: "Task",
+                    TaskId: "q-prev",
+                    Statuses: [4],
+                    AvailableAfterSecondsMin: 0,
+                    AvailableAfterSecondsMax: 0)
+            ]);
+
+        var rangedTask = CreateIndexTask(
+            "q-ranged",
+            links: [new TaskLinkDto("Prerequisite", "q-prev", [2, 4, 5])],
+            startRequirements:
+            [
+                new TaskStartRequirementDto(
+                    Kind: "Task",
+                    TaskId: "q-prev",
+                    Statuses: [2, 4, 5],
+                    AvailableAfterSecondsMin: 21600,
+                    AvailableAfterSecondsMax: 39600)
+            ]);
+
+        var index = new TaskIndexResponseDto(
+            ApiVersion: "1.1.0",
+            IndexVersion: "v1",
+            GeneratedAtUtc: "2026-01-01T00:00:00Z",
+            BuildDurationMs: 1,
+            Stats: new TaskIndexStatsDto(4, 0, 0),
+            Tasks: [prereqTask, nextTask, immediateTask, rangedTask]);
+
+        var tree = treeBuilder.BuildTreeFromIndex(index, 1);
+        var tasks = tree.Traders.SelectMany(t => t.Tasks).ToDictionary(q => q.TaskId);
+
+        var edgeDelayed = Assert.Single(tasks["q-next"].UnlockedBy);
+        Assert.Equal("OnAcceptOrComplete", edgeDelayed.Trigger);
+        Assert.Equal(75600, edgeDelayed.AvailableAfterSeconds);
+        Assert.Null(edgeDelayed.AvailableAfterSecondsMax);
+
+        var edgeRanged = Assert.Single(tasks["q-ranged"].UnlockedBy);
+        Assert.Equal("OnAcceptCompleteOrFail", edgeRanged.Trigger);
+        Assert.Equal(21600, edgeRanged.AvailableAfterSeconds);
+        Assert.Equal(39600, edgeRanged.AvailableAfterSecondsMax);
+
+        var edgeImmediate = Assert.Single(tasks["q-immediate"].UnlockedBy);
+        Assert.Equal("OnComplete", edgeImmediate.Trigger);
+        Assert.Null(edgeImmediate.AvailableAfterSeconds);
+        Assert.Null(edgeImmediate.AvailableAfterSecondsMax);
+
+        var serialized = JsonSerializer.Serialize(edgeImmediate);
+        Assert.DoesNotContain("availableAfterSeconds", serialized, StringComparison.OrdinalIgnoreCase);
+
+        var serializedDelayed = JsonSerializer.Serialize(edgeDelayed);
+        Assert.DoesNotContain("availableAfterSecondsMax", serializedDelayed, StringComparison.OrdinalIgnoreCase);
+
+        var serializedRanged = JsonSerializer.Serialize(edgeRanged);
+        Assert.Contains("\"availableAfterSecondsMax\":39600", serializedRanged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildTreeFromIndexForwardsTrimmedExitNameOntoTaskConditionNodeDto()
+    {
+        var treeBuilder = CreateTreeBuilder();
+        var exitTask = CreateIndexTask("q-exit", links: [], startRequirements: []) with
+        {
+            Objectives =
+            [
+                new TaskIndexObjectiveDto(
+                    RootConditionId: "root-1",
+                    RootConditionType: "CounterCreator",
+                    Leaves:
+                    [
+                        new TaskIndexObjectiveLeafDto(
+                            ObjectiveId: "q-exit:c1",
+                            ConditionId: "c1",
+                            ConditionGuid: null,
+                            MissingConditionGuid: false,
+                            ConditionType: "ExitName",
+                            Depth: 1,
+                            Path: "root[0].c1",
+                            ExitName: "  V-Ex_light  ",
+                            ConditionIndex: 0),
+                        new TaskIndexObjectiveLeafDto(
+                            ObjectiveId: "q-exit:c2",
+                            ConditionId: "c2",
+                            ConditionGuid: null,
+                            MissingConditionGuid: false,
+                            ConditionType: "Location",
+                            Depth: 1,
+                            Path: "root[0].c2",
+                            ExitName: "   ",
+                            ConditionIndex: 1),
+                    ]),
+            ],
+        };
+
+        var index = new TaskIndexResponseDto(
+            ApiVersion: "1.1.0",
+            IndexVersion: "v1",
+            GeneratedAtUtc: "2026-01-01T00:00:00Z",
+            BuildDurationMs: 1,
+            Stats: new TaskIndexStatsDto(1, 1, 2),
+            Tasks: [exitTask]);
+
+        var tree = treeBuilder.BuildTreeFromIndex(index, 1);
+        var builtTask = Assert.Single(tree.Traders.SelectMany(static t => t.Tasks));
+        Assert.Equal(2, builtTask.Objectives.Count);
+
+        Assert.Equal("V-Ex_light", builtTask.Objectives[0].ExitName);
+        Assert.Null(builtTask.Objectives[1].ExitName);
+
+        var withExitJson = JsonSerializer.Serialize(builtTask.Objectives[0]);
+        Assert.Contains("\"exitName\":\"V-Ex_light\"", withExitJson, StringComparison.Ordinal);
+
+        var withoutExitJson = JsonSerializer.Serialize(builtTask.Objectives[1]);
+        Assert.DoesNotContain("exitName", withoutExitJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void StartedUnlockRewardsAreExtractedWithOnAcceptSuffixAndDeduplicatedAgainstDerivedUnlocks()
+    {
+        var extractor = CreateRewardExtractor();
+        using var doc = JsonDocument.Parse($$"""
+            {
+              "rewards": {
+                "Started": [
+                  {
+                    "type": "Item",
+                    "value": 1,
+                    "items": [ { "_id": "i1", "_tpl": "{{AmmoItemTpl}}" } ]
+                  },
+                  {
+                    "type": "AssortmentUnlock",
+                    "traderId": "{{PraporId}}",
+                    "loyaltyLevel": 2,
+                    "items": [ { "_id": "i2", "_tpl": "{{AmmoItemTpl}}" } ]
+                  },
+                  {
+                    "type": "ProductionScheme",
+                    "traderId": "10",
+                    "loyaltyLevel": 1,
+                    "items": [ { "_id": "i3", "_tpl": "{{AmmoItemTpl}}" } ]
+                  }
+                ],
+                "Success": []
+              }
+            }
+            """);
+
+        var startedItems = extractor.ExtractTaskStartedItemRewards(doc.RootElement);
+        Assert.Single(startedItems);
+        Assert.Equal("Item", startedItems[0].Type);
+        Assert.Null(startedItems[0].Stage);
+
+        var startedUnlocks = extractor.ExtractTaskStartedUnlockRewards(doc.RootElement, PraporId);
+        Assert.Equal(2, startedUnlocks.Count);
+
+        var assortUnlock = Assert.Single(startedUnlocks, r => r.Type == "AssortmentUnlock");
+        Assert.Equal("Started", assortUnlock.Stage);
+        Assert.Equal($"Unlock purchase of {AmmoItemTpl} at Prapor LL2", assortUnlock.Label);
+        Assert.DoesNotContain(" (On Accept)", assortUnlock.Label, StringComparison.OrdinalIgnoreCase);
+
+        var productionUnlock = Assert.Single(startedUnlocks, r => r.Type == "ProductionScheme");
+        Assert.Equal("Started", productionUnlock.Stage);
+        Assert.Equal($"Unlock craft for {AmmoItemTpl} at Area 10 level 1", productionUnlock.Label);
+        Assert.DoesNotContain(" (On Accept)", productionUnlock.Label, StringComparison.OrdinalIgnoreCase);
+
+        var duplicateDerived = new[]
+        {
+            new TaskRewardDto("AssortmentUnlock", assortUnlock.Label, null)
+        };
+        var merged = extractor.MergeRewards(Array.Empty<TaskRewardDto>(), startedUnlocks, duplicateDerived);
+        Assert.Equal(2, merged.Count);
+        Assert.Equal(assortUnlock.Label, merged[0].Label);
+        Assert.Equal("Started", merged[0].Stage);
+    }
+
+    [Fact]
+    public void SerializeAndScanStartConditionsReusesPreserializedRootsWithoutExtraSerialization()
+    {
+        var serializeCount = 0;
+        object startCond = new { };
+        var warnings = new List<string>();
+
+        var (eventPrereqs, serializedRoots) = TaskIndexBuilder.SerializeAndScanStartConditions(
+            "q-single-pass",
+            [startCond],
+            _ =>
+            {
+                serializeCount++;
+                using var doc = JsonDocument.Parse(
+                    """{"conditionType":"Quest","target":"q-prev","status":[4],"availableAfter":3600}""");
+                return doc.RootElement.Clone();
+            },
+            warnings);
+
+        Assert.Empty(warnings);
+        Assert.Equal(1, serializeCount);
+        Assert.Equal(["q-prev"], eventPrereqs);
+        Assert.NotNull(serializedRoots);
+
+        var scanner = new TaskConditionTreeScanner(owner: null!);
+        var prereqs = scanner.ExtractPrerequisites(
+            "q-single-pass",
+            serializedRoots,
+            [startCond],
+            [],
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+
+        Assert.Equal(1, serializeCount);
+        var link = Assert.Single(prereqs.Links);
+        Assert.Equal("q-prev", link.TargetTaskId);
+        Assert.Equal(3600, prereqs.AcceptDelaySecondsMin);
+        var req = Assert.Single(prereqs.StartRequirements);
+        Assert.Equal("Task", req.Kind);
+        Assert.Equal(3600, req.AvailableAfterSecondsMin);
+    }
+
+    [Fact]
+    public void ExclusionStatusesRemainVisibleAndDoNotCreatePrerequisiteEdges()
+    {
+        using var doc = JsonDocument.Parse("""{"conditionType":"Quest","target":"q-conflict","status":[0,"AvailableForStart"]}""");
+        var (eventPrerequisites, roots) = TaskIndexBuilder.SerializeAndScanStartConditions("q", [new object()], _ => doc.RootElement, []);
+        Assert.Empty(eventPrerequisites);
+        var scanner = new TaskConditionTreeScanner(owner: null!);
+        var projected = scanner.ExtractPrerequisites("q", roots, [], [], new Dictionary<string, int>());
+
+        var exclusion = Assert.Single(projected.Links);
+        Assert.Equal(TaskExclusion.Kind, exclusion.Kind);
+        Assert.Equal([0, 1], exclusion.TargetStatuses);
+        Assert.Equal(TaskExclusion.Kind, Assert.Single(projected.StartRequirements).Kind);
+    }
+
+    [Fact]
+    public void AssortmentStagesRemainDistinctWhenRewardsAreMergedAgain()
+    {
+        var extractor = CreateRewardExtractor();
+        var assortId = new MongoId("aaaaaaaaaaaaaaaaaaaaaaaa");
+        var taskId = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb");
+        var traders = new TradersTable
+        {
+            [new MongoId(PraporId)] = new Trader
+            {
+                Base = new TraderBase { Id = new MongoId(PraporId) },
+                Dialogue = [],
+                QuestAssort = new Dictionary<string, Dictionary<MongoId, MongoId>>
+                {
+                    ["started"] = new() { [assortId] = taskId },
+                    ["success"] = new() { [assortId] = taskId },
+                    ["fail"] = new() { [assortId] = taskId },
+                },
+                Assort = new TraderAssort { Items = [new Item { Id = assortId, Template = new MongoId(AmmoItemTpl) }] },
+            },
+        };
+        var unlocks = new TraderTaskAssortUnlockIndex(traders, CreateEmptyTemplateTable(), static _ => "Prapor", static id => id, static id => id);
+        var rewards = unlocks.GetRewardsForTask(taskId.ToString());
+        var merged = extractor.MergeRewards(rewards, rewards);
+        Assert.Equal(["fail", "started", "success"], merged.Select(static reward => reward.Stage).Order(StringComparer.Ordinal));
+    }
+
+    private static (SptLocaleCatalog LocaleCatalog, SptDisplayNameResolver DisplayNameResolver) CreateDisplayResolvers()
+    {
+        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+        var localeServiceLogger = TestLoggerFactory.Create<LocaleService>();
+        var localeTable = new LocaleTable
+        {
+            Global = [],
+            Menu = [],
+            Languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["en"] = "English" }
+        };
+        var localeCatalog = new SptLocaleCatalog(
+            logger,
+            new LocaleService(
+                localeServiceLogger,
+                localeTable,
+                new LocaleConfig
+                {
+                    GameLocale = "en",
+                    ServerLocale = "en",
+                    ServerSupportedLocales = ["en"],
+                    Fallbacks = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                }));
+        var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
+        var traders = new TradersTable
+        {
+            [new MongoId(PraporId)] = new Trader { Base = new TraderBase { Nickname = "Prapor" }, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] }
+        };
+        var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
+        var displayNameResolver = new SptDisplayNameResolver(
+            localeCatalog,
+            taskLocale,
+            new ItemDisplayNameResolver(localeCatalog, templates),
+            new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
+            new CustomizationDisplayNameResolver(localeCatalog, fallback),
+            new AchievementDisplayNameResolver(localeCatalog, fallback));
+
+        return (localeCatalog, displayNameResolver);
+    }
+
+    private static TaskIndexRewardExtractor CreateRewardExtractor()
+    {
+        var (localeCatalog, displayNameResolver) = CreateDisplayResolvers();
+        return new TaskIndexRewardExtractor(
+            displayNameResolver,
+            new TraderLocaleResolver(localeCatalog),
+            new HideoutLocaleResolver(localeCatalog),
+            new SkillDisplayNameResolver(displayNameResolver));
+    }
+
+    private static TaskIndexTreeBuilder CreateTreeBuilder()
+    {
+        var traders = new TradersTable();
+        var templateTable = CreateEmptyTemplateTable();
+        var assortUnlocks = new TraderTaskAssortUnlockIndex(traders, templateTable, static _ => "Trader", static id => id, static id => id);
+        var serviceUnlocks = new TraderTaskServiceUnlockIndex(new TraderServiceCatalog(traders), static _ => "Trader", static (s, _) => s);
+        var hideout = new HideoutTable
+        {
+            Areas = [],
+            CustomAreas = [],
+            Customisation = null!,
+            Production = new HideoutProductionData { Recipes = [], ScavRecipes = [], CultistRecipes = [] },
+            Settings = null!,
+            Qte = []
+        };
+        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+        var (localeCatalog, displayNameResolver) = CreateDisplayResolvers();
+        var prodUnlocks = new HideoutTaskProductionUnlockIndex(
+            logger,
+            new HideoutProductionCatalogFileService(hideout, new JsonUtil([new SptJsonConverterRegistrator()])),
+            new HideoutLocaleResolver(localeCatalog),
+            displayNameResolver);
+
+        return new TaskIndexTreeBuilder(
+            CreateRewardExtractor(),
+            assortUnlocks,
+            serviceUnlocks,
+            prodUnlocks);
+    }
+
+    private static TemplateTable CreateEmptyTemplateTable()
+        => new()
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = [],
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = null!,
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
+        };
+
+    private static TaskIndexTaskDto CreateIndexTask(
+        string taskId,
+        IReadOnlyList<TaskLinkDto> links,
+        IReadOnlyList<TaskStartRequirementDto> startRequirements)
+        => new(
+            TaskId: taskId,
+            TaskName: taskId,
+            NameLocaleKey: null,
+            Name: taskId,
+            TraderId: PraporId,
+            TraderName: "Prapor",
+            DbLocation: "any",
+            DisplayLocation: new TaskDisplayLocationDto("AnyLocation"),
+            MinLevel: 1,
+            StartRequirements: startRequirements,
+            RequiredSide: "any",
+            AcceptDelaySecondsMin: null,
+            AcceptDelaySecondsMax: null,
+            Rewards: [],
+            StartingItems: [],
+            FailRewards: [],
+            Links: links,
+            Status: 0,
+            ObjectiveRootCount: 0,
+            ObjectiveLeafCount: 0,
+            Objectives: [],
+            FailObjectives: [],
+            FailRules: []);
+}

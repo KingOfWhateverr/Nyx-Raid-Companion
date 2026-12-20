@@ -1,8 +1,10 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Endpoints;
@@ -13,21 +15,27 @@ internal static class RaidBoardIndexEndpoints
     {
         try
         {
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             context.Response.Headers["Cache-Control"] = "no-store";
-            if (provider.IsIndexBuildInProgress && !provider.TryGetCached(out _))
+            if (provider.IsIndexBuildInProgress && !provider.HasCachedIndex)
             {
-                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    ok = false,
-                    error = "index_unavailable_building",
-                    state = provider.GetIndexBuildStateSnapshot()
-                }, RaidBoardEndpointUtilities.JsonOptions);
+                await WriteIndexUnavailableOrFailedAsync(context, provider, isBuildFailure: false);
                 return;
             }
 
-            var tree = provider.GetOrBuildTree();
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
+            var resolved = resolver is null ? null : new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
+            var outcome = provider.TryResolveTreeForRequest(resolved, out var tree);
+            if (outcome != ColdIndexOutcome.Ready || tree is null)
+            {
+                await WriteIndexUnavailableOrFailedAsync(
+                    context,
+                    provider,
+                    isBuildFailure: outcome == ColdIndexOutcome.BuildFailed);
+                return;
+            }
+
             await context.Response.WriteAsJsonAsync(tree);
         }
         catch (Exception ex)
@@ -37,5 +45,22 @@ internal static class RaidBoardIndexEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "api_index_failed" });
         }
+    }
+
+    internal static Task WriteIndexUnavailableOrFailedAsync(
+        HttpContext context,
+        TaskIndexProvider provider,
+        bool isBuildFailure)
+    {
+        context.Response.StatusCode = isBuildFailure
+            ? StatusCodes.Status500InternalServerError
+            : StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new
+        {
+            ok = false,
+            error = isBuildFailure ? "index_build_failed" : "index_unavailable_building",
+            state = RaidBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot())
+        }, RaidBoardEndpointUtilities.JsonOptions);
     }
 }

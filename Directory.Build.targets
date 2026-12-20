@@ -51,7 +51,12 @@
                        Condition="Exists('$(TargetDir)NyxRaidCompanion-Core.pdb')" />
 
       <!-- Shipped master catalogs required at runtime. -->
-      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\**\*.*" Condition="Exists('$(TargetDir)Assets')" />
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\event-tasks.master.json"
+                            Condition="Exists('$(TargetDir)Assets\event-tasks.master.json')" />
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-keys.json"
+                            Condition="Exists('$(TargetDir)Assets\task-keys.json')" />
+      <_NyxDeployAssetFiles Include="$(TargetDir)Assets\task-map-overrides.json"
+                            Condition="Exists('$(TargetDir)Assets\task-map-overrides.json')" />
     </ItemGroup>
 
     <Copy SourceFiles="@(_NyxDeployFiles)"
@@ -61,7 +66,7 @@
     <MakeDir Directories="$(NyxDeployDir)\Assets" Condition="'@(_NyxDeployAssetFiles)' != ''" />
 
     <Copy SourceFiles="@(_NyxDeployAssetFiles)"
-          DestinationFiles="@(_NyxDeployAssetFiles->'$(NyxDeployDir)\Assets\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_NyxDeployAssetFiles->'$(NyxDeployDir)\Assets\%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
 
     <Message Importance="high"

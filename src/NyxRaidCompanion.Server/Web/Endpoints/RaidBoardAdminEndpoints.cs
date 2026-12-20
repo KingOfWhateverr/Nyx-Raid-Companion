@@ -5,6 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
+using NyxRaidCompanion.Server.Items;
+using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.Server.Core.Models.Utils;
@@ -17,13 +21,23 @@ internal static class RaidBoardAdminEndpoints
     {
         try
         {
+            context.RequestServices.GetService<SptLocaleCatalog>()?.Refresh();
+            context.RequestServices.GetService<HandbookAssetAndPriceCatalog>()?.Invalidate();
             context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
             context.RequestServices.GetService<HideoutProductionCatalogFileService>()?.Invalidate();
+            context.RequestServices.GetService<HideoutTaskProductionUnlockIndex>()?.Invalidate();
             context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TraderTaskAssortUnlockIndex>()?.Invalidate();
+            context.RequestServices.GetService<TraderTaskServiceUnlockIndex>()?.Invalidate();
+            context.RequestServices.GetService<SptLocationMapSignalCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskSkillRequirementCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskKeyCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TaskMapOverrideCatalog>()?.Invalidate();
+            context.RequestServices.GetService<SptMapExfilCatalog>()?.Invalidate();
             context.RequestServices.GetService<RaidBoardSnapshotCache>()?.Clear();
 
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             var started = provider.TryKickoffRebuildAsync("manual");
 
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -49,7 +63,7 @@ internal static class RaidBoardAdminEndpoints
     {
         try
         {
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
             context.Response.Headers["Cache-Control"] = "no-store";
             var state = RaidBoardEndpointUtilities.ToIndexBuildStateSnapshot(provider.GetIndexBuildStateSnapshot());
             await context.Response.WriteAsJsonAsync(new

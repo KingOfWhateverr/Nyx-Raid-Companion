@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -39,39 +42,44 @@ public sealed class SptLocationMapSignalCatalog
 
     private readonly object _gate = new();
     private readonly LocationTable? _locationTable;
-    private readonly Func<string?, bool> _isQuestItemTpl;
+    private readonly Func<string?, bool> _isTaskItemTpl;
+    private readonly IServiceProvider? _serviceProvider;
     private SignalSnapshot? _snapshot;
 
     public SptLocationMapSignalCatalog(
         LocationTable locationTable,
-        SptDisplayNameResolver displayNameResolver)
+        SptDisplayNameResolver displayNameResolver,
+        IServiceProvider? serviceProvider = null)
     {
         _locationTable = locationTable;
-        _isQuestItemTpl = displayNameResolver.IsQuestItemTpl;
+        _isTaskItemTpl = displayNameResolver.IsTaskItemTpl;
+        _serviceProvider = serviceProvider;
     }
 
     private SptLocationMapSignalCatalog(SignalSnapshot snapshot)
     {
         _snapshot = snapshot;
-        _isQuestItemTpl = static _ => false;
+        _isTaskItemTpl = static _ => false;
     }
 
     internal static SptLocationMapSignalCatalog CreateForTests(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? extractToMaps = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? bossRoleToMaps = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? questItemTplToMaps = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? taskItemTplToMaps = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? customZoneToMaps = null)
     {
         return new SptLocationMapSignalCatalog(new SignalSnapshot(
             NormalizeSignalDictionary(extractToMaps),
             NormalizeSignalDictionary(bossRoleToMaps),
-            NormalizeSignalDictionary(questItemTplToMaps)));
+            NormalizeSignalDictionary(taskItemTplToMaps),
+            NormalizeSignalDictionary(customZoneToMaps)));
     }
 
     internal static SptLocationMapSignalCatalog CreateFromLocationTableForTests(
         LocationTable locationTable,
-        Func<string?, bool>? isQuestItemTpl = null)
+        Func<string?, bool>? isTaskItemTpl = null)
     {
-        var snapshot = BuildSnapshot(locationTable, isQuestItemTpl ?? (static _ => false));
+        var snapshot = BuildSnapshot(locationTable, isTaskItemTpl ?? (static _ => false));
         return new SptLocationMapSignalCatalog(snapshot);
     }
 
@@ -79,7 +87,9 @@ public sealed class SptLocationMapSignalCatalog
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> BossRoleToMaps => EnsureBuilt().BossRoleToMaps;
 
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> QuestItemTplToMaps => EnsureBuilt().QuestItemTplToMaps;
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TaskItemTplToMaps => EnsureBuilt().TaskItemTplToMaps;
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ZoneToMaps => EnsureBuilt().ZoneToMaps;
 
     public bool TryGetMapsForExtract(string? extractName, out IReadOnlyList<string> mapIds)
         => TryLookup(EnsureBuilt().ExtractToMaps, extractName, out mapIds);
@@ -87,8 +97,24 @@ public sealed class SptLocationMapSignalCatalog
     public bool TryGetMapsForBossRole(string? role, out IReadOnlyList<string> mapIds)
         => TryLookup(EnsureBuilt().BossRoleToMaps, role, out mapIds);
 
-    public bool TryGetMapsForQuestItemTpl(string? itemTpl, out IReadOnlyList<string> mapIds)
-        => TryLookup(EnsureBuilt().QuestItemTplToMaps, itemTpl, out mapIds);
+    public bool TryGetMapsForTaskItemTpl(string? itemTpl, out IReadOnlyList<string> mapIds)
+        => TryLookup(EnsureBuilt().TaskItemTplToMaps, itemTpl, out mapIds);
+
+    public bool TryGetMapsForCustomZone(string? zoneId, out IReadOnlyList<string> mapIds)
+        => TryLookup(EnsureBuilt().ZoneToMaps, zoneId, out mapIds);
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            if (_locationTable is null)
+            {
+                return;
+            }
+
+            System.Threading.Volatile.Write(ref _snapshot, null);
+        }
+    }
 
     private static bool TryLookup(
         IReadOnlyDictionary<string, IReadOnlyList<string>> table,
@@ -132,17 +158,21 @@ public sealed class SptLocationMapSignalCatalog
                 return SignalSnapshot.Empty;
             }
 
-            var built = BuildSnapshot(_locationTable, _isQuestItemTpl);
-            _snapshot = built;
+            var built = BuildSnapshot(_locationTable, _isTaskItemTpl, _serviceProvider);
+            System.Threading.Volatile.Write(ref _snapshot, built);
             return built;
         }
     }
 
-    internal static SignalSnapshot BuildSnapshot(LocationTable locationTable, Func<string?, bool> isQuestItemTpl)
+    internal static SignalSnapshot BuildSnapshot(
+        LocationTable locationTable,
+        Func<string?, bool> isTaskItemTpl,
+        IServiceProvider? serviceProvider = null)
     {
         var extractSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var bossSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var itemSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var zoneSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
         var locations = locationTable.GetDictionary();
         if (locations is null || locations.Count == 0)
@@ -172,13 +202,93 @@ public sealed class SptLocationMapSignalCatalog
 
             CollectExtractSignals(location, canonicalMapId, extractSets);
             CollectBossSignals(location, canonicalMapId, bossSets);
-            CollectLooseLootQuestItemSignals(location, canonicalMapId, isQuestItemTpl, itemSets);
+            CollectLooseLootTaskItemSignals(location, canonicalMapId, isTaskItemTpl, itemSets);
         }
+
+        CollectWttCustomQuestZoneSignals(serviceProvider, zoneSets);
 
         return new SignalSnapshot(
             FreezeSets(extractSets),
             FreezeSets(bossSets),
-            FreezeSets(itemSets));
+            FreezeSets(itemSets),
+            FreezeSets(zoneSets));
+    }
+
+    private static void CollectWttCustomQuestZoneSignals(
+        IServiceProvider? serviceProvider,
+        Dictionary<string, HashSet<string>> zoneSets)
+    {
+        if (serviceProvider is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Type? zoneServiceType = null;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                zoneServiceType = assembly.GetType(
+                    "WTTServerCommonLib.Services.WTTCustomQuestZoneService",
+                    throwOnError: false);
+                if (zoneServiceType is not null)
+                {
+                    break;
+                }
+            }
+
+            if (zoneServiceType is null)
+            {
+                return;
+            }
+
+            var instance = serviceProvider.GetService(zoneServiceType);
+            if (instance is null)
+            {
+                return;
+            }
+
+            var zonesObj = zoneServiceType
+                .GetMethod(
+                    "GetZones",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    binder: null,
+                    types: Type.EmptyTypes,
+                    modifiers: null)
+                ?.Invoke(instance, null)
+                ?? zoneServiceType
+                    .GetField("_zones", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?.GetValue(instance);
+
+            if (zonesObj is not IEnumerable zones || zonesObj is string)
+            {
+                return;
+            }
+
+            foreach (var zone in zones)
+            {
+                if (zone is null)
+                {
+                    continue;
+                }
+
+                var zoneId = ProfileValueReader.GetString(zone, "ZoneId");
+                var zoneName = ProfileValueReader.GetString(zone, "ZoneName");
+                var zoneLocation = ProfileValueReader.GetString(zone, "ZoneLocation");
+                var canonicalMapId = MapIdentityRegistry.TryResolveCanonicalId(zoneLocation);
+                if (string.IsNullOrWhiteSpace(canonicalMapId) || NonPlayableLocationIds.Contains(canonicalMapId))
+                {
+                    continue;
+                }
+
+                AddSignal(zoneSets, zoneId, canonicalMapId);
+                AddSignal(zoneSets, zoneName, canonicalMapId);
+            }
+        }
+        catch
+        {
+            // Best-effort integration with optional WTTServerCommonLib custom quest zones.
+        }
     }
 
     private static void CollectExtractSignals(
@@ -293,10 +403,10 @@ public sealed class SptLocationMapSignalCatalog
         return false;
     }
 
-    private static void CollectLooseLootQuestItemSignals(
+    private static void CollectLooseLootTaskItemSignals(
         Location location,
         string canonicalMapId,
-        Func<string?, bool> isQuestItemTpl,
+        Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
         LooseLoot? looseLoot;
@@ -314,14 +424,14 @@ public sealed class SptLocationMapSignalCatalog
             return;
         }
 
-        ScanSpawnpoints(looseLoot.Spawnpoints, canonicalMapId, isQuestItemTpl, itemSets);
-        ScanSpawnpoints(looseLoot.SpawnpointsForced, canonicalMapId, isQuestItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.Spawnpoints, canonicalMapId, isTaskItemTpl, itemSets);
+        ScanSpawnpoints(looseLoot.SpawnpointsForced, canonicalMapId, isTaskItemTpl, itemSets);
     }
 
     private static void ScanSpawnpoints(
         IEnumerable<Spawnpoint>? spawnpoints,
         string canonicalMapId,
-        Func<string?, bool> isQuestItemTpl,
+        Func<string?, bool> isTaskItemTpl,
         Dictionary<string, HashSet<string>> itemSets)
     {
         if (spawnpoints is null)
@@ -345,7 +455,7 @@ public sealed class SptLocationMapSignalCatalog
                 }
 
                 var tpl = item.Template.ToString()?.Trim();
-                if (string.IsNullOrWhiteSpace(tpl) || !isQuestItemTpl(tpl))
+                if (string.IsNullOrWhiteSpace(tpl) || !isTaskItemTpl(tpl))
                 {
                     continue;
                 }
@@ -438,9 +548,11 @@ public sealed class SptLocationMapSignalCatalog
     internal sealed record SignalSnapshot(
         IReadOnlyDictionary<string, IReadOnlyList<string>> ExtractToMaps,
         IReadOnlyDictionary<string, IReadOnlyList<string>> BossRoleToMaps,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> QuestItemTplToMaps)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> TaskItemTplToMaps,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ZoneToMaps)
     {
         public static SignalSnapshot Empty { get; } = new(
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase));

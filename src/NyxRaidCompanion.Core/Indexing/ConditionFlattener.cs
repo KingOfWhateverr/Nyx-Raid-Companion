@@ -8,9 +8,9 @@ using NyxRaidCompanion.Core.Models;
 namespace NyxRaidCompanion.Core.Indexing;
 
 /// <summary>
-/// Flattens quest condition trees into leaf rows.
-/// Missing required source fields such as condition ids or <c>conditionType</c> are treated as bad quest data and
-/// raise <see cref="QuestDataBoundsException"/>.
+/// Flattens task condition trees into leaf rows.
+/// Missing required source fields such as condition ids or <c>conditionType</c> are treated as bad task data and
+/// raise <see cref="TaskDataBoundsException"/>.
 /// </summary>
 public static partial class ConditionFlattener
 {
@@ -58,24 +58,24 @@ public static partial class ConditionFlattener
     /// </summary>
     /// <param name="availableForFinishRoots">Serialized root conditions; each element is one objective root.</param>
     /// <param name="unknownConditionTypesOut">Incremented for unknown condition types.</param>
-    public static IReadOnlyList<QuestIndexObjectiveDto> BuildObjectives(
+    public static IReadOnlyList<TaskIndexObjectiveDto> BuildObjectives(
         IReadOnlyList<JsonElement> availableForFinishRoots,
         IDictionary<string, int> unknownConditionTypesOut)
     {
         if (availableForFinishRoots.Count == 0)
         {
-            return Array.Empty<QuestIndexObjectiveDto>();
+            return Array.Empty<TaskIndexObjectiveDto>();
         }
 
-        var objectives = new List<QuestIndexObjectiveDto>(availableForFinishRoots.Count);
+        var objectives = new List<TaskIndexObjectiveDto>(availableForFinishRoots.Count);
 
         for (var i = 0; i < availableForFinishRoots.Count; i++)
         {
             var root = availableForFinishRoots[i];
             if (root.ValueKind != JsonValueKind.Object)
             {
-                throw new QuestDataBoundsException(
-                    message: "Quest objective root is not a JSON object.",
+                throw new TaskDataBoundsException(
+                    message: "Task objective root is not a JSON object.",
                     conditionType: null,
                     path: i.ToString(CultureInfo.InvariantCulture),
                     rawJsonExcerpt: root.GetRawText());
@@ -84,8 +84,8 @@ public static partial class ConditionFlattener
             var rootType = TryGetString(root, "conditionType");
             if (string.IsNullOrWhiteSpace(rootType))
             {
-                throw new QuestDataBoundsException(
-                    message: "Quest objective root is missing required 'conditionType'.",
+                throw new TaskDataBoundsException(
+                    message: "Task objective root is missing required 'conditionType'.",
                     conditionType: null,
                     path: i.ToString(CultureInfo.InvariantCulture),
                     rawJsonExcerpt: root.GetRawText());
@@ -98,7 +98,7 @@ public static partial class ConditionFlattener
             // Track unknown at the root level too (useful for wrapper nodes like CounterCreator).
             TrackUnknown(rootType, unknownConditionTypesOut);
 
-            var leaves = new List<QuestIndexObjectiveLeafDto>();
+            var leaves = new List<TaskIndexObjectiveLeafDto>();
             Walk(root, rootId, path: i.ToString(CultureInfo.InvariantCulture), depth: 0, inheritedHints: LocationHints.Empty, leaves, unknownConditionTypesOut);
 
             if (leaves.Count == 0)
@@ -106,16 +106,16 @@ public static partial class ConditionFlattener
                 // Some modded/root-only condition shapes can legitimately produce no completion leaves.
                 // We still emit an empty objective so downstream indexing and UI remain stable.
                 // The index builder is responsible for warning about these empty roots.
-                objectives.Add(new QuestIndexObjectiveDto(
+                objectives.Add(new TaskIndexObjectiveDto(
                     RootConditionId: rootId,
                     RootConditionType: rootType,
-                    Leaves: Array.Empty<QuestIndexObjectiveLeafDto>()
+                    Leaves: Array.Empty<TaskIndexObjectiveLeafDto>()
                 ));
 
                 continue;
             }
 
-            objectives.Add(new QuestIndexObjectiveDto(
+            objectives.Add(new TaskIndexObjectiveDto(
                 RootConditionId: rootId,
                 RootConditionType: rootType,
                 Leaves: leaves

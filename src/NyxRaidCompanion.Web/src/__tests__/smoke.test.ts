@@ -1,7 +1,7 @@
 import dagre from "@dagrejs/dagre";
 import { describe, expect, it } from "vitest";
-import type { QuestLinkDtoV2, QuestTreeIndexResponseDto, RaidBoardMetaDto } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import type { RaidBoardMetaDto, TaskLinkDtoV2, TaskTreeIndexResponseDto } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
 describe("NyxRaidCompanion.Web pipeline smoke test", () => {
   it("computes a valid DAG layout with @dagrejs/dagre", () => {
@@ -24,12 +24,12 @@ describe("NyxRaidCompanion.Web pipeline smoke test", () => {
   });
 
   it("validates core API type contracts and enum values", () => {
-    const link: QuestLinkDtoV2 = {
+    const link: TaskLinkDtoV2 = {
       trigger: "Complete",
-      sourceQuestId: "q1",
-      targetQuestId: "q2",
+      sourceTaskId: "q1",
+      targetTaskId: "q2",
       targetTraderId: null,
-      targetStatuses: [QuestStatus.Success],
+      targetStatuses: [TaskStatus.Success],
       availableAfterSeconds: 3600,
     };
 
@@ -42,26 +42,26 @@ describe("NyxRaidCompanion.Web pipeline smoke test", () => {
         completedUtc: null,
         lastError: null,
       },
-      collectorQuestId: "5c51aac186f77432ea65c552",
+      collectorTaskId: "5c51aac186f77432ea65c552",
       traders: [],
       maps: [],
       specialItemTpls: [],
     };
 
-    const indexSample: Pick<QuestTreeIndexResponseDto, "apiVersion" | "stats"> = {
+    const indexSample: Pick<TaskTreeIndexResponseDto, "apiVersion" | "stats"> = {
       apiVersion: "1.0.0",
       stats: {
         traderCount: 1,
-        questCount: 2,
+        taskCount: 2,
         leafCount: 4,
         unresolvedLeafCount: 0,
       },
     };
 
     expect(link.availableAfterSeconds).toBe(3600);
-    expect(meta.collectorQuestId).toBe("5c51aac186f77432ea65c552");
-    expect(indexSample.stats.questCount).toBe(2);
-    expect(QuestStatus.Started).toBe(2);
+    expect(meta.collectorTaskId).toBe("5c51aac186f77432ea65c552");
+    expect(indexSample.stats.taskCount).toBe(2);
+    expect(TaskStatus.Started).toBe(2);
     expect(ObjectiveProgressState.Complete).toBe(0);
   });
 });

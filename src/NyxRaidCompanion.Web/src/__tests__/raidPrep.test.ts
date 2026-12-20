@@ -1,34 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { buildLiveStatusMaps, buildQuestIndex } from "../domain/questIndex";
 import {
   buildRaidPrepSummary,
   detectMapSynergies,
   rankRecommendedRaidMaps,
   summarizeConstraintGroups,
 } from "../domain/raidPrep";
+import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import type {
-  QuestBranchDto,
-  QuestTreeIndexResponseDto,
+  CashBalancesDto,
+  MapExfilDto,
+  PmcLoadoutSnapshotDto,
   RaidBoardMetaDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemInventoryStackDto,
+  TaskBranchDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { ObjectiveProgressState, QuestStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 
 function makeRaidPrepFixture() {
   const praporId = "54cb50c76803fa8b248b4571";
   const markerTpl = "5991b51486f77447b112d44f";
   const wifiTpl = "5b4391a586f7745321235ab2";
 
-  const quests: QuestBranchDto[] = [
+  const tasks: TaskBranchDto[] = [
     {
-      questId: "q-bp-depot",
-      questName: "BP Depot",
+      taskId: "q-bp-depot",
+      taskName: "BP Depot",
       title: "BP Depot",
       traderId: praporId,
       minLevel: 5,
       requiredSide: "Pmc",
-      prerequisiteQuestIds: [],
+      prerequisiteTaskIds: [],
       startRequirements: [],
       rewards: [],
       startingItems: [],
@@ -38,16 +41,16 @@ function makeRaidPrepFixture() {
       acceptDelaySecondsMax: null,
       leadsTo: [],
       unlockedBy: [],
-      linkedOtherTraderQuests: [],
+      linkedOtherTraderTasks: [],
       objectives: [
         {
           objectiveId: "obj-bp-1",
           conditionId: "c1",
           rootConditionId: "c1",
-          questId: "q-bp-depot",
+          taskId: "q-bp-depot",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "PlaceBeacon",
-          targetQuestId: null,
+          taskType: "PlaceBeacon",
+          targetTaskId: null,
           conditionText: "Mark fuel tank 1 on Customs",
           requiredCount: 1,
           requiredItems: [
@@ -69,10 +72,10 @@ function makeRaidPrepFixture() {
           objectiveId: "obj-bp-done",
           conditionId: "c2",
           rootConditionId: "c2",
-          questId: "q-bp-depot",
+          taskId: "q-bp-depot",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "PlaceBeacon",
-          targetQuestId: null,
+          taskType: "PlaceBeacon",
+          targetTaskId: null,
           conditionText: "Already marked fuel tank",
           requiredCount: 1,
           requiredItems: [
@@ -95,13 +98,13 @@ function makeRaidPrepFixture() {
       failRules: [],
     },
     {
-      questId: "q-checking",
-      questName: "Checking",
+      taskId: "q-checking",
+      taskName: "Checking",
       title: "Checking",
       traderId: praporId,
       minLevel: 2,
       requiredSide: "Pmc",
-      prerequisiteQuestIds: [],
+      prerequisiteTaskIds: [],
       startRequirements: [],
       rewards: [],
       startingItems: [],
@@ -111,13 +114,13 @@ function makeRaidPrepFixture() {
       acceptDelaySecondsMax: null,
       leadsTo: [],
       unlockedBy: [],
-      linkedOtherTraderQuests: [],
+      linkedOtherTraderTasks: [],
       objectives: [
         {
           objectiveId: "obj-watch",
           conditionId: "c-watch",
           rootConditionId: "c-watch",
-          questId: "q-checking",
+          taskId: "q-checking",
           map: {
             id: null,
             name: null,
@@ -125,8 +128,8 @@ function makeRaidPrepFixture() {
             ids: ["bigmap", "factory4_night"],
             names: ["Customs", "Factory"],
           },
-          questType: "FindItem",
-          targetQuestId: null,
+          taskType: "FindItem",
+          targetTaskId: null,
           conditionText: "Obtain the Bronze pocket watch (Requires Machinery key)",
           requiredCount: 1,
           requiredItems: [
@@ -136,7 +139,7 @@ function makeRaidPrepFixture() {
               quantity: 1,
               foundInRaid: false,
               targetMatch: "AnyOf",
-              isQuestItem: true,
+              isTaskItem: true,
             },
           ],
           completionState: "Unknown",
@@ -149,10 +152,10 @@ function makeRaidPrepFixture() {
           objectiveId: "obj-kills",
           conditionId: "c-kills",
           rootConditionId: "c-kills",
-          questId: "q-checking",
+          taskId: "q-checking",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "Kill",
-          targetQuestId: null,
+          taskType: "Kill",
+          targetTaskId: null,
           conditionText: "Eliminate 5 Scavs on Customs",
           requiredCount: 5,
           requiredItems: null,
@@ -167,13 +170,13 @@ function makeRaidPrepFixture() {
       failRules: [],
     },
     {
-      questId: "q-upcoming",
-      questName: "Upcoming Plant",
+      taskId: "q-upcoming",
+      taskName: "Upcoming Plant",
       title: "Upcoming Plant",
       traderId: praporId,
       minLevel: 7,
       requiredSide: "Pmc",
-      prerequisiteQuestIds: [],
+      prerequisiteTaskIds: [],
       startRequirements: [],
       rewards: [],
       startingItems: [],
@@ -183,16 +186,16 @@ function makeRaidPrepFixture() {
       acceptDelaySecondsMax: null,
       leadsTo: [],
       unlockedBy: [],
-      linkedOtherTraderQuests: [],
+      linkedOtherTraderTasks: [],
       objectives: [
         {
           objectiveId: "obj-wifi",
           conditionId: "c-wifi",
           rootConditionId: "c-wifi",
-          questId: "q-upcoming",
+          taskId: "q-upcoming",
           map: { id: "bigmap", name: "Customs", source: "LocationId" },
-          questType: "LeaveItemAtLocation",
-          targetQuestId: null,
+          taskType: "LeaveItemAtLocation",
+          targetTaskId: null,
           conditionText: "Plant WI-FI Camera",
           requiredCount: 1,
           requiredItems: [
@@ -220,7 +223,7 @@ function makeRaidPrepFixture() {
     modVersion: "4.1.0",
     indexVersion: "raidprep-1",
     indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-    collectorQuestId: "collector",
+    collectorTaskId: "collector",
     traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
     maps: [
       { mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false },
@@ -230,20 +233,20 @@ function makeRaidPrepFixture() {
     specialItemTpls: [markerTpl],
   };
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion: "raidprep-1",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 1,
-    stats: { traderCount: 1, questCount: 3, leafCount: 5, unresolvedLeafCount: 0 },
-    traders: [{ traderId: praporId, name: "Prapor", quests }],
+    stats: { traderCount: 1, taskCount: 3, leafCount: 5, unresolvedLeafCount: 0 },
+    traders: [{ traderId: praporId, name: "Prapor", tasks }],
   };
 
-  const index = buildQuestIndex(tree, meta);
+  const index = buildTaskIndex(tree, meta);
   const statusMaps = buildLiveStatusMaps([
     {
-      questId: "q-bp-depot",
-      status: QuestStatus.Started,
+      taskId: "q-bp-depot",
+      status: TaskStatus.Started,
       completedConditionIds: ["c2"],
       objectives: [
         {
@@ -263,8 +266,8 @@ function makeRaidPrepFixture() {
       ],
     },
     {
-      questId: "q-checking",
-      status: QuestStatus.Started,
+      taskId: "q-checking",
+      status: TaskStatus.Started,
       completedConditionIds: [],
       objectives: [
         {
@@ -277,8 +280,8 @@ function makeRaidPrepFixture() {
       ],
     },
     {
-      questId: "q-upcoming",
-      status: QuestStatus.AvailableForStart,
+      taskId: "q-upcoming",
+      status: TaskStatus.AvailableForStart,
       completedConditionIds: [],
       objectives: [],
     },
@@ -292,14 +295,14 @@ function makeRaidPrepFixture() {
 }
 
 describe("raidPrep engine", () => {
-  it("groups active raid prep items, quest-item extracts, constraints, and action checklist", () => {
+  it("groups active raid prep items, task-item extracts, constraints, and action checklist", () => {
     const { index, statusMaps, stash } = makeRaidPrepFixture();
 
     const prep = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
       includeAvailable: false,
     });
     expect(prep).not.toBeNull();
-    expect(prep!.questCount).toBe(2);
+    expect(prep!.taskCount).toBe(2);
 
     // Bring into raid: only incomplete obj-bp-1 (2x MS2000 Marker), NOT completed obj-bp-done, NOT available q-upcoming
     expect(prep!.bringIntoRaid).toHaveLength(1);
@@ -309,16 +312,16 @@ describe("raidPrep engine", () => {
     expect(prep!.bringIntoRaid[0].isSpecialItem).toBe(true);
 
     // Quest items to extract
-    expect(prep!.questItemsToExtract).toHaveLength(1);
-    expect(prep!.questItemsToExtract[0].label).toBe("Bronze pocket watch");
+    expect(prep!.taskItemsToExtract).toHaveLength(1);
+    expect(prep!.taskItemsToExtract[0].label).toBe("Bronze pocket watch");
 
     // Loadout requirements (Special Item + Key mention)
     expect(prep!.loadoutRequirements.some((c) => c.kind === "Key")).toBe(true);
     expect(prep!.loadoutRequirements.some((c) => c.kind === "Special Item")).toBe(true);
 
-    // Action checklist grouped by quest with live kill counts
+    // Action checklist grouped by task with live kill counts
     expect(prep!.actionChecklist).toHaveLength(2);
-    const checkingGroup = prep!.actionChecklist.find((g) => g.questId === "q-checking")!;
+    const checkingGroup = prep!.actionChecklist.find((g) => g.taskId === "q-checking")!;
     const killAction = checkingGroup.objectives.find((o) => o.objectiveId === "obj-kills")!;
     expect(killAction.current).toBe(2);
     expect(killAction.required).toBe(5);
@@ -331,7 +334,7 @@ describe("raidPrep engine", () => {
     const factoryPrep = buildRaidPrepSummary("factory4_night", index, statusMaps, stash);
     expect(factoryPrep).not.toBeNull();
     expect(factoryPrep!.mapId).toBe("factory4_day");
-    expect(factoryPrep!.questItemsToExtract).toHaveLength(1);
+    expect(factoryPrep!.taskItemsToExtract).toHaveLength(1);
 
     // Include available adds q-upcoming (WI-FI Camera) on bigmap
     const withAvail = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
@@ -347,16 +350,16 @@ describe("raidPrep engine", () => {
     expect(buildRaidPrepSummary("hideout", index, statusMaps, stash)).toBeNull();
   });
 
-  it("filters by pinnedOnly + pinnedQuestIds and includes active repeatableQuests in checklist", () => {
+  it("filters by pinnedOnly + pinnedTaskIds and includes active repeatableTasks in checklist", () => {
     const { index, statusMaps, stash } = makeRaidPrepFixture();
-    const repeatables: RepeatableQuestDto[] = [
+    const repeatables: RepeatableTaskDto[] = [
       {
-        questId: "rep-daily-customs",
+        taskId: "rep-daily-customs",
         category: "Daily",
         traderId: "54cb50c76803fa8b248b4571",
         traderName: "Prapor",
         title: "Daily Scav Sweep",
-        status: QuestStatus.Started,
+        status: TaskStatus.Started,
         endTimeUnix: 1767229200,
         xpReward: 4200,
         rewards: [],
@@ -374,12 +377,12 @@ describe("raidPrep engine", () => {
         ],
       },
       {
-        questId: "rep-avail-customs",
+        taskId: "rep-avail-customs",
         category: "Weekly",
         traderId: "54cb50c76803fa8b248b4571",
         traderName: "Prapor",
         title: "Available Weekly",
-        status: QuestStatus.AvailableForStart,
+        status: TaskStatus.AvailableForStart,
         endTimeUnix: 1767229200,
         xpReward: 9000,
         rewards: [],
@@ -399,28 +402,28 @@ describe("raidPrep engine", () => {
     ];
 
     const withRepeatables = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
-      repeatableQuests: repeatables,
+      repeatableTasks: repeatables,
+      nowUnix: 1767200000,
     });
-    expect(withRepeatables!.repeatableQuestCount).toBe(1);
-    expect(withRepeatables!.questCount).toBe(3);
-    const repGroup = withRepeatables!.actionChecklist.find(
-      (g) => g.questId === "rep-daily-customs"
-    );
+    expect(withRepeatables!.repeatableTaskCount).toBe(1);
+    expect(withRepeatables!.taskCount).toBe(3);
+    const repGroup = withRepeatables!.actionChecklist.find((g) => g.taskId === "rep-daily-customs");
     expect(repGroup).toBeDefined();
     expect(repGroup!.isRepeatable).toBe(true);
     expect(repGroup!.repeatableCategory).toBe("Daily");
     expect(repGroup!.objectives[0].current).toBe(3);
     expect(repGroup!.objectives[0].required).toBe(8);
 
-    // pinnedOnly restricts standard quests, bringIntoRaid, and repeatables to pinnedQuestIds
+    // pinnedOnly restricts standard tasks, bringIntoRaid, and repeatables to pinnedTaskIds
     const pinnedOnlySummary = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
       pinnedOnly: true,
-      pinnedQuestIds: new Set(["q-checking", "rep-daily-customs"]),
-      repeatableQuests: repeatables,
+      pinnedTaskIds: new Set(["q-checking", "rep-daily-customs"]),
+      repeatableTasks: repeatables,
+      nowUnix: 1767200000,
     });
-    expect(pinnedOnlySummary!.questCount).toBe(2);
+    expect(pinnedOnlySummary!.taskCount).toBe(2);
     expect(pinnedOnlySummary!.bringIntoRaid).toHaveLength(0);
-    expect(pinnedOnlySummary!.actionChecklist.map((g) => g.questId).sort()).toEqual([
+    expect(pinnedOnlySummary!.actionChecklist.map((g) => g.taskId).sort()).toEqual([
       "q-checking",
       "rep-daily-customs",
     ]);
@@ -429,15 +432,15 @@ describe("raidPrep engine", () => {
 
   it("extracts loadoutRequirements, daytime windows, and detects daytime + weapon conflicts and synergies", () => {
     const praporId = "54cb50c76803fa8b248b4571";
-    const quests: QuestBranchDto[] = [
+    const tasks: TaskBranchDto[] = [
       {
-        questId: "q-night-shotgun",
-        questName: "Night Shotgun",
+        taskId: "q-night-shotgun",
+        taskName: "Night Shotgun",
         title: "Night Shotgun",
         traderId: praporId,
         minLevel: 10,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -447,16 +450,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "obj-ns",
             conditionId: "c-ns",
             rootConditionId: "c-ns",
-            questId: "q-night-shotgun",
+            taskId: "q-night-shotgun",
             map: { id: "bigmap", name: "Customs", source: "LocationId" },
-            questType: "Kills",
-            targetQuestId: null,
+            taskType: "Kills",
+            targetTaskId: null,
             conditionText: "Eliminate 10 Scavs at Dorms between 22:00 and 05:00",
             requiredCount: 10,
             requiredItems: null,
@@ -482,13 +485,13 @@ describe("raidPrep engine", () => {
         failRules: [],
       },
       {
-        questId: "q-night-scavs-2",
-        questName: "Night Scavs 2",
+        taskId: "q-night-scavs-2",
+        taskName: "Night Scavs 2",
         title: "Night Scavs 2",
         traderId: praporId,
         minLevel: 12,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -498,16 +501,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "obj-ns2",
             conditionId: "c-ns2",
             rootConditionId: "c-ns2",
-            questId: "q-night-scavs-2",
+            taskId: "q-night-scavs-2",
             map: { id: "bigmap", name: "Customs", source: "LocationId" },
-            questType: "Kills",
-            targetQuestId: null,
+            taskType: "Kills",
+            targetTaskId: null,
             conditionText: "Eliminate 5 Scavs at Dorms at night",
             requiredCount: 5,
             requiredItems: null,
@@ -528,13 +531,13 @@ describe("raidPrep engine", () => {
         failRules: [],
       },
       {
-        questId: "q-day-only",
-        questName: "Day Recon",
+        taskId: "q-day-only",
+        taskName: "Day Recon",
         title: "Day Recon",
         traderId: praporId,
         minLevel: 14,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -544,16 +547,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "obj-day",
             conditionId: "c-day",
             rootConditionId: "c-day",
-            questId: "q-day-only",
+            taskId: "q-day-only",
             map: { id: "bigmap", name: "Customs", source: "LocationId" },
-            questType: "VisitPlace",
-            targetQuestId: null,
+            taskType: "VisitPlace",
+            targetTaskId: null,
             conditionText: "Scout area during daytime (08:00-18:00)",
             requiredCount: 1,
             requiredItems: null,
@@ -577,37 +580,37 @@ describe("raidPrep engine", () => {
       modVersion: "4.1.0",
       indexVersion: "synergy-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
       maps: [{ mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false }],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "synergy-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 3, leafCount: 3, unresolvedLeafCount: 0 },
-      traders: [{ traderId: praporId, name: "Prapor", quests }],
+      stats: { traderCount: 1, taskCount: 3, leafCount: 3, unresolvedLeafCount: 0 },
+      traders: [{ traderId: praporId, name: "Prapor", tasks }],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-night-shotgun",
-        status: QuestStatus.Started,
+        taskId: "q-night-shotgun",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-night-scavs-2",
-        status: QuestStatus.Started,
+        taskId: "q-night-scavs-2",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-day-only",
-        status: QuestStatus.Started,
+        taskId: "q-day-only",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -639,26 +642,26 @@ describe("raidPrep engine", () => {
 
     // Direct detectMapSynergies check with objectiveNodesById fallback
     const directSynergy = detectMapSynergies(summary!.actionChecklist);
-    expect(directSynergy.clusters.find((c) => c.id === "kills:scav")?.questIds.sort()).toEqual([
+    expect(directSynergy.clusters.find((c) => c.id === "kills:scav")?.taskIds.sort()).toEqual([
       "q-night-scavs-2",
       "q-night-shotgun",
     ]);
     expect(
-      directSynergy.conflicts.find((c) => c.kind === "weapon_conflict")?.questIds.sort()
+      directSynergy.conflicts.find((c) => c.kind === "weapon_conflict")?.taskIds.sort()
     ).toEqual(["q-night-scavs-2", "q-night-shotgun"]);
   });
 
   it("ranks recommended raid maps using active, kappa, pinned, repeatable, synergy, and conflict signals", () => {
     const praporId = "54cb50c76803fa8b248b4571";
-    const quests: QuestBranchDto[] = [
+    const tasks: TaskBranchDto[] = [
       {
-        questId: "q-collector",
-        questName: "Collector",
+        taskId: "q-collector",
+        taskName: "Collector",
         title: "Collector",
         traderId: praporId,
         minLevel: 45,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: ["q-shore-1"],
+        prerequisiteTaskIds: ["q-shore-1"],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -668,19 +671,19 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [],
         failConditions: [],
         failRules: [],
       },
       {
-        questId: "q-shore-1",
-        questName: "Shoreline Kappa",
+        taskId: "q-shore-1",
+        taskName: "Shoreline Kappa",
         title: "Shoreline Kappa",
         traderId: praporId,
         minLevel: 10,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -690,16 +693,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "o-s1",
             conditionId: "c-s1",
             rootConditionId: "c-s1",
-            questId: "q-shore-1",
+            taskId: "q-shore-1",
             map: { id: "shoreline", name: "Shoreline", source: "LocationId" },
-            questType: "Kills",
-            targetQuestId: null,
+            taskType: "Kills",
+            targetTaskId: null,
             conditionText: "Eliminate 5 Scavs at Health Resort",
             requiredCount: 5,
             requiredItems: null,
@@ -714,13 +717,13 @@ describe("raidPrep engine", () => {
         failRules: [],
       },
       {
-        questId: "q-shore-2",
-        questName: "Shoreline Synergy",
+        taskId: "q-shore-2",
+        taskName: "Shoreline Synergy",
         title: "Shoreline Synergy",
         traderId: praporId,
         minLevel: 11,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -730,16 +733,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "o-s2",
             conditionId: "c-s2",
             rootConditionId: "c-s2",
-            questId: "q-shore-2",
+            taskId: "q-shore-2",
             map: { id: "shoreline", name: "Shoreline", source: "LocationId" },
-            questType: "Kills",
-            targetQuestId: null,
+            taskType: "Kills",
+            targetTaskId: null,
             conditionText: "Eliminate 3 Scavs at Health Resort",
             requiredCount: 3,
             requiredItems: null,
@@ -754,13 +757,13 @@ describe("raidPrep engine", () => {
         failRules: [],
       },
       {
-        questId: "q-woods-1",
-        questName: "Woods Active",
+        taskId: "q-woods-1",
+        taskName: "Woods Active",
         title: "Woods Active",
         traderId: praporId,
         minLevel: 5,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -770,16 +773,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "o-w1",
             conditionId: "c-w1",
             rootConditionId: "c-w1",
-            questId: "q-woods-1",
+            taskId: "q-woods-1",
             map: { id: "woods", name: "Woods", source: "LocationId" },
-            questType: "VisitPlace",
-            targetQuestId: null,
+            taskType: "VisitPlace",
+            targetTaskId: null,
             conditionText: "Locate USEC Camp",
             requiredCount: 1,
             requiredItems: null,
@@ -799,7 +802,7 @@ describe("raidPrep engine", () => {
       modVersion: "4.1.0",
       indexVersion: "rank-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "q-collector",
+      collectorTaskId: "q-collector",
       traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
       maps: [
         { mapId: "shoreline", name: "Shoreline", order: 101, bannerUrl: null, isSynthetic: false },
@@ -814,45 +817,45 @@ describe("raidPrep engine", () => {
       ],
       specialItemTpls: [],
     };
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "rank-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 4, leafCount: 3, unresolvedLeafCount: 0 },
-      traders: [{ traderId: praporId, name: "Prapor", quests }],
+      stats: { traderCount: 1, taskCount: 4, leafCount: 3, unresolvedLeafCount: 0 },
+      traders: [{ traderId: praporId, name: "Prapor", tasks }],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-shore-1",
-        status: QuestStatus.Started,
+        taskId: "q-shore-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-shore-2",
-        status: QuestStatus.Started,
+        taskId: "q-shore-2",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-woods-1",
-        status: QuestStatus.Started,
+        taskId: "q-woods-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
-    const repeatables: RepeatableQuestDto[] = [
+    const repeatables: RepeatableTaskDto[] = [
       {
-        questId: "rep-shore",
+        taskId: "rep-shore",
         category: "Daily",
         traderId: praporId,
         traderName: "Prapor",
         title: "Shoreline Daily",
-        status: QuestStatus.Started,
+        status: TaskStatus.Started,
         endTimeUnix: null,
         xpReward: 2500,
         rewards: [],
@@ -872,41 +875,41 @@ describe("raidPrep engine", () => {
     ];
 
     const ranked = rankRecommendedRaidMaps(index, statusMaps, {
-      pinnedQuestIds: new Set(["q-shore-1"]),
-      repeatableQuests: repeatables,
+      pinnedTaskIds: new Set(["q-shore-1"]),
+      repeatableTasks: repeatables,
     });
 
     // Synthetic map is excluded
     expect(ranked.map((r) => r.mapId)).toEqual(["shoreline", "woods"]);
     const shoreline = ranked[0];
-    expect(shoreline.activeQuestCount).toBe(3); // 2 active quests + 1 active repeatable
-    expect(shoreline.kappaQuestCount).toBe(1);
-    expect(shoreline.pinnedQuestCount).toBe(1);
-    expect(shoreline.repeatableQuestCount).toBe(1);
+    expect(shoreline.activeTaskCount).toBe(3); // 2 active tasks + 1 active repeatable
+    expect(shoreline.kappaTaskCount).toBe(1);
+    expect(shoreline.pinnedTaskCount).toBe(1);
+    expect(shoreline.repeatableTaskCount).toBe(1);
     expect(shoreline.synergyCount).toBeGreaterThanOrEqual(2); // kills:scav + zone:health-resort
     expect(shoreline.score).toBeGreaterThan(ranked[1].score);
 
-    // pinnedOnly: true returns ONLY maps with pinned quests (unpinned active quests on other maps are excluded)
+    // pinnedOnly: true returns ONLY maps with pinned tasks (unpinned active tasks on other maps are excluded)
     const woodsOnly = rankRecommendedRaidMaps(index, statusMaps, {
       pinnedOnly: true,
-      pinnedQuestIds: new Set(["q-woods-1"]),
-      repeatableQuests: repeatables,
+      pinnedTaskIds: new Set(["q-woods-1"]),
+      repeatableTasks: repeatables,
     });
     expect(woodsOnly.map((r) => r.mapId)).toEqual(["woods"]);
-    expect(woodsOnly[0].pinnedQuestCount).toBe(1);
+    expect(woodsOnly[0].pinnedTaskCount).toBe(1);
 
     const shorelineOnly = rankRecommendedRaidMaps(index, statusMaps, {
       pinnedOnly: true,
-      pinnedQuestIds: new Set(["q-shore-1"]),
-      repeatableQuests: repeatables,
+      pinnedTaskIds: new Set(["q-shore-1"]),
+      repeatableTasks: repeatables,
     });
     expect(shorelineOnly.map((r) => r.mapId)).toEqual(["shoreline"]);
-    expect(shorelineOnly[0].pinnedQuestCount).toBe(1);
+    expect(shorelineOnly[0].pinnedTaskCount).toBe(1);
 
     const emptyPinned = rankRecommendedRaidMaps(index, statusMaps, {
       pinnedOnly: true,
-      pinnedQuestIds: new Set(),
-      repeatableQuests: repeatables,
+      pinnedTaskIds: new Set(),
+      repeatableTasks: repeatables,
     });
     expect(emptyPinned).toEqual([]);
   });
@@ -934,25 +937,25 @@ describe("raidPrep engine", () => {
     const suppressors = Array.from({ length: 12 }, (_, idx) => [`Suppressor ${idx + 1}`]);
     const suppressorTpls = Array.from({ length: 12 }, (_, idx) => [`tpl-supp-${idx + 1}`]);
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "dnf-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
+      stats: { traderCount: 1, taskCount: 1, leafCount: 1, unresolvedLeafCount: 0 },
       traders: [
         {
           traderId: praporId,
           name: "Prapor",
-          quests: [
+          tasks: [
             {
-              questId: "q-dnf",
-              questName: "Setup DNF",
+              taskId: "q-dnf",
+              taskName: "Setup DNF",
               title: "Setup DNF",
               traderId: praporId,
               minLevel: 10,
               requiredSide: "Pmc",
-              prerequisiteQuestIds: [],
+              prerequisiteTaskIds: [],
               startRequirements: [],
               rewards: [],
               startingItems: [],
@@ -962,16 +965,16 @@ describe("raidPrep engine", () => {
               acceptDelaySecondsMax: null,
               leadsTo: [],
               unlockedBy: [],
-              linkedOtherTraderQuests: [],
+              linkedOtherTraderTasks: [],
               objectives: [
                 {
                   objectiveId: "obj-dnf",
                   conditionId: "c-dnf",
                   rootConditionId: "c-dnf",
-                  questId: "q-dnf",
+                  taskId: "q-dnf",
                   map: { id: "bigmap", name: "Customs", source: "LocationId" },
-                  questType: "Kills",
-                  targetQuestId: null,
+                  taskType: "Kills",
+                  targetTaskId: null,
                   conditionText: "Eliminate targets",
                   requiredCount: 15,
                   requiredItems: null,
@@ -1004,17 +1007,17 @@ describe("raidPrep engine", () => {
       modVersion: "4.1.0",
       indexVersion: "dnf-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [{ traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null }],
       maps: [{ mapId: "bigmap", name: "Customs", order: 101, bannerUrl: null, isSynthetic: false }],
       specialItemTpls: [],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-dnf",
-        status: QuestStatus.Started,
+        taskId: "q-dnf",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -1049,15 +1052,15 @@ describe("raidPrep engine", () => {
     const therapistId = "54cb57776803fa99248b456e";
     const roublesTpl = "5449016a4bdc2d6f028b456f";
 
-    const quests: QuestBranchDto[] = [
+    const tasks: TaskBranchDto[] = [
       {
-        questId: "q-burning-rubber",
-        questName: "Burning Rubber",
+        taskId: "q-burning-rubber",
+        taskName: "Burning Rubber",
         title: "Burning Rubber",
         traderId: skierId,
         minLevel: 1,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -1067,16 +1070,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "obj-br-vex",
             conditionId: "c-br-vex",
             rootConditionId: "c-br-vex",
-            questId: "q-burning-rubber",
+            taskId: "q-burning-rubber",
             map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
-            questType: "ExitStatus",
-            targetQuestId: null,
+            taskType: "ExitStatus",
+            targetTaskId: null,
             exitName: null,
             conditionText: "Use the paid vehicle extraction on Ground Zero",
             requiredCount: 1,
@@ -1092,13 +1095,13 @@ describe("raidPrep engine", () => {
         failRules: [],
       },
       {
-        questId: "q-second-vex",
-        questName: "Cordon Express",
+        taskId: "q-second-vex",
+        taskName: "Cordon Express",
         title: "Cordon Express",
         traderId: therapistId,
         minLevel: 2,
         requiredSide: "Pmc",
-        prerequisiteQuestIds: [],
+        prerequisiteTaskIds: [],
         startRequirements: [],
         rewards: [],
         startingItems: [],
@@ -1108,16 +1111,16 @@ describe("raidPrep engine", () => {
         acceptDelaySecondsMax: null,
         leadsTo: [],
         unlockedBy: [],
-        linkedOtherTraderQuests: [],
+        linkedOtherTraderTasks: [],
         objectives: [
           {
             objectiveId: "obj-second-vex",
             conditionId: "c-second-vex",
             rootConditionId: "c-second-vex",
-            questId: "q-second-vex",
+            taskId: "q-second-vex",
             map: { id: "sandbox", name: "Ground Zero", source: "LocationId" },
-            questType: "ExitName",
-            targetQuestId: null,
+            taskType: "ExitName",
+            targetTaskId: null,
             exitName: "Sandbox_VExit",
             conditionText: "Extract at Police Cordon V-Ex",
             requiredCount: 1,
@@ -1138,7 +1141,7 @@ describe("raidPrep engine", () => {
       modVersion: "4.1.0",
       indexVersion: "vex-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         { traderId: skierId, name: "Skier", slug: "skier", order: 0, avatarUrl: null },
         { traderId: therapistId, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
@@ -1172,29 +1175,29 @@ describe("raidPrep engine", () => {
       specialItemTpls: [],
     };
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "vex-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 2, questCount: 2, leafCount: 2, unresolvedLeafCount: 0 },
+      stats: { traderCount: 2, taskCount: 2, leafCount: 2, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: skierId, name: "Skier", quests: [quests[0]] },
-        { traderId: therapistId, name: "Therapist", quests: [quests[1]] },
+        { traderId: skierId, name: "Skier", tasks: [tasks[0]] },
+        { traderId: therapistId, name: "Therapist", tasks: [tasks[1]] },
       ],
     };
 
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-burning-rubber",
-        status: QuestStatus.Started,
+        taskId: "q-burning-rubber",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-second-vex",
-        status: QuestStatus.Started,
+        taskId: "q-second-vex",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -1204,11 +1207,11 @@ describe("raidPrep engine", () => {
       { templateId: roublesTpl, count: 25000, foundInRaid: false },
     ];
 
-    // Single-quest check via null-exitName heuristic (Burning Rubber)
+    // Single-task check via null-exitName heuristic (Burning Rubber)
     const singleStatusMaps = buildLiveStatusMaps([
       {
-        questId: "q-burning-rubber",
-        status: QuestStatus.Started,
+        taskId: "q-burning-rubber",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -1221,13 +1224,13 @@ describe("raidPrep engine", () => {
       isPaidVex: true,
       requiredItemTpl: roublesTpl,
       requiredItemCount: 5000,
-      questIds: ["q-burning-rubber"],
+      taskIds: ["q-burning-rubber"],
     });
 
-    // Two quests sharing the same V-Ex (null heuristic + explicit exitName) -> merged with 5,000 fee (no double-counting!)
+    // Two tasks sharing the same V-Ex (null heuristic + explicit exitName) -> merged with 5,000 fee (no double-counting!)
     const mergedPrep = buildRaidPrepSummary("sandbox", index, statusMaps, stash)!;
     expect(mergedPrep.exfilRequirements).toHaveLength(1);
-    expect(mergedPrep.exfilRequirements[0].questIds).toEqual(["q-burning-rubber", "q-second-vex"]);
+    expect(mergedPrep.exfilRequirements[0].taskIds).toEqual(["q-burning-rubber", "q-second-vex"]);
     expect(mergedPrep.exfilRequirements[0].requiredItemCount).toBe(5000);
 
     const feeEntry = mergedPrep.bringIntoRaid.find((b) => b.isExfilFee === true);
@@ -1236,5 +1239,233 @@ describe("raidPrep engine", () => {
     expect(feeEntry!.totalNeeded).toBe(5000);
     expect(feeEntry!.inStashCount).toBe(25000);
     expect(feeEntry!.exfilNames).toEqual(["Police Cordon V-Ex"]);
+  });
+
+  it("evaluates exfilReadiness across V-Ex roubles, non-rouble TransferItem, Scabbard WearsItem, Empty slots, and null loadout fallback", () => {
+    const { index, statusMaps } = makeRaidPrepFixture();
+    const roublesTpl = "5449016a4bdc2d6f028b456f";
+    const paracordTpl = "5c12688486f77426843c7d32";
+    const redRebelTpl = "5c0126f40db834002a125382";
+    const secretCodeTpl = "6601542386f7742f2d2c0101";
+
+    const reserveExfils: MapExfilDto[] = [
+      {
+        exitName: "EXFIL_Bunker_D2",
+        displayName: "D-2",
+        passageRequirement: "None",
+        eligibleForPmc: true,
+      },
+      {
+        exitName: "EXFIL_ScavOnly",
+        displayName: "Heating Pipe",
+        passageRequirement: "None",
+        eligibleForPmc: false,
+      },
+      {
+        exitName: "EXFIL_Cliff",
+        displayName: "Cliff Descent",
+        passageRequirement: "WearsItem",
+        requiredItemTpl: redRebelTpl,
+        requiredItemLabel: "Red Rebel ice pick",
+        requiredSlot: "Scabbard",
+        requirementTip: "Requires Red Rebel + Paracord + no body armor",
+        eligibleForPmc: true,
+        requirements: [
+          {
+            passageRequirement: "WearsItem",
+            requiredItemTpl: redRebelTpl,
+            requiredItemLabel: "Red Rebel ice pick",
+            requiredItemCount: 1,
+            requiredSlot: "Scabbard",
+            requirementTip: "Equip Red Rebel",
+          },
+          {
+            passageRequirement: "TransferItem",
+            requiredItemTpl: paracordTpl,
+            requiredItemLabel: "Paracord",
+            requiredItemCount: 1,
+            requiredSlot: null,
+            requirementTip: "Carry Paracord",
+          },
+          {
+            passageRequirement: "Empty",
+            requiredItemTpl: null,
+            requiredItemLabel: null,
+            requiredItemCount: null,
+            requiredSlot: "ArmorVest",
+            requirementTip: "No body armor",
+          },
+        ],
+      },
+      {
+        exitName: "EXFIL_Sewer",
+        displayName: "Sewer Manhole",
+        passageRequirement: "Empty",
+        requiredSlot: "Backpack",
+        requirementTip: "No backpack allowed",
+        eligibleForPmc: true,
+      },
+      {
+        exitName: "EXFIL_VEx",
+        displayName: "Car V-Ex",
+        passageRequirement: "TransferItem",
+        requiredItemTpl: roublesTpl,
+        requiredItemLabel: "Roubles",
+        requiredItemCount: 5000,
+        eligibleForPmc: true,
+      },
+      {
+        exitName: "EXFIL_Secret",
+        displayName: "Secret Tunnel",
+        passageRequirement: "SecretTransferItem",
+        requiredItemTpl: secretCodeTpl,
+        requiredItemLabel: "Secret Code",
+        requiredItemCount: 1,
+        eligibleForPmc: true,
+      },
+      {
+        exitName: "EXFIL_Coop",
+        displayName: "Scav Lands",
+        passageRequirement: "ScavCooperation",
+        requirementTip: "Extract with a friendly Scav",
+        eligibleForPmc: true,
+      },
+    ];
+
+    const stash: RequiredItemInventoryStackDto[] = [
+      { templateId: paracordTpl, count: 1, foundInRaid: false },
+      { templateId: roublesTpl, count: 20000, foundInRaid: false },
+    ];
+
+    // 1. Null loadout + null cashBalances -> degrades gracefully to "info", filters out None and Scav-only
+    const noLoadoutPrep = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
+      mapExfils: reserveExfils,
+    })!;
+    expect(noLoadoutPrep.exfilReadiness.some((e) => e.exitName === "EXFIL_Bunker_D2")).toBe(false);
+    expect(noLoadoutPrep.exfilReadiness.some((e) => e.exitName === "EXFIL_ScavOnly")).toBe(false);
+    expect(noLoadoutPrep.exfilReadiness).toHaveLength(5);
+    expect(noLoadoutPrep.exfilReadiness.every((e) => e.status === "info")).toBe(true);
+
+    // 2. Loadout wearing ArmorVest + Backpack, missing Paracord/Secret Code on PMC, has Red Rebel in Scabbard, cashBalances covers V-Ex
+    const blockedLoadout: PmcLoadoutSnapshotDto = {
+      equippedWeapons: [],
+      equippedGear: [
+        { templateId: redRebelTpl, label: "Red Rebel ice pick", slotId: "Scabbard" },
+        { templateId: "tpl-armor", label: "Slick", slotId: "ArmorVest" },
+        { templateId: "tpl-bag", label: "Attack 2", slotId: "Backpack" },
+      ],
+      carriedItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
+    };
+    const cashOk: CashBalancesDto = { rub: 20000, usd: 0, eur: 0 };
+
+    const blockedPrep = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
+      mapExfils: reserveExfils,
+      loadout: blockedLoadout,
+      cashBalances: cashOk,
+    })!;
+
+    const cliffBlocked = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Cliff")!;
+    expect(cliffBlocked.status).toBe("blocked");
+    expect(cliffBlocked.checks.find((c) => c.passageRequirement === "WearsItem")?.status).toBe(
+      "ready"
+    );
+    expect(cliffBlocked.checks.find((c) => c.passageRequirement === "TransferItem")?.status).toBe(
+      "missing"
+    );
+    expect(
+      cliffBlocked.checks.find((c) => c.passageRequirement === "TransferItem")?.inStashCount
+    ).toBe(1);
+    expect(cliffBlocked.checks.find((c) => c.passageRequirement === "Empty")?.status).toBe(
+      "blocked"
+    );
+    expect(cliffBlocked.requirementTips).toEqual([
+      "Requires Red Rebel + Paracord + no body armor",
+      "Equip Red Rebel",
+      "Carry Paracord",
+      "No body armor",
+    ]);
+
+    const sewerBlocked = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Sewer")!;
+    expect(sewerBlocked.status).toBe("blocked");
+
+    const vexCashInStash = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_VEx")!;
+    expect(vexCashInStash.status).toBe("in_stash");
+
+    const secretMissing = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Secret")!;
+    expect(secretMissing.status).toBe("missing");
+
+    const coopInfo = blockedPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Coop")!;
+    expect(coopInfo.status).toBe("info");
+
+    // 3. Ready loadout: no ArmorVest/Backpack, carries Paracord + Secret Code + Roubles, wrong Scabbard item test
+    const readyLoadout: PmcLoadoutSnapshotDto = {
+      equippedWeapons: [],
+      equippedGear: [{ templateId: redRebelTpl, label: "Red Rebel ice pick", slotId: "Scabbard" }],
+      carriedItems: [
+        {
+          templateId: paracordTpl,
+          label: "Paracord",
+          count: 1,
+          firCount: 0,
+          inSecuredContainerCount: 1,
+        },
+        {
+          templateId: secretCodeTpl,
+          label: "Secret Code",
+          count: 1,
+          firCount: 0,
+          inSecuredContainerCount: 1,
+        },
+        {
+          templateId: roublesTpl,
+          label: "Roubles",
+          count: 5000,
+          firCount: 0,
+          inSecuredContainerCount: 5000,
+        },
+      ],
+      taskRaidItems: [],
+      taskStashItems: [],
+    };
+    const readyPrep = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
+      mapExfils: reserveExfils,
+      loadout: readyLoadout,
+      cashBalances: { rub: 0, usd: 0, eur: 0 },
+    })!;
+
+    expect(readyPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Cliff")?.status).toBe(
+      "ready"
+    );
+    expect(readyPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Sewer")?.status).toBe(
+      "ready"
+    );
+    expect(readyPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_VEx")?.status).toBe("ready");
+    expect(readyPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_Secret")?.status).toBe(
+      "ready"
+    );
+
+    // 4. Low cash + uncarried roubles -> V-Ex is "missing", and non-Red-Rebel knife in Scabbard -> "missing"
+    const missingLoadout: PmcLoadoutSnapshotDto = {
+      equippedWeapons: [],
+      equippedGear: [{ templateId: "tpl-regular-knife", label: "ER Bayonet", slotId: "Scabbard" }],
+      carriedItems: [],
+      taskRaidItems: [],
+      taskStashItems: [],
+    };
+    const missingPrep = buildRaidPrepSummary("bigmap", index, statusMaps, [], {
+      mapExfils: reserveExfils,
+      loadout: missingLoadout,
+      cashBalances: { rub: 1000, usd: 0, eur: 0 },
+    })!;
+    expect(missingPrep.exfilReadiness.find((e) => e.exitName === "EXFIL_VEx")?.status).toBe(
+      "missing"
+    );
+    expect(
+      missingPrep.exfilReadiness
+        .find((e) => e.exitName === "EXFIL_Cliff")
+        ?.checks.find((c) => c.passageRequirement === "WearsItem")?.status
+    ).toBe("missing");
   });
 });

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace NyxRaidCompanion.Core.Indexing;
 
-// Condition ids come from the raw quest data.
+// Condition ids come from the raw task data.
 // If one is missing, fail fast instead of inventing ids that would break parent/visibility references.
 public static class ConditionIdResolver
 {
@@ -37,7 +37,7 @@ public static class ConditionIdResolver
 
     public static Resolved Resolve(JsonElement node, string conditionType)
     {
-        // 1) Preferred: "id". Historically this was a GUID, but newer quest content frequently uses
+        // 1) Preferred: "id". Historically this was a GUID, but newer task content frequently uses
         //    Mongo-style ObjectIds (24-hex) or other stable strings. Structural relationships such as
         //    parentId and visibilityConditions.target reference these raw ids, so preserve them verbatim.
         var raw = TryGetScalarString(node, "id");
@@ -74,8 +74,8 @@ public static class ConditionIdResolver
             }
         }
 
-        throw new QuestDataBoundsException(
-            message: $"Quest condition is missing required 'id' (conditionType='{conditionType}').",
+        throw new TaskDataBoundsException(
+            message: $"Task condition is missing required 'id' (conditionType='{conditionType}').",
             conditionType: conditionType,
             path: null,
             rawJsonExcerpt: node.ValueKind == JsonValueKind.Object ? node.GetRawText() : node.GetRawText());
@@ -83,13 +83,13 @@ public static class ConditionIdResolver
 
     private static string NormalizeId(string raw)
     {
-        // Preserve non-GUID ids verbatim (trim only). Many quest condition ids are Mongo ObjectIds.
+        // Preserve non-GUID ids verbatim (trim only). Many task condition ids are Mongo ObjectIds.
         // For GUIDs, normalize to "D" format to avoid case/format drift.
         var t = raw.Trim();
         return Guid.TryParse(t, out var g) ? g.ToString("D") : t;
     }
 
-    // No synthetic ids here. Missing ids are treated as invalid quest data.
+    // No synthetic ids here. Missing ids are treated as invalid task data.
 
     private static string ToCamelCase(string s)
     {

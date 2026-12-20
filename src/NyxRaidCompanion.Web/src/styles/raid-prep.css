@@ -1,0 +1,1208 @@
+/* Map Cards */
+.nrc-maps-group-title {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--nrc-text-muted);
+}
+.nrc-map-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(168px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.nrc-map-card {
+  position: relative;
+  min-height: 76px;
+  height: auto;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+.nrc-map-card:hover {
+  border-color: var(--nrc-border-strong);
+}
+.nrc-map-card.is-active {
+  border-color: var(--nrc-gold);
+  box-shadow: 0 0 0 1px var(--nrc-gold);
+}
+.nrc-map-card-banner {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.nrc-map-card-overlay {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 74px;
+  padding: 9px 10px;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--nrc-bg-canvas) 60%, transparent),
+    color-mix(in srgb, var(--nrc-bg-canvas) 92%, transparent)
+  );
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.nrc-map-card-name {
+  min-width: 0;
+  font-weight: 700;
+  color: var(--nrc-text-heading);
+  overflow-wrap: anywhere;
+}
+.nrc-map-card-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.nrc-badge-active {
+  color: var(--nrc-status-active-fg);
+}
+.nrc-badge-avail {
+  color: var(--nrc-status-available-fg);
+}
+
+/* Raid Prep Panel and Checklist */
+.nrc-raidprep-panel {
+  flex: 0 0 auto;
+  border-radius: var(--nrc-radius-lg);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  overflow: hidden;
+}
+.nrc-raidprep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--nrc-bg-elevated);
+  border-bottom: 1px solid var(--nrc-border-default);
+  flex-wrap: wrap;
+}
+.nrc-raidprep-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--nrc-text-heading);
+}
+.nrc-map-info-dropdown {
+  margin: 0 14px;
+  border: 1px solid var(--nrc-border-default);
+  border-radius: var(--nrc-radius-md);
+  background: var(--nrc-bg-elevated);
+}
+.nrc-map-info-dropdown > summary {
+  border-radius: inherit;
+  color: var(--nrc-text-heading);
+  font-weight: 600;
+}
+.nrc-map-info-dropdown > summary::marker {
+  color: var(--nrc-gold);
+}
+.nrc-map-info-dropdown > summary:hover {
+  background: var(--nrc-bg-hover);
+}
+.nrc-map-info-dropdown > summary:focus-visible {
+  outline: 2px solid var(--nrc-gold);
+  outline-offset: -2px;
+}
+.nrc-raidprep-body {
+  padding: 14px;
+}
+.nrc-raidprep-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.nrc-prep-columns {
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  align-items: start;
+}
+.nrc-raidprep-col {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.nrc-prep-card {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nrc-map-info-dropdown > .nrc-prep-card {
+  border: 0;
+  border-top: 1px solid var(--nrc-border-default);
+  border-radius: 0 0 var(--nrc-radius-md) var(--nrc-radius-md);
+}
+.nrc-prep-card-wide {
+  grid-column: 1 / -1;
+}
+.nrc-prep-card-title {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nrc-gold);
+}
+.nrc-prep-list,
+.nrc-checklist-objs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.nrc-keys-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.nrc-prep-item {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--nrc-border-subtle);
+}
+.nrc-prep-item:last-child {
+  border-bottom: none;
+}
+.nrc-prep-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-prep-item-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nrc-checklist-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 10px;
+}
+.nrc-checklist-task {
+  padding: 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+  display: grid;
+  gap: 6px;
+}
+.nrc-checklist-task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-checklist-obj {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+}
+.nrc-checklist-obj-text {
+  flex: 1 1 auto;
+}
+
+.nrc-rec-rank {
+  color: var(--nrc-gold);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.nrc-map-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.nrc-map-pin-pill {
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.nrc-badge-rep {
+  color: var(--nrc-gold);
+}
+
+.nrc-synergy-card {
+  gap: 8px;
+}
+.nrc-time-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-status-available-border);
+  background: color-mix(in srgb, var(--nrc-status-available-fg) 10%, transparent);
+  color: var(--nrc-status-available-fg);
+  font-size: 12px;
+}
+.nrc-time-banner.is-conflict {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+}
+.nrc-synergy-list {
+  display: grid;
+  gap: 6px;
+}
+.nrc-synergy-row,
+.nrc-conflict-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.nrc-checklist-task.is-repeatable {
+  border-color: var(--nrc-gold-border);
+}
+.nrc-checklist-pin {
+  margin-left: auto;
+}
+.nrc-checklist-obj-body {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 4px;
+}
+
+/* Overview Command Center, Contended Items, Gunsmith Readiness */
+.nrc-command-center-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 12px;
+}
+.nrc-overview-bottom-grid,
+.nrc-skill-grid {
+  align-items: start;
+}
+.nrc-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+.nrc-skill-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nrc-forecast-card {
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nrc-prestige-card {
+  border-color: var(--nrc-gold-border);
+}
+.nrc-forecast-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-prestige-card > .nrc-forecast-head + .nrc-forecast-head {
+  border-top: 1px solid var(--nrc-border-subtle);
+  padding-top: 8px;
+}
+.nrc-forecast-rows {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.nrc-forecast-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-forecast-milestones {
+  display: grid;
+  gap: 5px;
+}
+.nrc-mini-list {
+  display: grid;
+  gap: 6px;
+}
+.nrc-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+  cursor: pointer;
+  text-align: left;
+}
+.nrc-mini-row:hover {
+  background: var(--nrc-bg-elevated);
+  border-color: var(--nrc-border-default);
+}
+.nrc-mini-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--nrc-text-heading);
+}
+
+/* Live In-Raid Task Pouch Alerts */
+.nrc-live-alert-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--nrc-status-active-bg);
+  border-bottom: 1px solid var(--nrc-status-active-border);
+}
+.nrc-live-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-live-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--nrc-status-active-fg);
+  font-size: 13px;
+}
+.nrc-live-alert-dismiss {
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-bg-base);
+  color: var(--nrc-status-active-fg);
+}
+.nrc-live-alert-dismiss:hover {
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 22%, transparent);
+  border-color: var(--nrc-status-active-fg);
+}
+.nrc-live-alert-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nrc-live-alert-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-status-active-border);
+  background: var(--nrc-bg-surface);
+  font-size: 12px;
+}
+.nrc-live-alert-item-label {
+  font-weight: 600;
+  color: var(--nrc-text-heading);
+}
+.nrc-live-alert-action.is-turn_in_now {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+  font-weight: 600;
+}
+.nrc-live-alert-action.is-plant_on_map {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+  font-weight: 600;
+}
+.nrc-live-alert-action.is-keep_safe {
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+  font-weight: 600;
+}
+.nrc-live-alert-task-btn {
+  color: var(--nrc-status-available-fg);
+  border-color: var(--nrc-status-available-border);
+}
+
+/* Post-Raid Recap Trigger & Popover */
+.nrc-recap-wrap {
+  position: relative;
+}
+.nrc-recap-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-elevated);
+  color: var(--nrc-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nrc-recap-trigger:hover,
+.nrc-recap-trigger.is-open {
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-text-heading);
+  background: var(--nrc-bg-hover);
+}
+.nrc-recap-trigger.has-unread {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+}
+.nrc-recap-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-gold);
+  color: var(--nrc-bg-canvas);
+  font-size: 11px;
+  font-weight: 800;
+}
+.nrc-recap-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(420px, 92vw);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--nrc-radius-md);
+  border: 1px solid var(--nrc-border-strong);
+  background: var(--nrc-bg-surface);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--nrc-shadow) 65%, transparent);
+  z-index: 55;
+  overflow: hidden;
+}
+.nrc-recap-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--nrc-bg-elevated);
+  border-bottom: 1px solid var(--nrc-border-default);
+  color: var(--nrc-text-heading);
+}
+.nrc-recap-popover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.nrc-recap-close-btn {
+  width: 24px;
+  height: 24px;
+}
+.nrc-recap-popover-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  max-height: calc(70vh - 46px);
+}
+.nrc-recap-empty {
+  padding: 18px 10px;
+  text-align: center;
+  display: grid;
+  gap: 4px;
+}
+.nrc-recap-list {
+  display: grid;
+  gap: 7px;
+}
+.nrc-recap-list.is-compact {
+  gap: 5px;
+}
+.nrc-recap-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+.nrc-recap-delta-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-xs);
+  border: 1px solid var(--nrc-border-default);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nrc-recap-delta-tag.is-gold {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+}
+.nrc-recap-delta-tag.is-complete,
+.nrc-recap-delta-tag.is-handin {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+}
+.nrc-recap-delta-tag.is-failed,
+.nrc-recap-delta-tag.is-warn {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+  color: var(--nrc-status-failed-fg);
+}
+.nrc-recap-delta-tag.is-active {
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+}
+.nrc-recap-delta-tag.is-available {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+}
+.nrc-recap-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.nrc-recap-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-recap-row-title,
+.nrc-recap-task-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nrc-text-heading);
+}
+.nrc-recap-task-link {
+  color: var(--nrc-status-available-fg);
+}
+.nrc-recap-time {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.nrc-recap-row-detail {
+  font-size: 11px;
+}
+
+/* Pre-Raid Loadout Checker */
+.nrc-loadout-checker {
+  gap: 10px;
+}
+.nrc-loadout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nrc-loadout-overall-pill,
+.nrc-loadout-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.nrc-loadout-overall-pill.is-ready,
+.nrc-loadout-status-badge.is-ready {
+  color: var(--nrc-status-complete-fg);
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-loadout-overall-pill.is-pack,
+.nrc-loadout-status-badge.is-pack {
+  color: var(--nrc-status-available-fg);
+  background: var(--nrc-status-available-bg);
+  border-color: var(--nrc-status-available-border);
+}
+.nrc-loadout-status-badge.is-partial {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
+.nrc-loadout-overall-pill.is-missing,
+.nrc-loadout-status-badge.is-missing {
+  color: var(--nrc-status-failed-fg);
+  background: var(--nrc-status-failed-bg);
+  border-color: var(--nrc-status-failed-border);
+}
+.nrc-loadout-overall-pill.is-forbidden,
+.nrc-loadout-status-badge.is-forbidden {
+  color: var(--nrc-status-failed-fg);
+  background: var(--nrc-status-failed-bg);
+  border-color: var(--nrc-status-failed-border);
+}
+.nrc-loadout-overall-pill.is-unavailable {
+  color: var(--nrc-status-locked-fg);
+  background: var(--nrc-status-locked-bg);
+  border-color: var(--nrc-status-locked-border);
+}
+.nrc-loadout-equipped-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+.nrc-loadout-strip-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nrc-text-secondary);
+  white-space: nowrap;
+}
+.nrc-loadout-weapon-chip {
+  border-color: var(--nrc-gold-border);
+  color: var(--nrc-text-heading);
+}
+.nrc-loadout-mod-count {
+  color: var(--nrc-gold);
+  font-size: 11px;
+}
+.nrc-loadout-checks {
+  display: grid;
+  gap: 7px;
+}
+.nrc-loadout-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+.nrc-loadout-check-row.is-forbidden_equipped {
+  border-color: var(--nrc-status-failed-border);
+  background: color-mix(in srgb, var(--nrc-status-failed-accent) 6%, transparent);
+}
+.nrc-loadout-check-row.is-missing {
+  border-color: var(--nrc-status-failed-border);
+}
+.nrc-loadout-check-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.nrc-loadout-check-top,
+.nrc-loadout-check-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nrc-loadout-check-label {
+  color: var(--nrc-text-heading);
+  font-size: 12px;
+}
+
+/* Hand-In Readiness and Task Item Storage */
+.nrc-handin-row,
+.nrc-storage-row {
+  display: grid;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-base);
+}
+.nrc-handin-row-top,
+.nrc-storage-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nrc-handin-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--nrc-text-secondary);
+}
+.nrc-storage-group {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+}
+.nrc-storage-group.is-risk {
+  border-color: var(--nrc-status-active-border);
+  background: color-mix(in srgb, var(--nrc-status-active-fg) 6%, transparent);
+}
+.nrc-storage-group.is-safe {
+  border-color: var(--nrc-status-complete-border);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 5%, transparent);
+}
+.nrc-storage-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--nrc-text-heading);
+}
+.nrc-storage-item-label {
+  font-weight: 600;
+  color: var(--nrc-text-heading);
+  font-size: 12px;
+}
+.nrc-forecast-compact {
+  gap: 8px;
+  padding: 12px 14px;
+}
+.nrc-forecast-rows-inline {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 10px 18px;
+}
+.nrc-pinned-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.nrc-pinned-empty-hint {
+  margin: 0;
+}
+
+.nrc-raidprep-map-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  background: var(--nrc-bg-base);
+  border-bottom: 1px solid var(--nrc-border-default);
+  overflow-x: auto;
+  flex-wrap: wrap;
+}
+.nrc-raidprep-map-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    opacity 120ms ease;
+}
+.nrc-raidprep-map-pill:hover {
+  background: var(--nrc-bg-elevated);
+  border-color: var(--nrc-border-strong);
+}
+.nrc-raidprep-map-pill.is-active {
+  background: var(--nrc-gold-dim);
+  border-color: var(--nrc-gold);
+  color: var(--nrc-gold-bright);
+}
+.nrc-raidprep-map-pill.is-dimmed:not(.is-active) {
+  background: var(--nrc-bg-base);
+  color: var(--nrc-text-muted);
+}
+.nrc-raidprep-map-name {
+  font-weight: 600;
+}
+.nrc-raidprep-map-thumb {
+  width: 28px;
+  height: 20px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--nrc-border-strong);
+  border-radius: var(--nrc-radius-xs);
+}
+.nrc-raidprep-map-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.nrc-map-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+}
+.nrc-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-default);
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-text-muted);
+  font-size: 11px;
+}
+
+/* Raid Prep Always-Expanded Header & Exfils */
+.nrc-raidprep-title,
+.nrc-global-loot-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--nrc-text-heading);
+}
+.nrc-exfil-item-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nrc-exfil-tip {
+  margin: 0;
+  line-height: 1.35;
+}
+.nrc-tag-vex {
+  border-color: var(--nrc-gold-border);
+  background: var(--nrc-gold-dim);
+  color: var(--nrc-gold-bright);
+  font-weight: 600;
+}
+.nrc-tag-transit {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+  font-weight: 600;
+}
+.nrc-tag-passage.is-slot {
+  border-color: var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+  color: var(--nrc-status-failed-fg);
+  font-weight: 600;
+}
+.nrc-tag-passage.is-coop {
+  border-color: var(--nrc-status-complete-border);
+  background: var(--nrc-status-complete-bg);
+  color: var(--nrc-status-complete-fg);
+}
+.nrc-tag-passage.is-train,
+.nrc-tag-passage.is-timer {
+  border-color: var(--nrc-status-available-border);
+  background: var(--nrc-status-available-bg);
+  color: var(--nrc-status-available-fg);
+}
+.nrc-tag-passage.is-event {
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+}
+
+/* Operational Task Triage */
+.nrc-ops-triage-card {
+  gap: 10px;
+}
+.nrc-ops-list {
+  display: grid;
+  gap: 8px;
+}
+.nrc-ops-row {
+  display: grid;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-gold-border);
+  background: var(--nrc-bg-base);
+}
+.nrc-ops-row.is-instant,
+.nrc-repeatable-card.is-instant {
+  border-color: var(--nrc-status-complete-border);
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 6%, transparent);
+}
+.nrc-ops-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+.nrc-ops-row-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.nrc-ops-title {
+  color: var(--nrc-text-heading);
+  font-size: 13px;
+}
+.nrc-ops-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.nrc-ops-row-rewards {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.nrc-ops-synergy-btn {
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.nrc-ops-synergy-btn:hover {
+  background: color-mix(in srgb, var(--nrc-status-complete-fg) 24%, transparent);
+  border-color: var(--nrc-status-complete-border);
+}
+.nrc-ops-expiring-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-status-failed-border);
+  background: var(--nrc-status-failed-bg);
+  color: var(--nrc-status-failed-fg);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Raid Prep Dossier and Between-Raid Intel */
+.nrc-dossier-strip,
+.nrc-between-raid-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--nrc-border-default);
+  border-radius: var(--nrc-radius-md);
+  background: var(--nrc-bg-base);
+  font-size: 11px;
+}
+.nrc-dossier-strip {
+  border-inline-start: 3px solid var(--nrc-gold);
+}
+.nrc-dossier-strip-item,
+.nrc-dossier-strip-xp,
+.nrc-between-raid-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+  color: var(--nrc-text-secondary);
+}
+.nrc-dossier-xp-track {
+  width: 54px;
+  flex: 0 0 auto;
+}
+.nrc-dossier-stat-btn {
+  min-height: 26px;
+  padding-block: 2px;
+  font-size: 11px;
+}
+.nrc-between-raid-strip {
+  background: var(--nrc-bg-surface);
+  color: var(--nrc-text-secondary);
+}
+.nrc-between-raid-group.is-pouch-risk {
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid var(--nrc-status-active-fg);
+}
+.nrc-raidprep-workspace.has-pinned {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  gap: 14px;
+  align-items: start;
+}
+.nrc-raidprep-workspace.has-pinned.is-rail-collapsed {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.nrc-raidprep-workspace > * {
+  min-width: 0;
+}
+.nrc-global-loot-panel.is-collapsed,
+.nrc-pinned-loot-panel.is-collapsed {
+  width: auto;
+  max-width: 240px;
+  align-self: start;
+}
+.nrc-global-loot-panel.is-collapsed .nrc-global-loot-head,
+.nrc-pinned-loot-panel.is-collapsed .nrc-global-loot-head {
+  border-bottom: none;
+  padding: 8px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.nrc-global-loot-panel.is-collapsed .nrc-global-loot-body,
+.nrc-pinned-loot-panel.is-collapsed .nrc-global-loot-body {
+  display: none;
+}
+.nrc-exfil-list,
+:where(.nrc-exfil-readiness-card) .nrc-prep-list {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.nrc-exfil-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.nrc-exfil-readiness-card .nrc-prep-item {
+  padding-block: 6px;
+}
+.nrc-exfil-status,
+.nrc-exfil-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--nrc-border-default);
+  border-radius: var(--nrc-radius-xs);
+  font-size: 11px;
+  font-weight: 600;
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge).is-ready,
+.nrc-prep-all-clear {
+  background: var(--nrc-status-complete-bg);
+  border-color: var(--nrc-status-complete-border);
+  color: var(--nrc-status-complete-fg);
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge):is(.is-in_stash, .is-pack, .is-stash) {
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+  color: var(--nrc-status-active-fg);
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge).is-missing {
+  background: var(--nrc-status-failed-bg);
+  border-color: var(--nrc-status-failed-accent);
+  color: var(--nrc-status-failed-fg);
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge).is-blocked {
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+  color: var(--nrc-status-active-fg);
+}
+:is(.nrc-exfil-status, .nrc-exfil-status-badge).is-info {
+  background: var(--nrc-status-available-bg);
+  border-color: var(--nrc-status-available-border);
+  color: var(--nrc-status-available-fg);
+}
+.nrc-prep-all-clear {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 6px;
+  padding: 6px 9px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--nrc-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nrc-boss-strip,
+.nrc-raidprep-body .nrc-tag-row.nrc-prep-card-wide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--nrc-border-subtle);
+  border-radius: var(--nrc-radius-md);
+  background: var(--nrc-bg-surface);
+}
+:is(.nrc-boss-strip, .nrc-raidprep-body .nrc-tag-row.nrc-prep-card-wide) .nrc-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.nrc-scav-panel, .nrc-scav-run) {
+  align-items: start;
+}
+.nrc-scav-alert,
+.nrc-scav-run .nrc-prep-card > div.nrc-prep-list {
+  padding: 6px;
+  border: 1px solid var(--nrc-border-default);
+  border-radius: var(--nrc-radius-sm);
+  background: var(--nrc-bg-base);
+}
+.nrc-scav-run .nrc-prep-list > .nrc-btn.nrc-prep-item-top {
+  justify-content: space-between;
+  text-align: start;
+}
+.nrc-scav-run > .nrc-prep-card[role="status"] {
+  border-color: var(--nrc-status-active-border);
+  background: var(--nrc-status-active-bg);
+  color: var(--nrc-status-active-fg);
+  overflow-wrap: anywhere;
+}

@@ -68,7 +68,7 @@ public sealed class AchievementProgressSnapshotTests
             }
             """);
 
-        var rewards = extractor.ExtractQuestSuccessRewards(doc.RootElement, PraporId);
+        var rewards = extractor.ExtractTaskSuccessRewards(doc.RootElement, PraporId);
 
         Assert.Equal(3, rewards.Count);
         Assert.Equal("TraderUnlock", rewards[0].Type);
@@ -81,6 +81,40 @@ public sealed class AchievementProgressSnapshotTests
 
         Assert.Equal("TraderUnlock", rewards[2].Type);
         Assert.Equal(PraporId, rewards[2].TargetTraderId);
+    }
+
+    [Fact]
+    public void ExtendedRewardsPreserveTargetsStackCountAndRaidFlag()
+    {
+        var (_, displayNames, localeCatalog) = CreateLocalizationStack(
+            CreateTradersTable(),
+            new Dictionary<string, Dictionary<string, string>>
+            {
+                ["en"] = new() { [$"{CustomizationId} Name"] = "Predator", [$"{ItemTplA} name"] = "The Next Task" },
+            });
+        var extractor = CreateRewardExtractor(displayNames, localeCatalog);
+        using var doc = JsonDocument.Parse($$"""
+            [
+                {"type":"Stub"},
+                {"type":"CustomizationOffer","target":"{{CustomizationId}}"},
+                {"type":"StashRows","value":2},
+                {"type":"TraderStandingReset","target":"{{PraporId}}","value":0.15},
+                {"type":"Quest","target":"{{ItemTplA}}"},
+                {"type":"Item","value":4,"findInRaid":true,"items":[{"_tpl":"{{ItemTplA}}","upd":{"StackObjectsCount":1} }]}
+            ]
+            """);
+
+        var rewards = extractor.ExtractRewardArray(doc.RootElement);
+        Assert.Equal(5, rewards.Count);
+        Assert.Contains("Predator", Assert.Single(rewards, static reward => reward.Type == "CustomizationOffer").Label, StringComparison.Ordinal);
+        Assert.Equal(2, Assert.Single(rewards, static reward => reward.Type == "StashRows").Amount);
+        var reset = Assert.Single(rewards, static reward => reward.Type == "TraderStandingReset");
+        Assert.Equal(PraporId, reset.TargetTraderId);
+        Assert.Equal(0.15, reset.StandingValue);
+        Assert.Equal(ItemTplA, Assert.Single(rewards, static reward => reward.Type == "Task").TargetTaskId);
+        var item = Assert.Single(rewards, static reward => reward.Type == "Item");
+        Assert.Equal(4, item.Amount);
+        Assert.True(item.FindInRaid);
     }
 
     [Fact]
@@ -139,13 +173,133 @@ public sealed class AchievementProgressSnapshotTests
     }
 
     [Fact]
+    public void LiveAchievementConditionsTrackProfileChangesAndFactionSummary()
+    {
+        const string liveId = "aaaa11111111111111111171";
+        const string opposingId = "aaaa11111111111111111172";
+        const string taskId = "aaaa11111111111111111173";
+        var templates = CreateEmptyTemplateTable();
+        templates.Achievements.Add(new Achievement
+        {
+            AssetPath = default!,
+            InstantComplete = default!,
+            ShowNotificationsInGame = default!,
+            prefab = default!,
+            Id = new MongoId(liveId),
+            Index = 1,
+            ImageUrl = string.Empty,
+            Rewards = [],
+            Hidden = false,
+            ShowConditions = true,
+            ProgressBarEnabled = true,
+            Rarity = "Rare",
+            Side = "USEC",
+            ShowProgress = true,
+            Conditions = new AchievementQuestConditionTypes
+            {
+                AvailableForFinish =
+                [
+                    MakeCondition(1, "Quest", taskId, null) with { Status = [QuestStatusEnum.Success] },
+                    MakeCondition(2, "Level", null, 20),
+                    MakeCondition(3, "Skill", "Endurance", 4),
+                    MakeCondition(4, "TraderLoyalty", PraporId, 3),
+                    MakeCondition(5, "HideoutArea", "10", 2),
+                    MakeCondition(6, "Block", null, null),
+                ],
+            },
+        });
+        templates.Achievements.Add(new Achievement
+        {
+            AssetPath = default!,
+            InstantComplete = default!,
+            ShowNotificationsInGame = default!,
+            ShowProgress = default!,
+            prefab = default!,
+            Id = new MongoId(opposingId),
+            Index = 2,
+            ImageUrl = string.Empty,
+            Rewards = [],
+            Conditions = new AchievementQuestConditionTypes { AvailableForFinish = [] },
+            Hidden = false,
+            ShowConditions = false,
+            ProgressBarEnabled = false,
+            Rarity = "Legendary",
+            Side = "Bear",
+        });
+
+        var pmc = new PmcData
+        {
+            Info = new SptInfo { Side = "Usec", Level = 10 },
+            Quests =
+            [
+                new SPTarkov.Server.Core.Models.Eft.Common.Tables.QuestStatus
+                {
+                    QId = new MongoId(taskId),
+                    Status = QuestStatusEnum.Success,
+                    StartTime = 0,
+                    StatusTimers = [],
+                },
+            ],
+            Skills = new SPTarkov.Server.Core.Models.Eft.Common.Tables.Skills
+            {
+                Common = [new CommonSkill { Id = SkillTypes.Endurance, Progress = 250 }],
+            },
+            TradersInfo = new Dictionary<MongoId, TraderInfo> { [new MongoId(PraporId)] = new TraderInfo { LoyaltyLevel = 2, Standing = 0.4 } },
+            Hideout = new SPTarkov.Server.Core.Models.Eft.Common.Tables.Hideout
+            {
+                Areas = [new BotHideoutArea { Type = SPTarkov.Server.Core.Models.Enums.Hideout.HideoutAreas.Workbench, Level = 1 }],
+            },
+        };
+        var (locales, names, _) = CreateLocalizationStack(CreateTradersTable());
+        var catalog = new SptAchievementCatalog(templates, CreateJsonUtil(), names, CreateRewardExtractor(names, locales), new MapLocaleResolver(locales));
+        var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
+        var profiles = new Dictionary<MongoId, SptProfile>
+        {
+            [new MongoId(ProfileAId)] = new SptProfile { CharacterData = new Characters { PmcData = pmc } },
+        };
+        var selection = new ProfileSelectionService(() => profiles, new ActiveProfileTracker(null!), new SelectedProfileStore(logger, null));
+        var cache = new RaidBoardSnapshotCache();
+        var provider = new ProfileAchievementProgressSnapshotProvider(new SelectedPmcProfileResolver(selection), catalog,
+            new AchievementIconResolver(catalog, new ImageRouterService(), new FileUtil(), null), names, cache);
+
+        var snapshot = provider.Build(ProfileAId);
+        Assert.Equal(1, snapshot.Summary.Total);
+        Assert.Equal(1, snapshot.Summary.RareTotal);
+        Assert.Equal(0, snapshot.Summary.LegendaryTotal);
+        Assert.Equal(2, snapshot.Achievements.Count);
+        var live = Assert.Single(snapshot.Achievements, entry => entry.AchievementId == liveId);
+        Assert.True(live.IsUnobtainable);
+        Assert.True(live.ShowProgress);
+        Assert.Equal([1d, 10d, 2.5d, 2d, 1d, 0d], live.Conditions.Select(static condition => condition.Current));
+
+        var liveProfile = new SelectedPmcProfileResult((ProfileAId, pmc));
+        var liveState = new PmcLiveConditionState(liveProfile, PmcProfileReader.ExtractTraderInfos(pmc), new Dictionary<string, NyxRaidCompanion.Core.Models.TaskStatus>());
+        Assert.Equal(0.4, liveState.Evaluate("TraderStanding", new TaskLiveConditionDto(PraporId, 0.5, ">="))?.Current);
+
+        pmc.TradersInfo[new MongoId(PraporId)] = new TraderInfo { LoyaltyLevel = 3 };
+        cache.Clear();
+        var updated = provider.Build(ProfileAId);
+        Assert.NotEqual(snapshot.AchievementsVersion, updated.AchievementsVersion);
+        Assert.True(Assert.Single(updated.Achievements, entry => entry.AchievementId == liveId).Conditions[3].IsComplete);
+
+        static QuestCondition MakeCondition(int number, string type, string? target, double? value) => new()
+        {
+            Id = new MongoId($"cccc{number:D20}"),
+            DynamicLocale = false,
+            ConditionType = type,
+            Target = target is null ? null : new ListOrT<string>(null!, target),
+            Value = value,
+        };
+    }
+
+    [Fact]
     public void AchievementDisplayNameAndDescriptionResolveActiveLocaleAndFallback()
     {
         const string achId = "aaaa00000000000000000001";
         const string fallbackOnlyId = "aaaa00000000000000000002";
         const string missingId = "aaaa00000000000000000003";
 
-        var tempDir = CreateTempDirectory("nqt-ach-locale");
+        var tempDir = CreateTempDirectory("nrc-ach-locale");
         try
         {
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -406,7 +560,7 @@ public sealed class AchievementProgressSnapshotTests
             },
         };
 
-        var tempDir = CreateTempDirectory("nqt-ach-catalog");
+        var tempDir = CreateTempDirectory("nrc-ach-catalog");
         try
         {
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -515,11 +669,11 @@ public sealed class AchievementProgressSnapshotTests
         var templates = CreateEmptyTemplateTable();
         templates.Achievements.Add(achievement);
 
-        var tempDir = CreateTempDirectory("nqt-ach-cache");
+        var tempDir = CreateTempDirectory("nrc-ach-cache");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var runtimeState = new QuestIndexRuntimeState();
-        var warmupService = new QuestIndexWarmupService(runtimeState, null!, logger);
-        var questIndexProvider = new QuestIndexProvider(runtimeState, null!, warmupService);
+        var runtimeState = new TaskIndexRuntimeState();
+        var warmupService = new TaskIndexWarmupService(runtimeState, null!, logger);
+        var taskIndexProvider = new TaskIndexProvider(runtimeState, null!, warmupService);
 
         try
         {
@@ -558,11 +712,11 @@ public sealed class AchievementProgressSnapshotTests
             var localeCatalog = new SptLocaleCatalog(logger, localeService, localeSettings);
             var itemCatalog = new SptItemTemplateCatalog(templates);
             var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-            var questLocale = new QuestLocaleTextResolver(localeCatalog);
+            var taskLocale = new TaskLocaleTextResolver(localeCatalog);
             var traders = CreateTradersTable();
             var displayNames = new SptDisplayNameResolver(
                 localeCatalog,
-                questLocale,
+                taskLocale,
                 new ItemDisplayNameResolver(localeCatalog, itemCatalog),
                 new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
                 new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -607,11 +761,11 @@ public sealed class AchievementProgressSnapshotTests
             services.AddSingleton(localeSettings);
             services.AddSingleton(discovery);
             services.AddSingleton(localeCatalog);
-            services.AddSingleton(new TraderQuestAssortUnlockIndex(logger, traderLocale, displayNames, traders, templates, phraseCatalog));
-            services.AddSingleton(new TraderQuestServiceUnlockIndex(logger, new TraderServiceCatalog(traders), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNames, phraseCatalog));
-            services.AddSingleton(new HideoutQuestProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()), new HideoutLocaleResolver(localeCatalog), displayNames));
+            services.AddSingleton(new TraderTaskAssortUnlockIndex(logger, traderLocale, displayNames, traders, templates, phraseCatalog));
+            services.AddSingleton(new TraderTaskServiceUnlockIndex(logger, new TraderServiceCatalog(traders), new TraderServiceRewardLabelResolver(phraseCatalog), traderLocale, displayNames, phraseCatalog));
+            services.AddSingleton(new HideoutTaskProductionUnlockIndex(logger, new HideoutProductionCatalogFileService(hideout, CreateJsonUtil()), new HideoutLocaleResolver(localeCatalog), displayNames));
             services.AddSingleton(new RaidBoardSnapshotCache());
-            services.AddSingleton(questIndexProvider);
+            services.AddSingleton(taskIndexProvider);
             services.AddSingleton(catalog);
             await using var serviceProvider = services.BuildServiceProvider();
 
@@ -624,7 +778,7 @@ public sealed class AchievementProgressSnapshotTests
             postContext.Response.Body = new MemoryStream();
 
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(postContext, logger);
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
 
             Assert.Equal(StatusCodes.Status200OK, postContext.Response.StatusCode);
             var afterPost = catalog.LoadAll(out var v3);
@@ -644,7 +798,7 @@ public sealed class AchievementProgressSnapshotTests
             postSameLocaleContext.Response.Body = new MemoryStream();
 
             await RaidBoardSettingsEndpoints.HandleLocalePostAsync(postSameLocaleContext, logger);
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
 
             var afterSameLocalePost = catalog.LoadAll(out var v4);
             Assert.NotSame(afterPost, afterSameLocalePost);
@@ -653,7 +807,7 @@ public sealed class AchievementProgressSnapshotTests
         }
         finally
         {
-            await questIndexProvider.CurrentBackgroundWork;
+            await taskIndexProvider.CurrentBackgroundWork;
             DeleteDirectoryIfExists(tempDir);
         }
     }
@@ -661,7 +815,7 @@ public sealed class AchievementProgressSnapshotTests
     [Fact]
     public void IconResolverResolvesViaImageRouterAndSafeDiskFallbackAndRejectsTraversal()
     {
-        var tempDir = CreateTempDirectory("nqt-ach-icons");
+        var tempDir = CreateTempDirectory("nrc-ach-icons");
         var imagesDir = IOPath.Combine(tempDir, "images", "achievement");
         var outsideDir = IOPath.Combine(tempDir, "outside");
         Directory.CreateDirectory(imagesDir);
@@ -743,7 +897,7 @@ public sealed class AchievementProgressSnapshotTests
     [Fact]
     public async Task SnapshotProviderAndEndpointsComputeLiveProgressSummaryCachingAndServeAssets()
     {
-        var tempDir = CreateTempDirectory("nqt-ach-snapshot");
+        var tempDir = CreateTempDirectory("nrc-ach-snapshot");
         var imagesDir = IOPath.Combine(tempDir, "images");
         Directory.CreateDirectory(imagesDir);
 
@@ -916,7 +1070,7 @@ public sealed class AchievementProgressSnapshotTests
                             // condPartial1: 5/10 (0.5), condPartial2: 2/2 (1.0) -> avg 0.75 -> 75%
                             [new MongoId(condPartial1Id)] = new TaskConditionCounter { Id = new MongoId(condPartial1Id), Value = 5 },
                             [new MongoId(condPartial2Id)] = new TaskConditionCounter { Id = new MongoId(condPartial2Id), Value = 3 }, // clamped to target 2
-                            // Unrelated quest counter should not be needed
+                            // Unrelated task counter should not be needed
                             [new MongoId("999999999999999999999999")] = new TaskConditionCounter { Value = 99 },
                         },
                     },
@@ -1022,17 +1176,17 @@ public sealed class AchievementProgressSnapshotTests
 
             // Compare a cold unified poll with independently computed domain versions.
             var jsonUtil = CreateJsonUtil();
-            var tree = new QuestTreeIndexResponseDto(RaidBoardVersions.ApiVersion, "poll-index", "utc", 1,
-                new QuestTreeIndexStatsDto(0, 0, 0, 0), []);
-            var index = RequiredItemsInventoryTests.CreateQuestIndexProvider(tree, tempDir, jsonUtil, logger, selection);
+            var tree = new TaskTreeIndexResponseDto(RaidBoardVersions.ApiVersion, "poll-index", "utc", 1,
+                new TaskTreeIndexStatsDto(0, 0, 0, 0), []);
+            var index = RequiredItemsInventoryTests.CreateTaskIndexProvider(tree, tempDir, jsonUtil, logger, selection);
             var areas = new HideoutCatalogFileService(InternalVersioningAndSchemasTests.CreateEmptyHideoutTable(), jsonUtil);
             var skillNames = new SkillDisplayNameResolver(displayNames);
-            var status = new ProfileQuestStatusSnapshotProvider(profileResolver, index, new QuestStatusVersionCache(), cache);
+            var status = new ProfileTaskStatusSnapshotProvider(profileResolver, index, new TaskStatusVersionCache(), cache);
             var items = new ProfileRequiredItemInventorySnapshotProvider(profileResolver, index, new ProfileInventoryCounter(), areas, cache);
             var hideout = new ProfileHideoutProgressSnapshotProvider(profileResolver, areas, new HideoutLocaleResolver(localeCatalog),
                 displayNames, new FirInventoryCounter(), skillNames, cache);
             var skills = new ProfileSkillProgressSnapshotProvider(profileResolver, index,
-                new QuestSkillRequirementCatalog(templates, jsonUtil), skillNames, cache);
+                new TaskSkillRequirementCatalog(templates, jsonUtil), skillNames, cache);
             var expected = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion, tree.IndexVersion, ProfileAId,
                 status.BuildStatusVersion(ProfileAId).StatusVersion, items.BuildVersion(ProfileAId).ItemsVersion,
@@ -1229,10 +1383,10 @@ public sealed class AchievementProgressSnapshotTests
             localeSettings);
         var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNameResolver = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -1241,7 +1395,7 @@ public sealed class AchievementProgressSnapshotTests
         return (localeCatalog, displayNameResolver, localeCatalog);
     }
 
-    private static QuestIndexRewardExtractor CreateRewardExtractor(
+    private static TaskIndexRewardExtractor CreateRewardExtractor(
         SptDisplayNameResolver displayNames,
         SptLocaleCatalog localeCatalog)
         => new(

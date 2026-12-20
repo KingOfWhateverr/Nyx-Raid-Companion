@@ -1,29 +1,80 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { CommandSearchModal } from "./components/CommandSearchModal";
+import { IconClose } from "./components/Icons";
 import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal";
 import { LiveAlertsBar } from "./components/LiveAlertsBar";
-import { QuestDetailDrawer } from "./components/QuestDetailDrawer";
 import { BootScreen } from "./components/StatusViews";
+import { TaskDetailDrawer } from "./components/TaskDetailDrawer";
 import { TopBar } from "./components/TopBar";
+import type { Translator } from "./i18n";
+import { useTranslation } from "./i18n/useTranslation";
+import type { AppView } from "./state/router";
 import { appStore, useAppStore } from "./state/store";
 import { DashboardView } from "./views/DashboardView";
-import { QuestTreeView } from "./views/QuestTreeView";
 import { SettingsView } from "./views/SettingsView";
 import { TasksView } from "./views/TasksView";
+import { TaskTreeView } from "./views/TaskTreeView";
+
+const NUMERIC_VIEW_HOTKEYS: Record<string, AppView> = {
+  "1": "raid-prep",
+  "2": "tasks",
+  "3": "tree",
+  "4": "stash",
+  "5": "dossier",
+  "6": "settings",
+};
+
+function tr(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
+    Object.hasOwn(params, k) ? String(params[k]) : full
+  );
+}
 
 export function App(): JSX.Element {
+  const { t } = useTranslation();
   const state = useAppStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const activeDrawerTaskId = state.route.task;
+  const hasOpenDrawer = Boolean(
+    activeDrawerTaskId && state.taskIndex?.taskById.has(activeDrawerTaskId)
+  );
 
   useEffect(() => {
     appStore.start();
     return () => appStore.destroy();
   }, []);
 
-  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts)
+  useEffect(() => {
+    if (searchOpen || shortcutsOpen) {
+      setRecapOpen(false);
+    }
+  }, [searchOpen, shortcutsOpen]);
+
+  useEffect(() => {
+    if (activeDrawerTaskId !== null) {
+      setRecapOpen(false);
+    }
+  }, [activeDrawerTaskId]);
+
+  // Global shortcuts: Ctrl+K / Cmd+K / '/' (Search), '?' (Keyboard Shortcuts), '1'-'6' (Views)
   useEffect(() => {
     const isEditableTarget = (target: HTMLElement | null) =>
       Boolean(
@@ -38,6 +89,7 @@ export function App(): JSX.Element {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setShortcutsOpen(false);
+        setRecapOpen(false);
         setSearchOpen((prev) => !prev);
         return;
       }
@@ -51,28 +103,53 @@ export function App(): JSX.Element {
         return;
       }
 
-      if (e.key === "/") {
-        e.preventDefault();
-        setShortcutsOpen(false);
-        setSearchOpen(true);
+      if (searchOpen) {
         return;
       }
 
       if (e.key === "?") {
         e.preventDefault();
         setSearchOpen(false);
+        setRecapOpen(false);
         setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (shortcutsOpen) {
+        return;
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        setRecapOpen(false);
+        setSearchOpen(true);
+        return;
+      }
+
+      if (recapOpen || hasOpenDrawer) {
+        return;
+      }
+
+      const targetView = NUMERIC_VIEW_HOTKEYS[e.key];
+      if (targetView) {
+        e.preventDefault();
+        appStore.setView(targetView);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [searchOpen, shortcutsOpen, recapOpen, hasOpenDrawer]);
 
-  if (state.bootPhase !== "ready" || !state.questIndex) {
+  if (state.bootPhase !== "ready" || !state.taskIndex) {
     return <BootScreen state={state} />;
   }
 
-  const { route, questIndex, statusMaps } = state;
+  const { route, taskIndex, statusMaps } = state;
+  const waitingForPmcProfile =
+    state.profiles.length === 0 ||
+    !state.activeProfile?.profileId ||
+    !state.activeProfile.side?.trim();
 
   return (
     <div class="nrc-app-shell">
@@ -80,24 +157,67 @@ export function App(): JSX.Element {
         state={state}
         onOpenSearch={() => {
           setShortcutsOpen(false);
+          setRecapOpen(false);
           setSearchOpen(true);
         }}
         onOpenShortcuts={() => {
           setSearchOpen(false);
+          setRecapOpen(false);
           setShortcutsOpen((prev) => !prev);
         }}
         shortcutsOpen={shortcutsOpen}
         recapOpen={recapOpen}
         onRecapOpenChange={setRecapOpen}
-        suppressRecapEscape={searchOpen || shortcutsOpen}
+        suppressRecapEscape={searchOpen || shortcutsOpen || hasOpenDrawer}
       />
-      <LiveAlertsBar state={state} />
+      {waitingForPmcProfile && (
+        <div class="nrc-onboarding-banner" role="status">
+          <span class="nrc-tag nrc-tag-kappa">
+            {tr(t, "topbar.previewModeBadge", "Preview Mode")}
+          </span>
+          <strong>{t("topbar.noProfileBannerTitle")}</strong>
+          <span>
+            {tr(
+              t,
+              "topbar.noProfilePreviewBody",
+              "Browsing task catalog in Preview Mode — pins, personal notes, and live stash tracking unlock automatically once a PMC is created in-game."
+            )}
+          </span>
+        </div>
+      )}
+      {!waitingForPmcProfile && state.discoveredProfileBannerNickname && (
+        <div class="nrc-discovered-profile-banner" role="status">
+          <span class="nrc-status-badge is-complete is-compact">
+            {tr(t, "topbar.discoveredProfileSynced", "Synced PMC: {nickname}", {
+              nickname: state.discoveredProfileBannerNickname,
+            })}
+          </span>
+          <span class="nrc-text-sm nrc-text-secondary">
+            {tr(
+              t,
+              "topbar.discoveredProfileDetail",
+              "Live task progress, pins, and personal notes are now active."
+            )}
+          </span>
+          <button
+            type="button"
+            class="nrc-btn nrc-btn-xs"
+            aria-label={t("alert.dismiss")}
+            onClick={() => appStore.dismissDiscoveredProfileBanner()}
+          >
+            <IconClose size={12} />
+            <span>{t("alert.dismiss")}</span>
+          </button>
+        </div>
+      )}
+      {route.view !== "raid-prep" && <LiveAlertsBar state={state} />}
 
       <main class={`nrc-app-main ${route.view === "tree" ? "is-tree" : ""}`}>
-        {route.view === "dashboard" && (
+        {(route.view === "raid-prep" || route.view === "stash" || route.view === "dossier") && (
           <DashboardView
+            mode={route.view}
             tab={route.tab}
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={state.traderStatusById}
             inventoryStacks={state.inventoryStacks}
@@ -109,7 +229,7 @@ export function App(): JSX.Element {
         {route.view === "tasks" && (
           <TasksView
             mode={route.mode}
-            questIndex={questIndex}
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             traderStatusById={state.traderStatusById}
             selectedTraderId={route.trader}
@@ -118,13 +238,13 @@ export function App(): JSX.Element {
         )}
 
         {route.view === "tree" && (
-          <QuestTreeView
-            questIndex={questIndex}
+          <TaskTreeView
+            taskIndex={taskIndex}
             statusMaps={statusMaps}
             selectedTraderId={route.trader}
-            focusQuestId={route.focus}
-            selectedDrawerQuestId={route.quest}
-            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen}
+            focusTaskId={route.focus}
+            selectedDrawerTaskId={route.task}
+            suppressHotkeys={searchOpen || recapOpen || shortcutsOpen || hasOpenDrawer}
             onOpenSearch={() => {
               setShortcutsOpen(false);
               setSearchOpen(true);
@@ -143,16 +263,16 @@ export function App(): JSX.Element {
         )}
       </main>
 
-      <QuestDetailDrawer
-        questId={route.quest}
-        questIndex={questIndex}
+      <TaskDetailDrawer
+        taskId={route.task}
+        taskIndex={taskIndex}
         statusMaps={statusMaps}
-        suppressEscape={searchOpen || recapOpen || shortcutsOpen}
+        suppressEscape={searchOpen || shortcutsOpen}
       />
 
       <CommandSearchModal
         open={searchOpen}
-        questIndex={questIndex}
+        taskIndex={taskIndex}
         statusMaps={statusMaps}
         onClose={() => setSearchOpen(false)}
       />

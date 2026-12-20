@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { buildAchievementUnlockSearchEntries } from "../domain/progressionIntel";
 import {
   buildLiveStatusMaps,
-  buildQuestIndex,
-  extractGunsmithQuests,
-  findTraderUnlockQuest,
+  buildTaskIndex,
+  extractGunsmithTasks,
+  findTraderUnlockTask,
   formatRewardAmount,
   formatTriggerLabel,
-  getQuestStatusLabel,
+  getTaskStatusLabel,
   getTraderAccessState,
   isTraderLocked,
-} from "../domain/questIndex";
+} from "../domain/taskIndex";
 import { getBcp47LocaleTag, LOCALE_DICTIONARIES, SPT_LOCALE_CODES, t } from "../i18n";
 import {
   formatObjectiveTypeLabel,
@@ -21,21 +21,21 @@ import {
 import en from "../i18n/translations/en";
 import type {
   AchievementProgressResponseDto,
-  QuestBranchDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
+  TaskBranchDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.questName ?? partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.taskName ?? partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -45,7 +45,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -79,63 +79,63 @@ describe("i18n & canonical labeling", () => {
     expect(getBcp47LocaleTag("ge")).toBe("de-DE");
   });
 
-  it("uses unified canonical quest status and trigger labels", () => {
-    expect(getQuestStatusLabel(QuestStatus.Locked, "en")).toBe("Locked");
-    expect(getQuestStatusLabel(QuestStatus.AvailableForStart, "en")).toBe("Available");
-    expect(getQuestStatusLabel(QuestStatus.AvailableAfter, "en")).toBe("Time-Gated");
-    expect(getQuestStatusLabel(QuestStatus.Started, "en")).toBe("In Progress");
-    expect(getQuestStatusLabel(QuestStatus.AvailableForFinish, "en")).toBe("Ready to Turn In");
-    expect(getQuestStatusLabel(QuestStatus.Success, "en")).toBe("Completed");
-    expect(getQuestStatusLabel(QuestStatus.Fail, "en")).toBe("Failed");
-    expect(getQuestStatusLabel(QuestStatus.FailRestartable, "en")).toBe("Failed (Retry)");
+  it("uses unified canonical task status and trigger labels", () => {
+    expect(getTaskStatusLabel(TaskStatus.Locked, "en")).toBe("Locked");
+    expect(getTaskStatusLabel(TaskStatus.AvailableForStart, "en")).toBe("Available");
+    expect(getTaskStatusLabel(TaskStatus.AvailableAfter, "en")).toBe("Unlock Delay");
+    expect(getTaskStatusLabel(TaskStatus.Started, "en")).toBe("In Progress");
+    expect(getTaskStatusLabel(TaskStatus.AvailableForFinish, "en")).toBe("Ready to Turn In");
+    expect(getTaskStatusLabel(TaskStatus.Success, "en")).toBe("Completed");
+    expect(getTaskStatusLabel(TaskStatus.Fail, "en")).toBe("Failed");
+    expect(getTaskStatusLabel(TaskStatus.FailRestartable, "en")).toBe("Failed (Retry)");
 
-    expect(getQuestStatusLabel(QuestStatus.Success, "ru")).toBe("Завершён");
+    expect(getTaskStatusLabel(TaskStatus.Success, "ru")).toBe("Завершён");
     expect(formatTriggerLabel("OnComplete", "en")).toBe("On Complete");
     expect(formatTriggerLabel("OnAccept", "fr")).toBe("À l'acceptation");
   });
 
-  it("extracts Gunsmith quests using invariant questName even under localized titles", () => {
+  it("extracts Gunsmith tasks using invariant taskName even under localized titles", () => {
     const mechanicId = "5a7c2eca46aef81a7ca2145d";
-    const q1 = makeQuest({
-      questId: "gs-1",
-      questName: "Gunsmith - Part 1",
+    const q1 = makeTask({
+      taskId: "gs-1",
+      taskName: "Gunsmith - Part 1",
       title: "Оружейник. Часть 1",
       traderId: mechanicId,
       minLevel: 2,
     });
-    const q14 = makeQuest({
-      questId: "gs-14",
-      questName: "Gunsmith - Part 14",
+    const q14 = makeTask({
+      taskId: "gs-14",
+      taskName: "Gunsmith - Part 14",
       title: "ガンスミス - パート14",
       traderId: mechanicId,
       minLevel: 27,
-      prerequisiteQuestIds: ["gs-1"],
+      prerequisiteTaskIds: ["gs-1"],
     });
-    const qOther = makeQuest({
-      questId: "other-1",
-      questName: "Signal - Part 1",
+    const qOther = makeTask({
+      taskId: "other-1",
+      taskName: "Signal - Part 1",
       title: "Signal - Part 1",
       traderId: mechanicId,
       minLevel: 12,
     });
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "gs-i18n",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
-      traders: [{ traderId: mechanicId, name: "Mechanic", quests: [q14, qOther, q1] }],
+      stats: { traderCount: 1, taskCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
+      traders: [{ traderId: mechanicId, name: "Mechanic", tasks: [q14, qOther, q1] }],
     };
 
-    const index = buildQuestIndex(tree, null);
-    const gunsmiths = extractGunsmithQuests(index);
+    const index = buildTaskIndex(tree, null);
+    const gunsmiths = extractGunsmithTasks(index);
 
     expect(gunsmiths).toHaveLength(2);
-    expect(gunsmiths[0].quest.questId).toBe("gs-1");
+    expect(gunsmiths[0].task.taskId).toBe("gs-1");
     expect(gunsmiths[0].partNumber).toBe(1);
     expect(gunsmiths[0].title).toBe("Оружейник. Часть 1");
-    expect(gunsmiths[1].quest.questId).toBe("gs-14");
+    expect(gunsmiths[1].task.taskId).toBe("gs-14");
     expect(gunsmiths[1].partNumber).toBe(14);
     expect(gunsmiths[1].title).toBe("ガンスミス - パート14");
   });
@@ -169,7 +169,8 @@ describe("i18n & canonical labeling", () => {
     expect(formatRewardTypeLabel("AssortmentUnlock", "en")).toBe("Purchase Unlock");
     expect(formatRewardTypeLabel("ProductionScheme", "en")).toBe("Craft Unlock");
     expect(formatRewardTypeLabel("TraderStanding", "en")).toBe("Trader Rep");
-    expect(formatRewardTypeLabel("CustomizationDirect", "en")).toBe("Clothing Unlock");
+    expect(formatRewardTypeLabel("CustomizationDirect", "en")).toBe("Hideout");
+    expect(formatRewardTypeLabel("CustomizationUnlock", "en")).toBe("Clothing Unlock");
 
     const startedDisplay = formatRewardDisplay(
       {
@@ -185,7 +186,7 @@ describe("i18n & canonical labeling", () => {
     expect(startedDisplay.isOnAccept).toBe(true);
 
     const xmas = getEventBadgeDisplay(
-      { isOfferGate: false, gateQuestIds: [], categories: ["christmas"] },
+      { isOfferGate: false, gateTaskIds: [], categories: ["christmas"] },
       "en"
     );
     expect(xmas?.label).toBe("Christmas");
@@ -194,7 +195,7 @@ describe("i18n & canonical labeling", () => {
     const multi = getEventBadgeDisplay(
       {
         isOfferGate: false,
-        gateQuestIds: [],
+        gateTaskIds: [],
         categories: ["christmas", "halloween"],
       },
       "en"
@@ -202,7 +203,7 @@ describe("i18n & canonical labeling", () => {
     expect(multi?.label).toBe("Christmas · Halloween");
 
     const mortar = getEventBadgeDisplay(
-      { isOfferGate: false, gateQuestIds: [], categories: ["mortarStrikes"] },
+      { isOfferGate: false, gateTaskIds: [], categories: ["mortarStrikes"] },
       "en"
     );
     expect(mortar?.label).toBe("Mortar Strikes");
@@ -219,7 +220,7 @@ describe("i18n & canonical labeling", () => {
     const lkId = "638f541a29ffd1183d187f57";
     const refId = "6617beeaa9cfa777ca915b7c";
 
-    const traderStatusById = new Map<string, QuestStatusTraderInfoDto>([
+    const traderStatusById = new Map<string, TaskStatusTraderInfoDto>([
       [
         praporId,
         {
@@ -264,9 +265,9 @@ describe("i18n & canonical labeling", () => {
     expect(isTraderLocked("unknown-trader", traderStatusById)).toBe(false);
     expect(isTraderLocked(jaegerId, null)).toBe(false);
 
-    const qIntroFailed = makeQuest({
-      questId: "q-intro-failed",
-      questName: "Introduction (Failed)",
+    const qIntroFailed = makeTask({
+      taskId: "q-intro-failed",
+      taskName: "Introduction (Failed)",
       title: "Introduction (Failed)",
       traderId: "5a7c2eca46aef81a7ca2145d",
       completionState: "Fail",
@@ -280,9 +281,9 @@ describe("i18n & canonical labeling", () => {
         },
       ],
     });
-    const qIntroActive = makeQuest({
-      questId: "q-intro-ok",
-      questName: "Introduction",
+    const qIntroActive = makeTask({
+      taskId: "q-intro-ok",
+      taskName: "Introduction",
       title: "Introduction",
       traderId: "5a7c2eca46aef81a7ca2145d",
       rewards: [
@@ -295,9 +296,9 @@ describe("i18n & canonical labeling", () => {
         },
       ],
     });
-    const qLkByName = makeQuest({
-      questId: "q-lk-unlock",
-      questName: "Knock-Knock",
+    const qLkByName = makeTask({
+      taskId: "q-lk-unlock",
+      taskName: "Knock-Knock",
       title: "Knock-Knock",
       traderId: "5a7c2eca46aef81a7ca2145d",
       rewards: [
@@ -311,26 +312,26 @@ describe("i18n & canonical labeling", () => {
       ],
     });
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "trader-unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 1, taskCount: 3, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
         {
           traderId: "5a7c2eca46aef81a7ca2145d",
           name: "Mechanic",
-          quests: [qIntroFailed, qIntroActive, qLkByName],
+          tasks: [qIntroFailed, qIntroActive, qLkByName],
         },
       ],
     };
 
-    const index = buildQuestIndex(tree, {
+    const index = buildTaskIndex(tree, {
       modVersion: "4.1.0",
       indexVersion: "trader-unlock-1",
       indexState: { state: "Ready", startedUtc: null, completedUtc: null, lastError: null },
-      collectorQuestId: "collector",
+      collectorTaskId: "collector",
       traders: [
         { traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null },
         { traderId: jaegerId, name: "Jaeger", slug: "jaeger", order: 6, avatarUrl: null },
@@ -343,39 +344,39 @@ describe("i18n & canonical labeling", () => {
 
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-intro-failed",
-        status: QuestStatus.Fail,
+        taskId: "q-intro-failed",
+        status: TaskStatus.Fail,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-intro-ok",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-intro-ok",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
-    expect(findTraderUnlockQuest(jaegerId, index, traderStatusById, statusMaps)?.questId).toBe(
+    expect(findTraderUnlockTask(jaegerId, index, traderStatusById, statusMaps)?.taskId).toBe(
       "q-intro-ok"
     );
-    expect(findTraderUnlockQuest(lkId, index, traderStatusById, statusMaps)?.questId).toBe(
+    expect(findTraderUnlockTask(lkId, index, traderStatusById, statusMaps)?.taskId).toBe(
       "q-lk-unlock"
     );
-    expect(findTraderUnlockQuest(refId, index, traderStatusById, statusMaps)).toBeNull();
+    expect(findTraderUnlockTask(refId, index, traderStatusById, statusMaps)).toBeNull();
   });
 
   it("builds achievement unlock search entries while filtering non-unlock currency rewards", () => {
     const ragmanId = "5ac3b934156ae10c4430e83c";
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "ach-unlock-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 0, leafCount: 0, unresolvedLeafCount: 0 },
-      traders: [{ traderId: ragmanId, name: "Ragman", quests: [] }],
+      stats: { traderCount: 1, taskCount: 0, leafCount: 0, unresolvedLeafCount: 0 },
+      traders: [{ traderId: ragmanId, name: "Ragman", tasks: [] }],
     };
-    const index = buildQuestIndex(tree, null);
+    const index = buildTaskIndex(tree, null);
 
     const achievementsProgress: AchievementProgressResponseDto = {
       apiVersion: "1.0.0",
@@ -458,10 +459,10 @@ describe("i18n & canonical labeling", () => {
     const entries = buildAchievementUnlockSearchEntries(achievementsProgress, "en", index);
     expect(entries).toHaveLength(2);
     expect(entries[0]).toMatchObject({
-      questTitle: "Stylish One",
+      taskTitle: "Stylish One",
       traderId: ragmanId,
       traderName: "Ragman",
-      questStatus: QuestStatus.Success,
+      taskStatus: TaskStatus.Success,
       rewardType: "CustomizationUnlock",
       label: "Adik Tracksuit",
       sourceKind: "achievement",
@@ -469,9 +470,9 @@ describe("i18n & canonical labeling", () => {
       achievementRarity: "Legendary",
     });
     expect(entries[1]).toMatchObject({
-      questTitle: "Collector Master",
+      taskTitle: "Collector Master",
       traderName: "Achievement",
-      questStatus: QuestStatus.Locked,
+      taskStatus: TaskStatus.Locked,
       rewardType: "Item",
       label: "T H I C C Item Case",
       sourceKind: "achievement",
@@ -482,114 +483,114 @@ describe("i18n & canonical labeling", () => {
     expect(buildAchievementUnlockSearchEntries(null, "en", index)).toEqual([]);
   });
 
-  it("classifies trader access across trader_locked, quests_locked (level/prereq), and unlocked states", () => {
+  it("classifies trader access across trader_locked, tasks_locked (level/prereq), and unlocked states", () => {
     const skierId = "58330581ace78e27b8b10cee";
     const peacekeeperId = "5935c25fb3acc3127c3d8cd9";
     const ragmanId = "5ac3b934156ae10c4430e83c";
     const jaegerId = "5c0647fdd443bc2504c2d371";
     const mechanicId = "5a7c2eca46aef81a7ca2145d";
 
-    const qIntro = makeQuest({
-      questId: "5d2495a886f77425cd51e403",
-      questName: "Introduction",
+    const qIntro = makeTask({
+      taskId: "5d2495a886f77425cd51e403",
+      taskName: "Introduction",
       title: "Introduction",
       traderId: mechanicId,
       minLevel: 2,
     });
-    const qJaegerFirst = makeQuest({
-      questId: "q-jaeger-1",
-      questName: "Acquaintance",
+    const qJaegerFirst = makeTask({
+      taskId: "q-jaeger-1",
+      taskName: "Acquaintance",
       title: "Acquaintance",
       traderId: jaegerId,
       minLevel: 2,
     });
-    const qRagmanFirst = makeQuest({
-      questId: "q-ragman-only-business",
-      questName: "Only Business",
+    const qRagmanFirst = makeTask({
+      taskId: "q-ragman-only-business",
+      taskName: "Only Business",
       title: "Only Business",
       traderId: ragmanId,
       minLevel: 15,
     });
-    const qSkierFftw1 = makeQuest({
-      questId: "q-fftw-1",
-      questName: "Friend from the West - Part 1",
+    const qSkierFftw1 = makeTask({
+      taskId: "q-fftw-1",
+      taskName: "Friend from the West - Part 1",
       title: "Friend from the West - Part 1",
       traderId: skierId,
       minLevel: 9,
     });
-    const qSkierFftw2 = makeQuest({
-      questId: "q-fftw-2",
-      questName: "Friend from the West - Part 2",
+    const qSkierFftw2 = makeTask({
+      taskId: "q-fftw-2",
+      taskName: "Friend from the West - Part 2",
       title: "Friend from the West - Part 2",
       traderId: skierId,
       minLevel: 9,
-      prerequisiteQuestIds: ["q-fftw-1"],
+      prerequisiteTaskIds: ["q-fftw-1"],
     });
-    const qPkFishingGear = makeQuest({
-      questId: "q-pk-fishing",
-      questName: "Fishing Gear",
+    const qPkFishingGear = makeTask({
+      taskId: "q-pk-fishing",
+      taskName: "Fishing Gear",
       title: "Fishing Gear",
       traderId: peacekeeperId,
       minLevel: 10,
-      prerequisiteQuestIds: ["q-fftw-2"],
+      prerequisiteTaskIds: ["q-fftw-2"],
     });
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "trader-access-1",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 5, questCount: 6, leafCount: 0, unresolvedLeafCount: 0 },
+      stats: { traderCount: 5, taskCount: 6, leafCount: 0, unresolvedLeafCount: 0 },
       traders: [
-        { traderId: mechanicId, name: "Mechanic", quests: [qIntro] },
-        { traderId: jaegerId, name: "Jaeger", quests: [qJaegerFirst] },
-        { traderId: ragmanId, name: "Ragman", quests: [qRagmanFirst] },
-        { traderId: skierId, name: "Skier", quests: [qSkierFftw1, qSkierFftw2] },
-        { traderId: peacekeeperId, name: "Peacekeeper", quests: [qPkFishingGear] },
+        { traderId: mechanicId, name: "Mechanic", tasks: [qIntro] },
+        { traderId: jaegerId, name: "Jaeger", tasks: [qJaegerFirst] },
+        { traderId: ragmanId, name: "Ragman", tasks: [qRagmanFirst] },
+        { traderId: skierId, name: "Skier", tasks: [qSkierFftw1, qSkierFftw2] },
+        { traderId: peacekeeperId, name: "Peacekeeper", tasks: [qPkFishingGear] },
       ],
     };
-    const index = buildQuestIndex(tree, null);
+    const index = buildTaskIndex(tree, null);
 
     const statusMapsLocked = buildLiveStatusMaps([
       {
-        questId: "5d2495a886f77425cd51e403",
-        status: QuestStatus.Started,
+        taskId: "5d2495a886f77425cd51e403",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-jaeger-1",
-        status: QuestStatus.Locked,
+        taskId: "q-jaeger-1",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-ragman-only-business",
-        status: QuestStatus.Locked,
+        taskId: "q-ragman-only-business",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-fftw-1",
-        status: QuestStatus.Started,
+        taskId: "q-fftw-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-fftw-2",
-        status: QuestStatus.Locked,
+        taskId: "q-fftw-2",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-pk-fishing",
-        status: QuestStatus.Locked,
+        taskId: "q-pk-fishing",
+        status: TaskStatus.Locked,
         completedConditionIds: [],
         objectives: [],
       },
     ]);
 
-    const traderStatuses = new Map<string, QuestStatusTraderInfoDto>([
+    const traderStatuses = new Map<string, TaskStatusTraderInfoDto>([
       [
         jaegerId,
         {
@@ -639,12 +640,12 @@ describe("i18n & canonical labeling", () => {
     );
     expect(jaegerAccess).toMatchObject({
       kind: "trader_locked",
-      unlockQuestId: "5d2495a886f77425cd51e403",
-      unlockQuestTitle: "Introduction",
+      unlockTaskId: "5d2495a886f77425cd51e403",
+      unlockTaskTitle: "Introduction",
       unlockLevel: 2,
     });
 
-    // 2. quests_locked (level gate): Ragman Only Business at player level 1 -> Lv 15
+    // 2. tasks_locked (level gate): Ragman Only Business at player level 1 -> Lv 15
     const ragmanLocked = getTraderAccessState(
       ragmanId,
       [qRagmanFirst],
@@ -654,14 +655,14 @@ describe("i18n & canonical labeling", () => {
       1
     );
     expect(ragmanLocked).toMatchObject({
-      kind: "quests_locked",
+      kind: "tasks_locked",
       unlockLevel: 15,
-      unlockQuestId: "q-ragman-only-business",
-      unlockQuestTitle: "Only Business",
-      lockedQuestCount: 1,
+      unlockTaskId: "q-ragman-only-business",
+      unlockTaskTitle: "Only Business",
+      lockedTaskCount: 1,
     });
 
-    // 3. quests_locked (quest prereq): Peacekeeper Fishing Gear gated by Skier Friend from the West - Part 2
+    // 3. tasks_locked (task prereq): Peacekeeper Fishing Gear gated by Skier Friend from the West - Part 2
     const pkLocked = getTraderAccessState(
       peacekeeperId,
       [qPkFishingGear],
@@ -671,18 +672,18 @@ describe("i18n & canonical labeling", () => {
       12
     );
     expect(pkLocked).toMatchObject({
-      kind: "quests_locked",
-      unlockQuestId: "q-fftw-2",
-      unlockQuestTitle: "Friend from the West - Part 2",
+      kind: "tasks_locked",
+      unlockTaskId: "q-fftw-2",
+      unlockTaskTitle: "Friend from the West - Part 2",
       unlockLevel: null,
-      lockedQuestCount: 1,
+      lockedTaskCount: 1,
     });
 
-    // 4. unlocked: once Ragman's first quest becomes AvailableForStart at level 15
+    // 4. unlocked: once Ragman's first task becomes AvailableForStart at level 15
     const statusMapsUnlocked = buildLiveStatusMaps([
       {
-        questId: "q-ragman-only-business",
-        status: QuestStatus.AvailableForStart,
+        taskId: "q-ragman-only-business",
+        status: TaskStatus.AvailableForStart,
         completedConditionIds: [],
         objectives: [],
       },
@@ -698,7 +699,7 @@ describe("i18n & canonical labeling", () => {
     expect(ragmanUnlocked).toMatchObject({
       kind: "unlocked",
       unlockLevel: null,
-      unlockQuestId: null,
+      unlockTaskId: null,
       activeOrAvailableCount: 1,
     });
   });

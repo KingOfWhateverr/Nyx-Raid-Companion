@@ -39,7 +39,7 @@ export const SPT_LANGUAGES: ReadonlyArray<LocaleLanguageInfo> = [
   { code: "jp", name: "日本語", bcp47: "ja-JP" },
   { code: "kr", name: "한국어", bcp47: "ko-KR" },
   { code: "pl", name: "Polski", bcp47: "pl-PL" },
-  { code: "po", name: "Português", bcp47: "pt-PT" },
+  { code: "po", name: "Português", bcp47: "pt-BR" },
   { code: "ro", name: "Română", bcp47: "ro-RO" },
   { code: "ru", name: "Русский", bcp47: "ru-RU" },
   { code: "sk", name: "Slovenčina", bcp47: "sk-SK" },

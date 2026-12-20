@@ -14,7 +14,7 @@ namespace NyxRaidCompanion.Server.Web.Endpoints;
 
 internal static class RaidBoardEndpointUtilities
 {
-    internal const int MaxJsonRequestBodyBytes = 1024 * 1024;
+    internal const int MaxJsonRequestBodyBytes = 4 * 1024 * 1024;
     private const long FailureLogIntervalMilliseconds = 30_000;
     private static readonly object FailureLogGate = new();
     private static readonly Dictionary<string, FailureLogState> FailureLogs = new(StringComparer.OrdinalIgnoreCase);
@@ -23,6 +23,7 @@ internal static class RaidBoardEndpointUtilities
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip
     };
@@ -162,7 +163,7 @@ internal static class RaidBoardEndpointUtilities
         };
     }
 
-    public static IndexBuildStateSnapshotDto ToIndexBuildStateSnapshot(QuestIndexProvider.IndexBuildStateSnapshot snapshot)
+    public static IndexBuildStateSnapshotDto ToIndexBuildStateSnapshot(TaskIndexProvider.IndexBuildStateSnapshot snapshot)
         => new(
             State: snapshot.State,
             StartedUtc: snapshot.StartedUtc,

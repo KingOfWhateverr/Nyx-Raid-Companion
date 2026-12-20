@@ -20,7 +20,7 @@ const it: TranslationDictionary = {
 
   "status.locked": "Bloccata",
   "status.available": "Disponibile",
-  "status.timeGated": "Temporizzata",
+  "status.timeGated": "Attesa per lo sblocco",
   "status.inProgress": "In corso",
   "status.readyToTurnIn": "Pronta da consegnare",
   "status.completed": "Completata",
@@ -41,6 +41,7 @@ const it: TranslationDictionary = {
   "reward.serviceUnlock": "Servizio sbloccato",
   "reward.traderStanding": "Reputazione",
   "reward.traderStandingRestore": "Ripristino rep.",
+  "reward.traderStandingReset": "Ripristino reputazione",
   "reward.traderUnlock": "Mercante sbloccato",
   "reward.customizationUnlock": "Abbigliamento",
   "reward.pockets": "Tasche migliorate",
@@ -90,6 +91,9 @@ const it: TranslationDictionary = {
   "topbar.searchTooltip": "Cerca missioni (Ctrl+K o /)",
   "topbar.profileAria": "Profilo PMC attivo",
   "topbar.noProfile": "Nessun profilo",
+  "topbar.noProfileBannerTitle": "In attesa del profilo PMC",
+  "topbar.noProfileBannerBody":
+    "Connesso a SPT. Crea o carica un personaggio PMC in SPT Launcher ed Escape from Tarkov — Raid Board si sincronizzerà automaticamente.",
   "topbar.languageAria": "Lingua visualizzata",
   "topbar.syncLive": "Live",
   "topbar.syncSyncing": "Sincronizzo",
@@ -113,7 +117,7 @@ const it: TranslationDictionary = {
   "boot.msgConnecting": "Connessione al server SPT e caricamento metadati…",
   "boot.msgWarming": "Costruzione indice missioni SPT…",
   "boot.msgLoadingIndex": "Caricamento catalogo missioni ({version})…",
-  "boot.msgLoadingLive": "Sincronizzazione profilo, deposito, rifugio e abilità…",
+  "boot.msgLoadingLive": "Sincronizzazione profilo, scorta, rifugio e abilità…",
   "boot.msgError": "Impossibile inizializzare Nyx Raid Companion",
 
   "search.dialogAria": "Cerca missioni",
@@ -125,7 +129,7 @@ const it: TranslationDictionary = {
   "search.footerNav": "Naviga",
 
   "detail.dialogAria": "Dettagli missione",
-  "detail.kicker": "Dossier missione",
+  "detail.kicker": "Dettagli dell’incarico",
   "detail.closeAria": "Chiudi pannello missione",
   "detail.closeTitle": "Chiudi (Esc)",
   "detail.delay": "Attesa {duration}",
@@ -204,7 +208,6 @@ const it: TranslationDictionary = {
   "tree.hideCompleted": "Nascondi completate",
   "tree.dimCompleted": "Attenua completate",
   "tree.resetFilters": "Ripristina filtri",
-  "tree.fit": "Adatta",
   "tree.fitTitle": "Adatta grafo allo schermo (F)",
   "tree.zoom100Title": "Ripristina zoom al 100%",
   "tree.centerActive": "Centra attive",
@@ -219,7 +222,7 @@ const it: TranslationDictionary = {
   "tree.emptyTrader": "Nessuna missione corrisponde al mercante e ai filtri di visibilità.",
   "tree.availableAfter": "Disponibile dopo {duration}",
   "tree.legendAria": "Legenda collegamenti",
-  "tree.legendTimegate": "Attesa",
+  "tree.legendTimegate": "Attesa per lo sblocco",
   "tree.prereqPortalTitle": "Prerequisito da {trader}: {title} (Clic: vai, Shift+Clic: percorso)",
   "tree.unlockPortalTitle": "Sblocca {trader}: {title} (Clic: vai)",
   "tree.hubPrereqs": "{completed}/{total} Prereq. esterni · Percorso",
@@ -245,7 +248,7 @@ const it: TranslationDictionary = {
   "traders.selectTitle": "Seleziona una missione",
   "traders.selectHint": "Scegli una missione dalla lista per vedere obiettivi e requisiti.",
 
-  "maps.title": "Per mappa e Preparazione raid",
+  "maps.title": "Per mappa",
   "maps.showNonRaid": "Mostra categorie fuori raid",
   "maps.raidLocations": "Mappe raid",
   "maps.nonRaidCategories": "Categorie fuori raid",
@@ -260,8 +263,7 @@ const it: TranslationDictionary = {
   "maps.noIncompleteHint":
     " Attiva 'Includi missioni disponibili' per vedere i prossimi incarichi.",
   "maps.bringIntoRaid": "Porta nel raid ({count})",
-  "maps.noBringItems": "Nessun marcatore, razzo o oggetto da piazzare necessario.",
-  "maps.stashCount": "Deposito: {count}",
+  "maps.stashCount": "Scorta: {count}",
   "maps.constraintWeapon": "Arma",
   "maps.constraintKey": "Chiave",
   "maps.constraintSpecial": "Oggetto speciale",
@@ -310,12 +312,12 @@ const it: TranslationDictionary = {
   "dashboard.noItemsHint": "Prova a deselezionare 'Solo mancanti' o 'Solo FIR'.",
   "dashboard.ready": "Pronto",
   "dashboard.needCount": "Servono {count}",
-  "dashboard.stashCount": "Deposito {count}",
+  "dashboard.stashCount": "Scorta {count}",
   "dashboard.stashFirSuffix": " ({count} FIR)",
   "dashboard.selectItem": "Seleziona un oggetto",
   "dashboard.dogtagLv": "Piastrina Liv {level}+",
   "dashboard.totalNeeded": "Totale richiesto",
-  "dashboard.inStashFirTotal": "Nel deposito (FIR / Totale)",
+  "dashboard.inStashFirTotal": "Nella scorta (FIR / Totale)",
   "dashboard.allocated": "Allocato",
   "dashboard.shortage": "Mancante",
   "dashboard.allocationBreakdown":
@@ -340,7 +342,6 @@ const it: TranslationDictionary = {
   "dashboard.noHideout": "Nessun progresso rifugio disponibile",
   "dashboard.hideoutStations": "Moduli rifugio ({count})",
   "dashboard.constructing": "In costruzione…",
-  "dashboard.pctComplete": "{pct}% completato",
   "dashboard.maxStationLevel": "Livello massimo raggiunto.",
   "dashboard.levelUpgrade": "Potenziamento livello {level}",
   "dashboard.colType": "Tipo",
@@ -348,7 +349,7 @@ const it: TranslationDictionary = {
   "dashboard.met": "Soddisfatto",
   "dashboard.unmet": "Mancante",
   "dashboard.noSkills": "Nessun requisito abilità trovato",
-  "dashboard.skillsHeading": "Abilità richieste ({count})",
+  "dashboard.skillsHeading": "Requisiti di abilità ({count})",
   "dashboard.elite": "Élite",
   "dashboard.questRequirementsCount": "{count} requisiti missione",
   "dashboard.maxReqLv": "Liv max rich. {level}",
@@ -360,7 +361,7 @@ const it: TranslationDictionary = {
 
   "settings.profileTitle": "Profilo PMC attivo",
   "settings.profileDesc":
-    "Seleziona il profilo SPT tracciato per stato, deposito, rifugio e abilità.",
+    "Seleziona il profilo SPT per monitorare stato, scorta, rifugio e abilità.",
   "settings.profileLabel": "Profilo",
   "settings.profileId": "ID: {id}",
   "settings.visibilityTitle": "Filtri visibilità missioni",
@@ -383,6 +384,8 @@ const it: TranslationDictionary = {
   "settings.modVersion": "Versione mod",
   "settings.catalogStats": "Statistiche catalogo",
   "settings.catalogStatsValue": "{quests} missioni · {objectives} obiettivi ({ms} ms)",
+  "settings.copyDiagnostics": "Copia diagnostica",
+  "settings.diagnosticsCopied": "Diagnostica copiata negli appunti.",
   "settings.indexTitle": "Gestione indice missioni",
   "settings.buildState": "Stato compilazione",
   "settings.stateBuilding": "Costruzione",
@@ -403,15 +406,15 @@ const it: TranslationDictionary = {
   "pin.clearPins": "Cancella fissate ({count})",
   "pin.countBadge": "{count} fissate",
 
-  "repeatable.heading": "Missioni operative ({count})",
+  "repeatable.heading": "Incarichi operativi ({count})",
   "repeatable.daily": "Giornaliera",
   "repeatable.weekly": "Settimanale",
   "repeatable.scav": "Op. Scav",
-  "repeatable.other": "Operativa",
+  "repeatable.other": "Incarico operativo",
   "repeatable.expiresIn": "Scade tra {duration}",
   "repeatable.expired": "Scaduta",
   "repeatable.xpReward": "+{xp} ESP",
-  "repeatable.countBadge": "{count} op",
+  "repeatable.countBadge": "{count} oper.",
 
   "timegate.unlocksIn": "Sblocco tra {duration}",
   "timegate.readyToUnlock": "Pronta allo sblocco",
@@ -443,12 +446,10 @@ const it: TranslationDictionary = {
   "maps.recObjectives": "{count} ob",
   "maps.recSynergies": "{count} sinergie",
   "maps.requiredGear": "Armi ed equipaggiamento richiesti ({count})",
-  "maps.noRequiredGear": "Nessun vincolo di armi, chiavi o equipaggiamento speciale.",
   "maps.constraintEquipment": "Equipaggiamento",
   "maps.lootInRaid": "Bottino / oggetti in raid ({count})",
-  "maps.noLootItems": "Nessun oggetto missione o bottino FIR su questa mappa.",
   "maps.firLootTag": "Bottino FIR",
-  "maps.questItemTag": "Oggetto missione",
+  "maps.questItemTag": "Oggetto della missione",
   "maps.synergiesTitle": "Sinergie doppie e conflitti di equipaggiamento",
   "maps.synergyBadge": "Sinergia",
   "maps.conflictBadge": "Conflitto",
@@ -481,7 +482,7 @@ const it: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Attive in corso",
   "dashboard.xpQuestsSummary": "{count} missioni · +{xp} ESP → Lv {level}",
   "dashboard.milestonesCrossed": "Traguardi raggiunti:",
-  "dashboard.milestoneFlea": "Mercatino (Lv 15)",
+  "dashboard.milestoneFlea": "Mercatino (Lv {level})",
   "dashboard.milestoneReady": "Pronto",
   "dashboard.milestoneActive": "Attivo",
   "dashboard.priorityQuestsFirst": "Prima missioni",
@@ -510,14 +511,16 @@ const it: TranslationDictionary = {
   "alert.actionSafe": "Al sicuro",
   "alert.dismiss": "Ignora",
 
-  "recap.triggerLabel": "Riepilogo",
-  "recap.triggerTitle": "Cambiamenti post-raid e attività recenti",
-  "recap.title": "Riepilogo post-raid",
+  "recap.triggerLabel": "Attività",
+  "recap.triggerTitle": "Attività recente",
+  "recap.title": "Attività recente",
+  "recap.activityHeading": "Attività recente",
   "recap.emptyTitle": "Nessuna modifica recente",
   "recap.emptyHint":
     "Completa obiettivi, ottieni ESP o estrai con oggetti FIR per vedere i cambiamenti qui.",
   "recap.clear": "Cancella",
-  "recap.closeAria": "Chiudi riepilogo",
+  "recap.closeAria": "Chiudi l’attività recente",
+  "recap.closeActivity": "Chiudi l’attività recente",
   "recap.kindLevelUp": "Salito di livello",
   "recap.kindXp": "+{xp} ESP",
   "recap.kindCompleted": "Completata",
@@ -530,7 +533,7 @@ const it: TranslationDictionary = {
   "recap.kindProgress": "Progresso",
   "recap.kindFirDelta": "+{delta} FIR",
   "recap.kindFir": "Trovato in raid",
-  "recap.kindQuestItem": "Oggetto missione",
+  "recap.kindQuestItem": "Oggetto della missione",
 
   "loadout.title": "Verifica equipaggiamento pre-raid",
   "loadout.overallReady": "Equipaggiamento pronto",
@@ -563,10 +566,10 @@ const it: TranslationDictionary = {
   "handIn.readyInStash": "Pronto alla consegna in scorta",
 
   "overview.handInReadyTitle": "Pronti alla consegna in scorta ({count})",
-  "overview.questStorageTitle": "Deposito oggetti missione",
+  "overview.questStorageTitle": "Scorta degli oggetti della missione",
   "overview.inRaidPouchHeading": "Tasca in raid (A rischio)",
   "overview.offRaidStashHeading": "Scorta missioni fuori raid (Al sicuro)",
-  "overview.recentRecapTitle": "Riepilogo recente ({count})",
+  "overview.recentRecapTitle": "Attività recente ({count})",
   "overview.hideoutReadyTitle": "Miglioramenti e produzioni pronti ({count})",
   "overview.openHideout": "Apri Rifugio",
   "overview.pinnedHideoutHeader": "Livelli Rifugio fissati ({count})",
@@ -621,11 +624,10 @@ const it: TranslationDictionary = {
   "hideout.buildTime": "Tempo: {duration}",
   "hideout.fullChainTitle": "Percorso completo di miglioramento ({count} livelli)",
   "hideout.pinFullChain": "Fissa intero percorso",
-  "hideout.chainPinned": "Percorso fissato ✓",
   "hideout.totalBuildTime": "Tempo totale: {duration}",
   "hideout.chainStagesHeading": "Livelli richiesti in ordine",
   "hideout.chainItemsHeading": "Oggetti aggregati",
-  "hideout.chainGateRequirements": "Requisiti mercanti e abilità",
+  "hideout.chainGateRequirements": "Requisiti di mercanti e abilità",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Costruito ✓",
 
@@ -646,11 +648,9 @@ const it: TranslationDictionary = {
 
   "search.itemsHeading": "Oggetti",
 
-  "topbar.navDashboard": "Dashboard",
   "topbar.navTasks": "Missioni",
 
-  "dashboard.tabsAria": "Sezioni dashboard",
-  "dashboard.tabOverview": "Panoramica e Preparazione Raid",
+  "dashboard.tabOverview": "Panoramica",
   "dashboard.tabAchievements": "Obiettivi",
   "dashboard.tabTradersKappa": "Mercanti e Kappa",
   "dashboard.pinnedFocusTitle": "Missioni e Rifugio fissati ({count})",
@@ -705,8 +705,6 @@ const it: TranslationDictionary = {
   "recap.kindAchievementUnlocked": "Obiettivo",
 
   "raidPrep.requiredExfilsTitle": "Estrazioni e transiti richiesti ({count})",
-  "raidPrep.noExfilRequirements":
-    "Nessun requisito speciale di estrazione o transito per le missioni attive.",
   "raidPrep.badgePaidVex": "V-Ex a pagamento",
   "raidPrep.badgePaidVexWithFee": "V-Ex a pagamento · {fee}",
   "raidPrep.badgeTransit": "Transito",
@@ -759,7 +757,7 @@ const it: TranslationDictionary = {
   "dashboard.sharedBadge": "Condiviso (M+R)",
   "dashboard.sharedTooltip": "Necessario sia per le missioni che per i potenziamenti del rifugio",
   "dashboard.craftSourceTag": "Produzione",
-  "dashboard.acceptedItemsHeading": "Oggetti accettati ({total} · {owned} nel deposito)",
+  "dashboard.acceptedItemsHeading": "Oggetti accettati ({total} · {owned} nella scorta)",
   "dashboard.acceptedShowAll": "Mostra tutti i {count} oggetti accettati",
   "dashboard.acceptedShowFewer": "Mostra meno",
   "dashboard.acceptedSearchPlaceholder": "Filtra oggetti accettati…",
@@ -777,6 +775,8 @@ const it: TranslationDictionary = {
   "hideout.craftRequiresLevel": "Richiede Lv.{level}",
 
   "dashboard.gunsmithHideLocked": "Nascondi bloccate",
+  "dashboard.gunsmithTurnInTip":
+    "Consiglio: svuota caricatore e camera, ripiega il calcio se possibile e verifica che gli slot tattici siano vuoti prima della consegna.",
   "dashboard.gunsmithShowAll": "Mostra tutte",
   "dashboard.gunsmithHardwareOwned": "Componenti posseduti ({count})",
   "dashboard.gunsmithNextUp": "Prossima",
@@ -817,7 +817,7 @@ const it: TranslationDictionary = {
 
   "dashboard.surplusOnly": "Eccesso / Vendibili",
   "dashboard.surplusEmptyHint":
-    "Nessun oggetto in eccesso o vendibile trovato nel deposito per i filtri attivi.",
+    "Nessun oggetto in eccesso o vendibile trovato nella scorta per i filtri attivi.",
   "dashboard.nextLoyaltyLine": "Prossimo LL{level}:",
   "dashboard.nextLoyaltyLv": "Lv {level}",
   "dashboard.nextLoyaltyRep": "Rep. {rep}",
@@ -841,7 +841,7 @@ const it: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Contanti",
   "traderOffer.barterTag": "Baratto",
-  "traderOffer.buyNow": "Acquista ora",
+  "traderOffer.buyNow": "Acquistabile",
   "traderOffer.barterReady": "Baratto pronto",
   "traderOffer.needsMats": "Servono materiali",
   "traderOffer.needsLl": "Richiede LL{level}",
@@ -851,7 +851,7 @@ const it: TranslationDictionary = {
   "traderOffer.showMore": "Mostra altro ({count})",
   "traderOffer.showFewer": "Mostra meno",
   "traderOffer.nonFirWarning":
-    "Gli oggetti acquistati o barattati non sono Trovato in raid — utilizzabili per Armaiolo, Rifugio e baratti, non per consegne FIR",
+    "Gli oggetti acquistati o barattati non hanno lo stato «Trovato in raid». Si possono usare per Armaiolo, Rifugio e baratti, ma non per le missioni che richiedono quello stato.",
   "fork.choiceForkFails": "Scelta alternativa · Fallisce {count}",
   "fork.failsTooltip": "Completare questa missione fa fallire: {quests}",
 
@@ -883,7 +883,7 @@ const it: TranslationDictionary = {
 
   "settings.backupTitle": "Backup e gestione elementi fissati",
   "settings.backupDesc":
-    "Esporta o ripristina gli elementi fissati del profilo, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
+    "Esporta o ripristina gli elementi fissati del profilo, le note personali delle missioni, le preferenze di allocazione e la visibilità delle missioni come JSON portatile.",
   "settings.pinCounts": "{quests} Missioni · {hideout} Rifugio · {crafts} Creazioni",
   "settings.exportBackup": "Esporta backup (.json)",
   "settings.importBackup": "Importa backup (.json)",
@@ -904,7 +904,7 @@ const it: TranslationDictionary = {
   "settings.shortcutsTitle": "Scorciatoie da tastiera",
   "settings.shortcutsDesc": "Comandi rapidi da tastiera nella bacheca dei raid.",
 
-  "ops.cardTitle": "Missioni operative (Giornaliere e Settimanali) ({count})",
+  "ops.cardTitle": "Incarichi operativi (giornalieri e settimanali) ({count})",
   "ops.instantTurnIn": "Consegna immediata",
   "ops.mapSynergy": "Sinergia mappa (+{count})",
   "ops.mapSynergyTitle": "Apri Preparazione raid per {map}",
@@ -913,9 +913,9 @@ const it: TranslationDictionary = {
 
   "keys.title": "Chiavi da portare ({count})",
   "keys.detailHeading": "Chiavi richieste ({count})",
-  "keys.none": "Nessuna chiave per stanze chiuse richiesta per le missioni attive su questa mappa.",
   "keys.statusInPouch": "In tasca",
-  "keys.statusInStash": "In deposito ({count})",
+  "keys.statusCarried": "Sul PMC",
+  "keys.statusInStash": "In scorta ({count})",
   "keys.statusMissing": "Mancante",
   "keys.optional": "Opzionale",
   "keys.usesRemaining": "{remaining}/{max} usi",
@@ -926,9 +926,161 @@ const it: TranslationDictionary = {
   "notes.save": "Salva",
   "notes.clear": "Cancella",
   "notes.saved": "Salvata",
+  "notes.saveFailed": "Impossibile salvare la nota",
+  "notes.limitReached": "Raggiunto il limite di 500 note per profilo",
   "notes.charCount": "{count}/{max}",
   "notes.badge": "Nota",
   "notes.hasNoteFilter": "Con nota",
+
+  "topbar.navRaidPrep": "Preparazione raid",
+  "topbar.navStashHideout": "Scorta e Rifugio",
+  "topbar.navDossier": "Profilo",
+  "dossier.tabsAria": "Sezioni del profilo",
+  "stash.tabsAria": "Sezioni Scorta e Rifugio",
+  "raidPrep.allClear":
+    "Tutto libero — nessuna chiave, regola equipaggiamento o oggetto speciale di estrazione richiesto",
+  "raidPrep.exfilReadiness": "Idoneità estrazione",
+  "raidPrep.briefingShow": "Mostra rapporto del mercante",
+  "raidPrep.briefingHide": "Nascondi rapporto del mercante",
+  "hideout.craftPaused": "In pausa (Senza energia)",
+  "hideout.stageProgress": "Livello {current} / {max}",
+  "hideout.unpinChain": "Rimuovi percorso",
+  "hideout.reqKindTraderLoyalty": "Fedeltà mercante",
+  "hideout.reqKindTraderUnlock": "Sblocco mercante",
+  "hideout.reqKindTaskComplete": "Missione completata",
+  "items.sortDefault": "Ordine: Priorità",
+  "items.sortRubValue": "Ordine: Valore ₽ più alto",
+  "items.futureNeedCallout": "+{count} altri necessari per missioni/livelli futuri",
+  "items.switchToAllRemaining": "Passa a Tutto il rimanente",
+  "items.surplusValueEst": "~{value}",
+  "items.stashGeneric": "Scorta {count}",
+  "catalog.hideUnlocked": "Nascondi sbloccati",
+  "catalog.showMoreUnlocks": "Mostra altro ({count})",
+  "achievements.unobtainableBadge": "Evento archiviato",
+  "tree.fitWholeTree": "Adatta intero albero",
+  "search.operationalHeading": "Incarichi operativi",
+  "search.hideoutHeading": "Moduli rifugio e produzioni",
+
+  "topbar.searchEverything": "Cerca missioni, oggetti, produzioni…",
+  "topbar.previewModeBadge": "Modalità anteprima",
+  "topbar.noProfilePreviewBody":
+    "Consultazione del catalogo missioni in modalità anteprima — gli elementi fissati, le note personali e il tracciamento live della scorta si sbloccheranno automaticamente appena crei un PMC in gioco.",
+  "topbar.discoveredProfileSynced": "PMC sincronizzato: {nickname}",
+  "topbar.discoveredProfileDetail":
+    "Avanzamento missioni live, elementi fissati e note personali ora attivi.",
+
+  "settings.importSuccessWithNotes":
+    "Importati {quests} missioni fissate, {hideout} moduli rifugio fissati, {crafts} produzioni fissate, {notes} note e preferenze.",
+  "settings.importCrossProfileWarning":
+    "Il backup esportato da {source} sovrascriverà gli elementi fissati e le preferenze sul PMC attivo {target}.",
+  "settings.importCrossProfileWarningWithNotes":
+    "Il backup esportato da {source} sovrascriverà gli elementi fissati, le note e le preferenze sul PMC attivo {target}.",
+
+  "verdict.hideoutPending": "Rifugio in sospeso",
+  "verdict.equippedProtectedOnly":
+    "Equipaggiato / Protetto — Tutte le copie possedute sono attualmente equipaggiate sul tuo PMC",
+  "verdict.zeroDemandSafeToSell": "0 richieste missioni / rifugio — Vendibile senza rischi",
+  "items.handbookValueLabel": "Valore manuale",
+  "items.sellableValueLabel": "Valore vendita stim.",
+  "items.operationalDemandHiddenHint":
+    "Questo oggetto è attualmente richiesto solo da incarichi operativi attivi (giornalieri/settimanali).",
+  "items.enableRepeatablesAction":
+    "Attiva giornalieri/settimanali per includere la richiesta operativa",
+  "search.noResultsAll": 'Nessuna missione, oggetto o modulo corrisponde a "{query}".',
+
+  "keys.statusExhausted": "Esaurita (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Esaurita (0 usi)",
+  "craft.busyToolBlocked": "Strumento in produzione attiva",
+  "traderOffer.insufficientCash": "Contanti insufficienti",
+  "globalLoot.expandRail": "Espandi",
+  "globalLoot.collapseRail": "Comprimi",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Serve rep./spesa",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternativa soddisfatta",
+  "maps.operationalQuestsOnMap": "Incarichi operativi su {map} ({count})",
+  "maps.openOperationalTask": "Vedi dal mercante",
+  "tree.focusCapNoticeRemaining":
+    "Mostrate le {shown} missioni rimanenti più vicine su {total} prerequisiti totali (limite: {cap}).",
+  "tree.viewportAria": "Area grafico albero missioni",
+  "trigger.onAcceptCompleteOrFail": "All'accettazione / completamento / fallimento",
+
+  "recap.titleLevelUp": "Raggiunto livello {level}",
+  "recap.detailLevelUp": "Livello PMC {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} ESP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Completata",
+  "recap.detailTaskReadyWithTrader": "{trader} · Pronta per la consegna",
+  "recap.detailTaskFailedWithTrader": "{trader} · Fallita",
+  "recap.detailTaskStartedWithTrader": "{trader} · Accettata",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Sbloccata",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Trovato in raid ({total} FIR totali)",
+  "recap.detailTaskRaidItem": "Raccolto nell'inventario missioni in raid",
+  "recap.detailHideoutUpgraded": "Liv. {prev} → Liv. {next}",
+  "recap.detailCraftReadyWithArea": "{area} · Pronto da ritirare",
+  "recap.detailAchievementWithRarity": "Obiettivo sbloccato · {rarity}",
+  "recap.detailAchievement": "Obiettivo sbloccato",
+
+  "loadout.overallMissingKeys": "Chiavi mancanti ({count})",
+  "loadout.overallExfilBlocked": "Estrazione bloccata ({count})",
+  "loadout.alertMissingKeys": "Chiavi obbligatorie mancanti: {count}",
+  "loadout.alertStashKeys": "Chiavi obbligatorie nella scorta: {count}",
+  "loadout.alertBlockedExfils": "Estrazioni richieste bloccate/mancanti: {count}",
+  "loadout.alertStashExfils": "Oggetti di estrazione richiesti nella scorta: {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} nel contenitore sicuro, {special} nello slot speciale)",
+  "loadout.guidanceContainerSecured": " ({secured} nel contenitore sicuro)",
+  "loadout.guidanceContainerSpecial": " ({special} nello slot speciale)",
+  "loadout.guidanceBringReady": "{packed}/{needed} preparato sul PMC{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} preparato · {stash} nella scorta — prepara prima del raid",
+  "loadout.guidanceBringPartial":
+    "{owned}/{needed} posseduto ({packed} preparato, {stash} nella scorta)",
+  "loadout.guidanceBringMissing": "0/{needed} posseduto",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} nell'inventario missioni in raid",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} sul PMC · {taskStash} nella scorta missioni — trasferisci prima del raid",
+  "loadout.guidanceTaskItemPartial":
+    "{packed}/{needed} sul PMC · {taskStash} nella scorta missioni",
+  "loadout.guidanceTaskItemMissing": "0/{needed} nell'inventario missioni",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} portato sul PMC{container} per {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} portato · {stash} nella scorta — prepara per {exfil}",
+  "loadout.guidanceExfilFeeMissing": "{owned}/{needed} posseduto — porta {item} per {exfil}",
+  "loadout.guidanceWeaponEquipped": "Equipaggiato: {items}",
+  "loadout.guidanceWeaponInStash": "Arma richiesta nella scorta — equipaggia prima del raid",
+  "loadout.guidanceWeaponMissing": "Nessuna arma compatibile equipaggiata o nella scorta",
+  "loadout.guidanceWeaponModMounted": "Montato su {weapon}: {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "Mod richiesta/e montata/e su {weapon}, ma l'arma ha mod vietata/e",
+  "loadout.guidanceWeaponModInStash":
+    "Mod richiesta/e nella scorta ({items}) — monta prima del raid",
+  "loadout.guidanceWeaponModPartial": "Mod richiesta/e mancante/i: {items}",
+  "loadout.guidanceWeaponModMissing": "Nessuna mod arma compatibile equipaggiata o nella scorta",
+  "loadout.guidanceForbiddenModRemove": "Rimuovi mod vietata/e dall'arma equipaggiata: {items}",
+  "loadout.guidanceEquipmentEquipped": "Equipaggiato: {items}",
+  "loadout.guidanceEquipmentPartialInStash": "Indossi {worn}; equipaggia {missing} dalla scorta",
+  "loadout.guidanceEquipmentInStash": "Nella scorta — equipaggia {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Indossi {worn}; manca {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Parzialmente nella scorta; manca {missing}",
+  "loadout.guidanceEquipmentMissing": "Equipaggiamento richiesto mancante: {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Rimuovi gli oggetti equipaggiati vietati: {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Porti con te {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash":
+    "Prepara {toPack} {item} dalla scorta ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceInStashUnknown":
+    "{required} {item} nella scorta (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceRequiresUnknown":
+    "Richiede {required}× {item} (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceMissingItem": "Manca {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Non portato con te ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Equipaggiato in {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Non equipaggiato in {slot} ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceMissingInSlot": "Manca {item} in {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown":
+    "{slot} deve essere vuoto (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Bloccato da {item} in {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "Slot {slot} vuoto",
 };
 
 export default it;

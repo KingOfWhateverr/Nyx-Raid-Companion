@@ -1,29 +1,32 @@
 import dagre from "@dagrejs/dagre";
-import type { QuestBranchDto, QuestLinkDtoV2 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { t } from "../i18n";
+import type { TaskBranchDto, TaskLinkDtoV2 } from "../types/api";
+import { TaskStatus } from "../types/api";
 import {
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   classifyEdgeTrigger,
   dedupeLinks,
   type EdgeTriggerKind,
-  formatDurationSeconds,
-  getQuestDisplayTitle,
-  getQuestStatus,
+  formatDurationRangeSeconds,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isTaskLinkSatisfied,
   type LiveStatusMaps,
-} from "./questIndex";
+} from "./taskIndex";
 
 export type DagLayoutMode = "trader" | "focus";
 export type FocusScope = "remaining" | "all";
 
 export interface CrossTraderPortalChip {
-  questId: string;
+  taskId: string;
   traderId: string;
   traderName: string;
   traderColor: string;
   title: string;
   trigger: string;
   availableAfterSeconds: number | null;
-  status: QuestStatus;
+  availableAfterSecondsMax?: number | null;
+  status: TaskStatus;
   direction: "incoming" | "outgoing";
 }
 
@@ -43,13 +46,13 @@ export interface CrossTraderPortals {
 }
 
 export interface DagNodeLayout {
-  questId: string;
-  quest: QuestBranchDto;
+  taskId: string;
+  task: TaskBranchDto;
   title: string;
   traderId: string;
   traderName: string;
   traderColor: string;
-  status: QuestStatus;
+  status: TaskStatus;
   x: number;
   y: number;
   width: number;
@@ -61,10 +64,11 @@ export interface DagNodeLayout {
 
 export interface DagEdgeLayout {
   id: string;
-  sourceQuestId: string;
-  targetQuestId: string;
+  sourceTaskId: string;
+  targetTaskId: string;
   trigger: string;
   availableAfterSeconds: number | null;
+  availableAfterSecondsMax?: number | null;
   timegateLabel: string;
   styleKind: EdgeTriggerKind;
   isCrossTrader: boolean;
@@ -83,6 +87,7 @@ export interface DagLayoutResult {
   height: number;
   truncatedByCap: boolean;
   totalAncestorCount: number;
+  shownAncestorCount: number;
   notice: string | null;
 }
 
@@ -92,6 +97,7 @@ export interface TraderLayoutOptions {
   baseNodeHeight?: number;
   nodesep?: number;
   ranksep?: number;
+  localeCode?: string | null;
 }
 
 export interface FocusLayoutOptions {
@@ -102,11 +108,13 @@ export interface FocusLayoutOptions {
   nodeHeight?: number;
   nodesep?: number;
   ranksep?: number;
+  localeCode?: string | null;
 }
 
-const DEFAULT_NODE_WIDTH = 244;
-const DEFAULT_BASE_HEIGHT = 76;
-const DEFAULT_FOCUS_HEIGHT = 82;
+export const NODE_WIDTH = 288;
+export const NODE_HEIGHT = 90;
+const DEFAULT_NODE_WIDTH = NODE_WIDTH;
+const DEFAULT_BASE_HEIGHT = NODE_HEIGHT;
 const DEFAULT_MAX_ANCESTORS = 220;
 const EMPTY_PORTALS: CrossTraderPortals = {
   mode: "none",
@@ -115,41 +123,66 @@ const EMPTY_PORTALS: CrossTraderPortals = {
   allLinks: [],
 };
 
+export function computeDagNodeHeight(
+  incomingCrossTraders: Pick<CrossTraderPortals, "mode">,
+  outgoingCrossTraders: Pick<CrossTraderPortals, "mode">,
+  baseHeight = NODE_HEIGHT
+): number {
+  const portalRows =
+    (incomingCrossTraders.mode !== "none" ? 1 : 0) + (outgoingCrossTraders.mode !== "none" ? 1 : 0);
+  if (portalRows === 0) return baseHeight;
+  if (portalRows === 1) return baseHeight + 14;
+  return baseHeight + 30;
+}
+
 function buildPortalList(
-  links: readonly QuestLinkDtoV2[],
+  links: readonly TaskLinkDtoV2[],
   direction: "incoming" | "outgoing",
+  ownerTask: TaskBranchDto,
   ownerTraderId: string,
-  index: BuiltQuestIndex,
-  statusMaps: LiveStatusMaps | null | undefined
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  localeCode?: string | null
 ): CrossTraderPortals {
-  const seenQuestIds = new Set<string>();
+  const seenTaskIds = new Set<string>();
   const allLinks: CrossTraderPortalChip[] = [];
+  const satisfiedTaskIds = new Set<string>();
 
   for (const link of links) {
-    const otherQuestId = direction === "incoming" ? link.sourceQuestId : link.targetQuestId;
-    if (!otherQuestId || seenQuestIds.has(otherQuestId)) {
+    const otherTaskId = direction === "incoming" ? link.sourceTaskId : link.targetTaskId;
+    if (!otherTaskId || seenTaskIds.has(otherTaskId)) {
       continue;
     }
 
-    const otherQuest = index.questById.get(otherQuestId);
-    if (!otherQuest || otherQuest.traderId === ownerTraderId) {
+    const otherTask = index.taskById.get(otherTaskId);
+    if (!otherTask || otherTask.traderId === ownerTraderId) {
       continue;
     }
 
-    seenQuestIds.add(otherQuestId);
-    const traderMeta = index.traderById.get(otherQuest.traderId);
-    const traderName = traderMeta?.name ?? otherQuest.traderId;
-    const traderColor = index.traderColorById.get(otherQuest.traderId) ?? "#64748b";
+    seenTaskIds.add(otherTaskId);
+    const traderMeta = index.traderById.get(otherTask.traderId);
+    const traderName = traderMeta?.name ?? otherTask.traderId;
+    const traderColor = index.traderColorById.get(otherTask.traderId) ?? "#64748b";
+    const status = getTaskStatus(otherTaskId, statusMaps);
+
+    const isSatisfied =
+      direction === "incoming"
+        ? isTaskLinkSatisfied(link, statusMaps, ownerTask)
+        : status === TaskStatus.Success;
+    if (isSatisfied) {
+      satisfiedTaskIds.add(otherTaskId);
+    }
 
     allLinks.push({
-      questId: otherQuestId,
-      traderId: otherQuest.traderId,
+      taskId: otherTaskId,
+      traderId: otherTask.traderId,
       traderName,
       traderColor,
-      title: getQuestDisplayTitle(otherQuest),
+      title: getTaskDisplayTitle(otherTask),
       trigger: link.trigger || "OnComplete",
       availableAfterSeconds: link.availableAfterSeconds ?? null,
-      status: getQuestStatus(otherQuestId, statusMaps),
+      availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
+      status,
       direction,
     });
   }
@@ -173,12 +206,12 @@ function buildPortalList(
     };
   }
 
-  const completedCount = allLinks.filter((item) => item.status === QuestStatus.Success).length;
+  const completedCount = satisfiedTaskIds.size;
   const totalCount = allLinks.length;
   const label =
     direction === "incoming"
-      ? `${completedCount}/${totalCount} Cross-Trader Prereqs`
-      : `${completedCount}/${totalCount} Cross-Trader Unlocks`;
+      ? t(localeCode, "tree.hubPrereqs", { completed: completedCount, total: totalCount })
+      : t(localeCode, "tree.hubUnlocks", { completed: completedCount, total: totalCount });
 
   return {
     mode: "hub",
@@ -196,10 +229,12 @@ function buildPortalList(
 
 interface RawEdge {
   id: string;
-  sourceQuestId: string;
-  targetQuestId: string;
+  sourceTaskId: string;
+  targetTaskId: string;
   trigger: string;
+  targetStatuses: number[] | null;
   availableAfterSeconds: number | null;
+  availableAfterSecondsMax: number | null;
   isCrossTrader: boolean;
 }
 
@@ -216,10 +251,10 @@ function partitionCyclicEdges(
     adj.set(id, []);
   }
   for (const edge of rawEdges) {
-    if (edge.sourceQuestId === edge.targetQuestId) {
+    if (edge.sourceTaskId === edge.targetTaskId) {
       continue;
     }
-    adj.get(edge.sourceQuestId)?.push(edge);
+    adj.get(edge.sourceTaskId)?.push(edge);
   }
 
   const state = new Map<string, 0 | 1 | 2>(); // 0=unvisited, 1=visiting, 2=done
@@ -228,11 +263,11 @@ function partitionCyclicEdges(
   const dfs = (u: string) => {
     state.set(u, 1);
     for (const edge of adj.get(u) ?? []) {
-      const vState = state.get(edge.targetQuestId) ?? 0;
+      const vState = state.get(edge.targetTaskId) ?? 0;
       if (vState === 1) {
         backEdgeIds.add(edge.id);
       } else if (vState === 0) {
-        dfs(edge.targetQuestId);
+        dfs(edge.targetTaskId);
       }
     }
     state.set(u, 2);
@@ -247,7 +282,7 @@ function partitionCyclicEdges(
   const acyclicEdges: RawEdge[] = [];
   const backEdges: RawEdge[] = [];
   for (const edge of rawEdges) {
-    if (edge.sourceQuestId === edge.targetQuestId || backEdgeIds.has(edge.id)) {
+    if (edge.sourceTaskId === edge.targetTaskId || backEdgeIds.has(edge.id)) {
       backEdges.push(edge);
     } else {
       acyclicEdges.push(edge);
@@ -341,7 +376,7 @@ function buildSmoothEdgePath(
 function runDagreLayout(
   mode: DagLayoutMode,
   nodeSpecs: Array<{
-    quest: QuestBranchDto;
+    task: TaskBranchDto;
     width: number;
     height: number;
     isFocusTarget: boolean;
@@ -349,13 +384,14 @@ function runDagreLayout(
     outgoingCrossTraders: CrossTraderPortals;
   }>,
   rawEdges: RawEdge[],
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options: {
     nodesep: number;
     ranksep: number;
     truncatedByCap: boolean;
     totalAncestorCount: number;
+    shownAncestorCount: number;
     notice: string | null;
   }
 ): DagLayoutResult {
@@ -369,6 +405,7 @@ function runDagreLayout(
       height: 0,
       truncatedByCap: options.truncatedByCap,
       totalAncestorCount: options.totalAncestorCount,
+      shownAncestorCount: options.shownAncestorCount,
       notice: options.notice,
     };
   }
@@ -385,26 +422,26 @@ function runDagreLayout(
   graph.setDefaultEdgeLabel(() => ({}));
 
   const sortedSpecs = [...nodeSpecs].sort((a, b) => {
-    const lvlA = a.quest.minLevel ?? 999;
-    const lvlB = b.quest.minLevel ?? 999;
+    const lvlA = a.task.minLevel ?? 999;
+    const lvlB = b.task.minLevel ?? 999;
     if (lvlA !== lvlB) return lvlA - lvlB;
-    return getQuestDisplayTitle(a.quest).localeCompare(getQuestDisplayTitle(b.quest));
+    return getTaskDisplayTitle(a.task).localeCompare(getTaskDisplayTitle(b.task));
   });
 
   for (const spec of sortedSpecs) {
-    graph.setNode(spec.quest.questId, {
+    graph.setNode(spec.task.taskId, {
       width: spec.width,
       height: spec.height,
     });
   }
 
   const { acyclicEdges, backEdges } = partitionCyclicEdges(
-    sortedSpecs.map((s) => s.quest.questId),
+    sortedSpecs.map((s) => s.task.taskId),
     rawEdges
   );
 
   for (const edge of acyclicEdges) {
-    graph.setEdge(edge.sourceQuestId, edge.targetQuestId, {
+    graph.setEdge(edge.sourceTaskId, edge.targetTaskId, {
       id: edge.id,
     });
   }
@@ -417,21 +454,21 @@ function runDagreLayout(
   let maxBottom = 0;
 
   for (const spec of sortedSpecs) {
-    const laidOut = graph.node(spec.quest.questId);
+    const laidOut = graph.node(spec.task.taskId);
     const centerX = laidOut?.x ?? spec.width / 2;
     const centerY = laidOut?.y ?? spec.height / 2;
     const left = Math.round(centerX - spec.width / 2);
     const top = Math.round(centerY - spec.height / 2);
 
-    const traderMeta = index.traderById.get(spec.quest.traderId);
+    const traderMeta = index.traderById.get(spec.task.traderId);
     const node: DagNodeLayout = {
-      questId: spec.quest.questId,
-      quest: spec.quest,
-      title: getQuestDisplayTitle(spec.quest),
-      traderId: spec.quest.traderId,
-      traderName: traderMeta?.name ?? spec.quest.traderId,
-      traderColor: index.traderColorById.get(spec.quest.traderId) ?? "#64748b",
-      status: getQuestStatus(spec.quest.questId, statusMaps),
+      taskId: spec.task.taskId,
+      task: spec.task,
+      title: getTaskDisplayTitle(spec.task),
+      traderId: spec.task.traderId,
+      traderName: traderMeta?.name ?? spec.task.traderId,
+      traderColor: index.traderColorById.get(spec.task.traderId) ?? "#64748b",
+      status: getTaskStatus(spec.task.taskId, statusMaps),
       x: left,
       y: top,
       width: spec.width,
@@ -442,27 +479,31 @@ function runDagreLayout(
     };
 
     nodes.push(node);
-    nodeById.set(node.questId, node);
+    nodeById.set(node.taskId, node);
     maxRight = Math.max(maxRight, left + spec.width);
     maxBottom = Math.max(maxBottom, top + spec.height);
   }
 
   const edges: DagEdgeLayout[] = [];
   for (const edge of acyclicEdges) {
-    const source = nodeById.get(edge.sourceQuestId);
-    const target = nodeById.get(edge.targetQuestId);
+    const source = nodeById.get(edge.sourceTaskId);
+    const target = nodeById.get(edge.targetTaskId);
     if (!source || !target) continue;
 
-    const dagreEdge = graph.edge(edge.sourceQuestId, edge.targetQuestId);
+    const dagreEdge = graph.edge(edge.sourceTaskId, edge.targetTaskId);
     const routed = buildSmoothEdgePath(source, target, dagreEdge?.points, false);
     edges.push({
       id: edge.id,
-      sourceQuestId: edge.sourceQuestId,
-      targetQuestId: edge.targetQuestId,
+      sourceTaskId: edge.sourceTaskId,
+      targetTaskId: edge.targetTaskId,
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
-      timegateLabel: formatDurationSeconds(edge.availableAfterSeconds),
-      styleKind: classifyEdgeTrigger(edge.trigger),
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
       isCrossTrader: edge.isCrossTrader,
       isBackEdge: false,
       ...routed,
@@ -470,8 +511,8 @@ function runDagreLayout(
   }
 
   for (const edge of backEdges) {
-    const source = nodeById.get(edge.sourceQuestId);
-    const target = nodeById.get(edge.targetQuestId);
+    const source = nodeById.get(edge.sourceTaskId);
+    const target = nodeById.get(edge.targetTaskId);
     if (!source || !target) continue;
 
     const routed = buildSmoothEdgePath(source, target, undefined, true);
@@ -481,12 +522,16 @@ function runDagreLayout(
     }
     edges.push({
       id: edge.id,
-      sourceQuestId: edge.sourceQuestId,
-      targetQuestId: edge.targetQuestId,
+      sourceTaskId: edge.sourceTaskId,
+      targetTaskId: edge.targetTaskId,
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
-      timegateLabel: formatDurationSeconds(edge.availableAfterSeconds),
-      styleKind: classifyEdgeTrigger(edge.trigger),
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
       isCrossTrader: edge.isCrossTrader,
       isBackEdge: true,
       ...routed,
@@ -506,25 +551,26 @@ function runDagreLayout(
     height,
     truncatedByCap: options.truncatedByCap,
     totalAncestorCount: options.totalAncestorCount,
+    shownAncestorCount: options.shownAncestorCount,
     notice: options.notice,
   };
 }
 
-function resolveIncomingLinks(quest: QuestBranchDto, index: BuiltQuestIndex): QuestLinkDtoV2[] {
-  const bySource = new Map<string, QuestLinkDtoV2>();
-  for (const edge of quest.unlockedBy ?? []) {
-    if (edge.sourceQuestId && index.questById.has(edge.sourceQuestId)) {
-      bySource.set(edge.sourceQuestId, edge);
+function resolveIncomingLinks(task: TaskBranchDto, index: BuiltTaskIndex): TaskLinkDtoV2[] {
+  const bySource = new Map<string, TaskLinkDtoV2>();
+  for (const edge of task.unlockedBy ?? []) {
+    if (edge.sourceTaskId && index.taskById.has(edge.sourceTaskId)) {
+      bySource.set(edge.sourceTaskId, edge);
     }
   }
-  for (const pid of quest.prerequisiteQuestIds ?? []) {
-    if (pid && index.questById.has(pid) && !bySource.has(pid)) {
+  for (const pid of task.prerequisiteTaskIds ?? []) {
+    if (pid && index.taskById.has(pid) && !bySource.has(pid)) {
       bySource.set(pid, {
         trigger: "OnComplete",
-        sourceQuestId: pid,
-        targetQuestId: quest.questId,
-        targetTraderId: quest.traderId,
-        targetStatuses: [QuestStatus.Success],
+        sourceTaskId: pid,
+        targetTaskId: task.taskId,
+        targetTraderId: task.traderId,
+        targetStatuses: [TaskStatus.Success],
         availableAfterSeconds: null,
       });
     }
@@ -532,23 +578,23 @@ function resolveIncomingLinks(quest: QuestBranchDto, index: BuiltQuestIndex): Qu
   return Array.from(bySource.values());
 }
 
-function resolveOutgoingLinks(quest: QuestBranchDto, index: BuiltQuestIndex): QuestLinkDtoV2[] {
-  const byTarget = new Map<string, QuestLinkDtoV2>();
-  for (const edge of quest.leadsTo ?? []) {
-    if (edge.targetQuestId && index.questById.has(edge.targetQuestId)) {
-      byTarget.set(edge.targetQuestId, edge);
+function resolveOutgoingLinks(task: TaskBranchDto, index: BuiltTaskIndex): TaskLinkDtoV2[] {
+  const byTarget = new Map<string, TaskLinkDtoV2>();
+  for (const edge of task.leadsTo ?? []) {
+    if (edge.targetTaskId && index.taskById.has(edge.targetTaskId)) {
+      byTarget.set(edge.targetTaskId, edge);
     }
   }
-  for (const depId of index.dependentsByQuestId.get(quest.questId) ?? []) {
+  for (const depId of index.dependentsByTaskId.get(task.taskId) ?? []) {
     if (!depId || byTarget.has(depId)) continue;
-    const target = index.questById.get(depId);
+    const target = index.taskById.get(depId);
     if (target) {
       byTarget.set(depId, {
         trigger: "OnComplete",
-        sourceQuestId: quest.questId,
-        targetQuestId: depId,
+        sourceTaskId: task.taskId,
+        targetTaskId: depId,
         targetTraderId: target.traderId,
-        targetStatuses: [QuestStatus.Success],
+        targetStatuses: [TaskStatus.Success],
         availableAfterSeconds: null,
       });
     }
@@ -558,11 +604,11 @@ function resolveOutgoingLinks(quest: QuestBranchDto, index: BuiltQuestIndex): Qu
 
 /**
  * Mode A: Per-Trader Horizontal DAG (`rankdir: 'LR'`).
- * Includes ONLY quests belonging to `traderId` and same-trader edges,
+ * Includes ONLY tasks belonging to `traderId` and same-trader edges,
  * attaching clickable Cross-Trader Portal Chips (1-2) or Hub Summaries (3+).
  */
 export function layoutTraderTree(
-  index: BuiltQuestIndex,
+  index: BuiltTaskIndex,
   traderId: string,
   statusMaps: LiveStatusMaps | null | undefined,
   options: TraderLayoutOptions = {}
@@ -572,60 +618,79 @@ export function layoutTraderTree(
   const baseHeight = options.baseNodeHeight ?? DEFAULT_BASE_HEIGHT;
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
+  const localeCode = options.localeCode;
 
-  const traderQuests = index.allQuests.filter((q) => {
+  const traderTasks = index.allTasks.filter((q) => {
     if (q.traderId !== traderId) return false;
-    if (hideCompleted && getQuestStatus(q.questId, statusMaps) === QuestStatus.Success) {
+    if (hideCompleted && getTaskStatus(q.taskId, statusMaps) === TaskStatus.Success) {
       return false;
     }
     return true;
   });
-  const traderQuestIds = new Set(traderQuests.map((q) => q.questId));
+  const traderTaskIds = new Set(traderTasks.map((q) => q.taskId));
 
   const rawEdgeMap = new Map<string, RawEdge>();
-  const nodeSpecs = traderQuests.map((quest) => {
-    const incomingAll = resolveIncomingLinks(quest, index);
-    const outgoingAll = resolveOutgoingLinks(quest, index);
+  const nodeSpecs = traderTasks.map((task) => {
+    const incomingAll = resolveIncomingLinks(task, index);
+    const outgoingAll = resolveOutgoingLinks(task, index);
 
-    const incomingCross = buildPortalList(incomingAll, "incoming", traderId, index, statusMaps);
-    const outgoingCross = buildPortalList(outgoingAll, "outgoing", traderId, index, statusMaps);
+    const incomingCross = buildPortalList(
+      incomingAll,
+      "incoming",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      localeCode
+    );
+    const outgoingCross = buildPortalList(
+      outgoingAll,
+      "outgoing",
+      task,
+      traderId,
+      index,
+      statusMaps,
+      localeCode
+    );
 
     for (const link of dedupeLinks(incomingAll)) {
-      if (!traderQuestIds.has(link.sourceQuestId)) continue;
-      const key = `${link.sourceQuestId}->${quest.questId}`;
+      if (!traderTaskIds.has(link.sourceTaskId)) continue;
+      const key = `${link.sourceTaskId}->${task.taskId}`;
       if (!rawEdgeMap.has(key)) {
         rawEdgeMap.set(key, {
           id: key,
-          sourceQuestId: link.sourceQuestId,
-          targetQuestId: quest.questId,
+          sourceTaskId: link.sourceTaskId,
+          targetTaskId: task.taskId,
           trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
           availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
           isCrossTrader: false,
         });
       }
     }
 
     for (const link of dedupeLinks(outgoingAll)) {
-      if (!traderQuestIds.has(link.targetQuestId)) continue;
-      const key = `${quest.questId}->${link.targetQuestId}`;
+      if (!traderTaskIds.has(link.targetTaskId)) continue;
+      const key = `${task.taskId}->${link.targetTaskId}`;
       if (!rawEdgeMap.has(key)) {
         rawEdgeMap.set(key, {
           id: key,
-          sourceQuestId: quest.questId,
-          targetQuestId: link.targetQuestId,
+          sourceTaskId: task.taskId,
+          targetTaskId: link.targetTaskId,
           trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
           availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
           isCrossTrader: false,
         });
       }
     }
 
-    const portalRows =
-      (incomingCross.mode !== "none" ? 1 : 0) + (outgoingCross.mode !== "none" ? 1 : 0);
-    const height = baseHeight + portalRows * 24;
+    const height = computeDagNodeHeight(incomingCross, outgoingCross, baseHeight);
 
     return {
-      quest,
+      task,
       width: nodeWidth,
       height,
       isFocusTarget: false,
@@ -639,31 +704,42 @@ export function layoutTraderTree(
     ranksep,
     truncatedByCap: false,
     totalAncestorCount: 0,
+    shownAncestorCount: 0,
     notice: null,
   });
 }
 
 /**
- * Mode B: Focus Dependency Subgraph ("Path to Quest").
- * Traverses across ALL traders along `unlockedBy` / `prerequisiteQuestIds`
+ * Mode B: Focus Dependency Subgraph ("Path to Task").
+ * Traverses across ALL traders along `unlockedBy` / `prerequisiteTaskIds`
  * (and optionally `leadsTo` when `includeDownstream` is true).
  */
 export function layoutFocusSubgraph(
-  index: BuiltQuestIndex,
-  focusQuestId: string,
+  index: BuiltTaskIndex,
+  focusTaskId: string,
   statusMaps: LiveStatusMaps | null | undefined,
   options: FocusLayoutOptions = {}
 ): DagLayoutResult {
+  return layoutMultiFocusSubgraph(index, [focusTaskId], statusMaps, options);
+}
+
+export function layoutMultiFocusSubgraph(
+  index: BuiltTaskIndex,
+  targetTaskIds: readonly string[],
+  statusMaps: LiveStatusMaps | null | undefined,
+  options: FocusLayoutOptions = {}
+): DagLayoutResult {
+  const targets = new Set(targetTaskIds.filter((id) => index.taskById.has(id)));
   const scope: FocusScope = options.scope ?? "remaining";
   const includeDownstream = options.includeDownstream ?? false;
-  const maxAncestors = options.maxAncestors ?? DEFAULT_MAX_ANCESTORS;
+  const maxAncestors = Math.max(targets.size, options.maxAncestors ?? DEFAULT_MAX_ANCESTORS);
   const nodeWidth = options.nodeWidth ?? DEFAULT_NODE_WIDTH;
-  const nodeHeight = options.nodeHeight ?? DEFAULT_FOCUS_HEIGHT;
+  const nodeHeight = options.nodeHeight ?? computeDagNodeHeight(EMPTY_PORTALS, EMPTY_PORTALS);
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
+  const localeCode = options.localeCode;
 
-  const focusQuest = index.questById.get(focusQuestId);
-  if (!focusQuest) {
+  if (!targets.size) {
     return {
       mode: "focus",
       nodes: [],
@@ -673,59 +749,83 @@ export function layoutFocusSubgraph(
       height: 0,
       truncatedByCap: false,
       totalAncestorCount: 0,
-      notice: "Focus quest was not found in the active index.",
+      shownAncestorCount: 0,
+      notice: t(localeCode, "tree.focusNotFound"),
     };
   }
 
-  // BFS backward from focusQuestId to find all ancestors and their hop distance
+  // BFS backward from all targets to find all structural ancestors and their hop distance
   const ancestorDistance = new Map<string, number>();
-  const upstreamQueue: Array<{ id: string; dist: number }> = [{ id: focusQuestId, dist: 0 }];
-  ancestorDistance.set(focusQuestId, 0);
+  const upstreamQueue = Array.from(targets, (id) => ({ id, dist: 0 }));
+  for (const id of targets) ancestorDistance.set(id, 0);
 
   let qHead = 0;
   while (qHead < upstreamQueue.length) {
     const { id, dist } = upstreamQueue[qHead++];
-    const quest = index.questById.get(id);
-    if (!quest) continue;
+    const task = index.taskById.get(id);
+    if (!task) continue;
 
-    for (const link of resolveIncomingLinks(quest, index)) {
-      if (!ancestorDistance.has(link.sourceQuestId)) {
-        ancestorDistance.set(link.sourceQuestId, dist + 1);
-        upstreamQueue.push({ id: link.sourceQuestId, dist: dist + 1 });
+    for (const link of resolveIncomingLinks(task, index)) {
+      if (!ancestorDistance.has(link.sourceTaskId)) {
+        ancestorDistance.set(link.sourceTaskId, dist + 1);
+        upstreamQueue.push({ id: link.sourceTaskId, dist: dist + 1 });
       }
     }
   }
 
-  const totalAncestorCount = Math.max(0, ancestorDistance.size - 1);
+  const totalAncestorCount = ancestorDistance.size - targets.size;
 
-  // Filter according to scope ('remaining' drops completed ancestors, keeping focus quest)
-  const eligibleIds: string[] = [];
-  for (const id of ancestorDistance.keys()) {
-    if (id === focusQuestId) {
-      eligibleIds.push(id);
-      continue;
-    }
-    if (scope === "remaining") {
-      const st = getQuestStatus(id, statusMaps);
-      if (st === QuestStatus.Success) {
+  // Filter according to scope ('remaining' traverses only along unsatisfied incoming links,
+  // handling [Fail], [Started, Success], and [Success] requirements accurately while keeping all targets).
+  let eligibleIds: string[];
+  if (scope === "remaining") {
+    const remainingSet = new Set(targets);
+    const remQueue = Array.from(targets);
+    let rHead = 0;
+    while (rHead < remQueue.length) {
+      const currId = remQueue[rHead++];
+      const currTask = index.taskById.get(currId);
+      if (!currTask) continue;
+
+      const currStatus = getTaskStatus(currId, statusMaps);
+      if (
+        currStatus === TaskStatus.AvailableForStart ||
+        currStatus === TaskStatus.Started ||
+        currStatus === TaskStatus.AvailableForFinish ||
+        currStatus === TaskStatus.Success
+      ) {
+        // Once a node is already unlocked/accepted/completed, its upstream start prerequisites are behind us.
         continue;
       }
+
+      for (const link of resolveIncomingLinks(currTask, index)) {
+        if (isTaskLinkSatisfied(link, statusMaps, currTask)) {
+          continue;
+        }
+        const srcId = link.sourceTaskId;
+        if (!remainingSet.has(srcId)) {
+          remainingSet.add(srcId);
+          remQueue.push(srcId);
+        }
+      }
     }
-    eligibleIds.push(id);
+    eligibleIds = Array.from(ancestorDistance.keys()).filter((id) => remainingSet.has(id));
+  } else {
+    eligibleIds = Array.from(ancestorDistance.keys());
   }
 
   // Optional downstream traversal (BFS forward along leadsTo / dependents)
   const downstreamDistance = new Map<string, number>();
   if (includeDownstream) {
-    const downQueue: Array<{ id: string; dist: number }> = [{ id: focusQuestId, dist: 0 }];
+    const downQueue = Array.from(targets, (id) => ({ id, dist: 0 }));
     let dHead = 0;
     while (dHead < downQueue.length) {
       const { id, dist } = downQueue[dHead++];
-      const quest = index.questById.get(id);
-      if (!quest) continue;
-      for (const link of resolveOutgoingLinks(quest, index)) {
-        const tid = link.targetQuestId;
-        if (!ancestorDistance.has(tid) && !downstreamDistance.has(tid)) {
+      const task = index.taskById.get(id);
+      if (!task) continue;
+      for (const link of resolveOutgoingLinks(task, index)) {
+        const tid = link.targetTaskId;
+        if (!targets.has(tid) && !downstreamDistance.has(tid)) {
           downstreamDistance.set(tid, dist + 1);
           downQueue.push({ id: tid, dist: dist + 1 });
         }
@@ -733,7 +833,7 @@ export function layoutFocusSubgraph(
     }
   }
 
-  // Apply maxAncestors cap safely (closest hops to focusQuestId first)
+  // Apply maxAncestors cap safely (closest hops to any target first)
   let truncatedByCap = false;
   let keptUpstreamIds = eligibleIds;
   if (eligibleIds.length > maxAncestors) {
@@ -752,6 +852,7 @@ export function layoutFocusSubgraph(
   if (includeDownstream) {
     const remainingBudget = Math.max(0, maxAncestors - keptSet.size + 40);
     const downOrdered = Array.from(downstreamDistance.entries())
+      .filter(([id]) => !keptSet.has(id))
       .sort((a, b) => a[1] - b[1])
       .slice(0, remainingBudget);
     for (const [did] of downOrdered) {
@@ -761,53 +862,66 @@ export function layoutFocusSubgraph(
 
   const rawEdgeMap = new Map<string, RawEdge>();
   const nodeSpecs = Array.from(keptSet)
-    .map((id) => index.questById.get(id))
-    .filter((q): q is QuestBranchDto => Boolean(q))
-    .map((quest) => {
-      for (const link of resolveIncomingLinks(quest, index)) {
-        if (!keptSet.has(link.sourceQuestId)) continue;
-        const src = index.questById.get(link.sourceQuestId);
-        const key = `${link.sourceQuestId}->${quest.questId}`;
+    .map((id) => index.taskById.get(id))
+    .filter((q): q is TaskBranchDto => Boolean(q))
+    .map((task) => {
+      for (const link of resolveIncomingLinks(task, index)) {
+        if (!keptSet.has(link.sourceTaskId)) continue;
+        const src = index.taskById.get(link.sourceTaskId);
+        const key = `${link.sourceTaskId}->${task.taskId}`;
         if (!rawEdgeMap.has(key)) {
           rawEdgeMap.set(key, {
             id: key,
-            sourceQuestId: link.sourceQuestId,
-            targetQuestId: quest.questId,
+            sourceTaskId: link.sourceTaskId,
+            targetTaskId: task.taskId,
             trigger: link.trigger || "OnComplete",
+            targetStatuses: link.targetStatuses ?? null,
             availableAfterSeconds: link.availableAfterSeconds ?? null,
-            isCrossTrader: src ? src.traderId !== quest.traderId : false,
+            availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
+            isCrossTrader: src ? src.traderId !== task.traderId : false,
           });
         }
       }
 
-      for (const link of resolveOutgoingLinks(quest, index)) {
-        if (!keptSet.has(link.targetQuestId)) continue;
-        const dst = index.questById.get(link.targetQuestId);
-        const key = `${quest.questId}->${link.targetQuestId}`;
+      for (const link of resolveOutgoingLinks(task, index)) {
+        if (!keptSet.has(link.targetTaskId)) continue;
+        const dst = index.taskById.get(link.targetTaskId);
+        const key = `${task.taskId}->${link.targetTaskId}`;
         if (!rawEdgeMap.has(key)) {
           rawEdgeMap.set(key, {
             id: key,
-            sourceQuestId: quest.questId,
-            targetQuestId: link.targetQuestId,
+            sourceTaskId: task.taskId,
+            targetTaskId: link.targetTaskId,
             trigger: link.trigger || "OnComplete",
+            targetStatuses: link.targetStatuses ?? null,
             availableAfterSeconds: link.availableAfterSeconds ?? null,
-            isCrossTrader: dst ? dst.traderId !== quest.traderId : false,
+            availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
+            isCrossTrader: dst ? dst.traderId !== task.traderId : false,
           });
         }
       }
 
       return {
-        quest,
+        task,
         width: nodeWidth,
         height: nodeHeight,
-        isFocusTarget: quest.questId === focusQuestId,
+        isFocusTarget: targets.has(task.taskId),
         incomingCrossTraders: EMPTY_PORTALS,
         outgoingCrossTraders: EMPTY_PORTALS,
       };
     });
 
+  const upstreamTotalCount = eligibleIds.length - targets.size;
+  const shownAncestorCount = keptUpstreamIds.filter(
+    (id) => !targets.has(id) && index.taskById.has(id)
+  ).length;
+  const effectiveUpstreamCap = maxAncestors - targets.size;
   const notice = truncatedByCap
-    ? `Showing ${keptUpstreamIds.length} nearest quests out of ${eligibleIds.length} total prerequisites (cap: ${maxAncestors}). Switch to Remaining to focus on uncompleted steps.`
+    ? t(localeCode, "tree.focusCapNotice", {
+        shown: shownAncestorCount,
+        total: upstreamTotalCount,
+        cap: effectiveUpstreamCap,
+      })
     : null;
 
   return runDagreLayout("focus", nodeSpecs, Array.from(rawEdgeMap.values()), index, statusMaps, {
@@ -815,6 +929,7 @@ export function layoutFocusSubgraph(
     ranksep,
     truncatedByCap,
     totalAncestorCount,
+    shownAncestorCount,
     notice,
   });
 }

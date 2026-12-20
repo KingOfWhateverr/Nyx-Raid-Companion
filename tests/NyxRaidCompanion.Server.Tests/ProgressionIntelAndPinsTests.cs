@@ -51,40 +51,40 @@ public sealed class ProgressionIntelAndPinsTests
     private const string ItemTplB = "444444444444444444444444";
 
     [Fact]
-    public void PinnedQuestsStoreIsolatesProfilesNormalizesAndReloadsFromDisk()
+    public void PinnedTasksStoreIsolatesProfilesNormalizesAndReloadsFromDisk()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-store");
+        var tempDirectory = CreateTempDirectory("nrc-pins-store");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, filePath);
+            var store = new PinnedTasksStore(logger, filePath);
 
-            var savedA = store.SetPinnedQuestIds(
+            var savedA = store.SetPinnedTaskIds(
                 "  profile-a  ",
                 ["  q1  ", "Q1", "", "   ", "q2"]);
-            var savedB = store.SetPinnedQuestIds(
+            var savedB = store.SetPinnedTaskIds(
                 "profile-b",
                 ["q3", "q4", "Q3"]);
 
             Assert.Equal(["q1", "q2"], savedA);
             Assert.Equal(["q3", "q4"], savedB);
-            Assert.Equal(["q1", "q2"], store.GetPinnedQuestIds("PROFILE-A"));
-            Assert.Equal(["q3", "q4"], store.GetPinnedQuestIds("profile-b"));
-            Assert.Empty(store.GetPinnedQuestIds("unknown-profile"));
-            Assert.Empty(store.GetPinnedQuestIds("   "));
+            Assert.Equal(["q1", "q2"], store.GetPinnedTaskIds("PROFILE-A"));
+            Assert.Equal(["q3", "q4"], store.GetPinnedTaskIds("profile-b"));
+            Assert.Empty(store.GetPinnedTaskIds("unknown-profile"));
+            Assert.Empty(store.GetPinnedTaskIds("   "));
 
-            var reloaded = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(["q1", "q2"], reloaded.GetPinnedQuestIds("profile-a"));
-            Assert.Equal(["q3", "q4"], reloaded.GetPinnedQuestIds("profile-b"));
+            var reloaded = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(["q1", "q2"], reloaded.GetPinnedTaskIds("profile-a"));
+            Assert.Equal(["q3", "q4"], reloaded.GetPinnedTaskIds("profile-b"));
 
-            var clearedA = reloaded.SetPinnedQuestIds("profile-a", []);
+            var clearedA = reloaded.SetPinnedTaskIds("profile-a", []);
             Assert.Empty(clearedA);
 
-            var reloadedAfterClear = new PinnedQuestsStore(logger, filePath);
-            Assert.Empty(reloadedAfterClear.GetPinnedQuestIds("profile-a"));
-            Assert.Equal(["q3", "q4"], reloadedAfterClear.GetPinnedQuestIds("profile-b"));
+            var reloadedAfterClear = new PinnedTasksStore(logger, filePath);
+            Assert.Empty(reloadedAfterClear.GetPinnedTaskIds("profile-a"));
+            Assert.Equal(["q3", "q4"], reloadedAfterClear.GetPinnedTaskIds("profile-b"));
         }
         finally
         {
@@ -95,13 +95,13 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public async Task HandlePinsGetAndPostSupportPerProfileStorageFallbackAndRejectInvalidBodies()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-ep");
+        var tempDirectory = CreateTempDirectory("nrc-pins-ep");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, filePath);
+            var store = new PinnedTasksStore(logger, filePath);
             var (profileResolver, _) = CreateProfileResolver(
                 logger,
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20),
@@ -114,7 +114,7 @@ public sealed class ProgressionIntelAndPinsTests
 
             var postAContext = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["  q-alpha  ","Q-ALPHA","","q-beta"]}""");
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["  q-alpha  ","Q-ALPHA","","q-beta"]}""");
             await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postAContext, logger);
 
             Assert.Equal(StatusCodes.Status200OK, postAContext.Response.StatusCode);
@@ -126,12 +126,12 @@ public sealed class ProgressionIntelAndPinsTests
                 Assert.Equal(ProfileAId, root.GetProperty("profileId").GetString());
                 Assert.Equal(
                     ["q-alpha", "q-beta"],
-                    root.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                    root.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
             var postBContext = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileBId}}","pinnedQuestIds":["q-gamma"]}""");
+                $$"""{"profileId":"{{ProfileBId}}","pinnedTaskIds":["q-gamma"]}""");
             await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postBContext, logger);
             Assert.Equal(StatusCodes.Status200OK, postBContext.Response.StatusCode);
 
@@ -144,7 +144,7 @@ public sealed class ProgressionIntelAndPinsTests
                 Assert.Equal(ProfileAId, getADoc.RootElement.GetProperty("profileId").GetString());
                 Assert.Equal(
                     ["q-alpha", "q-beta"],
-                    getADoc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                    getADoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
             var getBContext = CreateGetContext(provider, $"?profileId={ProfileBId}");
@@ -154,16 +154,16 @@ public sealed class ProgressionIntelAndPinsTests
                 Assert.Equal(ProfileBId, getBDoc.RootElement.GetProperty("profileId").GetString());
                 Assert.Equal(
                     ["q-gamma"],
-                    getBDoc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                    getBDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
-            // Missing / non-array / non-string pinnedQuestIds payloads must return 400 Bad Request.
+            // Missing / non-array / non-string pinnedTaskIds payloads must return 400 Bad Request.
             foreach (var invalidPayload in new[]
                      {
                          $$"""{"profileId":"{{ProfileAId}}"}""",
-                         $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":"q-alpha"}""",
-                         $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":123}""",
-                         $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q-alpha",42]}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":"q-alpha"}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":123}""",
+                         $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q-alpha",42]}""",
                          """["q-alpha"]""",
                      })
             {
@@ -191,7 +191,7 @@ public sealed class ProgressionIntelAndPinsTests
 
                 var fallbackPostContext = CreateJsonPostContext(
                     fallbackProvider,
-                    """{"pinnedQuestIds":["q-fallback"]}""");
+                    """{"pinnedTaskIds":["q-fallback"]}""");
                 await RaidBoardSettingsEndpoints.HandlePinsPostAsync(fallbackPostContext, logger);
                 Assert.Equal(StatusCodes.Status200OK, fallbackPostContext.Response.StatusCode);
                 using (var fallbackPostDoc = ReadResponseJson(fallbackPostContext))
@@ -199,7 +199,7 @@ public sealed class ProgressionIntelAndPinsTests
                     Assert.Equal(ProfileAId, fallbackPostDoc.RootElement.GetProperty("profileId").GetString());
                     Assert.Equal(
                         ["q-fallback"],
-                        fallbackPostDoc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                        fallbackPostDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 }
 
                 var fallbackGetContext = CreateGetContext(fallbackProvider);
@@ -210,7 +210,7 @@ public sealed class ProgressionIntelAndPinsTests
                     Assert.Equal(ProfileAId, fallbackGetDoc.RootElement.GetProperty("profileId").GetString());
                     Assert.Equal(
                         ["q-fallback"],
-                        fallbackGetDoc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                        fallbackGetDoc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 }
             }
             finally
@@ -232,7 +232,7 @@ public sealed class ProgressionIntelAndPinsTests
             emptyServices.AddSingleton(emptyResolver);
             using var emptyProvider = emptyServices.BuildServiceProvider();
 
-            var noProfileContext = CreateJsonPostContext(emptyProvider, """{"pinnedQuestIds":["q1"]}""");
+            var noProfileContext = CreateJsonPostContext(emptyProvider, """{"pinnedTaskIds":["q1"]}""");
             await RaidBoardSettingsEndpoints.HandlePinsPostAsync(noProfileContext, logger);
             Assert.Equal(StatusCodes.Status400BadRequest, noProfileContext.Response.StatusCode);
             using var noProfileDoc = ReadResponseJson(noProfileContext);
@@ -245,9 +245,9 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
-    public void PinnedQuestsStoreNormalizesHideoutTargetsAndPreservesBothPinTypes()
+    public void PinnedTasksStoreNormalizesHideoutTargetsAndPreservesBothPinTypes()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-hideout-store");
+        var tempDirectory = CreateTempDirectory("nrc-pins-hideout-store");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
@@ -258,36 +258,36 @@ public sealed class ProgressionIntelAndPinsTests
                 filePath,
                 """{"schemaVersion":1,"byProfileId":{"profile-a":["q1","q2"]}}""");
 
-            var store = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(["q1", "q2"], store.GetPinnedQuestIds("profile-a"));
+            var store = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(["q1", "q2"], store.GetPinnedTaskIds("profile-a"));
             Assert.Empty(store.GetPinnedHideoutTargets("profile-a"));
 
             var savedHideout = store.SetPinnedHideoutTargets(
                 "  profile-a  ",
                 ["  10 : 2 ", "00:01", "10:2", "-1:1", "10:0", "10:-1", "10", ":2", "10:", "abc:2", "10:2:3", "", "   ", " 3 : 4 "]);
             Assert.Equal(["10:2", "0:1", "3:4"], savedHideout);
-            Assert.Equal(["q1", "q2"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["q1", "q2"], store.GetPinnedTaskIds("profile-a"));
             Assert.Equal(["10:2", "0:1", "3:4"], store.GetPinnedHideoutTargets("PROFILE-A"));
             Assert.Empty(store.GetPinnedHideoutTargets("unknown-profile"));
             Assert.Empty(store.GetPinnedHideoutTargets("   "));
 
-            // Updating only quest pins must preserve hideout pins.
-            var savedQuests = store.SetPinnedQuestIds("profile-a", ["q9"]);
-            Assert.Equal(["q9"], savedQuests);
+            // Updating only task pins must preserve hideout pins.
+            var savedTasks = store.SetPinnedTaskIds("profile-a", ["q9"]);
+            Assert.Equal(["q9"], savedTasks);
             Assert.Equal(["10:2", "0:1", "3:4"], store.GetPinnedHideoutTargets("profile-a"));
 
             // SetAllPins updates both atomically and reloads cleanly from disk.
-            var (allQuests, allHideout) = store.SetAllPins("profile-b", ["q10"], ["5:1", "5:1"]);
-            Assert.Equal(["q10"], allQuests);
+            var (allTasks, allHideout) = store.SetAllPins("profile-b", ["q10"], ["5:1", "5:1"]);
+            Assert.Equal(["q10"], allTasks);
             Assert.Equal(["5:1"], allHideout);
 
-            // Clearing hideout pins on profile-a must preserve profile-a quest pins and profile-b hideout pins.
+            // Clearing hideout pins on profile-a must preserve profile-a task pins and profile-b hideout pins.
             Assert.Empty(store.SetPinnedHideoutTargets("profile-a", []));
 
-            var reloaded = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(["q9"], reloaded.GetPinnedQuestIds("profile-a"));
+            var reloaded = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(["q9"], reloaded.GetPinnedTaskIds("profile-a"));
             Assert.Empty(reloaded.GetPinnedHideoutTargets("profile-a"));
-            Assert.Equal(["q10"], reloaded.GetPinnedQuestIds("profile-b"));
+            Assert.Equal(["q10"], reloaded.GetPinnedTaskIds("profile-b"));
             Assert.Equal(["5:1"], reloaded.GetPinnedHideoutTargets("profile-b"));
         }
         finally
@@ -297,37 +297,37 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
-    public void PinnedQuestsStoreEnforcesMax500CapPerPinTypeAfterNormalizationAndDedup()
+    public void PinnedTasksStoreEnforcesMax500CapPerPinTypeAfterNormalizationAndDedup()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-cap");
+        var tempDirectory = CreateTempDirectory("nrc-pins-cap");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, filePath);
+            var store = new PinnedTasksStore(logger, filePath);
 
-            var questInputs = new List<string> { "  ", "quest-0", "QUEST-0" };
-            questInputs.AddRange(Enumerable.Range(1, 504).Select(static i => $"  quest-{i}  "));
-            var savedQuests = store.SetPinnedQuestIds(ProfileAId, questInputs);
+            var taskInputs = new List<string> { "  ", "task-0", "TASK-0" };
+            taskInputs.AddRange(Enumerable.Range(1, 504).Select(static i => $"  task-{i}  "));
+            var savedTasks = store.SetPinnedTaskIds(ProfileAId, taskInputs);
 
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, savedQuests.Count);
-            Assert.Equal("quest-0", savedQuests[0]);
-            Assert.Equal("quest-499", savedQuests[^1]);
-            Assert.DoesNotContain("quest-500", savedQuests);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, savedTasks.Count);
+            Assert.Equal("task-0", savedTasks[0]);
+            Assert.Equal("task-499", savedTasks[^1]);
+            Assert.DoesNotContain("task-500", savedTasks);
 
             var hideoutInputs = new List<string> { "bad", "-1:1", "0:1", "00:01" };
             hideoutInputs.AddRange(Enumerable.Range(1, 504).Select(static i => $" {i} : 1 "));
             var savedHideout = store.SetPinnedHideoutTargets(ProfileAId, hideoutInputs);
 
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, savedHideout.Count);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, savedHideout.Count);
             Assert.Equal("0:1", savedHideout[0]);
             Assert.Equal("499:1", savedHideout[^1]);
             Assert.DoesNotContain("500:1", savedHideout);
 
-            var reloaded = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedQuestIds(ProfileAId).Count);
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedHideoutTargets(ProfileAId).Count);
+            var reloaded = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedTaskIds(ProfileAId).Count);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedHideoutTargets(ProfileAId).Count);
         }
         finally
         {
@@ -338,13 +338,13 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public async Task HandlePinsEndpointsSupportPartialHideoutUpdatesAndValidation()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-hideout-ep");
+        var tempDirectory = CreateTempDirectory("nrc-pins-hideout-ep");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, filePath);
+            var store = new PinnedTasksStore(logger, filePath);
             var (profileResolver, _) = CreateProfileResolver(
                 logger,
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20));
@@ -354,19 +354,19 @@ public sealed class ProgressionIntelAndPinsTests
             services.AddSingleton(profileResolver);
             using var provider = services.BuildServiceProvider();
 
-            // 1) POST only pinnedQuestIds
-            var postQuests = CreateJsonPostContext(
+            // 1) POST only pinnedTaskIds
+            var postTasks = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q1"]}""");
-            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postQuests, logger);
-            Assert.Equal(StatusCodes.Status200OK, postQuests.Response.StatusCode);
-            using (var doc = ReadResponseJson(postQuests))
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q1"]}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postTasks, logger);
+            Assert.Equal(StatusCodes.Status200OK, postTasks.Response.StatusCode);
+            using (var doc = ReadResponseJson(postTasks))
             {
-                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Empty(doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().ToArray());
             }
 
-            // 2) POST only pinnedHideoutTargets preserves pinnedQuestIds
+            // 2) POST only pinnedHideoutTargets preserves pinnedTaskIds
             var postHideout = CreateJsonPostContext(
                 provider,
                 $$"""{"profileId":"{{ProfileAId}}","pinnedHideoutTargets":[" 10:2 ","0:1","10:2","invalid","4:0"]}""");
@@ -374,7 +374,7 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(StatusCodes.Status200OK, postHideout.Response.StatusCode);
             using (var doc = ReadResponseJson(postHideout))
             {
-                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2", "0:1"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
@@ -384,40 +384,40 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(StatusCodes.Status200OK, getContext.Response.StatusCode);
             using (var doc = ReadResponseJson(getContext))
             {
-                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2", "0:1"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
             // 4) POST both updates both
             var postBoth = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q2"],"pinnedHideoutTargets":["6:3"]}""");
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q2"],"pinnedHideoutTargets":["6:3"]}""");
             await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postBoth, logger);
             Assert.Equal(StatusCodes.Status200OK, postBoth.Response.StatusCode);
             using (var doc = ReadResponseJson(postBoth))
             {
-                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
-            // 5) POST only pinnedQuestIds preserves non-empty pinnedHideoutTargets
-            var postQuestsOnlyAfterHideout = CreateJsonPostContext(
+            // 5) POST only pinnedTaskIds preserves non-empty pinnedHideoutTargets
+            var postTasksOnlyAfterHideout = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q3"]}""");
-            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postQuestsOnlyAfterHideout, logger);
-            Assert.Equal(StatusCodes.Status200OK, postQuestsOnlyAfterHideout.Response.StatusCode);
-            using (var doc = ReadResponseJson(postQuestsOnlyAfterHideout))
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q3"]}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postTasksOnlyAfterHideout, logger);
+            Assert.Equal(StatusCodes.Status200OK, postTasksOnlyAfterHideout.Response.StatusCode);
+            using (var doc = ReadResponseJson(postTasksOnlyAfterHideout))
             {
-                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
-            var getAfterPartialQuests = CreateGetContext(provider, $"?profileId={ProfileAId}");
-            await RaidBoardSettingsEndpoints.HandlePinsGetAsync(getAfterPartialQuests, logger);
-            Assert.Equal(StatusCodes.Status200OK, getAfterPartialQuests.Response.StatusCode);
-            using (var doc = ReadResponseJson(getAfterPartialQuests))
+            var getAfterPartialTasks = CreateGetContext(provider, $"?profileId={ProfileAId}");
+            await RaidBoardSettingsEndpoints.HandlePinsGetAsync(getAfterPartialTasks, logger);
+            Assert.Equal(StatusCodes.Status200OK, getAfterPartialTasks.Response.StatusCode);
+            using (var doc = ReadResponseJson(getAfterPartialTasks))
             {
-                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q3"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["6:3"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
@@ -444,9 +444,9 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
-    public void PinnedQuestsStoreSupportsCraftPinsPartialUpdatesAndLegacyJsonWithoutCraftsByProfileId()
+    public void PinnedTasksStoreSupportsCraftPinsPartialUpdatesAndLegacyJsonWithoutCraftsByProfileId()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-crafts-store");
+        var tempDirectory = CreateTempDirectory("nrc-pins-crafts-store");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
@@ -457,8 +457,8 @@ public sealed class ProgressionIntelAndPinsTests
                 filePath,
                 """{"schemaVersion":1,"byProfileId":{"profile-a":["q1"]},"hideoutByProfileId":{"profile-a":["10:2"]}}""");
 
-            var store = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(["q1"], store.GetPinnedQuestIds("profile-a"));
+            var store = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(["q1"], store.GetPinnedTaskIds("profile-a"));
             Assert.Equal(["10:2"], store.GetPinnedHideoutTargets("profile-a"));
             Assert.Empty(store.GetPinnedCraftIds("profile-a"));
 
@@ -467,42 +467,42 @@ public sealed class ProgressionIntelAndPinsTests
                 ["  craft-1  ", "CRAFT-1", "", "   ", "craft-2"]);
             Assert.Equal(["craft-1", "craft-2"], savedCrafts);
             Assert.Equal(["craft-1", "craft-2"], store.GetPinnedCraftIds("PROFILE-A"));
-            Assert.Equal(["q1"], store.GetPinnedQuestIds("profile-a"));
+            Assert.Equal(["q1"], store.GetPinnedTaskIds("profile-a"));
             Assert.Equal(["10:2"], store.GetPinnedHideoutTargets("profile-a"));
             Assert.Empty(store.GetPinnedCraftIds("unknown-profile"));
             Assert.Empty(store.GetPinnedCraftIds("   "));
 
-            // Partial SetPins update for quests + hideout preserves craft pins.
+            // Partial SetPins update for tasks + hideout preserves craft pins.
             var partial = store.SetPins(
                 "profile-a",
-                updateQuests: true,
-                questIds: ["q2"],
+                updateTasks: true,
+                taskIds: ["q2"],
                 updateHideout: true,
                 hideoutTargets: ["11:1"]);
-            Assert.Equal(["q2"], partial.PinnedQuestIds);
+            Assert.Equal(["q2"], partial.PinnedTaskIds);
             Assert.Equal(["11:1"], partial.PinnedHideoutTargets);
             Assert.Equal(["craft-1", "craft-2"], partial.PinnedCraftIds);
 
             // Legacy 3-argument SetAllPins preserves craft pins.
             var legacyAll = store.SetAllPins("profile-a", ["q3"], ["12:1"]);
-            Assert.Equal(["q3"], legacyAll.PinnedQuestIds);
+            Assert.Equal(["q3"], legacyAll.PinnedTaskIds);
             Assert.Equal(["12:1"], legacyAll.PinnedHideoutTargets);
             Assert.Equal(["craft-1", "craft-2"], store.GetPinnedCraftIds("profile-a"));
 
             // 4-argument SetAllPins updates all three on profile-b, and MaxPinsPerProfile cap applies.
             var craftInputs = Enumerable.Range(0, 505).Select(static i => $"  craft-{i}  ").ToList();
             var allB = store.SetAllPins("profile-b", ["q-b"], ["5:1"], craftInputs);
-            Assert.Equal(["q-b"], allB.PinnedQuestIds);
+            Assert.Equal(["q-b"], allB.PinnedTaskIds);
             Assert.Equal(["5:1"], allB.PinnedHideoutTargets);
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, allB.PinnedCraftIds.Count);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, allB.PinnedCraftIds.Count);
             Assert.Equal("craft-0", allB.PinnedCraftIds[0]);
             Assert.Equal("craft-499", allB.PinnedCraftIds[^1]);
 
-            var reloaded = new PinnedQuestsStore(logger, filePath);
-            Assert.Equal(["q3"], reloaded.GetPinnedQuestIds("profile-a"));
+            var reloaded = new PinnedTasksStore(logger, filePath);
+            Assert.Equal(["q3"], reloaded.GetPinnedTaskIds("profile-a"));
             Assert.Equal(["12:1"], reloaded.GetPinnedHideoutTargets("profile-a"));
             Assert.Equal(["craft-1", "craft-2"], reloaded.GetPinnedCraftIds("profile-a"));
-            Assert.Equal(PinnedQuestsStore.MaxPinsPerProfile, reloaded.GetPinnedCraftIds("profile-b").Count);
+            Assert.Equal(PinnedTasksStore.MaxPinsPerProfile, reloaded.GetPinnedCraftIds("profile-b").Count);
         }
         finally
         {
@@ -513,13 +513,13 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public async Task HandlePinsEndpointsSupportCraftPinsPartialUpdatesAndValidation()
     {
-        var tempDirectory = CreateTempDirectory("nqt-pins-crafts-ep");
+        var tempDirectory = CreateTempDirectory("nrc-pins-crafts-ep");
         var filePath = IOPath.Combine(tempDirectory, "pins.json");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
 
         try
         {
-            var store = new PinnedQuestsStore(logger, filePath);
+            var store = new PinnedTasksStore(logger, filePath);
             var (profileResolver, _) = CreateProfileResolver(
                 logger,
                 CreateProfile(ProfileAId, "Alpha", "Usec", 20));
@@ -531,30 +531,30 @@ public sealed class ProgressionIntelAndPinsTests
 
             var postAll = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q1"],"pinnedHideoutTargets":["10:2"],"pinnedCraftIds":[" craft-a ","CRAFT-A","craft-b"]}""");
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q1"],"pinnedHideoutTargets":["10:2"],"pinnedCraftIds":[" craft-a ","CRAFT-A","craft-b"]}""");
             await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postAll, logger);
             Assert.Equal(StatusCodes.Status200OK, postAll.Response.StatusCode);
             using (var doc = ReadResponseJson(postAll))
             {
-                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q1"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["craft-a", "craft-b"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
-            // Partial POST with only pinnedQuestIds preserves pinnedCraftIds and pinnedHideoutTargets.
-            var postQuestsOnly = CreateJsonPostContext(
+            // Partial POST with only pinnedTaskIds preserves pinnedCraftIds and pinnedHideoutTargets.
+            var postTasksOnly = CreateJsonPostContext(
                 provider,
-                $$"""{"profileId":"{{ProfileAId}}","pinnedQuestIds":["q2"]}""");
-            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postQuestsOnly, logger);
-            Assert.Equal(StatusCodes.Status200OK, postQuestsOnly.Response.StatusCode);
-            using (var doc = ReadResponseJson(postQuestsOnly))
+                $$"""{"profileId":"{{ProfileAId}}","pinnedTaskIds":["q2"]}""");
+            await RaidBoardSettingsEndpoints.HandlePinsPostAsync(postTasksOnly, logger);
+            Assert.Equal(StatusCodes.Status200OK, postTasksOnly.Response.StatusCode);
+            using (var doc = ReadResponseJson(postTasksOnly))
             {
-                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["craft-a", "craft-b"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
 
-            // Partial POST with only pinnedCraftIds preserves quest and hideout pins.
+            // Partial POST with only pinnedCraftIds preserves task and hideout pins.
             var postCraftsOnly = CreateJsonPostContext(
                 provider,
                 $$"""{"profileId":"{{ProfileAId}}","pinnedCraftIds":["craft-c"]}""");
@@ -562,7 +562,7 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(StatusCodes.Status200OK, postCraftsOnly.Response.StatusCode);
             using (var doc = ReadResponseJson(postCraftsOnly))
             {
-                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["craft-c"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
@@ -573,7 +573,7 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(StatusCodes.Status200OK, getContext.Response.StatusCode);
             using (var doc = ReadResponseJson(getContext))
             {
-                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedQuestIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
+                Assert.Equal(["q2"], doc.RootElement.GetProperty("pinnedTaskIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["10:2"], doc.RootElement.GetProperty("pinnedHideoutTargets").EnumerateArray().Select(x => x.GetString()!).ToArray());
                 Assert.Equal(["craft-c"], doc.RootElement.GetProperty("pinnedCraftIds").EnumerateArray().Select(x => x.GetString()!).ToArray());
             }
@@ -657,18 +657,18 @@ public sealed class ProgressionIntelAndPinsTests
 
         var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders);
         var traderAvatars = new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil());
-        var tree = new QuestTreeIndexResponseDto(
-            ApiVersion: "1.0.0",
+        var tree = new TaskTreeIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: "idx-meta",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
-            Stats: new QuestTreeIndexStatsDto(2, 0, 0, 0),
+            Stats: new TaskTreeIndexStatsDto(2, 0, 0, 0),
             Traders:
             [
-                new QuestTreeTraderDto(TherapistId, "Therapist", []),
-                new QuestTreeTraderDto(PraporId, "Prapor", []),
+                new TaskTreeTraderDto(TherapistId, "Therapist", []),
+                new TaskTreeTraderDto(PraporId, "Prapor", []),
             ]);
-        var indexState = new QuestIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
+        var indexState = new TaskIndexProvider.IndexBuildStateSnapshot("Ready", null, "2026-01-01T00:00:00Z", null);
 
         var payloadObj = RaidBoardUiMetadataHelper.BuildMetaPayload(
             global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.ModVersion,
@@ -712,7 +712,7 @@ public sealed class ProgressionIntelAndPinsTests
         };
         var (localeCatalog, displayNameResolver, _) = CreateLocalizationStack(traders);
         var traderLocale = new TraderLocaleResolver(localeCatalog);
-        var rewardExtractor = new QuestIndexRewardExtractor(
+        var rewardExtractor = new TaskIndexRewardExtractor(
             displayNameResolver,
             traderLocale,
             new HideoutLocaleResolver(localeCatalog),
@@ -730,7 +730,7 @@ public sealed class ProgressionIntelAndPinsTests
             }
             """);
 
-        var rewards = rewardExtractor.ExtractQuestSuccessRewards(doc.RootElement, PraporId);
+        var rewards = rewardExtractor.ExtractTaskSuccessRewards(doc.RootElement, PraporId);
 
         Assert.Equal(3, rewards.Count);
         Assert.Equal("TraderStanding", rewards[0].Type);
@@ -751,20 +751,20 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     [Fact]
-    public void StatusSnapshotExtractsExperienceAvailableAfterAndRepeatableQuests()
+    public void StatusSnapshotExtractsExperienceAvailableAfterAndRepeatableTasks()
     {
-        var tempDirectory = CreateTempDirectory("nqt-status-snapshot");
+        var tempDirectory = CreateTempDirectory("nrc-status-snapshot");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         var jsonUtil = new JsonUtil([new SptJsonConverterRegistrator()]);
 
-        const string directQuestId = "aaaaaaaaaaaaaaaaaaaaaaa1";
+        const string directTaskId = "aaaaaaaaaaaaaaaaaaaaaaa1";
         const string prereqOneId = "aaaaaaaaaaaaaaaaaaaaaaa2";
         const string prereqTwoId = "aaaaaaaaaaaaaaaaaaaaaaa3";
-        const string derivedQuestId = "aaaaaaaaaaaaaaaaaaaaaaa4";
-        const string startedQuestId = "aaaaaaaaaaaaaaaaaaaaaaa5";
-        const string dailyQuestId = "bbbbbbbbbbbbbbbbbbbbbbb1";
-        const string weeklyQuestId = "bbbbbbbbbbbbbbbbbbbbbbb2";
-        const string scavQuestId = "bbbbbbbbbbbbbbbbbbbbbbb3";
+        const string derivedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa4";
+        const string startedTaskId = "aaaaaaaaaaaaaaaaaaaaaaa5";
+        const string dailyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb1";
+        const string weeklyTaskId = "bbbbbbbbbbbbbbbbbbbbbbb2";
+        const string scavTaskId = "bbbbbbbbbbbbbbbbbbbbbbb3";
         const string dailyCounterId = "ccccccccccccccccccccccc1";
         const string dailyKillLeafId = "ccccccccccccccccccccccc2";
         const string dailyLocationId = "ccccccccccccccccccccccc3";
@@ -793,14 +793,14 @@ public sealed class ProgressionIntelAndPinsTests
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
-            var rewardExtractor = new QuestIndexRewardExtractor(
+            var rewardExtractor = new TaskIndexRewardExtractor(
                 displayNameResolver,
                 traderLocale,
                 hideoutLocale,
                 new SkillDisplayNameResolver(displayNameResolver));
             var assigner = new ObjectiveMapAssigner(
                 new ObjectiveMapTables(
-                    QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                    TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
                     SptLocationMapSignalCatalog.CreateForTests(),
                     mapLocale),
                 mapLocale);
@@ -818,7 +818,7 @@ public sealed class ProgressionIntelAndPinsTests
                 [
                     new SptQuestStatus
                     {
-                        QId = new MongoId(directQuestId),
+                        QId = new MongoId(directTaskId),
                         StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.AvailableAfter,
                         AvailableAfter = 1_700_005_000L,
@@ -848,7 +848,7 @@ public sealed class ProgressionIntelAndPinsTests
                     },
                     new SptQuestStatus
                     {
-                        QId = new MongoId(derivedQuestId),
+                        QId = new MongoId(derivedTaskId),
                         StartTime = 0L,
                         Status = QuestStatusEnum.AvailableAfter,
                         AvailableAfter = null,
@@ -856,7 +856,7 @@ public sealed class ProgressionIntelAndPinsTests
                     },
                     new SptQuestStatus
                     {
-                        QId = new MongoId(startedQuestId),
+                        QId = new MongoId(startedTaskId),
                         StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         AvailableAfter = 1_700_009_000L,
@@ -864,14 +864,14 @@ public sealed class ProgressionIntelAndPinsTests
                     },
                     new SptQuestStatus
                     {
-                        QId = new MongoId(dailyQuestId),
+                        QId = new MongoId(dailyTaskId),
                         StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         StatusTimers = [],
                     },
                     new SptQuestStatus
                     {
-                        QId = new MongoId(weeklyQuestId),
+                        QId = new MongoId(weeklyTaskId),
                         StartTime = 1_700_000_000L,
                         Status = QuestStatusEnum.Started,
                         CompletedConditions = [weeklyHandoverId],
@@ -895,8 +895,8 @@ public sealed class ProgressionIntelAndPinsTests
                         ChangeRequirement = [],
                         ActiveQuests =
                         [
-                            CreateRepeatableQuest(
-                                dailyQuestId,
+                            CreateRepeatableTask(
+                                dailyTaskId,
                                 PraporId,
                                 "Daily Customs Hunt",
                                 "bigmap",
@@ -956,8 +956,8 @@ public sealed class ProgressionIntelAndPinsTests
                         ChangeRequirement = [],
                         ActiveQuests =
                         [
-                            CreateRepeatableQuest(
-                                weeklyQuestId,
+                            CreateRepeatableTask(
+                                weeklyTaskId,
                                 TherapistId,
                                 "Weekly Supply Delivery",
                                 "any",
@@ -985,8 +985,8 @@ public sealed class ProgressionIntelAndPinsTests
                         ChangeRequirement = [],
                         ActiveQuests =
                         [
-                            CreateRepeatableQuest(
-                                scavQuestId,
+                            CreateRepeatableTask(
+                                scavTaskId,
                                 PraporId,
                                 "Scav Extraction Run",
                                 "any",
@@ -1007,37 +1007,37 @@ public sealed class ProgressionIntelAndPinsTests
                 ],
             };
 
-            var tree = new QuestTreeIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var tree = new TaskTreeIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: "idx-status-test",
                 GeneratedAtUtc: "2026-01-01T00:00:00Z",
                 BuildDurationMs: 1,
-                Stats: new QuestTreeIndexStatsDto(1, 5, 0, 0),
+                Stats: new TaskTreeIndexStatsDto(1, 5, 0, 0),
                 Traders:
                 [
-                    new QuestTreeTraderDto(
+                    new TaskTreeTraderDto(
                         PraporId,
                         "Prapor",
                         [
-                            CreateBranch(directQuestId, PraporId),
+                            CreateBranch(directTaskId, PraporId),
                             CreateBranch(prereqOneId, PraporId),
                             CreateBranch(prereqTwoId, PraporId),
                             CreateBranch(
-                                derivedQuestId,
+                                derivedTaskId,
                                 PraporId,
                                 unlockedBy:
                                 [
-                                    new QuestLinkDtoV2("OnComplete", prereqOneId, derivedQuestId, PraporId, [(int)Core.Models.QuestStatus.Success], availableAfterSeconds: 3600),
-                                    new QuestLinkDtoV2("OnAcceptOrComplete", prereqTwoId, derivedQuestId, PraporId, [(int)Core.Models.QuestStatus.AvailableForFinish, (int)Core.Models.QuestStatus.Success], availableAfterSeconds: 7200),
+                                    new TaskLinkDtoV2("OnComplete", prereqOneId, derivedTaskId, PraporId, [(int)Core.Models.TaskStatus.Success], availableAfterSeconds: 3600),
+                                    new TaskLinkDtoV2("OnAcceptOrComplete", prereqTwoId, derivedTaskId, PraporId, [(int)Core.Models.TaskStatus.AvailableForFinish, (int)Core.Models.TaskStatus.Success], availableAfterSeconds: 7200),
                                 ]),
-                            CreateBranch(startedQuestId, PraporId),
+                            CreateBranch(startedTaskId, PraporId),
                         ])
                 ]);
 
             var (profileResolver, _) = CreateProfileResolver(
                 logger,
                 CreateProfile(ProfileAId, pmc));
-            var questIndexProvider = CreatePrepopulatedQuestIndexProvider(
+            var taskIndexProvider = CreatePrepopulatedTaskIndexProvider(
                 tree,
                 tempDirectory,
                 jsonUtil,
@@ -1049,10 +1049,10 @@ public sealed class ProgressionIntelAndPinsTests
                 displayNameResolver,
                 logger);
 
-            var statusProvider = new ProfileQuestStatusSnapshotProvider(
+            var statusProvider = new ProfileTaskStatusSnapshotProvider(
                 profileResolver,
-                questIndexProvider,
-                new QuestStatusVersionCache(),
+                taskIndexProvider,
+                new TaskStatusVersionCache(),
                 new RaidBoardSnapshotCache(),
                 jsonUtil,
                 assigner,
@@ -1068,19 +1068,19 @@ public sealed class ProgressionIntelAndPinsTests
             var snapshot = statusProvider.BuildStatusSnapshot(ProfileAId);
             Assert.Equal(1_234_567L, snapshot.Profile.Experience);
 
-            var questsById = snapshot.Quests.ToDictionary(q => q.QuestId, StringComparer.OrdinalIgnoreCase);
-            Assert.Equal(1_700_005_000L, questsById[directQuestId].AvailableAfterUnlockUnix);
-            Assert.Equal(1_700_010_200L, questsById[derivedQuestId].AvailableAfterUnlockUnix);
-            Assert.Null(questsById[startedQuestId].AvailableAfterUnlockUnix);
+            var tasksById = snapshot.Tasks.ToDictionary(q => q.TaskId, StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(1_700_005_000L, tasksById[directTaskId].AvailableAfterUnlockUnix);
+            Assert.Equal(1_700_010_200L, tasksById[derivedTaskId].AvailableAfterUnlockUnix);
+            Assert.Null(tasksById[startedTaskId].AvailableAfterUnlockUnix);
 
-            Assert.NotNull(snapshot.RepeatableQuests);
-            Assert.Equal(3, snapshot.RepeatableQuests!.Count);
+            Assert.NotNull(snapshot.RepeatableTasks);
+            Assert.Equal(3, snapshot.RepeatableTasks!.Count);
 
-            var daily = Assert.Single(snapshot.RepeatableQuests, q => q.Category == "daily");
-            Assert.Equal(dailyQuestId, daily.QuestId);
+            var daily = Assert.Single(snapshot.RepeatableTasks, q => q.Category == "daily");
+            Assert.Equal(dailyTaskId, daily.TaskId);
             Assert.Equal("Prapor", daily.TraderName);
             Assert.Equal("Daily Customs Hunt", daily.Title);
-            Assert.Equal(Core.Models.QuestStatus.Started, daily.Status);
+            Assert.Equal(Core.Models.TaskStatus.Started, daily.Status);
             Assert.Equal(1_700_100_000L, daily.EndTimeUnix);
             Assert.Equal(4500, daily.XpReward);
             Assert.Contains(daily.Rewards, r => r.Type == "Experience" && r.Amount == 4500);
@@ -1095,7 +1095,7 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal("bigmap", dailyObj.Map?.Id);
             Assert.Equal("Customs", dailyObj.Map?.Name);
 
-            var weekly = Assert.Single(snapshot.RepeatableQuests, q => q.Category == "weekly");
+            var weekly = Assert.Single(snapshot.RepeatableTasks, q => q.Category == "weekly");
             Assert.Equal("Therapist", weekly.TraderName);
             Assert.Equal(12000, weekly.XpReward);
             var weeklyObj = Assert.Single(weekly.Objectives);
@@ -1104,8 +1104,8 @@ public sealed class ProgressionIntelAndPinsTests
             Assert.Equal(3, weeklyObj.CurrentCount);
             Assert.Equal(["Salewa first aid kit"], Assert.Single(weeklyObj.RequiredItems!).TargetItemLabels);
 
-            var scav = Assert.Single(snapshot.RepeatableQuests, q => q.Category == "scav");
-            Assert.Equal(Core.Models.QuestStatus.Started, scav.Status);
+            var scav = Assert.Single(snapshot.RepeatableTasks, q => q.Category == "scav");
+            Assert.Equal(Core.Models.TaskStatus.Started, scav.Status);
             var scavObj = Assert.Single(scav.Objectives);
             Assert.Equal("ExitStatus", scavObj.ConditionType);
             Assert.Equal(MapConstants.AnyLocationId, scavObj.Map?.Id);
@@ -1120,8 +1120,8 @@ public sealed class ProgressionIntelAndPinsTests
     [Fact]
     public void ComputeStatusVersionInvalidatesOnExperienceAvailableAfterAndRepeatableChanges()
     {
-        var keys = new QuestStatusVersionKeys(
-            new HashSet<string>(["quest-a"], StringComparer.OrdinalIgnoreCase),
+        var keys = new TaskStatusVersionKeys(
+            new HashSet<string>(["task-a"], StringComparer.OrdinalIgnoreCase),
             new HashSet<string>(["cond-a"], StringComparer.OrdinalIgnoreCase));
 
         var baseRepeatable = CreateRepeatableDto("rep-1", "daily", currentCount: 1);
@@ -1129,51 +1129,51 @@ public sealed class ProgressionIntelAndPinsTests
         var baseline = ComputeVersion(
             keys,
             experience: 1000L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = 1_700_000_500L
+                ["task-a"] = 1_700_000_500L
             },
-            repeatableQuests: [baseRepeatable]);
+            repeatableTasks: [baseRepeatable]);
 
         var untrackedAvailableAfter = ComputeVersion(
             keys,
             experience: 1000L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = 1_700_000_500L,
-                ["quest-untracked"] = 1_700_009_999L
+                ["task-a"] = 1_700_000_500L,
+                ["task-untracked"] = 1_700_009_999L
             },
-            repeatableQuests: [baseRepeatable]);
+            repeatableTasks: [baseRepeatable]);
         Assert.Equal(baseline, untrackedAvailableAfter);
 
         var xpChanged = ComputeVersion(
             keys,
             experience: 1500L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = 1_700_000_500L
+                ["task-a"] = 1_700_000_500L
             },
-            repeatableQuests: [baseRepeatable]);
+            repeatableTasks: [baseRepeatable]);
         Assert.NotEqual(baseline, xpChanged);
 
         var availableAfterChanged = ComputeVersion(
             keys,
             experience: 1000L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = 1_700_000_999L
+                ["task-a"] = 1_700_000_999L
             },
-            repeatableQuests: [baseRepeatable]);
+            repeatableTasks: [baseRepeatable]);
         Assert.NotEqual(baseline, availableAfterChanged);
 
         var repeatableCountChanged = ComputeVersion(
             keys,
             experience: 1000L,
-            availableAfterUnlockUnixByQuestId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            availableAfterUnlockUnixByTaskId: new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = 1_700_000_500L
+                ["task-a"] = 1_700_000_500L
             },
-            repeatableQuests: [CreateRepeatableDto("rep-1", "daily", currentCount: 2)]);
+            repeatableTasks: [CreateRepeatableDto("rep-1", "daily", currentCount: 2)]);
         Assert.NotEqual(baseline, repeatableCountChanged);
     }
 
@@ -1246,14 +1246,14 @@ public sealed class ProgressionIntelAndPinsTests
 
         var itemCatalog = new SptItemTemplateCatalog(templates);
 
-        var weaponObjective = new QuestConditionNodeDto(
+        var weaponObjective = new TaskConditionNodeDto(
             ObjectiveId: "q-gunsmith:c1",
             ConditionId: "c1",
             RootConditionId: "c1",
-            QuestId: "q-gunsmith",
+            TaskId: "q-gunsmith",
             Map: null,
-            QuestType: "WeaponAssembly",
-            TargetQuestId: null,
+            TaskType: "WeaponAssembly",
+            TargetTaskId: null,
             ConditionText: null,
             RequiredCount: 1,
             RequiredItems: null,
@@ -1262,7 +1262,7 @@ public sealed class ProgressionIntelAndPinsTests
             ParentId: null,
             VisibilityConditionTargets: [],
             Children: [],
-            WeaponAssembly: new QuestWeaponAssemblyRequirementDto(
+            WeaponAssembly: new TaskWeaponAssemblyRequirementDto(
                 TargetItemTpls: [weaponTpl],
                 ContainsItemTpls: [modTplA, modTplB],
                 RequiredCategoryIds: [rootCategoryId, emptyCategoryId],
@@ -1278,20 +1278,20 @@ public sealed class ProgressionIntelAndPinsTests
                 MuzzleVelocity: null,
                 EmptyTacticalSlot: null));
 
-        var nestedHandoverObjective = new QuestConditionNodeDto(
+        var nestedHandoverObjective = new TaskConditionNodeDto(
             ObjectiveId: "q-handover:c2",
             ConditionId: "c2",
             RootConditionId: "c2",
-            QuestId: "q-handover",
+            TaskId: "q-handover",
             Map: null,
-            QuestType: "HandoverItem",
-            TargetQuestId: null,
+            TaskType: "HandoverItem",
+            TargetTaskId: null,
             ConditionText: null,
             RequiredCount: 1,
             RequiredItems:
             [
-                new QuestItemRequirementDto([ItemTplA], null, 1, false, "Exact", IsQuestItem: false),
-                new QuestItemRequirementDto([ItemTplB], null, 1, false, "Exact", IsQuestItem: true),
+                new TaskItemRequirementDto([ItemTplA], null, 1, false, "Exact", IsTaskItem: false),
+                new TaskItemRequirementDto([ItemTplB], null, 1, false, "Exact", IsTaskItem: true),
             ],
             CompletionState: "Success",
             ConditionIndex: null,
@@ -1299,15 +1299,15 @@ public sealed class ProgressionIntelAndPinsTests
             VisibilityConditionTargets: [],
             Children: []);
 
-        var tree = new QuestTreeIndexResponseDto(
-            ApiVersion: "1.0.0",
+        var tree = new TaskTreeIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: "idx-items-test",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
-            Stats: new QuestTreeIndexStatsDto(1, 2, 2, 0),
+            Stats: new TaskTreeIndexStatsDto(1, 2, 2, 0),
             Traders:
             [
-                new QuestTreeTraderDto(
+                new TaskTreeTraderDto(
                     PraporId,
                     "Prapor",
                     [
@@ -1340,7 +1340,7 @@ public sealed class ProgressionIntelAndPinsTests
                     ChangeRequirement = [],
                     ActiveQuests =
                     [
-                        CreateRepeatableQuest(
+                        CreateRepeatableTask(
                             "700000000000000000000001",
                             PraporId,
                             "Daily Items & Gunsmith",
@@ -1368,10 +1368,10 @@ public sealed class ProgressionIntelAndPinsTests
                     ],
                     InactiveQuests =
                     [
-                        CreateRepeatableQuest(
+                        CreateRepeatableTask(
                             "700000000000000000000002",
                             PraporId,
-                            "Inactive Quest",
+                            "Inactive Task",
                             "any",
                             QuestTypeEnum.Completion,
                             [
@@ -1414,7 +1414,7 @@ public sealed class ProgressionIntelAndPinsTests
         Assert.Equal(new RequiredItemCategoryCountDto(Total: 6, Fir: 3), categoryCounts[rootCategoryId]);
         Assert.Equal(new RequiredItemCategoryCountDto(Total: 0, Fir: 0), categoryCounts[emptyCategoryId]);
 
-        var profileDto = new QuestStatusProfileDto(ProfileAId, "Nyx", "Usec", 15, 50_000L);
+        var profileDto = new TaskStatusProfileDto(ProfileAId, "Nyx", "Usec", 15, 50_000L);
         var versionBefore = ProfileRequiredItemInventorySnapshotProvider.ComputeItemsVersion(
             profileDto,
             tree.IndexVersion,
@@ -1434,7 +1434,7 @@ public sealed class ProgressionIntelAndPinsTests
         Assert.NotEqual(versionBefore, versionAfter);
 
         // End-to-end provider build verifies active repeatable tracking + categoryCounts inclusion.
-        var tempDirectory = CreateTempDirectory("nqt-req-items-e2e");
+        var tempDirectory = CreateTempDirectory("nrc-req-items-e2e");
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
         try
         {
@@ -1442,18 +1442,18 @@ public sealed class ProgressionIntelAndPinsTests
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
-            var rewardExtractor = new QuestIndexRewardExtractor(
+            var rewardExtractor = new TaskIndexRewardExtractor(
                 displayNameResolver,
                 traderLocale,
                 hideoutLocale,
                 new SkillDisplayNameResolver(displayNameResolver));
             var assigner = new ObjectiveMapAssigner(
                 new ObjectiveMapTables(
-                    QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                    TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
                     SptLocationMapSignalCatalog.CreateForTests(),
                     mapLocale),
                 mapLocale);
-            var questIndexProvider = CreatePrepopulatedQuestIndexProvider(
+            var taskIndexProvider = CreatePrepopulatedTaskIndexProvider(
                 tree,
                 tempDirectory,
                 jsonUtil,
@@ -1476,7 +1476,7 @@ public sealed class ProgressionIntelAndPinsTests
             };
             var snapshotProvider = new ProfileRequiredItemInventorySnapshotProvider(
                 profileResolver,
-                questIndexProvider,
+                taskIndexProvider,
                 new ProfileInventoryCounter(),
                 new HideoutCatalogFileService(hideout, jsonUtil),
                 new RaidBoardSnapshotCache(),
@@ -1496,43 +1496,43 @@ public sealed class ProgressionIntelAndPinsTests
     }
 
     private static string ComputeVersion(
-        QuestStatusVersionKeys keys,
+        TaskStatusVersionKeys keys,
         long experience,
-        IReadOnlyDictionary<string, long> availableAfterUnlockUnixByQuestId,
-        IReadOnlyList<RepeatableQuestDto> repeatableQuests)
-        => ProfileQuestStatusSnapshotProvider.ComputeStatusVersion(
+        IReadOnlyDictionary<string, long> availableAfterUnlockUnixByTaskId,
+        IReadOnlyList<RepeatableTaskDto> repeatableTasks)
+        => ProfileTaskStatusSnapshotProvider.ComputeStatusVersion(
             keys,
             profileId: ProfileAId,
             nickname: "Nyx",
             side: "Usec",
             level: 33,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, Core.Models.QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, Core.Models.TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = Core.Models.QuestStatus.AvailableAfter
+                ["task-a"] = Core.Models.TaskStatus.AvailableAfter
             },
-            completedByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            completedByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
             taskConditionCounters: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
             indexVersion: "idx",
             experience: experience,
-            availableAfterUnlockUnixByQuestId: availableAfterUnlockUnixByQuestId,
-            repeatableQuests: repeatableQuests);
+            availableAfterUnlockUnixByTaskId: availableAfterUnlockUnixByTaskId,
+            repeatableTasks: repeatableTasks);
 
-    private static RepeatableQuestDto CreateRepeatableDto(string questId, string category, int currentCount)
+    private static RepeatableTaskDto CreateRepeatableDto(string taskId, string category, int currentCount)
         => new(
-            QuestId: questId,
+            TaskId: taskId,
             Category: category,
             TraderId: PraporId,
             TraderName: "Prapor",
             Title: "Daily Task",
-            Status: Core.Models.QuestStatus.Started,
+            Status: Core.Models.TaskStatus.Started,
             EndTimeUnix: 1_700_100_000L,
             XpReward: 1000,
             Rewards: [],
             Objectives:
             [
-                new RepeatableQuestObjectiveDto(
-                    ObjectiveId: $"{questId}:c1",
+                new RepeatableTaskObjectiveDto(
+                    ObjectiveId: $"{taskId}:c1",
                     ConditionId: "c1",
                     ConditionType: "Kills",
                     Text: "Eliminate 5 Scavs",
@@ -1542,49 +1542,49 @@ public sealed class ProgressionIntelAndPinsTests
                     State: ObjectiveProgressState.InProgress)
             ]);
 
-    private static QuestIndexProvider CreatePrepopulatedQuestIndexProvider(
-        QuestTreeIndexResponseDto tree,
+    private static TaskIndexProvider CreatePrepopulatedTaskIndexProvider(
+        TaskTreeIndexResponseDto tree,
         string tempDirectory,
         JsonUtil jsonUtil,
         ObjectiveMapAssigner assigner,
         MapLocaleResolver mapLocale,
         TraderLocaleResolver traderLocale,
         HideoutLocaleResolver hideoutLocale,
-        QuestIndexRewardExtractor rewardExtractor,
+        TaskIndexRewardExtractor rewardExtractor,
         SptDisplayNameResolver displayNameResolver,
         ISptLogger<NyxRaidCompanionMod> logger)
     {
-        var runtimeState = new QuestIndexRuntimeState();
-        var builder = new QuestIndexBuilder(
+        var runtimeState = new TaskIndexRuntimeState();
+        var builder = new TaskIndexBuilder(
             jsonUtil: jsonUtil,
             profileSelection: null!,
-            questVisibility: new QuestVisibilityStore(logger, IOPath.Combine(tempDirectory, "quest-visibility.json")),
+            taskVisibility: new TaskVisibilityStore(logger, IOPath.Combine(tempDirectory, "task-visibility.json")),
             seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
-            questConfig: null!,
+            taskConfig: null!,
             objectiveMapAssigner: assigner,
-            eventQuestCatalogFile: new EventQuestCatalogFileService(logger, CreateEmptyQuestConfig()),
+            eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(CreateEmptyTaskConfig())),
             mapLocale: mapLocale,
             traderLocale: traderLocale,
-            questAssortUnlockIndex: null!,
-            questServiceUnlockIndex: null!,
+            taskAssortUnlockIndex: null!,
+            taskServiceUnlockIndex: null!,
             hideoutLocale: hideoutLocale,
-            questProductionUnlockIndex: null!,
-            questSourceReader: null!,
+            taskProductionUnlockIndex: null!,
+            taskSourceReader: null!,
             rewardExtractor: rewardExtractor,
             logger: logger,
             displayNameResolver: displayNameResolver);
 
-        var buildPipeline = new QuestIndexBuildPipeline(runtimeState, builder, null!, logger);
-        var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
-        var provider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
+        var buildPipeline = new TaskIndexBuildPipeline(runtimeState, builder, null!, logger);
+        var warmupService = new TaskIndexWarmupService(runtimeState, buildPipeline, logger);
+        var provider = new TaskIndexProvider(runtimeState, buildPipeline, warmupService);
 
-        var indexDto = new QuestIndexResponseDto(
-            ApiVersion: "1.0.0",
+        var indexDto = new TaskIndexResponseDto(
+            ApiVersion: "1.1.0",
             IndexVersion: tree.IndexVersion,
             GeneratedAtUtc: tree.GeneratedAtUtc,
             BuildDurationMs: 0,
-            Stats: new QuestIndexStatsDto(tree.Stats.QuestCount, 0, tree.Stats.LeafCount),
-            Quests: []);
+            Stats: new TaskIndexStatsDto(tree.Stats.TaskCount, 0, tree.Stats.LeafCount),
+            Tasks: []);
 
         runtimeState.StoreSuccessfulBuild(
             indexDto,
@@ -1656,19 +1656,19 @@ public sealed class ProgressionIntelAndPinsTests
             CharacterData = new Characters { PmcData = pmc },
         };
 
-    private static QuestBranchDto CreateBranch(
-        string questId,
+    private static TaskBranchDto CreateBranch(
+        string taskId,
         string traderId,
-        IReadOnlyList<QuestLinkDtoV2>? unlockedBy = null,
-        IReadOnlyList<QuestConditionNodeDto>? objectives = null)
+        IReadOnlyList<TaskLinkDtoV2>? unlockedBy = null,
+        IReadOnlyList<TaskConditionNodeDto>? objectives = null)
         => new(
-            QuestId: questId,
-            QuestName: questId,
-            Title: questId,
+            TaskId: taskId,
+            TaskName: taskId,
+            Title: taskId,
             TraderId: traderId,
             MinLevel: 1,
             RequiredSide: "any",
-            PrerequisiteQuestIds: [],
+            PrerequisiteTaskIds: [],
             StartRequirements: [],
             Rewards: [],
             StartingItems: [],
@@ -1678,23 +1678,23 @@ public sealed class ProgressionIntelAndPinsTests
             AcceptDelaySecondsMax: null,
             LeadsTo: [],
             UnlockedBy: unlockedBy ?? [],
-            LinkedOtherTraderQuests: [],
+            LinkedOtherTraderTasks: [],
             Objectives: objectives ?? [],
             FailConditions: [],
             FailRules: []);
 
-    private static RepeatableQuest CreateRepeatableQuest(
-        string questId,
+    private static RepeatableQuest CreateRepeatableTask(
+        string taskId,
         string traderId,
         string name,
         string location,
-        QuestTypeEnum questType,
+        QuestTypeEnum taskType,
         List<QuestCondition> availableForFinish,
         List<Reward> successRewards,
         QuestStatusEnum? sptStatus = null)
         => new()
         {
-            Id = new MongoId(questId),
+            Id = new MongoId(taskId),
             CanShowNotificationsInGame = false,
             Conditions = new QuestConditionTypes
             {
@@ -1711,7 +1711,7 @@ public sealed class ProgressionIntelAndPinsTests
             TraderId = new MongoId(traderId),
             Location = location,
             Image = string.Empty,
-            Type = questType,
+            Type = taskType,
             IsKey = false,
             Restartable = true,
             InstantComplete = false,
@@ -1777,10 +1777,10 @@ public sealed class ProgressionIntelAndPinsTests
                 }));
         var templates = new SptItemTemplateCatalog(CreateEmptyTemplateTable());
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNameResolver = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(traders)),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -1885,7 +1885,7 @@ public sealed class ProgressionIntelAndPinsTests
             LeagueRanks = [],
         };
 
-    private static QuestConfig CreateEmptyQuestConfig()
+    private static QuestConfig CreateEmptyTaskConfig()
         => new()
         {
             MailRedeemTimeHours = [],

@@ -27,8 +27,8 @@ export type MapSource =
 /** Serialized as string via JsonStringEnumConverter in C# (`ObjectiveResolutionState`). */
 export type ObjectiveResolutionState = "Unresolved" | "Resolved" | "Unknown";
 
-/** Numeric EFT/SPT quest status ids (`QuestStatus` enum in C#). */
-export const QuestStatus = {
+/** Numeric EFT/SPT task status ids (`TaskStatus` enum in C#). */
+export const TaskStatus = {
   Locked: 0,
   AvailableForStart: 1,
   Started: 2,
@@ -41,7 +41,7 @@ export const QuestStatus = {
   AvailableAfter: 9,
 } as const;
 
-export type QuestStatus = (typeof QuestStatus)[keyof typeof QuestStatus];
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
 
 /** Numeric objective progress states (`ObjectiveProgressState` enum in C#). */
 export const ObjectiveProgressState = {
@@ -67,58 +67,59 @@ export interface ApiErrorResponseDto {
 }
 
 // ---------------------------------------------------------------------------
-// Quest Index Tree (/raidboard/api/index)
+// Task Index Tree (/raidboard/api/index)
 // ---------------------------------------------------------------------------
 
-export interface QuestTreeIndexResponseDto {
+export interface TaskTreeIndexResponseDto {
   apiVersion: string;
   indexVersion: string;
   generatedAtUtc: string;
   buildDurationMs: number;
-  stats: QuestTreeIndexStatsDto;
-  traders: QuestTreeTraderDto[];
+  stats: TaskTreeIndexStatsDto;
+  traders: TaskTreeTraderDto[];
 }
 
-export interface QuestTreeIndexStatsDto {
+export interface TaskTreeIndexStatsDto {
   traderCount: number;
-  questCount: number;
+  taskCount: number;
   leafCount: number;
   unresolvedLeafCount: number;
 }
 
-export interface QuestTreeTraderDto {
+export interface TaskTreeTraderDto {
   traderId: string;
   name: string | null;
-  quests: QuestBranchDto[];
+  tasks: TaskBranchDto[];
 }
 
-export interface QuestBranchDto {
-  questId: string;
-  questName: string;
+export interface TaskBranchDto {
+  taskId: string;
+  taskName: string;
   title: string | null;
   traderId: string;
   minLevel: number | null;
   requiredSide: string;
-  prerequisiteQuestIds: string[];
-  startRequirements: QuestStartRequirementDto[];
-  rewards: QuestRewardDto[];
-  startingItems: QuestRewardDto[];
-  failRewards: QuestRewardDto[];
+  prerequisiteTaskIds: string[];
+  startRequirements: TaskStartRequirementDto[];
+  rewards: TaskRewardDto[];
+  startingItems: TaskRewardDto[];
+  failRewards: TaskRewardDto[];
   completionState: string;
   acceptDelaySecondsMin: number | null;
   acceptDelaySecondsMax: number | null;
-  leadsTo: QuestLinkDtoV2[];
-  unlockedBy: QuestLinkDtoV2[];
-  linkedOtherTraderQuests: QuestLinkDtoV2[];
-  objectives: QuestConditionNodeDto[];
-  failConditions: QuestConditionNodeDto[];
-  failRules: QuestFailRuleDto[];
-  event?: QuestEventMetadataDto | null;
+  leadsTo: TaskLinkDtoV2[];
+  unlockedBy: TaskLinkDtoV2[];
+  linkedOtherTraderTasks: TaskLinkDtoV2[];
+  objectives: TaskConditionNodeDto[];
+  failConditions: TaskConditionNodeDto[];
+  failRules: TaskFailRuleDto[];
+  event?: TaskEventMetadataDto | null;
   isModded?: boolean;
-  requiredKeys?: QuestKeyRequirementDto[] | null;
+  requiredKeys?: TaskKeyRequirementDto[] | null;
+  description?: string | null;
 }
 
-export interface QuestKeyRequirementDto {
+export interface TaskKeyRequirementDto {
   templateId: string;
   label: string;
   mapId: string;
@@ -133,30 +134,35 @@ export interface OwnedKeyStatusDto {
   carriedCount: number;
   remainingUses?: number | null;
   maxUses?: number | null;
+  pouchRemainingUses?: number | null;
+  carriedRemainingUses?: number | null;
+  stashRemainingUses?: number | null;
+  exhaustedCount?: number;
 }
 
-export interface QuestConditionNodeDto {
+export interface TaskConditionNodeDto {
   objectiveId: string;
   conditionId: string;
   rootConditionId: string;
-  questId: string;
+  taskId: string;
   map: MapRefDto | null;
-  questType: string | null;
-  targetQuestId: string | null;
+  taskType: string | null;
+  targetTaskId: string | null;
   conditionText: string | null;
   requiredCount: number | null;
-  requiredItems: QuestItemRequirementDto[] | null;
+  requiredItems: TaskItemRequirementDto[] | null;
   completionState: string;
   conditionIndex: number | null;
   parentId: string | null;
   visibilityConditionTargets: string[];
-  children: QuestConditionNodeDto[];
-  weaponAssembly?: QuestWeaponAssemblyRequirementDto | null;
-  raidConstraints?: QuestRaidConstraintsDto | null;
+  children: TaskConditionNodeDto[];
+  weaponAssembly?: TaskWeaponAssemblyRequirementDto | null;
+  raidConstraints?: TaskRaidConstraintsDto | null;
   exitName?: string | null;
+  killTargets?: string[] | null;
 }
 
-export interface QuestRaidConstraintsDto {
+export interface TaskRaidConstraintsDto {
   daytimeFrom?: number | null;
   daytimeTo?: number | null;
   weaponTpls?: string[] | null;
@@ -169,19 +175,28 @@ export interface QuestRaidConstraintsDto {
   equipmentGroupLabels?: string[][] | null;
   equipmentExclusiveGroups?: string[][] | null;
   equipmentExclusiveGroupLabels?: string[][] | null;
-  distance?: QuestNumericComparisonDto | null;
+  distance?: TaskNumericComparisonDto | null;
+  bodyParts?: string[] | null;
+  weaponCalibers?: string[] | null;
+  healthEffects?: unknown[] | null;
+  distanceMin?: TaskNumericComparisonDto | null;
+  distanceMax?: TaskNumericComparisonDto | null;
+  exitStatuses?: string[] | null;
+  plantTimeSeconds?: number | null;
+  oneSessionOnly?: boolean;
 }
 
-export interface QuestLinkDtoV2 {
+export interface TaskLinkDtoV2 {
   trigger: string;
-  sourceQuestId: string;
-  targetQuestId: string;
+  sourceTaskId: string;
+  targetTaskId: string;
   targetTraderId: string | null;
   targetStatuses: number[] | null;
   availableAfterSeconds?: number | null;
+  availableAfterSecondsMax?: number | null;
 }
 
-export interface QuestRewardDto {
+export interface TaskRewardDto {
   type: string;
   label: string | null;
   amount: number | null;
@@ -189,27 +204,30 @@ export interface QuestRewardDto {
   stage?: string | null;
   targetTraderId?: string | null;
   standingDelta?: number | null;
+  findInRaid?: boolean;
+  targetTaskId?: string | null;
+  standingValue?: number | null;
 }
 
-export interface QuestStartRequirementDto {
+export interface TaskStartRequirementDto {
   kind: string;
   compareMethod?: string | null;
   value?: number | null;
-  questId?: string | null;
+  taskId?: string | null;
   traderId?: string | null;
   statuses?: number[] | null;
   availableAfterSecondsMin?: number | null;
   availableAfterSecondsMax?: number | null;
 }
 
-export interface QuestFailRuleDto {
+export interface TaskFailRuleDto {
   rootConditionId: string;
   rootConditionType: string | null;
   category: string;
   triggerKind: string;
   effectKind: string;
   effectScope: string;
-  targetQuestId?: string | null;
+  targetTaskId?: string | null;
   targetStatuses?: number[] | null;
   triggerConditionTypes?: string[] | null;
   targetIds?: string[] | null;
@@ -224,46 +242,49 @@ export interface QuestFailRuleDto {
   oneSessionOnly?: boolean | null;
   isResetOnConditionFailed?: boolean | null;
   doNotResetIfCounterCompleted?: boolean | null;
+  counterThreshold?: number | null;
 }
 
-export interface QuestEventMetadataDto {
+export type TaskFailConditionRuleDto = TaskFailRuleDto;
+
+export interface TaskEventMetadataDto {
   isOfferGate: boolean;
-  gateQuestIds: string[];
+  gateTaskIds: string[];
   categories: string[];
 }
 
-export interface QuestNumericComparisonDto {
+export interface TaskNumericComparisonDto {
   compareMethod: string;
   value: number;
 }
 
-export interface QuestWeaponAssemblyRequirementDto {
+export interface TaskWeaponAssemblyRequirementDto {
   targetItemTpls: string[];
   containsItemTpls: string[];
   requiredCategoryIds: string[];
   targetItemLabels?: string[] | null;
   containsItemLabels?: string[] | null;
   requiredCategoryLabels?: string[] | null;
-  durability: QuestNumericComparisonDto | null;
-  ergonomics: QuestNumericComparisonDto | null;
-  recoil: QuestNumericComparisonDto | null;
-  magazineCapacity: QuestNumericComparisonDto | null;
-  weight: QuestNumericComparisonDto | null;
-  width: QuestNumericComparisonDto | null;
-  height: QuestNumericComparisonDto | null;
-  baseAccuracy: QuestNumericComparisonDto | null;
-  effectiveDistance: QuestNumericComparisonDto | null;
-  muzzleVelocity: QuestNumericComparisonDto | null;
-  emptyTacticalSlot: QuestNumericComparisonDto | null;
+  durability: TaskNumericComparisonDto | null;
+  ergonomics: TaskNumericComparisonDto | null;
+  recoil: TaskNumericComparisonDto | null;
+  magazineCapacity: TaskNumericComparisonDto | null;
+  weight: TaskNumericComparisonDto | null;
+  width: TaskNumericComparisonDto | null;
+  height: TaskNumericComparisonDto | null;
+  baseAccuracy: TaskNumericComparisonDto | null;
+  effectiveDistance: TaskNumericComparisonDto | null;
+  muzzleVelocity: TaskNumericComparisonDto | null;
+  emptyTacticalSlot: TaskNumericComparisonDto | null;
 }
 
-export interface QuestItemRequirementDto {
+export interface TaskItemRequirementDto {
   targetItemTpls: string[];
   targetItemLabels: string[] | null;
   quantity: number;
   foundInRaid: boolean;
   targetMatch: string;
-  isQuestItem?: boolean | null;
+  isTaskItem?: boolean | null;
   dogtagLevel?: number | null;
   minDurability?: number | null;
   maxDurability?: number | null;
@@ -290,6 +311,15 @@ export interface RaidBoardMetaTraderDto {
   loyaltyThresholds?: TraderLoyaltyThresholdDto[] | null;
 }
 
+export interface MapExfilRequirementDto {
+  passageRequirement?: string | null;
+  requiredItemTpl?: string | null;
+  requiredItemLabel?: string | null;
+  requiredItemCount?: number | null;
+  requiredSlot?: string | null;
+  requirementTip?: string | null;
+}
+
 export interface MapExfilDto {
   exitName: string;
   displayName: string;
@@ -300,6 +330,7 @@ export interface MapExfilDto {
   requiredSlot?: string | null;
   requirementTip?: string | null;
   eligibleForPmc?: boolean | null;
+  requirements?: MapExfilRequirementDto[] | null;
 }
 
 export interface RaidBoardMetaMapDto {
@@ -321,6 +352,7 @@ export interface TraderOfferCostItemDto {
 }
 
 export interface TraderItemOfferDto {
+  isRotatingStock?: boolean;
   assortId: string;
   itemTpl: string;
   traderId: string;
@@ -328,22 +360,46 @@ export interface TraderItemOfferDto {
   loyaltyLevel: number;
   isBarter: boolean;
   costs: TraderOfferCostItemDto[];
-  requiredQuestId?: string | null;
-  requiredQuestStage?: string | null;
+  requiredTaskId?: string | null;
+  requiredTaskStage?: string | null;
   buyRestrictionMax?: number | null;
+  roubleEquivalent?: number | null;
+  bundleItemTpl?: string | null;
+  bundleItemLabel?: string | null;
+}
+
+export interface ItemHandbookEntryDto {
+  icon: string | null;
+  iconUrl: string | null;
+  priceRub: number;
+}
+
+export interface MapBossSpawnDto {
+  bossId: string;
+  displayName: string;
+  spawnChance: number;
+  isNightOnly?: boolean;
+  zone?: string | null;
 }
 
 export interface RaidBoardMetaDto {
+  traderPurchasesAreFir?: boolean;
+  tarkovTimeAcceleration?: number;
+  serverTimeUtcMs?: number;
+  mapBossSpawns?: Record<string, MapBossSpawnDto[]>;
   modVersion: string;
   indexVersion: string;
   indexState: IndexBuildStateSnapshotDto;
-  collectorQuestId: string;
+  collectorTaskId: string;
   localeCode?: string;
   pmcLevelCumulativeXp?: number[] | null;
+  fleaMarketMinLevel?: number | null;
+  traderPurchasesAreFoundInRaid?: boolean | null;
   traders: RaidBoardMetaTraderDto[];
   maps: RaidBoardMetaMapDto[];
   specialItemTpls: string[];
   traderOffers?: Record<string, TraderItemOfferDto[]> | null;
+  itemHandbook?: Record<string, ItemHandbookEntryDto>;
 }
 
 // ---------------------------------------------------------------------------
@@ -368,15 +424,17 @@ export interface SetProfileRequestDto {
 
 export interface SetProfileResponseDto {
   ok: boolean;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
 }
 
-export interface PinnedQuestsResponseDto {
+export interface PinnedTasksResponseDto {
   ok: boolean;
   profileId: string;
-  pinnedQuestIds: string[];
+  initialized?: boolean;
+  pinnedTaskIds: string[];
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
+  pinnedItemTpls?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -384,6 +442,9 @@ export interface PinnedQuestsResponseDto {
 // ---------------------------------------------------------------------------
 
 export interface RaidBoardVersionsResponseDto {
+  inRaid?: boolean;
+  inRaidLocation?: string | null;
+  inRaidCharacter?: string | null;
   apiVersion: string;
   indexVersion: string;
   profileId: string;
@@ -392,13 +453,41 @@ export interface RaidBoardVersionsResponseDto {
   hideoutVersion: string;
   skillsVersion: string;
   achievementsVersion: string;
+  settingsVersion?: string;
 }
 
 // ---------------------------------------------------------------------------
-// Quest Status (/raidboard/api/status)
+// Task Status (/raidboard/api/status)
 // ---------------------------------------------------------------------------
 
-export interface QuestStatusProfileDto {
+export interface PrestigeConditionProgressDto {
+  id: string;
+  label: string;
+  current: number;
+  required: number;
+  isMet: boolean;
+}
+
+export interface PrestigeTierDto {
+  level: number;
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  conditions: PrestigeConditionProgressDto[];
+  metCount: number;
+  totalCount: number;
+}
+
+export interface ProfilePrestigeSummaryDto {
+  currentLevel: number;
+  currentIconUrl: string | null;
+  nextTier: PrestigeTierDto | null;
+  maxLevel: number;
+}
+
+export interface TaskStatusProfileDto {
+  prestigeLevel?: number;
+  prestige?: ProfilePrestigeSummaryDto | null;
   profileId: string;
   nickname: string;
   side: string;
@@ -406,15 +495,15 @@ export interface QuestStatusProfileDto {
   experience?: number;
 }
 
-export interface QuestStatusStatsDto {
-  questCount: number;
+export interface TaskStatusStatsDto {
+  taskCount: number;
   objectiveCount: number;
   completeObjectiveCount: number;
   inProgressObjectiveCount: number;
   unknownObjectiveCount: number;
 }
 
-export interface QuestStatusTraderInfoDto {
+export interface TaskStatusTraderInfoDto {
   traderId: string;
   loyaltyLevel: number;
   salesSum: number;
@@ -424,34 +513,34 @@ export interface QuestStatusTraderInfoDto {
   disabled: boolean;
 }
 
-export interface QuestStatusObjectiveProgressDto {
+export interface TaskStatusObjectiveProgressDto {
   current: number;
   required: number;
   percent: number;
 }
 
-export interface QuestStatusObjectiveQuantityDto {
+export interface TaskStatusObjectiveQuantityDto {
   current: number;
   required: number;
 }
 
-export interface QuestStatusObjectiveDto {
+export interface TaskStatusObjectiveDto {
   objectiveId: string;
   conditionId: string;
   state: ObjectiveProgressState;
-  progress: QuestStatusObjectiveProgressDto | null;
-  quantity: QuestStatusObjectiveQuantityDto | null;
+  progress: TaskStatusObjectiveProgressDto | null;
+  quantity: TaskStatusObjectiveQuantityDto | null;
 }
 
-export interface QuestStatusQuestDto {
-  questId: string;
-  status: QuestStatus;
+export interface TaskStatusTaskDto {
+  taskId: string;
+  status: TaskStatus;
   completedConditionIds: string[];
-  objectives: QuestStatusObjectiveDto[];
+  objectives: TaskStatusObjectiveDto[];
   availableAfterUnlockUnix?: number | null;
 }
 
-export interface RepeatableQuestObjectiveDto {
+export interface RepeatableTaskObjectiveDto {
   objectiveId: string;
   conditionId: string;
   conditionType: string | null;
@@ -460,45 +549,45 @@ export interface RepeatableQuestObjectiveDto {
   requiredCount: number;
   currentCount: number;
   state: ObjectiveProgressState;
-  requiredItems?: QuestItemRequirementDto[] | null;
-  raidConstraints?: QuestRaidConstraintsDto | null;
+  requiredItems?: TaskItemRequirementDto[] | null;
+  raidConstraints?: TaskRaidConstraintsDto | null;
 }
 
-export interface RepeatableQuestDto {
-  questId: string;
+export interface RepeatableTaskDto {
+  taskId: string;
   category: string;
   traderId: string;
   traderName: string;
   title: string;
-  status: QuestStatus;
+  status: TaskStatus;
   endTimeUnix: number | null;
   xpReward: number;
-  rewards: QuestRewardDto[];
-  objectives: RepeatableQuestObjectiveDto[];
+  rewards: TaskRewardDto[];
+  objectives: RepeatableTaskObjectiveDto[];
 }
 
-export interface QuestStatusUnchangedResponseDto {
+export interface TaskStatusUnchangedResponseDto {
   apiVersion: string;
   indexVersion: string;
   statusVersion: string;
   generatedAtUtc: string;
   unchanged: boolean;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
 }
 
-export interface QuestStatusResponseDto {
+export interface TaskStatusResponseDto {
   apiVersion: string;
   indexVersion: string;
   statusVersion: string;
   generatedAtUtc: string;
-  stats: QuestStatusStatsDto;
-  profile: QuestStatusProfileDto;
-  traders: QuestStatusTraderInfoDto[];
-  quests: QuestStatusQuestDto[];
-  repeatableQuests?: RepeatableQuestDto[] | null;
+  stats: TaskStatusStatsDto;
+  profile: TaskStatusProfileDto;
+  traders: TaskStatusTraderInfoDto[];
+  tasks: TaskStatusTaskDto[];
+  repeatableTasks?: RepeatableTaskDto[] | null;
 }
 
-export type QuestStatusApiResponse = QuestStatusResponseDto | QuestStatusUnchangedResponseDto;
+export type TaskStatusApiResponse = TaskStatusResponseDto | TaskStatusUnchangedResponseDto;
 
 // ---------------------------------------------------------------------------
 // Required Items Inventory (/raidboard/api/items)
@@ -509,9 +598,11 @@ export interface RequiredItemInventoryStackDto {
   count: number;
   foundInRaid: boolean;
   dogtagLevel?: number | null;
+  dogtagSide?: string | null;
   durabilityPercent?: number | null;
   isEncoded?: boolean | null;
   equippedCount?: number | null;
+  carriedCount?: number;
 }
 
 export interface RequiredItemInventoryUnchangedResponseDto {
@@ -520,7 +611,7 @@ export interface RequiredItemInventoryUnchangedResponseDto {
   itemsVersion: string;
   generatedAtUtc: string;
   unchanged: boolean;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
   trackedTemplateCount: number;
 }
 
@@ -548,9 +639,10 @@ export interface CarriedLoadoutItemDto {
   count: number;
   firCount: number;
   inSecuredContainerCount: number;
+  inSpecialSlotCount?: number;
 }
 
-export interface QuestInventoryItemDto {
+export interface TaskInventoryItemDto {
   itemId: string;
   templateId: string;
   label: string;
@@ -560,21 +652,43 @@ export interface PmcLoadoutSnapshotDto {
   equippedWeapons: EquippedWeaponSnapshotDto[];
   equippedGear: LoadoutItemRefDto[];
   carriedItems: CarriedLoadoutItemDto[];
-  questRaidItems: QuestInventoryItemDto[];
-  questStashItems: QuestInventoryItemDto[];
+  taskRaidItems: TaskInventoryItemDto[];
+  taskStashItems: TaskInventoryItemDto[];
+}
+
+export interface CashBalancesDto {
+  rub: number;
+  usd: number;
+  eur: number;
+}
+
+export interface ScavInventoryItemDto {
+  templateId: string;
+  count: number;
+  label?: string | null;
+}
+
+export interface StashWeaponDurabilityDto {
+  templateId: string;
+  durability: number;
+  maxDurability: number;
 }
 
 export interface RequiredItemInventoryResponseDto {
+  scavItems?: ScavInventoryItemDto[];
+  categoryMatchedItemNames?: Record<string, string[]>;
+  stashWeaponDurabilities?: StashWeaponDurabilityDto[];
   apiVersion: string;
   indexVersion: string;
   itemsVersion: string;
   generatedAtUtc: string;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
   trackedTemplateCount: number;
   items: RequiredItemInventoryStackDto[];
   categoryCounts?: Record<string, RequiredItemCategoryCountDto> | null;
   loadout?: PmcLoadoutSnapshotDto | null;
   ownedKeys?: OwnedKeyStatusDto[] | null;
+  cashBalances?: CashBalancesDto | null;
 }
 
 export type RequiredItemInventoryApiResponse =
@@ -626,6 +740,7 @@ export interface HideoutCraftIngredientDto {
   isTool: boolean;
   requiresFoundInRaid: boolean;
   inStashCount: number;
+  inActiveCraftCount?: number;
 }
 
 export interface HideoutCraftRecipeDto {
@@ -637,8 +752,10 @@ export interface HideoutCraftRecipeDto {
   endProductLabel: string;
   count: number;
   productionTimeSeconds: number;
-  requiredQuestIds: string[];
+  requiredTaskIds: string[];
   ingredients: HideoutCraftIngredientDto[];
+  isLocked?: boolean;
+  isUnlocked?: boolean;
 }
 
 export interface HideoutActiveCraftDto {
@@ -655,6 +772,8 @@ export interface HideoutActiveCraftDto {
   isContinuous: boolean;
   isScavCase: boolean;
   isCultistCircle: boolean;
+  isPaused?: boolean;
+  remainingSeconds?: number | null;
 }
 
 export interface HideoutProgressUnchangedResponseDto {
@@ -662,14 +781,14 @@ export interface HideoutProgressUnchangedResponseDto {
   hideoutVersion: string;
   generatedAtUtc: string;
   unchanged: boolean;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
 }
 
 export interface HideoutProgressResponseDto {
   apiVersion: string;
   hideoutVersion: string;
   generatedAtUtc: string;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
   areas: HideoutAreaProgressDto[];
   hideoutFirPolicy?: HideoutFirPolicy | string | null;
   craftRecipes?: HideoutCraftRecipeDto[] | null;
@@ -684,9 +803,9 @@ export type HideoutProgressApiResponse =
 // Skill Progress (/raidboard/api/skills)
 // ---------------------------------------------------------------------------
 
-export interface SkillRequirementProgressDto {
-  questId: string;
-  questTitle: string;
+export interface SkillProgressTaskRequirementDto {
+  taskId: string;
+  taskTitle: string;
   traderName: string;
   objectiveId: string;
   requiredLevel: number;
@@ -702,7 +821,7 @@ export interface SkillProgressGroupDto {
   currentLevelStartXp: number;
   nextLevelXp: number;
   isElite: boolean;
-  requirements: SkillRequirementProgressDto[];
+  requirements: SkillProgressTaskRequirementDto[];
 }
 
 export interface SkillProgressUnchangedResponseDto {
@@ -711,7 +830,7 @@ export interface SkillProgressUnchangedResponseDto {
   skillsVersion: string;
   generatedAtUtc: string;
   unchanged: boolean;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
 }
 
 export interface SkillProgressResponseDto {
@@ -719,7 +838,7 @@ export interface SkillProgressResponseDto {
   indexVersion: string;
   skillsVersion: string;
   generatedAtUtc: string;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
   groups: SkillProgressGroupDto[];
 }
 
@@ -757,7 +876,8 @@ export interface AchievementEntryDto {
   showProgress: boolean;
   progressBarEnabled: boolean;
   conditions: AchievementConditionProgressDto[];
-  rewards: QuestRewardDto[];
+  rewards: TaskRewardDto[];
+  isUnobtainable?: boolean;
 }
 
 export interface AchievementProgressSummaryDto {
@@ -776,14 +896,14 @@ export interface AchievementProgressUnchangedResponseDto {
   achievementsVersion: string;
   generatedAtUtc: string;
   unchanged: true;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
 }
 
 export interface AchievementProgressResponseDto {
   apiVersion: string;
   achievementsVersion: string;
   generatedAtUtc: string;
-  profile: QuestStatusProfileDto;
+  profile: TaskStatusProfileDto;
   summary: AchievementProgressSummaryDto;
   achievements: AchievementEntryDto[];
 }
@@ -798,7 +918,7 @@ export type AchievementProgressApiResponse =
 
 export type EventVisibilityMode = "auto" | "show" | "hide";
 
-export interface QuestVisibilityEffectiveDto {
+export interface TaskVisibilityEffectiveDto {
   christmas: boolean;
   halloween: boolean;
   mortarStrikes: boolean;
@@ -806,42 +926,42 @@ export interface QuestVisibilityEffectiveDto {
   arena: boolean;
 }
 
-export interface QuestVisibilitySptStateDto {
+export interface TaskVisibilitySptStateDto {
   automaticDetectionEnabled: boolean;
   christmasActive: boolean;
   halloweenActive: boolean;
-  showNonSeasonalEventQuests: boolean;
+  showNonSeasonalEventTasks: boolean;
 }
 
-export interface QuestVisibilitySettingsDto {
+export interface TaskVisibilitySettingsDto {
   christmasMode?: EventVisibilityMode;
   halloweenMode?: EventVisibilityMode;
   mortarStrikesMode?: EventVisibilityMode;
   otherEventsMode?: EventVisibilityMode;
-  showArenaQuests: boolean;
-  effective?: QuestVisibilityEffectiveDto;
-  sptState?: QuestVisibilitySptStateDto;
+  showArenaTasks: boolean;
+  effective?: TaskVisibilityEffectiveDto;
+  sptState?: TaskVisibilitySptStateDto;
 }
 
-export interface UpdateQuestVisibilityRequestDto {
+export interface UpdateTaskVisibilityRequestDto {
   christmasMode?: EventVisibilityMode;
   halloweenMode?: EventVisibilityMode;
   mortarStrikesMode?: EventVisibilityMode;
   otherEventsMode?: EventVisibilityMode;
-  showArenaQuests?: boolean;
+  showArenaTasks?: boolean;
 }
 
-export interface QuestVisibilityUpdateResponseDto {
+export interface TaskVisibilityUpdateResponseDto {
   ok: boolean;
   kicked: boolean;
-  settings?: QuestVisibilitySettingsDto;
+  settings?: TaskVisibilitySettingsDto;
   christmasMode?: EventVisibilityMode;
   halloweenMode?: EventVisibilityMode;
   mortarStrikesMode?: EventVisibilityMode;
   otherEventsMode?: EventVisibilityMode;
-  showArenaQuests?: boolean;
-  effective?: QuestVisibilityEffectiveDto;
-  sptState?: QuestVisibilitySptStateDto;
+  showArenaTasks?: boolean;
+  effective?: TaskVisibilityEffectiveDto;
+  sptState?: TaskVisibilitySptStateDto;
 }
 
 export interface LocaleLanguageDto {
@@ -867,9 +987,10 @@ export interface SetLocaleResponseDto {
   kicked?: boolean;
 }
 
-export interface QuestNotesResponseDto {
+export interface TaskNotesResponseDto {
   ok: boolean;
   profileId: string;
+  initialized?: boolean;
   notes: Record<string, string>;
 }
 

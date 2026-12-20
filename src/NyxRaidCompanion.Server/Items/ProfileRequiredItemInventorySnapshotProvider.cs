@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,14 +8,20 @@ using System.Text;
 using System.Threading;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Status;
+using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Utils.Json;
 
 namespace NyxRaidCompanion.Server.Items;
 
@@ -22,12 +29,18 @@ namespace NyxRaidCompanion.Server.Items;
 public sealed class ProfileRequiredItemInventorySnapshotProvider
 {
     private const string ApiVersion = RaidBoardVersions.ApiVersion;
+    private const string RubTemplateId = "5449016a4bdc2d6f028b456f";
+    private const string UsdTemplateId = "5696686a4bdc2da3298b456a";
+    private const string EurTemplateId = "569668774bdc2da2298b4568";
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
+    private static readonly Lazy<JsonUtil> s_fallbackJsonUtil = new(
+        static () => new JsonUtil([new SptJsonConverterRegistrator()]));
     private static readonly object StaticTemplateCacheGate = new();
     private static StaticTemplateCacheEntry? s_staticTemplateCache;
 
+    private readonly SaveServer? _saveServer;
     private readonly SelectedPmcProfileResolver _profileResolver;
-    private readonly QuestIndexProvider _questIndexProvider;
+    private readonly TaskIndexProvider _taskIndexProvider;
     private readonly ProfileInventoryCounter _inventoryCounter;
     private readonly HideoutCatalogFileService _hideoutCatalog;
     private readonly RaidBoardSnapshotCache _snapshotCache;
@@ -36,11 +49,13 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private readonly SptDisplayNameResolver? _displayNameResolver;
     private readonly PmcLoadoutSnapshotExtractor _loadoutExtractor;
     private readonly HideoutProductionCatalogFileService? _productionCatalog;
-    private readonly QuestKeyCatalog? _questKeyCatalog;
+    private readonly TaskKeyCatalog? _taskKeyCatalog;
+    private readonly SptMapExfilCatalog? _mapExfilCatalog;
+    private readonly SptTraderAssortOfferCatalog? _traderAssortOffers;
 
     public ProfileRequiredItemInventorySnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
-        QuestIndexProvider questIndexProvider,
+        TaskIndexProvider taskIndexProvider,
         ProfileInventoryCounter inventoryCounter,
         HideoutCatalogFileService hideoutCatalog,
         RaidBoardSnapshotCache snapshotCache,
@@ -49,10 +64,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         SptDisplayNameResolver? displayNameResolver = null,
         PmcLoadoutSnapshotExtractor? loadoutExtractor = null,
         HideoutProductionCatalogFileService? productionCatalog = null,
-        QuestKeyCatalog? questKeyCatalog = null)
+        TaskKeyCatalog? taskKeyCatalog = null,
+        SptMapExfilCatalog? mapExfilCatalog = null,
+        SptTraderAssortOfferCatalog? traderAssortOffers = null,
+        SaveServer? saveServer = null)
     {
+        _saveServer = saveServer;
         _profileResolver = profileResolver;
-        _questIndexProvider = questIndexProvider;
+        _taskIndexProvider = taskIndexProvider;
         _inventoryCounter = inventoryCounter;
         _hideoutCatalog = hideoutCatalog;
         _snapshotCache = snapshotCache;
@@ -61,7 +80,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         _displayNameResolver = displayNameResolver;
         _loadoutExtractor = loadoutExtractor ?? new PmcLoadoutSnapshotExtractor();
         _productionCatalog = productionCatalog;
-        _questKeyCatalog = questKeyCatalog;
+        _taskKeyCatalog = taskKeyCatalog;
+        _mapExfilCatalog = mapExfilCatalog;
+        _traderAssortOffers = traderAssortOffers;
+    }
+
+    internal static void InvalidateStaticCache()
+    {
+        lock (StaticTemplateCacheGate)
+        {
+            Volatile.Write(ref s_staticTemplateCache, null);
+        }
     }
 
     public RequiredItemInventoryVersionResponseDto BuildVersion(string? requestedProfileId = null)
@@ -71,23 +100,25 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         => Build(PrepareSnapshot(requestedProfileId));
 
     internal RequiredItemInventoryVersionResponseDto BuildVersion(
-        SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto tree)
+        SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
         => BuildVersion(PrepareSnapshot(resolved, tree));
 
     internal PreparedRequiredItemInventorySnapshot PrepareSnapshot(string? requestedProfileId = null)
         => PrepareSnapshot(new SelectedPmcProfileResult(_profileResolver.Resolve(requestedProfileId)), tree: null);
 
-    private PreparedRequiredItemInventorySnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto? tree)
+    private PreparedRequiredItemInventorySnapshot PrepareSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
+        var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         return _snapshotCache.GetOrCreate(
             "required-items",
             resolved.ProfileId,
             SnapshotCacheLifetime,
-            () => PrepareSnapshotCore(resolved, tree ?? _questIndexProvider.GetOrBuildTree()),
-            cached => tree is null || cached.Version.IndexVersion == tree.IndexVersion);
+            () => PrepareSnapshotCore(resolved, effectiveTree),
+            cached => string.Equals(cached.Version.Profile.Side, resolved.Profile.Side, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.Version.IndexVersion, effectiveTree.IndexVersion, StringComparison.Ordinal));
     }
 
-    private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, QuestTreeIndexResponseDto tree)
+    private PreparedRequiredItemInventorySnapshot PrepareSnapshotCore(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto tree)
     {
         var pmc = resolved.PmcData;
         var hideoutAreas = _hideoutCatalog.LoadAreas(out var hideoutCatalogVersion);
@@ -96,7 +127,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             ? _productionCatalog.LoadRecipes(out productionCatalogVersion)
             : Array.Empty<HideoutProductionRecipeDefinition>();
 
-        var keyTemplateIds = _questKeyCatalog?.GetAllKeyTemplateIds();
+        var keyTemplateIds = _taskKeyCatalog?.GetAllKeyTemplateIds();
         var templates = GetOrBuildStaticTemplates(
             tree,
             hideoutAreas,
@@ -104,8 +135,22 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             productionRecipes,
             productionCatalogVersion,
             keyTemplateIds,
-            _questKeyCatalog?.Version ?? string.Empty);
-        var relevantTemplateIds = ResolveRelevantTemplateIds(templates.TemplateIds, pmc, _jsonUtil);
+            _taskKeyCatalog?.Version ?? string.Empty);
+        var relevantTemplateIds = ResolveRelevantTemplateIds(templates.TemplateIds, pmc, _jsonUtil, productionRecipes);
+        if (_mapExfilCatalog is not null || _traderAssortOffers is not null)
+        {
+            var expandedTemplateIds = new HashSet<string>(relevantTemplateIds, StringComparer.OrdinalIgnoreCase);
+            AddExfilTemplateIds(expandedTemplateIds, tree, _mapExfilCatalog);
+            if (_traderAssortOffers is not null)
+            {
+                AddBarterCostTemplateIds(
+                    expandedTemplateIds,
+                    _traderAssortOffers.GetOffersByTemplateIds(expandedTemplateIds),
+                    _itemTemplateCatalog);
+            }
+
+            relevantTemplateIds = expandedTemplateIds;
+        }
 
         var inventory = resolved.GetInventory();
         var (loadout, equippedItemIds) = _loadoutExtractor.ExtractWithEquippedIds(inventory, _displayNameResolver);
@@ -121,20 +166,27 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             : Array.Empty<OwnedKeyStatusDto>();
 
         var requiredCategoryIds = templates.RequiredCategoryIds;
+        var names = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         var categoryCounts = requiredCategoryIds.Count > 0 && _itemTemplateCatalog is not null
-            ? CountRequiredCategories(inventory, requiredCategoryIds, _itemTemplateCatalog)
+            ? CountRequiredCategories(inventory, requiredCategoryIds, _itemTemplateCatalog, names, _displayNameResolver)
             : null;
+
+        var cashBalances = ExtractCashBalances(inventory);
+        var details = new InventoryDetails(
+            ReadScavItems(resolved.ProfileId, relevantTemplateIds),
+            names,
+            ReadWeaponDurabilities(inventory, relevantTemplateIds));
 
         var profile = resolved.Profile;
         var version = new RequiredItemInventoryVersionResponseDto(
             ApiVersion,
             tree.IndexVersion,
-            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts, loadout, ownedKeys),
+            ComputeItemsVersion(profile, tree.IndexVersion, relevantTemplateIds, stacks, categoryCounts, loadout, ownedKeys, cashBalances, details),
             DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
             profile,
             relevantTemplateIds.Count);
 
-        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts, loadout, ownedKeys);
+        return new PreparedRequiredItemInventorySnapshot(version, stacks, categoryCounts, loadout, ownedKeys, cashBalances, details);
     }
 
     internal static RequiredItemInventoryVersionResponseDto BuildVersion(
@@ -152,7 +204,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             prepared.Stacks,
             prepared.CategoryCounts,
             prepared.Loadout,
-            prepared.OwnedKeys);
+            prepared.OwnedKeys,
+            prepared.CashBalances,
+            prepared.Details?.ScavItems,
+            prepared.Details?.CategoryMatchedItemNames,
+            prepared.Details?.StashWeaponDurabilities);
 
     internal static RequiredItemInventoryUnchangedResponseDto BuildUnchanged(
         RequiredItemInventoryVersionResponseDto version)
@@ -165,19 +221,19 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             version.Profile,
             version.TrackedTemplateCount);
 
-    internal static IReadOnlySet<string> ExtractRelevantTemplateIds(QuestTreeIndexResponseDto tree)
+    internal static IReadOnlySet<string> ExtractRelevantTemplateIds(TaskTreeIndexResponseDto tree)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var quest in tree.Traders.SelectMany(static trader => trader.Quests))
+        foreach (var task in tree.Traders.SelectMany(static trader => trader.Tasks))
         {
-            AddRelevantTemplateIds(quest.Objectives, result);
+            AddRelevantTemplateIds(task.Objectives, result);
         }
 
         return result;
     }
 
     internal static void AddRelevantTemplateIds(
-        IReadOnlyList<QuestConditionNodeDto>? objectives,
+        IReadOnlyList<TaskConditionNodeDto>? objectives,
         ISet<string> result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -186,7 +242,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             return;
         }
 
-        var stack = new Stack<QuestConditionNodeDto>(objectives);
+        var stack = new Stack<TaskConditionNodeDto>(objectives);
         while (stack.Count > 0)
         {
             var objective = stack.Pop();
@@ -194,13 +250,18 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             {
                 foreach (var requirement in objective.RequiredItems)
                 {
-                    if (requirement.IsQuestItem == true)
+                    if (requirement.IsTaskItem == true)
                     {
                         continue;
                     }
 
                     AddNormalizedTemplateIds(requirement.TargetItemTpls, result);
                 }
+            }
+
+            foreach (var tpl in EnumerateRaidConstraintTemplateIds(objective.RaidConstraints))
+            {
+                result.Add(tpl);
             }
 
             if (objective.WeaponAssembly is { } weaponAssembly)
@@ -217,6 +278,109 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             foreach (var child in objective.Children)
             {
                 stack.Push(child);
+            }
+        }
+    }
+
+    internal static IEnumerable<string> EnumerateRaidConstraintTemplateIds(TaskRaidConstraintsDto? constraints)
+    {
+        if (constraints is null)
+        {
+            return [];
+        }
+
+        return (constraints.WeaponTpls ?? [])
+            .Concat((constraints.WeaponModGroups ?? []).SelectMany(static group => group))
+            .Concat((constraints.EquipmentGroups ?? []).SelectMany(static group => group))
+            .Where(static tpl => !string.IsNullOrWhiteSpace(tpl))
+            .Select(static tpl => tpl.Trim());
+    }
+
+    internal static void AddExfilTemplateIds(
+        ISet<string> templateIds, TaskTreeIndexResponseDto tree, SptMapExfilCatalog? catalog)
+    {
+        if (catalog is null)
+        {
+            return;
+        }
+
+        var mapIds = new HashSet<string>(MapIdentityRegistry.CanonicalIdsInUiOrder, StringComparer.OrdinalIgnoreCase);
+        foreach (var task in tree.Traders.SelectMany(static trader => trader.Tasks))
+        {
+            var nodes = new Stack<TaskConditionNodeDto>(task.Objectives ?? []);
+            while (nodes.TryPop(out var node))
+            {
+                if (node.Map is { } map)
+                {
+                    AddNormalizedTemplateIds(map.Ids, mapIds);
+                    if (!string.IsNullOrWhiteSpace(map.Id))
+                    {
+                        mapIds.Add(map.Id.Trim());
+                    }
+                }
+
+                foreach (var child in node.Children ?? [])
+                {
+                    nodes.Push(child);
+                }
+            }
+        }
+
+        foreach (var mapId in mapIds)
+        {
+            foreach (var exfil in catalog.GetExfilsForMap(mapId))
+            {
+                if (!string.IsNullOrWhiteSpace(exfil.RequiredItemTpl))
+                {
+                    templateIds.Add(exfil.RequiredItemTpl.Trim());
+                }
+
+                if (exfil.Requirements is { Count: > 0 })
+                {
+                    foreach (var req in exfil.Requirements)
+                    {
+                        if (!string.IsNullOrWhiteSpace(req.RequiredItemTpl))
+                        {
+                            templateIds.Add(req.RequiredItemTpl.Trim());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    internal static void AddBarterCostTemplateIds(
+        ISet<string> templateIds,
+        IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> offers,
+        SptItemTemplateCatalog? itemTemplateCatalog = null)
+    {
+        foreach (var offer in offers.Values.SelectMany(static group => group).Where(static offer => offer.IsBarter))
+        {
+            foreach (var cost in offer.Costs)
+            {
+                if (string.IsNullOrWhiteSpace(cost.TemplateId))
+                {
+                    continue;
+                }
+
+                var trimmed = cost.TemplateId.Trim();
+                var descendants = itemTemplateCatalog?.GetConcreteDescendantTemplateIds(trimmed);
+                if (descendants is { Count: > 0 })
+                {
+                    foreach (var descendant in descendants)
+                    {
+                        templateIds.Add(descendant);
+                    }
+
+                    if (itemTemplateCatalog?.IsCategoryNode(trimmed) != true)
+                    {
+                        templateIds.Add(trimmed);
+                    }
+                }
+                else
+                {
+                    templateIds.Add(trimmed);
+                }
             }
         }
     }
@@ -252,13 +416,19 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     internal static void AddHideoutProductionTemplateIds(
         IReadOnlyList<HideoutProductionRecipeDefinition> recipes,
         ISet<string> result)
+        => AddHideoutProductionTemplateIds(recipes, result, unlockedRecipeIds: null);
+
+    internal static void AddHideoutProductionTemplateIds(
+        IReadOnlyList<HideoutProductionRecipeDefinition> recipes,
+        ISet<string> result,
+        IReadOnlySet<string>? unlockedRecipeIds)
     {
         ArgumentNullException.ThrowIfNull(recipes);
         ArgumentNullException.ThrowIfNull(result);
 
         foreach (var recipe in recipes)
         {
-            if (recipe.IsLocked)
+            if (recipe.IsLocked && (unlockedRecipeIds is null || !unlockedRecipeIds.Contains(recipe.RecipeId)))
             {
                 continue;
             }
@@ -286,7 +456,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     }
 
     private static StaticTemplateCacheEntry GetOrBuildStaticTemplates(
-        QuestTreeIndexResponseDto tree,
+        TaskTreeIndexResponseDto tree,
         IReadOnlyList<HideoutAreaDefinition> hideoutAreas,
         string hideoutCatalogVersion,
         IReadOnlyList<HideoutProductionRecipeDefinition> productionRecipes,
@@ -311,6 +481,15 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
 
             var trackedKeys = CollectTrackedKeyTemplateIds(tree, keyTemplateIds).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
             var combined = new HashSet<string>(ExtractRelevantTemplateIds(tree), StringComparer.OrdinalIgnoreCase);
+            foreach (var reward in tree.Traders.SelectMany(static trader => trader.Tasks)
+                         .SelectMany(static task => task.Rewards.Concat(task.StartingItems)))
+            {
+                if (!string.IsNullOrWhiteSpace(reward.SourceItemTpl))
+                {
+                    combined.Add(reward.SourceItemTpl.Trim());
+                }
+            }
+
             AddHideoutTemplateIds(hideoutAreas, combined);
             AddHideoutProductionTemplateIds(productionRecipes, combined);
             combined.UnionWith(trackedKeys);
@@ -324,7 +503,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     }
 
     private static IReadOnlySet<string> CollectTrackedKeyTemplateIds(
-        QuestTreeIndexResponseDto tree,
+        TaskTreeIndexResponseDto tree,
         IReadOnlySet<string>? catalogKeyTemplateIds)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -333,14 +512,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             AddNormalizedTemplateIds(catalogKeyTemplateIds, result);
         }
 
-        foreach (var quest in tree.Traders.SelectMany(static trader => trader.Quests))
+        foreach (var task in tree.Traders.SelectMany(static trader => trader.Tasks))
         {
-            if (quest.RequiredKeys is not { Count: > 0 })
+            if (task.RequiredKeys is not { Count: > 0 })
             {
                 continue;
             }
 
-            foreach (var req in quest.RequiredKeys)
+            foreach (var req in task.RequiredKeys)
             {
                 if (!string.IsNullOrWhiteSpace(req.TemplateId))
                 {
@@ -355,32 +534,181 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private static IReadOnlySet<string> ResolveRelevantTemplateIds(
         FrozenSet<string> staticTemplateIds,
         object? pmc,
-        JsonUtil? jsonUtil)
+        JsonUtil? jsonUtil,
+        IReadOnlyList<HideoutProductionRecipeDefinition>? productionRecipes = null)
     {
         HashSet<string>? combined = null;
+        void AddTemplateId(string templateId)
+        {
+            if (!staticTemplateIds.Contains(templateId))
+            {
+                combined ??= new HashSet<string>(staticTemplateIds, StringComparer.OrdinalIgnoreCase);
+                combined.Add(templateId);
+            }
+        }
+
         ForEachRepeatableTemplateId(
             pmc,
             jsonUtil,
-            templateId =>
+            AddTemplateId);
+
+        if (productionRecipes is { Count: > 0 })
+        {
+            var unlockedRecipeIds = ExtractUnlockedProductionRecipeIds(pmc);
+            if (unlockedRecipeIds.Count > 0)
             {
-                if (!staticTemplateIds.Contains(templateId))
+                foreach (var recipe in productionRecipes)
                 {
-                    combined ??= new HashSet<string>(staticTemplateIds, StringComparer.OrdinalIgnoreCase);
-                    combined.Add(templateId);
+                    if (!recipe.IsLocked || !unlockedRecipeIds.Contains(recipe.RecipeId))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(recipe.EndProductTpl))
+                    {
+                        AddTemplateId(recipe.EndProductTpl.Trim());
+                    }
+
+                    foreach (var requirement in recipe.Requirements)
+                    {
+                        if (!string.Equals(requirement.Kind, "Item", StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(requirement.Kind, "Tool", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var templateId = ProfileValueReader.GetString(requirement.Payload, "templateId")?.Trim();
+                        if (!string.IsNullOrWhiteSpace(templateId))
+                        {
+                            AddTemplateId(templateId);
+                        }
+                    }
                 }
-            });
+            }
+        }
 
         return combined ?? (IReadOnlySet<string>)staticTemplateIds;
     }
 
+    private static IReadOnlySet<string> ExtractUnlockedProductionRecipeIds(object? pmc)
+    {
+        var unlocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unlockedInfo = ProfileValueReader.GetObject(pmc, "UnlockedInfo", "unlockedInfo");
+        var recipesObj = ProfileValueReader.GetObject(unlockedInfo, "UnlockedProductionRecipe", "unlockedProductionRecipe");
+        if (recipesObj is not IEnumerable recipes)
+        {
+            return unlocked;
+        }
+
+        foreach (var entry in recipes)
+        {
+            var id = entry?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                unlocked.Add(id);
+            }
+        }
+
+        return unlocked;
+    }
+
+    private IReadOnlyList<ScavInventoryItemDto> ReadScavItems(string profileId, IReadOnlySet<string> tracked)
+    {
+        if (_saveServer is null || !MongoId.IsValidMongoId(profileId)
+            || !_saveServer.GetProfiles().TryGetValue(new MongoId(profileId), out var profile)
+            || profile.CharacterData?.ScavData is not { } scav)
+        {
+            return [];
+        }
+
+        var inventory = PmcProfileReader.ReadInventory(scav);
+        var counts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in inventory.Items)
+        {
+            if (string.IsNullOrWhiteSpace(item.TemplateId) || item.StackCount <= 0
+                || item.SlotId is "Pockets" or "Scabbard" or "SecuredContainer"
+                || inventory.GetGeneralLocation(item) is InventoryLocation.Excluded or InventoryLocation.SecuredContainer)
+            {
+                continue;
+            }
+
+            counts[item.TemplateId] = Math.Min(int.MaxValue,
+                counts.GetValueOrDefault(item.TemplateId) + Math.Min(int.MaxValue, item.StackCount));
+        }
+
+        return counts.OrderByDescending(pair => tracked.Contains(pair.Key))
+            .ThenBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(100)
+            .Select(pair => new ScavInventoryItemDto(pair.Key, (int)pair.Value,
+                _displayNameResolver?.ItemNameOrTpl(pair.Key)))
+            .ToArray();
+    }
+
+    private IReadOnlyList<StashWeaponDurabilityDto> ReadWeaponDurabilities(
+        ParsedPmcInventory inventory, IReadOnlySet<string> tracked)
+    {
+        const string weaponCategory = "5422acb9af1c889c16000029";
+        var weapons = new List<StashWeaponDurabilityDto>();
+        foreach (var item in inventory.Items)
+        {
+            if (item.Upd is null || !tracked.Contains(item.TemplateId)
+                || _itemTemplateCatalog?.IsInCategory(item.TemplateId, weaponCategory) != true
+                || inventory.GetGeneralLocation(item) != InventoryLocation.Stash)
+            {
+                continue;
+            }
+
+            var repair = ProfileValueReader.GetObject(item.Upd, "Repairable");
+            if (ProfileValueReader.TryGetDouble(repair, "Durability") is double current && double.IsFinite(current)
+                && ProfileValueReader.TryGetDouble(repair, "MaxDurability") is double max && double.IsFinite(max))
+            {
+                weapons.Add(new StashWeaponDurabilityDto(item.TemplateId, current, max));
+            }
+        }
+
+        return weapons.OrderBy(w => w.TemplateId, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(w => w.Durability).ThenByDescending(w => w.MaxDurability).ToArray();
+    }
+
+    private static CashBalancesDto ExtractCashBalances(ParsedPmcInventory inventory)
+    {
+        long rub = 0;
+        long usd = 0;
+        long eur = 0;
+        foreach (var item in inventory.Items)
+        {
+            if (inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
+            {
+                continue;
+            }
+
+            if (string.Equals(item.TemplateId, RubTemplateId, StringComparison.OrdinalIgnoreCase))
+            {
+                rub += item.StackCount;
+            }
+            else if (string.Equals(item.TemplateId, UsdTemplateId, StringComparison.OrdinalIgnoreCase))
+            {
+                usd += item.StackCount;
+            }
+            else if (string.Equals(item.TemplateId, EurTemplateId, StringComparison.OrdinalIgnoreCase))
+            {
+                eur += item.StackCount;
+            }
+        }
+
+        return new CashBalancesDto(rub, usd, eur);
+    }
+
     internal static string ComputeItemsVersion(
-        QuestStatusProfileDto profile,
+        TaskStatusProfileDto profile,
         string indexVersion,
         IEnumerable<string> relevantTemplateIds,
         IReadOnlyList<RequiredItemInventoryStackDto> stacks,
         IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null,
         PmcLoadoutSnapshotDto? loadout = null,
-        IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null)
+        IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null,
+        CashBalancesDto? cashBalances = null,
+        InventoryDetails? details = null)
     {
         var canonical = new StringBuilder(8 * 1024);
         canonical.Append(ApiVersion).Append('|')
@@ -403,10 +731,12 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                      .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenByDescending(static item => item.FoundInRaid)
                      .ThenBy(static item => item.DogtagLevel)
+                     .ThenBy(static item => item.DogtagSide, StringComparer.Ordinal)
                      .ThenBy(static item => item.DurabilityPercent)
                      .ThenBy(static item => item.IsEncoded)
                      .ThenBy(static item => item.Count)
-                     .ThenBy(static item => item.EquippedCount))
+                     .ThenBy(static item => item.EquippedCount)
+                     .ThenBy(static item => item.CarriedCount))
         {
             canonical.Append("stack|").Append(stack.TemplateId).Append('|')
                 .Append(stack.Count).Append('|')
@@ -414,7 +744,9 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(stack.DogtagLevel?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
                 .Append(stack.DurabilityPercent?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
                 .Append(stack.IsEncoded?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
-                .Append(stack.EquippedCount).Append('\n');
+                .Append(stack.EquippedCount).Append('|')
+                .Append(stack.CarriedCount).Append('|')
+                .Append(stack.DogtagSide).Append('\n');
         }
 
         if (categoryCounts is { Count: > 0 })
@@ -438,8 +770,25 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                     .Append(key.InStashCount).Append('|')
                     .Append(key.CarriedCount).Append('|')
                     .Append(key.RemainingUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
-                    .Append(key.MaxUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('\n');
+                    .Append(key.MaxUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
+                    .Append(key.PouchRemainingUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
+                    .Append(key.CarriedRemainingUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
+                    .Append(key.StashRemainingUses?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append('|')
+                    .Append(key.ExhaustedCount).Append('\n');
             }
+        }
+
+        if (cashBalances is not null)
+        {
+            canonical.Append("cash|")
+                .Append(cashBalances.Rub).Append('|')
+                .Append(cashBalances.Usd).Append('|')
+                .Append(cashBalances.Eur).Append('\n');
+        }
+
+        if (details is not null)
+        {
+            canonical.Append("details|").Append(System.Text.Json.JsonSerializer.Serialize(details));
         }
 
         return Sha256Hex.Compute(canonical.ToString());
@@ -490,10 +839,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(carried.Label).Append('|')
                 .Append(carried.Count).Append('|')
                 .Append(carried.FirCount).Append('|')
-                .Append(carried.InSecuredContainerCount).Append('\n');
+                .Append(carried.InSecuredContainerCount).Append('|')
+                .Append(carried.InSpecialSlotCount).Append('\n');
         }
 
-        foreach (var item in loadout.QuestRaidItems
+        foreach (var item in loadout.TaskRaidItems
                      .OrderBy(static q => q.ItemId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
@@ -503,7 +853,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                 .Append(item.Label).Append('\n');
         }
 
-        foreach (var item in loadout.QuestStashItems
+        foreach (var item in loadout.TaskStashItems
                      .OrderBy(static q => q.ItemId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.TemplateId, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(static q => q.Label, StringComparer.OrdinalIgnoreCase))
@@ -517,7 +867,7 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     internal static void AddRepeatableTemplateIds(
         object? pmc,
         ISet<string> result,
-        JsonUtil? jsonUtil)
+        JsonUtil? jsonUtil = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         ForEachRepeatableTemplateId(pmc, jsonUtil, templateId => result.Add(templateId));
@@ -528,11 +878,13 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         JsonUtil? jsonUtil,
         Action<string> onTemplateId)
     {
-        foreach (var (_, _, rq) in RepeatableQuestConditionReader.EnumerateActiveQuests(pmc))
+        JsonUtil? effectiveJsonUtil = null;
+        foreach (var (_, _, rq) in RepeatableTaskConditionReader.EnumerateActiveTasks(pmc))
         {
             try
             {
-                var (_, objectives) = RepeatableQuestConditionReader.FlattenAvailableForFinish(rq, jsonUtil);
+                effectiveJsonUtil ??= jsonUtil ?? s_fallbackJsonUtil.Value;
+                var (_, objectives) = RepeatableTaskConditionReader.FlattenAvailableForFinish(rq, effectiveJsonUtil);
                 foreach (var obj in objectives)
                 {
                     foreach (var leaf in obj.Leaves)
@@ -541,11 +893,16 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                         {
                             foreach (var req in leaf.RequiredItems)
                             {
-                                if (req.IsQuestItem != true)
+                                if (req.IsTaskItem != true)
                                 {
                                     VisitNormalizedTemplateIds(req.TargetItemTpls, onTemplateId);
                                 }
                             }
+                        }
+
+                        foreach (var tpl in EnumerateRaidConstraintTemplateIds(leaf.RaidConstraints))
+                        {
+                            onTemplateId(tpl);
                         }
 
                         if (leaf.WeaponAssembly is { } weapon)
@@ -555,25 +912,77 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
                         }
                     }
                 }
+
+                if (rq.Rewards is { Count: > 0 })
+                {
+                    foreach (var rewardList in rq.Rewards.Values)
+                    {
+                        if (rewardList is null)
+                        {
+                            continue;
+                        }
+
+                        foreach (var reward in rewardList)
+                        {
+                            if (reward?.Items is not { Count: > 0 })
+                            {
+                                continue;
+                            }
+
+                            HashSet<string>? itemIds = null;
+                            foreach (var item in reward.Items)
+                            {
+                                if (item is not null && !item.Id.IsEmpty)
+                                {
+                                    itemIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                    itemIds.Add(item.Id.ToString());
+                                }
+                            }
+
+                            foreach (var item in reward.Items)
+                            {
+                                if (item is null || item.Template.IsEmpty)
+                                {
+                                    continue;
+                                }
+
+                                var parentId = item.ParentId?.Trim();
+                                var isRootItem = string.IsNullOrEmpty(parentId)
+                                    || string.Equals(parentId, "hideout", StringComparison.OrdinalIgnoreCase)
+                                    || itemIds?.Contains(parentId) != true;
+                                if (!isRootItem)
+                                {
+                                    continue;
+                                }
+
+                                var tpl = item.Template.ToString().Trim();
+                                if (tpl.Length > 0)
+                                {
+                                    onTemplateId(tpl);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             catch
             {
-                // Ignore malformed repeatable quest payloads during inventory tracking.
+                // Ignore malformed repeatable task payloads during inventory tracking.
             }
         }
     }
 
-    internal static IReadOnlySet<string> ExtractRequiredCategoryIds(QuestTreeIndexResponseDto tree)
+    internal static IReadOnlySet<string> ExtractRequiredCategoryIds(TaskTreeIndexResponseDto tree)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var quest in tree.Traders.SelectMany(static trader => trader.Quests))
+        foreach (var task in tree.Traders.SelectMany(static trader => trader.Tasks))
         {
-            if (quest.Objectives is not { Count: > 0 })
+            if (task.Objectives is not { Count: > 0 })
             {
                 continue;
             }
 
-            var stack = new Stack<QuestConditionNodeDto>(quest.Objectives);
+            var stack = new Stack<TaskConditionNodeDto>(task.Objectives);
             while (stack.Count > 0)
             {
                 var node = stack.Pop();
@@ -604,7 +1013,9 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
     private static IReadOnlyDictionary<string, RequiredItemCategoryCountDto> CountRequiredCategories(
         ParsedPmcInventory inventory,
         IReadOnlySet<string> requiredCategoryIds,
-        SptItemTemplateCatalog itemTemplateCatalog)
+        SptItemTemplateCatalog itemTemplateCatalog,
+        SortedDictionary<string, IReadOnlyList<string>>? names = null,
+        SptDisplayNameResolver? display = null)
     {
         var totals = new Dictionary<string, (long Total, long Fir)>(StringComparer.OrdinalIgnoreCase);
         foreach (var catId in requiredCategoryIds)
@@ -615,7 +1026,8 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         foreach (var item in inventory.Items)
         {
             var templateId = item.TemplateId;
-            if (string.IsNullOrWhiteSpace(templateId))
+            var location = inventory.GetGeneralLocation(item);
+            if (string.IsNullOrWhiteSpace(templateId) || location == InventoryLocation.Excluded)
             {
                 continue;
             }
@@ -651,6 +1063,19 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             for (var i = 0; i < matchedCategories.Count; i++)
             {
                 var catId = matchedCategories[i];
+                if (names is not null && display is not null && location == InventoryLocation.Stash)
+                {
+                    var matches = names.GetValueOrDefault(catId) ?? [];
+                    if (matches.Count < 5)
+                    {
+                        var name = display.ItemNameOrTpl(templateId);
+                        if (!matches.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            names[catId] = [.. matches, name];
+                        }
+                    }
+                }
+
                 var (prevTotal, prevFir) = totals[catId];
                 totals[catId] = (prevTotal + stack, prevFir + (foundInRaid ? stack : 0L));
             }
@@ -699,6 +1124,11 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         }
     }
 
+    internal sealed record InventoryDetails(
+        IReadOnlyList<ScavInventoryItemDto> ScavItems,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> CategoryMatchedItemNames,
+        IReadOnlyList<StashWeaponDurabilityDto> StashWeaponDurabilities);
+
     internal sealed class PreparedRequiredItemInventorySnapshot
     {
         internal PreparedRequiredItemInventorySnapshot(
@@ -706,13 +1136,17 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
             IReadOnlyList<RequiredItemInventoryStackDto> stacks,
             IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? categoryCounts = null,
             PmcLoadoutSnapshotDto? loadout = null,
-            IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null)
+            IReadOnlyList<OwnedKeyStatusDto>? ownedKeys = null,
+            CashBalancesDto? cashBalances = null,
+            InventoryDetails? details = null)
         {
             Version = version;
             Stacks = stacks;
             CategoryCounts = categoryCounts;
             Loadout = loadout;
             OwnedKeys = ownedKeys;
+            CashBalances = cashBalances;
+            Details = details;
         }
 
         internal RequiredItemInventoryVersionResponseDto Version { get; }
@@ -724,10 +1158,14 @@ public sealed class ProfileRequiredItemInventorySnapshotProvider
         internal PmcLoadoutSnapshotDto? Loadout { get; }
 
         internal IReadOnlyList<OwnedKeyStatusDto>? OwnedKeys { get; }
+
+        internal InventoryDetails? Details { get; }
+
+        internal CashBalancesDto? CashBalances { get; }
     }
 
     private sealed record StaticTemplateCacheEntry(
-        QuestTreeIndexResponseDto Tree,
+        TaskTreeIndexResponseDto Tree,
         (string Index, string Hideout, string Production, string Keys) Key,
         FrozenSet<string> TemplateIds,
         FrozenSet<string> RequiredCategoryIds,

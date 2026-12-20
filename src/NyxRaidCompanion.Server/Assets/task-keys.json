@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "tasks": {
+    "5936da9e86f7742d65037edf": [
+      { "tpl": "5937ee6486f77408994ba448", "mapId": "bigmap", "room": "Fuel tanker truck cab", "optional": false }
+    ],
+    "59689fbd86f7740d137ebfc4": [
+      { "tpl": "5938603e86f77435642354f4", "mapId": "bigmap", "room": "2-story Dorms room 206", "optional": false }
+    ],
+    "5967530a86f77462ba22226b": [
+      { "tpl": "5938144586f77473c2087145", "mapId": "bigmap", "room": "Factory zone portable bunkhouse", "optional": false },
+      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_day", "room": "Office hallway room with the portable bunkhouse key spawn", "optional": true }
+    ],
+    "5979eee086f774311955e614": [
+      { "tpl": "593aa4be86f77457f56379f8", "mapId": "bigmap", "room": "3-story Dorms room 303", "optional": false },
+      { "tpl": "5913611c86f77479e0084092", "mapId": "bigmap", "room": "Trailer park guard cabin", "optional": false }
+    ],
+    "597a0b2986f77426d66c0633": [
+      { "tpl": "5780cfa52459777dfb276eb1", "mapId": "bigmap", "room": "3-story Dorms room 220", "optional": false }
+    ],
+    "5967725e86f774601a446662": [
+      { "tpl": "5938504186f7740991483f30", "mapId": "bigmap", "room": "3-story Dorms room 203", "optional": false },
+      { "tpl": "5780cf942459777df90dcb72", "mapId": "bigmap", "room": "3-story Dorms room 214 (key spawn)", "optional": true }
+    ],
+    "5969f9e986f7741dde183a50": [
+      { "tpl": "59387a4986f77401cc236e62", "mapId": "bigmap", "room": "2-story Dorms room 114", "optional": false }
+    ],
+    "596b43fb86f77457ca186186": [
+      { "tpl": "593962ca86f774068014d9af", "mapId": "bigmap", "room": "Woods shack near RUAF", "optional": false }
+    ],
+    "59674eb386f774539f14813a": [
+      { "tpl": "5780d0532459777a5108b9a2", "mapId": "bigmap", "room": "Big Red Tarcone office", "optional": false }
+    ],
+    "66aa74571e5e199ecd094f18": [
+      { "tpl": "66acd6702b17692df20144c0", "mapId": "factory4_day", "room": "Factory chemical plant storage", "optional": false }
+    ],
+    "5a68669a86f774255929b4d4": [
+      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_night", "room": "Factory exit shortcut", "optional": true }
+    ],
+    "657315e4a6af4ab4b50f3459": [
+      { "tpl": "658199aa38c79576a2569e13", "mapId": "sandbox", "room": "TerraGroup 2F science office", "optional": true }
+    ],
+    "5a68663e86f774501078f78a": [
+      { "tpl": "5a13f46386f7741dd7384b04", "mapId": "shoreline", "room": "Health Resort West Wing 306", "optional": false }
+    ],
+    "5a03296886f774569778596a": [
+      { "tpl": "5a0ee34586f774023b6ee092", "mapId": "shoreline", "room": "Health Resort West Wing 220", "optional": false },
+      { "tpl": "5a13ef0686f7746e5a411744", "mapId": "shoreline", "room": "Health Resort West Wing 219 (balcony link)", "optional": true }
+    ],
+    "5a27bb1e86f7741f27621b7e": [
+      { "tpl": "5a145d4786f7744cbb6f4a12", "mapId": "shoreline", "room": "Health Resort East Wing 306", "optional": false },
+      { "tpl": "5a145d7b86f7744cbb6f4a13", "mapId": "shoreline", "room": "Health Resort East Wing 308 (balcony link)", "optional": true }
+    ],
+    "5b478eca86f7744642012254": [
+      { "tpl": "5a0dc95c86f77452440fc675", "mapId": "shoreline", "room": "Health Resort West Wing 112", "optional": false },
+      { "tpl": "5ad5db3786f7743568421cce", "mapId": "interchange", "room": "ULTRA EMERCOM medical unit", "optional": false }
+    ],
+    "5a27bc6986f7741c7358402b": [
+      { "tpl": "5a0eee1486f77402aa773226", "mapId": "shoreline", "room": "Health Resort East Wing 328", "optional": false },
+      { "tpl": "5a0ea79b86f7741d4a35298e", "mapId": "shoreline", "room": "Health Resort utility room", "optional": true }
+    ],
+    "5b4794cb86f774598100d5d4": [
+      { "tpl": "5a0ee30786f774023b6ee08f", "mapId": "shoreline", "room": "Health Resort West Wing 216", "optional": false },
+      { "tpl": "5a145d4786f7744cbb6f4a12", "mapId": "shoreline", "room": "Health Resort East Wing 306", "optional": false },
+      { "tpl": "5a145d7b86f7744cbb6f4a13", "mapId": "shoreline", "room": "Health Resort East Wing 308 (balcony link)", "optional": true }
+    ],
+    "5edaba7c0c502106f869bc02": [
+      { "tpl": "5a0eb6ac86f7743124037a28", "mapId": "shoreline", "room": "Locked cottage back door", "optional": false }
+    ],
+    "60896e28e4a85c72ef3fa301": [
+      { "tpl": "5d947d4e86f774447b415895", "mapId": "rezervbase", "room": "White Bishop 2F RB-KSM", "optional": false },
+      { "tpl": "5d947d3886f774447b415893", "mapId": "rezervbase", "room": "White Bishop 2F RB-SMP", "optional": false }
+    ],
+    "608974af4b05530f55550c21": [
+      { "tpl": "5d80ccac86f77470841ff452", "mapId": "rezervbase", "room": "White Pawn armory RB-ORB1", "optional": false },
+      { "tpl": "5d80ccdd86f77474f7575e02", "mapId": "rezervbase", "room": "White Pawn armory RB-ORB2", "optional": false },
+      { "tpl": "5d80cd1a86f77402aa362f42", "mapId": "rezervbase", "room": "Black Pawn armory RB-ORB3", "optional": false },
+      { "tpl": "5d80c6c586f77440351beef1", "mapId": "rezervbase", "room": "Black Pawn duty room RB-OB", "optional": false }
+    ],
+    "60896888e4a85c72ef3fa300": [
+      { "tpl": "5d9f1fa686f774726974a992", "mapId": "rezervbase", "room": "Motor pool repair garage RB-ST", "optional": true }
+    ],
+    "639135c3744e452011470807": [
+      { "tpl": "63a39fc0af870e651d58e6ae", "mapId": "tarkovstreets", "room": "Chekannaya 15 apartment", "optional": false },
+      { "tpl": "63a39f6e64283b5e9c56b289", "mapId": "tarkovstreets", "room": "Chekannaya courtyard iron gate", "optional": true }
+    ],
+    "638fcd23dc65553116701d33": [
+      { "tpl": "63a39667c9b3aa4b61683e98", "mapId": "tarkovstreets", "room": "Financial institution office", "optional": true }
+    ],
+    "639135a7e705511c8a4a1b78": [
+      { "tpl": "63a71eb5b7f4570d3a29316b", "mapId": "tarkovstreets", "room": "Primorsky 48 apartment", "optional": false },
+      { "tpl": "63a39e1d234195315d4020bd", "mapId": "tarkovstreets", "room": "Primorsky 46-48 skybridge access", "optional": true }
+    ],
+    "639135bbc115f907b14700a6": [
+      { "tpl": "63a39e1d234195315d4020bd", "mapId": "tarkovstreets", "room": "Primorsky 46-48 skybridge", "optional": false }
+    ],
+    "63966fbeea19ac7ed845db2e": [
+      { "tpl": "6398fd8ad3de3849057f5128", "mapId": "tarkovstreets", "room": "Informant backup hideout", "optional": false }
+    ],
+    "64ee9df4496db64f9b7a4432": [
+      { "tpl": "64d4b23dc1b37504b41ac2b6", "mapId": "tarkovstreets", "room": "Astronaut mural building door", "optional": false }
+    ],
+    "64f5e20652fc01298e2c61e3": [
+      { "tpl": "64ccc1fe088064307e14a6f7", "mapId": "tarkovstreets", "room": "Beluga restaurant director's office", "optional": false }
+    ],
+    "64f6aafd67e11a7c6206e0d0": [
+      { "tpl": "64ccc206793ca11c8f450a38", "mapId": "tarkovstreets", "room": "TerraGroup meeting room", "optional": false }
+    ],
+    "65733403eefc2c312a759ddb": [
+      { "tpl": "64ce572331dd890873175115", "mapId": "tarkovstreets", "room": "Aspect LLC office", "optional": false }
+    ],
+    "6573382e557ff128bf3da536": [
+      { "tpl": "64ce572331dd890873175115", "mapId": "tarkovstreets", "room": "Aspect LLC office", "optional": false }
+    ],
+    "5edac63b930f5454f51e128b": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false },
+      { "tpl": "5efde6b4f5448336730dbd61", "mapId": "laboratory", "room": "Sanitar's Labs office", "optional": false }
+    ],
+    "5ac3462b86f7741d6118b983": [
+      { "tpl": "5780d0532459777a5108b9a2", "mapId": "bigmap", "room": "Tarcone director’s office", "optional": false }
+    ],
+    "675c047fa46173572a0bd878": [
+      { "tpl": "6761a6f90575f25e020816a4", "mapId": "bigmap", "room": "Company director’s office", "optional": false }
+    ],
+    "5a27ba1c86f77461ea5a3c56": [
+      { "tpl": "5780cf7f2459777de4559322", "mapId": "bigmap", "room": "3-story Dorms room 314 ritual spot", "optional": false }
+    ],
+    "6834233fecd5cf3a440d855b": [
+      { "tpl": "664d4b0103ef2c61246afb56", "mapId": "bigmap", "room": "Old champion’s room in 3-story Dorms", "optional": false }
+    ],
+    "6834254f2f0e2a7eb90b62ef": [
+      { "tpl": "664d4b0103ef2c61246afb56", "mapId": "bigmap", "room": "Old champion’s room in 3-story Dorms", "optional": false }
+    ],
+    "683425dd8f5b18d29a05d9d1": [
+      { "tpl": "664d4b0103ef2c61246afb56", "mapId": "bigmap", "room": "Old champion’s room in 3-story Dorms", "optional": false }
+    ],
+    "683427418f5b18d29a05d9e3": [
+      { "tpl": "664d4b0103ef2c61246afb56", "mapId": "bigmap", "room": "Old champion’s room in 3-story Dorms", "optional": false }
+    ],
+    "59675d6c86f7740a842fc482": [
+      { "tpl": "591afe0186f77431bd616a11", "mapId": "woods", "room": "ZB-014 bunker", "optional": true }
+    ],
+    "669fa3a3ad7f1eac2607ed48": [
+      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_day", "room": "Medical tent extraction room", "optional": false }
+    ],
+    "66d9cbb67b491f9d5304f6e6": [
+      { "tpl": "5448ba0b4bdc2d02308b456c", "mapId": "factory4_day", "room": "Locked Factory camera objective", "optional": false }
+    ],
+    "669fa3a08b4a64b332041ff7": [
+      { "tpl": "66acd6702b17692df20144c0", "mapId": "factory4_day", "room": "TerraGroup warehouse storage room", "optional": false }
+    ],
+    "5ae4493d86f7744b8e15aa8f": [
+      { "tpl": "5ad5cfbd86f7742c825d6104", "mapId": "interchange", "room": "OLI logistics office", "optional": false }
+    ],
+    "671a49f77d49aea42c029b5f": [
+      { "tpl": "5e42c83786f7742a021fdf3c", "mapId": "interchange", "room": "Shipping container #21WS", "optional": false }
+    ],
+    "63966ff54c3ef01b6f3ffad8": [
+      { "tpl": "5ad5d7d286f77450166e0a89", "mapId": "interchange", "room": "Kiba Arms outer door", "optional": false },
+      { "tpl": "5addaffe86f77470b455f900", "mapId": "interchange", "room": "Kiba Arms inner grate", "optional": false },
+      { "tpl": "5e42c81886f7742a01529f57", "mapId": "interchange", "room": "Saferoom container", "optional": false },
+      { "tpl": "5e42c83786f7742a021fdf3c", "mapId": "interchange", "room": "Shipping container #21WS", "optional": false }
+    ],
+    "5f04886a3937dc337a6b8238": [
+      { "tpl": "5eff09cd30a7dc22fd1ddfed", "mapId": "shoreline", "room": "Sanitar’s office in Health Resort East Wing 110", "optional": false }
+    ],
+    "6086c852c945025d41566124": [
+      { "tpl": "5d9f1fa686f774726974a992", "mapId": "rezervbase", "room": "Motor pool repair garage RB-ST", "optional": false }
+    ],
+    "6089732b59b92115597ad789": [
+      { "tpl": "5d9f1fa686f774726974a992", "mapId": "rezervbase", "room": "Motor pool repair garage RB-ST", "optional": false }
+    ],
+    "63966fccac6f8f3c677b9d89": [
+      { "tpl": "5d9f1fa686f774726974a992", "mapId": "rezervbase", "room": "Motor pool repair garage RB-ST", "optional": false }
+    ],
+    "626bd75e47ea7f506e5493c5": [
+      { "tpl": "62987da96188c076bc0d8c51", "mapId": "lighthouse", "room": "Water treatment plant operating room", "optional": false }
+    ],
+    "626bd75d5bef5d7d590bd415": [
+      { "tpl": "62987c658081af308d7558c6", "mapId": "lighthouse", "room": "Radar station commandant’s office", "optional": false }
+    ],
+    "639135534b15ca31f76bc317": [
+      { "tpl": "63a399193901f439517cafb6", "mapId": "tarkovstreets", "room": "LexOs director’s office", "optional": false },
+      { "tpl": "63a397d3af870e651d58e65b", "mapId": "tarkovstreets", "room": "LexOs closed section", "optional": false }
+    ],
+    "639136fa9444fb141f4e6eee": [
+      { "tpl": "63a39f08cd6db0635c197600", "mapId": "tarkovstreets", "room": "Pinewood room 215", "optional": false }
+    ],
+    "639135cd8ba6894d155e77cb": [
+      { "tpl": "63a39fc0af870e651d58e6ae", "mapId": "tarkovstreets", "room": "Chekannaya 15 warden’s apartment", "optional": false }
+    ],
+    "639135e8c115f907b14700aa": [
+      { "tpl": "63a39c7964283b5e9c56b280", "mapId": "tarkovstreets", "room": "Concordia underground parking security office", "optional": false }
+    ],
+    "6391372c8ba6894d155e77d7": [
+      { "tpl": "63a3a93f8a56922e82001f5d", "mapId": "tarkovstreets", "room": "Abandoned factory marked room", "optional": false }
+    ],
+    "64ee99639878a0569d6ec8c9": [
+      { "tpl": "64ccc25f95763a1ae376e447", "mapId": "tarkovstreets", "room": "Chekannaya 13 ritual room", "optional": false }
+    ],
+    "6396700fea19ac7ed845db32": [
+      { "tpl": "63a39e1d234195315d4020bd", "mapId": "tarkovstreets", "room": "Primorsky 48 apartment 10", "optional": false }
+    ],
+    "64f731ab83cfca080a361e42": [
+      { "tpl": "64ccc246ff54fb38131acf29", "mapId": "tarkovstreets", "room": "Veterinary clinic X-ray control room", "optional": false }
+    ],
+    "6573397ef3f8344c4575cd87": [
+      { "tpl": "6582dc5740562727a654ebb1", "mapId": "tarkovstreets", "room": "Real estate agency office", "optional": false }
+    ],
+    "639dbaf17c898a131e1cffff": [
+      { "tpl": "63a39f18c2d53c2c6839c1d3", "mapId": "tarkovstreets", "room": "Pinewood room 206", "optional": false }
+    ],
+    "5c0d4e61d09282029f53920e": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "60e71b62a0beca400d69efc4": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "625d7001c4874104f230c0c5": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "639670029113f06a7c3b2377": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false },
+      { "tpl": "5c1e2d1f86f77431e9280bee", "mapId": "laboratory", "room": "Weapon testing area", "optional": false },
+      { "tpl": "5c1d0f4986f7744bb01837fa", "mapId": "laboratory", "room": "Human experiment room", "optional": false },
+      { "tpl": "5c1e2a1e86f77431ea0ea84c", "mapId": "laboratory", "room": "Manager’s office", "optional": false }
+    ],
+    "666314b696a9349baa021bac": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "66aba85403e0ee3101042877": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "670404a2ea1caa8f2e0be106": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040b3d10b18d153a08f636": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040ba4578a46e44a05c0a8": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040c43ce929d6ee506c7c7": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040c78bf4be8a4ef041a65": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040c92bf4be8a4ef041a6c": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67040cae4ac6d9c18c0ade2c": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67af4c1d8c9482eca103e477": [
+      { "tpl": "5c94bbff86f7747ee735c08f", "mapId": "laboratory", "room": "TerraGroup Labs entry", "optional": false }
+    ],
+    "67a096577e86e067eb045733": [
+      { "tpl": "679b9716597ba2ed120c3d3f", "mapId": "shoreline", "room": "Knossos LLC facility", "optional": false }
+    ],
+    "67a0970744893b9f3f0d9b68": [
+      { "tpl": "679b9716597ba2ed120c3d3f", "mapId": "shoreline", "room": "Health Resort bunker entrance", "optional": false },
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false }
+    ],
+    "67a0970f05d1611ed90be75d": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false }
+    ],
+    "67a09724972c11a3f5077324": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false }
+    ],
+    "67a0972e77dd677f600804bd": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false },
+      { "tpl": "679bab714e9ca6b3d80586b4", "mapId": "labyrinth", "room": "Torture room", "optional": false }
+    ],
+    "67a097379f2068e74603c6ac": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false }
+    ],
+    "67a09761e720611a6a01f288": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false },
+      { "tpl": "679bab714e9ca6b3d80586b4", "mapId": "labyrinth", "room": "Torture room", "optional": false }
+    ],
+    "67d03be712fb5f8fd2096332": [
+      { "tpl": "679b9819a2f2dd4da9023512", "mapId": "labyrinth", "room": "Health Resort bunker transit", "optional": false }
+    ]
+  }
+}

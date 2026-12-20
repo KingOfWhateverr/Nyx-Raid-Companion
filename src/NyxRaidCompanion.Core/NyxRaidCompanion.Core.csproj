@@ -3,5 +3,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>NyxRaidCompanion.Core</RootNamespace>
     <AssemblyName>NyxRaidCompanion-Core</AssemblyName>
+    <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</AssemblyVersion>
+    <FileVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(NyxModVersion)', '-.*$', ''))</FileVersion>
+    <Version>$(NyxModVersion)</Version>
+    <Authors>KingofWhateverr</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/KingOfWhateverr/Nyx-Raid-Companion</RepositoryUrl>
   </PropertyGroup>
 </Project>

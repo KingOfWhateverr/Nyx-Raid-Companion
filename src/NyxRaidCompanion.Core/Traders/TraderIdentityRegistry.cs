@@ -6,7 +6,7 @@ namespace NyxRaidCompanion.Core.Traders;
 // Vanilla trader ids and stable UI order. Modded traders are intentionally not registered here yet.
 public static class TraderIdentityRegistry
 {
-    // Vanilla trader ids used by EFT/SPT quest data and locale keys.
+    // Vanilla trader ids used by EFT/SPT task data and locale keys.
     public const string Prapor = "54cb50c76803fa8b248b4571";
     public const string Therapist = "54cb57776803fa99248b456e";
     public const string Fence = "579dc571d53a0658a154fbec";

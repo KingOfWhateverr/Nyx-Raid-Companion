@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -20,33 +21,34 @@ namespace NyxRaidCompanion.Server.Web.Endpoints;
 
 internal static class RaidBoardSettingsEndpoints
 {
-    internal static async Task HandleQuestVisibilityGetAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    internal static async Task HandleTaskVisibilityGetAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<QuestVisibilityStore>();
+            var store = context.RequestServices.GetRequiredService<TaskVisibilityStore>();
             var seasonalResolver = context.RequestServices.GetRequiredService<SptSeasonalEventVisibilityResolver>();
             var snapshot = seasonalResolver.Resolve(store.Get());
+            var includeLegacyKeys = IsLegacyVisibilityRoute(context);
 
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(BuildVisibilityGetPayload(snapshot));
+            await context.Response.WriteAsJsonAsync(BuildVisibilityGetPayload(snapshot, includeLegacyKeys));
         }
         catch (Exception ex)
         {
-            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "quest-visibility GET", ex);
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility GET", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "quest_visibility_get_failed" });
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "task_visibility_get_failed" });
         }
     }
 
-    internal static async Task HandleQuestVisibilityPostAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
+    internal static async Task HandleTaskVisibilityPostAsync(HttpContext context, ISptLogger<NyxRaidCompanionMod> logger)
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<QuestVisibilityStore>();
+            var store = context.RequestServices.GetRequiredService<TaskVisibilityStore>();
             var seasonalResolver = context.RequestServices.GetRequiredService<SptSeasonalEventVisibilityResolver>();
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
 
             using var bodyRead = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await RaidBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
@@ -64,13 +66,12 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var current = store.Get();
-
             if (root.EnumerateObject().Any(property =>
                     !property.Name.Equals("christmasMode", StringComparison.OrdinalIgnoreCase)
                     && !property.Name.Equals("halloweenMode", StringComparison.OrdinalIgnoreCase)
                     && !property.Name.Equals("mortarStrikesMode", StringComparison.OrdinalIgnoreCase)
                     && !property.Name.Equals("otherEventsMode", StringComparison.OrdinalIgnoreCase)
+                    && !property.Name.Equals("showArenaTasks", StringComparison.OrdinalIgnoreCase)
                     && !property.Name.Equals("showArenaQuests", StringComparison.OrdinalIgnoreCase)))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -79,10 +80,10 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!TryReadVisibilityMode(root, "christmasMode", current.ChristmasMode, out var christmasMode)
-                || !TryReadVisibilityMode(root, "halloweenMode", current.HalloweenMode, out var halloweenMode)
-                || !TryReadVisibilityMode(root, "mortarStrikesMode", current.MortarStrikesMode, out var mortarStrikesMode)
-                || !TryReadVisibilityMode(root, "otherEventsMode", current.OtherEventsMode, out var otherEventsMode))
+            if (!TryReadVisibilityMode(root, "christmasMode", string.Empty, out var parsedChristmasMode)
+                || !TryReadVisibilityMode(root, "halloweenMode", string.Empty, out var parsedHalloweenMode)
+                || !TryReadVisibilityMode(root, "mortarStrikesMode", string.Empty, out var parsedMortarStrikesMode)
+                || !TryReadVisibilityMode(root, "otherEventsMode", string.Empty, out var parsedOtherEventsMode))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -90,27 +91,48 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var updated = new QuestVisibilityStore.QuestVisibilitySettingsDto(
-                schemaVersion: RaidBoardVersions.Schemas.QuestVisibility,
-                christmasMode: christmasMode,
-                halloweenMode: halloweenMode,
-                mortarStrikesMode: mortarStrikesMode,
-                otherEventsMode: otherEventsMode,
-                showArenaQuests: ReadBool(root, "showArenaQuests", current.ShowArenaQuests));
+            var updated = store.Update(current =>
+            {
+                var christmasMode = TryGetPropertyIgnoreCase(root, "christmasMode", out _)
+                    ? parsedChristmasMode
+                    : current.ChristmasMode;
+                var halloweenMode = TryGetPropertyIgnoreCase(root, "halloweenMode", out _)
+                    ? parsedHalloweenMode
+                    : current.HalloweenMode;
+                var mortarStrikesMode = TryGetPropertyIgnoreCase(root, "mortarStrikesMode", out _)
+                    ? parsedMortarStrikesMode
+                    : current.MortarStrikesMode;
+                var otherEventsMode = TryGetPropertyIgnoreCase(root, "otherEventsMode", out _)
+                    ? parsedOtherEventsMode
+                    : current.OtherEventsMode;
 
-            store.Save(updated);
+                return new TaskVisibilityStore.TaskVisibilitySettingsDto(
+                    schemaVersion: RaidBoardVersions.Schemas.TaskVisibility,
+                    christmasMode: christmasMode,
+                    halloweenMode: halloweenMode,
+                    mortarStrikesMode: mortarStrikesMode,
+                    otherEventsMode: otherEventsMode,
+                    showArenaTasks: ReadBool(root, "showArenaTasks",
+                        ReadBool(root, "showArenaQuests", current.ShowArenaTasks)));
+            });
 
             var snapshot = seasonalResolver.Resolve(updated);
-            var kicked = provider.TryKickoffRebuildAsync("settings.quest_visibility");
+            var kicked = provider.TryKickoffRebuildAsync("settings.task_visibility");
+            var includeLegacyKeys = IsLegacyVisibilityRoute(context);
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked));
+            await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked, includeLegacyKeys));
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
-            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "quest-visibility POST", ex);
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
             context.Response.StatusCode = 500;
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(new { ok = false, error = "quest_visibility_post_failed" });
+            await context.Response.WriteAsJsonAsync(new { ok = false, error = "task_visibility_post_failed" });
         }
     }
 
@@ -161,11 +183,11 @@ internal static class RaidBoardSettingsEndpoints
             var store = context.RequestServices.GetRequiredService<LocaleSettingsStore>();
             var discovery = context.RequestServices.GetRequiredService<SptGlobalLocaleDiscovery>();
             var localeCatalog = context.RequestServices.GetRequiredService<SptLocaleCatalog>();
-            var assortUnlockIndex = context.RequestServices.GetRequiredService<TraderQuestAssortUnlockIndex>();
-            var serviceUnlockIndex = context.RequestServices.GetRequiredService<TraderQuestServiceUnlockIndex>();
-            var hideoutProductionUnlockIndex = context.RequestServices.GetRequiredService<HideoutQuestProductionUnlockIndex>();
+            var assortUnlockIndex = context.RequestServices.GetRequiredService<TraderTaskAssortUnlockIndex>();
+            var serviceUnlockIndex = context.RequestServices.GetRequiredService<TraderTaskServiceUnlockIndex>();
+            var hideoutProductionUnlockIndex = context.RequestServices.GetRequiredService<HideoutTaskProductionUnlockIndex>();
             var snapshotCache = context.RequestServices.GetRequiredService<RaidBoardSnapshotCache>();
-            var provider = context.RequestServices.GetRequiredService<QuestIndexProvider>();
+            var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
 
             using var bodyRead = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await RaidBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
@@ -205,6 +227,11 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied, kicked });
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
@@ -226,14 +253,26 @@ internal static class RaidBoardSettingsEndpoints
 
             var doc = bodyRead.Document!;
             var root = doc.RootElement;
-            var profileId = ReadString(root, "profileId", string.Empty);
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_json" });
+                return;
+            }
+
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            var profileId = requestedProfileId ?? string.Empty;
 
             var resolver = context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>();
             if (!resolver.SetSelectedProfileId(profileId, out var resolved))
             {
-                context.Response.StatusCode = 404;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_not_found" });
+                await WriteProfileNotFoundAsync(context);
                 return;
             }
 
@@ -252,6 +291,11 @@ internal static class RaidBoardSettingsEndpoints
                 }
             });
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
@@ -265,24 +309,31 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<PinnedQuestsStore>();
+            var store = context.RequestServices.GetRequiredService<PinnedTasksStore>();
             var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
-            var pinnedQuestIds = store.GetPinnedQuestIds(profileId);
-            var pinnedHideoutTargets = store.GetPinnedHideoutTargets(profileId);
-            var pinnedCraftIds = store.GetPinnedCraftIds(profileId);
+            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized) = store.GetPinsSnapshotWithItems(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId = profileId ?? string.Empty,
-                pinnedQuestIds,
+                pinnedTaskIds,
                 pinnedHideoutTargets,
                 pinnedCraftIds,
+                pinnedItemTpls,
+                initialized,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins GET", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -297,7 +348,7 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<PinnedQuestsStore>();
+            var store = context.RequestServices.GetRequiredService<PinnedTasksStore>();
 
             using var bodyRead = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await RaidBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
@@ -314,11 +365,20 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!TryParseStringArray(root, "pinnedQuestIds", out var hasQuestIds, out var parsedQuestIds))
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            var taskIdsProperty = TryGetPropertyIgnoreCase(root, "pinnedTaskIds", out _)
+                ? "pinnedTaskIds"
+                : "pinnedQuestIds";
+            if (!TryParseStringArray(root, taskIdsProperty, out var hasTaskIds, out var parsedTaskIds))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_task_ids" });
                 return;
             }
 
@@ -338,18 +398,27 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasQuestIds && !hasHideoutTargets && !hasCraftIds)
+            if (!TryParseStringArray(root, "pinnedItemTpls", out var hasItemTpls, out var parsedItemTpls))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_quest_ids" });
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_item_tpls" });
                 return;
             }
 
-            var requestedProfileId = ReadString(root, "profileId", string.Empty);
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_task_ids" });
+                return;
+            }
+
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -359,24 +428,32 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (savedQuestIds, savedHideoutTargets, savedCraftIds) = store.SetPins(
+            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls) = store.UpdateProfilePins(
                 profileId,
-                updateQuests: hasQuestIds,
-                questIds: parsedQuestIds,
+                updateTasks: hasTaskIds,
+                taskIds: parsedTaskIds,
                 updateHideout: hasHideoutTargets,
                 hideoutTargets: parsedHideoutTargets,
                 updateCrafts: hasCraftIds,
-                craftIds: parsedCraftIds);
+                craftIds: parsedCraftIds,
+                itemTpls: hasItemTpls ? parsedItemTpls : null);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId,
-                pinnedQuestIds = savedQuestIds,
+                pinnedTaskIds = savedTaskIds,
                 pinnedHideoutTargets = savedHideoutTargets,
                 pinnedCraftIds = savedCraftIds,
+                pinnedItemTpls = savedItemTpls,
+                initialized = true,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -391,20 +468,28 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<QuestNotesStore>();
+            var store = context.RequestServices.GetRequiredService<TaskNotesStore>();
             var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
-            var notes = store.GetNotes(profileId);
+            var (notes, initialized) = store.GetNotesSnapshot(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId = profileId ?? string.Empty,
                 notes,
+                initialized,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes GET", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -419,7 +504,7 @@ internal static class RaidBoardSettingsEndpoints
     {
         try
         {
-            var store = context.RequestServices.GetRequiredService<QuestNotesStore>();
+            var store = context.RequestServices.GetRequiredService<TaskNotesStore>();
 
             using var bodyRead = await RaidBoardEndpointUtilities.ReadJsonBodyAsync(context);
             if (await RaidBoardEndpointUtilities.WriteJsonBodyErrorIfAnyAsync(context, bodyRead, bodyRequired: true))
@@ -436,10 +521,17 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var requestedProfileId = ReadString(root, "profileId", string.Empty);
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -485,16 +577,18 @@ internal static class RaidBoardSettingsEndpoints
                     ok = true,
                     profileId,
                     notes = replaced,
+                    initialized = true,
                 });
                 return;
             }
 
-            var questId = ReadString(root, "questId", string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(questId))
+            var taskIdProperty = TryGetPropertyIgnoreCase(root, "taskId", out _) ? "taskId" : "questId";
+            var taskId = ReadString(root, taskIdProperty, string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(taskId))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_quest_id" });
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_task_id" });
                 return;
             }
 
@@ -514,14 +608,27 @@ internal static class RaidBoardSettingsEndpoints
                 }
             }
 
-            var updated = store.SetNote(profileId, questId, note);
+            var updated = store.SetNote(profileId, taskId, note, out var limitReached);
             context.Response.Headers["Cache-Control"] = "no-store";
+            if (limitReached)
+            {
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "note_limit_reached" });
+                return;
+            }
+
             await context.Response.WriteAsJsonAsync(new
             {
                 ok = true,
                 profileId,
                 notes = updated,
+                initialized = true,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -532,31 +639,157 @@ internal static class RaidBoardSettingsEndpoints
         }
     }
 
-    private static object BuildVisibilityGetPayload(EffectiveQuestVisibilitySnapshot snapshot) => new
+    private static bool TryReadOptionalProfileId(JsonElement root, out string? requestedProfileId)
     {
-        christmasMode = snapshot.Configured.ChristmasMode,
-        halloweenMode = snapshot.Configured.HalloweenMode,
-        mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
-        otherEventsMode = snapshot.Configured.OtherEventsMode,
-        showArenaQuests = snapshot.Configured.ShowArenaQuests,
-        effective = BuildEffectiveVisibilityObject(snapshot.Effective),
-        sptState = BuildSptStateObject(snapshot.SptState)
-    };
+        requestedProfileId = null;
+        if (!TryGetPropertyIgnoreCase(root, "profileId", out var property))
+        {
+            return true;
+        }
 
-    private static object BuildVisibilityPostPayload(EffectiveQuestVisibilitySnapshot snapshot, bool kicked) => new
+        if (property.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (property.ValueKind == JsonValueKind.String)
+        {
+            requestedProfileId = property.GetString();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryResolveSettingsProfileId(
+        HttpContext context,
+        string? rawRequestedProfileId,
+        out string? resolvedProfileId)
     {
-        ok = true,
-        kicked,
-        christmasMode = snapshot.Configured.ChristmasMode,
-        halloweenMode = snapshot.Configured.HalloweenMode,
-        mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
-        otherEventsMode = snapshot.Configured.OtherEventsMode,
-        showArenaQuests = snapshot.Configured.ShowArenaQuests,
-        effective = BuildEffectiveVisibilityObject(snapshot.Effective),
-        sptState = BuildSptStateObject(snapshot.SptState)
-    };
+        var trimmed = rawRequestedProfileId?.Trim();
+        var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
+        var catalog = context.RequestServices.GetService<ProfileCatalogProvider>();
 
-    private static object BuildEffectiveVisibilityObject(ResolvedQuestVisibility effective) => new
+        if (!string.IsNullOrWhiteSpace(trimmed))
+        {
+            if (resolver is not null)
+            {
+                var candidate = resolver.Resolve(trimmed).ProfileId;
+                if (string.Equals(candidate, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    resolvedProfileId = candidate;
+                    return true;
+                }
+
+                resolvedProfileId = null;
+                return false;
+            }
+
+            if (catalog is not null)
+            {
+                var match = catalog.Build().Profiles.FirstOrDefault(
+                    p => string.Equals(p.ProfileId, trimmed, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    resolvedProfileId = match.ProfileId;
+                    return true;
+                }
+
+                resolvedProfileId = null;
+                return false;
+            }
+
+            resolvedProfileId = trimmed;
+            return true;
+        }
+
+        if (resolver is not null)
+        {
+            resolvedProfileId = resolver.Resolve(null).ProfileId;
+            return true;
+        }
+
+        resolvedProfileId = catalog?.Build().SelectedProfileId ?? string.Empty;
+        return true;
+    }
+
+    private static Task WriteInvalidProfileIdAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_profile_id" });
+    }
+
+    private static Task WriteProfileNotFoundAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_not_found" });
+    }
+
+    private static Task WriteSettingsStoreUnavailableAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
+    }
+
+    private static bool IsLegacyVisibilityRoute(HttpContext context)
+        => context.Request.Path.Value?.EndsWith("/quest-visibility", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static object BuildVisibilityGetPayload(EffectiveTaskVisibilitySnapshot snapshot, bool includeLegacyKeys)
+        => includeLegacyKeys
+            ? new
+            {
+                christmasMode = snapshot.Configured.ChristmasMode,
+                halloweenMode = snapshot.Configured.HalloweenMode,
+                mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+                otherEventsMode = snapshot.Configured.OtherEventsMode,
+                showArenaTasks = snapshot.Configured.ShowArenaTasks,
+                showArenaQuests = snapshot.Configured.ShowArenaTasks,
+                effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+                sptState = BuildSptStateObject(snapshot.SptState, includeLegacyKeys: true)
+            }
+            : new
+            {
+                christmasMode = snapshot.Configured.ChristmasMode,
+                halloweenMode = snapshot.Configured.HalloweenMode,
+                mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+                otherEventsMode = snapshot.Configured.OtherEventsMode,
+                showArenaTasks = snapshot.Configured.ShowArenaTasks,
+                effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+                sptState = BuildSptStateObject(snapshot.SptState, includeLegacyKeys: false)
+            };
+
+    private static object BuildVisibilityPostPayload(EffectiveTaskVisibilitySnapshot snapshot, bool kicked, bool includeLegacyKeys)
+        => includeLegacyKeys
+            ? new
+            {
+                ok = true,
+                kicked,
+                christmasMode = snapshot.Configured.ChristmasMode,
+                halloweenMode = snapshot.Configured.HalloweenMode,
+                mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+                otherEventsMode = snapshot.Configured.OtherEventsMode,
+                showArenaTasks = snapshot.Configured.ShowArenaTasks,
+                showArenaQuests = snapshot.Configured.ShowArenaTasks,
+                effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+                sptState = BuildSptStateObject(snapshot.SptState, includeLegacyKeys: true)
+            }
+            : new
+            {
+                ok = true,
+                kicked,
+                christmasMode = snapshot.Configured.ChristmasMode,
+                halloweenMode = snapshot.Configured.HalloweenMode,
+                mortarStrikesMode = snapshot.Configured.MortarStrikesMode,
+                otherEventsMode = snapshot.Configured.OtherEventsMode,
+                showArenaTasks = snapshot.Configured.ShowArenaTasks,
+                effective = BuildEffectiveVisibilityObject(snapshot.Effective),
+                sptState = BuildSptStateObject(snapshot.SptState, includeLegacyKeys: false)
+            };
+
+    private static object BuildEffectiveVisibilityObject(ResolvedTaskVisibility effective) => new
     {
         christmas = effective.Christmas,
         halloween = effective.Halloween,
@@ -565,13 +798,23 @@ internal static class RaidBoardSettingsEndpoints
         arena = effective.Arena
     };
 
-    private static object BuildSptStateObject(SptSeasonalState sptState) => new
-    {
-        automaticDetectionEnabled = sptState.AutomaticDetectionEnabled,
-        christmasActive = sptState.ChristmasActive,
-        halloweenActive = sptState.HalloweenActive,
-        showNonSeasonalEventQuests = sptState.ShowNonSeasonalEventQuests
-    };
+    private static object BuildSptStateObject(SptSeasonalState sptState, bool includeLegacyKeys)
+        => includeLegacyKeys
+            ? new
+            {
+                automaticDetectionEnabled = sptState.AutomaticDetectionEnabled,
+                christmasActive = sptState.ChristmasActive,
+                halloweenActive = sptState.HalloweenActive,
+                showNonSeasonalEventTasks = sptState.ShowNonSeasonalEventTasks,
+                showNonSeasonalEventQuests = sptState.ShowNonSeasonalEventTasks
+            }
+            : new
+            {
+                automaticDetectionEnabled = sptState.AutomaticDetectionEnabled,
+                christmasActive = sptState.ChristmasActive,
+                halloweenActive = sptState.HalloweenActive,
+                showNonSeasonalEventTasks = sptState.ShowNonSeasonalEventTasks
+            };
 
     private static bool TryReadVisibilityMode(
         JsonElement root,

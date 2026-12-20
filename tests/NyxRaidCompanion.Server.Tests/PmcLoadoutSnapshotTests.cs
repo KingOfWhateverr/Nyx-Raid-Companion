@@ -41,8 +41,8 @@ namespace NyxRaidCompanion.Server.Tests;
 public sealed class PmcLoadoutSnapshotTests
 {
     private const string EquipmentId = "600000000000000000000001";
-    private const string QuestRaidId = "600000000000000000000002";
-    private const string QuestStashId = "600000000000000000000003";
+    private const string TaskRaidId = "600000000000000000000002";
+    private const string TaskStashId = "600000000000000000000003";
     private const string StashId = "600000000000000000000004";
 
     private const string TplAk = "700000000000000000000001";
@@ -91,7 +91,96 @@ public sealed class PmcLoadoutSnapshotTests
     private const string TplStim = "700000000000000000000044";
 
     [Fact]
-    public void ExtractorHandlesSptPmcDataWithWeaponsModsGearArmorExclusionCarriedAndQuestItems()
+    public void ArmorPlatesAndConsumableResourcesContributeDurabilityPercentages()
+    {
+        var medTpl = new MongoId(TplSalewa);
+        var repairTpl = new MongoId(TplCms);
+        var templates = new TemplateTable
+        {
+            Character = [],
+            CustomisationStorage = [],
+            Items = new Dictionary<MongoId, TemplateItem>
+            {
+                [medTpl] = new TemplateItem { Id = medTpl, Properties = new TemplateItemProperties { MaxHpResource = 400 } },
+                [repairTpl] = new TemplateItem { Id = repairTpl, Properties = new TemplateItemProperties { MaxRepairResource = 1000 } },
+            },
+            Prestige = null!,
+            Quests = [],
+            RepeatableQuests = null!,
+            Handbook = null!,
+            Customization = [],
+            Dialogue = null!,
+            Profiles = [],
+            Prices = [],
+            DefaultEquipmentPresets = [],
+            Achievements = [],
+            CustomAchievements = [],
+            LocationServices = null!,
+            MainQuestNotes = [],
+            MainQuests = null!,
+            QuestChains = null!,
+            VariableGroups = [],
+            QuestVariables = [],
+            SubtitleTracks = [],
+            Tapes = [],
+            Endings = null!,
+            LeagueRanks = []
+        };
+        var items = new object[]
+        {
+            new { Id = "armor", Template = TplArmorVest, ParentId = "stash", SlotId = "hideout" },
+            new { Id = "plate", Template = TplArmorPlate1, ParentId = "armor", SlotId = "Plate_front",
+                Upd = new { Repairable = new { Durability = 20, MaxDurability = 50 } } },
+            new { Id = "lining", Template = TplArmorSoft, ParentId = "armor", SlotId = "Soft_insert_front",
+                Upd = new { Repairable = new { Durability = 70, MaxDurability = 100 } } },
+            new { Id = "med", Template = TplSalewa, ParentId = "stash", SlotId = "hideout",
+                Upd = new { MedKit = new { HpResource = 300 } } },
+            new { Id = "repair", Template = TplCms, ParentId = "stash", SlotId = "hideout",
+                Upd = new { RepairKit = new { Resource = 250 } } },
+        };
+
+        var counter = new ProfileInventoryCounter(new SptItemTemplateCatalog(templates), templates);
+        var stacks = counter.CountRelevantItems(items, new HashSet<string> { TplArmorVest, TplSalewa, TplCms })
+            .ToDictionary(static stack => stack.TemplateId);
+
+        Assert.Equal(60d, stacks[TplArmorVest].DurabilityPercent);
+        Assert.Equal(75d, stacks[TplSalewa].DurabilityPercent);
+        Assert.Equal(25d, stacks[TplCms].DurabilityPercent);
+    }
+
+    [Fact]
+    public void WeaponAmmunitionIsExcludedAndSpecialSlotSubtreesAreMarkedProtected()
+    {
+        var pmc = new { Inventory = new { Equipment = EquipmentId } };
+        var items = new object[]
+        {
+            new { Id = "weapon", Template = TplAk, ParentId = EquipmentId, SlotId = "FirstPrimaryWeapon" },
+            new { Id = "mod", Template = TplGrip, ParentId = "weapon", SlotId = "mod_foregrip" },
+            new { Id = "round1", Template = TplAmmo, ParentId = "weapon", SlotId = "patron_in_weapon_000" },
+            new { Id = "round2", Template = TplRail, ParentId = "mod", SlotId = "cartridges" },
+            new { Id = "pockets", Template = TplPouch, ParentId = EquipmentId, SlotId = "Pockets" },
+            new { Id = "special", Template = TplCase, ParentId = "pockets", SlotId = "SpecialSlot2" },
+            new { Id = "special-child", Template = TplMarker, ParentId = "special", SlotId = "main" },
+            new { Id = "med", Template = TplSalewa, ParentId = "pockets", SlotId = "pocket1" },
+        };
+
+        var snapshot = new PmcLoadoutSnapshotExtractor().Extract(pmc, items);
+        var weapon = Assert.Single(snapshot.EquippedWeapons);
+        Assert.Equal(TplGrip, Assert.Single(weapon.AttachedMods).TemplateId);
+
+        var specialCase = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplCase);
+        Assert.Equal(0, specialCase.InSecuredContainerCount);
+        Assert.Equal(1, specialCase.InSpecialSlotCount);
+        var marker = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplMarker);
+        Assert.Equal(0, marker.InSecuredContainerCount);
+        Assert.Equal(1, marker.InSpecialSlotCount);
+        var pocketMed = Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == TplSalewa);
+        Assert.Equal(0, pocketMed.InSecuredContainerCount);
+        Assert.Equal(0, pocketMed.InSpecialSlotCount);
+    }
+
+    [Fact]
+    public void ExtractorHandlesSptPmcDataWithWeaponsModsGearArmorExclusionCarriedAndTaskItems()
     {
         var (_, displayNameResolver) = CreateResolvers(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -150,15 +239,15 @@ public sealed class PmcLoadoutSnapshotTests
             Inventory = new BotBaseInventory
             {
                 Equipment = new MongoId(EquipmentId),
-                QuestRaidItems = new MongoId(QuestRaidId),
-                QuestStashItems = new MongoId(QuestStashId),
+                QuestRaidItems = new MongoId(TaskRaidId),
+                QuestStashItems = new MongoId(TaskStashId),
                 Stash = new MongoId(StashId),
                 Items =
                 [
-                    // Root containers (should never leak into gear/carried/quest lists)
+                    // Root containers (should never leak into gear/carried/task lists)
                     MakeSptItem(EquipmentId, "55d7217a4bdc2d86028b456d", null, null),
-                    MakeSptItem(QuestRaidId, "5963866286f7747bf429b572", null, null),
-                    MakeSptItem(QuestStashId, "5963866b86f7747bfa1c4462", null, null),
+                    MakeSptItem(TaskRaidId, "5963866286f7747bf429b572", null, null),
+                    MakeSptItem(TaskStashId, "5963866b86f7747bfa1c4462", null, null),
 
                     // Weapons intentionally out of order, including deep nested mod chain (mod_reciever -> mod_barrel -> mod_muzzle)
                     MakeSptItem(knifeId, TplKnife, EquipmentId, "Scabbard"),
@@ -215,13 +304,13 @@ public sealed class PmcLoadoutSnapshotTests
                     MakeSptItem(nestedRigInBackpackId, TplNestedRig, backpackId, "main", stack: 1, fir: false),
                     MakeSptItem("610000000000000000000046", TplIfak, nestedRigInBackpackId, "1", stack: 1, fir: false),
 
-                    // Stash item (should NOT appear in equipped/carried/quest)
+                    // Stash item (should NOT appear in equipped/carried/task)
                     MakeSptItem("610000000000000000000050", TplStashOnly, StashId, "hideout", stack: 5, fir: true),
 
-                    // QuestRaidItems (direct + nested) & QuestStashItems
-                    MakeSptItem(pouchContainerId, TplPouch, QuestRaidId, "main"),
+                    // TaskRaidItems (direct + nested) & TaskStashItems
+                    MakeSptItem(pouchContainerId, TplPouch, TaskRaidId, "main"),
                     MakeSptItem("610000000000000000000060", TplWatch, pouchContainerId, "main"),
-                    MakeSptItem("610000000000000000000061", TplDoc, QuestStashId, "main"),
+                    MakeSptItem("610000000000000000000061", TplDoc, TaskStashId, "main"),
                 ],
             },
         };
@@ -314,17 +403,17 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Contains(snapshot.CarriedItems, static c => c.TemplateId == TplCase && c.Count == 1);
         Assert.Contains(snapshot.CarriedItems, static c => c.TemplateId == TplNestedRig && c.Count == 1);
 
-        // Quest inventory excludes both root containers (QuestRaidId and QuestStashId)
-        Assert.Equal(2, snapshot.QuestRaidItems.Count);
-        Assert.Contains(snapshot.QuestRaidItems, static q =>
+        // Task inventory excludes both root containers (TaskRaidId and TaskStashId)
+        Assert.Equal(2, snapshot.TaskRaidItems.Count);
+        Assert.Contains(snapshot.TaskRaidItems, static q =>
             q.ItemId == "610000000000000000000060" && q.TemplateId == TplWatch && q.Label == "Bronze Pocket Watch");
-        Assert.DoesNotContain(snapshot.QuestRaidItems, static q => q.ItemId == QuestRaidId);
+        Assert.DoesNotContain(snapshot.TaskRaidItems, static q => q.ItemId == TaskRaidId);
 
-        var questStash = Assert.Single(snapshot.QuestStashItems);
-        Assert.Equal("610000000000000000000061", questStash.ItemId);
-        Assert.Equal(TplDoc, questStash.TemplateId);
-        Assert.Equal("Case 0052", questStash.Label);
-        Assert.DoesNotContain(snapshot.QuestStashItems, static q => q.ItemId == QuestStashId);
+        var taskStash = Assert.Single(snapshot.TaskStashItems);
+        Assert.Equal("610000000000000000000061", taskStash.ItemId);
+        Assert.Equal(TplDoc, taskStash.TemplateId);
+        Assert.Equal("Case 0052", taskStash.Label);
+        Assert.DoesNotContain(snapshot.TaskStashItems, static q => q.ItemId == TaskStashId);
     }
 
     [Fact]
@@ -356,7 +445,7 @@ public sealed class PmcLoadoutSnapshotTests
                     new { _id = "cyc-a", _tpl = "tpl-cyc-a", parentId = "cyc-b", slotId = "mod_a" },
                     new { _id = "cyc-b", _tpl = "tpl-cyc-b", parentId = "cyc-a", slotId = "mod_b" },
                     new { _id = "self-1", _tpl = "tpl-self", parentId = "self-1", slotId = "main" },
-                    new { _id = "qr-item", _tpl = "tpl-quest", parentId = "qr-root" },
+                    new { _id = "qr-item", _tpl = "tpl-task", parentId = "qr-root" },
                 },
             },
         };
@@ -374,11 +463,11 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Equal(1, Assert.Single(snapshot.CarriedItems, static c => c.TemplateId == "tpl-rig-a").Count);
         Assert.DoesNotContain(snapshot.CarriedItems, static c => c.TemplateId == "tpl-rig-loop");
 
-        var questItem = Assert.Single(snapshot.QuestRaidItems);
-        Assert.Equal("qr-item", questItem.ItemId);
-        Assert.Equal("tpl-quest", questItem.TemplateId);
-        Assert.Equal("tpl-quest", questItem.Label);
-        Assert.Empty(snapshot.QuestStashItems);
+        var taskItem = Assert.Single(snapshot.TaskRaidItems);
+        Assert.Equal("qr-item", taskItem.ItemId);
+        Assert.Equal("tpl-task", taskItem.TemplateId);
+        Assert.Equal("tpl-task", taskItem.Label);
+        Assert.Empty(snapshot.TaskStashItems);
     }
 
     [Fact]
@@ -390,8 +479,8 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Empty(fromNull.EquippedWeapons);
         Assert.Empty(fromNull.EquippedGear);
         Assert.Empty(fromNull.CarriedItems);
-        Assert.Empty(fromNull.QuestRaidItems);
-        Assert.Empty(fromNull.QuestStashItems);
+        Assert.Empty(fromNull.TaskRaidItems);
+        Assert.Empty(fromNull.TaskStashItems);
 
         var fromEmpty = extractor.Extract(new PmcData
         {
@@ -404,8 +493,8 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Empty(fromEmpty.EquippedWeapons);
         Assert.Empty(fromEmpty.EquippedGear);
         Assert.Empty(fromEmpty.CarriedItems);
-        Assert.Empty(fromEmpty.QuestRaidItems);
-        Assert.Empty(fromEmpty.QuestStashItems);
+        Assert.Empty(fromEmpty.TaskRaidItems);
+        Assert.Empty(fromEmpty.TaskStashItems);
     }
 
     [Fact]
@@ -421,7 +510,7 @@ public sealed class PmcLoadoutSnapshotTests
             ["tpl-eq-ex name"] = "PACA",
         });
 
-        var raw = new QuestRaidConstraintsDto(
+        var raw = new TaskRaidConstraintsDto(
             DaytimeFrom: 22,
             DaytimeTo: 5,
             WeaponTpls: ["tpl-wpn"],
@@ -430,7 +519,7 @@ public sealed class PmcLoadoutSnapshotTests
             WeaponModExclusiveGroups: [["tpl-mod-ex", "tpl-mod-ex-dup"], ["tpl-unknown-mod"]],
             EquipmentExclusiveGroups: [["tpl-eq-ex"], ["tpl-unknown-eq"]]);
 
-        var localized = QuestIndexBuilder.LocalizeRaidConstraints(raw, displayNameResolver);
+        var localized = TaskIndexBuilder.LocalizeRaidConstraints(raw, displayNameResolver);
         Assert.NotNull(localized);
         Assert.Equal(["Mosin"], localized!.WeaponLabels);
         Assert.Equal([["PBS-1"]], localized.WeaponModGroupLabels);
@@ -438,11 +527,11 @@ public sealed class PmcLoadoutSnapshotTests
         Assert.Equal([["PU 3.5x"], ["tpl-unknown-mod"]], localized.WeaponModExclusiveGroupLabels);
         Assert.Equal([["PACA"], ["tpl-unknown-eq"]], localized.EquipmentExclusiveGroupLabels);
 
-        Assert.Same(raw, QuestIndexBuilder.LocalizeRaidConstraints(raw, displayNameResolver: null));
+        Assert.Same(raw, TaskIndexBuilder.LocalizeRaidConstraints(raw, displayNameResolver: null));
 
-        var daytimeOnly = new QuestRaidConstraintsDto(DaytimeFrom: 22, DaytimeTo: 5);
-        Assert.Same(daytimeOnly, QuestIndexBuilder.LocalizeRaidConstraints(daytimeOnly, displayNameResolver));
-        Assert.Null(QuestIndexBuilder.LocalizeRaidConstraints(null, displayNameResolver));
+        var daytimeOnly = new TaskRaidConstraintsDto(DaytimeFrom: 22, DaytimeTo: 5);
+        Assert.Same(daytimeOnly, TaskIndexBuilder.LocalizeRaidConstraints(daytimeOnly, displayNameResolver));
+        Assert.Null(TaskIndexBuilder.LocalizeRaidConstraints(null, displayNameResolver));
     }
 
     [Fact]
@@ -471,16 +560,16 @@ public sealed class PmcLoadoutSnapshotTests
             Inventory = new BotBaseInventory
             {
                 Equipment = new MongoId(EquipmentId),
-                QuestRaidItems = new MongoId(QuestRaidId),
+                QuestRaidItems = new MongoId(TaskRaidId),
                 Items =
                 [
                     MakeSptItem("620000000000000000000001", TplMosin, EquipmentId, "FirstPrimaryWeapon"),
-                    MakeSptItem("620000000000000000000002", TplWatch, QuestRaidId, "main"),
+                    MakeSptItem("620000000000000000000002", TplWatch, TaskRaidId, "main"),
                 ],
             },
         };
 
-        var tempDir = IOPath.Combine(IOPath.GetTempPath(), "nqt-loadout-e2e-" + Guid.NewGuid().ToString("N"));
+        var tempDir = IOPath.Combine(IOPath.GetTempPath(), "nrc-loadout-e2e-" + Guid.NewGuid().ToString("N"));
         try
         {
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
@@ -488,47 +577,47 @@ public sealed class PmcLoadoutSnapshotTests
             var mapLocale = new MapLocaleResolver(localeCatalog);
             var traderLocale = new TraderLocaleResolver(localeCatalog);
             var hideoutLocale = new HideoutLocaleResolver(localeCatalog);
-            var rewardExtractor = new QuestIndexRewardExtractor(
+            var rewardExtractor = new TaskIndexRewardExtractor(
                 displayNameResolver,
                 traderLocale,
                 hideoutLocale,
                 new SkillDisplayNameResolver(displayNameResolver));
             var assigner = new ObjectiveMapAssigner(
                 new ObjectiveMapTables(
-                    QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto()),
+                    TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto()),
                     SptLocationMapSignalCatalog.CreateForTests(),
                     mapLocale),
                 mapLocale);
-            var runtimeState = new QuestIndexRuntimeState();
-            var builder = new QuestIndexBuilder(
+            var runtimeState = new TaskIndexRuntimeState();
+            var builder = new TaskIndexBuilder(
                 jsonUtil: jsonUtil,
                 profileSelection: null!,
-                questVisibility: new QuestVisibilityStore(logger, IOPath.Combine(tempDir, "quest-visibility.json")),
+                taskVisibility: new TaskVisibilityStore(logger, IOPath.Combine(tempDir, "task-visibility.json")),
                 seasonalVisibility: new SptSeasonalEventVisibilityResolver(static () => new SptSeasonalState(false, false, false, false)),
-                questConfig: null!,
+                taskConfig: null!,
                 objectiveMapAssigner: assigner,
-                eventQuestCatalogFile: new EventQuestCatalogFileService(logger, CreateEmptyQuestConfig()),
+                eventTaskCatalogFile: new EventTaskCatalogFileService(logger, new SptTaskConfigProvider(CreateEmptyTaskConfig())),
                 mapLocale: mapLocale,
                 traderLocale: traderLocale,
-                questAssortUnlockIndex: null!,
-                questServiceUnlockIndex: null!,
+                taskAssortUnlockIndex: null!,
+                taskServiceUnlockIndex: null!,
                 hideoutLocale: hideoutLocale,
-                questProductionUnlockIndex: null!,
-                questSourceReader: null!,
+                taskProductionUnlockIndex: null!,
+                taskSourceReader: null!,
                 rewardExtractor: rewardExtractor,
                 logger: logger,
                 displayNameResolver: displayNameResolver);
-            var buildPipeline = new QuestIndexBuildPipeline(runtimeState, builder, null!, logger);
-            var warmupService = new QuestIndexWarmupService(runtimeState, buildPipeline, logger);
-            var questIndexProvider = new QuestIndexProvider(runtimeState, buildPipeline, warmupService);
-            var tree = new QuestTreeIndexResponseDto("1.0.0", "idx-loadout", "2026-01-01T00:00:00Z", 1, new QuestTreeIndexStatsDto(0, 0, 0, 0), []);
-            var indexDto = new QuestIndexResponseDto(
-                ApiVersion: "1.0.0",
+            var buildPipeline = new TaskIndexBuildPipeline(runtimeState, builder, null!, logger);
+            var warmupService = new TaskIndexWarmupService(runtimeState, buildPipeline, logger);
+            var taskIndexProvider = new TaskIndexProvider(runtimeState, buildPipeline, warmupService);
+            var tree = new TaskTreeIndexResponseDto("1.1.0", "idx-loadout", "2026-01-01T00:00:00Z", 1, new TaskTreeIndexStatsDto(0, 0, 0, 0), []);
+            var indexDto = new TaskIndexResponseDto(
+                ApiVersion: "1.1.0",
                 IndexVersion: tree.IndexVersion,
                 GeneratedAtUtc: tree.GeneratedAtUtc,
                 BuildDurationMs: 0,
-                Stats: new QuestIndexStatsDto(0, 0, 0),
-                Quests: []);
+                Stats: new TaskIndexStatsDto(0, 0, 0),
+                Tasks: []);
             runtimeState.StoreSuccessfulBuild(
                 indexDto,
                 contentHash: tree.IndexVersion,
@@ -556,7 +645,7 @@ public sealed class PmcLoadoutSnapshotTests
             var snapshotCache = new RaidBoardSnapshotCache();
             var snapshotProvider = new ProfileRequiredItemInventorySnapshotProvider(
                 new SelectedPmcProfileResolver(selectionService),
-                questIndexProvider,
+                taskIndexProvider,
                 new ProfileInventoryCounter(),
                 new HideoutCatalogFileService(hideout, jsonUtil),
                 snapshotCache,
@@ -569,13 +658,13 @@ public sealed class PmcLoadoutSnapshotTests
             Assert.NotNull(response.Loadout);
             var weapon = Assert.Single(response.Loadout!.EquippedWeapons);
             Assert.Equal("Mosin", weapon.Label);
-            var raidItem = Assert.Single(response.Loadout.QuestRaidItems);
+            var raidItem = Assert.Single(response.Loadout.TaskRaidItems);
             Assert.Equal("Pocket Watch", raidItem.Label);
 
             var serialized = JsonSerializer.Serialize(response);
             Assert.Contains("\"loadout\":", serialized, StringComparison.Ordinal);
 
-            // ItemsVersion invalidates across live profile mutations (weapon mod, carried item, QuestRaidItems)
+            // ItemsVersion invalidates across live profile mutations (weapon mod, carried item, TaskRaidItems)
             pmc.Inventory.Items!.Add(MakeSptItem("620000000000000000000003", TplMuzzle, "620000000000000000000001", "mod_muzzle"));
             snapshotCache.Clear();
             var afterWeaponMod = snapshotProvider.Build(profileId);
@@ -589,8 +678,8 @@ public sealed class PmcLoadoutSnapshotTests
 
             pmc.Inventory.Items.RemoveAll(static item => item.Id == new MongoId("620000000000000000000002"));
             snapshotCache.Clear();
-            var afterQuestRaid = snapshotProvider.Build(profileId);
-            Assert.NotEqual(afterCarried.ItemsVersion, afterQuestRaid.ItemsVersion);
+            var afterTaskRaid = snapshotProvider.Build(profileId);
+            Assert.NotEqual(afterCarried.ItemsVersion, afterTaskRaid.ItemsVersion);
         }
         finally
         {
@@ -690,10 +779,10 @@ public sealed class PmcLoadoutSnapshotTests
             LeagueRanks = [],
         });
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var displayNameResolver = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),
@@ -702,7 +791,7 @@ public sealed class PmcLoadoutSnapshotTests
         return (localeCatalog, displayNameResolver);
     }
 
-    private static QuestConfig CreateEmptyQuestConfig()
+    private static QuestConfig CreateEmptyTaskConfig()
         => new()
         {
             MailRedeemTimeHours = [],

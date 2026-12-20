@@ -1,0 +1,290 @@
+import { useMemo, useState } from "preact/hooks";
+import { isHideoutNextStageAvailable } from "../domain/hideoutIntel";
+import { buildItemAllocations } from "../domain/itemAllocation";
+import { buildItemLabelsByTpl } from "../domain/liveLoadout";
+import { appStore, useAppStore } from "../state/store";
+import type { RaidPrepPanelProps } from "./RaidPrepPanel";
+
+const commonNames: Record<string, string> = {
+  "59faff1d86f7746c51718c9c": "Physical Bitcoin",
+  "5c0530ee86f774697952d952": "LEDX Skin Transilluminator",
+  "57347ca924597744596b4e71": "Graphics card (GPU)",
+  "59e3577886f774176a362503": "Pack of sugar",
+};
+
+type LootRow = {
+  upgrade: string;
+  key: string;
+  title: string;
+  have: number;
+  need: number;
+  fir: boolean;
+};
+
+export function ScavRunPanel({
+  taskIndex,
+  statusMaps,
+  inventoryStacks,
+}: Pick<RaidPrepPanelProps, "taskIndex" | "statusMaps" | "inventoryStacks">) {
+  const { hideoutProgress, pinnedItemTpls, meta, loadout, repeatableTasks, scavItems } =
+    useAppStore();
+  const [query, setQuery] = useState("");
+  const [upcoming, setUpcoming] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [byUpgrade, setByUpgrade] = useState(false);
+  const [watch, setWatch] = useState("");
+  const handbook = meta?.itemHandbook;
+  const labels = useMemo(() => {
+    const names = buildItemLabelsByTpl(taskIndex, { hideoutProgress, repeatableTasks, loadout });
+    for (const item of scavItems)
+      if (item.label) names.set(item.templateId.toLowerCase(), item.label);
+    for (const [tpl, entry] of Object.entries(handbook ?? {})) {
+      const name = "name" in entry && typeof entry.name === "string" ? entry.name : "";
+      names.set(
+        tpl.toLowerCase(),
+        name || names.get(tpl.toLowerCase()) || commonNames[tpl.toLowerCase()] || tpl
+      );
+    }
+    return names;
+  }, [taskIndex, hideoutProgress, repeatableTasks, loadout, handbook, scavItems]);
+  const watched = new Set([...pinnedItemTpls].map((tpl) => tpl.toLowerCase()));
+  const stash = new Map<string, number>();
+  for (const item of inventoryStacks) {
+    const tpl = item.templateId.toLowerCase();
+    if (watched.has(tpl)) stash.set(tpl, (stash.get(tpl) ?? 0) + item.count);
+  }
+  const term = watch.trim().toLowerCase();
+  const matches = term
+    ? Object.keys(handbook ?? {})
+        .filter((id) => {
+          const tpl = id.toLowerCase();
+          return (
+            !watched.has(tpl) &&
+            [labels.get(tpl), commonNames[tpl], tpl].some((value) =>
+              value?.toLowerCase().includes(term)
+            )
+          );
+        })
+        .slice(0, 10)
+    : [];
+  function itemLabel(id: string) {
+    const tpl = id.toLowerCase();
+    const icon = handbook?.[id]?.iconUrl ?? handbook?.[tpl]?.iconUrl;
+    return (
+      <span class="nrc-tag-row">
+        {icon && <img src={icon} width={28} height={28} style={{ objectFit: "contain" }} alt="" />}
+        {labels.get(tpl) || commonNames[tpl] || id}
+      </span>
+    );
+  }
+  const { tasks, hideout, needed } = useMemo(() => {
+    const areas = hideoutProgress?.areas ?? [];
+    const visibleHideout =
+      locked || !hideoutProgress
+        ? hideoutProgress
+        : {
+            ...hideoutProgress,
+            areas: areas.filter((area) => isHideoutNextStageAvailable(area, areas)),
+          };
+    const { itemGroups } = buildItemAllocations(
+      taskIndex,
+      statusMaps,
+      inventoryStacks,
+      visibleHideout,
+      { repeatableTasks, nextHideoutStageOnly: !locked }
+    );
+    const tasks: LootRow[] = [],
+      hideout: LootRow[] = [];
+    const needed = new Map<string, string>();
+    for (const group of itemGroups) {
+      const rows = new Map<string, LootRow>();
+      for (const c of group.commitments) {
+        if (c.source === "task" && !c.foundInRaid) continue;
+        if (c.shortage > 0)
+          for (const tpl of group.targetItemTpls) needed.set(tpl.toLowerCase(), group.title);
+        if (c.source === "task" && !upcoming && c.tier !== "active") continue;
+        const upgrade = byUpgrade && c.source === "hideout" ? c.taskTitle : "";
+        const key = `${group.key}:${c.source}:${c.foundInRaid}:${upgrade}`;
+        let row = rows.get(key);
+        if (!row) {
+          row = {
+            key,
+            upgrade,
+            title: group.title.replace(/(^|\s)[a-z]/g, (letter) => letter.toUpperCase()),
+            have: 0,
+            need: 0,
+            fir: c.foundInRaid,
+          };
+          rows.set(key, row);
+          (c.source === "task" ? tasks : hideout).push(row);
+        }
+        row.have += c.allocatedFromStash;
+        row.need += c.remainingNeeded;
+      }
+    }
+    return { tasks, hideout, needed };
+  }, [
+    taskIndex,
+    statusMaps,
+    inventoryStacks,
+    hideoutProgress,
+    locked,
+    byUpgrade,
+    repeatableTasks,
+    upcoming,
+  ]);
+  const alerts = scavItems.flatMap((item) => {
+    const tpl = item.templateId.toLowerCase();
+    const name =
+      needed.get(tpl) ||
+      (watched.has(tpl) ? labels.get(tpl) || commonNames[tpl] || item.templateId : null);
+    return name && item.count > 0 ? [`${item.count}× ${item.label || name}`] : [];
+  });
+  const search = query.trim().toLowerCase();
+  function section(title: string, items: LootRow[]) {
+    const rows = items.filter(
+      (row) => row.have < row.need && row.title.toLowerCase().includes(search)
+    );
+    const groups = new Map<string, LootRow[]>();
+    for (const row of rows) {
+      const list = groups.get(row.upgrade) ?? [];
+      list.push(row);
+      groups.set(row.upgrade, list);
+    }
+    return (
+      <section class="nrc-prep-card">
+        <div class="nrc-prep-item-top">
+          <h3 class="nrc-prep-card-title">{title}</h3>
+          <small>Have / Need</small>
+        </div>
+        {rows.length ? (
+          Array.from(groups, ([upgrade, list]) => (
+            <div key={upgrade}>
+              {upgrade && <h4>{upgrade}</h4>}
+              <ul class="nrc-prep-list">
+                {list.map((row) => (
+                  <li key={row.key} class="nrc-prep-item nrc-prep-item-top">
+                    <span>
+                      {row.title} {row.fir && <span class="nrc-tag">FIR</span>}
+                    </span>
+                    <strong class="nrc-mono">
+                      {row.have} / {row.need}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        ) : (
+          <p class="nrc-text-muted">{search ? "No matches" : "Nothing needed"}</p>
+        )}
+      </section>
+    );
+  }
+  return (
+    <div class="nrc-raidprep-grid nrc-scav-run">
+      {alerts.length > 0 && (
+        <div class="nrc-prep-card nrc-prep-card-wide nrc-gold-text" role="status">
+          <strong>Scav Spawn Alert</strong> · Your Scav spawned with {alerts.join(", ")} — extract
+          to keep it!
+        </div>
+      )}
+      <div class="nrc-filter-toggles nrc-prep-card-wide">
+        <input
+          class="nrc-input"
+          type="search"
+          aria-label="Search loot"
+          placeholder="Search loot"
+          value={query}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <div class="nrc-segmented">
+          {[false, true].map((group) => (
+            <button
+              key={String(group)}
+              type="button"
+              aria-pressed={group === byUpgrade}
+              class={group === byUpgrade ? "nrc-seg-btn is-active" : "nrc-seg-btn"}
+              onClick={() => setByUpgrade(group)}
+            >
+              {group ? "By Upgrade" : "By Item"}
+            </button>
+          ))}
+        </div>
+        <label class="nrc-toggle-chip">
+          <input
+            type="checkbox"
+            checked={upcoming}
+            onChange={(e) => setUpcoming(e.currentTarget.checked)}
+          />
+          Include upcoming tasks
+        </label>
+        <label class="nrc-toggle-chip">
+          <input
+            type="checkbox"
+            checked={locked}
+            onChange={(e) => setLocked(e.currentTarget.checked)}
+          />
+          Include locked hideout modules
+        </label>
+      </div>
+      <section class="nrc-prep-card nrc-prep-card-wide">
+        <div class="nrc-prep-item-top">
+          <h3 class="nrc-prep-card-title">Watched Items</h3>
+          <input
+            type="search"
+            class="nrc-input"
+            placeholder="+ Watch Item"
+            aria-label="Watch Item"
+            value={watch}
+            onInput={(e) => setWatch(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setWatch("");
+            }}
+          />
+        </div>
+        {term && (
+          <div class="nrc-prep-list" style={{ maxHeight: "15rem", overflowY: "auto" }}>
+            {matches.length ? (
+              matches.map((tpl) => (
+                <button
+                  class="nrc-btn nrc-prep-item-top"
+                  key={tpl}
+                  type="button"
+                  onClick={() => {
+                    appStore.togglePinnedItem(tpl);
+                    setWatch("");
+                  }}
+                >
+                  {itemLabel(tpl)}
+                  <span>+ Watch</span>
+                </button>
+              ))
+            ) : (
+              <small>No matches</small>
+            )}
+          </div>
+        )}
+        <ul class="nrc-prep-list">
+          {[...pinnedItemTpls].map((tpl) => (
+            <li class="nrc-prep-item nrc-prep-item-top" key={tpl}>
+              {itemLabel(tpl)}
+              <span class="nrc-tag-row">
+                {stash.get(tpl.toLowerCase()) ?? 0} in stash
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  onClick={() => appStore.togglePinnedItem(tpl)}
+                >
+                  Unpin
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {section("FIR Task Loot", tasks)}
+      {section("Hideout Loot", hideout)}
+    </div>
+  );
+}

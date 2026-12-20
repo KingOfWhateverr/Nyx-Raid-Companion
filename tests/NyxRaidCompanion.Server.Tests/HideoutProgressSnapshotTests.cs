@@ -339,7 +339,7 @@ public sealed class HideoutProgressSnapshotTests
         Assert.False(firReq.IsMet);
 
         var security = Assert.Single(response.Areas, a => a.Type == (int)HideoutAreas.Security);
-        Assert.False(security.CanUpgradeNow); // 0 requirements
+        Assert.True(security.CanUpgradeNow); // 0 requirements
         Assert.Null(security.NextStage!.ConstructionTimeSeconds);
 
         Assert.NotNull(response.CraftRecipes);
@@ -352,7 +352,7 @@ public sealed class HideoutProgressSnapshotTests
         Assert.Equal("Physical Bitcoin", recipe.EndProductLabel);
         Assert.Equal(2, recipe.Count);
         Assert.Equal(1800, recipe.ProductionTimeSeconds);
-        Assert.Equal(["aaaaaaaaaaaaaaaaaaaaaaaa"], recipe.RequiredQuestIds);
+        Assert.Equal(["aaaaaaaaaaaaaaaaaaaaaaaa"], recipe.RequiredTaskIds);
         Assert.Equal(3, recipe.Ingredients.Count);
 
         var toolIng = Assert.Single(recipe.Ingredients, i => i.IsTool);
@@ -649,7 +649,7 @@ public sealed class HideoutProgressSnapshotTests
             "1",
             "ver",
             "2026-01-01T00:00:00Z",
-            new QuestStatusProfileDto("p", "P", "Usec", 1),
+            new TaskStatusProfileDto("p", "P", "Usec", 1),
             [
                 new HideoutAreaProgressDto(
                     0,
@@ -753,10 +753,10 @@ public sealed class HideoutProgressSnapshotTests
             new Dictionary<MongoId, TemplateItem>());
         var templates = new SptItemTemplateCatalog(templateTable);
         var fallback = new GlobalLocaleFallbackScanner(localeCatalog);
-        var questLocale = new QuestLocaleTextResolver(localeCatalog);
+        var taskLocale = new TaskLocaleTextResolver(localeCatalog);
         var display = new SptDisplayNameResolver(
             localeCatalog,
-            questLocale,
+            taskLocale,
             new ItemDisplayNameResolver(localeCatalog, templates),
             new TraderDisplayNameResolver(new SptTraderCatalog(new TradersTable())),
             new CustomizationDisplayNameResolver(localeCatalog, fallback),

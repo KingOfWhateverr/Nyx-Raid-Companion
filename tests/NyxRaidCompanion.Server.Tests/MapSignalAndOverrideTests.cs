@@ -17,11 +17,11 @@ namespace NyxRaidCompanion.Server.Tests;
 
 public sealed class MapSignalAndOverrideTests
 {
-    private const string QuestItemTpl = "5939e5a786f77461f11c0098";
+    private const string TaskItemTpl = "5939e5a786f77461f11c0098";
     private const string RegularItemTpl = "54491c4f4bdc2db1078b4568";
 
     [Fact]
-    public void LocationSignalCatalogFiltersNonPlayableMapsZeroChanceBossesZeroEscortsAndNonQuestLoot()
+    public void LocationSignalCatalogFiltersNonPlayableMapsZeroChanceBossesZeroEscortsAndNonTaskLoot()
     {
         var locationTable = CreateLocationTable(new Location
         {
@@ -66,7 +66,7 @@ public sealed class MapSignalAndOverrideTests
                     new Spawnpoint
                     {
                         Template = CreateSpawnpointTemplate(
-                            [new SptLootItem { Id = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb"), Template = new MongoId(QuestItemTpl) }])
+                            [new SptLootItem { Id = new MongoId("bbbbbbbbbbbbbbbbbbbbbbbb"), Template = new MongoId(TaskItemTpl) }])
                     }
                 ]
             }, cacheValue: true)
@@ -81,7 +81,7 @@ public sealed class MapSignalAndOverrideTests
 
         var catalog = SptLocationMapSignalCatalog.CreateFromLocationTableForTests(
             locationTable,
-            tpl => string.Equals(tpl, QuestItemTpl, StringComparison.OrdinalIgnoreCase));
+            tpl => string.Equals(tpl, TaskItemTpl, StringComparison.OrdinalIgnoreCase));
 
         Assert.True(catalog.TryGetMapsForExtract("ZB-1011", out var zbMaps));
         Assert.Equal(["bigmap"], zbMaps);
@@ -103,16 +103,16 @@ public sealed class MapSignalAndOverrideTests
         Assert.False(catalog.TryGetMapsForBossRole("gifter", out _));
         Assert.False(catalog.TryGetMapsForBossRole("bossKilla", out _));
 
-        Assert.True(catalog.TryGetMapsForQuestItemTpl(QuestItemTpl, out var questItemMaps));
-        Assert.Equal(["bigmap"], questItemMaps);
-        Assert.False(catalog.TryGetMapsForQuestItemTpl(RegularItemTpl, out _));
+        Assert.True(catalog.TryGetMapsForTaskItemTpl(TaskItemTpl, out var taskItemMaps));
+        Assert.Equal(["bigmap"], taskItemMaps);
+        Assert.False(catalog.TryGetMapsForTaskItemTpl(RegularItemTpl, out _));
     }
 
     [Fact]
-    public void ShippedQuestMapOverridesAssetLoadsAndResolvesKnownEntries()
+    public void ShippedTaskMapOverridesAssetLoadsAndResolvesKnownEntries()
     {
         var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
-        var catalog = new QuestMapOverrideCatalog(logger);
+        var catalog = new TaskMapOverrideCatalog(logger);
 
         Assert.True(catalog.TryResolveToken("tadeush_bmp2_area_mark_12", out var reserveMaps));
         Assert.Equal(["rezervbase"], reserveMaps);
@@ -127,7 +127,7 @@ public sealed class MapSignalAndOverrideTests
     [Fact]
     public void ObjectiveMapAssignerAppliesOverridesLiveSignalsNarrowingAndExplicitLocationPrecedence()
     {
-        var overrides = QuestMapOverrideCatalog.CreateForTests(new QuestMapOverrideFileDto
+        var overrides = TaskMapOverrideCatalog.CreateForTests(new TaskMapOverrideFileDto
         {
             Version = 1,
             ScopedOverrides = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
@@ -149,9 +149,9 @@ public sealed class MapSignalAndOverrideTests
             {
                 ["bossTagilla"] = ["factory4_day", "factory4_night", "labyrinth"]
             },
-            questItemTplToMaps: new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            taskItemTplToMaps: new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                [QuestItemTpl] = ["bigmap", "shoreline"]
+                [TaskItemTpl] = ["bigmap", "shoreline"]
             });
 
         var localeCatalog = CreateLocaleCatalog();
@@ -189,23 +189,23 @@ public sealed class MapSignalAndOverrideTests
             dbLocation: "any");
         Assert.Equal("bigmap", tokenResolved.Id);
 
-        // Step 4: Multi-map quest-item LooseLoot signal narrows using concrete dbLocation.
+        // Step 4: Multi-map task-item LooseLoot signal narrows using concrete dbLocation.
         var narrowedItem = assigner.ResolveMap(
             "q-chem1",
             CreateLeaf("c-find", "FindItem", requiredItems:
             [
-                new QuestItemRequirementDto([QuestItemTpl], null, 1, false, "Exact", IsQuestItem: true)
+                new TaskItemRequirementDto([TaskItemTpl], null, 1, false, "Exact", IsTaskItem: true)
             ]),
             dbLocation: "bigmap");
         Assert.Equal("bigmap", narrowedItem.Id);
         Assert.Equal(MapSource.ZoneId, narrowedItem.Source);
 
-        // Step 4 on "any" quest retains multi-map LooseLoot candidates.
+        // Step 4 on "any" task retains multi-map LooseLoot candidates.
         var unnarrowedItem = assigner.ResolveMap(
             "q-loose",
             CreateLeaf("c-find2", "FindItem", requiredItems:
             [
-                new QuestItemRequirementDto([QuestItemTpl], null, 1, false, "Exact", IsQuestItem: true)
+                new TaskItemRequirementDto([TaskItemTpl], null, 1, false, "Exact", IsTaskItem: true)
             ]),
             dbLocation: "any");
         Assert.Equal(MapSource.MultipleMaps, unnarrowedItem.Source);
@@ -242,7 +242,7 @@ public sealed class MapSignalAndOverrideTests
         Assert.Null(assigner.TryResolveLocaleHint("Transit from Woods to Lighthouse"));
     }
 
-    private static QuestIndexObjectiveLeafDto CreateLeaf(
+    private static TaskIndexObjectiveLeafDto CreateLeaf(
         string conditionId,
         string conditionType,
         string? zoneId = null,
@@ -250,7 +250,7 @@ public sealed class MapSignalAndOverrideTests
         string? target = null,
         string? exitName = null,
         IReadOnlyList<string>? botRoles = null,
-        IReadOnlyList<QuestItemRequirementDto>? requiredItems = null)
+        IReadOnlyList<TaskItemRequirementDto>? requiredItems = null)
         => new(
             ObjectiveId: $"q:{conditionId}",
             ConditionId: conditionId,

@@ -1,27 +1,42 @@
 import { t } from "../i18n";
 import type {
   AchievementProgressResponseDto,
-  QuestBranchDto,
-  QuestRewardDto,
-  QuestStatusTraderInfoDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
+  TaskBranchDto,
+  TaskFailRuleDto,
+  TaskRewardDto,
+  TaskStatusTraderInfoDto,
   TraderLoyaltyThresholdDto,
 } from "../types/api";
-import { QuestStatus } from "../types/api";
+import { TaskStatus } from "../types/api";
 import {
   BTR_DRIVER_TRADER_ID,
-  type BuiltQuestIndex,
+  type BuiltTaskIndex,
   classifyEdgeTrigger,
-  extractGunsmithQuests,
+  extractGunsmithTasks,
   extractMapIdsFromRef,
   flattenObjectives,
-  getQuestDisplayTitle,
-  getQuestStatus,
-  isQuestActiveStatus,
-  isQuestAvailableStatus,
+  getTaskDisplayTitle,
+  getTaskStatus,
+  isRepeatableTaskExpired,
+  isTaskActiveStatus,
+  isTaskAvailableStatus,
+  isTaskFailedStatus,
+  isTaskLinkSatisfied,
   type LiveStatusMaps,
   normalizeMapBucketId,
-} from "./questIndex";
+} from "./taskIndex";
+
+export type ConsequenceTrigger = "OnAccept" | "OnComplete" | "OnAcceptOrComplete";
+
+export interface DirectedTaskConsequence {
+  taskId: string;
+  title: string;
+  traderId: string;
+  traderName: string;
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+}
 
 export interface TraderDerankWarning {
   traderId: string;
@@ -33,7 +48,7 @@ export interface TraderDerankWarning {
   projectedLoyaltyLevel: number;
   requiredMinStanding: number;
   source: "reward" | "fail";
-  recoveryQuestIds: string[];
+  recoveryTaskIds: string[];
 }
 
 export interface ChoiceForkStandingDelta {
@@ -43,21 +58,24 @@ export interface ChoiceForkStandingDelta {
 }
 
 export interface ChoiceForkOption {
-  questId: string;
+  taskId: string;
   title: string;
   traderId: string;
   traderName: string;
   traderColor: string;
-  status: QuestStatus;
-  rewards: QuestRewardDto[];
+  status: TaskStatus;
+  rewards: TaskRewardDto[];
   standingDeltas: ChoiceForkStandingDelta[];
-  unlocksQuestIds: string[];
+  unlocksTaskIds: string[];
   derankRisks: TraderDerankWarning[];
+  failsTaskIds?: string[];
+  failsConsequences?: DirectedTaskConsequence[];
+  failsWhenConsequences?: DirectedTaskConsequence[];
 }
 
 export interface ChoiceForkGroup {
   forkId: string;
-  questIds: string[];
+  taskIds: string[];
   options: ChoiceForkOption[];
 }
 
@@ -70,15 +88,22 @@ export interface XpMilestoneCrossing {
   traderName?: string;
   loyaltyLevel?: number;
   scope: "ready" | "active";
+  levelMet: boolean;
+  standingMet: boolean;
+  salesMet: boolean;
+  isUnlocked: boolean;
 }
 
 export interface XpMilestoneForecastInput {
   level: number;
   experience: number;
   pmcLevelCumulativeXp?: readonly number[] | null;
-  questIndex: BuiltQuestIndex;
+  taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps | null | undefined;
-  repeatableQuests?: readonly RepeatableQuestDto[] | null;
+  repeatableTasks?: readonly RepeatableTaskDto[] | null;
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null;
+  nowSec?: number;
+  nowUnix?: number;
 }
 
 export interface XpMilestoneForecast {
@@ -89,11 +114,11 @@ export interface XpMilestoneForecast {
   xpToNextLevel: number;
   currentLevelProgress01: number;
   readyXp: number;
-  readyQuestCount: number;
+  readyTaskCount: number;
   projectedReadyXp: number;
   projectedReadyLevel: number;
   inProgressXp: number;
-  inProgressQuestCount: number;
+  inProgressTaskCount: number;
   projectedActiveXp: number;
   projectedActiveLevel: number;
   milestones: XpMilestoneCrossing[];
@@ -106,16 +131,28 @@ export interface UnmetTraderRequirement {
   requiredValue: number;
   currentValue: number;
   compareMethod: string;
-  questIds: string[];
+  taskIds: string[];
+}
+
+export interface TargetPathTimeGateEntry {
+  taskId: string;
+  taskTitle: string;
+  traderId: string;
+  traderName: string;
+  availableAfterSeconds: number;
+  availableAfterSecondsMax: number | null;
+  isLiveCountdown: boolean;
 }
 
 export interface TargetPathCostBreakdown {
-  targetQuestIds: string[];
-  remainingQuestIds: string[];
-  remainingQuestCount: number;
+  targetTaskIds: string[];
+  remainingTaskIds: string[];
+  remainingTaskCount: number;
   maxMinLevel: number;
   levelDelta: number;
   criticalPathTimeGateSeconds: number;
+  criticalPathTimeGateSecondsMax: number;
+  timeGates: TargetPathTimeGateEntry[];
   unmetTraderRequirements: UnmetTraderRequirement[];
 }
 
@@ -129,24 +166,24 @@ export type MilestonePresetId =
 
 export interface MilestonePresetResolution {
   preset: MilestonePresetId;
-  targetQuestIds: string[];
-  chainQuestIds: Set<string>;
+  targetTaskIds: string[];
+  chainTaskIds: Set<string>;
 }
 
 export interface UnlockSearchEntry {
   id: string;
-  questId: string;
-  questTitle: string;
+  taskId: string;
+  taskTitle: string;
   traderId: string;
   traderName: string;
-  questStatus: QuestStatus;
+  taskStatus: TaskStatus;
   rewardType: string;
   label: string;
   sourceItemTpl: string | null;
   stage: string | null;
   targetTraderId: string | null;
   kappaRequired: boolean;
-  sourceKind?: "quest" | "achievement";
+  sourceKind?: "task" | "achievement";
   achievementId?: string;
   achievementRarity?: string;
 }
@@ -172,32 +209,35 @@ const PRIMARY_UNLOCK_REWARD_TYPES = new Set([
   "pockets",
   "skill",
   "achievement",
+  "task",
+  "taskunlock",
+  "questunlock",
 ]);
 
 const RECOVERY_TITLE_PATTERN =
   /\b(trust\s+regain|no\s+offen[cs]e|compensation|loyalty\s+buyout|make\s+amends|bribe|reputation)\b/i;
 
-const FAILED_QUEST_STATUSES = new Set<number>([
-  QuestStatus.Fail,
-  QuestStatus.FailRestartable,
-  QuestStatus.MarkedAsFailed,
-  QuestStatus.Expired,
+const FAILED_TASK_STATUSES = new Set<number>([
+  TaskStatus.Fail,
+  TaskStatus.FailRestartable,
+  TaskStatus.MarkedAsFailed,
+  TaskStatus.Expired,
 ]);
 
 function roundStanding(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-function findRecoveryQuestIdsForTrader(
+function findRecoveryTaskIdsForTrader(
   traderId: string,
-  excludeQuestId: string,
-  questIndex: BuiltQuestIndex
+  excludeTaskId: string,
+  taskIndex: BuiltTaskIndex
 ): string[] {
   const targetLower = traderId.toLowerCase();
   const matches: string[] = [];
 
-  for (const candidate of questIndex.allQuests) {
-    if (candidate.questId === excludeQuestId) continue;
+  for (const candidate of taskIndex.allTasks) {
+    if (candidate.taskId === excludeTaskId) continue;
 
     let restoresPositiveRep = false;
     let hasRestoreRewardType = false;
@@ -225,19 +265,20 @@ function findRecoveryQuestIdsForTrader(
       (candidate.startRequirements ?? []).some((req) => {
         const kind = req.kind.trim().toLowerCase();
         if (kind === "traderstanding" || kind === "traderloyalty") return true;
-        return (req.statuses ?? []).some((st) => FAILED_QUEST_STATUSES.has(st));
+        return (req.statuses ?? []).some((st) => FAILED_TASK_STATUSES.has(st));
       }) ||
       (candidate.unlockedBy ?? []).some((edge) => classifyEdgeTrigger(edge.trigger) === "fail") ||
-      (candidate.failRules ?? []).some(
-        (rule) => rule.category.trim().toLowerCase() === "questconsequence"
-      );
+      (candidate.failRules ?? []).some((rule) => {
+        const cat = rule.category.trim().toLowerCase();
+        return cat === "questconsequence" || cat === "taskconsequence";
+      });
 
-    const title = getQuestDisplayTitle(candidate);
+    const title = getTaskDisplayTitle(candidate);
     const hasRecoveryTitle =
-      RECOVERY_TITLE_PATTERN.test(title) || RECOVERY_TITLE_PATTERN.test(candidate.questName ?? "");
+      RECOVERY_TITLE_PATTERN.test(title) || RECOVERY_TITLE_PATTERN.test(candidate.taskName ?? "");
 
     if (hasRestoreRewardType || hasStandingOrFailReq || hasRecoveryTitle) {
-      matches.push(candidate.questId);
+      matches.push(candidate.taskId);
     }
   }
 
@@ -251,305 +292,623 @@ function resolveLoyaltyThresholdForLevel(
   return thresholds.find((t) => t.loyaltyLevel === level);
 }
 
-export function evaluateTraderDerankRisks(
-  quest: QuestBranchDto,
-  questIndex: BuiltQuestIndex,
-  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>,
-  mode: "reward" | "fail" | "both" = "both"
-): TraderDerankWarning[] {
-  const buckets: Array<{ source: "reward" | "fail"; rewards: readonly QuestRewardDto[] }> = [];
-  if (mode === "reward" || mode === "both") {
-    buckets.push({ source: "reward", rewards: quest.rewards ?? [] });
-  }
-  if (mode === "fail" || mode === "both") {
-    buckets.push({ source: "fail", rewards: quest.failRewards ?? [] });
-  }
+interface ScopedStandingRewardEntry {
+  reward: TaskRewardDto;
+  defaultTraderId: string;
+  source: "reward" | "fail";
+}
 
-  const warnings: TraderDerankWarning[] = [];
+interface TraderStandingProjection {
+  traderId: string;
+  resetStanding: number | null;
+  signedDeltaSum: number;
+  touchedByReward: boolean;
+  touchedByFail: boolean;
+  negativeFromReward: boolean;
+  negativeFromFail: boolean;
+}
 
-  for (const bucket of buckets) {
-    const deltaByTrader = new Map<string, number>();
-    for (const reward of bucket.rewards) {
-      if (
-        typeof reward.standingDelta !== "number" ||
-        !Number.isFinite(reward.standingDelta) ||
-        reward.standingDelta >= 0
-      ) {
-        continue;
+function isStandingResetReward(reward: TaskRewardDto): boolean {
+  const rType = reward.type.trim().toLowerCase();
+  return (
+    rType === "traderstandingreset" ||
+    (typeof reward.standingValue === "number" && Number.isFinite(reward.standingValue))
+  );
+}
+
+function resolveResetStandingValue(reward: TaskRewardDto): number | null {
+  if (typeof reward.standingValue === "number" && Number.isFinite(reward.standingValue)) {
+    return reward.standingValue;
+  }
+  if (
+    reward.type.trim().toLowerCase() === "traderstandingreset" &&
+    typeof reward.amount === "number" &&
+    Number.isFinite(reward.amount)
+  ) {
+    return reward.amount;
+  }
+  return null;
+}
+
+function projectTraderStandingsFromRewards(
+  entries: readonly ScopedStandingRewardEntry[],
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>
+): Map<string, TraderStandingProjection> {
+  const byTrader = new Map<string, TraderStandingProjection>();
+
+  const ensureEntry = (traderId: string): TraderStandingProjection => {
+    let proj = byTrader.get(traderId);
+    if (!proj) {
+      proj = {
+        traderId,
+        resetStanding: null,
+        signedDeltaSum: 0,
+        touchedByReward: false,
+        touchedByFail: false,
+        negativeFromReward: false,
+        negativeFromFail: false,
+      };
+      byTrader.set(traderId, proj);
+    }
+    return proj;
+  };
+
+  for (const { reward, defaultTraderId, source } of entries) {
+    const targetTraderId = reward.targetTraderId?.trim() || defaultTraderId;
+    if (!targetTraderId) continue;
+
+    if (isStandingResetReward(reward)) {
+      const resetVal = resolveResetStandingValue(reward);
+      if (resetVal === null) continue;
+      const proj = ensureEntry(targetTraderId);
+      // Apply absolute assignment and clear prior deltas before subsequent deltas in sequence
+      proj.resetStanding = resetVal;
+      proj.signedDeltaSum = 0;
+      const currentStanding = traderStatusById.get(targetTraderId)?.standing ?? 0;
+      if (source === "reward") {
+        proj.touchedByReward = true;
+        if (resetVal < currentStanding) proj.negativeFromReward = true;
+      } else {
+        proj.touchedByFail = true;
+        if (resetVal < currentStanding) proj.negativeFromFail = true;
       }
-      const targetTraderId = reward.targetTraderId?.trim() || quest.traderId;
-      if (!targetTraderId) continue;
-      deltaByTrader.set(
-        targetTraderId,
-        (deltaByTrader.get(targetTraderId) ?? 0) + reward.standingDelta
-      );
+      continue;
     }
 
-    for (const [traderId, standingDelta] of deltaByTrader.entries()) {
-      const traderInfo = traderStatusById.get(traderId);
-      if (!traderInfo || traderInfo.loyaltyLevel <= 1) {
+    if (
+      typeof reward.standingDelta === "number" &&
+      Number.isFinite(reward.standingDelta) &&
+      reward.standingDelta !== 0
+    ) {
+      const proj = ensureEntry(targetTraderId);
+      proj.signedDeltaSum += reward.standingDelta;
+      if (source === "reward") {
+        proj.touchedByReward = true;
+        if (reward.standingDelta < 0) proj.negativeFromReward = true;
+      } else {
+        proj.touchedByFail = true;
+        if (reward.standingDelta < 0) proj.negativeFromFail = true;
+      }
+    }
+  }
+
+  return byTrader;
+}
+
+function computeDerankWarningsFromProjections(
+  projections: ReadonlyMap<string, TraderStandingProjection>,
+  excludeTaskId: string,
+  taskIndex: BuiltTaskIndex,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
+  forcedSource?: "reward" | "fail"
+): TraderDerankWarning[] {
+  const warnings: TraderDerankWarning[] = [];
+
+  for (const [traderId, proj] of projections.entries()) {
+    const traderInfo = traderStatusById.get(traderId);
+    if (!traderInfo || traderInfo.loyaltyLevel <= 1) {
+      continue;
+    }
+
+    const traderMeta = taskIndex.traderById.get(traderId);
+    const thresholds = [...(traderMeta?.loyaltyThresholds ?? [])].sort(
+      (a, b) => a.loyaltyLevel - b.loyaltyLevel
+    );
+    if (thresholds.length === 0) {
+      continue;
+    }
+
+    const currentStanding = traderInfo.standing;
+    const currentLoyaltyLevel = traderInfo.loyaltyLevel;
+    const baseStanding = proj.resetStanding !== null ? proj.resetStanding : currentStanding;
+    const projectedStanding = roundStanding(baseStanding + proj.signedDeltaSum);
+    const effectiveStandingDelta = roundStanding(projectedStanding - currentStanding);
+
+    if (projectedStanding >= currentStanding - 1e-6) {
+      continue;
+    }
+
+    let projectedLoyaltyLevel = 1;
+    for (const threshold of thresholds) {
+      if (threshold.loyaltyLevel > currentLoyaltyLevel) continue;
+      if (threshold.loyaltyLevel <= 1) {
+        projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
         continue;
       }
-
-      const traderMeta = questIndex.traderById.get(traderId);
-      const thresholds = [...(traderMeta?.loyaltyThresholds ?? [])].sort(
-        (a, b) => a.loyaltyLevel - b.loyaltyLevel
-      );
-      if (thresholds.length === 0) {
-        continue;
+      if (projectedStanding >= threshold.minStanding - 1e-6) {
+        projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
       }
+    }
 
-      const currentStanding = traderInfo.standing;
-      const currentLoyaltyLevel = traderInfo.loyaltyLevel;
-      const projectedStanding = roundStanding(currentStanding + standingDelta);
+    if (projectedLoyaltyLevel < currentLoyaltyLevel) {
+      const currentThreshold = resolveLoyaltyThresholdForLevel(thresholds, currentLoyaltyLevel);
+      const source: "reward" | "fail" =
+        forcedSource ??
+        (proj.negativeFromReward
+          ? "reward"
+          : proj.negativeFromFail
+            ? "fail"
+            : proj.touchedByReward
+              ? "reward"
+              : "fail");
 
-      let projectedLoyaltyLevel = 1;
-      for (const threshold of thresholds) {
-        if (threshold.loyaltyLevel > currentLoyaltyLevel) continue;
-        if (threshold.loyaltyLevel <= 1) {
-          projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
-          continue;
-        }
-        if (projectedStanding >= threshold.minStanding - 1e-6) {
-          projectedLoyaltyLevel = Math.max(projectedLoyaltyLevel, threshold.loyaltyLevel);
-        }
-      }
-
-      if (projectedLoyaltyLevel < currentLoyaltyLevel) {
-        const currentThreshold = resolveLoyaltyThresholdForLevel(thresholds, currentLoyaltyLevel);
-        warnings.push({
-          traderId,
-          traderName: traderMeta?.name ?? traderId,
-          currentStanding,
-          standingDelta: roundStanding(standingDelta),
-          projectedStanding,
-          currentLoyaltyLevel,
-          projectedLoyaltyLevel,
-          requiredMinStanding: currentThreshold?.minStanding ?? 0,
-          source: bucket.source,
-          recoveryQuestIds: findRecoveryQuestIdsForTrader(traderId, quest.questId, questIndex),
-        });
-      }
+      warnings.push({
+        traderId,
+        traderName: traderMeta?.name ?? traderId,
+        currentStanding,
+        standingDelta: effectiveStandingDelta,
+        projectedStanding,
+        currentLoyaltyLevel,
+        projectedLoyaltyLevel,
+        requiredMinStanding: currentThreshold?.minStanding ?? 0,
+        source,
+        recoveryTaskIds: findRecoveryTaskIdsForTrader(traderId, excludeTaskId, taskIndex),
+      });
     }
   }
 
   return warnings;
 }
 
-export function collectQuestDerankRisks(
-  quest: QuestBranchDto,
-  questIndex: BuiltQuestIndex,
-  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>,
-  choiceFork?: ChoiceForkGroup | null
+export function evaluateTraderDerankRisks(
+  task: TaskBranchDto,
+  taskIndex: BuiltTaskIndex,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
+  mode: "reward" | "fail" | "both" = "both",
+  statusMaps?: LiveStatusMaps | null
 ): TraderDerankWarning[] {
-  const direct = evaluateTraderDerankRisks(quest, questIndex, traderStatusById, "both");
-  const forkOption = choiceFork?.options.find((opt) => opt.questId === quest.questId);
-  if (!forkOption || forkOption.derankRisks.length === 0) {
-    return direct;
+  const selfStatus = statusMaps ? getTaskStatus(task.taskId, statusMaps) : null;
+  if (selfStatus === TaskStatus.Success) {
+    return [];
   }
-  const merged = [...direct];
-  const seen = new Set(direct.map((w) => `${w.source}:${w.traderId}`));
-  for (const risk of forkOption.derankRisks) {
-    const key = `${risk.source}:${risk.traderId}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      merged.push(risk);
+  const selfAlreadyFailed = selfStatus !== null && isTaskFailedStatus(selfStatus);
+  const selfPermanentlyFailed = selfAlreadyFailed && selfStatus !== TaskStatus.FailRestartable;
+
+  const buckets: Array<{ source: "reward" | "fail"; rewards: readonly TaskRewardDto[] }> = [];
+  if ((mode === "reward" || mode === "both") && !selfPermanentlyFailed) {
+    buckets.push({ source: "reward", rewards: task.rewards ?? [] });
+  }
+  if ((mode === "fail" || mode === "both") && !selfAlreadyFailed) {
+    buckets.push({ source: "fail", rewards: task.failRewards ?? [] });
+  }
+
+  const warnings: TraderDerankWarning[] = [];
+
+  for (const bucket of buckets) {
+    const entries: ScopedStandingRewardEntry[] = bucket.rewards.map((reward) => ({
+      reward,
+      defaultTraderId: task.traderId,
+      source: bucket.source,
+    }));
+    const projections = projectTraderStandingsFromRewards(entries, traderStatusById);
+    warnings.push(
+      ...computeDerankWarningsFromProjections(
+        projections,
+        task.taskId,
+        taskIndex,
+        traderStatusById,
+        bucket.source
+      )
+    );
+  }
+
+  return warnings;
+}
+
+export function collectTaskDerankRisks(
+  task: TaskBranchDto,
+  taskIndex: BuiltTaskIndex,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
+  choiceFork?: ChoiceForkGroup | null,
+  statusMaps?: LiveStatusMaps | null
+): TraderDerankWarning[] {
+  const forkOption = choiceFork?.options.find((opt) => opt.taskId === task.taskId);
+  if (!forkOption) {
+    return evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "both", statusMaps);
+  }
+
+  const effectiveSelfStatus = statusMaps
+    ? getTaskStatus(task.taskId, statusMaps)
+    : forkOption.status;
+  if (
+    effectiveSelfStatus === TaskStatus.Success ||
+    (isTaskFailedStatus(effectiveSelfStatus) && effectiveSelfStatus !== TaskStatus.FailRestartable)
+  ) {
+    return [];
+  }
+
+  // When a choice fork is present, forkOption.derankRisks already sums all signed standing changes
+  // (+ and -) and TraderStandingReset across choosing `task` AND all non-failed/non-completed rivals
+  // failed by choosing `task`. Merge any direct self-fail risks without overriding combined choice math.
+  const combined = [...forkOption.derankRisks];
+  const seen = new Set(combined.map((w) => `${w.source}:${w.traderId}`));
+  if (!isTaskFailedStatus(effectiveSelfStatus)) {
+    for (const selfFailRisk of evaluateTraderDerankRisks(
+      task,
+      taskIndex,
+      traderStatusById,
+      "fail",
+      statusMaps
+    )) {
+      const key = `${selfFailRisk.source}:${selfFailRisk.traderId}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(selfFailRisk);
+      }
     }
   }
-  return merged;
+  return combined;
+}
+
+function classifyConsequenceRuleTrigger(rule: TaskFailRuleDto): {
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+} {
+  const statuses = (rule.targetStatuses ?? []).filter(
+    (s): s is number => typeof s === "number" && Number.isFinite(s)
+  );
+  const hasAccept = statuses.includes(TaskStatus.Started);
+  const hasComplete =
+    statuses.includes(TaskStatus.Success) || statuses.includes(TaskStatus.AvailableForFinish);
+
+  if (hasAccept && hasComplete) {
+    return { trigger: "OnAcceptOrComplete", targetStatuses: statuses };
+  }
+  if (hasAccept) {
+    return { trigger: "OnAccept", targetStatuses: statuses };
+  }
+  if (hasComplete) {
+    return { trigger: "OnComplete", targetStatuses: statuses };
+  }
+
+  const kindLower = (rule.triggerKind ?? "").trim().toLowerCase();
+  if (kindLower.includes("accept") || kindLower.includes("start")) {
+    return { trigger: "OnAccept", targetStatuses: [TaskStatus.Started] };
+  }
+  return { trigger: "OnComplete", targetStatuses: [TaskStatus.Success] };
+}
+
+function mergeConsequenceTrigger(a: ConsequenceTrigger, b: ConsequenceTrigger): ConsequenceTrigger {
+  if (a === b) return a;
+  return "OnAcceptOrComplete";
+}
+
+interface DirectedEdgeMeta {
+  triggerTaskId: string;
+  victimTaskId: string;
+  trigger: ConsequenceTrigger;
+  targetStatuses: number[];
+}
+
+function buildDirectedConsequenceMaps(taskIndex: BuiltTaskIndex): {
+  failsByTrigger: Map<string, Map<string, DirectedEdgeMeta>>;
+  failsWhenByVictim: Map<string, Map<string, DirectedEdgeMeta>>;
+} {
+  // In EFT/SPT, victimTask.failRules with category TaskConsequence/QuestConsequence and
+  // targetTaskId === triggerTask means: victimTask FAILS WHEN triggerTask reaches targetStatuses
+  // (i.e., triggerTask --Fails--> victimTask, and victimTask --FailsWhen--> triggerTask).
+  const failsByTrigger = new Map<string, Map<string, DirectedEdgeMeta>>();
+  const failsWhenByVictim = new Map<string, Map<string, DirectedEdgeMeta>>();
+
+  for (const victimTask of taskIndex.allTasks) {
+    for (const rule of victimTask.failRules ?? []) {
+      const cat = rule.category.trim().toLowerCase();
+      if (cat !== "questconsequence" && cat !== "taskconsequence") continue;
+      const triggerTaskId = rule.targetTaskId?.trim();
+      if (
+        !triggerTaskId ||
+        triggerTaskId === victimTask.taskId ||
+        !taskIndex.taskById.has(triggerTaskId)
+      ) {
+        continue;
+      }
+
+      const { trigger, targetStatuses } = classifyConsequenceRuleTrigger(rule);
+
+      let outMap = failsByTrigger.get(triggerTaskId);
+      if (!outMap) {
+        outMap = new Map();
+        failsByTrigger.set(triggerTaskId, outMap);
+      }
+      const prevOut = outMap.get(victimTask.taskId);
+      const mergedStatuses = prevOut
+        ? Array.from(new Set([...prevOut.targetStatuses, ...targetStatuses]))
+        : targetStatuses;
+      const edgeMeta: DirectedEdgeMeta = {
+        triggerTaskId,
+        victimTaskId: victimTask.taskId,
+        trigger: prevOut ? mergeConsequenceTrigger(prevOut.trigger, trigger) : trigger,
+        targetStatuses: mergedStatuses,
+      };
+      outMap.set(victimTask.taskId, edgeMeta);
+
+      let inMap = failsWhenByVictim.get(victimTask.taskId);
+      if (!inMap) {
+        inMap = new Map();
+        failsWhenByVictim.set(victimTask.taskId, inMap);
+      }
+      inMap.set(triggerTaskId, edgeMeta);
+    }
+  }
+
+  return { failsByTrigger, failsWhenByVictim };
+}
+
+export function getDirectedTaskConsequences(
+  taskId: string,
+  taskIndex: BuiltTaskIndex
+): {
+  fails: DirectedTaskConsequence[];
+  failsWhen: DirectedTaskConsequence[];
+} {
+  const { failsByTrigger, failsWhenByVictim } = buildDirectedConsequenceMaps(taskIndex);
+
+  const toConsequenceList = (
+    edges: Iterable<DirectedEdgeMeta>,
+    pickOtherId: (e: DirectedEdgeMeta) => string
+  ): DirectedTaskConsequence[] => {
+    const out: DirectedTaskConsequence[] = [];
+    for (const edge of edges) {
+      const otherId = pickOtherId(edge);
+      const otherTask = taskIndex.taskById.get(otherId);
+      if (!otherTask) continue;
+      out.push({
+        taskId: otherId,
+        title: getTaskDisplayTitle(otherTask),
+        traderId: otherTask.traderId,
+        traderName: taskIndex.traderById.get(otherTask.traderId)?.name ?? otherTask.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
+    }
+    out.sort((a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title));
+    return out;
+  };
+
+  return {
+    fails: toConsequenceList(failsByTrigger.get(taskId)?.values() ?? [], (e) => e.victimTaskId),
+    failsWhen: toConsequenceList(
+      failsWhenByVictim.get(taskId)?.values() ?? [],
+      (e) => e.triggerTaskId
+    ),
+  };
 }
 
 export function buildChoiceForkMap(
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>
 ): Map<string, ChoiceForkGroup> {
-  const adjacency = new Map<string, Set<string>>();
-  // triggeredByQuestId -> set of questIds that fail when triggeredByQuestId completes
-  const consequenceVictimsByTrigger = new Map<string, Set<string>>();
+  const { failsByTrigger, failsWhenByVictim } = buildDirectedConsequenceMaps(taskIndex);
+  const optionCache = new Map<string, ChoiceForkOption>();
 
-  const addUndirectedEdge = (a: string, b: string) => {
-    if (!a || !b || a === b) return;
-    let setA = adjacency.get(a);
-    if (!setA) {
-      setA = new Set();
-      adjacency.set(a, setA);
+  const buildOptionForTask = (q: TaskBranchDto): ChoiceForkOption => {
+    const cached = optionCache.get(q.taskId);
+    if (cached) return cached;
+
+    const traderMeta = taskIndex.traderById.get(q.traderId);
+    const traderName = traderMeta?.name ?? q.traderId;
+    const traderColor = taskIndex.traderColorById.get(q.traderId) ?? "#64748b";
+
+    // Direct victims failed ONLY by accepting/completing `q` (never transitive neighbors!).
+    const directVictimEdges = Array.from(failsByTrigger.get(q.taskId)?.values() ?? []);
+    const failsConsequences: DirectedTaskConsequence[] = [];
+    for (const edge of directVictimEdges) {
+      const victim = taskIndex.taskById.get(edge.victimTaskId);
+      if (!victim) continue;
+      failsConsequences.push({
+        taskId: victim.taskId,
+        title: getTaskDisplayTitle(victim),
+        traderId: victim.traderId,
+        traderName: taskIndex.traderById.get(victim.traderId)?.name ?? victim.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
     }
-    setA.add(b);
+    failsConsequences.sort(
+      (a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title)
+    );
 
-    let setB = adjacency.get(b);
-    if (!setB) {
-      setB = new Set();
-      adjacency.set(b, setB);
+    const directTriggerEdges = Array.from(failsWhenByVictim.get(q.taskId)?.values() ?? []);
+    const failsWhenConsequences: DirectedTaskConsequence[] = [];
+    for (const edge of directTriggerEdges) {
+      const triggerTask = taskIndex.taskById.get(edge.triggerTaskId);
+      if (!triggerTask) continue;
+      failsWhenConsequences.push({
+        taskId: triggerTask.taskId,
+        title: getTaskDisplayTitle(triggerTask),
+        traderId: triggerTask.traderId,
+        traderName: taskIndex.traderById.get(triggerTask.traderId)?.name ?? triggerTask.traderId,
+        trigger: edge.trigger,
+        targetStatuses: edge.targetStatuses,
+      });
     }
-    setB.add(a);
-  };
+    failsWhenConsequences.sort(
+      (a, b) => a.traderName.localeCompare(b.traderName) || a.title.localeCompare(b.title)
+    );
 
-  for (const quest of questIndex.allQuests) {
-    for (const rule of quest.failRules ?? []) {
-      if (rule.category.trim().toLowerCase() !== "questconsequence") continue;
-      const targetId = rule.targetQuestId?.trim();
-      if (!targetId || targetId === quest.questId || !questIndex.questById.has(targetId)) {
+    // Sum all signed standing changes (+ and -) and TraderStandingReset across `q.rewards`
+    // AND `victim.failRewards` for all rivals directly failed by choosing `q`.
+    const combinedRewardEntries: ScopedStandingRewardEntry[] = [];
+    for (const reward of q.rewards ?? []) {
+      combinedRewardEntries.push({
+        reward,
+        defaultTraderId: q.traderId,
+        source: "reward",
+      });
+    }
+    for (const edge of directVictimEdges) {
+      const victim = taskIndex.taskById.get(edge.victimTaskId);
+      if (!victim) continue;
+      const victimStatus = getTaskStatus(victim.taskId, statusMaps);
+      if (isTaskFailedStatus(victimStatus) || victimStatus === TaskStatus.Success) {
         continue;
       }
-      addUndirectedEdge(quest.questId, targetId);
-
-      let victims = consequenceVictimsByTrigger.get(targetId);
-      if (!victims) {
-        victims = new Set();
-        consequenceVictimsByTrigger.set(targetId, victims);
+      for (const failReward of victim.failRewards ?? []) {
+        combinedRewardEntries.push({
+          reward: failReward,
+          defaultTraderId: victim.traderId,
+          source: "fail",
+        });
       }
-      victims.add(quest.questId);
     }
-  }
 
-  const visited = new Set<string>();
-  const forkByQuestId = new Map<string, ChoiceForkGroup>();
+    const projections = projectTraderStandingsFromRewards(combinedRewardEntries, traderStatusById);
+    const standingDeltas: ChoiceForkStandingDelta[] = [];
+    for (const [tid, proj] of projections.entries()) {
+      const currentStanding = traderStatusById.get(tid)?.standing ?? 0;
+      const netDelta =
+        proj.resetStanding !== null
+          ? roundStanding(proj.resetStanding + proj.signedDeltaSum - currentStanding)
+          : roundStanding(proj.signedDeltaSum);
+      if (netDelta !== 0 || proj.resetStanding !== null) {
+        standingDeltas.push({
+          traderId: tid,
+          traderName: taskIndex.traderById.get(tid)?.name ?? tid,
+          delta: netDelta,
+        });
+      }
+    }
 
-  for (const startId of adjacency.keys()) {
-    if (visited.has(startId)) continue;
+    const unlocksSet = new Set<string>();
+    for (const link of q.leadsTo ?? []) {
+      if (
+        link.targetTaskId &&
+        taskIndex.taskById.has(link.targetTaskId) &&
+        classifyEdgeTrigger(link.trigger) !== "fail"
+      ) {
+        unlocksSet.add(link.targetTaskId);
+      }
+    }
 
-    const component: string[] = [];
-    const queue = [startId];
-    visited.add(startId);
+    const derankRisks = computeDerankWarningsFromProjections(
+      projections,
+      q.taskId,
+      taskIndex,
+      traderStatusById
+    );
 
-    while (queue.length > 0) {
-      const curr = queue.shift();
-      if (!curr) continue;
-      component.push(curr);
-      for (const next of adjacency.get(curr) ?? []) {
-        if (!visited.has(next)) {
-          visited.add(next);
-          queue.push(next);
+    const opt: ChoiceForkOption = {
+      taskId: q.taskId,
+      title: getTaskDisplayTitle(q),
+      traderId: q.traderId,
+      traderName,
+      traderColor,
+      status: getTaskStatus(q.taskId, statusMaps),
+      rewards: q.rewards,
+      standingDeltas,
+      unlocksTaskIds: Array.from(unlocksSet),
+      derankRisks,
+      failsTaskIds: failsConsequences.map((c) => c.taskId),
+      failsConsequences,
+      failsWhenConsequences,
+    };
+    optionCache.set(q.taskId, opt);
+    return opt;
+  };
+
+  const forkGroupByCanonicalKey = new Map<string, ChoiceForkGroup>();
+  const forkByTaskId = new Map<string, ChoiceForkGroup>();
+
+  for (const [triggerId, directVictimsMap] of failsByTrigger.entries()) {
+    if (directVictimsMap.size === 0) continue;
+    const forkMemberSet = new Set<string>([triggerId, ...directVictimsMap.keys()]);
+
+    // Include a direct rival R that fails `triggerId` ONLY if R also directly fails every other
+    // member of `forkMemberSet` (completing a true mutual clique, never pulling in 2-hop C -> B -> A!).
+    for (const rivalId of failsWhenByVictim.get(triggerId)?.keys() ?? []) {
+      if (forkMemberSet.has(rivalId)) continue;
+      const rivalFails = failsByTrigger.get(rivalId);
+      if (!rivalFails) continue;
+      let failsEveryMember = true;
+      for (const memberId of forkMemberSet) {
+        if (!rivalFails.has(memberId)) {
+          failsEveryMember = false;
+          break;
         }
       }
+      if (failsEveryMember) {
+        forkMemberSet.add(rivalId);
+      }
     }
 
-    if (component.length < 2) continue;
+    if (forkMemberSet.size < 2) continue;
 
-    const componentQuests = component
-      .map((id) => questIndex.questById.get(id))
-      .filter((q): q is QuestBranchDto => q !== undefined)
+    const forkTasks = Array.from(forkMemberSet)
+      .map((id) => taskIndex.taskById.get(id))
+      .filter((q): q is TaskBranchDto => q !== undefined)
       .sort((a, b) => {
-        const ordA = questIndex.traderById.get(a.traderId)?.order ?? 999;
-        const ordB = questIndex.traderById.get(b.traderId)?.order ?? 999;
+        const ordA = taskIndex.traderById.get(a.traderId)?.order ?? 999;
+        const ordB = taskIndex.traderById.get(b.traderId)?.order ?? 999;
         if (ordA !== ordB) return ordA - ordB;
-        return getQuestDisplayTitle(a).localeCompare(getQuestDisplayTitle(b));
+        return getTaskDisplayTitle(a).localeCompare(getTaskDisplayTitle(b));
       });
 
-    if (componentQuests.length < 2) continue;
+    if (forkTasks.length < 2) continue;
 
-    const componentIdSet = new Set(componentQuests.map((q) => q.questId));
-    const options: ChoiceForkOption[] = componentQuests.map((q) => {
-      const traderMeta = questIndex.traderById.get(q.traderId);
-      const traderName = traderMeta?.name ?? q.traderId;
-      const traderColor = questIndex.traderColorById.get(q.traderId) ?? "#64748b";
-
-      const standingByTrader = new Map<string, number>();
-      for (const reward of q.rewards ?? []) {
-        if (
-          typeof reward.standingDelta === "number" &&
-          Number.isFinite(reward.standingDelta) &&
-          reward.standingDelta !== 0
-        ) {
-          const targetId = reward.targetTraderId?.trim() || q.traderId;
-          standingByTrader.set(
-            targetId,
-            (standingByTrader.get(targetId) ?? 0) + reward.standingDelta
-          );
-        }
-      }
-
-      const standingDeltas: ChoiceForkStandingDelta[] = Array.from(standingByTrader.entries()).map(
-        ([tid, delta]) => ({
-          traderId: tid,
-          traderName: questIndex.traderById.get(tid)?.name ?? tid,
-          delta: roundStanding(delta),
-        })
-      );
-
-      const unlocksSet = new Set<string>();
-      for (const link of q.leadsTo ?? []) {
-        if (
-          link.targetQuestId &&
-          questIndex.questById.has(link.targetQuestId) &&
-          classifyEdgeTrigger(link.trigger) !== "fail"
-        ) {
-          unlocksSet.add(link.targetQuestId);
-        }
-      }
-
-      const derankRisks = evaluateTraderDerankRisks(q, questIndex, traderStatusById, "reward");
-      const seenDerankKeys = new Set(derankRisks.map((w) => `${w.source}:${w.traderId}`));
-
-      // Also check failRewards on rival quests in this fork that fail if q completes
-      for (const victimId of consequenceVictimsByTrigger.get(q.questId) ?? []) {
-        if (!componentIdSet.has(victimId) || victimId === q.questId) continue;
-        const victim = questIndex.questById.get(victimId);
-        if (!victim) continue;
-        for (const w of evaluateTraderDerankRisks(victim, questIndex, traderStatusById, "fail")) {
-          const key = `${w.source}:${w.traderId}`;
-          if (!seenDerankKeys.has(key)) {
-            seenDerankKeys.add(key);
-            derankRisks.push(w);
-          }
-        }
-      }
-
-      return {
-        questId: q.questId,
-        title: getQuestDisplayTitle(q),
-        traderId: q.traderId,
-        traderName,
-        traderColor,
-        status: getQuestStatus(q.questId, statusMaps),
-        rewards: q.rewards,
-        standingDeltas,
-        unlocksQuestIds: Array.from(unlocksSet),
-        derankRisks,
+    const sortedKey = [...forkTasks.map((q) => q.taskId)].sort().join("::");
+    let group = forkGroupByCanonicalKey.get(sortedKey);
+    if (!group) {
+      const taskIds = forkTasks.map((q) => q.taskId);
+      group = {
+        forkId: sortedKey,
+        taskIds,
+        options: forkTasks.map(buildOptionForTask),
       };
-    });
-
-    const questIds = componentQuests.map((q) => q.questId);
-    const group: ChoiceForkGroup = {
-      forkId: [...questIds].sort().join("::"),
-      questIds,
-      options,
-    };
-
-    for (const qid of questIds) {
-      forkByQuestId.set(qid, group);
+      forkGroupByCanonicalKey.set(sortedKey, group);
     }
+
+    forkByTaskId.set(triggerId, group);
   }
 
-  return forkByQuestId;
+  return forkByTaskId;
 }
 
-export function getChoiceComparisonForQuest(
-  questId: string,
+export function getChoiceComparisonForTask(
+  taskId: string,
   forkMap: ReadonlyMap<string, ChoiceForkGroup>
 ): ChoiceForkGroup | null;
-export function getChoiceComparisonForQuest(
-  questId: string,
-  questIndex: BuiltQuestIndex,
+export function getChoiceComparisonForTask(
+  taskId: string,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>
 ): ChoiceForkGroup | null;
-export function getChoiceComparisonForQuest(
-  questId: string,
-  forkMapOrIndex: ReadonlyMap<string, ChoiceForkGroup> | BuiltQuestIndex,
+export function getChoiceComparisonForTask(
+  taskId: string,
+  forkMapOrIndex: ReadonlyMap<string, ChoiceForkGroup> | BuiltTaskIndex,
   statusMaps?: LiveStatusMaps | null | undefined,
-  traderStatusById?: ReadonlyMap<string, QuestStatusTraderInfoDto>
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto>
 ): ChoiceForkGroup | null {
   if (forkMapOrIndex instanceof Map) {
-    return forkMapOrIndex.get(questId) ?? null;
+    return forkMapOrIndex.get(taskId) ?? null;
   }
   const map = buildChoiceForkMap(
-    forkMapOrIndex as BuiltQuestIndex,
+    forkMapOrIndex as BuiltTaskIndex,
     statusMaps,
     traderStatusById ?? new Map()
   );
-  return map.get(questId) ?? null;
+  return map.get(taskId) ?? null;
 }
 
 function resolveLevelFromCumulativeXp(
@@ -571,9 +930,9 @@ function resolveLevelFromCumulativeXp(
   return resolved;
 }
 
-function extractQuestXpReward(quest: QuestBranchDto): number {
+function extractTaskXpReward(task: TaskBranchDto): number {
   let xp = 0;
-  for (const r of quest.rewards ?? []) {
+  for (const r of task.rewards ?? []) {
     if (
       r.type.trim().toLowerCase() === "experience" &&
       typeof r.amount === "number" &&
@@ -619,33 +978,35 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
   }
 
   let readyXp = 0;
-  let readyQuestCount = 0;
+  let readyTaskCount = 0;
   let inProgressXp = 0;
-  let inProgressQuestCount = 0;
+  let inProgressTaskCount = 0;
   const countedIds = new Set<string>();
 
-  for (const quest of input.questIndex.allQuests) {
-    const status = getQuestStatus(quest.questId, input.statusMaps);
-    if (status === QuestStatus.AvailableForFinish) {
-      countedIds.add(quest.questId);
-      readyQuestCount++;
-      readyXp += extractQuestXpReward(quest);
-    } else if (status === QuestStatus.Started) {
-      countedIds.add(quest.questId);
-      inProgressQuestCount++;
-      inProgressXp += extractQuestXpReward(quest);
+  for (const task of input.taskIndex.allTasks) {
+    const status = getTaskStatus(task.taskId, input.statusMaps);
+    if (status === TaskStatus.AvailableForFinish) {
+      countedIds.add(task.taskId);
+      readyTaskCount++;
+      readyXp += extractTaskXpReward(task);
+    } else if (status === TaskStatus.Started) {
+      countedIds.add(task.taskId);
+      inProgressTaskCount++;
+      inProgressXp += extractTaskXpReward(task);
     }
   }
 
-  for (const rq of input.repeatableQuests ?? []) {
-    if (!rq.questId || countedIds.has(rq.questId)) continue;
-    if (rq.status === QuestStatus.AvailableForFinish) {
-      countedIds.add(rq.questId);
-      readyQuestCount++;
+  const nowSec = input.nowSec ?? input.nowUnix;
+  for (const rq of input.repeatableTasks ?? []) {
+    if (!rq.taskId || countedIds.has(rq.taskId)) continue;
+    if (isRepeatableTaskExpired(rq, nowSec)) continue;
+    if (rq.status === TaskStatus.AvailableForFinish) {
+      countedIds.add(rq.taskId);
+      readyTaskCount++;
       readyXp += Math.max(0, rq.xpReward || 0);
-    } else if (rq.status === QuestStatus.Started) {
-      countedIds.add(rq.questId);
-      inProgressQuestCount++;
+    } else if (rq.status === TaskStatus.Started) {
+      countedIds.add(rq.taskId);
+      inProgressTaskCount++;
       inProgressXp += Math.max(0, rq.xpReward || 0);
     }
   }
@@ -660,21 +1021,53 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
   );
 
   const milestones: XpMilestoneCrossing[] = [];
+  const fleaLevel = input.taskIndex.fleaMarketMinLevel ?? 15;
 
-  if (currentLevel < 15 && projectedActiveLevel >= 15) {
+  if (fleaLevel > currentLevel && fleaLevel <= table.length && projectedActiveLevel >= fleaLevel) {
     milestones.push({
       id: "flea-market",
       kind: "flea_market",
       label: "Flea Market",
-      level: 15,
-      scope: projectedReadyLevel >= 15 ? "ready" : "active",
+      level: fleaLevel,
+      scope: projectedReadyLevel >= fleaLevel ? "ready" : "active",
+      levelMet: true,
+      standingMet: true,
+      salesMet: true,
+      isUnlocked: true,
     });
   }
 
-  for (const trader of input.questIndex.traders) {
+  const resolveTraderStatus = (traderId: string): TaskStatusTraderInfoDto | undefined => {
+    const map = input.traderStatusById;
+    if (!map || map.size === 0) {
+      return undefined;
+    }
+    const direct = map.get(traderId);
+    if (direct) {
+      return direct;
+    }
+    const norm = traderId.trim().toLowerCase();
+    for (const info of map.values()) {
+      if (info.traderId.trim().toLowerCase() === norm) {
+        return info;
+      }
+    }
+    return undefined;
+  };
+
+  for (const trader of input.taskIndex.traders) {
+    const traderInfo = resolveTraderStatus(trader.traderId);
     for (const threshold of trader.loyaltyThresholds ?? []) {
       if (threshold.loyaltyLevel <= 1) continue;
       if (threshold.minLevel > currentLevel && threshold.minLevel <= projectedActiveLevel) {
+        const scope = threshold.minLevel <= projectedReadyLevel ? "ready" : "active";
+        const projectedLevelForScope =
+          scope === "ready" ? projectedReadyLevel : projectedActiveLevel;
+        const levelMet = projectedLevelForScope >= threshold.minLevel;
+        const standingMet = traderInfo ? traderInfo.standing >= threshold.minStanding - 1e-6 : true;
+        const salesMet = traderInfo ? traderInfo.salesSum >= threshold.minSalesSum - 1e-6 : true;
+        const isUnlocked = levelMet && standingMet && salesMet;
+
         milestones.push({
           id: `trader:${trader.traderId}:ll${threshold.loyaltyLevel}`,
           kind: "trader_loyalty",
@@ -683,7 +1076,11 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
           traderId: trader.traderId,
           traderName: trader.name,
           loyaltyLevel: threshold.loyaltyLevel,
-          scope: threshold.minLevel <= projectedReadyLevel ? "ready" : "active",
+          scope,
+          levelMet,
+          standingMet,
+          salesMet,
+          isUnlocked,
         });
       }
     }
@@ -703,53 +1100,201 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
     xpToNextLevel: Math.max(0, nextLevelXp - currentExperience),
     currentLevelProgress01,
     readyXp,
-    readyQuestCount,
+    readyTaskCount,
     projectedReadyXp,
     projectedReadyLevel,
     inProgressXp,
-    inProgressQuestCount,
+    inProgressTaskCount,
     projectedActiveXp,
     projectedActiveLevel,
     milestones,
   };
 }
 
-function getQuestPrerequisiteEdges(
-  quest: QuestBranchDto,
-  questIndex: BuiltQuestIndex
-): Array<{ sourceQuestId: string; availableAfterSeconds: number }> {
-  const bySource = new Map<string, number>();
-  for (const link of quest.unlockedBy ?? []) {
-    if (!link.sourceQuestId || !questIndex.questById.has(link.sourceQuestId)) continue;
+interface PrerequisiteEdgeInfo {
+  sourceTaskId: string;
+  availableAfterSeconds: number;
+  availableAfterSecondsMax: number | null;
+  trigger: string;
+  targetStatuses: number[] | null;
+}
+
+function getTaskPrerequisiteEdges(
+  task: TaskBranchDto,
+  taskIndex: BuiltTaskIndex
+): PrerequisiteEdgeInfo[] {
+  const bySource = new Map<string, PrerequisiteEdgeInfo>();
+  for (const link of task.unlockedBy ?? []) {
+    if (!link.sourceTaskId || !taskIndex.taskById.has(link.sourceTaskId)) continue;
     const delay =
       typeof link.availableAfterSeconds === "number" &&
       Number.isFinite(link.availableAfterSeconds) &&
       link.availableAfterSeconds > 0
         ? link.availableAfterSeconds
         : 0;
-    const prev = bySource.get(link.sourceQuestId) ?? 0;
-    bySource.set(link.sourceQuestId, Math.max(prev, delay));
-  }
-  for (const pid of quest.prerequisiteQuestIds ?? []) {
-    if (pid && questIndex.questById.has(pid) && !bySource.has(pid)) {
-      bySource.set(pid, 0);
+    const delayMax =
+      typeof link.availableAfterSecondsMax === "number" &&
+      Number.isFinite(link.availableAfterSecondsMax) &&
+      link.availableAfterSecondsMax > 0
+        ? link.availableAfterSecondsMax
+        : null;
+    const prev = bySource.get(link.sourceTaskId);
+    if (!prev) {
+      bySource.set(link.sourceTaskId, {
+        sourceTaskId: link.sourceTaskId,
+        availableAfterSeconds: delay,
+        availableAfterSecondsMax: delayMax,
+        trigger: link.trigger || "OnComplete",
+        targetStatuses: link.targetStatuses ?? null,
+      });
+    } else {
+      if (delay > prev.availableAfterSeconds) {
+        prev.availableAfterSeconds = delay;
+      }
+      if (delayMax !== null && (prev.availableAfterSecondsMax ?? 0) < delayMax) {
+        prev.availableAfterSecondsMax = delayMax;
+      }
     }
   }
-  return Array.from(bySource.entries()).map(([sourceQuestId, availableAfterSeconds]) => ({
-    sourceQuestId,
-    availableAfterSeconds,
-  }));
+  for (const pid of task.prerequisiteTaskIds ?? []) {
+    if (pid && taskIndex.taskById.has(pid) && !bySource.has(pid)) {
+      const srcTask = taskIndex.taskById.get(pid);
+      const reverseLink = (srcTask?.leadsTo ?? []).find((l) => l.targetTaskId === task.taskId);
+      const startReq = (task.startRequirements ?? []).find((r) => r.taskId === pid);
+      const rawDelay =
+        reverseLink?.availableAfterSeconds ?? startReq?.availableAfterSecondsMin ?? 0;
+      const delay =
+        typeof rawDelay === "number" && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 0;
+      const rawMax =
+        reverseLink?.availableAfterSecondsMax ?? startReq?.availableAfterSecondsMax ?? null;
+      const delayMax =
+        typeof rawMax === "number" && Number.isFinite(rawMax) && rawMax > 0 ? rawMax : null;
+
+      bySource.set(pid, {
+        sourceTaskId: pid,
+        availableAfterSeconds: delay,
+        availableAfterSecondsMax: delayMax,
+        trigger: reverseLink?.trigger || "OnComplete",
+        targetStatuses: reverseLink?.targetStatuses ?? startReq?.statuses ?? null,
+      });
+    }
+  }
+  return Array.from(bySource.values());
+}
+
+export function computeKappaRemainingTaskIds(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Set<string> {
+  if (taskIndex.kappaRequiredIds.size === 0) {
+    return new Set();
+  }
+
+  let seedTargets: string[];
+  if (taskIndex.taskById.has(taskIndex.collectorTaskId)) {
+    seedTargets = [taskIndex.collectorTaskId];
+  } else {
+    const kappaSet = taskIndex.kappaRequiredIds;
+    const hasDownstreamInKappa = new Set<string>();
+    for (const tid of kappaSet) {
+      const task = taskIndex.taskById.get(tid);
+      if (!task) continue;
+      for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+        if (kappaSet.has(edge.sourceTaskId)) {
+          hasDownstreamInKappa.add(edge.sourceTaskId);
+        }
+      }
+    }
+    const sinks = Array.from(kappaSet).filter((tid) => !hasDownstreamInKappa.has(tid));
+    seedTargets = sinks.length > 0 ? sinks : Array.from(kappaSet);
+  }
+
+  const reachableRemaining = collectRemainingPrerequisiteNodes(seedTargets, taskIndex, statusMaps);
+  const result = new Set<string>();
+  for (const tid of reachableRemaining) {
+    if (taskIndex.kappaRequiredIds.has(tid)) {
+      result.add(tid);
+    }
+  }
+  return result;
+}
+
+export function computeKappaRemainingTasks(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): TaskBranchDto[] {
+  const remainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
+  if (remainingIds.size === 0) {
+    return [];
+  }
+  return taskIndex.allTasks.filter((task) => remainingIds.has(task.taskId));
+}
+
+export function isKappaPrerequisiteRemaining(
+  taskId: string,
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): boolean {
+  if (!taskId || !taskIndex.kappaRequiredIds.has(taskId)) {
+    return false;
+  }
+  return computeKappaRemainingTaskIds(taskIndex, statusMaps).has(taskId);
+}
+
+function collectRemainingPrerequisiteNodes(
+  targetTaskIds: readonly string[],
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Set<string> {
+  const remaining = new Set<string>();
+  const stack: string[] = [];
+
+  for (const id of targetTaskIds) {
+    if (!id || !taskIndex.taskById.has(id) || remaining.has(id)) continue;
+    if (getTaskStatus(id, statusMaps) === TaskStatus.Success) continue;
+    remaining.add(id);
+    stack.push(id);
+  }
+
+  while (stack.length > 0) {
+    const currId = stack.pop();
+    if (!currId) continue;
+    const task = taskIndex.taskById.get(currId);
+    if (!task) continue;
+
+    const currStatus = getTaskStatus(currId, statusMaps);
+    if (
+      currStatus === TaskStatus.AvailableForStart ||
+      currStatus === TaskStatus.Started ||
+      currStatus === TaskStatus.AvailableForFinish ||
+      currStatus === TaskStatus.Success
+    ) {
+      continue;
+    }
+
+    for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+      if (isTaskLinkSatisfied(edge, statusMaps, task)) {
+        continue;
+      }
+      if (!remaining.has(edge.sourceTaskId)) {
+        remaining.add(edge.sourceTaskId);
+        stack.push(edge.sourceTaskId);
+      }
+    }
+  }
+
+  return remaining;
 }
 
 function collectAncestorClosure(
-  targetQuestIds: readonly string[],
-  questIndex: BuiltQuestIndex
+  targetTaskIds: readonly string[],
+  taskIndex: BuiltTaskIndex
 ): Set<string> {
   const closure = new Set<string>();
   const stack: string[] = [];
 
-  for (const id of targetQuestIds) {
-    if (id && questIndex.questById.has(id) && !closure.has(id)) {
+  for (const id of targetTaskIds) {
+    if (id && taskIndex.taskById.has(id) && !closure.has(id)) {
       closure.add(id);
       stack.push(id);
     }
@@ -758,13 +1303,13 @@ function collectAncestorClosure(
   while (stack.length > 0) {
     const currId = stack.pop();
     if (!currId) continue;
-    const quest = questIndex.questById.get(currId);
-    if (!quest) continue;
+    const task = taskIndex.taskById.get(currId);
+    if (!task) continue;
 
-    for (const edge of getQuestPrerequisiteEdges(quest, questIndex)) {
-      if (!closure.has(edge.sourceQuestId)) {
-        closure.add(edge.sourceQuestId);
-        stack.push(edge.sourceQuestId);
+    for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+      if (!closure.has(edge.sourceTaskId)) {
+        closure.add(edge.sourceTaskId);
+        stack.push(edge.sourceTaskId);
       }
     }
   }
@@ -794,7 +1339,7 @@ function isNumericRequirementMet(
   }
 }
 
-export function getQuestUnlockRemainingSeconds(
+export function getTaskUnlockRemainingSeconds(
   unlockUnix: number | null | undefined,
   nowMs: number = Date.now()
 ): number {
@@ -813,7 +1358,7 @@ export function formatUnlockCountdown(
   unlockUnix: number | null | undefined,
   nowMs: number = Date.now()
 ): string {
-  const remaining = getQuestUnlockRemainingSeconds(unlockUnix, nowMs);
+  const remaining = getTaskUnlockRemainingSeconds(unlockUnix, nowMs);
   if (remaining <= 0) {
     return "";
   }
@@ -836,24 +1381,17 @@ export function formatUnlockCountdown(
 }
 
 export function computeTargetPathCost(
-  targetQuestIds: readonly string[],
-  questIndex: BuiltQuestIndex,
+  targetTaskIds: readonly string[],
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  traderStatusById: ReadonlyMap<string, QuestStatusTraderInfoDto>,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
   playerLevel: number,
   nowUnixSeconds?: number
 ): TargetPathCostBreakdown {
   const validTargets = Array.from(
-    new Set(targetQuestIds.filter((id) => Boolean(id) && questIndex.questById.has(id)))
+    new Set(targetTaskIds.filter((id) => Boolean(id) && taskIndex.taskById.has(id)))
   );
-  const fullClosure = collectAncestorClosure(validTargets, questIndex);
-
-  const uncompletedIds = new Set<string>();
-  for (const qid of fullClosure) {
-    if (getQuestStatus(qid, statusMaps) !== QuestStatus.Success) {
-      uncompletedIds.add(qid);
-    }
-  }
+  const uncompletedIds = collectRemainingPrerequisiteNodes(validTargets, taskIndex, statusMaps);
 
   let maxMinLevel = 0;
   const unmetMap = new Map<
@@ -865,30 +1403,37 @@ export function computeTargetPathCost(
       requiredValue: number;
       currentValue: number;
       compareMethod: string;
-      questIds: Set<string>;
+      taskIds: Set<string>;
     }
   >();
 
   // Build DAG over uncompleted nodes for critical-path time-gate calculation
-  const outgoing = new Map<string, Array<{ targetId: string; edgeDelay: number }>>();
-  const incoming = new Map<string, Array<{ sourceId: string; edgeDelay: number }>>();
+  const outgoing = new Map<
+    string,
+    Array<{ targetId: string; edgeDelay: number; edgeDelayMax: number }>
+  >();
+  const incoming = new Map<
+    string,
+    Array<{ sourceId: string; edgeDelay: number; edgeDelayMax: number }>
+  >();
+  const maxIncomingEdgeDelayByTask = new Map<string, { min: number; max: number | null }>();
   const inDegree = new Map<string, number>();
 
-  for (const qid of uncompletedIds) {
-    outgoing.set(qid, []);
-    incoming.set(qid, []);
-    inDegree.set(qid, 0);
+  for (const tid of uncompletedIds) {
+    outgoing.set(tid, []);
+    incoming.set(tid, []);
+    inDegree.set(tid, 0);
   }
 
-  for (const qid of uncompletedIds) {
-    const quest = questIndex.questById.get(qid);
-    if (!quest) continue;
+  for (const tid of uncompletedIds) {
+    const task = taskIndex.taskById.get(tid);
+    if (!task) continue;
 
-    if (quest.minLevel !== null && quest.minLevel > maxMinLevel) {
-      maxMinLevel = quest.minLevel;
+    if (task.minLevel !== null && task.minLevel > maxMinLevel) {
+      maxMinLevel = task.minLevel;
     }
 
-    for (const req of quest.startRequirements ?? []) {
+    for (const req of task.startRequirements ?? []) {
       const kind = req.kind.trim().toLowerCase();
       if (kind === "level" && typeof req.value === "number" && req.value > maxMinLevel) {
         maxMinLevel = req.value;
@@ -907,52 +1452,107 @@ export function computeTargetPathCost(
           if (!acc) {
             acc = {
               traderId: req.traderId,
-              traderName: questIndex.traderById.get(req.traderId)?.name ?? req.traderId,
+              traderName: taskIndex.traderById.get(req.traderId)?.name ?? req.traderId,
               kind: reqKind,
               requiredValue: req.value,
               currentValue,
               compareMethod: req.compareMethod ?? ">=",
-              questIds: new Set(),
+              taskIds: new Set(),
             };
             unmetMap.set(key, acc);
           } else if (req.value > acc.requiredValue) {
             acc.requiredValue = req.value;
             acc.compareMethod = req.compareMethod ?? acc.compareMethod;
           }
-          acc.questIds.add(qid);
+          acc.taskIds.add(tid);
         }
       }
     }
 
-    for (const edge of getQuestPrerequisiteEdges(quest, questIndex)) {
-      if (!uncompletedIds.has(edge.sourceQuestId) || edge.sourceQuestId === qid) {
+    const targetStatus = getTaskStatus(tid, statusMaps);
+    const targetStillTimeGated =
+      targetStatus === TaskStatus.Locked || targetStatus === TaskStatus.AvailableAfter;
+
+    for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+      if (!uncompletedIds.has(edge.sourceTaskId) || edge.sourceTaskId === tid) {
         continue;
       }
-      outgoing.get(edge.sourceQuestId)?.push({
-        targetId: qid,
-        edgeDelay: edge.availableAfterSeconds,
+      if (isTaskLinkSatisfied(edge, statusMaps, task)) {
+        continue;
+      }
+      const effectiveEdgeDelay = targetStillTimeGated ? edge.availableAfterSeconds : 0;
+      const effectiveEdgeDelayMax = targetStillTimeGated
+        ? Math.max(effectiveEdgeDelay, edge.availableAfterSecondsMax ?? 0)
+        : 0;
+      if (targetStillTimeGated && (effectiveEdgeDelay > 0 || effectiveEdgeDelayMax > 0)) {
+        const prevMax = maxIncomingEdgeDelayByTask.get(tid);
+        const candidateMax =
+          edge.availableAfterSecondsMax != null && edge.availableAfterSecondsMax > 0
+            ? edge.availableAfterSecondsMax
+            : null;
+        if (!prevMax) {
+          maxIncomingEdgeDelayByTask.set(tid, { min: effectiveEdgeDelay, max: candidateMax });
+        } else {
+          if (effectiveEdgeDelay > prevMax.min) prevMax.min = effectiveEdgeDelay;
+          if (candidateMax !== null && (prevMax.max ?? 0) < candidateMax) {
+            prevMax.max = candidateMax;
+          }
+        }
+      }
+      outgoing.get(edge.sourceTaskId)?.push({
+        targetId: tid,
+        edgeDelay: effectiveEdgeDelay,
+        edgeDelayMax: effectiveEdgeDelayMax,
       });
-      incoming.get(qid)?.push({
-        sourceId: edge.sourceQuestId,
-        edgeDelay: edge.availableAfterSeconds,
+      incoming.get(tid)?.push({
+        sourceId: edge.sourceTaskId,
+        edgeDelay: effectiveEdgeDelay,
+        edgeDelayMax: effectiveEdgeDelayMax,
       });
-      inDegree.set(qid, (inDegree.get(qid) ?? 0) + 1);
+      inDegree.set(tid, (inDegree.get(tid) ?? 0) + 1);
     }
   }
 
   const nowMs = nowUnixSeconds !== undefined ? nowUnixSeconds * 1000 : Date.now();
 
-  const getNodeIntrinsicDelay = (qid: string): number => {
-    const quest = questIndex.questById.get(qid);
-    if (!quest) return 0;
-    const status = getQuestStatus(qid, statusMaps);
-    if (status === QuestStatus.AvailableAfter) {
-      const unlockUnix = statusMaps?.availableAfterUnlockUnixByQuestId.get(qid);
+  const getNodeIntrinsicDelayRange = (
+    tid: string
+  ): { min: number; max: number; explicitMax: number | null; isLive: boolean } => {
+    const task = taskIndex.taskById.get(tid);
+    if (!task) return { min: 0, max: 0, explicitMax: null, isLive: false };
+    const status = getTaskStatus(tid, statusMaps);
+    if (status === TaskStatus.AvailableAfter) {
+      const unlockUnix = statusMaps?.availableAfterUnlockUnixByTaskId.get(tid);
       if (unlockUnix && unlockUnix > 0) {
-        return getQuestUnlockRemainingSeconds(unlockUnix, nowMs);
+        const live = getTaskUnlockRemainingSeconds(unlockUnix, nowMs);
+        return { min: live, max: live, explicitMax: null, isLive: true };
       }
+      const minD = Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const rawMax =
+        task.acceptDelaySecondsMax != null && task.acceptDelaySecondsMax > 0
+          ? task.acceptDelaySecondsMax
+          : null;
+      return {
+        min: minD,
+        max: Math.max(minD, rawMax ?? 0),
+        explicitMax: rawMax,
+        isLive: false,
+      };
     }
-    return Math.max(0, quest.acceptDelaySecondsMin ?? 0);
+    if (status === TaskStatus.Locked) {
+      const minD = Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const rawMax =
+        task.acceptDelaySecondsMax != null && task.acceptDelaySecondsMax > 0
+          ? task.acceptDelaySecondsMax
+          : null;
+      return {
+        min: minD,
+        max: Math.max(minD, rawMax ?? 0),
+        explicitMax: rawMax,
+        isLive: false,
+      };
+    }
+    return { min: 0, max: 0, explicitMax: null, isLive: false };
   };
 
   // Cycle-safe topological ordering over uncompleted nodes
@@ -960,9 +1560,9 @@ export function computeTargetPathCost(
   const queue: string[] = [];
   const remainingNodes = new Set(uncompletedIds);
 
-  for (const qid of uncompletedIds) {
-    if ((inDegree.get(qid) ?? 0) === 0) {
-      queue.push(qid);
+  for (const tid of uncompletedIds) {
+    if ((inDegree.get(tid) ?? 0) === 0) {
+      queue.push(tid);
     }
   }
 
@@ -998,37 +1598,76 @@ export function computeTargetPathCost(
   }
 
   const dp = new Map<string, number>();
+  const dpMax = new Map<string, number>();
   const rankInTopo = new Map<string, number>();
   for (let idx = 0; idx < topoOrder.length; idx++) {
     rankInTopo.set(topoOrder[idx], idx);
   }
 
   let criticalPathTimeGateSeconds = 0;
-  for (const qid of topoOrder) {
-    const nodeDelay = getNodeIntrinsicDelay(qid);
-    const inEdges = incoming.get(qid) ?? [];
-    const qRank = rankInTopo.get(qid) ?? 0;
+  let criticalPathTimeGateSecondsMax = 0;
+  const timeGates: TargetPathTimeGateEntry[] = [];
+
+  for (const tid of topoOrder) {
+    const nodeRange = getNodeIntrinsicDelayRange(tid);
+    const inEdges = incoming.get(tid) ?? [];
+    const tRank = rankInTopo.get(tid) ?? 0;
 
     let bestPredecessorPath = 0;
+    let bestPredecessorPathMax = 0;
     let hasForwardPredecessor = false;
     for (const edge of inEdges) {
       // Ignore back-edges from broken cycles
-      if ((rankInTopo.get(edge.sourceId) ?? 0) >= qRank) continue;
+      if ((rankInTopo.get(edge.sourceId) ?? 0) >= tRank) continue;
       hasForwardPredecessor = true;
       const candidatePath = (dp.get(edge.sourceId) ?? 0) + edge.edgeDelay;
       if (candidatePath > bestPredecessorPath) {
         bestPredecessorPath = candidatePath;
+      }
+      const candidatePathMax = (dpMax.get(edge.sourceId) ?? 0) + edge.edgeDelayMax;
+      if (candidatePathMax > bestPredecessorPathMax) {
+        bestPredecessorPathMax = candidatePathMax;
       }
     }
 
     // In SPT, node.acceptDelaySecondsMin duplicates incoming edge.availableAfterSeconds;
     // take max(bestIncomingPath, nodeDelay) so incoming edge delay and node delay never double-count.
     const totalToNode = hasForwardPredecessor
-      ? Math.max(bestPredecessorPath, nodeDelay)
-      : nodeDelay;
-    dp.set(qid, totalToNode);
+      ? Math.max(bestPredecessorPath, nodeRange.min)
+      : nodeRange.min;
+    const totalToNodeMax = hasForwardPredecessor
+      ? Math.max(bestPredecessorPathMax, nodeRange.max)
+      : nodeRange.max;
+    dp.set(tid, totalToNode);
+    dpMax.set(tid, totalToNodeMax);
     if (totalToNode > criticalPathTimeGateSeconds) {
       criticalPathTimeGateSeconds = totalToNode;
+    }
+    if (totalToNodeMax > criticalPathTimeGateSecondsMax) {
+      criticalPathTimeGateSecondsMax = totalToNodeMax;
+    }
+
+    const edgeDelayInfo = maxIncomingEdgeDelayByTask.get(tid);
+    const entryMin = nodeRange.isLive
+      ? nodeRange.min
+      : Math.max(nodeRange.min, edgeDelayInfo?.min ?? 0);
+    const rawExplicitMax = nodeRange.isLive
+      ? null
+      : Math.max(nodeRange.explicitMax ?? 0, edgeDelayInfo?.max ?? 0);
+    const entryMax = rawExplicitMax !== null && rawExplicitMax > entryMin ? rawExplicitMax : null;
+    if (entryMin > 0 || entryMax !== null) {
+      const task = taskIndex.taskById.get(tid);
+      if (task) {
+        timeGates.push({
+          taskId: tid,
+          taskTitle: getTaskDisplayTitle(task),
+          traderId: task.traderId,
+          traderName: taskIndex.traderById.get(task.traderId)?.name ?? task.traderId,
+          availableAfterSeconds: entryMin,
+          availableAfterSecondsMax: entryMax,
+          isLiveCountdown: nodeRange.isLive,
+        });
+      }
     }
   }
 
@@ -1040,127 +1679,132 @@ export function computeTargetPathCost(
       requiredValue: entry.requiredValue,
       currentValue: entry.currentValue,
       compareMethod: entry.compareMethod,
-      questIds: Array.from(entry.questIds),
+      taskIds: Array.from(entry.taskIds),
     }))
     .sort((a, b) => a.traderName.localeCompare(b.traderName) || a.kind.localeCompare(b.kind));
 
   return {
-    targetQuestIds: validTargets,
-    remainingQuestIds: Array.from(uncompletedIds),
-    remainingQuestCount: uncompletedIds.size,
+    targetTaskIds: validTargets,
+    remainingTaskIds: Array.from(uncompletedIds),
+    remainingTaskCount: uncompletedIds.size,
     maxMinLevel,
     levelDelta: Math.max(0, maxMinLevel - playerLevel),
     criticalPathTimeGateSeconds,
+    criticalPathTimeGateSecondsMax: Math.max(
+      criticalPathTimeGateSeconds,
+      criticalPathTimeGateSecondsMax
+    ),
+    timeGates,
     unmetTraderRequirements,
   };
 }
 
 export function resolveMilestonePreset(
   preset: MilestonePresetId,
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   options?: {
-    pinnedQuestIds?: ReadonlySet<string>;
+    pinnedTaskIds?: ReadonlySet<string>;
     statusMaps?: LiveStatusMaps | null;
   }
 ): MilestonePresetResolution {
   switch (preset) {
     case "kappa": {
-      const targetQuestIds = questIndex.questById.has(questIndex.collectorQuestId)
-        ? [questIndex.collectorQuestId]
-        : Array.from(questIndex.kappaChainIds);
+      const targetTaskIds = taskIndex.taskById.has(taskIndex.collectorTaskId)
+        ? [taskIndex.collectorTaskId]
+        : Array.from(taskIndex.kappaChainIds);
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: new Set(questIndex.kappaChainIds),
+        targetTaskIds,
+        chainTaskIds: new Set(taskIndex.kappaChainIds),
       };
     }
 
     case "lightkeeper": {
-      const lkQuests = questIndex.lightkeeperTraderId
-        ? questIndex.allQuests
-            .filter((q) => q.traderId === questIndex.lightkeeperTraderId)
-            .map((q) => q.questId)
+      const lkTasks = taskIndex.lightkeeperTraderId
+        ? taskIndex.allTasks
+            .filter((q) => q.traderId === taskIndex.lightkeeperTraderId)
+            .map((q) => q.taskId)
         : [];
-      const targetQuestIds =
-        lkQuests.length > 0
-          ? lkQuests
-          : questIndex.lightkeeperUnlockQuestId &&
-              questIndex.questById.has(questIndex.lightkeeperUnlockQuestId)
-            ? [questIndex.lightkeeperUnlockQuestId]
+      const targetTaskIds =
+        lkTasks.length > 0
+          ? lkTasks
+          : taskIndex.lightkeeperUnlockTaskId &&
+              taskIndex.taskById.has(taskIndex.lightkeeperUnlockTaskId)
+            ? [taskIndex.lightkeeperUnlockTaskId]
             : [];
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: new Set(questIndex.lightkeeperChainIds),
+        targetTaskIds,
+        chainTaskIds: new Set(taskIndex.lightkeeperChainIds),
       };
     }
 
     case "gunsmith": {
-      const targetQuestIds = extractGunsmithQuests(questIndex).map((e) => e.quest.questId);
+      const targetTaskIds = extractGunsmithTasks(taskIndex).map((e) => e.task.taskId);
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: collectAncestorClosure(targetQuestIds, questIndex),
+        targetTaskIds,
+        chainTaskIds: collectAncestorClosure(targetTaskIds, taskIndex),
       };
     }
 
     case "btr": {
       const btrTrader =
-        questIndex.traders.find(
+        taskIndex.traders.find(
           (t) =>
             t.traderId.toLowerCase() === BTR_DRIVER_TRADER_ID ||
             t.slug.toLowerCase() === "btr-driver"
         ) ?? null;
       const btrTraderId = btrTrader?.traderId ?? BTR_DRIVER_TRADER_ID;
-      const targetQuestIds = questIndex.allQuests
+      const targetTaskIds = taskIndex.allTasks
         .filter((q) => q.traderId.toLowerCase() === btrTraderId.toLowerCase())
-        .map((q) => q.questId);
+        .map((q) => q.taskId);
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: collectAncestorClosure(targetQuestIds, questIndex),
+        targetTaskIds,
+        chainTaskIds: collectAncestorClosure(targetTaskIds, taskIndex),
       };
     }
 
     case "labyrinth": {
-      const targetQuestIds: string[] = [];
-      for (const quest of questIndex.allQuests) {
+      const targetTaskIds: string[] = [];
+      for (const task of taskIndex.allTasks) {
         const flat =
-          questIndex.flattenedObjectivesByQuestId.get(quest.questId) ??
-          flattenObjectives(quest.objectives);
+          taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ??
+          flattenObjectives(task.objectives);
         const hasLabyrinthMap = flat.some(({ node }) =>
           extractMapIdsFromRef(node.map).some(
             (id) => (normalizeMapBucketId(id) ?? id).toLowerCase() === "labyrinth"
           )
         );
         const titleMatches =
-          /\blabyrinth\b/i.test(getQuestDisplayTitle(quest)) ||
-          /\blabyrinth\b/i.test(quest.questName ?? "");
+          /\blabyrinth\b/i.test(getTaskDisplayTitle(task)) ||
+          /\blabyrinth\b/i.test(task.taskName ?? "");
         if (hasLabyrinthMap || titleMatches) {
-          targetQuestIds.push(quest.questId);
+          targetTaskIds.push(task.taskId);
         }
       }
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: collectAncestorClosure(targetQuestIds, questIndex),
+        targetTaskIds,
+        chainTaskIds: collectAncestorClosure(targetTaskIds, taskIndex),
       };
     }
 
     case "pinned": {
-      const targetQuestIds = Array.from(options?.pinnedQuestIds ?? []).filter((id) =>
-        questIndex.questById.has(id)
+      const targetTaskIds = Array.from(options?.pinnedTaskIds ?? []).filter((id) =>
+        taskIndex.taskById.has(id)
       );
       return {
         preset,
-        targetQuestIds,
-        chainQuestIds: collectAncestorClosure(targetQuestIds, questIndex),
+        targetTaskIds,
+        chainTaskIds: collectAncestorClosure(targetTaskIds, taskIndex),
       };
     }
   }
 }
 
-function isUnlockRewardEntry(reward: QuestRewardDto): boolean {
+function isUnlockRewardEntry(reward: TaskRewardDto): boolean {
   const rewardTypeLower = reward.type.trim().toLowerCase();
   const tplLower = reward.sourceItemTpl?.trim().toLowerCase() ?? "";
 
@@ -1174,16 +1818,21 @@ function isUnlockRewardEntry(reward: QuestRewardDto): boolean {
 export function buildAchievementUnlockSearchEntries(
   achievementsProgress: AchievementProgressResponseDto | null | undefined,
   locale?: string | null,
-  questIndex?: BuiltQuestIndex | null
+  taskIndex?: BuiltTaskIndex | null,
+  options?: { includeHiddenLocked?: boolean }
 ): UnlockSearchEntry[] {
   if (!achievementsProgress?.achievements?.length) {
     return [];
   }
 
+  const includeHiddenLocked = options?.includeHiddenLocked === true;
   const entries: UnlockSearchEntry[] = [];
   const achievementLabel = t(locale, "reward.achievement");
 
   for (const ach of achievementsProgress.achievements) {
+    if (ach.hidden && !ach.isUnlocked && !includeHiddenLocked) {
+      continue;
+    }
     const achTitle = ach.name?.trim() || ach.achievementId;
     for (let idx = 0; idx < (ach.rewards ?? []).length; idx++) {
       const reward = ach.rewards[idx];
@@ -1196,16 +1845,16 @@ export function buildAchievementUnlockSearchEntries(
 
       const targetTraderId = reward.targetTraderId?.trim() || null;
       const traderName =
-        (targetTraderId ? questIndex?.traderById.get(targetTraderId)?.name : null) ??
+        (targetTraderId ? taskIndex?.traderById.get(targetTraderId)?.name : null) ??
         achievementLabel;
 
       entries.push({
         id: `ach::${ach.achievementId}::${idx}::${reward.type}`,
-        questId: "",
-        questTitle: achTitle,
+        taskId: "",
+        taskTitle: achTitle,
         traderId: targetTraderId ?? "",
         traderName,
-        questStatus: ach.isUnlocked ? QuestStatus.Success : QuestStatus.Locked,
+        taskStatus: ach.isUnlocked ? TaskStatus.Success : TaskStatus.Locked,
         rewardType: reward.type,
         label,
         sourceItemTpl: reward.sourceItemTpl ?? null,
@@ -1223,23 +1872,24 @@ export function buildAchievementUnlockSearchEntries(
 }
 
 export function buildUnlockSearchEntries(
-  questIndex: BuiltQuestIndex,
+  taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
   options?: {
     achievementsProgress?: AchievementProgressResponseDto | null;
     locale?: string | null;
+    includeHiddenLocked?: boolean;
   }
 ): UnlockSearchEntry[] {
   const entries: UnlockSearchEntry[] = [];
 
-  for (const quest of questIndex.allQuests) {
-    const questTitle = getQuestDisplayTitle(quest);
-    const traderName = questIndex.traderById.get(quest.traderId)?.name ?? quest.traderId;
-    const questStatus = getQuestStatus(quest.questId, statusMaps);
-    const kappaRequired = questIndex.kappaRequiredIds.has(quest.questId);
+  for (const task of taskIndex.allTasks) {
+    const taskTitle = getTaskDisplayTitle(task);
+    const traderName = taskIndex.traderById.get(task.traderId)?.name ?? task.traderId;
+    const taskStatus = getTaskStatus(task.taskId, statusMaps);
+    const kappaRequired = taskIndex.kappaRequiredIds.has(task.taskId);
 
-    for (let idx = 0; idx < (quest.rewards ?? []).length; idx++) {
-      const reward = quest.rewards[idx];
+    for (let idx = 0; idx < (task.rewards ?? []).length; idx++) {
+      const reward = task.rewards[idx];
       if (!isUnlockRewardEntry(reward)) {
         continue;
       }
@@ -1248,19 +1898,19 @@ export function buildUnlockSearchEntries(
       if (!label) continue;
 
       entries.push({
-        id: `${quest.questId}::${idx}::${reward.type}`,
-        questId: quest.questId,
-        questTitle,
-        traderId: quest.traderId,
+        id: `${task.taskId}::${idx}::${reward.type}`,
+        taskId: task.taskId,
+        taskTitle,
+        traderId: task.traderId,
         traderName,
-        questStatus,
+        taskStatus,
         rewardType: reward.type,
         label,
         sourceItemTpl: reward.sourceItemTpl ?? null,
         stage: reward.stage ?? null,
         targetTraderId: reward.targetTraderId ?? null,
         kappaRequired,
-        sourceKind: "quest",
+        sourceKind: "task",
       });
     }
   }
@@ -1270,7 +1920,8 @@ export function buildUnlockSearchEntries(
       ...buildAchievementUnlockSearchEntries(
         options.achievementsProgress,
         options.locale,
-        questIndex
+        taskIndex,
+        { includeHiddenLocked: options.includeHiddenLocked }
       )
     );
   }
@@ -1293,7 +1944,7 @@ export function searchUnlockEntries(
         const bPrimary = PRIMARY_UNLOCK_REWARD_TYPES.has(b.rewardType.toLowerCase()) ? 1 : 0;
         if (bPrimary !== aPrimary) return bPrimary - aPrimary;
         if (a.kappaRequired !== b.kappaRequired) return a.kappaRequired ? -1 : 1;
-        return a.label.localeCompare(b.label) || a.questTitle.localeCompare(b.questTitle);
+        return a.label.localeCompare(b.label) || a.taskTitle.localeCompare(b.taskTitle);
       })
       .slice(0, limit);
   }
@@ -1302,14 +1953,14 @@ export function searchUnlockEntries(
 
   for (const entry of entries) {
     const labelLower = entry.label.toLowerCase();
-    const questLower = entry.questTitle.toLowerCase();
+    const taskLower = entry.taskTitle.toLowerCase();
     const traderLower = entry.traderName.toLowerCase();
     const typeLower = entry.rewardType.toLowerCase();
     const tplLower = (entry.sourceItemTpl ?? "").toLowerCase();
     const achLower = (entry.achievementId ?? "").toLowerCase();
     const rarityLower = (entry.achievementRarity ?? "").toLowerCase();
 
-    const haystack = `${labelLower} ${questLower} ${traderLower} ${typeLower} ${tplLower} ${achLower} ${rarityLower}`;
+    const haystack = `${labelLower} ${taskLower} ${traderLower} ${typeLower} ${tplLower} ${achLower} ${rarityLower}`;
     let matchedAll = true;
     for (const token of tokens) {
       if (!haystack.includes(token)) {
@@ -1325,7 +1976,7 @@ export function searchUnlockEntries(
     if (tokens.every((t) => labelLower.includes(t))) score += 250;
     if (PRIMARY_UNLOCK_REWARD_TYPES.has(typeLower)) score += 100;
     if (entry.kappaRequired) score += 20;
-    if (isQuestActiveStatus(entry.questStatus) || isQuestAvailableStatus(entry.questStatus)) {
+    if (isTaskActiveStatus(entry.taskStatus) || isTaskAvailableStatus(entry.taskStatus)) {
       score += 10;
     }
 
@@ -1336,7 +1987,7 @@ export function searchUnlockEntries(
     (a, b) =>
       b.score - a.score ||
       a.entry.label.localeCompare(b.entry.label) ||
-      a.entry.questTitle.localeCompare(b.entry.questTitle)
+      a.entry.taskTitle.localeCompare(b.entry.taskTitle)
   );
 
   return scored.slice(0, limit).map((item) => item.entry);

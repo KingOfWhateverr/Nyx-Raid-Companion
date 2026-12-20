@@ -1,19 +1,20 @@
 using System.Collections;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Server.Skills;
 
 namespace NyxRaidCompanion.Server.Util;
 
 // Shared only by the sequential snapshot factories for one request. Cache hits skip reflection.
 internal sealed class SelectedPmcProfileResult((string ProfileId, object? PmcData) resolved)
 {
-    private QuestStatusProfileDto? _profile;
-    private QuestStatusProfileDto? _profileWithoutExperience;
+    private TaskStatusProfileDto? _profile;
+    private TaskStatusProfileDto? _profileWithoutExperience;
     private IReadOnlyDictionary<string, int>? _skillXp;
 
     internal string ProfileId => resolved.ProfileId;
     internal object? PmcData => resolved.PmcData;
-    internal QuestStatusProfileDto Profile => _profile ??= PmcProfileReader.BuildProfile(ProfileId, PmcData);
-    internal QuestStatusProfileDto ProfileWithoutExperience => _profileWithoutExperience ??= Profile with { Experience = 0 };
+    internal TaskStatusProfileDto Profile => _profile ??= PmcProfileReader.BuildProfile(ProfileId, PmcData);
+    internal TaskStatusProfileDto ProfileWithoutExperience => _profileWithoutExperience ??= Profile with { Experience = 0 };
     internal IReadOnlyDictionary<string, int> SkillXp => _skillXp ??= PmcProfileReader.ExtractSkillXp(PmcData);
     internal ParsedPmcInventory? ParsedInventory { get; private set; }
 
@@ -32,18 +33,106 @@ internal sealed record ParsedInventoryItem(
 
 internal sealed record ParsedPmcInventory(
     string? EquipmentRootId,
-    string? QuestRaidRootId,
-    string? QuestStashRootId,
+    string? TaskRaidRootId,
+    string? TaskStashRootId,
     List<ParsedInventoryItem> Items,
     Dictionary<string, ParsedInventoryItem> ItemsById,
-    Dictionary<string, List<ParsedInventoryItem>> ChildrenByParentId);
+    Dictionary<string, List<ParsedInventoryItem>> ChildrenByParentId)
+{
+    internal bool HasRootMetadata { get; init; }
+    internal string? StashRootId { get; init; }
+    internal string? SortingTableRootId { get; init; }
+    internal IReadOnlySet<string>? HideoutStashRootIds { get; init; }
+
+    internal InventoryLocation GetGeneralLocation(ParsedInventoryItem item)
+    {
+        if (IsExcluded(item.Id) || (item.ParentId is { } directParent && IsExcluded(directParent)))
+        {
+            return InventoryLocation.Excluded;
+        }
+
+        // The standalone stack counter and synthetic test fixtures can accept flat item lists without explicit root IDs.
+        if (!HasRootMetadata)
+        {
+            HashSet<string>? flatVisited = null;
+            var cursor = item;
+            while (cursor.ParentId is { } pid)
+            {
+                if (IsExcluded(pid))
+                {
+                    return InventoryLocation.Excluded;
+                }
+
+                flatVisited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (!flatVisited.Add(pid))
+                {
+                    return InventoryLocation.Excluded;
+                }
+
+                if (!ItemsById.TryGetValue(pid, out var nextParent))
+                {
+                    break;
+                }
+
+                cursor = nextParent;
+                if (IsExcluded(cursor.Id))
+                {
+                    return InventoryLocation.Excluded;
+                }
+            }
+
+            return InventoryLocation.Stash;
+        }
+
+        HashSet<string>? visited = null;
+        var current = item;
+        while (!IsExcluded(current.Id) && current.ParentId is { } parentId && !IsExcluded(parentId))
+        {
+            if (Matches(parentId, EquipmentRootId))
+            {
+                return Matches(current.SlotId, "SecuredContainer")
+                    ? InventoryLocation.SecuredContainer
+                    : InventoryLocation.Carried;
+            }
+
+            if (Matches(parentId, StashRootId) || Matches(parentId, SortingTableRootId))
+            {
+                return InventoryLocation.Stash;
+            }
+
+            visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!visited.Add(parentId) || !ItemsById.TryGetValue(parentId, out var parent))
+            {
+                break;
+            }
+
+            current = parent;
+        }
+
+        return InventoryLocation.Excluded;
+    }
+
+    private bool IsExcluded(string id)
+        => Matches(id, TaskRaidRootId) || Matches(id, TaskStashRootId) || HideoutStashRootIds?.Contains(id) == true;
+
+    private static bool Matches(string? id, string? root)
+        => root is not null && string.Equals(id, root, StringComparison.OrdinalIgnoreCase);
+}
+
+internal enum InventoryLocation
+{
+    Excluded,
+    Stash,
+    Carried,
+    SecuredContainer
+}
 
 internal static class PmcProfileReader
 {
-    internal static QuestStatusProfileDto BuildProfile(string profileId, object? pmc)
+    internal static TaskStatusProfileDto BuildProfile(string profileId, object? pmc)
     {
         var info = ProfileValueReader.GetObject(pmc, "Info");
-        return new QuestStatusProfileDto(
+        return new TaskStatusProfileDto(
             profileId ?? string.Empty,
             ProfileValueReader.GetString(info, "Nickname") ?? string.Empty,
             ProfileValueReader.GetString(info, "Side") ?? string.Empty,
@@ -114,11 +203,34 @@ internal static class PmcProfileReader
             }
         }
 
+        HashSet<string>? hideoutStashRoots = null;
+        var areaStashes = ProfileValueReader.GetObject(inventory, "HideoutAreaStashes");
+        foreach (var (_, value) in ProfileValueReader.EnumerateKeyValuePairs(areaStashes))
+        {
+            if (NormalizeToken(value?.ToString()) is { } rootId)
+            {
+                hideoutStashRoots ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                hideoutStashRoots.Add(rootId);
+            }
+        }
+
+        var equipmentRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "Equipment"));
+        var taskRaidRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "QuestRaidItems"));
+        var taskStashRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "QuestStashItems"));
+        var stashRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "Stash"));
+        var sortingTableRootId = NormalizeToken(ProfileValueReader.GetString(inventory, "SortingTable"));
+
         return new ParsedPmcInventory(
-            NormalizeToken(ProfileValueReader.GetString(inventory, "Equipment")),
-            NormalizeToken(ProfileValueReader.GetString(inventory, "QuestRaidItems")),
-            NormalizeToken(ProfileValueReader.GetString(inventory, "QuestStashItems")),
-            allItems, itemsById, childrenByParentId);
+            equipmentRootId,
+            taskRaidRootId,
+            taskStashRootId,
+            allItems, itemsById, childrenByParentId)
+        {
+            HasRootMetadata = stashRootId is not null || sortingTableRootId is not null || equipmentRootId is not null,
+            StashRootId = stashRootId,
+            SortingTableRootId = sortingTableRootId,
+            HideoutStashRootIds = hideoutStashRoots
+        };
     }
 
     private static string? NormalizeToken(string? value)
@@ -168,16 +280,16 @@ internal static class PmcProfileReader
             }
 
             var progress = ProfileValueReader.TryGetDouble(skill, "Progress") ?? 0d;
-            skillXpById[id.Trim()] = (int)Math.Round(progress, MidpointRounding.AwayFromZero);
+            skillXpById[id.Trim()] = SkillProgressMath.WholeXp(progress);
         }
 
         return skillXpById;
     }
 
-    internal static IReadOnlyList<QuestStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
+    internal static IReadOnlyList<TaskStatusTraderInfoDto> ExtractTraderInfos(object? pmcData)
     {
         var tradersInfo = ProfileValueReader.GetObject(pmcData, "TradersInfo");
-        var results = new List<QuestStatusTraderInfoDto>();
+        var results = new List<TaskStatusTraderInfoDto>();
 
         foreach (var entry in ProfileValueReader.EnumerateKeyValuePairs(tradersInfo))
         {
@@ -186,7 +298,7 @@ internal static class PmcProfileReader
                 continue;
             }
 
-            results.Add(new QuestStatusTraderInfoDto(
+            results.Add(new TaskStatusTraderInfoDto(
                 TraderId: entry.Key,
                 LoyaltyLevel: ProfileValueReader.GetInt(entry.Value, "LoyaltyLevel"),
                 SalesSum: ProfileValueReader.GetDouble(entry.Value, "SalesSum"),

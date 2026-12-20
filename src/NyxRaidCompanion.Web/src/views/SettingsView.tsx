@@ -1,18 +1,19 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { IconRefresh } from "../components/Icons";
+import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import {
-  buildKeyboardShortcutGroups,
-  KeyboardShortcutsModal,
-} from "../components/KeyboardShortcutsModal";
-import { buildSettingsBackupPayload, parseSettingsBackupJson } from "../domain/settingsBackup";
-import { formatDateTime, formatNumber, type TranslationKey } from "../i18n";
+  buildSettingsBackupPayload,
+  parseSettingsBackupJson,
+  type RaidBoardBackupPayload,
+} from "../domain/settingsBackup";
+import { formatNumber, getBcp47LocaleTag, type TranslationKey } from "../i18n";
 import { getAvailableLanguageOptions, useTranslation } from "../i18n/useTranslation";
 import { type AppStoreState, appStore } from "../state/store";
 import type {
   EventVisibilityMode,
-  QuestVisibilitySettingsDto,
-  UpdateQuestVisibilityRequestDto,
+  TaskVisibilitySettingsDto,
+  UpdateTaskVisibilityRequestDto,
 } from "../types/api";
 
 interface SettingsViewProps {
@@ -20,17 +21,17 @@ interface SettingsViewProps {
   onOpenShortcuts?: () => void;
 }
 
-const DEFAULT_VISIBILITY: QuestVisibilitySettingsDto = {
+const DEFAULT_VISIBILITY: TaskVisibilitySettingsDto = {
   christmasMode: "auto",
   halloweenMode: "auto",
   mortarStrikesMode: "auto",
   otherEventsMode: "auto",
-  showArenaQuests: true,
+  showArenaTasks: true,
 };
 
 type ModeKey = "christmasMode" | "halloweenMode" | "mortarStrikesMode" | "otherEventsMode";
 
-function resolveMode(vis: QuestVisibilitySettingsDto, modeKey: ModeKey): EventVisibilityMode {
+function resolveMode(vis: TaskVisibilitySettingsDto, modeKey: ModeKey): EventVisibilityMode {
   const mode = vis[modeKey];
   if (mode === "auto" || mode === "show" || mode === "hide") {
     return mode;
@@ -38,9 +39,73 @@ function resolveMode(vis: QuestVisibilitySettingsDto, modeKey: ModeKey): EventVi
   return "auto";
 }
 
+export function buildRedactedDiagnosticsReport(state: AppStoreState): string {
+  const modVersion = state.meta?.modVersion ?? "unknown";
+  const apiVersion = state.tree?.apiVersion ?? "unknown";
+  const indexVersion = state.meta?.indexVersion ?? state.tree?.indexVersion ?? "unknown";
+  const stats = state.tree?.stats;
+  const statsText = stats
+    ? `${stats.taskCount} tasks, ${stats.leafCount} objectives, ${stats.unresolvedLeafCount} unresolved, ${state.tree?.buildDurationMs ?? 0} ms`
+    : "unavailable";
+
+  const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
+  const buildState = rebuild?.state ?? "Ready";
+  const locale = state.localeSettings?.currentLocaleCode || state.meta?.localeCode || "en";
+  const discoveredLocales = state.localeSettings?.availableLocaleCodes?.join(", ") || locale;
+
+  const hasPmc = Boolean(state.activeProfile?.profileId);
+  const sideLabel = state.activeProfile?.side?.trim()
+    ? state.activeProfile.side.trim().toUpperCase()
+    : hasPmc
+      ? "UNINITIALIZED"
+      : "NO_PROFILE";
+  const levelLabel = hasPmc ? `Lv.${state.activeProfile?.level ?? 0}` : "—";
+  const hideoutFir = state.hideoutProgress?.hideoutFirPolicy ?? "unknown";
+
+  const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
+  const eff = vis.effective;
+  const visSummary = eff
+    ? `christmas=${eff.christmas}, halloween=${eff.halloween}, mortar=${eff.mortarStrikes}, other=${eff.otherEvents}, arena=${eff.arena}`
+    : `christmas=${vis.christmasMode ?? "auto"}, halloween=${vis.halloweenMode ?? "auto"}, mortar=${vis.mortarStrikesMode ?? "auto"}, other=${vis.otherEventsMode ?? "auto"}, arena=${vis.showArenaTasks}`;
+
+  const lines = [
+    `Nyx Raid Companion: ${modVersion} (API ${apiVersion})`,
+    `Index: ${indexVersion} (${statsText})`,
+    `Build / Sync: ${buildState} / ${state.syncHealth}`,
+    `Locale: ${locale} (discovered: ${discoveredLocales})`,
+    `PMC Context: ${sideLabel} ${levelLabel} · Hideout FIR: ${hideoutFir}`,
+    `Event Visibility: ${visSummary}`,
+  ];
+  if (rebuild?.lastError) {
+    lines.push(`Last Error: ${rebuild.lastError}`);
+  }
+  return lines.join("\n");
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall through to legacy textarea copy when Clipboard API is restricted on LAN origins.
+    }
+  }
+
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "true");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand?.("copy");
+  area.remove();
+}
+
 export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX.Element {
   const { locale, t } = useTranslation();
-  const vis = state.questVisibility ?? DEFAULT_VISIBILITY;
+  const vis = state.taskVisibility ?? DEFAULT_VISIBILITY;
   const rebuild = state.rebuildState ?? state.meta?.indexState ?? null;
   const isBuilding = rebuild?.state === "Building";
   const controlsDisabled = state.isUpdatingSettings || isBuilding;
@@ -51,24 +116,43 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [visibilityError, setVisibilityError] = useState<string | null>(null);
   const [confirmClearPins, setConfirmClearPins] = useState(false);
   const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [pendingCrossProfileBackup, setPendingCrossProfileBackup] = useState<{
+    payload: RaidBoardBackupPayload;
+    targetProfileId: string;
+  } | null>(null);
   const [localShortcutsOpen, setLocalShortcutsOpen] = useState(false);
+  const [diagnosticsCopied, setDiagnosticsCopied] = useState(false);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setConfirmClearPins(false);
+    setPendingCrossProfileBackup(null);
   }, [state.selectedProfileId]);
 
-  const questPinCount = state.pinnedQuestIds.size;
+  const taskPinCount = state.pinnedTaskIds.size;
   const hideoutPinCount = state.pinnedHideoutTargets.size;
   const craftPinCount = state.pinnedCraftIds.size;
-  const totalPinCount = questPinCount + hideoutPinCount + craftPinCount;
-  const shortcutGroups = buildKeyboardShortcutGroups(t);
+  const totalPinCount = taskPinCount + hideoutPinCount + craftPinCount;
 
   const handleExportBackup = () => {
     const payload = buildSettingsBackupPayload(state);
     const json = JSON.stringify(payload, null, 2);
-    const profileLabel = (state.activeProfile?.nickname || state.selectedProfileId || "profile")
+    const profileLabel = (
+      state.activeProfile?.nickname ||
+      (state.showInternalIds && state.selectedProfileId) ||
+      "profile"
+    )
       .trim()
       .replace(/[^a-zA-Z0-9_-]+/g, "-")
       .replace(/^-+|-+$/g, "");
@@ -88,17 +172,57 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     setBackupFeedback({
       kind: "success",
       text: t("settings.exportSuccess", {
-        profile: state.activeProfile?.nickname || state.selectedProfileId || "PMC",
+        profile:
+          state.activeProfile?.nickname ||
+          (state.showInternalIds && state.selectedProfileId) ||
+          "PMC",
       }),
     });
+  };
+
+  const applyParsedBackup = async (payload: RaidBoardBackupPayload, targetProfileId?: string) => {
+    const result = await appStore.importSettingsBackup(payload, targetProfileId);
+    if (!result.ok) {
+      const errorKey =
+        result.error === "invalid_json"
+          ? "settings.importErrorInvalidJson"
+          : result.error === "unsupported_schema"
+            ? "settings.importErrorUnsupportedSchema"
+            : result.error === "unsupported_version"
+              ? "settings.importErrorUnsupportedVersion"
+              : "settings.importErrorInvalidPayload";
+      setBackupFeedback({ kind: "error", text: t(errorKey) });
+      return;
+    }
+
+    setConfirmClearPins(false);
+    setPendingCrossProfileBackup(null);
+    const importedNotesCount =
+      result.data.notes !== undefined ? Object.keys(result.data.notes).length : 0;
+    const text =
+      importedNotesCount > 0
+        ? t("settings.importSuccessWithNotes", {
+            quests: formatNumber(result.data.pins.pinnedTaskIds.length, locale),
+            hideout: formatNumber(result.data.pins.pinnedHideoutTargets.length, locale),
+            crafts: formatNumber(result.data.pins.pinnedCraftIds.length, locale),
+            notes: formatNumber(importedNotesCount, locale),
+          })
+        : t("settings.importSuccess", {
+            quests: formatNumber(result.data.pins.pinnedTaskIds.length, locale),
+            hideout: formatNumber(result.data.pins.pinnedHideoutTargets.length, locale),
+            crafts: formatNumber(result.data.pins.pinnedCraftIds.length, locale),
+          });
+    setBackupFeedback({ kind: "success", text });
   };
 
   const handleImportFileChange = async (e: JSX.TargetedEvent<HTMLInputElement>) => {
     const inputEl = e.currentTarget;
     const file = inputEl.files?.[0];
     if (!file) return;
+    const activeProfileId = state.selectedProfileId || state.activeProfile?.profileId || "";
 
     setIsImportingBackup(true);
+    setPendingCrossProfileBackup(null);
     try {
       const raw = await file.text();
       const parsed = parseSettingsBackupJson(raw);
@@ -115,21 +239,21 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
         return;
       }
 
-      await appStore.importSettingsBackup(parsed.data);
-      setConfirmClearPins(false);
-      setBackupFeedback({
-        kind: "success",
-        text: t("settings.importSuccess", {
-          quests: formatNumber(parsed.data.pins.pinnedQuestIds.length, locale),
-          hideout: formatNumber(parsed.data.pins.pinnedHideoutTargets.length, locale),
-          crafts: formatNumber(parsed.data.pins.pinnedCraftIds.length, locale),
-        }),
-      });
+      if (parsed.data.profileId && activeProfileId && parsed.data.profileId !== activeProfileId) {
+        setBackupFeedback(null);
+        setPendingCrossProfileBackup({
+          payload: parsed.data,
+          targetProfileId: activeProfileId,
+        });
+        return;
+      }
+
+      await applyParsedBackup(parsed.data, activeProfileId || undefined);
     } catch (err) {
       setBackupFeedback({
         kind: "error",
         text: t("settings.importErrorFailed", {
-          error: err instanceof Error ? err.message : "Unknown error",
+          error: err instanceof Error && err.message ? err.message : t("settings.stateError"),
         }),
       });
     } finally {
@@ -138,8 +262,12 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
     }
   };
 
-  const updateVisibility = (patch: Partial<UpdateQuestVisibilityRequestDto>) => {
-    void appStore.saveQuestVisibility(patch);
+  const updateVisibility = (patch: Partial<UpdateTaskVisibilityRequestDto>) => {
+    setVisibilityError(null);
+    void appStore.saveTaskVisibility(patch).catch((err: unknown) => {
+      const message = err instanceof Error && err.message ? err.message : t("settings.stateError");
+      setVisibilityError(message);
+    });
   };
 
   const eventControls: Array<{
@@ -164,13 +292,13 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
       modeKey: "mortarStrikesMode",
       labelKey: "settings.visMortar",
       mode: resolveMode(vis, "mortarStrikesMode"),
-      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.mortarStrikes,
+      sptActive: vis.sptState?.showNonSeasonalEventTasks ?? vis.effective?.mortarStrikes,
     },
     {
       modeKey: "otherEventsMode",
       labelKey: "settings.visOtherEvents",
       mode: resolveMode(vis, "otherEventsMode"),
-      sptActive: vis.sptState?.showNonSeasonalEventQuests ?? vis.effective?.otherEvents,
+      sptActive: vis.sptState?.showNonSeasonalEventTasks ?? vis.effective?.otherEvents,
     },
   ];
 
@@ -184,14 +312,56 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
 
   return (
     <div class="nrc-settings-view">
-      <div class="nrc-settings-grid">
-        {/* Profile Card */}
+      <div
+        class="nrc-settings-grid nrc-settings-layout"
+        style={{
+          maxWidth: 1080,
+          marginInline: "auto",
+          alignItems: "start",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(400px, 100%), 1fr))",
+        }}
+      >
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.profileTitle")}</h2>
-          <p class="nrc-text-muted nrc-text-sm">{t("settings.profileDesc")}</p>
+          <h2 class="nrc-settings-title">Appearance &amp; General</h2>
+          <div class="nrc-form-row">
+            <span class="nrc-label" id="nrc-theme-label">
+              Theme
+            </span>
+            <div class="nrc-segmented" role="group" aria-labelledby="nrc-theme-label">
+              {(["dark", "light", "system"] as const).map((theme) => (
+                <button
+                  key={theme}
+                  type="button"
+                  class={`nrc-seg-btn ${state.theme === theme ? "is-active" : ""}`}
+                  aria-pressed={state.theme === theme}
+                  onClick={() => appStore.setTheme(theme)}
+                >
+                  {{ dark: "Dark", light: "Light", system: "System" }[theme]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div class="nrc-form-row">
+            <label class="nrc-label" for="nrc-settings-language">
+              {t("settings.languageLabel")}
+            </label>
+            <select
+              id="nrc-settings-language"
+              class="nrc-select"
+              value={locale}
+              disabled={controlsDisabled}
+              onChange={(e) => void appStore.selectLocale(e.currentTarget.value)}
+            >
+              {languages.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.code.toUpperCase()} · {lang.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <div class="nrc-form-row">
             <label class="nrc-label" for="nrc-settings-profile">
-              {t("settings.profileLabel")}
+              {t("settings.profileTitle")}
             </label>
             <select
               id="nrc-settings-profile"
@@ -199,29 +369,39 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
               value={state.selectedProfileId}
               onChange={(e) => void appStore.selectProfile(e.currentTarget.value)}
             >
-              {state.profiles.map((p) => (
+              {state.profiles.map((p, index) => (
                 <option key={p.profileId} value={p.profileId}>
-                  {p.nickname || p.profileId} · {(p.side || "PMC").toUpperCase()} ·{" "}
-                  {t("common.levelShort", { level: p.level })}
+                  {p.nickname || (state.showInternalIds ? p.profileId : `PMC ${index + 1}`)} ·{" "}
+                  {(p.side || "PMC").toUpperCase()} · {t("common.levelShort", { level: p.level })}
                 </option>
               ))}
             </select>
           </div>
-          {state.activeProfile && (
+          {state.showInternalIds && state.activeProfile && (
             <div class="nrc-settings-meta nrc-mono">
-              <span>{t("settings.profileId", { id: state.activeProfile.profileId })}</span>
-              <span>
-                {state.activeProfile.nickname} ({state.activeProfile.side.toUpperCase()}{" "}
-                {t("common.levelShort", { level: state.activeProfile.level })})
-              </span>
+              {t("settings.profileId", { id: state.activeProfile.profileId })}
             </div>
           )}
+          <label class="nrc-checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.showInternalIds}
+              onChange={(e) => appStore.setShowInternalIds(e.currentTarget.checked)}
+            />
+            <span>Show internal IDs</span>
+          </label>
+          <label class="nrc-checkbox-row">
+            <input
+              type="checkbox"
+              checked={state.autoFocusRaidMap}
+              onChange={(e) => appStore.setAutoFocusRaidMap(e.currentTarget.checked)}
+            />
+            <span>Auto-switch to active raid map</span>
+          </label>
         </section>
 
-        {/* Quest Visibility */}
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.visibilityTitle")}</h2>
-          <p class="nrc-text-muted nrc-text-sm">{t("settings.visibilityDesc")}</p>
+          <h2 class="nrc-settings-title">Task Visibility</h2>
           <div class="nrc-visibility-stack">
             {eventControls.map((ctrl) => (
               <div key={ctrl.modeKey} class="nrc-visibility-row">
@@ -258,124 +438,26 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
             <label class="nrc-checkbox-row">
               <input
                 type="checkbox"
-                checked={vis.showArenaQuests}
+                checked={vis.showArenaTasks}
                 disabled={controlsDisabled}
-                onChange={(e) => updateVisibility({ showArenaQuests: e.currentTarget.checked })}
+                onChange={(e) => updateVisibility({ showArenaTasks: e.currentTarget.checked })}
               />
               <span>{t("settings.visArena")}</span>
             </label>
           </div>
+          {visibilityError && (
+            <div class="nrc-backup-feedback is-error" role="alert">
+              {visibilityError}
+            </div>
+          )}
         </section>
 
-        {/* Language & Diagnostics */}
         <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.localeTitle")}</h2>
-          <div class="nrc-form-row">
-            <label class="nrc-label" for="nrc-settings-language">
-              {t("settings.languageLabel")}
-            </label>
-            <select
-              id="nrc-settings-language"
-              class="nrc-select"
-              value={locale}
-              disabled={controlsDisabled}
-              onChange={(e) => void appStore.selectLocale(e.currentTarget.value)}
-            >
-              {languages.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.code.toUpperCase()} · {lang.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div class="nrc-settings-kv">
-            <div>
-              <span class="nrc-text-muted">{t("settings.activeLocale")}</span>
-              <strong class="nrc-mono">{locale}</strong>
-            </div>
-            <div>
-              <span class="nrc-text-muted">{t("settings.discoveredLocales")}</span>
-              <span class="nrc-mono">
-                {state.localeSettings?.availableLocaleCodes?.join(", ") || locale}
-              </span>
-            </div>
-            <div>
-              <span class="nrc-text-muted">{t("settings.modVersion")}</span>
-              <span class="nrc-mono">{state.meta?.modVersion ?? "—"}</span>
-            </div>
-            <div>
-              <span class="nrc-text-muted">{t("settings.catalogStats")}</span>
-              <span class="nrc-mono">
-                {state.tree
-                  ? t("settings.catalogStatsValue", {
-                      quests: formatNumber(state.tree.stats.questCount, locale),
-                      objectives: formatNumber(state.tree.stats.leafCount, locale),
-                      ms: formatNumber(state.tree.buildDurationMs, locale),
-                    })
-                  : "—"}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* Index Rebuild */}
-        <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.indexTitle")}</h2>
-          <div class="nrc-settings-kv">
-            <div>
-              <span class="nrc-text-muted">{t("settings.buildState")}</span>
-              <span
-                class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : rebuild?.lastError ? "is-failed" : "is-complete"}`}
-              >
-                {buildStateLabel}
-              </span>
-            </div>
-            <div>
-              <span class="nrc-text-muted">{t("settings.indexVersion")}</span>
-              <span class="nrc-mono">{state.meta?.indexVersion ?? "—"}</span>
-            </div>
-            <div>
-              <span class="nrc-text-muted">{t("settings.completedUtc")}</span>
-              <span class="nrc-mono">
-                {rebuild?.completedUtc ? formatDateTime(rebuild.completedUtc, locale) : "—"}
-              </span>
-            </div>
-            {rebuild?.lastError && (
-              <div>
-                <span class="nrc-text-muted">{t("settings.lastError")}</span>
-                <span class="nrc-mono nrc-warn-text">{rebuild.lastError}</span>
-              </div>
-            )}
-          </div>
-
-          <div class="nrc-settings-actions">
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-primary"
-              disabled={isBuilding || state.isUpdatingSettings}
-              onClick={() => void appStore.triggerIndexRebuild()}
-            >
-              <IconRefresh size={14} />
-              <span>{isBuilding ? t("settings.rebuilding") : t("settings.rebuildIndex")}</span>
-            </button>
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-secondary"
-              onClick={() => void appStore.refreshRebuildStatus()}
-            >
-              {t("settings.refreshStatus")}
-            </button>
-          </div>
-        </section>
-
-        {/* Backup & Pin Management */}
-        <section class="nrc-settings-card">
-          <h2 class="nrc-settings-title">{t("settings.backupTitle")}</h2>
-          <p class="nrc-text-muted nrc-text-sm">{t("settings.backupDesc")}</p>
+          <h2 class="nrc-settings-title">Backup &amp; Pins</h2>
 
           <div class="nrc-backup-pin-summary nrc-mono">
             {t("settings.pinCounts", {
-              quests: formatNumber(questPinCount, locale),
+              quests: formatNumber(taskPinCount, locale),
               hideout: formatNumber(hideoutPinCount, locale),
               crafts: formatNumber(craftPinCount, locale),
             })}
@@ -434,7 +516,74 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
                 </button>
               </div>
             )}
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={onOpenShortcuts ?? (() => setLocalShortcutsOpen(true))}
+            >
+              View Keyboard Shortcuts (?)
+            </button>
           </div>
+
+          {pendingCrossProfileBackup && (
+            <div class="nrc-backup-feedback is-error" role="alert">
+              <div>
+                {t(
+                  pendingCrossProfileBackup.payload.notes !== undefined
+                    ? "settings.importCrossProfileWarningWithNotes"
+                    : "settings.importCrossProfileWarning",
+                  {
+                    source:
+                      pendingCrossProfileBackup.payload.profileNickname ||
+                      (state.showInternalIds
+                        ? pendingCrossProfileBackup.payload.profileId
+                        : "Backup profile"),
+                    target:
+                      state.activeProfile?.nickname ||
+                      (state.showInternalIds
+                        ? pendingCrossProfileBackup.targetProfileId
+                        : "Active PMC"),
+                  }
+                )}
+              </div>
+              <div class="nrc-confirm-inline" style={{ marginTop: "8px" }}>
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-danger nrc-btn-xs"
+                  disabled={isImportingBackup}
+                  onClick={() => {
+                    const pending = pendingCrossProfileBackup;
+                    setIsImportingBackup(true);
+                    void applyParsedBackup(pending.payload, pending.targetProfileId)
+                      .catch((err) => {
+                        setBackupFeedback({
+                          kind: "error",
+                          text: t("settings.importErrorFailed", {
+                            error:
+                              err instanceof Error && err.message
+                                ? err.message
+                                : t("settings.stateError"),
+                          }),
+                        });
+                      })
+                      .finally(() => {
+                        setIsImportingBackup(false);
+                      });
+                  }}
+                >
+                  {t("settings.importBackup")}
+                </button>
+                <button
+                  type="button"
+                  class="nrc-btn nrc-btn-xs"
+                  disabled={isImportingBackup}
+                  onClick={() => setPendingCrossProfileBackup(null)}
+                >
+                  {t("settings.cancelClearPins")}
+                </button>
+              </div>
+            </div>
+          )}
 
           {backupFeedback && (
             <div
@@ -446,42 +595,118 @@ export function SettingsView({ state, onOpenShortcuts }: SettingsViewProps): JSX
           )}
         </section>
 
-        {/* Keyboard Shortcuts Reference */}
-        <section class="nrc-settings-card">
-          <div class="nrc-settings-card-head">
-            <div>
-              <h2 class="nrc-settings-title">{t("settings.shortcutsTitle")}</h2>
-              <p class="nrc-text-muted nrc-text-sm">{t("settings.shortcutsDesc")}</p>
-            </div>
-            <button
-              type="button"
-              class="nrc-btn nrc-btn-xs"
-              onClick={() => (onOpenShortcuts ? onOpenShortcuts() : setLocalShortcutsOpen(true))}
-            >
-              {t("shortcuts.openModalBtn")}
-            </button>
-          </div>
-
-          <div class="nrc-settings-shortcuts-list">
-            {shortcutGroups.flatMap((group) =>
-              group.rows.map((row) => (
-                <div key={row.id} class="nrc-shortcut-row">
-                  <span class="nrc-text-secondary nrc-text-sm">{row.label}</span>
-                  <span class="nrc-shortcut-keys">
-                    {row.keys.map((keyLabel) => (
-                      <kbd key={`${row.id}-${keyLabel}`} class="nrc-kbd">
-                        {keyLabel}
-                      </kbd>
-                    ))}
-                  </span>
+        <details class="nrc-settings-advanced nrc-settings-card" style={{ display: "block" }}>
+          <summary class="nrc-settings-title" style={{ cursor: "pointer" }}>
+            Advanced &amp; Diagnostics
+          </summary>
+          <div style={{ display: "grid", gap: 12, marginTop: 12, overflowWrap: "anywhere" }}>
+            <div class="nrc-settings-kv">
+              <div>
+                <span class="nrc-text-muted">{t("settings.activeLocale")}</span>
+                <strong class="nrc-mono">{locale}</strong>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.discoveredLocales")}</span>
+                <span class="nrc-mono">
+                  {state.localeSettings?.availableLocaleCodes?.join(", ") || locale}
+                </span>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.modVersion")}</span>
+                <span class="nrc-mono">{state.meta?.modVersion ?? "—"}</span>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.catalogStats")}</span>
+                <span class="nrc-mono">
+                  {state.tree
+                    ? t("settings.catalogStatsValue", {
+                        quests: formatNumber(state.tree.stats.taskCount, locale),
+                        objectives: formatNumber(state.tree.stats.leafCount, locale),
+                        ms: formatNumber(state.tree.buildDurationMs, locale),
+                      })
+                    : "—"}
+                </span>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.buildState")}</span>
+                <span
+                  class={`nrc-status-badge is-compact ${isBuilding ? "is-active" : rebuild?.lastError ? "is-failed" : "is-complete"}`}
+                >
+                  {buildStateLabel}
+                </span>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.indexVersion")}</span>
+                <span class="nrc-mono">
+                  {state.meta?.indexVersion ?? state.tree?.indexVersion ?? "—"}
+                </span>
+              </div>
+              <div>
+                <span class="nrc-text-muted">{t("settings.completedUtc")}</span>
+                <span class="nrc-mono">
+                  {rebuild?.completedUtc
+                    ? new Intl.DateTimeFormat(getBcp47LocaleTag(locale), {
+                        dateStyle: "medium",
+                        timeStyle: "medium",
+                        timeZone: "UTC",
+                      }).format(new Date(rebuild.completedUtc))
+                    : "—"}
+                </span>
+              </div>
+              {rebuild?.lastError && (
+                <div>
+                  <span class="nrc-text-muted">{t("settings.lastError")}</span>
+                  <span class="nrc-mono nrc-warn-text">{rebuild.lastError}</span>
                 </div>
-              ))
-            )}
+              )}
+            </div>
+            <div class="nrc-settings-actions">
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-primary"
+                disabled={isBuilding || state.isUpdatingSettings}
+                onClick={() => void appStore.triggerIndexRebuild()}
+              >
+                <IconRefresh size={14} />
+                <span>{isBuilding ? t("settings.rebuilding") : t("settings.rebuildIndex")}</span>
+              </button>
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-secondary"
+                onClick={() => void appStore.refreshRebuildStatus()}
+              >
+                {t("settings.refreshStatus")}
+              </button>
+              <button
+                type="button"
+                class="nrc-btn nrc-btn-secondary"
+                onClick={() => {
+                  const report = buildRedactedDiagnosticsReport(state);
+                  void copyTextToClipboard(report).then(() => {
+                    setDiagnosticsCopied(true);
+                    if (copyFeedbackTimerRef.current !== null) {
+                      window.clearTimeout(copyFeedbackTimerRef.current);
+                    }
+                    copyFeedbackTimerRef.current = window.setTimeout(() => {
+                      setDiagnosticsCopied(false);
+                      copyFeedbackTimerRef.current = null;
+                    }, 3000);
+                  });
+                }}
+              >
+                {t("settings.copyDiagnostics")}
+              </button>
+              {diagnosticsCopied && (
+                <span class="nrc-text-xs nrc-ok-text" role="status">
+                  {t("settings.diagnosticsCopied")}
+                </span>
+              )}
+            </div>
           </div>
-        </section>
+        </details>
       </div>
 
-      {!onOpenShortcuts && (
+      {!onOpenShortcuts && localShortcutsOpen && (
         <KeyboardShortcutsModal
           open={localShortcutsOpen}
           onClose={() => setLocalShortcutsOpen(false)}

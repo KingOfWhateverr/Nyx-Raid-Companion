@@ -2,22 +2,22 @@ import { describe, expect, it } from "vitest";
 import { layoutFocusSubgraph, layoutTraderTree } from "../domain/dagLayout";
 import {
   buildLiveStatusMaps,
-  buildQuestIndex,
+  buildTaskIndex,
   formatDurationSeconds,
   formatTriggerLabel,
-} from "../domain/questIndex";
-import type { QuestBranchDto, QuestTreeIndexResponseDto, RaidBoardMetaDto } from "../types/api";
-import { QuestStatus } from "../types/api";
+} from "../domain/taskIndex";
+import type { RaidBoardMetaDto, TaskBranchDto, TaskTreeIndexResponseDto } from "../types/api";
+import { TaskStatus } from "../types/api";
 
-function makeQuest(
-  partial: Partial<QuestBranchDto> & Pick<QuestBranchDto, "questId" | "traderId">
-): QuestBranchDto {
+function makeTask(
+  partial: Partial<TaskBranchDto> & Pick<TaskBranchDto, "taskId" | "traderId">
+): TaskBranchDto {
   return {
-    questName: partial.title ?? partial.questId,
-    title: partial.title ?? partial.questId,
+    taskName: partial.title ?? partial.taskId,
+    title: partial.title ?? partial.taskId,
     minLevel: 1,
     requiredSide: "Pmc",
-    prerequisiteQuestIds: [],
+    prerequisiteTaskIds: [],
     startRequirements: [],
     rewards: [],
     startingItems: [],
@@ -27,7 +27,7 @@ function makeQuest(
     acceptDelaySecondsMax: null,
     leadsTo: [],
     unlockedBy: [],
-    linkedOtherTraderQuests: [],
+    linkedOtherTraderTasks: [],
     objectives: [],
     failConditions: [],
     failRules: [],
@@ -37,7 +37,7 @@ function makeQuest(
 
 function makeFixture(): {
   meta: RaidBoardMetaDto;
-  tree: QuestTreeIndexResponseDto;
+  tree: TaskTreeIndexResponseDto;
 } {
   const praporId = "54cb50c76803fa8b248b4571";
   const therapistId = "54cb57776803fa99248b456e";
@@ -45,23 +45,23 @@ function makeFixture(): {
   const lightkeeperId = "638f541a29ffd1183d187f57";
   const fenceId = "579dc571d53a0658a154fbec";
 
-  const qDebut = makeQuest({
-    questId: "q-debut",
+  const qDebut = makeTask({
+    taskId: "q-debut",
     title: "Debut",
     traderId: praporId,
     minLevel: 1,
     leadsTo: [
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-debut",
-        targetQuestId: "q-checking",
+        sourceTaskId: "q-debut",
+        targetTaskId: "q-checking",
         targetTraderId: praporId,
         targetStatuses: [4],
       },
       {
         trigger: "OnAccept",
-        sourceQuestId: "q-debut",
-        targetQuestId: "q-gunsmith-1",
+        sourceTaskId: "q-debut",
+        targetTaskId: "q-gunsmith-1",
         targetTraderId: mechanicId,
         targetStatuses: [2],
         availableAfterSeconds: 900,
@@ -69,17 +69,17 @@ function makeFixture(): {
     ],
   });
 
-  const qChecking = makeQuest({
-    questId: "q-checking",
+  const qChecking = makeTask({
+    taskId: "q-checking",
     title: "Checking",
     traderId: praporId,
     minLevel: 2,
-    prerequisiteQuestIds: ["q-debut"],
+    prerequisiteTaskIds: ["q-debut"],
     unlockedBy: [
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-debut",
-        targetQuestId: "q-checking",
+        sourceTaskId: "q-debut",
+        targetTaskId: "q-checking",
         targetTraderId: praporId,
         targetStatuses: [4],
       },
@@ -87,24 +87,24 @@ function makeFixture(): {
   });
 
   // Disconnected Prapor branch
-  const qBpDepot = makeQuest({
-    questId: "q-bp-depot",
+  const qBpDepot = makeTask({
+    taskId: "q-bp-depot",
     title: "BP Depot",
     traderId: praporId,
     minLevel: 5,
   });
 
-  const qGunsmith1 = makeQuest({
-    questId: "q-gunsmith-1",
+  const qGunsmith1 = makeTask({
+    taskId: "q-gunsmith-1",
     title: "Gunsmith - Part 1",
     traderId: mechanicId,
     minLevel: 2,
-    prerequisiteQuestIds: ["q-debut"],
+    prerequisiteTaskIds: ["q-debut"],
     unlockedBy: [
       {
         trigger: "OnAccept",
-        sourceQuestId: "q-debut",
-        targetQuestId: "q-gunsmith-1",
+        sourceTaskId: "q-debut",
+        targetTaskId: "q-gunsmith-1",
         targetTraderId: mechanicId,
         targetStatuses: [2],
         availableAfterSeconds: 900,
@@ -113,8 +113,8 @@ function makeFixture(): {
     leadsTo: [
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-gunsmith-1",
-        targetQuestId: "q-info-source",
+        sourceTaskId: "q-gunsmith-1",
+        targetTaskId: "q-info-source",
         targetTraderId: lightkeeperId,
         targetStatuses: [4],
         availableAfterSeconds: 36000,
@@ -122,24 +122,24 @@ function makeFixture(): {
     ],
   });
 
-  const qShortage = makeQuest({
-    questId: "q-shortage",
+  const qShortage = makeTask({
+    taskId: "q-shortage",
     title: "Shortage",
     traderId: therapistId,
     minLevel: 1,
   });
 
-  const qInfoSource = makeQuest({
-    questId: "q-info-source",
+  const qInfoSource = makeTask({
+    taskId: "q-info-source",
     title: "Information Source",
     traderId: lightkeeperId,
     minLevel: 20,
-    prerequisiteQuestIds: ["q-gunsmith-1"],
+    prerequisiteTaskIds: ["q-gunsmith-1"],
     unlockedBy: [
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-gunsmith-1",
-        targetQuestId: "q-info-source",
+        sourceTaskId: "q-gunsmith-1",
+        targetTaskId: "q-info-source",
         targetTraderId: lightkeeperId,
         targetStatuses: [4],
         availableAfterSeconds: 36000,
@@ -148,31 +148,31 @@ function makeFixture(): {
   });
 
   // Fan-in Hub: Collector has 3+ cross-trader prereqs
-  const qCollector = makeQuest({
-    questId: "collector-id",
+  const qCollector = makeTask({
+    taskId: "collector-id",
     title: "Collector",
     traderId: fenceId,
     minLevel: 48,
-    prerequisiteQuestIds: ["q-checking", "q-shortage", "q-gunsmith-1"],
+    prerequisiteTaskIds: ["q-checking", "q-shortage", "q-gunsmith-1"],
     unlockedBy: [
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-checking",
-        targetQuestId: "collector-id",
+        sourceTaskId: "q-checking",
+        targetTaskId: "collector-id",
         targetTraderId: fenceId,
         targetStatuses: [4],
       },
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-shortage",
-        targetQuestId: "collector-id",
+        sourceTaskId: "q-shortage",
+        targetTaskId: "collector-id",
         targetTraderId: fenceId,
         targetStatuses: [4],
       },
       {
         trigger: "OnComplete",
-        sourceQuestId: "q-gunsmith-1",
-        targetQuestId: "collector-id",
+        sourceTaskId: "q-gunsmith-1",
+        targetTaskId: "collector-id",
         targetTraderId: fenceId,
         targetStatuses: [4],
       },
@@ -188,7 +188,7 @@ function makeFixture(): {
       completedUtc: null,
       lastError: null,
     },
-    collectorQuestId: "collector-id",
+    collectorTaskId: "collector-id",
     traders: [
       { traderId: praporId, name: "Prapor", slug: "prapor", order: 0, avatarUrl: null },
       { traderId: therapistId, name: "Therapist", slug: "therapist", order: 1, avatarUrl: null },
@@ -206,30 +206,30 @@ function makeFixture(): {
     specialItemTpls: [],
   };
 
-  const tree: QuestTreeIndexResponseDto = {
+  const tree: TaskTreeIndexResponseDto = {
     apiVersion: "1.0.0",
     indexVersion: "v-test",
     generatedAtUtc: "2026-01-01T00:00:00Z",
     buildDurationMs: 10,
     stats: {
       traderCount: 5,
-      questCount: 7,
+      taskCount: 7,
       leafCount: 0,
       unresolvedLeafCount: 0,
     },
     traders: [
-      { traderId: praporId, name: "Prapor", quests: [qDebut, qChecking, qBpDepot] },
-      { traderId: therapistId, name: "Therapist", quests: [qShortage] },
-      { traderId: mechanicId, name: "Mechanic", quests: [qGunsmith1] },
-      { traderId: lightkeeperId, name: "Lightkeeper", quests: [qInfoSource] },
-      { traderId: fenceId, name: "Fence", quests: [qCollector] },
+      { traderId: praporId, name: "Prapor", tasks: [qDebut, qChecking, qBpDepot] },
+      { traderId: therapistId, name: "Therapist", tasks: [qShortage] },
+      { traderId: mechanicId, name: "Mechanic", tasks: [qGunsmith1] },
+      { traderId: lightkeeperId, name: "Lightkeeper", tasks: [qInfoSource] },
+      { traderId: fenceId, name: "Fence", tasks: [qCollector] },
     ],
   };
 
   return { meta, tree };
 }
 
-describe("questIndex & dagLayout", () => {
+describe("taskIndex & dagLayout", () => {
   it("formats timegates and triggers cleanly", () => {
     expect(formatDurationSeconds(36000)).toBe("10h");
     expect(formatDurationSeconds(54000)).toBe("15h");
@@ -242,9 +242,9 @@ describe("questIndex & dagLayout", () => {
     expect(formatTriggerLabel("OnCompleteOrFail")).toBe("On Complete / Fail");
   });
 
-  it("derives Kappa required quests and Lightkeeper chain dynamically from meta", () => {
+  it("derives Kappa required tasks and Lightkeeper chain dynamically from meta", () => {
     const { meta, tree } = makeFixture();
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
 
     expect(index.kappaRequiredIds.has("collector-id")).toBe(true);
     expect(index.kappaRequiredIds.has("q-checking")).toBe(true);
@@ -256,24 +256,24 @@ describe("questIndex & dagLayout", () => {
     expect(index.kappaRequiredIds.has("q-info-source")).toBe(false);
 
     expect(index.lightkeeperTraderId).toBe("638f541a29ffd1183d187f57");
-    expect(index.lightkeeperUnlockQuestId).toBe("q-info-source");
+    expect(index.lightkeeperUnlockTaskId).toBe("q-info-source");
     expect(index.lightkeeperChainIds.has("q-debut")).toBe(true);
     expect(index.lightkeeperChainIds.has("q-gunsmith-1")).toBe(true);
   });
 
   it("lays out Mode A per-trader LR graph with portal chips and 3+ hub summary", () => {
     const { meta, tree } = makeFixture();
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-checking",
-        status: QuestStatus.Success,
+        taskId: "q-checking",
+        status: TaskStatus.Success,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-debut",
-        status: QuestStatus.Success,
+        taskId: "q-debut",
+        status: TaskStatus.Success,
         completedConditionIds: [],
         objectives: [],
       },
@@ -308,17 +308,17 @@ describe("questIndex & dagLayout", () => {
 
   it("lays out Mode B focus subgraph with remaining vs all scope and cap guard", () => {
     const { meta, tree } = makeFixture();
-    const index = buildQuestIndex(tree, meta);
+    const index = buildTaskIndex(tree, meta);
     const statusMaps = buildLiveStatusMaps([
       {
-        questId: "q-debut",
-        status: QuestStatus.Success,
+        taskId: "q-debut",
+        status: TaskStatus.Success,
         completedConditionIds: [],
         objectives: [],
       },
       {
-        questId: "q-gunsmith-1",
-        status: QuestStatus.Started,
+        taskId: "q-gunsmith-1",
+        status: TaskStatus.Started,
         completedConditionIds: [],
         objectives: [],
       },
@@ -356,45 +356,45 @@ describe("questIndex & dagLayout", () => {
 
   it("handles cyclic prerequisite data safely without hanging", () => {
     const praporId = "54cb50c76803fa8b248b4571";
-    const qA = makeQuest({
-      questId: "q-a",
+    const qA = makeTask({
+      taskId: "q-a",
       traderId: praporId,
-      prerequisiteQuestIds: ["q-b"],
+      prerequisiteTaskIds: ["q-b"],
       unlockedBy: [
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-b",
-          targetQuestId: "q-a",
+          sourceTaskId: "q-b",
+          targetTaskId: "q-a",
           targetTraderId: praporId,
           targetStatuses: [4],
         },
       ],
     });
-    const qB = makeQuest({
-      questId: "q-b",
+    const qB = makeTask({
+      taskId: "q-b",
       traderId: praporId,
-      prerequisiteQuestIds: ["q-a"],
+      prerequisiteTaskIds: ["q-a"],
       unlockedBy: [
         {
           trigger: "OnComplete",
-          sourceQuestId: "q-a",
-          targetQuestId: "q-b",
+          sourceTaskId: "q-a",
+          targetTaskId: "q-b",
           targetTraderId: praporId,
           targetStatuses: [4],
         },
       ],
     });
 
-    const tree: QuestTreeIndexResponseDto = {
+    const tree: TaskTreeIndexResponseDto = {
       apiVersion: "1.0.0",
       indexVersion: "cycle",
       generatedAtUtc: "2026-01-01T00:00:00Z",
       buildDurationMs: 1,
-      stats: { traderCount: 1, questCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
-      traders: [{ traderId: praporId, name: "Prapor", quests: [qA, qB] }],
+      stats: { traderCount: 1, taskCount: 2, leafCount: 0, unresolvedLeafCount: 0 },
+      traders: [{ traderId: praporId, name: "Prapor", tasks: [qA, qB] }],
     };
 
-    const index = buildQuestIndex(tree, null);
+    const index = buildTaskIndex(tree, null);
     const layout = layoutTraderTree(index, praporId, null);
     expect(layout.nodes).toHaveLength(2);
     expect(layout.edges).toHaveLength(2);

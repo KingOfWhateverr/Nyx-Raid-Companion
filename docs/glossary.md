@@ -1,8 +1,8 @@
 # Domain glossary
 
-## Quest
+## Task
 
-A quest record from SPT quest data, identified by `quest.Id.ToString()`.
+A task record from SPT quest data (`TemplateTable.Quests`), identified by `quest.Id.ToString()`.
 
 ## Achievement
 
@@ -21,7 +21,7 @@ raw SPT objects.
 
 ## Objective leaf
 
-A flattened condition row (`QuestIndexObjectiveLeafDto`) that becomes part of the indexed objective output.
+A flattened condition row (`TaskIndexObjectiveLeafDto`) that becomes part of the indexed objective output.
 
 ## CounterCreator
 
@@ -51,27 +51,27 @@ The result of trying to map a field from SPT source data. Typical states are res
 
 ## Reward
 
-A quest outcome granted on state transitions such as `Success`, `Started`, or `Fail`. Rewards may include items,
+A task outcome granted on state transitions such as `Success`, `Started`, or `Fail`. Rewards may include items,
 experience, trader standing, unlocks, services, or customization-related values.
 
 ## Trader offer (`TraderItemOfferDto`)
 
 A live trader cash or barter assortment entry indexed from `TradersTable` (`traderOffers` in `/raidboard/api/meta`),
-including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional quest-unlock gates.
+including loyalty-level requirements, cost items/currencies (and dogtag constraints), and optional task-unlock gates.
 
 ## Choice fork and derank risk
 
-Mutually exclusive quests linked by `OnFail` / fail rules where completing one fails siblings, alongside pre-hand-in
+Mutually exclusive tasks linked by `OnFail` / fail rules where completing one fails siblings, alongside pre-hand-in
 warnings when negative `TraderStanding` rewards would drop a trader below their current loyalty threshold.
 
 ## Pin (`data/pins.json`)
 
-A per-profile user goal persisted via `/raidboard/api/settings/pins` across quest IDs (`byProfileId`), Hideout
+A per-profile user goal persisted via `/raidboard/api/settings/pins` across task IDs (`byProfileId`), Hideout
 `<areaType>:<level>` targets (`hideoutByProfileId`), and Hideout craft recipe IDs (`craftsByProfileId`).
 
 ## Profile snapshot
 
-A read-only derived view over profile data used to expose quest status, inventory, hideout progress, skill progress, or
+A read-only derived view over profile data used to expose task status, inventory, hideout progress, skill progress, or
 achievement progress.
 
 ## Documented data shape

@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
+using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Core.Models;
 using Xunit;
 
 namespace NyxRaidCompanion.Core.Tests;
@@ -10,14 +13,56 @@ public sealed class RaidBoardVersionsAndSha256Tests
     [Fact]
     public void RaidBoardVersionsExposeUnifiedApiVersionAndSchemas()
     {
-        Assert.Equal("1.0.0", RaidBoardVersions.ApiVersion);
-        Assert.Equal("1.0.0", RaidBoardVersions.IndexParserRevision);
+        Assert.Equal("1.1.0", RaidBoardVersions.ApiVersion);
+        Assert.Equal("1.1.0", RaidBoardVersions.IndexParserRevision);
         Assert.Equal(1, RaidBoardVersions.Schemas.Pins);
-        Assert.Equal(2, RaidBoardVersions.Schemas.QuestVisibility);
+        Assert.Equal(1, RaidBoardVersions.Schemas.TaskVisibility);
         Assert.Equal(1, RaidBoardVersions.Schemas.Locale);
         Assert.Equal(1, RaidBoardVersions.Schemas.ProfileSelection);
-        Assert.Equal(3, RaidBoardVersions.Schemas.EventQuestsCatalog);
-        Assert.Equal(1, RaidBoardVersions.Schemas.QuestMapOverrides);
+        Assert.Equal(3, RaidBoardVersions.Schemas.EventTasksCatalog);
+        Assert.Equal(1, RaidBoardVersions.Schemas.TaskMapOverrides);
+        Assert.Equal(1, RaidBoardVersions.Schemas.TaskKeys);
+        Assert.Equal(1, RaidBoardVersions.Schemas.TaskNotes);
+    }
+
+    [Fact]
+    public void Wave1ACleanDtoContractsSerializeAndIgnoreRemovedShims()
+    {
+        // 1. TaskKeyFileDto no longer accepts legacy "quests" property.
+        var legacyKeyJson = """{"version":1,"quests":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
+        var parsedLegacyKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(legacyKeyJson)!;
+        Assert.Empty(parsedLegacyKeys.Tasks);
+
+        var canonicalKeyJson = """{"version":1,"tasks":{"q1":[{"tpl":"t1","mapId":"bigmap","room":"206"}]}}""";
+        var parsedCanonicalKeys = JsonSerializer.Deserialize<TaskKeyFileDto>(canonicalKeyJson)!;
+        Assert.Single(parsedCanonicalKeys.Tasks);
+
+        // 2. OwnedKeyStatusDto omits null/default Wave 1A fields and serializes non-defaults.
+        var minimalKey = new OwnedKeyStatusDto("tpl-1", 1, 0, 0);
+        var minimalKeyJson = JsonSerializer.Serialize(minimalKey);
+        Assert.DoesNotContain("pouchRemainingUses", minimalKeyJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("carriedRemainingUses", minimalKeyJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("stashRemainingUses", minimalKeyJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("exhaustedCount", minimalKeyJson, StringComparison.Ordinal);
+
+        var detailedKey = new OwnedKeyStatusDto("tpl-1", 1, 1, 1, 35, 40, 35, 20, 10, 2);
+        var detailedKeyJson = JsonSerializer.Serialize(detailedKey);
+        Assert.Contains("\"pouchRemainingUses\":35", detailedKeyJson, StringComparison.Ordinal);
+        Assert.Contains("\"carriedRemainingUses\":20", detailedKeyJson, StringComparison.Ordinal);
+        Assert.Contains("\"stashRemainingUses\":10", detailedKeyJson, StringComparison.Ordinal);
+        Assert.Contains("\"exhaustedCount\":2", detailedKeyJson, StringComparison.Ordinal);
+
+        // 3. RequiredItemInventoryStackDto omits default carriedCount and serializes non-zero carriedCount.
+        var defaultStackJson = JsonSerializer.Serialize(new RequiredItemInventoryStackDto("tpl-2", 5, true));
+        Assert.DoesNotContain("carriedCount", defaultStackJson, StringComparison.Ordinal);
+
+        var carriedStackJson = JsonSerializer.Serialize(new RequiredItemInventoryStackDto("tpl-2", 5, true, CarriedCount: 3));
+        Assert.Contains("\"carriedCount\":3", carriedStackJson, StringComparison.Ordinal);
+
+        // 4. RaidBoardVersionsResponseDto includes settingsVersion.
+        var versionsJson = JsonSerializer.Serialize(
+            new RaidBoardVersionsResponseDto("1.1.0", "idx", "p1", "sv", "iv", "hv", "skv", "av", "set-v1"));
+        Assert.Contains("\"settingsVersion\":\"set-v1\"", versionsJson, StringComparison.Ordinal);
     }
 
     [Fact]

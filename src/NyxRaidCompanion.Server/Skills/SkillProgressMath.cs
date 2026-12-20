@@ -6,6 +6,9 @@ internal static class SkillProgressMath
     internal const int MaxLevel = 51;
     internal const int XpPerLevel = 100;
 
+    internal static int WholeXp(double progress)
+        => double.IsNaN(progress) ? 0 : (int)Math.Clamp(Math.Floor(progress), 0d, int.MaxValue);
+
     internal static int TotalXpForLevel(int level)
     {
         if (level <= 0)

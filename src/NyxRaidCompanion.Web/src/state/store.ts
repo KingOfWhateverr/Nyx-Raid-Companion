@@ -1,27 +1,28 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   ApiError,
-  replaceQuestNotes as apiReplaceQuestNotes,
-  saveQuestNote as apiSaveQuestNote,
+  replaceTaskNotes as apiReplaceTaskNotes,
+  saveTaskNote as apiSaveTaskNote,
   setProfile as apiSetProfile,
   triggerRebuild as apiTriggerRebuild,
   updateLocale as apiUpdateLocale,
-  updateQuestVisibility as apiUpdateQuestVisibility,
+  updateTaskVisibility as apiUpdateTaskVisibility,
   fetchAchievements,
   fetchHideout,
   fetchIndexTree,
   fetchItems,
   fetchLocaleSettings,
   fetchMeta,
-  fetchPinnedQuests,
+  fetchPinnedTasks,
   fetchProfiles,
-  fetchQuestNotes,
-  fetchQuestVisibility,
   fetchRebuildStatus,
   fetchSkills,
   fetchStatus,
+  fetchTaskNotes,
+  fetchTaskVisibility,
   fetchVersions,
-  updatePinnedQuests,
+  isRequestTimeoutError,
+  updatePinnedTasks,
   updatePins,
 } from "../api/client";
 import { makeHideoutPinKey, parseHideoutPinKey } from "../domain/hideoutIntel";
@@ -31,36 +32,52 @@ import {
   diffRecapBaselines,
   type PostRaidRecapEvent,
   type ProfileRecapBaseline,
+  type RecapItemCountEntry,
+  type RecapObjectiveProgressEntry,
 } from "../domain/liveLoadout";
 import {
-  type BuiltQuestIndex,
+  parseSettingsBackupJson,
+  type RaidBoardBackupPayload,
+  type SettingsBackupParseResult,
+} from "../domain/settingsBackup";
+import {
+  type BuiltTaskIndex,
   buildLiveStatusMaps,
-  buildQuestIndex,
+  buildTaskIndex,
   type LiveStatusMaps,
-} from "../domain/questIndex";
-import type { RaidBoardBackupPayloadV1 } from "../domain/settingsBackup";
+  normalizeMapBucketId,
+} from "../domain/taskIndex";
+import { normalizeSptLocaleCode } from "../i18n";
 import type {
   AchievementProgressResponseDto,
+  CashBalancesDto,
   HideoutProgressResponseDto,
   IndexBuildStateSnapshotDto,
   LocaleSettingsResponseDto,
   OwnedKeyStatusDto,
+  PinnedTasksResponseDto,
   PmcLoadoutSnapshotDto,
-  QuestStatusProfileDto,
-  QuestStatusTraderInfoDto,
-  QuestTreeIndexResponseDto,
-  QuestVisibilitySettingsDto,
   RaidBoardMetaDto,
   RaidBoardProfileSummaryDto,
-  RepeatableQuestDto,
+  RepeatableTaskDto,
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
+  ScavInventoryItemDto,
   SkillProgressGroupDto,
-  UpdateQuestVisibilityRequestDto,
+  StashWeaponDurabilityDto,
+  TaskNotesResponseDto,
+  TaskStatus,
+  TaskStatusProfileDto,
+  TaskStatusTraderInfoDto,
+  TaskTreeIndexResponseDto,
+  TaskVisibilitySettingsDto,
+  UpdateTaskVisibilityRequestDto,
 } from "../types/api";
 import {
   type AppView,
   type DashboardTab,
+  getDefaultTabForView,
+  getViewForDashboardTab,
   parseRouteFromLocation,
   pushRoute,
   type RouteState,
@@ -68,14 +85,13 @@ import {
 } from "./router";
 import {
   ALLOC_PRIORITY_KEY,
-  CRAFT_PINS_STORAGE_PREFIX,
-  HIDEOUT_PINS_STORAGE_PREFIX,
+  AUTO_FOCUS_RAID_MAP_KEY,
   INCLUDE_REPEATABLES_KEY,
   INDEX_CACHE_PREFIX,
-  NOTES_STORAGE_PREFIX,
-  PINS_STORAGE_PREFIX,
   RECAP_BASELINE_PREFIX,
   RECAP_FEED_PREFIX,
+  SHOW_INTERNAL_IDS_KEY,
+  THEME_STORAGE_KEY,
 } from "./storageVersions";
 
 export type BootPhase =
@@ -88,9 +104,37 @@ export type BootPhase =
 
 export type SyncHealth = "live" | "syncing" | "paused" | "retrying";
 
-export type AllocationPriorityMode = "quests_first" | "hideout_first";
+export type AllocationPriorityMode = "tasks_first" | "hideout_first";
+
+export type Theme = "dark" | "light" | "system";
+
+function readPreference(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writePreference(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Preferences still apply when storage is unavailable.
+  }
+}
 
 export interface AppStoreState {
+  theme: Theme;
+  showInternalIds: boolean;
+  inRaid: boolean;
+  inRaidLocation: string | null;
+  inRaidCharacter: "pmc" | "scav" | null;
+  raidPrepMode: "pmc" | "scav";
+  autoFocusRaidMap: boolean;
+  scavItems: ScavInventoryItemDto[];
+  categoryMatchedItemNames: Record<string, string[]>;
+  stashWeaponDurabilities: StashWeaponDurabilityDto[];
   bootPhase: BootPhase;
   bootMessage: string;
   bootError: string | null;
@@ -100,42 +144,54 @@ export interface AppStoreState {
   route: RouteState;
 
   meta: RaidBoardMetaDto | null;
-  tree: QuestTreeIndexResponseDto | null;
-  questIndex: BuiltQuestIndex | null;
+  tree: TaskTreeIndexResponseDto | null;
+  taskIndex: BuiltTaskIndex | null;
 
   profiles: RaidBoardProfileSummaryDto[];
   selectedProfileId: string;
-  activeProfile: QuestStatusProfileDto | null;
+  activeProfile: TaskStatusProfileDto | null;
+  discoveredProfileBannerNickname: string | null;
 
   statusVersion: string;
   itemsVersion: string;
   hideoutVersion: string;
   skillsVersion: string;
   achievementsVersion: string;
+  settingsVersion: string;
 
-  traderStatusById: Map<string, QuestStatusTraderInfoDto>;
+  traderStatusById: Map<string, TaskStatusTraderInfoDto>;
   statusMaps: LiveStatusMaps;
-  repeatableQuests: RepeatableQuestDto[];
+  repeatableTasks: RepeatableTaskDto[];
   inventoryStacks: RequiredItemInventoryStackDto[];
   categoryCounts: Record<string, RequiredItemCategoryCountDto>;
   loadout: PmcLoadoutSnapshotDto | null;
   ownedKeys: OwnedKeyStatusDto[];
+  cashBalances: CashBalancesDto | null;
   recapEvents: PostRaidRecapEvent[];
   unreadRecapCount: number;
-  dismissedQuestRaidSignature: string | null;
+  dismissedTaskRaidSignature: string | null;
   hideoutProgress: HideoutProgressResponseDto | null;
   skillGroups: SkillProgressGroupDto[];
   achievementsProgress: AchievementProgressResponseDto | null;
   raidPrepPinnedOnly: boolean;
+  includeAvailableInPrep: boolean;
+  pinnedRailCollapsed: boolean;
 
-  pinnedQuestIds: Set<string>;
+  selectedItemTpl: string | null;
+  selectedHideoutAreaType: number | null;
+  selectedAchievementId: string | null;
+  selectedOperationalTaskId: string | null;
+  treeHighlightedTaskId: string | null;
+
+  pinnedTaskIds: Set<string>;
   pinnedHideoutTargets: Set<string>;
   pinnedCraftIds: Set<string>;
-  questNotes: Record<string, string>;
+  pinnedItemTpls: Set<string>;
+  taskNotes: Record<string, string>;
   allocationPriority: AllocationPriorityMode;
   includeRepeatablesInItems: boolean;
 
-  questVisibility: QuestVisibilitySettingsDto | null;
+  taskVisibility: TaskVisibilitySettingsDto | null;
   localeSettings: LocaleSettingsResponseDto | null;
   rebuildState: IndexBuildStateSnapshotDto | null;
   isUpdatingSettings: boolean;
@@ -145,36 +201,215 @@ const MAX_RECAP_FEED_EVENTS = 40;
 const MAX_PINS_PER_PROFILE = 500;
 const MAX_NOTE_LENGTH = 1000;
 const POLL_INTERVAL_MS = 3500;
+const IN_RAID_POLL_INTERVAL_MS = 15000;
 const WARMING_RETRY_MS = 2000;
+const REBUILD_RETRY_MAX = 6;
+const REBUILD_RETRY_BACKOFF_MS = 1500;
+
+const HTML_LANG_BY_LOCALE: Record<string, string> = {
+  ch: "zh-CN",
+  cz: "cs",
+  en: "en",
+  es: "es",
+  "es-mx": "es-MX",
+  fr: "fr",
+  ge: "de",
+  hu: "hu",
+  it: "it",
+  jp: "ja",
+  kr: "ko",
+  pl: "pl",
+  po: "pt-BR",
+  ro: "ro",
+  ru: "ru",
+  sk: "sk",
+  tu: "tr",
+};
+
+export function resolveHtmlLangTag(localeCode: string | null | undefined): string {
+  const spt = normalizeSptLocaleCode(localeCode);
+  return HTML_LANG_BY_LOCALE[spt] ?? "en";
+}
+
+export function syncDocumentLang(localeCode: string | null | undefined): void {
+  if (typeof document === "undefined" || !document.documentElement) {
+    return;
+  }
+  const nextLang = resolveHtmlLangTag(localeCode);
+  if (document.documentElement.lang !== nextLang) {
+    document.documentElement.lang = nextLang;
+  }
+}
+
+export function normalizeAllocationPriority(raw: unknown): AllocationPriorityMode {
+  if (raw === "hideout_first") return "hideout_first";
+  if (raw === "tasks_first" || raw === "quests_first") return "tasks_first";
+  return "tasks_first";
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isFileLike(value: File | RaidBoardBackupPayload): value is File {
+  return typeof (value as File).text === "function" && !("schema" in value);
+}
+
+function parseNumberRecord<T extends number = number>(raw: unknown): Record<string, T> | null {
+  if (!isPlainRecord(raw)) return null;
+  const out: Record<string, T> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      return null;
+    }
+    out[key] = val as T;
+  }
+  return out;
+}
+
+function parseObjectiveProgressRecord(
+  raw: unknown
+): Record<string, RecapObjectiveProgressEntry> | null {
+  if (!isPlainRecord(raw)) return null;
+  const out: Record<string, RecapObjectiveProgressEntry> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!isPlainRecord(val)) return null;
+    if (
+      typeof val.current !== "number" ||
+      !Number.isFinite(val.current) ||
+      typeof val.required !== "number" ||
+      !Number.isFinite(val.required) ||
+      typeof val.complete !== "boolean"
+    ) {
+      return null;
+    }
+    out[key] = {
+      current: val.current,
+      required: val.required,
+      complete: val.complete,
+    };
+  }
+  return out;
+}
+
+function parseItemCountsRecord(raw: unknown): Record<string, RecapItemCountEntry> | null {
+  if (!isPlainRecord(raw)) return null;
+  const out: Record<string, RecapItemCountEntry> = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!isPlainRecord(val)) return null;
+    if (
+      typeof val.total !== "number" ||
+      !Number.isFinite(val.total) ||
+      typeof val.fir !== "number" ||
+      !Number.isFinite(val.fir)
+    ) {
+      return null;
+    }
+    out[key] = {
+      total: val.total,
+      fir: val.fir,
+    };
+  }
+  return out;
+}
 
 function readStoredRecapBaseline(profileId: string): ProfileRecapBaseline | null {
   if (!profileId || typeof window === "undefined") return null;
+  const storageKey = `${RECAP_BASELINE_PREFIX}${profileId}`;
   try {
-    const raw = window.localStorage.getItem(`${RECAP_BASELINE_PREFIX}${profileId}`);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ProfileRecapBaseline>;
-    if (
-      parsed &&
-      parsed.version === 1 &&
-      parsed.profileId === profileId &&
-      parsed.questStatuses &&
-      typeof parsed.questStatuses === "object" &&
-      parsed.objectiveProgress &&
-      typeof parsed.objectiveProgress === "object" &&
-      parsed.itemCounts &&
-      typeof parsed.itemCounts === "object" &&
-      Array.isArray(parsed.questRaidTpls)
-    ) {
-      const unlockedAchievementIds = Array.isArray(parsed.unlockedAchievementIds)
-        ? parsed.unlockedAchievementIds.filter((id): id is string => typeof id === "string")
-        : undefined;
-      return {
-        ...(parsed as ProfileRecapBaseline),
-        ...(unlockedAchievementIds !== undefined ? { unlockedAchievementIds } : {}),
-      };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainRecord(parsed)) {
+      window.localStorage.removeItem(storageKey);
+      return null;
     }
-    return null;
+    if (
+      parsed.version !== 2 ||
+      parsed.profileId !== profileId ||
+      (parsed.indexVersion !== undefined && typeof parsed.indexVersion !== "string") ||
+      (parsed.capturedAtUtc !== undefined && typeof parsed.capturedAtUtc !== "string") ||
+      (parsed.level !== undefined &&
+        (typeof parsed.level !== "number" || !Number.isFinite(parsed.level))) ||
+      (parsed.experience !== undefined &&
+        (typeof parsed.experience !== "number" || !Number.isFinite(parsed.experience))) ||
+      !isStringArray(parsed.taskRaidTpls)
+    ) {
+      window.localStorage.removeItem(storageKey);
+      return null;
+    }
+
+    const taskStatuses = parseNumberRecord<TaskStatus>(parsed.taskStatuses);
+    const objectiveProgress = parseObjectiveProgressRecord(parsed.objectiveProgress);
+    const itemCounts = parseItemCountsRecord(parsed.itemCounts);
+    if (!taskStatuses || !objectiveProgress || !itemCounts) {
+      window.localStorage.removeItem(storageKey);
+      return null;
+    }
+
+    let hideoutLevels: Record<string, number> | undefined;
+    if (parsed.hideoutLevels !== undefined) {
+      const validated = parseNumberRecord(parsed.hideoutLevels);
+      if (!validated) {
+        window.localStorage.removeItem(storageKey);
+        return null;
+      }
+      hideoutLevels = validated;
+    }
+
+    let hideoutReadyKeys: string[] | undefined;
+    if (parsed.hideoutReadyKeys !== undefined) {
+      if (!isStringArray(parsed.hideoutReadyKeys)) {
+        window.localStorage.removeItem(storageKey);
+        return null;
+      }
+      hideoutReadyKeys = [...parsed.hideoutReadyKeys];
+    }
+
+    let readyCraftIds: string[] | undefined;
+    if (parsed.readyCraftIds !== undefined) {
+      if (!isStringArray(parsed.readyCraftIds)) {
+        window.localStorage.removeItem(storageKey);
+        return null;
+      }
+      readyCraftIds = [...parsed.readyCraftIds];
+    }
+
+    let unlockedAchievementIds: string[] | undefined;
+    if (parsed.unlockedAchievementIds !== undefined) {
+      if (!isStringArray(parsed.unlockedAchievementIds)) {
+        window.localStorage.removeItem(storageKey);
+        return null;
+      }
+      unlockedAchievementIds = [...parsed.unlockedAchievementIds];
+    }
+
+    return {
+      version: 2,
+      profileId,
+      indexVersion: typeof parsed.indexVersion === "string" ? parsed.indexVersion : "",
+      capturedAtUtc: typeof parsed.capturedAtUtc === "string" ? parsed.capturedAtUtc : "",
+      level: typeof parsed.level === "number" ? parsed.level : 0,
+      experience: typeof parsed.experience === "number" ? parsed.experience : 0,
+      taskStatuses,
+      objectiveProgress,
+      itemCounts,
+      taskRaidTpls: [...parsed.taskRaidTpls],
+      ...(hideoutLevels !== undefined ? { hideoutLevels } : {}),
+      ...(hideoutReadyKeys !== undefined ? { hideoutReadyKeys } : {}),
+      ...(readyCraftIds !== undefined ? { readyCraftIds } : {}),
+      ...(unlockedAchievementIds !== undefined ? { unlockedAchievementIds } : {}),
+    };
   } catch {
+    try {
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage removal errors
+    }
     return null;
   }
 }
@@ -224,11 +459,11 @@ function writeStoredRecapFeed(profileId: string, events: readonly PostRaidRecapE
   }
 }
 
-function normalizePinList(questIds: readonly string[] | null | undefined): string[] {
-  if (!questIds || questIds.length === 0) return [];
+function normalizePinList(taskIds: readonly string[] | null | undefined): string[] {
+  if (!taskIds || taskIds.length === 0) return [];
   const seen = new Set<string>();
   const normalized: string[] = [];
-  for (const raw of questIds) {
+  for (const raw of taskIds) {
     if (typeof raw !== "string") continue;
     const trimmed = raw.trim();
     if (!trimmed) continue;
@@ -239,43 +474,6 @@ function normalizePinList(questIds: readonly string[] | null | undefined): strin
     if (normalized.length >= MAX_PINS_PER_PROFILE) break;
   }
   return normalized;
-}
-
-function readLocalStringPins(prefix: string, profileId: string): string[] {
-  if (!profileId || typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(`${prefix}${profileId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? normalizePinList(parsed as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalStringPins(prefix: string, profileId: string, pins: readonly string[]): void {
-  if (!profileId || typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(`${prefix}${profileId}`, JSON.stringify(normalizePinList(pins)));
-  } catch {
-    // Ignore storage write errors
-  }
-}
-
-function readLocalPins(profileId: string): string[] {
-  return readLocalStringPins(PINS_STORAGE_PREFIX, profileId);
-}
-
-function writeLocalPins(profileId: string, pins: readonly string[]): void {
-  writeLocalStringPins(PINS_STORAGE_PREFIX, profileId, pins);
-}
-
-function readLocalCraftPins(profileId: string): string[] {
-  return readLocalStringPins(CRAFT_PINS_STORAGE_PREFIX, profileId);
-}
-
-function writeLocalCraftPins(profileId: string, pins: readonly string[]): void {
-  writeLocalStringPins(CRAFT_PINS_STORAGE_PREFIX, profileId, pins);
 }
 
 function toggleStringInPinList(current: ReadonlySet<string>, value: string): string[] {
@@ -298,22 +496,6 @@ function toggleStringInPinList(current: ReadonlySet<string>, value: string): str
   return normalizePinList(Array.from(next));
 }
 
-function resolvePinMerge(
-  serverPins: readonly string[],
-  localPins: readonly string[],
-  writeLocal: (pins: readonly string[]) => void
-): { nextSet: Set<string>; seedToServer?: string[] } {
-  if (serverPins.length > 0) {
-    writeLocal(serverPins);
-    return { nextSet: new Set(serverPins) };
-  }
-  if (localPins.length > 0) {
-    return { nextSet: new Set(localPins), seedToServer: [...localPins] };
-  }
-  writeLocal([]);
-  return { nextSet: new Set() };
-}
-
 function normalizeHideoutPinList(targets: readonly string[] | null | undefined): string[] {
   if (!targets || targets.length === 0) return [];
   const seen = new Set<string>();
@@ -331,37 +513,13 @@ function normalizeHideoutPinList(targets: readonly string[] | null | undefined):
   return normalized;
 }
 
-function readLocalHideoutPins(profileId: string): string[] {
-  if (!profileId || typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(`${HIDEOUT_PINS_STORAGE_PREFIX}${profileId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? normalizeHideoutPinList(parsed as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalHideoutPins(profileId: string, targets: readonly string[]): void {
-  if (!profileId || typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(
-      `${HIDEOUT_PINS_STORAGE_PREFIX}${profileId}`,
-      JSON.stringify(normalizeHideoutPinList(targets))
-    );
-  } catch {
-    // Ignore storage write errors
-  }
-}
-
 function readStoredAllocPriority(): AllocationPriorityMode {
-  if (typeof window === "undefined") return "quests_first";
+  if (typeof window === "undefined") return "tasks_first";
   try {
     const raw = window.localStorage.getItem(ALLOC_PRIORITY_KEY);
-    return raw === "hideout_first" ? "hideout_first" : "quests_first";
+    return normalizeAllocationPriority(raw);
   } catch {
-    return "quests_first";
+    return "tasks_first";
   }
 }
 
@@ -394,66 +552,57 @@ function writeStoredIncludeRepeatables(include: boolean): void {
   }
 }
 
-function normalizeQuestNotesMap(
+function normalizeTaskNotesMap(
   source: Record<string, string> | null | undefined
 ): Record<string, string> {
   if (!source || typeof source !== "object") return {};
   const result: Record<string, string> = {};
   let count = 0;
-  for (const [rawQuestId, rawNote] of Object.entries(source)) {
-    const questId = rawQuestId.trim();
-    if (!questId || typeof rawNote !== "string") continue;
+  for (const [rawTaskId, rawNote] of Object.entries(source)) {
+    const taskId = rawTaskId.trim();
+    if (!taskId || typeof rawNote !== "string") continue;
     const trimmed = rawNote.trim().slice(0, MAX_NOTE_LENGTH);
     if (!trimmed) continue;
-    result[questId] = trimmed;
+    result[taskId] = trimmed;
     count++;
     if (count >= MAX_PINS_PER_PROFILE) break;
   }
   return result;
 }
 
-function readLocalNotes(profileId: string): Record<string, string> {
-  if (!profileId || typeof window === "undefined") return {};
+function removeCachedIndex(indexVersion: string): void {
+  if (!indexVersion || typeof window === "undefined") return;
   try {
-    const raw = window.localStorage.getItem(`${NOTES_STORAGE_PREFIX}${profileId}`);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? normalizeQuestNotesMap(parsed as Record<string, string>)
-      : {};
+    window.sessionStorage.removeItem(`${INDEX_CACHE_PREFIX}${indexVersion}`);
   } catch {
-    return {};
+    // Ignore storage removal errors
   }
 }
 
-function writeLocalNotes(profileId: string, notes: Record<string, string>): void {
-  if (!profileId || typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(
-      `${NOTES_STORAGE_PREFIX}${profileId}`,
-      JSON.stringify(normalizeQuestNotesMap(notes))
-    );
-  } catch {
-    // Ignore storage write errors
-  }
-}
-
-function readCachedIndex(indexVersion: string): QuestTreeIndexResponseDto | null {
-  if (!indexVersion) return null;
+function readCachedIndex(indexVersion: string): TaskTreeIndexResponseDto | null {
+  if (!indexVersion || typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(`${INDEX_CACHE_PREFIX}${indexVersion}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as QuestTreeIndexResponseDto;
-    if (parsed && parsed.indexVersion === indexVersion && Array.isArray(parsed.traders)) {
-      return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      isPlainRecord(parsed) &&
+      parsed.indexVersion === indexVersion &&
+      Array.isArray(parsed.traders) &&
+      parsed.traders.every(
+        (t) => isPlainRecord(t) && Array.isArray((t as { tasks?: unknown }).tasks)
+      )
+    ) {
+      return parsed as unknown as TaskTreeIndexResponseDto;
     }
+    removeCachedIndex(indexVersion);
   } catch {
-    // Ignore storage read/parse errors
+    removeCachedIndex(indexVersion);
   }
   return null;
 }
 
-function writeCachedIndex(indexVersion: string, tree: QuestTreeIndexResponseDto): void {
+function writeCachedIndex(indexVersion: string, tree: TaskTreeIndexResponseDto): void {
   if (!indexVersion) return;
   try {
     const keysToRemove: string[] = [];
@@ -477,17 +626,148 @@ class AppStore {
   private listeners = new Set<() => void>();
   private pollTimer: number | null = null;
   private rebuildTimer: number | null = null;
+  private rebuildPollGeneration = 0;
   private started = false;
   private isPollingInFlight = false;
-  private isRefreshingIndex = false;
+  private pendingRaidExitSeq: number | null = null;
+  private refreshIndexPromise: Promise<void> | null = null;
+  private refreshIndexProfileId: string | undefined = undefined;
+  private refreshGeneration = 0;
+  private refreshAllSeq = 0;
   private lastPollTimeMs = 0;
   private pinMutationSeq = 0;
+  private pinWriteChain: Promise<void> = Promise.resolve();
   private noteMutationSeq = 0;
+  private noteWriteChain: Promise<void> = Promise.resolve();
+  private profileSelectionSeq = 0;
+  private drawerOpenedInApp = false;
+  private pinsNeedsRetry = false;
+  private notesNeedsRetry = false;
+
+  private runPinWrite<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.pinWriteChain.then(() => work());
+    this.pinWriteChain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }
+
+  private commitPinMutation(
+    profileId: string,
+    optimisticPatch: Partial<
+      Pick<
+        AppStoreState,
+        "pinnedTaskIds" | "pinnedHideoutTargets" | "pinnedCraftIds" | "pinnedItemTpls"
+      >
+    >,
+    work: () => Promise<PinnedTasksResponseDto>
+  ): void {
+    const mutationSeq = ++this.pinMutationSeq;
+    const targetProfileSeq = this.profileSelectionSeq;
+    const rollbackPatch: Partial<AppStoreState> = {};
+    if ("pinnedTaskIds" in optimisticPatch) {
+      rollbackPatch.pinnedTaskIds = new Set(this.state.pinnedTaskIds);
+    }
+    if ("pinnedHideoutTargets" in optimisticPatch) {
+      rollbackPatch.pinnedHideoutTargets = new Set(this.state.pinnedHideoutTargets);
+    }
+    if ("pinnedCraftIds" in optimisticPatch) {
+      rollbackPatch.pinnedCraftIds = new Set(this.state.pinnedCraftIds);
+    }
+    if ("pinnedItemTpls" in optimisticPatch) {
+      rollbackPatch.pinnedItemTpls = new Set(this.state.pinnedItemTpls);
+    }
+
+    this.setState(optimisticPatch);
+
+    void this.runPinWrite(async () => {
+      try {
+        const res = await work();
+        if (!res?.ok) {
+          throw new Error("pin_save_failed");
+        }
+        if (this.profileSelectionSeq === targetProfileSeq && this.pinMutationSeq === mutationSeq) {
+          const profileMatches = !res.profileId || res.profileId === profileId;
+          if (profileMatches) {
+            const reconciled: Partial<AppStoreState> = {};
+            if ("pinnedTaskIds" in optimisticPatch && Array.isArray(res.pinnedTaskIds)) {
+              reconciled.pinnedTaskIds = new Set(normalizePinList(res.pinnedTaskIds));
+            }
+            if (
+              "pinnedHideoutTargets" in optimisticPatch &&
+              Array.isArray(res.pinnedHideoutTargets)
+            ) {
+              reconciled.pinnedHideoutTargets = new Set(
+                normalizeHideoutPinList(res.pinnedHideoutTargets)
+              );
+            }
+            if ("pinnedCraftIds" in optimisticPatch && Array.isArray(res.pinnedCraftIds)) {
+              reconciled.pinnedCraftIds = new Set(normalizePinList(res.pinnedCraftIds));
+            }
+            if ("pinnedItemTpls" in optimisticPatch && Array.isArray(res.pinnedItemTpls)) {
+              reconciled.pinnedItemTpls = new Set(normalizePinList(res.pinnedItemTpls));
+            }
+            if (Object.keys(reconciled).length > 0) {
+              this.setState(reconciled);
+            }
+          }
+        }
+      } catch {
+        if (this.profileSelectionSeq !== targetProfileSeq) {
+          return;
+        }
+        if (this.pinMutationSeq === mutationSeq) {
+          this.setState({
+            ...rollbackPatch,
+            syncHealth: "retrying",
+          });
+        } else {
+          this.setState({ syncHealth: "retrying" });
+        }
+      }
+    });
+  }
+
+  private runNoteWrite<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.noteWriteChain.then(() => work());
+    this.noteWriteChain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }
+
+  private readonly lightScheme =
+    typeof window !== "undefined"
+      ? window.matchMedia?.("(prefers-color-scheme: light)")
+      : undefined;
+
+  private applyTheme = (): void => {
+    if (typeof document === "undefined" || !document.documentElement?.dataset) return;
+    const { theme } = this.state;
+    document.documentElement.dataset.theme =
+      theme === "system" ? (this.lightScheme?.matches ? "light" : "dark") : theme;
+  };
+
+  setTheme(theme: Theme): void {
+    writePreference(THEME_STORAGE_KEY, theme);
+    this.setState({ theme });
+    this.applyTheme();
+  }
+
+  setShowInternalIds(enabled: boolean): void {
+    writePreference(SHOW_INTERNAL_IDS_KEY, String(enabled));
+    this.setState({ showInternalIds: enabled });
+  }
 
   constructor() {
+    const theme = readPreference(THEME_STORAGE_KEY);
     this.state = {
+      theme: theme === "light" || theme === "system" ? theme : "dark",
+      showInternalIds: readPreference(SHOW_INTERNAL_IDS_KEY) === "true",
       bootPhase: "connecting",
-      bootMessage: "Connecting to SPT Quest Tracker…",
+      bootMessage: "Connecting to Nyx Raid Companion…",
       bootError: null,
       warmingState: null,
       syncHealth: "syncing",
@@ -496,50 +776,71 @@ class AppStore {
         typeof window !== "undefined"
           ? parseRouteFromLocation()
           : {
-              view: "dashboard",
+              view: "raid-prep",
               trader: null,
               map: null,
-              quest: null,
+              task: null,
               focus: null,
               tab: "overview",
               mode: "trader",
             },
       meta: null,
       tree: null,
-      questIndex: null,
+      taskIndex: null,
       profiles: [],
       selectedProfileId: "",
       activeProfile: null,
+      discoveredProfileBannerNickname: null,
       statusVersion: "",
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
       achievementsVersion: "",
+      settingsVersion: "",
       traderStatusById: new Map(),
       statusMaps: buildLiveStatusMaps([]),
-      repeatableQuests: [],
+      repeatableTasks: [],
       inventoryStacks: [],
+      inRaid: false,
+      inRaidLocation: null,
+      inRaidCharacter: null,
+      scavItems: [],
+      categoryMatchedItemNames: {},
+      stashWeaponDurabilities: [],
       categoryCounts: {},
       loadout: null,
       ownedKeys: [],
+      cashBalances: null,
       recapEvents: [],
       unreadRecapCount: 0,
-      dismissedQuestRaidSignature: null,
+      dismissedTaskRaidSignature: null,
       hideoutProgress: null,
       skillGroups: [],
       achievementsProgress: null,
       raidPrepPinnedOnly: false,
-      pinnedQuestIds: new Set(),
+      raidPrepMode: "pmc",
+      autoFocusRaidMap: readPreference(AUTO_FOCUS_RAID_MAP_KEY) === "true",
+      includeAvailableInPrep: false,
+      pinnedRailCollapsed: false,
+      selectedItemTpl: null,
+      selectedHideoutAreaType: null,
+      selectedAchievementId: null,
+      selectedOperationalTaskId: null,
+      treeHighlightedTaskId: null,
+      pinnedTaskIds: new Set(),
       pinnedHideoutTargets: new Set(),
       pinnedCraftIds: new Set(),
-      questNotes: {},
+      pinnedItemTpls: new Set(),
+      taskNotes: {},
       allocationPriority: readStoredAllocPriority(),
       includeRepeatablesInItems: readStoredIncludeRepeatables(),
-      questVisibility: null,
+      taskVisibility: null,
       localeSettings: null,
       rebuildState: null,
       isUpdatingSettings: false,
     };
+    this.applyTheme();
+    syncDocumentLang(getActiveLocale(this.state));
   }
 
   getState(): AppStoreState {
@@ -554,10 +855,15 @@ class AppStore {
   }
 
   private setState(patch: Partial<AppStoreState>): void {
+    const raidStarted = patch.inRaid === true && !this.state.inRaid;
     this.state = { ...this.state, ...patch };
+    if ("localeSettings" in patch || "meta" in patch) {
+      syncDocumentLang(getActiveLocale(this.state));
+    }
     for (const listener of this.listeners) {
       listener();
     }
+    if (raidStarted && this.state.autoFocusRaidMap) this.jumpToActiveRaid();
   }
 
   start(): void {
@@ -565,6 +871,14 @@ class AppStore {
       return;
     }
     this.started = true;
+    this.applyTheme();
+    this.lightScheme?.addEventListener?.("change", this.applyTheme);
+    syncDocumentLang(getActiveLocale(this.state));
+
+    const currentRoute = parseRouteFromLocation();
+    if (currentRoute.task !== this.state.route.task) {
+      this.setState({ route: currentRoute });
+    }
 
     window.addEventListener("popstate", this.handlePopState);
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
@@ -574,19 +888,30 @@ class AppStore {
   }
 
   destroy(): void {
-    if (!this.started || typeof window === "undefined") {
+    if (typeof window === "undefined") {
+      return;
+    }
+    this.clearPollTimer();
+    this.clearRebuildTimer();
+    this.drawerOpenedInApp = false;
+    this.pinsNeedsRetry = false;
+    this.notesNeedsRetry = false;
+    if (!this.started) {
       return;
     }
     this.started = false;
+    this.lightScheme?.removeEventListener?.("change", this.applyTheme);
     window.removeEventListener("popstate", this.handlePopState);
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     window.removeEventListener("focus", this.handleWindowFocus);
-    this.clearPollTimer();
-    this.clearRebuildTimer();
   }
 
   private handlePopState = (): void => {
-    this.setState({ route: parseRouteFromLocation() });
+    const nextRoute = parseRouteFromLocation();
+    if (nextRoute.task === null) {
+      this.drawerOpenedInApp = false;
+    }
+    this.setState({ route: nextRoute });
   };
 
   private handleVisibilityChange = (): void => {
@@ -619,6 +944,7 @@ class AppStore {
   }
 
   private clearRebuildTimer(): void {
+    this.rebuildPollGeneration++;
     if (this.rebuildTimer !== null) {
       window.clearTimeout(this.rebuildTimer);
       this.rebuildTimer = null;
@@ -630,41 +956,50 @@ class AppStore {
     if (!this.started || document.visibilityState === "hidden") {
       return;
     }
-    this.pollTimer = window.setTimeout(() => {
-      void this.pollTick(false);
-    }, delayMs);
+    this.pollTimer = window.setTimeout(
+      () => {
+        this.pollTimer = null;
+        void this.pollTick(false);
+      },
+      this.state.inRaid && delayMs === POLL_INTERVAL_MS ? IN_RAID_POLL_INTERVAL_MS : delayMs
+    );
   }
 
-  private ensureDefaultRouteSelections(questIndex: BuiltQuestIndex): void {
+  private ensureDefaultRouteSelections(taskIndex: BuiltTaskIndex): void {
     const route = this.state.route;
     let changed = false;
     let nextTrader = route.trader;
     let nextMap = route.map;
+    let nextTask = route.task;
 
-    if (nextTrader && !questIndex.traderById.has(nextTrader)) {
+    if (nextTrader && !taskIndex.traderById.has(nextTrader)) {
       nextTrader = null;
       changed = true;
     }
-    if (!nextTrader && questIndex.traders.length > 0) {
-      nextTrader = questIndex.traders[0].traderId;
+    const shouldSeedTrader =
+      (route.view === "tasks" && route.mode === "trader") || route.view === "tree";
+    if (!nextTrader && shouldSeedTrader && taskIndex.traders.length > 0) {
+      nextTrader = taskIndex.traders[0].traderId;
       changed = true;
     }
 
-    if (nextMap && !questIndex.mapById.has(nextMap)) {
+    if (nextMap && !taskIndex.mapById.has(nextMap)) {
       nextMap = null;
       changed = true;
     }
-    if (!nextMap) {
-      const firstRaidMap =
-        questIndex.maps.find((m) => !m.isSynthetic) ?? questIndex.maps[0] ?? null;
-      if (firstRaidMap) {
-        nextMap = firstRaidMap.mapId;
-        changed = true;
-      }
+
+    if (nextTask && !taskIndex.taskById.has(nextTask)) {
+      nextTask = null;
+      changed = true;
     }
 
     if (changed) {
-      const nextRoute = { ...route, trader: nextTrader, map: nextMap };
+      const nextRoute: RouteState = {
+        ...route,
+        trader: nextTrader,
+        map: nextMap,
+        task: nextTask,
+      };
       pushRoute(nextRoute, { replace: true });
       this.setState({ route: nextRoute });
     }
@@ -680,12 +1015,26 @@ class AppStore {
     });
 
     try {
-      const [meta, profilesRes] = await Promise.all([fetchMeta(), fetchProfiles()]);
+      const initialProfileHint = this.state.selectedProfileId || undefined;
+      const [initialMeta, profilesRes] = await Promise.all([
+        fetchMeta(initialProfileHint),
+        fetchProfiles(),
+      ]);
+
+      const selectedProfileId =
+        profilesRes.selectedProfileId || profilesRes.profiles[0]?.profileId || "";
+
+      const meta =
+        !profilesRes.selectedProfileId &&
+        selectedProfileId &&
+        selectedProfileId !== initialProfileHint
+          ? await fetchMeta(selectedProfileId)
+          : initialMeta;
 
       if (meta.indexState?.state === "Building" && !meta.indexVersion) {
         this.setState({
           bootPhase: "warming",
-          bootMessage: "SPT quest index is building…",
+          bootMessage: "SPT task index is building…",
           warmingState: meta.indexState,
           meta,
         });
@@ -693,54 +1042,62 @@ class AppStore {
         return;
       }
 
-      const selectedProfileId =
-        profilesRes.selectedProfileId || profilesRes.profiles[0]?.profileId || "";
-
       this.setState({
         meta,
         profiles: profilesRes.profiles ?? [],
         selectedProfileId,
-        pinnedQuestIds: new Set(readLocalPins(selectedProfileId)),
-        pinnedHideoutTargets: new Set(readLocalHideoutPins(selectedProfileId)),
-        pinnedCraftIds: new Set(readLocalCraftPins(selectedProfileId)),
+        discoveredProfileBannerNickname: null,
+        settingsVersion: "",
+        pinnedTaskIds: new Set(),
+        pinnedHideoutTargets: new Set(),
+        pinnedCraftIds: new Set(),
+        pinnedItemTpls: new Set(),
+        taskNotes: {},
         recapEvents: readStoredRecapFeed(selectedProfileId),
         unreadRecapCount: 0,
-        dismissedQuestRaidSignature: null,
+        dismissedTaskRaidSignature: null,
         rebuildState: meta.indexState ?? null,
         bootPhase: "loading_index",
-        bootMessage: `Loading quest catalog (${meta.indexVersion || "current"})…`,
+        bootMessage: `Loading task catalog (${meta.indexVersion || "current"})…`,
       });
 
-      const tree = await this.loadTreeWithCache(meta.indexVersion);
-      const questIndex = buildQuestIndex(tree, meta);
+      const { tree, taskIndex } = await this.loadTreeAndBuildIndex(meta, selectedProfileId);
 
       this.setState({
         tree,
-        questIndex,
+        taskIndex,
         bootPhase: "loading_live",
         bootMessage: "Syncing live profile status, stash, hideout, and skills…",
       });
 
-      this.ensureDefaultRouteSelections(questIndex);
+      this.ensureDefaultRouteSelections(taskIndex);
 
-      await this.fetchAllLiveData(selectedProfileId, true);
+      const liveResult = await this.fetchAllLiveData(selectedProfileId, true);
 
       this.setState({
         bootPhase: "ready",
         bootMessage: "Ready",
         bootError: null,
-        syncHealth: document.visibilityState === "hidden" ? "paused" : "live",
+        syncHealth:
+          document.visibilityState === "hidden"
+            ? "paused"
+            : liveResult.settingsFetchFailed
+              ? "retrying"
+              : "live",
         lastSyncedAt: new Date().toISOString(),
       });
 
+      if (meta.indexState?.state === "Building") {
+        this.startRebuildPolling();
+      }
       this.scheduleNextPoll();
     } catch (err) {
-      if (err instanceof ApiError && err.isWarmingUp) {
+      if ((err instanceof ApiError && err.isWarmingUp) || isRequestTimeoutError(err)) {
         this.setState({
           bootPhase: "warming",
           bootMessage: "SPT database is still warming up. Retrying automatically…",
-          bootError: err.message,
-          warmingState: err.indexState ?? null,
+          bootError: err instanceof Error ? err.message : null,
+          warmingState: err instanceof ApiError ? (err.indexState ?? null) : null,
         });
         this.scheduleWarmRetry();
         return;
@@ -748,7 +1105,7 @@ class AppStore {
 
       this.setState({
         bootPhase: "error",
-        bootMessage: "Failed to initialize Quest Tracker",
+        bootMessage: "Failed to initialize Nyx Raid Companion",
         bootError: err instanceof Error ? err.message : "Unknown network error",
       });
     }
@@ -760,21 +1117,51 @@ class AppStore {
       return;
     }
     this.pollTimer = window.setTimeout(() => {
+      this.pollTimer = null;
       void this.bootstrap();
     }, WARMING_RETRY_MS);
   }
 
-  private async loadTreeWithCache(indexVersion: string): Promise<QuestTreeIndexResponseDto> {
+  private async loadTreeWithCache(
+    indexVersion: string,
+    profileId?: string
+  ): Promise<TaskTreeIndexResponseDto> {
     const cached = readCachedIndex(indexVersion);
     if (cached) {
       return cached;
     }
-    const fresh = await fetchIndexTree();
+    const fresh = await fetchIndexTree(profileId || undefined);
     writeCachedIndex(fresh.indexVersion || indexVersion, fresh);
     return fresh;
   }
 
-  private async fetchAllLiveData(profileId: string, includeSettings: boolean): Promise<void> {
+  private async loadTreeAndBuildIndex(
+    meta: RaidBoardMetaDto,
+    profileId?: string
+  ): Promise<{ tree: TaskTreeIndexResponseDto; taskIndex: BuiltTaskIndex }> {
+    const hadCached = Boolean(readCachedIndex(meta.indexVersion));
+    let tree = await this.loadTreeWithCache(meta.indexVersion, profileId);
+    try {
+      const taskIndex = buildTaskIndex(tree, meta);
+      return { tree, taskIndex };
+    } catch (err) {
+      if (!hadCached) {
+        throw err;
+      }
+      removeCachedIndex(meta.indexVersion);
+      tree = await fetchIndexTree(profileId || undefined);
+      writeCachedIndex(tree.indexVersion || meta.indexVersion, tree);
+      const taskIndex = buildTaskIndex(tree, meta);
+      return { tree, taskIndex };
+    }
+  }
+
+  private async fetchAllLiveData(
+    profileId: string,
+    includeSettings: boolean,
+    expectedProfileSeq = this.profileSelectionSeq,
+    expectedRefreshSeq = this.refreshAllSeq
+  ): Promise<{ settingsFetchFailed: boolean }> {
     const pid = profileId || undefined;
     const pinSeqAtStart = this.pinMutationSeq;
     const noteSeqAtStart = this.noteMutationSeq;
@@ -794,34 +1181,48 @@ class AppStore {
       fetchHideout(pid).catch(() => null),
       fetchSkills(pid).catch(() => null),
       fetchAchievements(pid).catch(() => null),
-      includeSettings ? fetchQuestVisibility().catch(() => null) : Promise.resolve(null),
+      includeSettings ? fetchTaskVisibility().catch(() => null) : Promise.resolve(null),
       includeSettings ? fetchLocaleSettings().catch(() => null) : Promise.resolve(null),
-      fetchPinnedQuests(pid).catch(() => null),
-      fetchQuestNotes(pid).catch(() => null),
+      fetchPinnedTasks(pid).catch(() => null),
+      fetchTaskNotes(pid).catch(() => null),
     ]);
+
+    if (
+      this.profileSelectionSeq !== expectedProfileSeq ||
+      this.refreshAllSeq !== expectedRefreshSeq
+    ) {
+      return { settingsFetchFailed: false };
+    }
 
     const patch: Partial<AppStoreState> = {};
 
     if (statusRes && !("unchanged" in statusRes && statusRes.unchanged)) {
       const fullStatus = statusRes as Exclude<typeof statusRes, { unchanged: boolean }>;
-      const traderStatusById = new Map<string, QuestStatusTraderInfoDto>();
+      const traderStatusById = new Map<string, TaskStatusTraderInfoDto>();
       for (const t of fullStatus.traders ?? []) {
         if (t.traderId) traderStatusById.set(t.traderId, t);
       }
       patch.statusVersion = fullStatus.statusVersion;
       patch.activeProfile = fullStatus.profile;
       patch.traderStatusById = traderStatusById;
-      patch.statusMaps = buildLiveStatusMaps(fullStatus.quests);
-      patch.repeatableQuests = fullStatus.repeatableQuests ?? [];
+      patch.statusMaps = buildLiveStatusMaps(fullStatus.tasks);
+      patch.repeatableTasks = fullStatus.repeatableTasks ?? [];
     }
 
     if (itemsRes && !("unchanged" in itemsRes && itemsRes.unchanged)) {
       const fullItems = itemsRes as Exclude<typeof itemsRes, { unchanged: boolean }>;
       patch.itemsVersion = fullItems.itemsVersion;
       patch.inventoryStacks = fullItems.items ?? [];
+      patch.scavItems = fullItems.scavItems ?? [];
+      patch.categoryMatchedItemNames = fullItems.categoryMatchedItemNames ?? {};
+      patch.stashWeaponDurabilities = fullItems.stashWeaponDurabilities ?? [];
       patch.categoryCounts = fullItems.categoryCounts ?? {};
       patch.loadout = fullItems.loadout ?? null;
       patch.ownedKeys = fullItems.ownedKeys ?? [];
+      patch.cashBalances = fullItems.cashBalances ?? null;
+      if (!patch.loadout || patch.loadout.taskRaidItems.length === 0) {
+        patch.dismissedTaskRaidSignature = null;
+      }
     }
 
     if (hideoutRes && !("unchanged" in hideoutRes && hideoutRes.unchanged)) {
@@ -846,7 +1247,7 @@ class AppStore {
     }
 
     if (visibilityRes) {
-      patch.questVisibility = visibilityRes;
+      patch.taskVisibility = visibilityRes;
     }
 
     if (localeRes) {
@@ -855,7 +1256,7 @@ class AppStore {
 
     const effectiveProfileId =
       patch.activeProfile?.profileId ||
-      pinsRes?.profileId ||
+      statusRes?.profile?.profileId ||
       profileId ||
       this.state.selectedProfileId;
     const sameProfile =
@@ -863,13 +1264,32 @@ class AppStore {
     const profileSwitched = Boolean(
       effectiveProfileId && effectiveProfileId !== this.state.selectedProfileId
     );
-
-    if (effectiveProfileId && sameProfile && this.pinMutationSeq === pinSeqAtStart) {
-      this.applyHydratedPinsToPatch(effectiveProfileId, pinsRes, patch);
+    if (profileSwitched && patch.activeProfile?.profileId) {
+      patch.selectedProfileId = patch.activeProfile.profileId;
     }
 
-    if (effectiveProfileId && sameProfile && this.noteMutationSeq === noteSeqAtStart) {
-      this.applyHydratedNotesToPatch(effectiveProfileId, notesRes, patch);
+    let settingsFetchFailed = false;
+    if (effectiveProfileId && sameProfile) {
+      if (this.pinMutationSeq === pinSeqAtStart) {
+        if (this.applyHydratedPinsToPatch(effectiveProfileId, pinsRes, patch)) {
+          this.pinsNeedsRetry = false;
+        } else {
+          this.pinsNeedsRetry = true;
+          settingsFetchFailed = true;
+        }
+      }
+
+      if (this.noteMutationSeq === noteSeqAtStart) {
+        if (this.applyHydratedNotesToPatch(effectiveProfileId, notesRes, patch)) {
+          this.notesNeedsRetry = false;
+        } else {
+          this.notesNeedsRetry = true;
+          settingsFetchFailed = true;
+        }
+      }
+    } else if (!effectiveProfileId) {
+      this.pinsNeedsRetry = false;
+      this.notesNeedsRetry = false;
     }
 
     const storedFeed = effectiveProfileId ? readStoredRecapFeed(effectiveProfileId) : [];
@@ -882,22 +1302,22 @@ class AppStore {
     if (profileSwitched) {
       patch.recapEvents = storedFeed;
       patch.unreadRecapCount = 0;
-      patch.dismissedQuestRaidSignature = null;
+      patch.dismissedTaskRaidSignature = null;
     }
 
-    const questIndex = this.state.questIndex;
+    const taskIndex = this.state.taskIndex;
     const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
     const hasStatusReady = Boolean(
       (patch.statusVersion ?? this.state.statusVersion) && mergedProfile
     );
     const hasItemsReady = Boolean(itemsRes && !("unchanged" in itemsRes && itemsRes.unchanged));
-    if (effectiveProfileId && questIndex && mergedProfile && hasStatusReady && hasItemsReady) {
+    if (effectiveProfileId && taskIndex && mergedProfile && hasStatusReady && hasItemsReady) {
       this.applyRecapDiffToPatch({
         profile: { ...mergedProfile, profileId: effectiveProfileId },
-        questIndex,
-        indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
+        taskIndex,
+        indexVersion: this.state.meta?.indexVersion ?? taskIndex.indexVersion,
         statusMaps: patch.statusMaps ?? this.state.statusMaps,
-        repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
+        repeatableTasks: patch.repeatableTasks ?? this.state.repeatableTasks,
         inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
         loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
         hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
@@ -908,96 +1328,58 @@ class AppStore {
       });
     }
 
+    if (settingsFetchFailed && document.visibilityState !== "hidden") {
+      patch.syncHealth = "retrying";
+    }
+
     this.setState(patch);
+    return { settingsFetchFailed };
   }
 
   private applyHydratedPinsToPatch(
     profileId: string,
-    pinsRes: {
-      ok?: boolean;
-      pinnedQuestIds?: readonly string[];
-      pinnedHideoutTargets?: readonly string[];
-      pinnedCraftIds?: readonly string[];
-    } | null,
+    pinsRes: Partial<PinnedTasksResponseDto> | null,
     patch: Partial<AppStoreState>
-  ): void {
-    const localPins = readLocalPins(profileId);
-    const localHideoutPins = readLocalHideoutPins(profileId);
-    const localCraftPins = readLocalCraftPins(profileId);
-
-    if (pinsRes?.ok) {
-      const questMerge = resolvePinMerge(
-        normalizePinList(pinsRes.pinnedQuestIds),
-        localPins,
-        (pins) => writeLocalPins(profileId, pins)
-      );
-      const hideoutMerge = resolvePinMerge(
-        normalizeHideoutPinList(pinsRes.pinnedHideoutTargets),
-        localHideoutPins,
-        (pins) => writeLocalHideoutPins(profileId, pins)
-      );
-      const craftMerge = resolvePinMerge(
-        normalizePinList(pinsRes.pinnedCraftIds ?? []),
-        localCraftPins,
-        (pins) => writeLocalCraftPins(profileId, pins)
-      );
-
-      patch.pinnedQuestIds = questMerge.nextSet;
-      patch.pinnedHideoutTargets = hideoutMerge.nextSet;
-      patch.pinnedCraftIds = craftMerge.nextSet;
-
-      if (
-        questMerge.seedToServer !== undefined ||
-        hideoutMerge.seedToServer !== undefined ||
-        craftMerge.seedToServer !== undefined
-      ) {
-        void updatePins({
-          profileId,
-          pinnedQuestIds: questMerge.seedToServer,
-          pinnedHideoutTargets: hideoutMerge.seedToServer,
-          pinnedCraftIds: craftMerge.seedToServer,
-        }).catch(() => null);
+  ): boolean {
+    const profileMatches = !pinsRes?.profileId || pinsRes.profileId === profileId;
+    if (pinsRes?.ok && profileMatches) {
+      const nextPinnedTaskIds = new Set(normalizePinList(pinsRes.pinnedTaskIds));
+      patch.pinnedTaskIds = nextPinnedTaskIds;
+      patch.pinnedHideoutTargets = new Set(normalizeHideoutPinList(pinsRes.pinnedHideoutTargets));
+      patch.pinnedCraftIds = new Set(normalizePinList(pinsRes.pinnedCraftIds ?? []));
+      patch.pinnedItemTpls = new Set(normalizePinList(pinsRes.pinnedItemTpls ?? []));
+      if (nextPinnedTaskIds.size === 0 && this.state.raidPrepPinnedOnly) {
+        patch.raidPrepPinnedOnly = false;
       }
-    } else {
-      patch.pinnedQuestIds = new Set(localPins);
-      patch.pinnedHideoutTargets = new Set(localHideoutPins);
-      patch.pinnedCraftIds = new Set(localCraftPins);
+      return true;
     }
+    return false;
   }
 
   private applyHydratedNotesToPatch(
     profileId: string,
-    notesRes: { ok?: boolean; notes?: Record<string, string> } | null,
+    notesRes: Partial<TaskNotesResponseDto> | null,
     patch: Partial<AppStoreState>
-  ): void {
-    const localNotes = readLocalNotes(profileId);
-    if (notesRes?.ok) {
-      const serverNotes = normalizeQuestNotesMap(notesRes.notes);
-      if (Object.keys(serverNotes).length > 0) {
-        writeLocalNotes(profileId, serverNotes);
-        patch.questNotes = serverNotes;
-      } else if (Object.keys(localNotes).length > 0) {
-        patch.questNotes = localNotes;
-        void apiReplaceQuestNotes(localNotes, profileId).catch(() => null);
-      } else {
-        writeLocalNotes(profileId, {});
-        patch.questNotes = {};
-      }
-    } else {
-      patch.questNotes = localNotes;
+  ): boolean {
+    const profileMatches = !notesRes?.profileId || notesRes.profileId === profileId;
+    if (notesRes?.ok && profileMatches && isPlainRecord(notesRes.notes)) {
+      patch.taskNotes = normalizeTaskNotesMap(notesRes.notes);
+      return true;
     }
+    return false;
   }
 
   private applyRecapDiffToPatch(params: {
-    profile: QuestStatusProfileDto;
-    questIndex: BuiltQuestIndex;
+    profile: TaskStatusProfileDto;
+    taskIndex: BuiltTaskIndex;
     indexVersion: string;
     statusMaps: LiveStatusMaps;
-    repeatableQuests: readonly RepeatableQuestDto[];
+    repeatableTasks: readonly RepeatableTaskDto[];
     inventoryStacks: readonly RequiredItemInventoryStackDto[];
     loadout: PmcLoadoutSnapshotDto | null;
     hideoutProgress: HideoutProgressResponseDto | null;
     achievementsProgress: AchievementProgressResponseDto | null;
+    raidEnded?: boolean;
     baseFeed: readonly PostRaidRecapEvent[];
     baseUnreadCount: number;
     patch: Partial<AppStoreState>;
@@ -1007,12 +1389,12 @@ class AppStore {
 
     const nextBaseline = buildRecapBaseline({
       profileId,
-      indexVersion: params.indexVersion || params.questIndex.indexVersion,
+      indexVersion: params.indexVersion || params.taskIndex.indexVersion,
       level: params.profile.level ?? 0,
       experience: params.profile.experience ?? 0,
-      questIndex: params.questIndex,
+      taskIndex: params.taskIndex,
       statusMaps: params.statusMaps,
-      repeatableQuests: params.repeatableQuests,
+      repeatableTasks: params.repeatableTasks,
       inventoryStacks: params.inventoryStacks,
       loadout: params.loadout,
       hideoutProgress: params.hideoutProgress,
@@ -1025,8 +1407,8 @@ class AppStore {
       return;
     }
 
-    const itemLabelsByTpl = buildItemLabelsByTpl(params.questIndex, {
-      repeatableQuests: params.repeatableQuests,
+    const itemLabelsByTpl = buildItemLabelsByTpl(params.taskIndex, {
+      repeatableTasks: params.repeatableTasks,
       loadout: params.loadout,
       hideoutProgress: params.hideoutProgress,
     });
@@ -1034,39 +1416,72 @@ class AppStore {
     const newEvents = diffRecapBaselines(
       prevBaseline,
       nextBaseline,
-      params.questIndex,
+      params.taskIndex,
       params.statusMaps,
-      params.repeatableQuests,
+      params.repeatableTasks,
       itemLabelsByTpl,
       params.hideoutProgress,
-      params.achievementsProgress
+      params.achievementsProgress,
+      getActiveLocale(this.state)
     );
 
     writeStoredRecapBaseline(profileId, nextBaseline);
     if (newEvents.length > 0) {
+      for (const event of newEvents) {
+        if (params.raidEnded) event.source = "raid";
+        else if (event.kind.startsWith("hideout_") || event.kind === "craft_ready")
+          event.source = "hideout";
+        else if (event.kind === "task_raid_item") event.source = "stash";
+        else if (event.kind.startsWith("task_") || event.kind.startsWith("objective_"))
+          event.source = "task";
+        else event.source = "stash";
+      }
       const mergedFeed = [...newEvents, ...params.baseFeed].slice(0, MAX_RECAP_FEED_EVENTS);
       writeStoredRecapFeed(profileId, mergedFeed);
       params.patch.recapEvents = mergedFeed;
-      params.patch.unreadRecapCount = params.baseUnreadCount + newEvents.length;
+      params.patch.unreadRecapCount = Math.min(
+        MAX_RECAP_FEED_EVENTS,
+        params.baseUnreadCount + newEvents.length
+      );
     }
   }
 
-  private async refreshIndexOnly(): Promise<void> {
-    if (this.isRefreshingIndex) return;
-    this.isRefreshingIndex = true;
-    try {
-      const meta = await fetchMeta();
-      const tree = await this.loadTreeWithCache(meta.indexVersion);
-      const questIndex = buildQuestIndex(tree, meta);
+  private async refreshIndexOnly(profileId?: string, forceFresh = false): Promise<void> {
+    const targetPid = (profileId ?? this.state.selectedProfileId) || undefined;
+    if (
+      !forceFresh &&
+      this.refreshIndexPromise !== null &&
+      this.refreshIndexProfileId === targetPid
+    ) {
+      await this.refreshIndexPromise;
+      return;
+    }
+
+    const gen = ++this.refreshGeneration;
+    this.refreshIndexProfileId = targetPid;
+
+    const promise = (async () => {
+      const meta = await fetchMeta(targetPid);
+      if (this.refreshGeneration !== gen) return;
+      const { tree, taskIndex } = await this.loadTreeAndBuildIndex(meta, targetPid);
+      if (this.refreshGeneration !== gen) return;
       this.setState({
         meta,
         tree,
-        questIndex,
+        taskIndex,
         rebuildState: meta.indexState ?? null,
       });
-      this.ensureDefaultRouteSelections(questIndex);
+      this.ensureDefaultRouteSelections(taskIndex);
+    })();
+
+    this.refreshIndexPromise = promise;
+    try {
+      await promise;
     } finally {
-      this.isRefreshingIndex = false;
+      if (this.refreshIndexPromise === promise) {
+        this.refreshIndexPromise = null;
+        this.refreshIndexProfileId = undefined;
+      }
     }
   }
 
@@ -1080,6 +1495,9 @@ class AppStore {
 
     this.isPollingInFlight = true;
     this.lastPollTimeMs = Date.now();
+    const pollProfileSeq = this.profileSelectionSeq;
+    const pollRefreshSeq = this.refreshAllSeq;
+    let scheduledNext = false;
     if (immediate) {
       this.setState({ syncHealth: "syncing" });
     }
@@ -1087,152 +1505,321 @@ class AppStore {
     try {
       const pid = this.state.selectedProfileId || undefined;
       const versions = await fetchVersions(pid);
-
-      // 1. Check if indexVersion changed (e.g. rebuild or visibility/locale toggle completed)
-      const currentIdxVer = this.state.meta?.indexVersion ?? "";
-      if (versions.indexVersion && versions.indexVersion !== currentIdxVer) {
-        await this.refreshIndexOnly();
-        const [visRes, locRes] = await Promise.all([
-          fetchQuestVisibility().catch(() => null),
-          fetchLocaleSettings().catch(() => null),
-        ]);
-        const settingsPatch: Partial<AppStoreState> = {};
-        if (visRes) settingsPatch.questVisibility = visRes;
-        if (locRes) settingsPatch.localeSettings = locRes;
-        if (Object.keys(settingsPatch).length > 0) {
-          this.setState(settingsPatch);
-        }
+      if (this.profileSelectionSeq !== pollProfileSeq || this.refreshAllSeq !== pollRefreshSeq) {
+        return;
       }
 
       const patch: Partial<AppStoreState> = {};
-      const fetches: Promise<void>[] = [];
 
-      // 2. Fetch status ONLY if version hash or profile changed
-      const profileChanged = Boolean(
-        versions.profileId &&
-          this.state.activeProfile?.profileId &&
-          versions.profileId !== this.state.activeProfile.profileId
+      // 1. Check if indexVersion changed or if rebuildState finished with identical indexVersion
+      const currentIdxVer = this.state.meta?.indexVersion ?? "";
+      let forceCatalogResync = Boolean(
+        versions.indexVersion && versions.indexVersion !== currentIdxVer
       );
 
+      if (forceCatalogResync) {
+        await this.refreshIndexOnly(versions.profileId || pid);
+        const [visRes, locRes] = await Promise.all([
+          fetchTaskVisibility().catch(() => null),
+          fetchLocaleSettings().catch(() => null),
+        ]);
+        if (this.profileSelectionSeq !== pollProfileSeq || this.refreshAllSeq !== pollRefreshSeq) {
+          return;
+        }
+        const catalogPatch: Partial<AppStoreState> = {
+          statusVersion: "",
+          itemsVersion: "",
+          hideoutVersion: "",
+          skillsVersion: "",
+        };
+        if (visRes) catalogPatch.taskVisibility = visRes;
+        if (locRes) catalogPatch.localeSettings = locRes;
+        this.setState(catalogPatch);
+      } else if (this.state.rebuildState?.state === "Building") {
+        const rebuildRes = await fetchRebuildStatus().catch(() => null);
+        if (this.profileSelectionSeq !== pollProfileSeq || this.refreshAllSeq !== pollRefreshSeq) {
+          return;
+        }
+        if (rebuildRes?.state && rebuildRes.state.state !== "Building") {
+          patch.rebuildState = rebuildRes.state;
+          if (rebuildRes.state.state === "Ready") {
+            forceCatalogResync = true;
+            await this.refreshIndexOnly(versions.profileId || pid, true);
+            if (
+              this.profileSelectionSeq !== pollProfileSeq ||
+              this.refreshAllSeq !== pollRefreshSeq
+            ) {
+              return;
+            }
+            this.setState({
+              statusVersion: "",
+              itemsVersion: "",
+              hideoutVersion: "",
+              skillsVersion: "",
+            });
+          }
+        }
+      }
+
+      const fetches: Promise<void>[] = [];
+      let domainFetchFailed = false;
+
+      // 2. Fetch status on version, catalog, or profile changes and raid exit
+      const currentActivePid = this.state.activeProfile?.profileId ?? "";
+      const profileChanged = Boolean(versions.profileId && versions.profileId !== currentActivePid);
+      const inRaid = versions.inRaid ?? false;
+      const inRaidLocation = inRaid ? (versions.inRaidLocation ?? null) : null;
+      const character = inRaid ? versions.inRaidCharacter?.trim().toLowerCase() : null;
+      const inRaidCharacter = character === "pmc" || character === "scav" ? character : null;
+      if (inRaidCharacter !== this.state.inRaidCharacter) patch.inRaidCharacter = inRaidCharacter;
+      const raidEnded =
+        !profileChanged &&
+        !inRaid &&
+        (this.state.inRaid || this.pendingRaidExitSeq === pollProfileSeq);
+      if (inRaid !== this.state.inRaid || inRaidLocation !== this.state.inRaidLocation) {
+        patch.inRaid = inRaid;
+        patch.inRaidLocation = inRaidLocation;
+      }
+      const forceProgressSync = forceCatalogResync || raidEnded;
+      const profileMissingFromList = Boolean(
+        versions.profileId && !this.state.profiles.some((p) => p.profileId === versions.profileId)
+      );
+      const effectivePid =
+        ((profileChanged || profileMissingFromList) && versions.profileId
+          ? versions.profileId
+          : pid) || undefined;
+
       if (profileChanged) {
-        patch.loadout = null;
-        patch.ownedKeys = [];
-        patch.inventoryStacks = [];
-        patch.categoryCounts = {};
+        patch.statusVersion = "";
         patch.itemsVersion = "";
         patch.hideoutVersion = "";
+        patch.skillsVersion = "";
         patch.achievementsVersion = "";
+        patch.settingsVersion = "";
+        patch.traderStatusById = new Map();
+        patch.statusMaps = buildLiveStatusMaps([]);
+        patch.repeatableTasks = [];
+        patch.inventoryStacks = [];
+        patch.scavItems = [];
+        patch.categoryMatchedItemNames = {};
+        patch.stashWeaponDurabilities = [];
+        patch.categoryCounts = {};
+        patch.loadout = null;
+        patch.ownedKeys = [];
+        patch.cashBalances = null;
+        patch.hideoutProgress = null;
+        patch.skillGroups = [];
         patch.achievementsProgress = null;
+        patch.pinnedTaskIds = new Set();
+        patch.pinnedHideoutTargets = new Set();
+        patch.pinnedCraftIds = new Set();
+        patch.pinnedItemTpls = new Set();
+        patch.taskNotes = {};
       }
 
       const pinSeqAtStart = this.pinMutationSeq;
       const noteSeqAtStart = this.noteMutationSeq;
-      let switchedPinsRes: Awaited<ReturnType<typeof fetchPinnedQuests>> | null = null;
-      let switchedNotesRes: Awaited<ReturnType<typeof fetchQuestNotes>> | null = null;
-      if (profileChanged && versions.profileId) {
+      const settingsVersionChanged = Boolean(
+        versions.settingsVersion && versions.settingsVersion !== this.state.settingsVersion
+      );
+      const shouldFetchPins = Boolean(
+        effectivePid && (profileChanged || settingsVersionChanged || this.pinsNeedsRetry)
+      );
+      const shouldFetchNotes = Boolean(
+        effectivePid && (profileChanged || settingsVersionChanged || this.notesNeedsRetry)
+      );
+      const shouldFetchVisibility = settingsVersionChanged;
+
+      let fetchedPinsRes: Awaited<ReturnType<typeof fetchPinnedTasks>> | null = null;
+      let fetchedNotesRes: Awaited<ReturnType<typeof fetchTaskNotes>> | null = null;
+      let fetchedVisRes: TaskVisibilitySettingsDto | null = null;
+      let pinsFetchFailed = false;
+      let notesFetchFailed = false;
+      let visibilityFetchFailed = false;
+      let refreshedProfilesList: RaidBoardProfileSummaryDto[] | null = null;
+
+      if (profileChanged || profileMissingFromList) {
         fetches.push(
-          fetchPinnedQuests(versions.profileId)
+          fetchProfiles()
             .then((res) => {
-              switchedPinsRes = res;
+              if (Array.isArray(res?.profiles)) {
+                refreshedProfilesList = res.profiles;
+              }
             })
             .catch(() => {})
         );
+      }
+      if (shouldFetchPins && effectivePid) {
         fetches.push(
-          fetchQuestNotes(versions.profileId)
+          fetchPinnedTasks(effectivePid)
             .then((res) => {
-              switchedNotesRes = res;
+              fetchedPinsRes = res;
             })
-            .catch(() => {})
+            .catch(() => {
+              pinsFetchFailed = true;
+              domainFetchFailed = true;
+            })
         );
       }
-
-      if (versions.statusVersion !== this.state.statusVersion || profileChanged) {
+      if (shouldFetchNotes && effectivePid) {
         fetches.push(
-          fetchStatus(pid, profileChanged ? undefined : this.state.statusVersion).then((res) => {
-            if ("unchanged" in res && res.unchanged) return;
-            const full = res as Exclude<typeof res, { unchanged: boolean }>;
-            const traderStatusById = new Map<string, QuestStatusTraderInfoDto>();
-            for (const t of full.traders ?? []) {
-              if (t.traderId) traderStatusById.set(t.traderId, t);
-            }
-            patch.statusVersion = full.statusVersion;
-            patch.activeProfile = full.profile;
-            patch.traderStatusById = traderStatusById;
-            patch.statusMaps = buildLiveStatusMaps(full.quests);
-            patch.repeatableQuests = full.repeatableQuests ?? [];
-            if (profileChanged && full.profile?.profileId) {
-              patch.selectedProfileId = full.profile.profileId;
-              patch.pinnedQuestIds = new Set(readLocalPins(full.profile.profileId));
-              patch.pinnedHideoutTargets = new Set(readLocalHideoutPins(full.profile.profileId));
-              patch.pinnedCraftIds = new Set(readLocalCraftPins(full.profile.profileId));
-              patch.questNotes = readLocalNotes(full.profile.profileId);
-              patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
-              patch.unreadRecapCount = 0;
-              patch.dismissedQuestRaidSignature = null;
-            }
-          })
+          fetchTaskNotes(effectivePid)
+            .then((res) => {
+              fetchedNotesRes = res;
+            })
+            .catch(() => {
+              notesFetchFailed = true;
+              domainFetchFailed = true;
+            })
+        );
+      }
+      if (shouldFetchVisibility) {
+        fetches.push(
+          fetchTaskVisibility()
+            .then((res) => {
+              fetchedVisRes = res;
+            })
+            .catch(() => {
+              visibilityFetchFailed = true;
+              domainFetchFailed = true;
+            })
         );
       }
 
-      // 3. Fetch items ONLY if version hash or profile changed
       if (
-        versions.itemsVersion &&
-        (versions.itemsVersion !== this.state.itemsVersion || profileChanged)
+        versions.statusVersion !== this.state.statusVersion ||
+        profileChanged ||
+        forceProgressSync
       ) {
         fetches.push(
-          fetchItems(pid, profileChanged ? undefined : this.state.itemsVersion).then((res) => {
-            if ("unchanged" in res && res.unchanged) return;
-            const full = res as Exclude<typeof res, { unchanged: boolean }>;
-            patch.itemsVersion = full.itemsVersion;
-            patch.inventoryStacks = full.items ?? [];
-            patch.categoryCounts = full.categoryCounts ?? {};
-            patch.loadout = full.loadout ?? null;
-            patch.ownedKeys = full.ownedKeys ?? [];
-          })
+          fetchStatus(
+            effectivePid,
+            profileChanged || forceProgressSync ? undefined : this.state.statusVersion
+          )
+            .then((res) => {
+              if ("unchanged" in res && res.unchanged) return;
+              const full = res as Exclude<typeof res, { unchanged: boolean }>;
+              const traderStatusById = new Map<string, TaskStatusTraderInfoDto>();
+              for (const t of full.traders ?? []) {
+                if (t.traderId) traderStatusById.set(t.traderId, t);
+              }
+              patch.statusVersion = full.statusVersion;
+              patch.activeProfile = full.profile;
+              patch.traderStatusById = traderStatusById;
+              patch.statusMaps = buildLiveStatusMaps(full.tasks);
+              patch.repeatableTasks = full.repeatableTasks ?? [];
+              if (profileChanged && full.profile?.profileId) {
+                patch.selectedProfileId = full.profile.profileId;
+                patch.recapEvents = readStoredRecapFeed(full.profile.profileId);
+                patch.unreadRecapCount = 0;
+                patch.dismissedTaskRaidSignature = null;
+              }
+            })
+            .catch(() => {
+              domainFetchFailed = true;
+            })
         );
       }
 
-      // 4. Fetch hideout ONLY if version hash or profile changed
+      // 3. Fetch items on version, catalog, or profile changes and raid exit
       if (
-        versions.hideoutVersion &&
-        (versions.hideoutVersion !== this.state.hideoutVersion || profileChanged)
+        (versions.itemsVersion &&
+          (versions.itemsVersion !== this.state.itemsVersion || profileChanged)) ||
+        forceProgressSync
       ) {
         fetches.push(
-          fetchHideout(pid, profileChanged ? undefined : this.state.hideoutVersion).then((res) => {
-            if ("unchanged" in res && res.unchanged) return;
-            const full = res as Exclude<typeof res, { unchanged: boolean }>;
-            patch.hideoutVersion = full.hideoutVersion;
-            patch.hideoutProgress = full;
-          })
+          fetchItems(
+            effectivePid,
+            profileChanged || forceProgressSync ? undefined : this.state.itemsVersion
+          )
+            .then((res) => {
+              if ("unchanged" in res && res.unchanged) return;
+              const full = res as Exclude<typeof res, { unchanged: boolean }>;
+              patch.itemsVersion = full.itemsVersion;
+              patch.inventoryStacks = full.items ?? [];
+              patch.scavItems = full.scavItems ?? [];
+              patch.categoryMatchedItemNames = full.categoryMatchedItemNames ?? {};
+              patch.stashWeaponDurabilities = full.stashWeaponDurabilities ?? [];
+              patch.categoryCounts = full.categoryCounts ?? {};
+              patch.loadout = full.loadout ?? null;
+              patch.ownedKeys = full.ownedKeys ?? [];
+              patch.cashBalances = full.cashBalances ?? null;
+              if (!patch.loadout || patch.loadout.taskRaidItems.length === 0) {
+                patch.dismissedTaskRaidSignature = null;
+              }
+            })
+            .catch(() => {
+              domainFetchFailed = true;
+            })
         );
       }
 
-      // 5. Fetch skills ONLY if version hash changed
-      if (versions.skillsVersion && versions.skillsVersion !== this.state.skillsVersion) {
-        fetches.push(
-          fetchSkills(pid, this.state.skillsVersion).then((res) => {
-            if ("unchanged" in res && res.unchanged) return;
-            const full = res as Exclude<typeof res, { unchanged: boolean }>;
-            patch.skillsVersion = full.skillsVersion;
-            patch.skillGroups = full.groups ?? [];
-          })
-        );
-      }
-
-      // 6. Fetch achievements ONLY if version hash or profile changed
+      // 4. Fetch hideout on version, catalog, or profile changes and raid exit
       if (
-        versions.achievementsVersion &&
-        (versions.achievementsVersion !== this.state.achievementsVersion || profileChanged)
+        (versions.hideoutVersion &&
+          (versions.hideoutVersion !== this.state.hideoutVersion || profileChanged)) ||
+        forceProgressSync
       ) {
         fetches.push(
-          fetchAchievements(pid, profileChanged ? undefined : this.state.achievementsVersion)
+          fetchHideout(
+            effectivePid,
+            profileChanged || forceProgressSync ? undefined : this.state.hideoutVersion
+          )
+            .then((res) => {
+              if ("unchanged" in res && res.unchanged) return;
+              const full = res as Exclude<typeof res, { unchanged: boolean }>;
+              patch.hideoutVersion = full.hideoutVersion;
+              patch.hideoutProgress = full;
+            })
+            .catch(() => {
+              domainFetchFailed = true;
+            })
+        );
+      }
+
+      // 5. Fetch skills on version, catalog, or profile changes and raid exit
+      if (
+        (versions.skillsVersion &&
+          (versions.skillsVersion !== this.state.skillsVersion || profileChanged)) ||
+        forceProgressSync
+      ) {
+        fetches.push(
+          fetchSkills(
+            effectivePid,
+            profileChanged || forceProgressSync ? undefined : this.state.skillsVersion
+          )
+            .then((res) => {
+              if ("unchanged" in res && res.unchanged) return;
+              const full = res as Exclude<typeof res, { unchanged: boolean }>;
+              patch.skillsVersion = full.skillsVersion;
+              patch.skillGroups = full.groups ?? [];
+            })
+            .catch(() => {
+              domainFetchFailed = true;
+            })
+        );
+      }
+
+      // 6. Fetch achievements on version or profile changes and raid exit
+      if (
+        raidEnded ||
+        (versions.achievementsVersion &&
+          (versions.achievementsVersion !== this.state.achievementsVersion || profileChanged))
+      ) {
+        fetches.push(
+          fetchAchievements(
+            effectivePid,
+            profileChanged || raidEnded ? undefined : this.state.achievementsVersion
+          )
             .then((res) => {
               if ("unchanged" in res && res.unchanged) return;
               const full = res as Exclude<typeof res, { unchanged: boolean }>;
               patch.achievementsVersion = full.achievementsVersion;
               patch.achievementsProgress = full;
             })
-            .catch(() => {})
+            .catch(() => {
+              domainFetchFailed = true;
+            })
         );
       }
 
@@ -1240,82 +1827,170 @@ class AppStore {
         await Promise.all(fetches);
       }
 
-      if (
-        profileChanged &&
-        patch.selectedProfileId &&
-        switchedPinsRes &&
-        this.pinMutationSeq === pinSeqAtStart
-      ) {
-        this.applyHydratedPinsToPatch(patch.selectedProfileId, switchedPinsRes, patch);
+      if (this.profileSelectionSeq !== pollProfileSeq || this.refreshAllSeq !== pollRefreshSeq) {
+        return;
+      }
+
+      const liveProfile = patch.activeProfile ?? this.state.activeProfile;
+      const baseProfiles = refreshedProfilesList ?? this.state.profiles;
+      if (refreshedProfilesList !== null) {
+        patch.profiles = refreshedProfilesList;
+      }
+      if (liveProfile?.profileId) {
+        const existingIdx = baseProfiles.findIndex((p) => p.profileId === liveProfile.profileId);
+        if (existingIdx === -1) {
+          patch.profiles = [
+            ...baseProfiles,
+            {
+              profileId: liveProfile.profileId,
+              nickname: liveProfile.nickname,
+              side: liveProfile.side,
+              level: liveProfile.level,
+            },
+          ];
+        } else {
+          const existing = baseProfiles[existingIdx];
+          if (
+            existing.nickname !== liveProfile.nickname ||
+            existing.side !== liveProfile.side ||
+            existing.level !== liveProfile.level
+          ) {
+            const nextProfiles = [...baseProfiles];
+            nextProfiles[existingIdx] = {
+              ...existing,
+              nickname: liveProfile.nickname,
+              side: liveProfile.side,
+              level: liveProfile.level,
+            };
+            patch.profiles = nextProfiles;
+          }
+        }
+      }
+
+      const nextProfiles = patch.profiles ?? this.state.profiles;
+      if (this.state.profiles.length === 0 && nextProfiles.length > 0) {
+        const discovered =
+          (liveProfile?.profileId
+            ? nextProfiles.find((p) => p.profileId === liveProfile.profileId)
+            : undefined) ?? nextProfiles[0];
+        patch.discoveredProfileBannerNickname =
+          liveProfile?.nickname || discovered?.nickname || discovered?.profileId || null;
+      }
+
+      const targetSettingsPid = patch.selectedProfileId || effectivePid || "";
+      if (shouldFetchPins && targetSettingsPid) {
+        if (this.pinMutationSeq === pinSeqAtStart) {
+          if (this.applyHydratedPinsToPatch(targetSettingsPid, fetchedPinsRes, patch)) {
+            this.pinsNeedsRetry = false;
+          } else {
+            this.pinsNeedsRetry = true;
+            pinsFetchFailed = true;
+            domainFetchFailed = true;
+          }
+        }
+      }
+
+      if (shouldFetchNotes && targetSettingsPid) {
+        if (this.noteMutationSeq === noteSeqAtStart) {
+          if (this.applyHydratedNotesToPatch(targetSettingsPid, fetchedNotesRes, patch)) {
+            this.notesNeedsRetry = false;
+          } else {
+            this.notesNeedsRetry = true;
+            notesFetchFailed = true;
+            domainFetchFailed = true;
+          }
+        }
+      }
+
+      if (shouldFetchVisibility && fetchedVisRes) {
+        patch.taskVisibility = fetchedVisRes;
       }
 
       if (
-        profileChanged &&
-        patch.selectedProfileId &&
-        switchedNotesRes &&
-        this.noteMutationSeq === noteSeqAtStart
+        versions.settingsVersion &&
+        versions.settingsVersion !== this.state.settingsVersion &&
+        !pinsFetchFailed &&
+        !notesFetchFailed &&
+        !visibilityFetchFailed &&
+        (!shouldFetchPins || this.pinMutationSeq === pinSeqAtStart) &&
+        (!shouldFetchNotes || this.noteMutationSeq === noteSeqAtStart)
       ) {
-        this.applyHydratedNotesToPatch(patch.selectedProfileId, switchedNotesRes, patch);
+        patch.settingsVersion = versions.settingsVersion;
       }
 
-      const questIndex = this.state.questIndex;
-      const statusUpdated = Boolean(patch.statusVersion);
-      const itemsUpdated = Boolean(patch.itemsVersion);
-      const hideoutUpdated = Boolean(patch.hideoutVersion);
-      const achievementsUpdated = Boolean(patch.achievementsVersion);
-      const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
-      const mergedStatusVersion = patch.statusVersion ?? this.state.statusVersion;
-      const mergedItemsVersion = patch.itemsVersion ?? this.state.itemsVersion;
+      if (!domainFetchFailed) {
+        const taskIndex = this.state.taskIndex;
+        const statusUpdated = Boolean(patch.statusVersion);
+        const itemsUpdated = Boolean(patch.itemsVersion);
+        const hideoutUpdated = Boolean(patch.hideoutVersion);
+        const achievementsUpdated = Boolean(patch.achievementsVersion);
+        const mergedProfile = patch.activeProfile ?? this.state.activeProfile;
+        const mergedStatusVersion = patch.statusVersion ?? this.state.statusVersion;
+        const mergedItemsVersion = patch.itemsVersion ?? this.state.itemsVersion;
 
-      if (
-        !profileChanged &&
-        (statusUpdated || itemsUpdated || hideoutUpdated || achievementsUpdated) &&
-        questIndex &&
-        mergedProfile?.profileId &&
-        mergedStatusVersion &&
-        mergedItemsVersion
-      ) {
-        this.applyRecapDiffToPatch({
-          profile: mergedProfile,
-          questIndex,
-          indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
-          statusMaps: patch.statusMaps ?? this.state.statusMaps,
-          repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
-          inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
-          loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
-          hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
-          achievementsProgress:
-            patch.achievementsProgress !== undefined
-              ? patch.achievementsProgress
-              : this.state.achievementsProgress,
-          baseFeed: this.state.recapEvents,
-          baseUnreadCount: this.state.unreadRecapCount,
-          patch,
+        if (
+          !profileChanged &&
+          (statusUpdated || itemsUpdated || hideoutUpdated || achievementsUpdated) &&
+          taskIndex &&
+          mergedProfile?.profileId &&
+          mergedStatusVersion &&
+          mergedItemsVersion
+        ) {
+          this.applyRecapDiffToPatch({
+            profile: mergedProfile,
+            taskIndex,
+            indexVersion: this.state.meta?.indexVersion ?? taskIndex.indexVersion,
+            statusMaps: patch.statusMaps ?? this.state.statusMaps,
+            repeatableTasks: patch.repeatableTasks ?? this.state.repeatableTasks,
+            inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
+            loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
+            hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+            achievementsProgress:
+              patch.achievementsProgress !== undefined
+                ? patch.achievementsProgress
+                : this.state.achievementsProgress,
+            raidEnded,
+            baseFeed: this.state.recapEvents,
+            baseUnreadCount: this.state.unreadRecapCount,
+            patch,
+          });
+        } else if (
+          profileChanged &&
+          statusUpdated &&
+          itemsUpdated &&
+          taskIndex &&
+          mergedProfile?.profileId
+        ) {
+          this.applyRecapDiffToPatch({
+            profile: mergedProfile,
+            taskIndex,
+            indexVersion: this.state.meta?.indexVersion ?? taskIndex.indexVersion,
+            statusMaps: patch.statusMaps ?? this.state.statusMaps,
+            repeatableTasks: patch.repeatableTasks ?? this.state.repeatableTasks,
+            inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
+            loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
+            hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
+            achievementsProgress:
+              patch.achievementsProgress !== undefined
+                ? patch.achievementsProgress
+                : this.state.achievementsProgress,
+            baseFeed: patch.recapEvents ?? readStoredRecapFeed(mergedProfile.profileId),
+            baseUnreadCount: 0,
+            patch,
+          });
+        }
+      }
+
+      // Retry the full raid diff if any domain failed before the baseline could advance.
+      this.pendingRaidExitSeq = domainFetchFailed && raidEnded ? pollProfileSeq : null;
+      if (domainFetchFailed) {
+        this.setState({
+          ...patch,
+          syncHealth: "retrying",
         });
-      } else if (
-        profileChanged &&
-        statusUpdated &&
-        itemsUpdated &&
-        questIndex &&
-        mergedProfile?.profileId
-      ) {
-        this.applyRecapDiffToPatch({
-          profile: mergedProfile,
-          questIndex,
-          indexVersion: this.state.meta?.indexVersion ?? questIndex.indexVersion,
-          statusMaps: patch.statusMaps ?? this.state.statusMaps,
-          repeatableQuests: patch.repeatableQuests ?? this.state.repeatableQuests,
-          inventoryStacks: patch.inventoryStacks ?? this.state.inventoryStacks,
-          loadout: patch.loadout !== undefined ? patch.loadout : this.state.loadout,
-          hideoutProgress: patch.hideoutProgress ?? this.state.hideoutProgress,
-          achievementsProgress:
-            patch.achievementsProgress !== undefined
-              ? patch.achievementsProgress
-              : this.state.achievementsProgress,
-          baseFeed: patch.recapEvents ?? readStoredRecapFeed(mergedProfile.profileId),
-          baseUnreadCount: 0,
-          patch,
-        });
+        this.scheduleNextPoll(5000);
+        scheduledNext = true;
+        return;
       }
 
       const now = new Date();
@@ -1342,11 +2017,24 @@ class AppStore {
         });
       }
       this.scheduleNextPoll(POLL_INTERVAL_MS);
+      scheduledNext = true;
     } catch {
-      this.setState({ syncHealth: "retrying" });
+      if (this.profileSelectionSeq === pollProfileSeq) {
+        this.setState({ syncHealth: "retrying" });
+      }
       this.scheduleNextPoll(5000);
+      scheduledNext = true;
     } finally {
       this.isPollingInFlight = false;
+      if (
+        !scheduledNext &&
+        this.started &&
+        this.state.bootPhase === "ready" &&
+        (document.visibilityState as DocumentVisibilityState) !== "hidden" &&
+        this.pollTimer === null
+      ) {
+        this.scheduleNextPoll(POLL_INTERVAL_MS);
+      }
     }
   }
 
@@ -1359,41 +2047,184 @@ class AppStore {
       ...this.state.route,
       ...patch,
     };
+    if (nextRoute.task === null) {
+      this.drawerOpenedInApp = false;
+    }
     pushRoute(nextRoute, options);
     this.setState({ route: nextRoute });
   }
 
   setView(view: AppView): void {
-    this.navigate({ view });
+    const focusPatch: Partial<RouteState> = view === "tree" ? {} : { focus: null };
+    const traderPatch: Partial<RouteState> =
+      ((view === "tasks" && this.state.route.mode === "trader") || view === "tree") &&
+      !this.state.route.trader &&
+      this.state.taskIndex &&
+      this.state.taskIndex.traders.length > 0
+        ? { trader: this.state.taskIndex.traders[0].traderId }
+        : {};
+    if (
+      view === "stash" &&
+      this.state.route.tab !== "items" &&
+      this.state.route.tab !== "hideout" &&
+      this.state.route.tab !== "gunsmith"
+    ) {
+      this.navigate({
+        view,
+        tab: getDefaultTabForView("stash"),
+        task: null,
+        ...focusPatch,
+      });
+      return;
+    }
+    if (
+      view === "dossier" &&
+      this.state.route.tab !== "overview" &&
+      this.state.route.tab !== "achievements" &&
+      this.state.route.tab !== "kappa"
+    ) {
+      this.navigate({
+        view,
+        tab: getDefaultTabForView("dossier"),
+        task: null,
+        ...focusPatch,
+      });
+      return;
+    }
+    this.navigate({ view, task: null, ...focusPatch, ...traderPatch });
   }
 
   setDashboardTab(tab: DashboardTab): void {
-    this.navigate({ view: "dashboard", tab });
+    this.navigate({
+      view: getViewForDashboardTab(tab),
+      tab: tab === "skills" ? "overview" : tab,
+      task: null,
+      focus: null,
+    });
   }
 
   setTasksMode(mode: TasksMode): void {
-    this.navigate({ view: "tasks", mode });
+    const traderPatch: Partial<RouteState> =
+      mode === "trader" &&
+      !this.state.route.trader &&
+      this.state.taskIndex &&
+      this.state.taskIndex.traders.length > 0
+        ? { trader: this.state.taskIndex.traders[0].traderId }
+        : {};
+    this.navigate({ view: "tasks", mode, task: null, focus: null, ...traderPatch });
+  }
+
+  setAutoFocusRaidMap(enabled: boolean): void {
+    writePreference(AUTO_FOCUS_RAID_MAP_KEY, String(enabled));
+    this.setState({ autoFocusRaidMap: enabled });
+  }
+
+  setRaidPrepMode(mode: "pmc" | "scav"): void {
+    this.setState({ raidPrepMode: mode });
+  }
+
+  jumpToActiveRaid(): void {
+    const mapId = normalizeMapBucketId(this.state.inRaidLocation);
+    if (!mapId) return;
+    this.setRaidPrepMode(this.state.inRaidCharacter === "scav" ? "scav" : "pmc");
+    this.openRaidPrepForMap(mapId);
   }
 
   setRaidPrepPinnedOnly(pinnedOnly: boolean): void {
     this.setState({ raidPrepPinnedOnly: Boolean(pinnedOnly) });
   }
 
-  openRaidPrepForMap(mapId: string, options?: { pinnedOnly?: boolean }): void {
+  setIncludeAvailableInPrep(includeAvailable: boolean): void {
+    this.setState({ includeAvailableInPrep: Boolean(includeAvailable) });
+  }
+
+  setPinnedRailCollapsed(collapsed: boolean): void {
+    this.setState({ pinnedRailCollapsed: Boolean(collapsed) });
+  }
+
+  togglePinnedRailCollapsed(): void {
+    this.setState({ pinnedRailCollapsed: !this.state.pinnedRailCollapsed });
+  }
+
+  openRaidPrepForMap(
+    mapId: string,
+    options?: { pinnedOnly?: boolean; includeAvailable?: boolean }
+  ): void {
+    this.drawerOpenedInApp = false;
     const nextRoute: RouteState = {
       ...this.state.route,
-      view: "dashboard",
+      view: "raid-prep",
       tab: "overview",
       map: mapId,
+      task: null,
+      focus: null,
     };
     pushRoute(nextRoute);
+    const patch: Partial<AppStoreState> = { route: nextRoute };
     if (options?.pinnedOnly !== undefined) {
-      this.setState({
-        raidPrepPinnedOnly: Boolean(options.pinnedOnly),
-        route: nextRoute,
-      });
-    } else {
-      this.setState({ route: nextRoute });
+      patch.raidPrepPinnedOnly = Boolean(options.pinnedOnly);
+    }
+    if (options?.includeAvailable !== undefined) {
+      patch.includeAvailableInPrep = Boolean(options.includeAvailable);
+    }
+    this.setState(patch);
+  }
+
+  openItemInStash(itemTpl: string): void {
+    const trimmed = itemTpl.trim();
+    if (!trimmed) return;
+    this.setState({ selectedItemTpl: trimmed });
+    this.navigate({ view: "stash", tab: "items", task: null, focus: null });
+  }
+
+  clearSelectedItem(): void {
+    if (this.state.selectedItemTpl !== null) {
+      this.setState({ selectedItemTpl: null });
+    }
+  }
+
+  openHideoutStation(areaType: number): void {
+    if (!Number.isInteger(areaType) || areaType < 0) return;
+    this.setState({ selectedHideoutAreaType: areaType });
+    this.navigate({ view: "stash", tab: "hideout", task: null, focus: null });
+  }
+
+  clearSelectedHideoutStation(): void {
+    if (this.state.selectedHideoutAreaType !== null) {
+      this.setState({ selectedHideoutAreaType: null });
+    }
+  }
+
+  openAchievementInDossier(achievementId: string): void {
+    const trimmed = achievementId.trim();
+    if (!trimmed) return;
+    this.setState({ selectedAchievementId: trimmed });
+    this.navigate({ view: "dossier", tab: "achievements", task: null, focus: null });
+  }
+
+  clearSelectedAchievement(): void {
+    if (this.state.selectedAchievementId !== null) {
+      this.setState({ selectedAchievementId: null });
+    }
+  }
+
+  openOperationalTask(traderId: string, repeatableTaskId?: string | null): void {
+    const trimmedTrader = traderId.trim();
+    if (!trimmedTrader) return;
+    const trimmedRepId = repeatableTaskId?.trim() || "__section__";
+    this.setState({ selectedOperationalTaskId: trimmedRepId });
+    this.navigate({
+      view: "tasks",
+      mode: "trader",
+      trader: trimmedTrader,
+      task: null,
+      focus: null,
+    });
+  }
+
+  clearSelectedOperationalTask(): void {
+    if (this.state.selectedOperationalTaskId !== null) {
+      this.setState({ selectedOperationalTaskId: null });
     }
   }
 
@@ -1405,63 +2236,102 @@ class AppStore {
     this.navigate({ map: mapId });
   }
 
-  openQuestDrawer(questId: string): void {
-    this.navigate({ quest: questId });
+  openTaskDrawer(taskId: string): void {
+    if (this.state.route.task === taskId) return;
+    if (this.state.route.task === null) {
+      this.drawerOpenedInApp = true;
+      this.navigate({ task: taskId });
+    } else {
+      this.navigate({ task: taskId }, { replace: true });
+    }
   }
 
-  closeQuestDrawer(): void {
-    if (!this.state.route.quest) return;
-    this.navigate({ quest: null });
+  closeTaskDrawer(): void {
+    if (!this.state.route.task) return;
+    const nextRoute: RouteState = {
+      ...this.state.route,
+      task: null,
+    };
+    if (this.drawerOpenedInApp) {
+      this.drawerOpenedInApp = false;
+      this.setState({ route: nextRoute });
+      if (typeof window !== "undefined") {
+        window.history.back();
+      }
+      return;
+    }
+    pushRoute(nextRoute, { replace: true });
+    this.setState({ route: nextRoute });
   }
 
-  showQuestInTraderTree(questId: string): void {
-    const quest = this.state.questIndex?.questById.get(questId);
+  dismissDiscoveredProfileBanner(): void {
+    if (this.state.discoveredProfileBannerNickname !== null) {
+      this.setState({ discoveredProfileBannerNickname: null });
+    }
+  }
+
+  showTaskInTraderTree(taskId: string): void {
+    const task = this.state.taskIndex?.taskById.get(taskId);
+    this.setState({ treeHighlightedTaskId: taskId });
     this.navigate({
       view: "tree",
-      trader: quest?.traderId ?? this.state.route.trader,
+      trader: task?.traderId ?? this.state.route.trader,
       focus: null,
-      quest: questId,
+      task: null,
     });
   }
 
-  focusQuestPath(questId: string): void {
+  focusTaskPath(taskId: string): void {
+    this.setState({ treeHighlightedTaskId: taskId });
     this.navigate({
       view: "tree",
-      focus: questId,
+      focus: taskId,
+      task: null,
     });
   }
 
-  togglePinnedQuest(questId: string): void {
-    const trimmed = questId.trim();
-    if (!trimmed) return;
-
-    this.pinMutationSeq++;
-    const nextList = toggleStringInPinList(this.state.pinnedQuestIds, trimmed);
-    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalPins(profileId, nextList);
-    this.setState({ pinnedQuestIds: new Set(nextList) });
-
-    void updatePinnedQuests(nextList, profileId || undefined).catch(() => null);
+  clearTreeHighlight(): void {
+    if (this.state.treeHighlightedTaskId !== null) {
+      this.setState({ treeHighlightedTaskId: null });
+    }
   }
 
-  clearPinnedQuests(): void {
-    if (this.state.pinnedQuestIds.size === 0) return;
-
-    this.pinMutationSeq++;
+  togglePinnedTask(taskId: string): void {
+    const trimmed = taskId.trim();
+    if (!trimmed) return;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalPins(profileId, []);
-    this.setState({ pinnedQuestIds: new Set() });
+    if (!profileId) return;
 
-    void updatePinnedQuests([], profileId || undefined).catch(() => null);
+    const nextList = toggleStringInPinList(this.state.pinnedTaskIds, trimmed);
+    if (nextList.length === 0 && this.state.raidPrepPinnedOnly) {
+      this.setState({ raidPrepPinnedOnly: false });
+    }
+    this.commitPinMutation(profileId, { pinnedTaskIds: new Set(nextList) }, () =>
+      updatePinnedTasks(nextList, profileId)
+    );
+  }
+
+  clearPinnedTasks(): void {
+    if (this.state.pinnedTaskIds.size === 0) return;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
+
+    if (this.state.raidPrepPinnedOnly) {
+      this.setState({ raidPrepPinnedOnly: false });
+    }
+    this.commitPinMutation(profileId, { pinnedTaskIds: new Set() }, () =>
+      updatePinnedTasks([], profileId)
+    );
   }
 
   togglePinHideout(areaType: number, level: number): void {
     if (!Number.isInteger(areaType) || areaType < 0 || !Number.isInteger(level) || level < 1) {
       return;
     }
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
 
     const key = makeHideoutPinKey(areaType, level);
-    this.pinMutationSeq++;
     const next = new Set(this.state.pinnedHideoutTargets);
     if (next.has(key)) {
       next.delete(key);
@@ -1470,17 +2340,18 @@ class AppStore {
     }
 
     const nextList = normalizeHideoutPinList(Array.from(next));
-    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalHideoutPins(profileId, nextList);
-    this.setState({ pinnedHideoutTargets: new Set(nextList) });
-
-    void updatePins({
-      pinnedHideoutTargets: nextList,
-      profileId: profileId || undefined,
-    }).catch(() => null);
+    this.commitPinMutation(profileId, { pinnedHideoutTargets: new Set(nextList) }, () =>
+      updatePins({
+        pinnedHideoutTargets: nextList,
+        profileId,
+      })
+    );
   }
 
   pinHideoutTargets(keys: readonly string[]): void {
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
+
     const validToAdd = normalizeHideoutPinList(keys);
     if (validToAdd.length === 0) return;
 
@@ -1494,162 +2365,357 @@ class AppStore {
     }
     if (!changed) return;
 
-    this.pinMutationSeq++;
     const nextList = normalizeHideoutPinList(Array.from(next));
-    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalHideoutPins(profileId, nextList);
-    this.setState({ pinnedHideoutTargets: new Set(nextList) });
+    this.commitPinMutation(profileId, { pinnedHideoutTargets: new Set(nextList) }, () =>
+      updatePins({
+        pinnedHideoutTargets: nextList,
+        profileId,
+      })
+    );
+  }
 
-    void updatePins({
-      pinnedHideoutTargets: nextList,
-      profileId: profileId || undefined,
-    }).catch(() => null);
+  unpinHideoutTargets(keys: readonly string[]): void {
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
+
+    const toRemove = new Set(normalizeHideoutPinList(keys));
+    if (toRemove.size === 0) return;
+
+    const next = new Set(this.state.pinnedHideoutTargets);
+    let changed = false;
+    for (const key of toRemove) {
+      if (next.delete(key)) {
+        changed = true;
+      }
+    }
+    if (!changed) return;
+
+    const nextList = normalizeHideoutPinList(Array.from(next));
+    this.commitPinMutation(profileId, { pinnedHideoutTargets: new Set(nextList) }, () =>
+      updatePins({
+        pinnedHideoutTargets: nextList,
+        profileId,
+      })
+    );
   }
 
   clearPinnedHideoutTargets(): void {
     if (this.state.pinnedHideoutTargets.size === 0) return;
-
-    this.pinMutationSeq++;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalHideoutPins(profileId, []);
-    this.setState({ pinnedHideoutTargets: new Set() });
+    if (!profileId) return;
 
-    void updatePins({
-      pinnedHideoutTargets: [],
-      profileId: profileId || undefined,
-    }).catch(() => null);
+    this.commitPinMutation(profileId, { pinnedHideoutTargets: new Set() }, () =>
+      updatePins({
+        pinnedHideoutTargets: [],
+        profileId,
+      })
+    );
   }
 
   togglePinCraft(recipeId: string): void {
     const trimmed = recipeId.trim();
     if (!trimmed) return;
-
-    this.pinMutationSeq++;
-    const nextList = toggleStringInPinList(this.state.pinnedCraftIds, trimmed);
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalCraftPins(profileId, nextList);
-    this.setState({ pinnedCraftIds: new Set(nextList) });
+    if (!profileId) return;
 
-    void updatePins({
-      pinnedCraftIds: nextList,
-      profileId: profileId || undefined,
-    }).catch(() => null);
+    const nextList = toggleStringInPinList(this.state.pinnedCraftIds, trimmed);
+    this.commitPinMutation(profileId, { pinnedCraftIds: new Set(nextList) }, () =>
+      updatePins({
+        pinnedCraftIds: nextList,
+        profileId,
+      })
+    );
+  }
+
+  togglePinnedItem(tpl: string): void {
+    const trimmed = tpl.trim();
+    if (!trimmed) return;
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) return;
+
+    const nextList = toggleStringInPinList(this.state.pinnedItemTpls, trimmed);
+    this.commitPinMutation(profileId, { pinnedItemTpls: new Set(nextList) }, () =>
+      updatePins({ pinnedItemTpls: nextList, profileId })
+    );
   }
 
   clearPinnedCrafts(): void {
     if (this.state.pinnedCraftIds.size === 0) return;
-
-    this.pinMutationSeq++;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalCraftPins(profileId, []);
-    this.setState({ pinnedCraftIds: new Set() });
+    if (!profileId) return;
 
-    void updatePins({
-      pinnedCraftIds: [],
-      profileId: profileId || undefined,
-    }).catch(() => null);
+    this.commitPinMutation(profileId, { pinnedCraftIds: new Set() }, () =>
+      updatePins({
+        pinnedCraftIds: [],
+        profileId,
+      })
+    );
   }
 
   clearAllPinsForActiveProfile(): void {
     if (
-      this.state.pinnedQuestIds.size === 0 &&
+      this.state.pinnedTaskIds.size === 0 &&
       this.state.pinnedHideoutTargets.size === 0 &&
-      this.state.pinnedCraftIds.size === 0
+      this.state.pinnedCraftIds.size === 0 &&
+      this.state.pinnedItemTpls.size === 0
     ) {
       return;
     }
-
-    this.pinMutationSeq++;
     const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalPins(profileId, []);
-    writeLocalHideoutPins(profileId, []);
-    writeLocalCraftPins(profileId, []);
-    this.setState({
-      pinnedQuestIds: new Set(),
-      pinnedHideoutTargets: new Set(),
-      pinnedCraftIds: new Set(),
-    });
+    if (!profileId) return;
 
-    void updatePins({
-      pinnedQuestIds: [],
-      pinnedHideoutTargets: [],
-      pinnedCraftIds: [],
-      profileId: profileId || undefined,
-    }).catch(() => null);
+    this.commitPinMutation(
+      profileId,
+      {
+        pinnedTaskIds: new Set(),
+        pinnedHideoutTargets: new Set(),
+        pinnedCraftIds: new Set(),
+        pinnedItemTpls: new Set(),
+      },
+      () =>
+        updatePins({
+          pinnedTaskIds: [],
+          pinnedHideoutTargets: [],
+          pinnedCraftIds: [],
+          pinnedItemTpls: [],
+          profileId,
+        })
+    );
   }
 
-  setQuestNote(questId: string, note: string): void {
-    const trimmedQuestId = questId.trim();
-    if (!trimmedQuestId) return;
-
-    this.noteMutationSeq++;
-    const normalizedNote = note.trim().slice(0, MAX_NOTE_LENGTH);
-    const nextNotes = { ...this.state.questNotes };
-    if (normalizedNote) {
-      nextNotes[trimmedQuestId] = normalizedNote;
-    } else {
-      delete nextNotes[trimmedQuestId];
+  setTaskNote(taskId: string, note: string): Promise<{ ok: boolean; error?: string }> {
+    const trimmedTaskId = taskId.trim();
+    if (!trimmedTaskId) {
+      return Promise.resolve({ ok: false, error: "invalid_task_id" });
+    }
+    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
+    if (!profileId) {
+      return Promise.resolve({ ok: false, error: "no_profile" });
     }
 
-    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
-    writeLocalNotes(profileId, nextNotes);
-    this.setState({ questNotes: nextNotes });
+    const mutationSeq = ++this.noteMutationSeq;
+    const targetProfileSeq = this.profileSelectionSeq;
+    const normalizedNote = note.trim().slice(0, MAX_NOTE_LENGTH);
 
-    void apiSaveQuestNote(trimmedQuestId, normalizedNote, profileId || undefined).catch(() => null);
+    return this.runNoteWrite(async () => {
+      try {
+        const res = await apiSaveTaskNote(trimmedTaskId, normalizedNote, profileId);
+        if (!res?.ok) {
+          if (this.profileSelectionSeq === targetProfileSeq) {
+            this.setState({ syncHealth: "retrying" });
+          }
+          return { ok: false, error: "save_failed" };
+        }
+        if (this.profileSelectionSeq !== targetProfileSeq) {
+          return { ok: true };
+        }
+        const profileMatches = !res.profileId || res.profileId === profileId;
+        if (profileMatches && this.noteMutationSeq === mutationSeq) {
+          if (isPlainRecord(res.notes)) {
+            this.setState({ taskNotes: normalizeTaskNotesMap(res.notes) });
+          } else {
+            const nextNotes = { ...this.state.taskNotes };
+            if (normalizedNote) {
+              nextNotes[trimmedTaskId] = normalizedNote;
+            } else {
+              delete nextNotes[trimmedTaskId];
+            }
+            this.setState({ taskNotes: nextNotes });
+          }
+        }
+        return { ok: true };
+      } catch (err) {
+        const errorCode =
+          err instanceof ApiError
+            ? (err.errorCode ?? err.message)
+            : err instanceof Error
+              ? err.message
+              : "network_error";
+        const isNoteLimitError =
+          err instanceof ApiError && (err.status === 409 || err.errorCode === "note_limit_reached");
+        if (!isNoteLimitError && this.profileSelectionSeq === targetProfileSeq) {
+          this.setState({ syncHealth: "retrying" });
+        }
+        return { ok: false, error: errorCode };
+      }
+    });
   }
 
-  async importSettingsBackup(payload: RaidBoardBackupPayloadV1): Promise<void> {
-    const nextQuestPins = normalizePinList(payload.pins.pinnedQuestIds);
+  replaceTaskNotes(
+    notes: Record<string, string>,
+    profileId?: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const targetProfileId =
+      (profileId ?? this.state.selectedProfileId) || this.state.activeProfile?.profileId || "";
+    if (!targetProfileId) {
+      return Promise.resolve({ ok: false, error: "no_profile" });
+    }
+
+    const mutationSeq = ++this.noteMutationSeq;
+    const targetProfileSeq = this.profileSelectionSeq;
+    const normalized = normalizeTaskNotesMap(notes);
+
+    return this.runNoteWrite(async () => {
+      try {
+        const res = await apiReplaceTaskNotes(normalized, targetProfileId);
+        if (!res?.ok) {
+          if (this.profileSelectionSeq === targetProfileSeq) {
+            this.setState({ syncHealth: "retrying" });
+          }
+          return { ok: false, error: "save_failed" };
+        }
+        if (this.profileSelectionSeq !== targetProfileSeq) {
+          return { ok: true };
+        }
+        const profileMatches = !res.profileId || res.profileId === targetProfileId;
+        if (
+          profileMatches &&
+          this.noteMutationSeq === mutationSeq &&
+          (this.state.selectedProfileId === targetProfileId || !this.state.selectedProfileId)
+        ) {
+          const reconciled = isPlainRecord(res.notes)
+            ? normalizeTaskNotesMap(res.notes)
+            : normalized;
+          this.setState({ taskNotes: reconciled });
+        }
+        return { ok: true };
+      } catch (err) {
+        const errorCode =
+          err instanceof ApiError
+            ? (err.errorCode ?? err.message)
+            : err instanceof Error
+              ? err.message
+              : "network_error";
+        const isNoteLimitError =
+          err instanceof ApiError && (err.status === 409 || err.errorCode === "note_limit_reached");
+        if (!isNoteLimitError && this.profileSelectionSeq === targetProfileSeq) {
+          this.setState({ syncHealth: "retrying" });
+        }
+        return { ok: false, error: errorCode };
+      }
+    });
+  }
+
+  async importSettingsBackup(
+    fileOrPayload: File | RaidBoardBackupPayload,
+    expectedProfileId?: string
+  ): Promise<SettingsBackupParseResult> {
+    const targetProfileId =
+      (expectedProfileId ?? this.state.selectedProfileId) ||
+      this.state.activeProfile?.profileId ||
+      "";
+    const targetSeq = this.profileSelectionSeq;
+
+    let payload: RaidBoardBackupPayload;
+    if (isFileLike(fileOrPayload)) {
+      const raw = await fileOrPayload.text();
+      const parsed = parseSettingsBackupJson(raw);
+      if (!parsed.ok) {
+        return parsed;
+      }
+      payload = parsed.data;
+    } else {
+      payload = fileOrPayload;
+    }
+
+    const isStillTargetProfile = () =>
+      this.profileSelectionSeq === targetSeq &&
+      (this.state.selectedProfileId === targetProfileId || !this.state.selectedProfileId);
+
+    // 1. Apply and reconcile pins immediately
+    const nextTaskPins = normalizePinList(payload.pins.pinnedTaskIds);
     const nextHideoutPins = normalizeHideoutPinList(payload.pins.pinnedHideoutTargets);
     const nextCraftPins = normalizePinList(payload.pins.pinnedCraftIds);
+    const nextItemPins = payload.pins.pinnedItemTpls
+      ? normalizePinList(payload.pins.pinnedItemTpls)
+      : undefined;
 
-    const profileId = this.state.selectedProfileId || this.state.activeProfile?.profileId || "";
     this.pinMutationSeq++;
-    writeLocalPins(profileId, nextQuestPins);
-    writeLocalHideoutPins(profileId, nextHideoutPins);
-    writeLocalCraftPins(profileId, nextCraftPins);
+    const pinsRes = await this.runPinWrite(() =>
+      updatePins({
+        profileId: targetProfileId || undefined,
+        pinnedTaskIds: nextTaskPins,
+        pinnedHideoutTargets: nextHideoutPins,
+        pinnedCraftIds: nextCraftPins,
+        ...(nextItemPins && { pinnedItemTpls: nextItemPins }),
+      })
+    );
+    this.pinMutationSeq++;
 
-    const nextNotes =
-      payload.notes !== undefined ? normalizeQuestNotesMap(payload.notes) : undefined;
-    if (nextNotes !== undefined) {
+    const pinsProfileMatches =
+      !pinsRes?.profileId || !targetProfileId || pinsRes.profileId === targetProfileId;
+    const reconciledTaskPins =
+      pinsRes?.ok && pinsProfileMatches && Array.isArray(pinsRes.pinnedTaskIds)
+        ? normalizePinList(pinsRes.pinnedTaskIds)
+        : nextTaskPins;
+    const reconciledHideoutPins =
+      pinsRes?.ok && pinsProfileMatches && Array.isArray(pinsRes.pinnedHideoutTargets)
+        ? normalizeHideoutPinList(pinsRes.pinnedHideoutTargets)
+        : nextHideoutPins;
+    const reconciledCraftPins =
+      pinsRes?.ok && pinsProfileMatches && Array.isArray(pinsRes.pinnedCraftIds)
+        ? normalizePinList(pinsRes.pinnedCraftIds)
+        : nextCraftPins;
+    const reconciledItemPins =
+      pinsRes?.ok && pinsProfileMatches && Array.isArray(pinsRes.pinnedItemTpls)
+        ? normalizePinList(pinsRes.pinnedItemTpls)
+        : nextItemPins;
+
+    if (isStillTargetProfile()) {
+      this.setState({
+        pinnedTaskIds: new Set(reconciledTaskPins),
+        pinnedHideoutTargets: new Set(reconciledHideoutPins),
+        pinnedCraftIds: new Set(reconciledCraftPins),
+        ...(reconciledItemPins && { pinnedItemTpls: new Set(reconciledItemPins) }),
+      });
+    }
+
+    // 2. Apply and reconcile notes ONLY when backup explicitly includes a notes map
+    if (payload.notes !== undefined) {
+      const nextNotes = normalizeTaskNotesMap(payload.notes);
       this.noteMutationSeq++;
-      writeLocalNotes(profileId, nextNotes);
+      const notesRes = await this.runNoteWrite(() =>
+        apiReplaceTaskNotes(nextNotes, targetProfileId || undefined)
+      );
+      this.noteMutationSeq++;
+
+      const notesProfileMatches =
+        !notesRes?.profileId || !targetProfileId || notesRes.profileId === targetProfileId;
+      const reconciledNotes =
+        notesRes?.ok && notesProfileMatches && isPlainRecord(notesRes.notes)
+          ? normalizeTaskNotesMap(notesRes.notes)
+          : nextNotes;
+
+      if (isStillTargetProfile()) {
+        this.setState({ taskNotes: reconciledNotes });
+      }
     }
 
-    const nextPriority: AllocationPriorityMode =
-      payload.preferences.allocationPriority === "hideout_first" ? "hideout_first" : "quests_first";
+    // 3. Apply and reconcile local UI preferences immediately
+    const nextPriority = normalizeAllocationPriority(payload.preferences.allocationPriority);
     const nextIncludeRepeatables = Boolean(payload.preferences.includeRepeatablesInItems);
-    writeStoredAllocPriority(nextPriority);
-    writeStoredIncludeRepeatables(nextIncludeRepeatables);
-
-    this.setState({
-      pinnedQuestIds: new Set(nextQuestPins),
-      pinnedHideoutTargets: new Set(nextHideoutPins),
-      pinnedCraftIds: new Set(nextCraftPins),
-      allocationPriority: nextPriority,
-      includeRepeatablesInItems: nextIncludeRepeatables,
-      ...(nextNotes !== undefined ? { questNotes: nextNotes } : {}),
-    });
-
-    await updatePins({
-      profileId: profileId || undefined,
-      pinnedQuestIds: nextQuestPins,
-      pinnedHideoutTargets: nextHideoutPins,
-      pinnedCraftIds: nextCraftPins,
-    });
-
-    if (nextNotes !== undefined) {
-      await apiReplaceQuestNotes(nextNotes, profileId || undefined);
+    if (isStillTargetProfile()) {
+      if (payload.preferences.autoFocusRaidMap !== undefined) {
+        this.setAutoFocusRaidMap(payload.preferences.autoFocusRaidMap);
+      }
+      writeStoredAllocPriority(nextPriority);
+      writeStoredIncludeRepeatables(nextIncludeRepeatables);
+      this.setState({
+        allocationPriority: nextPriority,
+        includeRepeatablesInItems: nextIncludeRepeatables,
+      });
     }
 
-    if (payload.questVisibility && Object.keys(payload.questVisibility).length > 0) {
-      await this.saveQuestVisibility(payload.questVisibility);
+    // 4. Apply task visibility settings if present
+    if (payload.taskVisibility && Object.keys(payload.taskVisibility).length > 0) {
+      await this.saveTaskVisibility(payload.taskVisibility);
     }
+
+    return { ok: true, data: payload };
   }
 
   setAllocationPriority(mode: AllocationPriorityMode): void {
-    const next: AllocationPriorityMode =
-      mode === "hideout_first" ? "hideout_first" : "quests_first";
+    const next = normalizeAllocationPriority(mode);
     writeStoredAllocPriority(next);
     this.setState({ allocationPriority: next });
   }
@@ -1673,59 +2739,165 @@ class AppStore {
     this.setState({ recapEvents: [], unreadRecapCount: 0 });
   }
 
-  dismissQuestRaidWarning(signature: string): void {
-    this.setState({ dismissedQuestRaidSignature: signature || null });
+  dismissTaskRaidWarning(signature: string): void {
+    this.setState({ dismissedTaskRaidSignature: signature || null });
   }
 
   async selectProfile(profileId: string): Promise<void> {
-    if (!profileId || profileId === this.state.selectedProfileId) return;
+    const next = profileId.trim();
+    if (!next) return;
+    if (next === this.state.selectedProfileId && this.state.activeProfile?.profileId === next) {
+      return;
+    }
+
+    this.clearPollTimer();
+
+    const prevSnapshot = {
+      selectedProfileId: this.state.selectedProfileId,
+      activeProfile: this.state.activeProfile,
+      statusVersion: this.state.statusVersion,
+      itemsVersion: this.state.itemsVersion,
+      hideoutVersion: this.state.hideoutVersion,
+      skillsVersion: this.state.skillsVersion,
+      achievementsVersion: this.state.achievementsVersion,
+      settingsVersion: this.state.settingsVersion,
+      traderStatusById: this.state.traderStatusById,
+      statusMaps: this.state.statusMaps,
+      repeatableTasks: this.state.repeatableTasks,
+      inventoryStacks: this.state.inventoryStacks,
+      inRaid: this.state.inRaid,
+      inRaidLocation: this.state.inRaidLocation,
+      inRaidCharacter: this.state.inRaidCharacter,
+      scavItems: this.state.scavItems,
+      categoryMatchedItemNames: this.state.categoryMatchedItemNames,
+      stashWeaponDurabilities: this.state.stashWeaponDurabilities,
+      categoryCounts: this.state.categoryCounts,
+      loadout: this.state.loadout,
+      ownedKeys: this.state.ownedKeys,
+      cashBalances: this.state.cashBalances,
+      hideoutProgress: this.state.hideoutProgress,
+      skillGroups: this.state.skillGroups,
+      achievementsProgress: this.state.achievementsProgress,
+      pinnedTaskIds: this.state.pinnedTaskIds,
+      pinnedHideoutTargets: this.state.pinnedHideoutTargets,
+      pinnedCraftIds: this.state.pinnedCraftIds,
+      pinnedItemTpls: this.state.pinnedItemTpls,
+      taskNotes: this.state.taskNotes,
+      recapEvents: this.state.recapEvents,
+      unreadRecapCount: this.state.unreadRecapCount,
+      dismissedTaskRaidSignature: this.state.dismissedTaskRaidSignature,
+    };
+
+    const switchSeq = ++this.profileSelectionSeq;
+    this.pinsNeedsRetry = false;
+    this.notesNeedsRetry = false;
     this.setState({
-      selectedProfileId: profileId,
-      pinnedQuestIds: new Set(readLocalPins(profileId)),
-      pinnedHideoutTargets: new Set(readLocalHideoutPins(profileId)),
-      pinnedCraftIds: new Set(readLocalCraftPins(profileId)),
-      questNotes: readLocalNotes(profileId),
-      repeatableQuests: [],
-      categoryCounts: {},
-      loadout: null,
-      ownedKeys: [],
-      achievementsProgress: null,
-      recapEvents: readStoredRecapFeed(profileId),
-      unreadRecapCount: 0,
-      dismissedQuestRaidSignature: null,
-      syncHealth: "syncing",
+      selectedProfileId: next,
+      activeProfile: null,
       statusVersion: "",
       itemsVersion: "",
       hideoutVersion: "",
       skillsVersion: "",
       achievementsVersion: "",
+      settingsVersion: "",
+      traderStatusById: new Map(),
+      statusMaps: buildLiveStatusMaps([]),
+      repeatableTasks: [],
+      inventoryStacks: [],
+      inRaid: false,
+      inRaidLocation: null,
+      inRaidCharacter: null,
+      scavItems: [],
+      categoryMatchedItemNames: {},
+      stashWeaponDurabilities: [],
+      categoryCounts: {},
+      loadout: null,
+      ownedKeys: [],
+      cashBalances: null,
+      hideoutProgress: null,
+      skillGroups: [],
+      achievementsProgress: null,
+      pinnedTaskIds: new Set(),
+      pinnedHideoutTargets: new Set(),
+      pinnedCraftIds: new Set(),
+      pinnedItemTpls: new Set(),
+      taskNotes: {},
+      selectedItemTpl: null,
+      selectedHideoutAreaType: null,
+      selectedAchievementId: null,
+      treeHighlightedTaskId: null,
+      recapEvents: readStoredRecapFeed(next),
+      unreadRecapCount: 0,
+      dismissedTaskRaidSignature: null,
+      syncHealth: "syncing",
     });
 
+    let switchedOnServer = false;
+    let pollDelayMs = POLL_INTERVAL_MS;
     try {
-      const res = await apiSetProfile(profileId);
-      const resolvedId = res.profile.profileId;
+      const res = await apiSetProfile(next);
+      switchedOnServer = true;
+      if (this.profileSelectionSeq !== switchSeq) {
+        return;
+      }
+      const resolvedId = res.profile?.profileId || next;
       this.setState({
         activeProfile: res.profile,
         selectedProfileId: resolvedId,
-        pinnedQuestIds: new Set(readLocalPins(resolvedId)),
-        pinnedHideoutTargets: new Set(readLocalHideoutPins(resolvedId)),
-        pinnedCraftIds: new Set(readLocalCraftPins(resolvedId)),
-        questNotes: readLocalNotes(resolvedId),
         recapEvents: readStoredRecapFeed(resolvedId),
         unreadRecapCount: 0,
-        dismissedQuestRaidSignature: null,
+        dismissedTaskRaidSignature: null,
       });
-      await this.fetchAllLiveData(resolvedId, false);
+
+      await this.refreshIndexOnly(resolvedId, true);
+      if (this.profileSelectionSeq !== switchSeq) {
+        return;
+      }
+
+      const liveResult = await this.fetchAllLiveData(resolvedId, false, switchSeq);
+      if (this.profileSelectionSeq !== switchSeq) {
+        return;
+      }
       this.setState({
-        syncHealth: "live",
+        syncHealth:
+          document.visibilityState === "hidden"
+            ? "paused"
+            : liveResult.settingsFetchFailed
+              ? "retrying"
+              : "live",
         lastSyncedAt: new Date().toISOString(),
       });
     } catch {
-      this.setState({ syncHealth: "retrying" });
+      pollDelayMs = 5000;
+      if (this.profileSelectionSeq === switchSeq) {
+        if (!switchedOnServer) {
+          this.profileSelectionSeq++;
+          this.setState({
+            ...prevSnapshot,
+            syncHealth: "retrying",
+          });
+        } else {
+          this.setState({ syncHealth: "retrying" });
+        }
+        this.scheduleNextPoll(pollDelayMs);
+      }
+    } finally {
+      if (
+        this.started &&
+        this.state.bootPhase === "ready" &&
+        (document.visibilityState as DocumentVisibilityState) !== "hidden" &&
+        !this.isPollingInFlight &&
+        this.pollTimer === null
+      ) {
+        this.scheduleNextPoll(pollDelayMs);
+      }
     }
   }
 
   private async refreshAllAfterIndexRebuild(): Promise<void> {
+    const refreshSeq = ++this.refreshAllSeq;
+    const expectedProfileSeq = this.profileSelectionSeq;
+    const pid = this.state.selectedProfileId;
     this.setState({
       statusVersion: "",
       itemsVersion: "",
@@ -1733,12 +2905,26 @@ class AppStore {
       skillsVersion: "",
       achievementsVersion: "",
     });
-    await this.refreshIndexOnly();
-    await this.fetchAllLiveData(this.state.selectedProfileId, true);
+    await this.refreshIndexOnly(pid, true);
+    if (this.refreshAllSeq !== refreshSeq || this.profileSelectionSeq !== expectedProfileSeq) {
+      return;
+    }
+    const liveResult = await this.fetchAllLiveData(pid, true, expectedProfileSeq, refreshSeq);
+    if (this.refreshAllSeq !== refreshSeq || this.profileSelectionSeq !== expectedProfileSeq) {
+      return;
+    }
     this.setState({
-      syncHealth: document.visibilityState === "hidden" ? "paused" : "live",
+      syncHealth:
+        document.visibilityState === "hidden"
+          ? "paused"
+          : liveResult.settingsFetchFailed
+            ? "retrying"
+            : "live",
       lastSyncedAt: new Date().toISOString(),
     });
+    if (this.started) {
+      this.scheduleNextPoll();
+    }
   }
 
   async selectLocale(localeCode: string): Promise<void> {
@@ -1748,6 +2934,7 @@ class AppStore {
       return;
     }
 
+    this.clearPollTimer();
     const prevLocaleSettings = this.state.localeSettings;
     this.setState({
       isUpdatingSettings: true,
@@ -1767,8 +2954,10 @@ class AppStore {
           },
     });
 
+    let committed = false;
     try {
       const res = await apiUpdateLocale(normalized);
+      committed = true;
       const appliedCode = res.localeCode || normalized;
       const latestLocale = this.state.localeSettings;
       if (latestLocale) {
@@ -1788,46 +2977,59 @@ class AppStore {
         });
         this.startRebuildPolling();
       } else {
-        await this.refreshAllAfterIndexRebuild();
+        try {
+          await this.refreshAllAfterIndexRebuild();
+        } catch {
+          this.setState({ syncHealth: "retrying" });
+          this.scheduleNextPoll(WARMING_RETRY_MS);
+        }
       }
     } catch (err) {
-      this.setState({
-        localeSettings: prevLocaleSettings,
-        syncHealth: "retrying",
-      });
-      throw err;
+      if (!committed) {
+        this.setState({
+          localeSettings: prevLocaleSettings,
+          syncHealth: "retrying",
+        });
+        this.scheduleNextPoll(5000);
+        throw err;
+      }
+      this.setState({ syncHealth: "retrying" });
+      this.scheduleNextPoll(WARMING_RETRY_MS);
     } finally {
       this.setState({ isUpdatingSettings: false });
     }
   }
 
-  async saveQuestVisibility(settings: Partial<UpdateQuestVisibilityRequestDto>): Promise<void> {
-    const prevVisibility = this.state.questVisibility;
+  async saveTaskVisibility(settings: Partial<UpdateTaskVisibilityRequestDto>): Promise<void> {
+    this.clearPollTimer();
+    const prevVisibility = this.state.taskVisibility;
     this.setState({
       isUpdatingSettings: true,
-      questVisibility: prevVisibility ? { ...prevVisibility, ...settings } : prevVisibility,
+      taskVisibility: prevVisibility ? { ...prevVisibility, ...settings } : prevVisibility,
     });
 
+    let committed = false;
     try {
-      const res = await apiUpdateQuestVisibility(settings);
+      const res = await apiUpdateTaskVisibility(settings);
+      committed = true;
       if (res.settings) {
-        this.setState({ questVisibility: res.settings });
+        this.setState({ taskVisibility: res.settings });
       } else if (res.christmasMode) {
         this.setState({
-          questVisibility: {
+          taskVisibility: {
             christmasMode: res.christmasMode,
             halloweenMode: res.halloweenMode ?? "auto",
             mortarStrikesMode: res.mortarStrikesMode ?? "auto",
             otherEventsMode: res.otherEventsMode ?? "auto",
-            showArenaQuests: res.showArenaQuests ?? true,
+            showArenaTasks: res.showArenaTasks ?? true,
             effective: res.effective,
             sptState: res.sptState,
           },
         });
       } else {
-        const refreshed = await fetchQuestVisibility().catch(() => null);
+        const refreshed = await fetchTaskVisibility().catch(() => null);
         if (refreshed) {
-          this.setState({ questVisibility: refreshed });
+          this.setState({ taskVisibility: refreshed });
         }
       }
 
@@ -1842,22 +3044,36 @@ class AppStore {
         });
         this.startRebuildPolling();
       } else {
-        await this.refreshAllAfterIndexRebuild();
+        try {
+          await this.refreshAllAfterIndexRebuild();
+        } catch {
+          this.setState({ syncHealth: "retrying" });
+          this.scheduleNextPoll(WARMING_RETRY_MS);
+        }
       }
     } catch (err) {
-      this.setState({ questVisibility: prevVisibility });
-      throw err;
+      if (!committed) {
+        this.setState({ taskVisibility: prevVisibility });
+        this.scheduleNextPoll(5000);
+        throw err;
+      }
+      this.setState({ syncHealth: "retrying" });
+      this.scheduleNextPoll(WARMING_RETRY_MS);
     } finally {
       this.setState({ isUpdatingSettings: false });
     }
   }
 
   async triggerIndexRebuild(): Promise<void> {
+    this.clearPollTimer();
     this.setState({ isUpdatingSettings: true });
     try {
       const res = await apiTriggerRebuild();
       this.setState({ rebuildState: res.state });
       this.startRebuildPolling();
+    } catch (err) {
+      this.scheduleNextPoll(5000);
+      throw err;
     } finally {
       this.setState({ isUpdatingSettings: false });
     }
@@ -1868,27 +3084,72 @@ class AppStore {
     this.setState({ rebuildState: res.state });
     if (res.state.state === "Ready") {
       await this.refreshAllAfterIndexRebuild();
+    } else if (res.state.state === "Building") {
+      this.startRebuildPolling();
+    } else if (res.state.state === "Failed" || res.state.state === "Error") {
+      if (this.state.syncHealth === "syncing") {
+        this.setState({
+          syncHealth: document.visibilityState === "hidden" ? "paused" : "retrying",
+        });
+      }
     }
   }
 
   private startRebuildPolling(): void {
     this.clearRebuildTimer();
+    const pollGen = this.rebuildPollGeneration;
+    let retryCount = 0;
     const poll = async () => {
+      if (this.rebuildPollGeneration !== pollGen) return;
       try {
         const res = await fetchRebuildStatus();
+        if (this.rebuildPollGeneration !== pollGen) return;
+        retryCount = 0;
         this.setState({ rebuildState: res.state });
         if (res.state.state === "Building") {
-          this.rebuildTimer = window.setTimeout(() => void poll(), 900);
+          if (this.rebuildPollGeneration === pollGen) {
+            this.rebuildTimer = window.setTimeout(() => {
+              this.rebuildTimer = null;
+              void poll();
+            }, 900);
+          }
           return;
         }
         if (res.state.state === "Ready") {
-          await this.refreshAllAfterIndexRebuild();
+          try {
+            await this.refreshAllAfterIndexRebuild();
+          } catch {
+            this.setState({ syncHealth: "retrying" });
+            this.scheduleNextPoll(WARMING_RETRY_MS);
+          }
+          return;
+        }
+        if (res.state.state === "Failed" || res.state.state === "Error") {
+          if (this.state.syncHealth === "syncing") {
+            this.setState({
+              syncHealth: document.visibilityState === "hidden" ? "paused" : "retrying",
+            });
+          }
+          this.scheduleNextPoll(POLL_INTERVAL_MS);
         }
       } catch {
-        // Ignore transient poll errors
+        if (this.rebuildPollGeneration !== pollGen) return;
+        if (retryCount < REBUILD_RETRY_MAX) {
+          retryCount++;
+          this.rebuildTimer = window.setTimeout(() => {
+            this.rebuildTimer = null;
+            void poll();
+          }, REBUILD_RETRY_BACKOFF_MS);
+        } else if (this.state.syncHealth === "syncing") {
+          this.setState({ syncHealth: "retrying" });
+          this.scheduleNextPoll(5000);
+        }
       }
     };
-    this.rebuildTimer = window.setTimeout(() => void poll(), 700);
+    this.rebuildTimer = window.setTimeout(() => {
+      this.rebuildTimer = null;
+      void poll();
+    }, 700);
   }
 }
 

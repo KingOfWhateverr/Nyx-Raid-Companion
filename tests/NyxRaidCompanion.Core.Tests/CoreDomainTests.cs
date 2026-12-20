@@ -5,6 +5,7 @@ using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Status;
 using Xunit;
+using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Core.Tests;
 
@@ -76,7 +77,7 @@ public sealed class ConditionIdResolverTests
             }
             """);
 
-        Assert.Throws<QuestDataBoundsException>(() => ConditionIdResolver.Resolve(doc.RootElement, "FindItem"));
+        Assert.Throws<TaskDataBoundsException>(() => ConditionIdResolver.Resolve(doc.RootElement, "FindItem"));
     }
 }
 
@@ -132,12 +133,12 @@ public sealed class ConditionFlattenerTests
         Assert.Equal(["weapon-tpl"], requirement.TargetItemTpls);
         Assert.Equal(["attachment-tpl"], requirement.ContainsItemTpls);
         Assert.Equal(["category-id"], requirement.RequiredCategoryIds);
-        Assert.Equal(new QuestNumericComparisonDto(">=", 60), requirement.Durability);
-        Assert.Equal(new QuestNumericComparisonDto(">=", 47), requirement.Ergonomics);
-        Assert.Equal(new QuestNumericComparisonDto("<=", 850), requirement.Recoil);
-        Assert.Equal(new QuestNumericComparisonDto(">=", 5), requirement.MagazineCapacity);
-        Assert.Equal(new QuestNumericComparisonDto("<=", 4), requirement.Width);
-        Assert.Equal(new QuestNumericComparisonDto("<=", 1), requirement.Height);
+        Assert.Equal(new TaskNumericComparisonDto(">=", 60), requirement.Durability);
+        Assert.Equal(new TaskNumericComparisonDto(">=", 47), requirement.Ergonomics);
+        Assert.Equal(new TaskNumericComparisonDto("<=", 850), requirement.Recoil);
+        Assert.Equal(new TaskNumericComparisonDto(">=", 5), requirement.MagazineCapacity);
+        Assert.Equal(new TaskNumericComparisonDto("<=", 4), requirement.Width);
+        Assert.Equal(new TaskNumericComparisonDto("<=", 1), requirement.Height);
     }
 
     [Fact]
@@ -192,7 +193,7 @@ public sealed class MapIdentityRegistryTests
     }
 }
 
-public sealed class QuestStatusDeriverTests
+public sealed class TaskStatusDeriverTests
 {
     private static readonly IReadOnlyCollection<string> CompletedVisitConditionIds = new[] { "condition-visit" };
     private static readonly IReadOnlyCollection<string> CompletedHandoverConditionIds = new[] { "condition-hand" };
@@ -200,28 +201,28 @@ public sealed class QuestStatusDeriverTests
     [Fact]
     public void AppliesStartedProgress()
     {
-        var projection = ProjectionWithSingleObjective("quest-a", "quest-a.kill", "condition-kill", "Kills", 5);
-        var result = QuestStatusDeriver.Derive(
+        var projection = ProjectionWithSingleObjective("task-a", "task-a.kill", "condition-kill", "Kills", 5);
+        var result = TaskStatusDeriver.Derive(
             projection,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "nyx",
             profileSide: "Bear",
             profileLevel: 12,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started
+                ["task-a"] = TaskStatus.Started
             },
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
                 ["condition-kill"] = 2
             });
 
-        var objective = result.Quests.Single().Objectives.Single();
+        var objective = result.Tasks.Single().Objectives.Single();
         Assert.Equal(ObjectiveProgressState.InProgress, objective.State);
         Assert.NotNull(objective.Progress);
         Assert.Equal(2, objective.Progress!.Current);
@@ -232,33 +233,33 @@ public sealed class QuestStatusDeriverTests
     [Fact]
     public void SupportsFixtureProjections()
     {
-        var projection = JsonSerializer.Deserialize<QuestStatusProjection>(
+        var projection = JsonSerializer.Deserialize<TaskStatusProjection>(
             TestData.ReadFixture("status-projection.small.json"),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
         Assert.NotNull(projection);
 
-        var result = QuestStatusDeriver.Derive(
+        var result = TaskStatusDeriver.Derive(
             projection!,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-fixture",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "nyx",
             profileSide: "Bear",
             profileLevel: 12,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started
+                ["task-a"] = TaskStatus.Started
             },
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase),
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
                 ["condition-kill"] = 5
             });
 
-        var objective = result.Quests.Single().Objectives.Single();
+        var objective = result.Tasks.Single().Objectives.Single();
         Assert.Equal(ObjectiveProgressState.Complete, objective.State);
         Assert.Equal(100, objective.Progress!.Percent);
     }
@@ -266,65 +267,65 @@ public sealed class QuestStatusDeriverTests
     [Fact]
     public void AppliesCompletedConditionIds()
     {
-        var projection = ProjectionWithSingleObjective("quest-a", "quest-a.visit", "condition-visit", "VisitPlace", 0);
-        var result = QuestStatusDeriver.Derive(
+        var projection = ProjectionWithSingleObjective("task-a", "task-a.visit", "condition-visit", "VisitPlace", 0);
+        var result = TaskStatusDeriver.Derive(
             projection,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "nyx",
             profileSide: "Bear",
             profileLevel: 12,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Locked
+                ["task-a"] = TaskStatus.Locked
             },
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = CompletedVisitConditionIds
+                ["task-a"] = CompletedVisitConditionIds
             },
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
 
-        Assert.Equal(ObjectiveProgressState.Complete, result.Quests.Single().Objectives.Single().State);
+        Assert.Equal(ObjectiveProgressState.Complete, result.Tasks.Single().Objectives.Single().State);
     }
 
     [Fact]
     public void PairsFindAndHandoverObjectives()
     {
-        var projection = new QuestStatusProjection(
+        var projection = new TaskStatusProjection(
             IndexVersion: "index-a",
-            Quests: new[]
+            Tasks: new[]
             {
-                new QuestStatusProjectionQuest(
-                    QuestId: "quest-a",
+                new TaskStatusProjectionTask(
+                    TaskId: "task-a",
                     Objectives: new[]
                     {
-                        new QuestStatusProjectionObjective("quest-a.find", "condition-find", "FindItem", 3),
-                        new QuestStatusProjectionObjective("quest-a.find.handover", "condition-hand", "HandoverItem", 3)
+                        new TaskStatusProjectionObjective("task-a.find", "condition-find", "FindItem", 3),
+                        new TaskStatusProjectionObjective("task-a.find.handover", "condition-hand", "HandoverItem", 3)
                     })
             },
-            QuestCount: 1,
+            TaskCount: 1,
             ObjectiveCount: 2);
 
-        var result = QuestStatusDeriver.Derive(
+        var result = TaskStatusDeriver.Derive(
             projection,
-            apiVersion: "1.0.0",
+            apiVersion: "1.1.0",
             statusVersion: "status-a",
             generatedAtUtc: DateTimeOffset.UnixEpoch,
             profileId: "profile-a",
             profileNickname: "nyx",
             profileSide: "Bear",
             profileLevel: 12,
-            traderInfos: Array.Empty<QuestStatusTraderInfoDto>(),
-            questStatusById: new Dictionary<string, QuestStatus>(StringComparer.OrdinalIgnoreCase)
+            traderInfos: Array.Empty<TaskStatusTraderInfoDto>(),
+            taskStatusById: new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = QuestStatus.Started
+                ["task-a"] = TaskStatus.Started
             },
-            completedConditionIdsByQuestId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
+            completedConditionIdsByTaskId: new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["quest-a"] = CompletedHandoverConditionIds
+                ["task-a"] = CompletedHandoverConditionIds
             },
             taskConditionCounterByConditionId: new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
@@ -332,7 +333,7 @@ public sealed class QuestStatusDeriverTests
                 ["condition-hand"] = 3
             });
 
-        var objectives = result.Quests.Single().Objectives;
+        var objectives = result.Tasks.Single().Objectives;
         var find = objectives.Single(o => o.ConditionId == "condition-find");
         var handover = objectives.Single(o => o.ConditionId == "condition-hand");
 
@@ -341,24 +342,24 @@ public sealed class QuestStatusDeriverTests
         Assert.Equal(ObjectiveProgressState.Complete, handover.State);
     }
 
-    private static QuestStatusProjection ProjectionWithSingleObjective(
-        string questId,
+    private static TaskStatusProjection ProjectionWithSingleObjective(
+        string taskId,
         string objectiveId,
         string conditionId,
-        string questType,
+        string taskType,
         int requiredCount)
         => new(
             IndexVersion: "index-a",
-            Quests: new[]
+            Tasks: new[]
             {
-                new QuestStatusProjectionQuest(
-                    QuestId: questId,
+                new TaskStatusProjectionTask(
+                    TaskId: taskId,
                     Objectives: new[]
                     {
-                        new QuestStatusProjectionObjective(objectiveId, conditionId, questType, requiredCount)
+                        new TaskStatusProjectionObjective(objectiveId, conditionId, taskType, requiredCount)
                     })
             },
-            QuestCount: 1,
+            TaskCount: 1,
             ObjectiveCount: 1);
 }
 
