@@ -19,7 +19,7 @@ public sealed class TraderTaskServiceUnlockIndex
     private readonly Action<string> _logError;
 
     private readonly object _gate = new();
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>>? _cachedByTaskId;
+    private CacheSnapshot? _cache;
 
     public TraderTaskServiceUnlockIndex(
         ISptLogger<NyxRaidCompanionMod> logger,
@@ -75,30 +75,34 @@ public sealed class TraderTaskServiceUnlockIndex
     {
         lock (_gate)
         {
-            Volatile.Write(ref _cachedByTaskId, null);
+            Volatile.Write(ref _cache, null);
         }
     }
 
     private Dictionary<string, IReadOnlyList<TaskRewardDto>> EnsureBuilt()
     {
-        var cached = Volatile.Read(ref _cachedByTaskId);
-        if (cached is not null)
+        var activeLocale = _localeCodeProvider();
+        var cached = Volatile.Read(ref _cache);
+        if (cached is not null
+            && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
         {
-            return cached;
+            return cached.RewardsByTaskId;
         }
 
         lock (_gate)
         {
-            cached = Volatile.Read(ref _cachedByTaskId);
-            if (cached is not null)
+            activeLocale = _localeCodeProvider();
+            cached = Volatile.Read(ref _cache);
+            if (cached is not null
+                && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
             {
-                return cached;
+                return cached.RewardsByTaskId;
             }
 
             Dictionary<string, IReadOnlyList<TaskRewardDto>> built;
             try
             {
-                built = BuildIndex();
+                built = BuildIndex(activeLocale);
             }
             catch (Exception ex)
             {
@@ -106,12 +110,13 @@ public sealed class TraderTaskServiceUnlockIndex
                 built = new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
             }
 
-            Volatile.Write(ref _cachedByTaskId, built);
+            var snapshot = new CacheSnapshot(activeLocale, built);
+            Volatile.Write(ref _cache, snapshot);
             return built;
         }
     }
 
-    private Dictionary<string, IReadOnlyList<TaskRewardDto>> BuildIndex()
+    private Dictionary<string, IReadOnlyList<TaskRewardDto>> BuildIndex(string activeLocale)
     {
         var services = _serviceCatalog.LoadServices();
         if (services.Count == 0)
@@ -119,7 +124,6 @@ public sealed class TraderTaskServiceUnlockIndex
             return new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
         }
 
-        var activeLocale = _localeCodeProvider();
         var byTask = new Dictionary<string, List<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var service in services)
@@ -163,4 +167,8 @@ public sealed class TraderTaskServiceUnlockIndex
 
         return finalized;
     }
+
+    private sealed record CacheSnapshot(
+        string LocaleCode,
+        Dictionary<string, IReadOnlyList<TaskRewardDto>> RewardsByTaskId);
 }

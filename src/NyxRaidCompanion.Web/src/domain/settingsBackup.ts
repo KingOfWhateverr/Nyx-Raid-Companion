@@ -5,7 +5,7 @@ import { makeHideoutPinKey, parseHideoutPinKey } from "./hideoutIntel";
 export { BACKUP_SCHEMA, BACKUP_VERSION };
 export const MAX_BACKUP_PINS_PER_LIST = 500;
 
-export interface RaidBoardBackupPayloadV2 {
+export interface RaidBoardBackupPayload {
   schema: typeof BACKUP_SCHEMA;
   version: typeof BACKUP_VERSION;
   exportedAtUtc: string;
@@ -15,16 +15,16 @@ export interface RaidBoardBackupPayloadV2 {
     pinnedTaskIds: string[];
     pinnedHideoutTargets: string[];
     pinnedCraftIds: string[];
+    pinnedItemTpls?: string[];
   };
   preferences: {
     allocationPriority: "tasks_first" | "hideout_first";
     includeRepeatablesInItems: boolean;
+    autoFocusRaidMap?: boolean;
   };
   taskVisibility?: UpdateTaskVisibilityRequestDto | null;
   notes?: Record<string, string>;
 }
-
-export type RaidBoardBackupPayload = RaidBoardBackupPayloadV2;
 
 export type SettingsBackupParseError =
   | "invalid_json"
@@ -33,7 +33,7 @@ export type SettingsBackupParseError =
   | "invalid_payload";
 
 export type SettingsBackupParseResult =
-  | { ok: true; data: RaidBoardBackupPayloadV2 }
+  | { ok: true; data: RaidBoardBackupPayload }
   | { ok: false; error: SettingsBackupParseError };
 
 export interface BuildSettingsBackupInput {
@@ -42,8 +42,10 @@ export interface BuildSettingsBackupInput {
   pinnedTaskIds: ReadonlySet<string> | readonly string[];
   pinnedHideoutTargets: ReadonlySet<string> | readonly string[];
   pinnedCraftIds: ReadonlySet<string> | readonly string[];
+  pinnedItemTpls?: ReadonlySet<string> | readonly string[];
   allocationPriority: "tasks_first" | "hideout_first";
   includeRepeatablesInItems: boolean;
+  autoFocusRaidMap?: boolean;
   taskVisibility?: TaskVisibilitySettingsDto | UpdateTaskVisibilityRequestDto | null;
   taskNotes?: Record<string, string>;
   exportedAtUtc?: string;
@@ -150,12 +152,11 @@ function parseTaskVisibilityField(
     }
   }
 
-  const rawShowArena = raw.showArenaTasks !== undefined ? raw.showArenaTasks : raw.showArenaQuests;
-  if (rawShowArena !== undefined) {
-    if (typeof rawShowArena !== "boolean") {
+  if (raw.showArenaTasks !== undefined) {
+    if (typeof raw.showArenaTasks !== "boolean") {
       return { ok: false };
     }
-    out.showArenaTasks = rawShowArena;
+    out.showArenaTasks = raw.showArenaTasks;
   }
 
   return { ok: true, value: Object.keys(out).length > 0 ? out : null };
@@ -163,7 +164,7 @@ function parseTaskVisibilityField(
 
 export function buildSettingsBackupPayload(
   state: BuildSettingsBackupInput
-): RaidBoardBackupPayloadV2 {
+): RaidBoardBackupPayload {
   const profileId = (state.activeProfile?.profileId || state.selectedProfileId || "").trim();
   const profileNickname = state.activeProfile?.nickname?.trim();
   const normalizedNotes = normalizeNotesRecord(state.taskNotes) ?? {};
@@ -178,11 +179,15 @@ export function buildSettingsBackupPayload(
       pinnedTaskIds: normalizeStringPinArray(state.pinnedTaskIds),
       pinnedHideoutTargets: normalizeHideoutTargetArray(state.pinnedHideoutTargets),
       pinnedCraftIds: normalizeStringPinArray(state.pinnedCraftIds),
+      ...(state.pinnedItemTpls && {
+        pinnedItemTpls: normalizeStringPinArray(state.pinnedItemTpls),
+      }),
     },
     preferences: {
       allocationPriority:
         state.allocationPriority === "hideout_first" ? "hideout_first" : "tasks_first",
       includeRepeatablesInItems: Boolean(state.includeRepeatablesInItems),
+      ...(state.autoFocusRaidMap !== undefined && { autoFocusRaidMap: state.autoFocusRaidMap }),
     },
     taskVisibility: extractVisibilityDto(state.taskVisibility),
     notes: normalizedNotes,
@@ -209,7 +214,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "unsupported_schema" };
   }
 
-  if (parsed.version !== 1 && parsed.version !== BACKUP_VERSION) {
+  if (parsed.version !== BACKUP_VERSION) {
     return { ok: false, error: "unsupported_version" };
   }
 
@@ -233,16 +238,15 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const rawTaskPins =
-    parsed.version === 1
-      ? (parsed.pins.pinnedTaskIds ?? parsed.pins.pinnedQuestIds)
-      : (parsed.pins.pinnedTaskIds ?? parsed.pins.pinnedQuestIds);
+  const rawTaskPins = parsed.pins.pinnedTaskIds;
   const rawHideoutPins = parsed.pins.pinnedHideoutTargets;
   const rawCraftPins = parsed.pins.pinnedCraftIds;
+  const rawItemPins = parsed.pins.pinnedItemTpls;
   if (
     !validateStringArray(rawTaskPins) ||
     !validateStringArray(rawHideoutPins) ||
-    !validateStringArray(rawCraftPins)
+    !validateStringArray(rawCraftPins) ||
+    (rawItemPins !== undefined && !validateStringArray(rawItemPins))
   ) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -255,9 +259,14 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
   let normalizedPriority: "tasks_first" | "hideout_first";
   if (rawPriority === "hideout_first") {
     normalizedPriority = "hideout_first";
-  } else if (rawPriority === "tasks_first" || rawPriority === "quests_first") {
+  } else if (rawPriority === "tasks_first") {
     normalizedPriority = "tasks_first";
   } else {
+    return { ok: false, error: "invalid_payload" };
+  }
+
+  const { autoFocusRaidMap } = parsed.preferences;
+  if (autoFocusRaidMap !== undefined && typeof autoFocusRaidMap !== "boolean") {
     return { ok: false, error: "invalid_payload" };
   }
 
@@ -266,9 +275,7 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
     return { ok: false, error: "invalid_payload" };
   }
 
-  const rawVisibility =
-    parsed.taskVisibility !== undefined ? parsed.taskVisibility : parsed.questVisibility;
-  const visParsed = parseTaskVisibilityField(rawVisibility);
+  const visParsed = parseTaskVisibilityField(parsed.taskVisibility);
   if (!visParsed.ok) {
     return { ok: false, error: "invalid_payload" };
   }
@@ -284,6 +291,9 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         return { ok: false, error: "invalid_payload" };
       }
       entries[k] = v;
+    }
+    if (Object.keys(entries).length > MAX_BACKUP_PINS_PER_LIST) {
+      return { ok: false, error: "invalid_payload" };
     }
     parsedNotes = normalizeNotesRecord(entries) ?? {};
   }
@@ -305,10 +315,12 @@ export function parseSettingsBackupJson(raw: string): SettingsBackupParseResult 
         pinnedTaskIds: normalizeStringPinArray(rawTaskPins),
         pinnedHideoutTargets: normalizeHideoutTargetArray(rawHideoutPins),
         pinnedCraftIds: normalizeStringPinArray(rawCraftPins),
+        ...(rawItemPins !== undefined && { pinnedItemTpls: normalizeStringPinArray(rawItemPins) }),
       },
       preferences: {
         allocationPriority: normalizedPriority,
         includeRepeatablesInItems: rawIncludeRepeatables,
+        ...(autoFocusRaidMap !== undefined && { autoFocusRaidMap }),
       },
       ...(visParsed.value !== undefined ? { taskVisibility: visParsed.value } : {}),
       ...(parsedNotes !== undefined ? { notes: parsedNotes } : {}),

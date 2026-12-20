@@ -34,7 +34,11 @@ internal static class ProfileValueReader
                 .Property;
             if (property is not null)
             {
-                return property.GetValue(target);
+                var value = property.GetValue(target);
+                if (value is not null)
+                {
+                    return value;
+                }
             }
         }
 

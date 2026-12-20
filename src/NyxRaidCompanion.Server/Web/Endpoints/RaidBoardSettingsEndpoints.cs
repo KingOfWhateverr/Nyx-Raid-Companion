@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -121,6 +122,11 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(BuildVisibilityPostPayload(snapshot, kicked, includeLegacyKeys));
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "task-visibility POST", ex);
@@ -221,6 +227,11 @@ internal static class RaidBoardSettingsEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = true, localeCode = applied, kicked });
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "locale POST", ex);
@@ -250,14 +261,18 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var profileId = ReadString(root, "profileId", string.Empty);
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            var profileId = requestedProfileId ?? string.Empty;
 
             var resolver = context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>();
             if (!resolver.SetSelectedProfileId(profileId, out var resolved))
             {
-                context.Response.StatusCode = 404;
-                context.Response.Headers["Cache-Control"] = "no-store";
-                await context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_not_found" });
+                await WriteProfileNotFoundAsync(context);
                 return;
             }
 
@@ -276,6 +291,11 @@ internal static class RaidBoardSettingsEndpoints
                 }
             });
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "profile POST", ex);
@@ -290,9 +310,14 @@ internal static class RaidBoardSettingsEndpoints
         try
         {
             var store = context.RequestServices.GetRequiredService<PinnedTasksStore>();
-            var profileId = ResolveSettingsProfileId(context);
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
-            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, initialized) = store.GetPinsSnapshot(profileId);
+            var (pinnedTaskIds, pinnedHideoutTargets, pinnedCraftIds, pinnedItemTpls, initialized) = store.GetPinsSnapshotWithItems(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
             {
@@ -301,8 +326,14 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedTaskIds,
                 pinnedHideoutTargets,
                 pinnedCraftIds,
+                pinnedItemTpls,
                 initialized,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins GET", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -334,6 +365,12 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
             var taskIdsProperty = TryGetPropertyIgnoreCase(root, "pinnedTaskIds", out _)
                 ? "pinnedTaskIds"
                 : "pinnedQuestIds";
@@ -361,7 +398,15 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds)
+            if (!TryParseStringArray(root, "pinnedItemTpls", out var hasItemTpls, out var parsedItemTpls))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                context.Response.Headers["Cache-Control"] = "no-store";
+                await context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_pinned_item_tpls" });
+                return;
+            }
+
+            if (!hasTaskIds && !hasHideoutTargets && !hasCraftIds && !hasItemTpls)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 context.Response.Headers["Cache-Control"] = "no-store";
@@ -369,10 +414,11 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var requestedProfileId = ReadString(root, "profileId", string.Empty);
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -382,14 +428,15 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var (savedTaskIds, savedHideoutTargets, savedCraftIds) = store.SetPins(
+            var (savedTaskIds, savedHideoutTargets, savedCraftIds, savedItemTpls) = store.UpdateProfilePins(
                 profileId,
                 updateTasks: hasTaskIds,
                 taskIds: parsedTaskIds,
                 updateHideout: hasHideoutTargets,
                 hideoutTargets: parsedHideoutTargets,
                 updateCrafts: hasCraftIds,
-                craftIds: parsedCraftIds);
+                craftIds: parsedCraftIds,
+                itemTpls: hasItemTpls ? parsedItemTpls : null);
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new
@@ -399,8 +446,14 @@ internal static class RaidBoardSettingsEndpoints
                 pinnedTaskIds = savedTaskIds,
                 pinnedHideoutTargets = savedHideoutTargets,
                 pinnedCraftIds = savedCraftIds,
+                pinnedItemTpls = savedItemTpls,
                 initialized = true,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "pins POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -416,7 +469,12 @@ internal static class RaidBoardSettingsEndpoints
         try
         {
             var store = context.RequestServices.GetRequiredService<TaskNotesStore>();
-            var profileId = ResolveSettingsProfileId(context);
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
             var (notes, initialized) = store.GetNotesSnapshot(profileId);
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -427,6 +485,11 @@ internal static class RaidBoardSettingsEndpoints
                 notes,
                 initialized,
             });
+        }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes GET", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
         }
         catch (Exception ex)
         {
@@ -458,10 +521,17 @@ internal static class RaidBoardSettingsEndpoints
                 return;
             }
 
-            var requestedProfileId = ReadString(root, "profileId", string.Empty);
-            var profileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-                ? requestedProfileId.Trim()
-                : context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>().Resolve(null).ProfileId;
+            if (!TryReadOptionalProfileId(root, out var requestedProfileId))
+            {
+                await WriteInvalidProfileIdAsync(context);
+                return;
+            }
+
+            if (!TryResolveSettingsProfileId(context, requestedProfileId, out var profileId))
+            {
+                await WriteProfileNotFoundAsync(context);
+                return;
+            }
 
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -555,6 +625,11 @@ internal static class RaidBoardSettingsEndpoints
                 initialized = true,
             });
         }
+        catch (IOException ex)
+        {
+            RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
+            await WriteSettingsStoreUnavailableAsync(context);
+        }
         catch (Exception ex)
         {
             RaidBoardEndpointUtilities.LogFailureRateLimited(logger, "notes POST", ex);
@@ -564,12 +639,99 @@ internal static class RaidBoardSettingsEndpoints
         }
     }
 
-    private static string? ResolveSettingsProfileId(HttpContext context)
+    private static bool TryReadOptionalProfileId(JsonElement root, out string? requestedProfileId)
     {
-        var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault()?.Trim();
+        requestedProfileId = null;
+        if (!TryGetPropertyIgnoreCase(root, "profileId", out var property))
+        {
+            return true;
+        }
+
+        if (property.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (property.ValueKind == JsonValueKind.String)
+        {
+            requestedProfileId = property.GetString();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryResolveSettingsProfileId(
+        HttpContext context,
+        string? rawRequestedProfileId,
+        out string? resolvedProfileId)
+    {
+        var trimmed = rawRequestedProfileId?.Trim();
         var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
-        var canonicalProfileId = resolver?.Resolve(requestedProfileId).ProfileId;
-        return string.IsNullOrWhiteSpace(canonicalProfileId) ? requestedProfileId : canonicalProfileId;
+        var catalog = context.RequestServices.GetService<ProfileCatalogProvider>();
+
+        if (!string.IsNullOrWhiteSpace(trimmed))
+        {
+            if (resolver is not null)
+            {
+                var candidate = resolver.Resolve(trimmed).ProfileId;
+                if (string.Equals(candidate, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    resolvedProfileId = candidate;
+                    return true;
+                }
+
+                resolvedProfileId = null;
+                return false;
+            }
+
+            if (catalog is not null)
+            {
+                var match = catalog.Build().Profiles.FirstOrDefault(
+                    p => string.Equals(p.ProfileId, trimmed, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    resolvedProfileId = match.ProfileId;
+                    return true;
+                }
+
+                resolvedProfileId = null;
+                return false;
+            }
+
+            resolvedProfileId = trimmed;
+            return true;
+        }
+
+        if (resolver is not null)
+        {
+            resolvedProfileId = resolver.Resolve(null).ProfileId;
+            return true;
+        }
+
+        resolvedProfileId = catalog?.Build().SelectedProfileId ?? string.Empty;
+        return true;
+    }
+
+    private static Task WriteInvalidProfileIdAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "invalid_profile_id" });
+    }
+
+    private static Task WriteProfileNotFoundAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "profile_not_found" });
+    }
+
+    private static Task WriteSettingsStoreUnavailableAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        return context.Response.WriteAsJsonAsync(new { ok = false, error = "settings_store_unavailable" });
     }
 
     private static bool IsLegacyVisibilityRoute(HttpContext context)

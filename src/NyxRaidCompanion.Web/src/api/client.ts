@@ -59,6 +59,20 @@ export class ApiError extends Error {
   }
 }
 
+export function isRequestTimeoutError(err: unknown): boolean {
+  if (!err || typeof err !== "object") {
+    return false;
+  }
+  const candidate = err as { name?: unknown; message?: unknown };
+  if (candidate.name === "TimeoutError") {
+    return true;
+  }
+  if (candidate.name === "AbortError") {
+    return typeof candidate.message === "string" && /timed?\s*out/i.test(candidate.message);
+  }
+  return false;
+}
+
 const REQUEST_TIMEOUT_MS = 15000;
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -85,10 +99,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
       const parsed = (await response.json()) as {
         error?: string;
         state?: IndexBuildStateSnapshotDto;
+        indexState?: IndexBuildStateSnapshotDto;
       };
       if (parsed && typeof parsed === "object") {
         errorCode = parsed.error;
-        indexState = parsed.state;
+        indexState = parsed.state ?? parsed.indexState;
       }
     } catch {
       // Ignore non-JSON error bodies
@@ -219,6 +234,7 @@ export interface UpdatePinsPayload {
   pinnedTaskIds?: readonly string[];
   pinnedHideoutTargets?: readonly string[];
   pinnedCraftIds?: readonly string[];
+  pinnedItemTpls?: readonly string[];
   profileId?: string;
 }
 
@@ -232,6 +248,9 @@ export function updatePins(payload: UpdatePinsPayload): Promise<PinnedTasksRespo
   }
   if (payload.pinnedHideoutTargets !== undefined) {
     body.pinnedHideoutTargets = Array.from(payload.pinnedHideoutTargets);
+  }
+  if (payload.pinnedItemTpls !== undefined) {
+    body.pinnedItemTpls = Array.from(payload.pinnedItemTpls);
   }
   if (payload.pinnedCraftIds !== undefined) {
     body.pinnedCraftIds = Array.from(payload.pinnedCraftIds);

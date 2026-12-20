@@ -108,8 +108,8 @@ public sealed class TaskIndexWarmupService
                 _logger.Info($"{NyxRaidCompanionMod.LogPrefix} Task index will build in the background.");
             }
 
-            var index = _buildPipeline.GetOrBuild(forceRebuild: false, trigger: "startup");
-            if (index.Tasks.Count == 0)
+            var (index, outcome) = _buildPipeline.GetOrBuildWithOutcome(forceRebuild: false, trigger: "startup", selected: null);
+            if (outcome == ColdIndexOutcome.DbNotReady)
             {
                 if (_runtimeState.ShouldLogDbNotReady())
                 {
@@ -117,6 +117,12 @@ public sealed class TaskIndexWarmupService
                 }
 
                 _runtimeState.TryMarkNotStarted(operationId);
+                _runtimeState.ResetStartupWarmCompleted();
+                return;
+            }
+
+            if (outcome == ColdIndexOutcome.BuildFailed)
+            {
                 _runtimeState.ResetStartupWarmCompleted();
                 return;
             }
@@ -151,11 +157,24 @@ public sealed class TaskIndexWarmupService
                 _logger.Warning($"{NyxRaidCompanionMod.LogPrefix} Task index rebuild requested (manual).");
             }
 
-            var index = _buildPipeline.GetOrBuild(forceRebuild: true, trigger: trigger);
-            if (index.Tasks.Count == 0)
+            var (_, outcome) = _buildPipeline.GetOrBuildWithOutcome(forceRebuild: true, trigger: trigger, selected: null);
+            if (outcome == ColdIndexOutcome.DbNotReady)
             {
                 _logger.Error($"{NyxRaidCompanionMod.LogPrefix} Task index rebuild produced zero tasks. DB may not be ready; rebuild aborted.");
-                _runtimeState.TryMarkNotStarted(operationId);
+                if (!_runtimeState.HasCachedIndex)
+                {
+                    _runtimeState.TryMarkNotStarted(operationId);
+                }
+                else
+                {
+                    _runtimeState.TryMarkReady(operationId);
+                }
+
+                return;
+            }
+
+            if (outcome == ColdIndexOutcome.BuildFailed)
+            {
                 return;
             }
 

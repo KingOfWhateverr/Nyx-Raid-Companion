@@ -18,8 +18,10 @@ import {
   flattenObjectives,
   getTaskDisplayTitle,
   getTaskStatus,
+  isRepeatableTaskExpired,
   isTaskActiveStatus,
   isTaskAvailableStatus,
+  isTaskFailedStatus,
   isTaskLinkSatisfied,
   type LiveStatusMaps,
   normalizeMapBucketId,
@@ -86,6 +88,10 @@ export interface XpMilestoneCrossing {
   traderName?: string;
   loyaltyLevel?: number;
   scope: "ready" | "active";
+  levelMet: boolean;
+  standingMet: boolean;
+  salesMet: boolean;
+  isUnlocked: boolean;
 }
 
 export interface XpMilestoneForecastInput {
@@ -95,6 +101,9 @@ export interface XpMilestoneForecastInput {
   taskIndex: BuiltTaskIndex;
   statusMaps: LiveStatusMaps | null | undefined;
   repeatableTasks?: readonly RepeatableTaskDto[] | null;
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null;
+  nowSec?: number;
+  nowUnix?: number;
 }
 
 export interface XpMilestoneForecast {
@@ -125,6 +134,16 @@ export interface UnmetTraderRequirement {
   taskIds: string[];
 }
 
+export interface TargetPathTimeGateEntry {
+  taskId: string;
+  taskTitle: string;
+  traderId: string;
+  traderName: string;
+  availableAfterSeconds: number;
+  availableAfterSecondsMax: number | null;
+  isLiveCountdown: boolean;
+}
+
 export interface TargetPathCostBreakdown {
   targetTaskIds: string[];
   remainingTaskIds: string[];
@@ -132,6 +151,8 @@ export interface TargetPathCostBreakdown {
   maxMinLevel: number;
   levelDelta: number;
   criticalPathTimeGateSeconds: number;
+  criticalPathTimeGateSecondsMax: number;
+  timeGates: TargetPathTimeGateEntry[];
   unmetTraderRequirements: UnmetTraderRequirement[];
 }
 
@@ -453,13 +474,21 @@ export function evaluateTraderDerankRisks(
   task: TaskBranchDto,
   taskIndex: BuiltTaskIndex,
   traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
-  mode: "reward" | "fail" | "both" = "both"
+  mode: "reward" | "fail" | "both" = "both",
+  statusMaps?: LiveStatusMaps | null
 ): TraderDerankWarning[] {
+  const selfStatus = statusMaps ? getTaskStatus(task.taskId, statusMaps) : null;
+  if (selfStatus === TaskStatus.Success) {
+    return [];
+  }
+  const selfAlreadyFailed = selfStatus !== null && isTaskFailedStatus(selfStatus);
+  const selfPermanentlyFailed = selfAlreadyFailed && selfStatus !== TaskStatus.FailRestartable;
+
   const buckets: Array<{ source: "reward" | "fail"; rewards: readonly TaskRewardDto[] }> = [];
-  if (mode === "reward" || mode === "both") {
+  if ((mode === "reward" || mode === "both") && !selfPermanentlyFailed) {
     buckets.push({ source: "reward", rewards: task.rewards ?? [] });
   }
-  if (mode === "fail" || mode === "both") {
+  if ((mode === "fail" || mode === "both") && !selfAlreadyFailed) {
     buckets.push({ source: "fail", rewards: task.failRewards ?? [] });
   }
 
@@ -490,23 +519,42 @@ export function collectTaskDerankRisks(
   task: TaskBranchDto,
   taskIndex: BuiltTaskIndex,
   traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto>,
-  choiceFork?: ChoiceForkGroup | null
+  choiceFork?: ChoiceForkGroup | null,
+  statusMaps?: LiveStatusMaps | null
 ): TraderDerankWarning[] {
   const forkOption = choiceFork?.options.find((opt) => opt.taskId === task.taskId);
   if (!forkOption) {
-    return evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "both");
+    return evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "both", statusMaps);
+  }
+
+  const effectiveSelfStatus = statusMaps
+    ? getTaskStatus(task.taskId, statusMaps)
+    : forkOption.status;
+  if (
+    effectiveSelfStatus === TaskStatus.Success ||
+    (isTaskFailedStatus(effectiveSelfStatus) && effectiveSelfStatus !== TaskStatus.FailRestartable)
+  ) {
+    return [];
   }
 
   // When a choice fork is present, forkOption.derankRisks already sums all signed standing changes
-  // (+ and -) and TraderStandingReset across choosing `task` AND all rivals failed by choosing `task`.
-  // Merge any direct self-fail risks (if `task` itself fails) without overriding combined choice math.
+  // (+ and -) and TraderStandingReset across choosing `task` AND all non-failed/non-completed rivals
+  // failed by choosing `task`. Merge any direct self-fail risks without overriding combined choice math.
   const combined = [...forkOption.derankRisks];
   const seen = new Set(combined.map((w) => `${w.source}:${w.traderId}`));
-  for (const selfFailRisk of evaluateTraderDerankRisks(task, taskIndex, traderStatusById, "fail")) {
-    const key = `${selfFailRisk.source}:${selfFailRisk.traderId}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      combined.push(selfFailRisk);
+  if (!isTaskFailedStatus(effectiveSelfStatus)) {
+    for (const selfFailRisk of evaluateTraderDerankRisks(
+      task,
+      taskIndex,
+      traderStatusById,
+      "fail",
+      statusMaps
+    )) {
+      const key = `${selfFailRisk.source}:${selfFailRisk.traderId}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(selfFailRisk);
+      }
     }
   }
   return combined;
@@ -712,6 +760,10 @@ export function buildChoiceForkMap(
     for (const edge of directVictimEdges) {
       const victim = taskIndex.taskById.get(edge.victimTaskId);
       if (!victim) continue;
+      const victimStatus = getTaskStatus(victim.taskId, statusMaps);
+      if (isTaskFailedStatus(victimStatus) || victimStatus === TaskStatus.Success) {
+        continue;
+      }
       for (const failReward of victim.failRewards ?? []) {
         combinedRewardEntries.push({
           reward: failReward,
@@ -944,8 +996,10 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
     }
   }
 
+  const nowSec = input.nowSec ?? input.nowUnix;
   for (const rq of input.repeatableTasks ?? []) {
     if (!rq.taskId || countedIds.has(rq.taskId)) continue;
+    if (isRepeatableTaskExpired(rq, nowSec)) continue;
     if (rq.status === TaskStatus.AvailableForFinish) {
       countedIds.add(rq.taskId);
       readyTaskCount++;
@@ -967,21 +1021,53 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
   );
 
   const milestones: XpMilestoneCrossing[] = [];
+  const fleaLevel = input.taskIndex.fleaMarketMinLevel ?? 15;
 
-  if (currentLevel < 15 && projectedActiveLevel >= 15) {
+  if (fleaLevel > currentLevel && fleaLevel <= table.length && projectedActiveLevel >= fleaLevel) {
     milestones.push({
       id: "flea-market",
       kind: "flea_market",
       label: "Flea Market",
-      level: 15,
-      scope: projectedReadyLevel >= 15 ? "ready" : "active",
+      level: fleaLevel,
+      scope: projectedReadyLevel >= fleaLevel ? "ready" : "active",
+      levelMet: true,
+      standingMet: true,
+      salesMet: true,
+      isUnlocked: true,
     });
   }
 
+  const resolveTraderStatus = (traderId: string): TaskStatusTraderInfoDto | undefined => {
+    const map = input.traderStatusById;
+    if (!map || map.size === 0) {
+      return undefined;
+    }
+    const direct = map.get(traderId);
+    if (direct) {
+      return direct;
+    }
+    const norm = traderId.trim().toLowerCase();
+    for (const info of map.values()) {
+      if (info.traderId.trim().toLowerCase() === norm) {
+        return info;
+      }
+    }
+    return undefined;
+  };
+
   for (const trader of input.taskIndex.traders) {
+    const traderInfo = resolveTraderStatus(trader.traderId);
     for (const threshold of trader.loyaltyThresholds ?? []) {
       if (threshold.loyaltyLevel <= 1) continue;
       if (threshold.minLevel > currentLevel && threshold.minLevel <= projectedActiveLevel) {
+        const scope = threshold.minLevel <= projectedReadyLevel ? "ready" : "active";
+        const projectedLevelForScope =
+          scope === "ready" ? projectedReadyLevel : projectedActiveLevel;
+        const levelMet = projectedLevelForScope >= threshold.minLevel;
+        const standingMet = traderInfo ? traderInfo.standing >= threshold.minStanding - 1e-6 : true;
+        const salesMet = traderInfo ? traderInfo.salesSum >= threshold.minSalesSum - 1e-6 : true;
+        const isUnlocked = levelMet && standingMet && salesMet;
+
         milestones.push({
           id: `trader:${trader.traderId}:ll${threshold.loyaltyLevel}`,
           kind: "trader_loyalty",
@@ -990,7 +1076,11 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
           traderId: trader.traderId,
           traderName: trader.name,
           loyaltyLevel: threshold.loyaltyLevel,
-          scope: threshold.minLevel <= projectedReadyLevel ? "ready" : "active",
+          scope,
+          levelMet,
+          standingMet,
+          salesMet,
+          isUnlocked,
         });
       }
     }
@@ -1024,6 +1114,7 @@ export function buildXpMilestoneForecast(input: XpMilestoneForecastInput): XpMil
 interface PrerequisiteEdgeInfo {
   sourceTaskId: string;
   availableAfterSeconds: number;
+  availableAfterSecondsMax: number | null;
   trigger: string;
   targetStatuses: number[] | null;
 }
@@ -1041,29 +1132,113 @@ function getTaskPrerequisiteEdges(
       link.availableAfterSeconds > 0
         ? link.availableAfterSeconds
         : 0;
+    const delayMax =
+      typeof link.availableAfterSecondsMax === "number" &&
+      Number.isFinite(link.availableAfterSecondsMax) &&
+      link.availableAfterSecondsMax > 0
+        ? link.availableAfterSecondsMax
+        : null;
     const prev = bySource.get(link.sourceTaskId);
     if (!prev) {
       bySource.set(link.sourceTaskId, {
         sourceTaskId: link.sourceTaskId,
         availableAfterSeconds: delay,
+        availableAfterSecondsMax: delayMax,
         trigger: link.trigger || "OnComplete",
         targetStatuses: link.targetStatuses ?? null,
       });
-    } else if (delay > prev.availableAfterSeconds) {
-      prev.availableAfterSeconds = delay;
+    } else {
+      if (delay > prev.availableAfterSeconds) {
+        prev.availableAfterSeconds = delay;
+      }
+      if (delayMax !== null && (prev.availableAfterSecondsMax ?? 0) < delayMax) {
+        prev.availableAfterSecondsMax = delayMax;
+      }
     }
   }
   for (const pid of task.prerequisiteTaskIds ?? []) {
     if (pid && taskIndex.taskById.has(pid) && !bySource.has(pid)) {
+      const srcTask = taskIndex.taskById.get(pid);
+      const reverseLink = (srcTask?.leadsTo ?? []).find((l) => l.targetTaskId === task.taskId);
+      const startReq = (task.startRequirements ?? []).find((r) => r.taskId === pid);
+      const rawDelay =
+        reverseLink?.availableAfterSeconds ?? startReq?.availableAfterSecondsMin ?? 0;
+      const delay =
+        typeof rawDelay === "number" && Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : 0;
+      const rawMax =
+        reverseLink?.availableAfterSecondsMax ?? startReq?.availableAfterSecondsMax ?? null;
+      const delayMax =
+        typeof rawMax === "number" && Number.isFinite(rawMax) && rawMax > 0 ? rawMax : null;
+
       bySource.set(pid, {
         sourceTaskId: pid,
-        availableAfterSeconds: 0,
-        trigger: "OnComplete",
-        targetStatuses: null,
+        availableAfterSeconds: delay,
+        availableAfterSecondsMax: delayMax,
+        trigger: reverseLink?.trigger || "OnComplete",
+        targetStatuses: reverseLink?.targetStatuses ?? startReq?.statuses ?? null,
       });
     }
   }
   return Array.from(bySource.values());
+}
+
+export function computeKappaRemainingTaskIds(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): Set<string> {
+  if (taskIndex.kappaRequiredIds.size === 0) {
+    return new Set();
+  }
+
+  let seedTargets: string[];
+  if (taskIndex.taskById.has(taskIndex.collectorTaskId)) {
+    seedTargets = [taskIndex.collectorTaskId];
+  } else {
+    const kappaSet = taskIndex.kappaRequiredIds;
+    const hasDownstreamInKappa = new Set<string>();
+    for (const tid of kappaSet) {
+      const task = taskIndex.taskById.get(tid);
+      if (!task) continue;
+      for (const edge of getTaskPrerequisiteEdges(task, taskIndex)) {
+        if (kappaSet.has(edge.sourceTaskId)) {
+          hasDownstreamInKappa.add(edge.sourceTaskId);
+        }
+      }
+    }
+    const sinks = Array.from(kappaSet).filter((tid) => !hasDownstreamInKappa.has(tid));
+    seedTargets = sinks.length > 0 ? sinks : Array.from(kappaSet);
+  }
+
+  const reachableRemaining = collectRemainingPrerequisiteNodes(seedTargets, taskIndex, statusMaps);
+  const result = new Set<string>();
+  for (const tid of reachableRemaining) {
+    if (taskIndex.kappaRequiredIds.has(tid)) {
+      result.add(tid);
+    }
+  }
+  return result;
+}
+
+export function computeKappaRemainingTasks(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): TaskBranchDto[] {
+  const remainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
+  if (remainingIds.size === 0) {
+    return [];
+  }
+  return taskIndex.allTasks.filter((task) => remainingIds.has(task.taskId));
+}
+
+export function isKappaPrerequisiteRemaining(
+  taskId: string,
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined
+): boolean {
+  if (!taskId || !taskIndex.kappaRequiredIds.has(taskId)) {
+    return false;
+  }
+  return computeKappaRemainingTaskIds(taskIndex, statusMaps).has(taskId);
 }
 
 function collectRemainingPrerequisiteNodes(
@@ -1233,8 +1408,15 @@ export function computeTargetPathCost(
   >();
 
   // Build DAG over uncompleted nodes for critical-path time-gate calculation
-  const outgoing = new Map<string, Array<{ targetId: string; edgeDelay: number }>>();
-  const incoming = new Map<string, Array<{ sourceId: string; edgeDelay: number }>>();
+  const outgoing = new Map<
+    string,
+    Array<{ targetId: string; edgeDelay: number; edgeDelayMax: number }>
+  >();
+  const incoming = new Map<
+    string,
+    Array<{ sourceId: string; edgeDelay: number; edgeDelayMax: number }>
+  >();
+  const maxIncomingEdgeDelayByTask = new Map<string, { min: number; max: number | null }>();
   const inDegree = new Map<string, number>();
 
   for (const tid of uncompletedIds) {
@@ -1299,13 +1481,33 @@ export function computeTargetPathCost(
         continue;
       }
       const effectiveEdgeDelay = targetStillTimeGated ? edge.availableAfterSeconds : 0;
+      const effectiveEdgeDelayMax = targetStillTimeGated
+        ? Math.max(effectiveEdgeDelay, edge.availableAfterSecondsMax ?? 0)
+        : 0;
+      if (targetStillTimeGated && (effectiveEdgeDelay > 0 || effectiveEdgeDelayMax > 0)) {
+        const prevMax = maxIncomingEdgeDelayByTask.get(tid);
+        const candidateMax =
+          edge.availableAfterSecondsMax != null && edge.availableAfterSecondsMax > 0
+            ? edge.availableAfterSecondsMax
+            : null;
+        if (!prevMax) {
+          maxIncomingEdgeDelayByTask.set(tid, { min: effectiveEdgeDelay, max: candidateMax });
+        } else {
+          if (effectiveEdgeDelay > prevMax.min) prevMax.min = effectiveEdgeDelay;
+          if (candidateMax !== null && (prevMax.max ?? 0) < candidateMax) {
+            prevMax.max = candidateMax;
+          }
+        }
+      }
       outgoing.get(edge.sourceTaskId)?.push({
         targetId: tid,
         edgeDelay: effectiveEdgeDelay,
+        edgeDelayMax: effectiveEdgeDelayMax,
       });
       incoming.get(tid)?.push({
         sourceId: edge.sourceTaskId,
         edgeDelay: effectiveEdgeDelay,
+        edgeDelayMax: effectiveEdgeDelayMax,
       });
       inDegree.set(tid, (inDegree.get(tid) ?? 0) + 1);
     }
@@ -1313,21 +1515,44 @@ export function computeTargetPathCost(
 
   const nowMs = nowUnixSeconds !== undefined ? nowUnixSeconds * 1000 : Date.now();
 
-  const getNodeIntrinsicDelay = (tid: string): number => {
+  const getNodeIntrinsicDelayRange = (
+    tid: string
+  ): { min: number; max: number; explicitMax: number | null; isLive: boolean } => {
     const task = taskIndex.taskById.get(tid);
-    if (!task) return 0;
+    if (!task) return { min: 0, max: 0, explicitMax: null, isLive: false };
     const status = getTaskStatus(tid, statusMaps);
     if (status === TaskStatus.AvailableAfter) {
       const unlockUnix = statusMaps?.availableAfterUnlockUnixByTaskId.get(tid);
       if (unlockUnix && unlockUnix > 0) {
-        return getTaskUnlockRemainingSeconds(unlockUnix, nowMs);
+        const live = getTaskUnlockRemainingSeconds(unlockUnix, nowMs);
+        return { min: live, max: live, explicitMax: null, isLive: true };
       }
-      return Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const minD = Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const rawMax =
+        task.acceptDelaySecondsMax != null && task.acceptDelaySecondsMax > 0
+          ? task.acceptDelaySecondsMax
+          : null;
+      return {
+        min: minD,
+        max: Math.max(minD, rawMax ?? 0),
+        explicitMax: rawMax,
+        isLive: false,
+      };
     }
     if (status === TaskStatus.Locked) {
-      return Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const minD = Math.max(0, task.acceptDelaySecondsMin ?? 0);
+      const rawMax =
+        task.acceptDelaySecondsMax != null && task.acceptDelaySecondsMax > 0
+          ? task.acceptDelaySecondsMax
+          : null;
+      return {
+        min: minD,
+        max: Math.max(minD, rawMax ?? 0),
+        explicitMax: rawMax,
+        isLive: false,
+      };
     }
-    return 0;
+    return { min: 0, max: 0, explicitMax: null, isLive: false };
   };
 
   // Cycle-safe topological ordering over uncompleted nodes
@@ -1373,18 +1598,23 @@ export function computeTargetPathCost(
   }
 
   const dp = new Map<string, number>();
+  const dpMax = new Map<string, number>();
   const rankInTopo = new Map<string, number>();
   for (let idx = 0; idx < topoOrder.length; idx++) {
     rankInTopo.set(topoOrder[idx], idx);
   }
 
   let criticalPathTimeGateSeconds = 0;
+  let criticalPathTimeGateSecondsMax = 0;
+  const timeGates: TargetPathTimeGateEntry[] = [];
+
   for (const tid of topoOrder) {
-    const nodeDelay = getNodeIntrinsicDelay(tid);
+    const nodeRange = getNodeIntrinsicDelayRange(tid);
     const inEdges = incoming.get(tid) ?? [];
     const tRank = rankInTopo.get(tid) ?? 0;
 
     let bestPredecessorPath = 0;
+    let bestPredecessorPathMax = 0;
     let hasForwardPredecessor = false;
     for (const edge of inEdges) {
       // Ignore back-edges from broken cycles
@@ -1394,16 +1624,50 @@ export function computeTargetPathCost(
       if (candidatePath > bestPredecessorPath) {
         bestPredecessorPath = candidatePath;
       }
+      const candidatePathMax = (dpMax.get(edge.sourceId) ?? 0) + edge.edgeDelayMax;
+      if (candidatePathMax > bestPredecessorPathMax) {
+        bestPredecessorPathMax = candidatePathMax;
+      }
     }
 
     // In SPT, node.acceptDelaySecondsMin duplicates incoming edge.availableAfterSeconds;
     // take max(bestIncomingPath, nodeDelay) so incoming edge delay and node delay never double-count.
     const totalToNode = hasForwardPredecessor
-      ? Math.max(bestPredecessorPath, nodeDelay)
-      : nodeDelay;
+      ? Math.max(bestPredecessorPath, nodeRange.min)
+      : nodeRange.min;
+    const totalToNodeMax = hasForwardPredecessor
+      ? Math.max(bestPredecessorPathMax, nodeRange.max)
+      : nodeRange.max;
     dp.set(tid, totalToNode);
+    dpMax.set(tid, totalToNodeMax);
     if (totalToNode > criticalPathTimeGateSeconds) {
       criticalPathTimeGateSeconds = totalToNode;
+    }
+    if (totalToNodeMax > criticalPathTimeGateSecondsMax) {
+      criticalPathTimeGateSecondsMax = totalToNodeMax;
+    }
+
+    const edgeDelayInfo = maxIncomingEdgeDelayByTask.get(tid);
+    const entryMin = nodeRange.isLive
+      ? nodeRange.min
+      : Math.max(nodeRange.min, edgeDelayInfo?.min ?? 0);
+    const rawExplicitMax = nodeRange.isLive
+      ? null
+      : Math.max(nodeRange.explicitMax ?? 0, edgeDelayInfo?.max ?? 0);
+    const entryMax = rawExplicitMax !== null && rawExplicitMax > entryMin ? rawExplicitMax : null;
+    if (entryMin > 0 || entryMax !== null) {
+      const task = taskIndex.taskById.get(tid);
+      if (task) {
+        timeGates.push({
+          taskId: tid,
+          taskTitle: getTaskDisplayTitle(task),
+          traderId: task.traderId,
+          traderName: taskIndex.traderById.get(task.traderId)?.name ?? task.traderId,
+          availableAfterSeconds: entryMin,
+          availableAfterSecondsMax: entryMax,
+          isLiveCountdown: nodeRange.isLive,
+        });
+      }
     }
   }
 
@@ -1426,6 +1690,11 @@ export function computeTargetPathCost(
     maxMinLevel,
     levelDelta: Math.max(0, maxMinLevel - playerLevel),
     criticalPathTimeGateSeconds,
+    criticalPathTimeGateSecondsMax: Math.max(
+      criticalPathTimeGateSeconds,
+      criticalPathTimeGateSecondsMax
+    ),
+    timeGates,
     unmetTraderRequirements,
   };
 }

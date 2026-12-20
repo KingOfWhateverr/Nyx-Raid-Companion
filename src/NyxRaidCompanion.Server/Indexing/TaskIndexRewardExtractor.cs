@@ -8,6 +8,7 @@ using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Traders;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
@@ -173,12 +174,26 @@ public sealed class TaskIndexRewardExtractor
     }
 
     public IReadOnlyList<TaskRewardDto> ExtractTaskSuccessRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
-        => ExtractRewards(taskJson, rewardBucketName: "Success", traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition);
+        => ExtractTaskSuccessRewards(taskJson, traderId, profileEdition, rejectedProductionTpls: null);
+
+    internal IReadOnlyList<TaskRewardDto> ExtractTaskSuccessRewards(
+        JsonElement taskJson,
+        string? traderId,
+        string? profileEdition,
+        ISet<string>? rejectedProductionTpls)
+        => ExtractRewards(taskJson, rewardBucketName: "Success", traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition, rejectedProductionTpls);
 
     public IReadOnlyList<TaskRewardDto> ExtractTaskStartedItemRewards(JsonElement taskJson, string? profileEdition = null)
-        => ExtractRewards(taskJson, rewardBucketName: "Started", traderId: null, RewardExtractionMode.StartedItems, includeNotificationPopupSummaries: false, profileEdition);
+        => ExtractRewards(taskJson, rewardBucketName: "Started", traderId: null, RewardExtractionMode.StartedItems, includeNotificationPopupSummaries: false, profileEdition, rejectedProductionTpls: null);
 
     public IReadOnlyList<TaskRewardDto> ExtractTaskStartedUnlockRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
+        => ExtractTaskStartedUnlockRewards(taskJson, traderId, profileEdition, rejectedProductionTpls: null);
+
+    internal IReadOnlyList<TaskRewardDto> ExtractTaskStartedUnlockRewards(
+        JsonElement taskJson,
+        string? traderId,
+        string? profileEdition,
+        ISet<string>? rejectedProductionTpls)
     {
         var extracted = ExtractRewards(
             taskJson,
@@ -186,7 +201,8 @@ public sealed class TaskIndexRewardExtractor
             traderId: traderId,
             RewardExtractionMode.StartedUnlocks,
             includeNotificationPopupSummaries: false,
-            profileEdition: profileEdition);
+            profileEdition: profileEdition,
+            rejectedProductionTpls: rejectedProductionTpls);
 
         if (extracted.Count == 0)
         {
@@ -203,10 +219,10 @@ public sealed class TaskIndexRewardExtractor
     }
 
     public IReadOnlyList<TaskRewardDto> ExtractTaskFailRewards(JsonElement taskJson, string? traderId, string? profileEdition = null)
-        => ExtractRewards(taskJson, rewardBucketName: "Fail", traderId, RewardExtractionMode.Fail, includeNotificationPopupSummaries: false, profileEdition);
+        => ExtractRewards(taskJson, rewardBucketName: "Fail", traderId, RewardExtractionMode.Fail, includeNotificationPopupSummaries: false, profileEdition, rejectedProductionTpls: null);
 
     public IReadOnlyList<TaskRewardDto> ExtractRewardArray(JsonElement rewardArr, string? traderId = null, string? profileEdition = null)
-        => ExtractRewardsFromArray(rewardArr, traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition);
+        => ExtractRewardsFromArray(rewardArr, traderId, RewardExtractionMode.Success, includeNotificationPopupSummaries: true, profileEdition, rejectedProductionTpls: null);
 
     public JsonElement SerializeTask(SptQuest task, Func<object, JsonElement> serializer)
         => serializer(task);
@@ -251,7 +267,8 @@ public sealed class TaskIndexRewardExtractor
         string? traderId,
         RewardExtractionMode mode,
         bool includeNotificationPopupSummaries,
-        string? profileEdition)
+        string? profileEdition,
+        ISet<string>? rejectedProductionTpls)
     {
         if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(taskJson, "rewards", out var rewardsObj)
             || rewardsObj.ValueKind != JsonValueKind.Object)
@@ -265,7 +282,7 @@ public sealed class TaskIndexRewardExtractor
             return Array.Empty<TaskRewardDto>();
         }
 
-        return ExtractRewardsFromArray(rewardArr, traderId, mode, includeNotificationPopupSummaries, profileEdition);
+        return ExtractRewardsFromArray(rewardArr, traderId, mode, includeNotificationPopupSummaries, profileEdition, rejectedProductionTpls);
     }
 
     private IReadOnlyList<TaskRewardDto> ExtractRewardsFromArray(
@@ -273,7 +290,8 @@ public sealed class TaskIndexRewardExtractor
         string? traderId,
         RewardExtractionMode mode,
         bool includeNotificationPopupSummaries,
-        string? profileEdition)
+        string? profileEdition,
+        ISet<string>? rejectedProductionTpls)
     {
         if (rewardArr.ValueKind != JsonValueKind.Array)
         {
@@ -293,12 +311,22 @@ public sealed class TaskIndexRewardExtractor
                 continue;
             }
 
+            var rewardType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? string.Empty;
             if (!IsRewardAllowedForEdition(reward, profileEdition))
             {
+                if (rejectedProductionTpls is not null
+                    && rewardType.Equals("ProductionScheme", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (rejectedTpl, _) = TryResolveFirstRootItem(reward);
+                    if (!string.IsNullOrWhiteSpace(rejectedTpl))
+                    {
+                        rejectedProductionTpls.Add(rejectedTpl);
+                    }
+                }
+
                 continue;
             }
 
-            var rewardType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "type") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(rewardType))
             {
                 rewardType = "Unknown";
@@ -401,14 +429,7 @@ public sealed class TaskIndexRewardExtractor
     }
 
     private static string NormalizeEditionToken(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        return string.Join('_', raw.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    }
+        => EditionTokenNormalizer.Normalize(raw);
 
     private void AppendReward(
         List<TaskRewardDto> results,

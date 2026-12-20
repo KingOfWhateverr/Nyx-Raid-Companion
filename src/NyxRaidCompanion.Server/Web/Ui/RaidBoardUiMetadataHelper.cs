@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,7 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
 
@@ -98,16 +100,21 @@ internal static class RaidBoardUiMetadataHelper
     private readonly record struct MetadataKey(
         string ModVersion, string IndexVersion, string LocaleCode,
         string HideoutVersion, string ProductionVersion, string KeyCatalogVersion,
-        string SideToken, bool HasHandbookCatalog);
+        string SideToken, bool HasHandbookCatalog, bool HasTraderOffers,
+        bool HasExfilCatalog, bool HasItemTemplateCatalog,
+        int FleaMarketMinLevel, bool TraderPurchasesAreFoundInRaid);
 
     private sealed record MetadataProjection(
         MetadataKey Key,
+        FrozenSet<string> BaseTrackedTpls,
         IReadOnlyList<object> Traders,
         IReadOnlyList<object> Maps,
         IReadOnlyList<string> SpecialItemTpls,
         IReadOnlyList<long> PmcLevelCumulativeXp,
         IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> TraderOffers,
-        IReadOnlyDictionary<string, object> ItemHandbook);
+        IReadOnlyDictionary<string, object> ItemHandbook,
+        int FleaMarketMinLevel,
+        bool TraderPurchasesAreFoundInRaid);
 
     internal static void InvalidateCache()
     {
@@ -132,7 +139,10 @@ internal static class RaidBoardUiMetadataHelper
         HideoutProductionCatalogFileService? productionCatalog = null,
         TaskKeyCatalog? taskKeyCatalog = null,
         string? activeSide = null,
-        HandbookAssetAndPriceCatalog? handbookCatalog = null)
+        HandbookAssetAndPriceCatalog? handbookCatalog = null,
+        object? selectedPmc = null,
+        SptItemTemplateCatalog? itemTemplateCatalog = null,
+        JsonUtil? jsonUtil = null)
     {
         var hideoutVersion = string.Empty;
         var productionVersion = string.Empty;
@@ -140,9 +150,13 @@ internal static class RaidBoardUiMetadataHelper
         var recipes = productionCatalog?.LoadRecipes(out productionVersion);
         var localeCode = displayNameResolver.ActiveLocaleCode;
         var sideToken = TaskIndexProvider.NormalizeSideToken(activeSide);
+        var fleaMarketMinLevel = progressionMetadata?.GetFleaMarketMinLevel() ?? 15;
+        var traderPurchasesAreFoundInRaid = progressionMetadata?.GetTraderPurchasesAreFoundInRaid() ?? false;
         var key = new MetadataKey(modVersion, tree.IndexVersion, localeCode,
             hideoutVersion, productionVersion, taskKeyCatalog?.Version ?? string.Empty, sideToken,
-            handbookCatalog is not null);
+            handbookCatalog is not null, traderAssortOffers is not null,
+            mapExfilCatalog is not null, itemTemplateCatalog is not null,
+            fleaMarketMinLevel, traderPurchasesAreFoundInRaid);
 
         MetadataProjection projection;
         lock (MetadataGate)
@@ -152,18 +166,80 @@ internal static class RaidBoardUiMetadataHelper
                 var trackedTpls = CollectTrackedItemTpls(tree, areas, recipes);
                 ProfileRequiredItemInventorySnapshotProvider.AddExfilTemplateIds(trackedTpls, tree, mapExfilCatalog);
                 var offers = traderAssortOffers?.GetOffersByTemplateIds(trackedTpls) ?? s_emptyTraderOffers;
-                ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers);
+                ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(trackedTpls, offers, itemTemplateCatalog);
                 s_projection = new MetadataProjection(
                     key,
+                    trackedTpls.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                     BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata),
                     BuildMapMetadataList(tree, mapLocale, mapExfilCatalog),
                     CollectSpecialItemTpls(tree, displayNameResolver),
                     progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>(),
                     offers,
-                    BuildItemHandbookMetadata(trackedTpls, handbookCatalog));
+                    BuildItemHandbookMetadata(trackedTpls, handbookCatalog),
+                    fleaMarketMinLevel,
+                    traderPurchasesAreFoundInRaid);
             }
 
             projection = s_projection;
+        }
+
+        var traderOffers = projection.TraderOffers;
+        var itemHandbook = projection.ItemHandbook;
+
+        if (selectedPmc is not null)
+        {
+            var repeatableTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ProfileRequiredItemInventorySnapshotProvider.AddRepeatableTemplateIds(selectedPmc, repeatableTpls, jsonUtil);
+            repeatableTpls.ExceptWith(projection.BaseTrackedTpls);
+
+            if (repeatableTpls.Count > 0)
+            {
+                var extraOffers = traderAssortOffers?.GetOffersByTemplateIds(repeatableTpls);
+                if (extraOffers is { Count: > 0 })
+                {
+                    var mergedOffers = new Dictionary<string, IReadOnlyList<TraderItemOfferDto>>(
+                        projection.TraderOffers.Count + extraOffers.Count,
+                        StringComparer.OrdinalIgnoreCase);
+                    foreach (var (tpl, offerList) in projection.TraderOffers)
+                    {
+                        mergedOffers[tpl] = offerList;
+                    }
+
+                    foreach (var (tpl, offerList) in extraOffers)
+                    {
+                        mergedOffers[tpl] = offerList;
+                    }
+
+                    traderOffers = mergedOffers;
+                    ProfileRequiredItemInventorySnapshotProvider.AddBarterCostTemplateIds(
+                        repeatableTpls,
+                        extraOffers,
+                        itemTemplateCatalog);
+                    repeatableTpls.ExceptWith(projection.BaseTrackedTpls);
+                }
+
+                if (handbookCatalog is not null && repeatableTpls.Count > 0)
+                {
+                    var extraHandbook = BuildItemHandbookMetadata(repeatableTpls, handbookCatalog);
+                    if (extraHandbook.Count > 0)
+                    {
+                        var mergedHandbook = new Dictionary<string, object>(
+                            projection.ItemHandbook.Count + extraHandbook.Count,
+                            StringComparer.OrdinalIgnoreCase);
+                        foreach (var (tpl, entry) in projection.ItemHandbook)
+                        {
+                            mergedHandbook[tpl] = entry;
+                        }
+
+                        foreach (var (tpl, entry) in extraHandbook)
+                        {
+                            mergedHandbook[tpl] = entry;
+                        }
+
+                        itemHandbook = mergedHandbook;
+                    }
+                }
+            }
         }
 
         return new
@@ -179,12 +255,14 @@ internal static class RaidBoardUiMetadataHelper
                 lastError = indexState.LastError,
             },
             collectorTaskId = CollectorTaskId,
+            fleaMarketMinLevel = projection.FleaMarketMinLevel,
+            traderPurchasesAreFoundInRaid = projection.TraderPurchasesAreFoundInRaid,
             pmcLevelCumulativeXp = projection.PmcLevelCumulativeXp,
             traders = projection.Traders,
             maps = projection.Maps,
             specialItemTpls = projection.SpecialItemTpls,
-            traderOffers = projection.TraderOffers,
-            itemHandbook = projection.ItemHandbook,
+            traderOffers,
+            itemHandbook,
         };
     }
 
@@ -677,6 +755,8 @@ internal static class RaidBoardUiMetadataHelper
             ".jpg" => "image/jpeg",
             ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".bmp" => "image/bmp",
             _ => "application/octet-stream",
         };
     }

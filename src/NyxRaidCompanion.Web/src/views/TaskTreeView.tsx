@@ -12,20 +12,23 @@ import {
   type CrossTraderPortalChip,
   type DagNodeLayout,
   type FocusScope,
-  layoutFocusSubgraph,
+  layoutMultiFocusSubgraph,
   layoutTraderTree,
   NODE_HEIGHT,
   NODE_WIDTH,
 } from "../domain/dagLayout";
 import {
+  buildChoiceForkMap,
+  collectTaskDerankRisks,
   computeTargetPathCost,
-  evaluateTraderDerankRisks,
+  getChoiceComparisonForTask,
   type MilestonePresetId,
   resolveMilestonePreset,
   type TraderDerankWarning,
 } from "../domain/progressionIntel";
 import {
   type BuiltTaskIndex,
+  formatDurationRangeSeconds,
   getObjectiveProgressSummary,
   getTaskDisplayTitle,
   getTaskStatus,
@@ -58,6 +61,28 @@ interface TransformState {
 
 const MIN_SCALE = 0.16;
 const MAX_SCALE = 2.2;
+const KEYBOARD_PAN_STEP = 60;
+
+function translateWithFallback(
+  t: (key: never, params?: Record<string, string | number>) => string,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{(\w+)\}/g, (_match, name: string) =>
+    name in params ? String(params[name]) : `{${name}}`
+  );
+}
 
 export function TaskTreeView({
   taskIndex,
@@ -74,7 +99,6 @@ export function TaskTreeView({
   const traderStatusById = state.traderStatusById;
   const playerLevel = state.activeProfile?.level ?? 1;
 
-  const mode: "trader" | "focus" = focusTaskId ? "focus" : "trader";
   const activeTraderId =
     selectedTraderId && taskIndex.traderById.has(selectedTraderId)
       ? selectedTraderId
@@ -85,6 +109,8 @@ export function TaskTreeView({
   const [hideCompleted, setHideCompleted] = useState(false);
   const [dimCompleted, setDimCompleted] = useState(true);
   const [activePreset, setActivePreset] = useState<MilestonePresetId | null>(null);
+  const pinnedMode = activePreset === "pinned" && pinnedTaskIds.size > 0;
+  const mode = focusTaskId || pinnedMode ? "focus" : "trader";
   const [hoveredTaskId, setHoveredTaskId] = useState<string | null>(null);
   const [transform, setTransform] = useState<TransformState>({ x: 24, y: 24, k: 0.85 });
   const [isPanning, setIsPanning] = useState(false);
@@ -117,12 +143,23 @@ export function TaskTreeView({
   const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
   const dragRef = useRef<{
     active: boolean;
+    pointerId: number | null;
+    captured: boolean;
     moved: boolean;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
-  }>({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  }>({
+    active: false,
+    pointerId: null,
+    captured: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
 
   // Trader counts and tasks for the top trader strip
   const { traderStats, tasksByTraderId } = useMemo(() => {
@@ -146,8 +183,9 @@ export function TaskTreeView({
   }, [taskIndex, statusMaps]);
 
   const layout = useMemo(() => {
-    if (mode === "focus" && focusTaskId) {
-      return layoutFocusSubgraph(taskIndex, focusTaskId, statusMaps, {
+    const targets = pinnedMode ? Array.from(pinnedTaskIds) : focusTaskId ? [focusTaskId] : [];
+    if (targets.length) {
+      return layoutMultiFocusSubgraph(taskIndex, targets, statusMaps, {
         scope: focusScope,
         includeDownstream,
         nodeWidth: NODE_WIDTH,
@@ -162,7 +200,8 @@ export function TaskTreeView({
       localeCode: locale,
     });
   }, [
-    mode,
+    pinnedMode,
+    pinnedTaskIds,
     focusTaskId,
     activeTraderId,
     taskIndex,
@@ -183,25 +222,50 @@ export function TaskTreeView({
 
   const activePathCost = useMemo(() => {
     const targets =
-      presetResolution && presetResolution.targetTaskIds.length > 0
-        ? presetResolution.targetTaskIds
-        : mode === "focus" && focusTaskId
-          ? [focusTaskId]
-          : [];
+      activePreset === "lightkeeper"
+        ? taskIndex.lightkeeperUnlockTaskId
+          ? [taskIndex.lightkeeperUnlockTaskId]
+          : Array.from(taskIndex.lightkeeperChainIds)
+        : presetResolution && presetResolution.targetTaskIds.length > 0
+          ? presetResolution.targetTaskIds
+          : mode === "focus" && focusTaskId
+            ? [focusTaskId]
+            : [];
     if (targets.length === 0) return null;
     return computeTargetPathCost(targets, taskIndex, statusMaps, traderStatusById, playerLevel);
-  }, [presetResolution, mode, focusTaskId, taskIndex, statusMaps, traderStatusById, playerLevel]);
+  }, [
+    activePreset,
+    presetResolution,
+    mode,
+    focusTaskId,
+    taskIndex,
+    statusMaps,
+    traderStatusById,
+    playerLevel,
+  ]);
+
+  const choiceForkMap = useMemo(
+    () => buildChoiceForkMap(taskIndex, statusMaps, traderStatusById),
+    [taskIndex, statusMaps, traderStatusById]
+  );
 
   const derankRisksByTaskId = useMemo(() => {
     const map = new Map<string, TraderDerankWarning[]>();
     for (const node of layout.nodes) {
-      const risks = evaluateTraderDerankRisks(node.task, taskIndex, traderStatusById, "both");
+      const fork = getChoiceComparisonForTask(node.taskId, choiceForkMap);
+      const risks = collectTaskDerankRisks(
+        node.task,
+        taskIndex,
+        traderStatusById,
+        fork,
+        statusMaps
+      );
       if (risks.length > 0) {
         map.set(node.taskId, risks);
       }
     }
     return map;
-  }, [layout.nodes, taskIndex, traderStatusById]);
+  }, [layout.nodes, taskIndex, traderStatusById, choiceForkMap, statusMaps]);
 
   // Connected neighbor highlight set when hovering or selecting a node
   const highlightedIds = useMemo(() => {
@@ -421,6 +485,7 @@ export function TaskTreeView({
         centerOnActive();
       } else if (e.key === "Escape" && mode === "focus") {
         e.preventDefault();
+        setActivePreset(null);
         appStore.navigate({ focus: null });
       }
     };
@@ -435,7 +500,61 @@ export function TaskTreeView({
     zoomAroundCenter,
   ]);
 
+  // Release latched drag state if window loses focus mid-drag (U-14)
+  useEffect(() => {
+    const onBlur = () => {
+      activePointersRef.current.clear();
+      pinchRef.current = null;
+      dragRef.current.captured = false;
+      dragRef.current.pointerId = null;
+      if (dragRef.current.active) {
+        dragRef.current.active = false;
+        setIsPanning(false);
+      }
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, []);
+
+  const handleViewportKeyDown = (e: KeyboardEvent) => {
+    if (selectedDrawerTaskId || suppressHotkeys) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setTransform((prev) => ({ ...prev, y: prev.y + KEYBOARD_PAN_STEP }));
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setTransform((prev) => ({ ...prev, y: prev.y - KEYBOARD_PAN_STEP }));
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setTransform((prev) => ({ ...prev, x: prev.x + KEYBOARD_PAN_STEP }));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setTransform((prev) => ({ ...prev, x: prev.x - KEYBOARD_PAN_STEP }));
+    } else if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      e.stopPropagation();
+      zoomAroundCenter(1.18);
+    } else if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      e.stopPropagation();
+      zoomAroundCenter(1 / 1.18);
+    }
+  };
+
   const handleWheel = (e: WheelEvent) => {
+    if (e.deltaY === 0) return;
     e.preventDefault();
     const el = viewportRef.current;
     if (!el) return;
@@ -461,6 +580,7 @@ export function TaskTreeView({
     if (target?.closest("button, a, input, select")) return;
 
     const el = viewportRef.current;
+    if (activePointersRef.current.size >= 2) return;
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2 && el) {
@@ -474,6 +594,7 @@ export function TaskTreeView({
         midY: (pts[0].y + pts[1].y) / 2 - rect.top,
       };
       dragRef.current.active = false;
+      dragRef.current.moved = true;
       setIsPanning(false);
       return;
     }
@@ -481,19 +602,24 @@ export function TaskTreeView({
     pinchRef.current = null;
     dragRef.current = {
       active: true,
+      pointerId: e.pointerId,
+      captured: false,
       moved: false,
       startX: e.clientX,
       startY: e.clientY,
       origX: transformRef.current.x,
       origY: transformRef.current.y,
     };
-    setIsPanning(true);
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    if (activePointersRef.current.has(e.pointerId)) {
-      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    if (e.pointerType === "mouse" && dragRef.current.active && (e.buttons & 1) === 0) {
+      handlePointerUp(e);
+      return;
     }
+
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (activePointersRef.current.size === 2 && pinchRef.current && viewportRef.current) {
       const pts = Array.from(activePointersRef.current.values());
@@ -521,11 +647,21 @@ export function TaskTreeView({
       return;
     }
 
-    if (!dragRef.current.active) return;
+    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+    if (!dragRef.current.moved) {
+      if (Math.abs(dx) <= 5 && Math.abs(dy) <= 5) return;
       dragRef.current.moved = true;
+      setIsPanning(true);
+      if (viewportRef.current?.setPointerCapture) {
+        try {
+          viewportRef.current.setPointerCapture(e.pointerId);
+          dragRef.current.captured = true;
+        } catch {
+          // Synthetic pointers may not support capture.
+        }
+      }
     }
     setTransform((prev) => ({
       ...prev,
@@ -535,8 +671,26 @@ export function TaskTreeView({
   };
 
   const handlePointerUp = (e: PointerEvent) => {
+    // Touch capture can transfer from a node to the viewport when panning starts.
+    if (e.type === "lostpointercapture" && e.target !== viewportRef.current) return;
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    const captured = dragRef.current.pointerId === e.pointerId && dragRef.current.captured;
+    if (dragRef.current.pointerId === e.pointerId) {
+      dragRef.current.pointerId = null;
+      dragRef.current.captured = false;
+    }
+    try {
+      if (captured && viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+        viewportRef.current.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore synthetic pointer capture errors
+    }
     const wasSingleDragClick =
-      dragRef.current.active && !dragRef.current.moved && activePointersRef.current.size <= 1;
+      e.type === "pointerup" &&
+      dragRef.current.active &&
+      !dragRef.current.moved &&
+      activePointersRef.current.size <= 1;
     activePointersRef.current.delete(e.pointerId);
     if (activePointersRef.current.size < 2) {
       pinchRef.current = null;
@@ -599,6 +753,10 @@ export function TaskTreeView({
     }
 
     setActivePreset(preset);
+    if (preset === "pinned") {
+      if (focusTaskId) appStore.navigate({ focus: null });
+      return;
+    }
 
     if (preset === "kappa" && collectorAvailable) {
       appStore.focusTaskPath(taskIndex.collectorTaskId);
@@ -783,22 +941,39 @@ export function TaskTreeView({
         {node.incomingCrossTraders.mode !== "none" && (
           <div class="nrc-portal-row">
             {node.incomingCrossTraders.mode === "chips"
-              ? node.incomingCrossTraders.chips.map((chip) => (
-                  <button
-                    key={`in-${chip.taskId}`}
-                    type="button"
-                    class="nrc-portal-chip"
-                    style={{ borderColor: chip.traderColor }}
-                    title={t("tree.prereqPortalTitle", {
-                      trader: chip.traderName,
-                      title: chip.title,
-                    })}
-                    onClick={(e) => handlePortalChipClick(e, chip)}
-                  >
-                    <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
-                    <span class="nrc-portal-title">{chip.title}</span>
-                  </button>
-                ))
+              ? node.incomingCrossTraders.chips.map((chip) => {
+                  const gateLabel = formatDurationRangeSeconds(
+                    chip.availableAfterSeconds,
+                    chip.availableAfterSecondsMax
+                  );
+                  const baseTitle = t("tree.prereqPortalTitle", {
+                    trader: chip.traderName,
+                    title: chip.title,
+                  });
+                  return (
+                    <button
+                      key={`in-${chip.taskId}`}
+                      type="button"
+                      class="nrc-portal-chip"
+                      style={{ borderColor: chip.traderColor }}
+                      title={
+                        gateLabel
+                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: gateLabel })}`
+                          : baseTitle
+                      }
+                      onClick={(e) => handlePortalChipClick(e, chip)}
+                    >
+                      <span style={{ color: chip.traderColor }}>← {chip.traderName}:</span>{" "}
+                      <span class="nrc-portal-title">{chip.title}</span>
+                      {gateLabel && (
+                        <span class="nrc-portal-timegate nrc-mono">
+                          <IconClock size={9} />
+                          {gateLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
               : node.incomingCrossTraders.hub && (
                   <button
                     type="button"
@@ -822,22 +997,39 @@ export function TaskTreeView({
         {node.outgoingCrossTraders.mode !== "none" && (
           <div class="nrc-portal-row">
             {node.outgoingCrossTraders.mode === "chips"
-              ? node.outgoingCrossTraders.chips.map((chip) => (
-                  <button
-                    key={`out-${chip.taskId}`}
-                    type="button"
-                    class="nrc-portal-chip"
-                    style={{ borderColor: chip.traderColor }}
-                    title={t("tree.unlockPortalTitle", {
-                      trader: chip.traderName,
-                      title: chip.title,
-                    })}
-                    onClick={(e) => handlePortalChipClick(e, chip)}
-                  >
-                    <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
-                    <span class="nrc-portal-title">{chip.title}</span>
-                  </button>
-                ))
+              ? node.outgoingCrossTraders.chips.map((chip) => {
+                  const gateLabel = formatDurationRangeSeconds(
+                    chip.availableAfterSeconds,
+                    chip.availableAfterSecondsMax
+                  );
+                  const baseTitle = t("tree.unlockPortalTitle", {
+                    trader: chip.traderName,
+                    title: chip.title,
+                  });
+                  return (
+                    <button
+                      key={`out-${chip.taskId}`}
+                      type="button"
+                      class="nrc-portal-chip"
+                      style={{ borderColor: chip.traderColor }}
+                      title={
+                        gateLabel
+                          ? `${baseTitle} · ${t("tree.availableAfter", { duration: gateLabel })}`
+                          : baseTitle
+                      }
+                      onClick={(e) => handlePortalChipClick(e, chip)}
+                    >
+                      <span style={{ color: chip.traderColor }}>→ {chip.traderName}:</span>{" "}
+                      <span class="nrc-portal-title">{chip.title}</span>
+                      {gateLabel && (
+                        <span class="nrc-portal-timegate nrc-mono">
+                          <IconClock size={9} />
+                          {gateLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
               : node.outgoingCrossTraders.hub && (
                   <button
                     type="button"
@@ -863,11 +1055,22 @@ export function TaskTreeView({
   };
 
   const localizedNotice = layout.truncatedByCap
-    ? t("tree.focusCapNotice", {
-        shown: layout.nodes.length,
-        total: layout.totalAncestorCount,
-        cap: 220,
-      })
+    ? focusScope === "remaining"
+      ? translateWithFallback(
+          t,
+          "tree.focusCapNoticeRemaining",
+          "Showing {shown} nearest remaining tasks out of {total} total prerequisites (cap: {cap}).",
+          {
+            shown: layout.shownAncestorCount,
+            total: layout.totalAncestorCount,
+            cap: 220,
+          }
+        )
+      : t("tree.focusCapNotice", {
+          shown: layout.shownAncestorCount,
+          total: layout.totalAncestorCount,
+          cap: 220,
+        })
     : layout.notice
       ? t("tree.focusNotFound")
       : null;
@@ -903,13 +1106,14 @@ export function TaskTreeView({
                   ? accessDisplay.detailText
                   : undefined
               }
-              onClick={() =>
+              onClick={() => {
+                if (pinnedMode) setActivePreset(null);
                 appStore.navigate({
                   view: "tree",
                   trader: trader.traderId,
                   focus: null,
-                })
-              }
+                });
+              }}
             >
               <TraderAvatar
                 traderId={trader.traderId}
@@ -953,7 +1157,10 @@ export function TaskTreeView({
               type="button"
               class={`nrc-seg-btn ${mode === "trader" ? "is-active" : ""}`}
               aria-pressed={mode === "trader"}
-              onClick={() => appStore.navigate({ focus: null })}
+              onClick={() => {
+                if (pinnedMode) setActivePreset(null);
+                appStore.navigate({ focus: null });
+              }}
             >
               {t("tree.traderTree")}
             </button>
@@ -962,7 +1169,7 @@ export function TaskTreeView({
               class={`nrc-seg-btn ${mode === "focus" ? "is-active" : ""}`}
               aria-pressed={mode === "focus"}
               onClick={() => {
-                if (focusTaskId) return;
+                if (mode === "focus") return;
                 const fallbackId =
                   selectedDrawerTaskId ??
                   (collectorAvailable ? taskIndex.collectorTaskId : null) ??
@@ -1097,7 +1304,7 @@ export function TaskTreeView({
               </span>
             )}
 
-            {activePreset && mode === "trader" && (
+            {activePreset && (mode === "trader" || pinnedMode) && (
               <button
                 type="button"
                 class="nrc-btn nrc-btn-xs"
@@ -1107,7 +1314,7 @@ export function TaskTreeView({
               </button>
             )}
 
-            {mode === "focus" && focusTask && (
+            {(pinnedMode || focusTask) && (
               <>
                 <div class="nrc-segmented" role="group" aria-label={t("tree.focusScopeAria")}>
                   <button
@@ -1124,7 +1331,11 @@ export function TaskTreeView({
                     aria-pressed={focusScope === "all"}
                     onClick={() => setFocusScope("all")}
                   >
-                    {t("tree.allWithCount", { count: layout.totalAncestorCount + 1 })}
+                    {t("tree.allWithCount", {
+                      count:
+                        layout.totalAncestorCount +
+                        layout.nodes.filter((node) => node.isFocusTarget).length,
+                    })}
                   </button>
                 </div>
                 <label class="nrc-toggle-chip">
@@ -1228,13 +1439,22 @@ export function TaskTreeView({
       {/* Interactive Pan/Zoom Stage */}
       <div
         ref={viewportRef}
+        role="region"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-pannable/zoomable DAG canvas viewport
+        tabIndex={0}
+        aria-label={translateWithFallback(t, "tree.viewportAria", "Task tree graph canvas")}
         class={`nrc-tree-viewport ${isPanning ? "is-panning" : ""}`}
         style={{ touchAction: "none" }}
+        onKeyDown={handleViewportKeyDown}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse" && !dragRef.current.captured) handlePointerUp(e);
+        }}
+        onLostPointerCapture={handlePointerUp}
       >
         {layout.nodes.length === 0 ? (
           <div class="nrc-empty-state">

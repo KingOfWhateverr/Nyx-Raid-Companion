@@ -20,7 +20,7 @@ const hu: TranslationDictionary = {
 
   "status.locked": "Zárolva",
   "status.available": "Elérhető",
-  "status.timeGated": "Időzáras",
+  "status.timeGated": "Várakozás a feloldásra",
   "status.inProgress": "Folyamatban",
   "status.readyToTurnIn": "Leadásra kész",
   "status.completed": "Teljesítve",
@@ -129,7 +129,7 @@ const hu: TranslationDictionary = {
   "search.footerNav": "Navigálás",
 
   "detail.dialogAria": "Feladat részletei",
-  "detail.kicker": "Feladatdosszié",
+  "detail.kicker": "Feladat részletei",
   "detail.closeAria": "Feladatpanel bezárása",
   "detail.closeTitle": "Bezárás (Esc)",
   "detail.delay": "Késleltetés: {duration}",
@@ -222,7 +222,7 @@ const hu: TranslationDictionary = {
   "tree.emptyTrader": "Nincsenek a kereskedőnek és a láthatósági szűrőknek megfelelő feladatok.",
   "tree.availableAfter": "Elérhető {duration} múlva",
   "tree.legendAria": "Élek jelmagyarázata",
-  "tree.legendTimegate": "Időzár",
+  "tree.legendTimegate": "Várakozás a feloldásra",
   "tree.prereqPortalTitle":
     "Előfeltétel ({trader}): {title} (Kattintás: ugrás, Shift+Kattintás: útvonal)",
   "tree.unlockPortalTitle": "Feloldja ({trader}): {title} (Kattintás: ugrás)",
@@ -348,7 +348,7 @@ const hu: TranslationDictionary = {
   "dashboard.met": "Teljesítve",
   "dashboard.unmet": "Hiányzik",
   "dashboard.noSkills": "Nincs képesség-követelmény",
-  "dashboard.skillsHeading": "Feladathoz kötött képességek ({count})",
+  "dashboard.skillsHeading": "Képességkövetelmények ({count})",
   "dashboard.elite": "Elit",
   "dashboard.questRequirementsCount": "{count} feladatkövetelmény",
   "dashboard.maxReqLv": "Max. sz. Sz. {level}",
@@ -482,7 +482,7 @@ const hu: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Folyamatban lévő",
   "dashboard.xpQuestsSummary": "{count} feladat · +{xp} XP → Sz. {level}",
   "dashboard.milestonesCrossed": "Elért mérföldkövek:",
-  "dashboard.milestoneFlea": "Bolhapiac (Sz. 15)",
+  "dashboard.milestoneFlea": "Bolhapiac (Sz. {level})",
   "dashboard.milestoneReady": "Kész",
   "dashboard.milestoneActive": "Aktív",
   "dashboard.priorityQuestsFirst": "Feladatok előre",
@@ -511,14 +511,16 @@ const hu: TranslationDictionary = {
   "alert.actionSafe": "Biztonságban tárolva",
   "alert.dismiss": "Elrejtés",
 
-  "recap.triggerLabel": "Összegző",
-  "recap.triggerTitle": "Raid utáni változások és aktivitási napló",
-  "recap.title": "Raid utáni összegzés",
+  "recap.triggerLabel": "Tevékenység",
+  "recap.triggerTitle": "Legutóbbi tevékenység",
+  "recap.title": "Legutóbbi tevékenység",
+  "recap.activityHeading": "Legutóbbi tevékenység",
   "recap.emptyTitle": "Még nincsenek friss változások",
   "recap.emptyHint":
     "Teljesíts célokat, szerezz XP-t vagy menekülj ki FIR tárgyakkal a változásokhoz.",
   "recap.clear": "Törlés",
-  "recap.closeAria": "Összegző bezárása",
+  "recap.closeAria": "Legutóbbi tevékenység bezárása",
+  "recap.closeActivity": "Legutóbbi tevékenység bezárása",
   "recap.kindLevelUp": "Szintlépés",
   "recap.kindXp": "+{xp} XP",
   "recap.kindCompleted": "Teljesítve",
@@ -566,7 +568,7 @@ const hu: TranslationDictionary = {
   "overview.questStorageTitle": "Feladattárgyak tárolása",
   "overview.inRaidPouchHeading": "Raid táska (Veszélyben)",
   "overview.offRaidStashHeading": "Raiden kívüli feladattároló (Biztonságos)",
-  "overview.recentRecapTitle": "Legutóbbi összegzés ({count})",
+  "overview.recentRecapTitle": "Legutóbbi tevékenység ({count})",
   "overview.hideoutReadyTitle": "Rejtekhely és gyártás kész ({count})",
   "overview.openHideout": "Rejtekhely megnyitása",
   "overview.pinnedHideoutHeader": "Kitűzött Rejtekhely szintek ({count})",
@@ -624,7 +626,7 @@ const hu: TranslationDictionary = {
   "hideout.totalBuildTime": "Összes idő: {duration}",
   "hideout.chainStagesHeading": "Szükséges szintek sorrendben",
   "hideout.chainItemsHeading": "Összesített tárgyak",
-  "hideout.chainGateRequirements": "Kereskedői és képességfeltételek",
+  "hideout.chainGateRequirements": "Kereskedői és képességkövetelmények",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Megépítve ✓",
 
@@ -839,7 +841,7 @@ const hu: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Készpénz",
   "traderOffer.barterTag": "Csere",
-  "traderOffer.buyNow": "Vásárlás",
+  "traderOffer.buyNow": "Megvásárolható",
   "traderOffer.barterReady": "Csere kész",
   "traderOffer.needsMats": "Anyag hiányzik",
   "traderOffer.needsLl": "LL{level} szükséges",
@@ -932,8 +934,8 @@ const hu: TranslationDictionary = {
 
   "topbar.navRaidPrep": "Raid felkészülés",
   "topbar.navStashHideout": "Tároló és Rejtekhely",
-  "topbar.navDossier": "Dosszié",
-  "dossier.tabsAria": "Dosszié szakaszai",
+  "topbar.navDossier": "Profil",
+  "dossier.tabsAria": "Profil szakaszai",
   "stash.tabsAria": "Tároló és Rejtekhely szakaszai",
   "raidPrep.allClear":
     "Minden tiszta — nincs szükség kulcsra, felszerelési szabályra vagy különleges kivonulási tárgyra",
@@ -958,6 +960,126 @@ const hu: TranslationDictionary = {
   "tree.fitWholeTree": "Teljes fa igazítása",
   "search.operationalHeading": "Műveleti feladatok",
   "search.hideoutHeading": "Rejtekhelyállomások és gyártás",
+
+  "topbar.searchEverything": "Feladatok, tárgyak, gyártás keresése…",
+  "topbar.previewModeBadge": "Előnézeti mód",
+  "topbar.noProfilePreviewBody":
+    "A feladatkatalógus böngészése előnézeti módban — a kitűzések, személyes jegyzetek és az élő tárolókövetés automatikusan feloldódik, amint létrejön egy PMC a játékban.",
+  "topbar.discoveredProfileSynced": "PMC szinkronizálva: {nickname}",
+  "topbar.discoveredProfileDetail":
+    "Az élő feladat-előrehaladás, a kitűzések és a személyes jegyzetek mostantól aktívak.",
+
+  "settings.importSuccessWithNotes":
+    "Importálva: {quests} feladat-kitűzés, {hideout} rejtekhely-kitűzés, {crafts} gyártás-kitűzés, {notes} jegyzet és beállítások.",
+  "settings.importCrossProfileWarning":
+    "A(z) {source} profilból exportált mentés felülírja az aktív {target} PMC kitűzéseit és beállításait.",
+  "settings.importCrossProfileWarningWithNotes":
+    "A(z) {source} profilból exportált mentés felülírja az aktív {target} PMC kitűzéseit, jegyzeteit és beállításait.",
+
+  "verdict.hideoutPending": "Rejtekhely függőben",
+  "verdict.equippedProtectedOnly":
+    "Felszerelve / Védett — Minden birtokolt példány jelenleg a PMC-den van felszerelve",
+  "verdict.zeroDemandSafeToSell": "0 feladat- / rejtekhelyigény — Nyugodtan eladható",
+  "items.handbookValueLabel": "Kézikönyv-érték",
+  "items.sellableValueLabel": "Becsült eladási érték",
+  "items.operationalDemandHiddenHint":
+    "Ez a tárgy jelenleg csak aktív műveleti feladatokhoz (napi/heti) szükséges.",
+  "items.enableRepeatablesAction":
+    "Napi/heti feladatok engedélyezése a műveleti igények beszámításához",
+  "search.noResultsAll": "Egyetlen feladat, tárgy vagy állomás sem egyezik ezzel: „{query}”.",
+
+  "keys.statusExhausted": "Elhasználva (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Elhasználva (0 használat)",
+  "craft.busyToolBlocked": "Eszköz aktív gyártásban",
+  "traderOffer.insufficientCash": "Nincs elég készpénz",
+  "globalLoot.expandRail": "Kibontás",
+  "globalLoot.collapseRail": "Összecsukás",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Hírnév/költés szükséges",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternatíva teljesítve",
+  "maps.operationalQuestsOnMap": "Műveleti feladatok itt: {map} ({count})",
+  "maps.openOperationalTask": "Megtekintés a kereskedőnél",
+  "tree.focusCapNoticeRemaining":
+    "A legközelebbi {shown} hátralévő feladat megjelenítése a(z) {total} előfeltételből (limit: {cap}).",
+  "tree.viewportAria": "Feladatfa gráf vászon",
+  "trigger.onAcceptCompleteOrFail": "Elfogadáskor / Teljesítéskor / Sikertelenségkor",
+
+  "recap.titleLevelUp": "{level}. szint elérve",
+  "recap.detailLevelUp": "PMC szint: {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} TP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Teljesítve",
+  "recap.detailTaskReadyWithTrader": "{trader} · Leadásra kész",
+  "recap.detailTaskFailedWithTrader": "{trader} · Sikertelen",
+  "recap.detailTaskStartedWithTrader": "{trader} · Elfogadva",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Feloldva",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Raidben találva (összesen {total} FIR)",
+  "recap.detailTaskRaidItem": "Felvéve a raidbeli feladat-leltárba",
+  "recap.detailHideoutUpgraded": "{prev}. sz. → {next}. sz.",
+  "recap.detailCraftReadyWithArea": "{area} · Átvehető",
+  "recap.detailAchievementWithRarity": "Teljesítmény feloldva · {rarity}",
+  "recap.detailAchievement": "Teljesítmény feloldva",
+
+  "loadout.overallMissingKeys": "Hiányzó kulcsok ({count})",
+  "loadout.overallExfilBlocked": "Kivonulás blokkolva ({count})",
+  "loadout.alertMissingKeys": "Hiányzó kötelező kulcsok: {count}",
+  "loadout.alertStashKeys": "Kötelező kulcsok a tárolóban: {count}",
+  "loadout.alertBlockedExfils": "Blokkolt/hiányzó kötelező kivonulások: {count}",
+  "loadout.alertStashExfils": "Szükséges kivonulási tárgyak a tárolóban: {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} a biztonsági tárolóban, {special} a speciális helyen)",
+  "loadout.guidanceContainerSecured": " ({secured} a biztonsági tárolóban)",
+  "loadout.guidanceContainerSpecial": " ({special} a speciális helyen)",
+  "loadout.guidanceBringReady": "{packed}/{needed} becsomagolva a PMC-n{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} becsomagolva · {stash} a tárolóban — csomagold be raid előtt",
+  "loadout.guidanceBringPartial":
+    "{owned}/{needed} birtokolva ({packed} becsomagolva, {stash} a tárolóban)",
+  "loadout.guidanceBringMissing": "0/{needed} birtokolva",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} a raidbeli feladat-leltárban",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} a PMC-n · {taskStash} a feladattárolóban — helyezd át raid előtt",
+  "loadout.guidanceTaskItemPartial": "{packed}/{needed} a PMC-n · {taskStash} a feladattárolóban",
+  "loadout.guidanceTaskItemMissing": "0/{needed} a feladat-leltárban",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} a PMC-nél{container} ehhez: {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} nálad · {stash} a tárolóban — csomagold be ehhez: {exfil}",
+  "loadout.guidanceExfilFeeMissing":
+    "{owned}/{needed} birtokolva — hozz {item} tárgyat ehhez: {exfil}",
+  "loadout.guidanceWeaponEquipped": "Felszerelve: {items}",
+  "loadout.guidanceWeaponInStash": "Szükséges fegyver a tárolóban — szereld fel raid előtt",
+  "loadout.guidanceWeaponMissing": "Nincs megfelelő fegyver felszerelve vagy a tárolóban",
+  "loadout.guidanceWeaponModMounted": "Felszerelve erre: {weapon}: {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "A szükséges mod(ok) fel vannak szerelve erre: {weapon}, de a fegyveren tiltott mod(ok) van(nak)",
+  "loadout.guidanceWeaponModInStash":
+    "Szükséges mod(ok) a tárolóban ({items}) — szereld fel raid előtt",
+  "loadout.guidanceWeaponModPartial": "Hiányzó szükséges mod(ok): {items}",
+  "loadout.guidanceWeaponModMissing": "Nincs megfelelő fegyvermod felszerelve vagy a tárolóban",
+  "loadout.guidanceForbiddenModRemove":
+    "Távolítsd el a tiltott mod(oka)t a felszerelt fegyverről: {items}",
+  "loadout.guidanceEquipmentEquipped": "Felszerelve: {items}",
+  "loadout.guidanceEquipmentPartialInStash": "Viselve: {worn}; szereld fel a tárolóból: {missing}",
+  "loadout.guidanceEquipmentInStash": "Tárolóban — szereld fel: {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Viselve: {worn}; hiányzik: {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Részben a tárolóban; hiányzik: {missing}",
+  "loadout.guidanceEquipmentMissing": "Hiányzó szükséges felszerelés: {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Vedd le a tiltott felszerelt tárgyakat: {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Nálad van: {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash":
+    "Csomagolj be {toPack} {item} tárgyat a tárolóból ({stash} a tárolóban)",
+  "raidPrep.exfilGuidanceInStashUnknown": "{required} {item} a tárolóban (felszerelés ismeretlen)",
+  "raidPrep.exfilGuidanceRequiresUnknown": "Szükséges: {required}× {item} (felszerelés ismeretlen)",
+  "raidPrep.exfilGuidanceMissingItem": "Hiányzik: {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Nincs nálad ({stash} a tárolóban)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Felszerelve itt: {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Nincs felszerelve itt: {slot} ({stash} a tárolóban)",
+  "raidPrep.exfilGuidanceMissingInSlot": "Hiányzik {item} innen: {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown":
+    "{slot} helynek üresnek kell lennie (felszerelés ismeretlen)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Blokkolja: {item} itt: {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "{slot} hely üres",
 };
 
 export default hu;

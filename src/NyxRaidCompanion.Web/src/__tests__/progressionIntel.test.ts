@@ -539,6 +539,10 @@ describe("progressionIntel engine", () => {
         traderName: "Therapist",
         loyaltyLevel: 2,
         scope: "ready",
+        levelMet: true,
+        standingMet: true,
+        salesMet: true,
+        isUnlocked: true,
       },
       {
         id: "flea-market",
@@ -546,6 +550,10 @@ describe("progressionIntel engine", () => {
         label: "Flea Market",
         level: 15,
         scope: "active",
+        levelMet: true,
+        standingMet: true,
+        salesMet: true,
+        isUnlocked: true,
       },
       {
         id: `trader:${PRAPOR_ID}:ll2`,
@@ -556,6 +564,10 @@ describe("progressionIntel engine", () => {
         traderName: "Prapor",
         loyaltyLevel: 2,
         scope: "active",
+        levelMet: true,
+        standingMet: true,
+        salesMet: true,
+        isUnlocked: true,
       },
     ]);
   });

@@ -1,8 +1,8 @@
 export type AppView = "raid-prep" | "tasks" | "tree" | "stash" | "dossier" | "settings";
 
 export type StashTab = "items" | "hideout" | "gunsmith";
-export type DossierTab = "overview" | "skills" | "achievements" | "kappa";
-export type DashboardTab = StashTab | DossierTab;
+export type DossierTab = "overview" | "achievements" | "kappa";
+export type DashboardTab = StashTab | DossierTab | "skills"; // Legacy progress query only.
 
 export type TasksMode = "trader" | "map" | "unlocks";
 
@@ -17,7 +17,7 @@ export interface RouteState {
 }
 
 const VALID_STASH_TABS = new Set<StashTab>(["items", "hideout", "gunsmith"]);
-const VALID_DOSSIER_TABS = new Set<DossierTab>(["overview", "skills", "achievements", "kappa"]);
+const VALID_DOSSIER_TABS = new Set<DossierTab>(["overview", "achievements", "kappa"]);
 const VALID_TABS = new Set<DashboardTab>([...VALID_STASH_TABS, ...VALID_DOSSIER_TABS]);
 
 const VALID_MODES = new Set<TasksMode>(["trader", "map", "unlocks"]);
@@ -36,9 +36,6 @@ function normalizeTab(raw: string | null, view?: AppView): DashboardTab {
   if (VALID_TABS.has(value as DashboardTab)) {
     return value as DashboardTab;
   }
-  if (value === "quests" || value === "tasks") {
-    return view === "stash" ? "items" : "overview";
-  }
   return view === "stash" ? "items" : "overview";
 }
 
@@ -48,8 +45,6 @@ function normalizeMode(raw: string | null): TasksMode {
     return value as TasksMode;
   }
   switch (value) {
-    case "traders":
-      return "trader";
     case "maps":
       return "map";
     case "catalog":
@@ -60,14 +55,18 @@ function normalizeMode(raw: string | null): TasksMode {
   }
 }
 
+const DOSSIER_HASH = /^#(profile|dossier)(?:\/([^/?#]*))?\/?$/i;
+
 export function parseRouteFromLocation(search?: string): RouteState {
-  const rawSearch = search !== undefined ? search : window.location.search;
-  const params = new URLSearchParams(rawSearch);
-  const rawView = (params.get("view") ?? "").trim().toLowerCase();
-  const rawTab = params.get("tab") ?? params.get("progress");
+  const [query, fragment] = (search ?? window.location.search).split("#", 2);
+  const hash = search === undefined ? window.location.hash : fragment && `#${fragment}`;
+  const bookmark = hash?.match(DOSSIER_HASH);
+  const params = new URLSearchParams(query);
+  const rawView = (bookmark?.[1] ?? params.get("view") ?? "").trim().toLowerCase();
+  const rawTab = bookmark ? (bookmark[2] ?? null) : (params.get("tab") ?? params.get("progress"));
   const trader = params.get("trader")?.trim() || null;
   const map = params.get("map")?.trim() || null;
-  const task = params.get("task")?.trim() || params.get("quest")?.trim() || null;
+  const task = params.get("task")?.trim() || null;
   const focus = params.get("focus")?.trim() || null;
 
   let view: AppView = "raid-prep";
@@ -90,6 +89,7 @@ export function parseRouteFromLocation(search?: string): RouteState {
         tab = "items";
       }
       break;
+    case "profile":
     case "dossier":
       view = "dossier";
       tab = normalizeTab(rawTab, "dossier");
@@ -99,6 +99,11 @@ export function parseRouteFromLocation(search?: string): RouteState {
       break;
     case "dashboard":
     case "progress": {
+      if (rawTab?.trim().toLowerCase() === "skills") {
+        view = "dossier";
+        tab = rawView === "progress" && !params.has("tab") ? "skills" : "overview";
+        break;
+      }
       const normalized = rawTab ? normalizeTab(rawTab) : null;
       if (normalized && VALID_STASH_TABS.has(normalized as StashTab)) {
         view = "stash";
@@ -147,7 +152,7 @@ export function parseRouteFromLocation(search?: string): RouteState {
       break;
   }
 
-  const parsed: RouteState = {
+  return {
     view,
     trader,
     map,
@@ -156,13 +161,6 @@ export function parseRouteFromLocation(search?: string): RouteState {
     tab,
     mode,
   };
-
-  // Normalize legacy ?quest= query param to canonical ?task= in-place when reading window.location
-  if (search === undefined && typeof window !== "undefined" && params.has("quest")) {
-    pushRoute(parsed, { replace: true });
-  }
-
-  return parsed;
 }
 
 export function buildSearchFromRoute(route: RouteState): string {
@@ -188,7 +186,7 @@ export function buildSearchFromRoute(route: RouteState): string {
   if (route.view === "stash" && route.tab !== "items") {
     params.set("tab", route.tab);
   }
-  if (route.view === "dossier" && route.tab !== "overview") {
+  if (route.view === "dossier" && route.tab !== "overview" && route.tab !== "skills") {
     params.set("tab", route.tab);
   }
   if (route.view === "tasks" && route.mode !== "trader") {
@@ -201,10 +199,11 @@ export function buildSearchFromRoute(route: RouteState): string {
 
 export function pushRoute(next: RouteState, options: { replace?: boolean } = {}): void {
   const targetSearch = buildSearchFromRoute(next);
-  if (window.location.search === targetSearch) {
+  const hash = DOSSIER_HASH.test(window.location.hash) ? "" : window.location.hash;
+  if (window.location.search === targetSearch && hash === window.location.hash) {
     return;
   }
-  const nextUrl = `${window.location.pathname}${targetSearch}${window.location.hash}`;
+  const nextUrl = `${window.location.pathname}${targetSearch}${hash}`;
   if (options.replace) {
     window.history.replaceState(null, "", nextUrl);
   } else {

@@ -654,7 +654,7 @@ describe("hideoutIntel domain engine", () => {
     expect(keepVerdict.verdict).toBe("keep");
     expect(keepVerdict.surplusTotal).toBe(0);
     expect(keepVerdict.surplusFir).toBe(0);
-    expect(keepVerdict.surplusNonFir).toBe(1); // 2 non-FIR > 1 nonFirNeeded
+    expect(keepVerdict.surplusNonFir).toBe(0); // F-40: mixed FIR shortfall clamps surplusNonFir alongside surplusTotal
 
     // Safe to sell when no remaining commitments need the item
     const safeVerdict = evaluateItemKeepVerdict(WIRES_TPL, allocSurplus, [
@@ -1490,7 +1490,26 @@ describe("hideoutIntel domain engine", () => {
       pinnedHideoutTargets: ["10:2"],
     });
 
-    // Exercise appStore dual pin methods
+    // F-45: Hideout pin mutations are intentionally a no-op before a PMC profile is hydrated
+    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+      selectedProfileId: "",
+      activeProfile: null,
+      pinnedHideoutTargets: new Set<string>(),
+    });
+    appStore.togglePinHideout(10, 2);
+    expect(appStore.getState().pinnedHideoutTargets.has("10:2")).toBe(false);
+
+    // Seed an active PMC profile and exercise appStore dual pin methods
+    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+      selectedProfileId: "pmc-test",
+      activeProfile: {
+        profileId: "pmc-test",
+        nickname: "Tester",
+        side: "Usec",
+        level: 10,
+        experience: 1000,
+      },
+    });
     appStore.clearPinnedHideoutTargets();
     appStore.togglePinHideout(10, 2);
     expect(appStore.getState().pinnedHideoutTargets.has("10:2")).toBe(true);
@@ -1503,6 +1522,10 @@ describe("hideoutIntel domain engine", () => {
 
     appStore.clearPinnedHideoutTargets();
     expect(appStore.getState().pinnedHideoutTargets.size).toBe(0);
+    (appStore as unknown as { setState: (p: unknown) => void }).setState({
+      selectedProfileId: "",
+      activeProfile: null,
+    });
   });
 
   it("aggregates multi-TPL stash stacks in evaluateGroupKeepVerdict even when first TPL is missing", () => {

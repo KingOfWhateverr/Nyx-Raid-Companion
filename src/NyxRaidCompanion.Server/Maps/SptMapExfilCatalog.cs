@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -17,6 +20,7 @@ public sealed class SptMapExfilCatalog
     private readonly LocationTable? _locationTable;
     private readonly SptLocaleCatalog? _localeCatalog;
     private readonly SptDisplayNameResolver? _displayNameResolver;
+    private readonly GlobalTable? _globalTable;
 
     private string? _cachedLocaleCode;
     private Dictionary<string, IReadOnlyList<MapExfilDto>> _cachedByMapId = new(StringComparer.OrdinalIgnoreCase);
@@ -24,11 +28,24 @@ public sealed class SptMapExfilCatalog
     public SptMapExfilCatalog(
         LocationTable locationTable,
         SptLocaleCatalog localeCatalog,
+        SptDisplayNameResolver displayNameResolver,
+        GlobalTable globalTable)
+    {
+        _locationTable = locationTable;
+        _localeCatalog = localeCatalog;
+        _displayNameResolver = displayNameResolver;
+        _globalTable = globalTable;
+    }
+
+    internal SptMapExfilCatalog(
+        LocationTable locationTable,
+        SptLocaleCatalog localeCatalog,
         SptDisplayNameResolver displayNameResolver)
     {
         _locationTable = locationTable;
         _localeCatalog = localeCatalog;
         _displayNameResolver = displayNameResolver;
+        _globalTable = null;
     }
 
     public void Invalidate()
@@ -63,10 +80,11 @@ public sealed class SptMapExfilCatalog
             }
 
             var locationBase = ResolveLocationBase(_locationTable, normalizedKey);
-            var extracted = ExtractExfils(locationBase, _localeCatalog, _displayNameResolver);
+            var extracted = ExtractExfils(locationBase, _localeCatalog, _displayNameResolver, _globalTable);
 
             var locations = _locationTable.GetDictionary();
-            if (locations is { Count: > 0 })
+            if (locations is { Count: > 0 }
+                && (_globalTable is null || _globalTable.Configuration?.RequirementReferences is not null))
             {
                 _cachedByMapId[normalizedKey] = extracted;
             }
@@ -78,7 +96,8 @@ public sealed class SptMapExfilCatalog
     internal static IReadOnlyList<MapExfilDto> ExtractExfils(
         LocationBase? locationBase,
         SptLocaleCatalog? localeCatalog,
-        SptDisplayNameResolver? displayNameResolver)
+        SptDisplayNameResolver? displayNameResolver,
+        GlobalTable? globalTable = null)
     {
         if (locationBase is null)
         {
@@ -121,7 +140,7 @@ public sealed class SptMapExfilCatalog
                     ? displayNameResolver?.ItemNameOrTpl(requiredItemTpl)
                     : null;
 
-                var rawCount = exit.CountPVE is > 0 ? exit.CountPVE : exit.Count;
+                var rawCount = exit.Count is > 0 ? exit.Count : exit.CountPVE;
                 if (rawCount is > 0)
                 {
                     requiredItemCount = rawCount;
@@ -132,22 +151,44 @@ public sealed class SptMapExfilCatalog
                 }
             }
 
-            var requiredSlot = isNoneRequirement ? null : exit.RequiredSlot?.ToString();
-            var requirementTip = string.IsNullOrWhiteSpace(exit.RequirementTip)
-                ? null
-                : (TryResolveLocaleString(localeCatalog, exit.RequirementTip) ?? exit.RequirementTip.Trim());
+            var requiredSlot = !isNoneRequirement && IsSlotRequirement(passageRequirement)
+                ? exit.RequiredSlot?.ToString()
+                : null;
+            var requirementTip = NormalizeRequirementTip(
+                exit.RequirementTip,
+                passageRequirement,
+                requiredItemLabel,
+                localeCatalog);
             var eligibleForPmc = exit.EligibleForPMC;
 
-            var candidate = new MapExfilDto(
-                ExitName: exitName,
-                DisplayName: displayName,
-                PassageRequirement: passageRequirement,
-                RequiredItemTpl: requiredItemTpl,
-                RequiredItemLabel: requiredItemLabel,
-                RequiredItemCount: requiredItemCount,
-                RequiredSlot: requiredSlot,
-                RequirementTip: requirementTip,
-                EligibleForPmc: eligibleForPmc);
+            MapExfilDto candidate;
+            if (string.Equals(passageRequirement, "Reference", StringComparison.OrdinalIgnoreCase)
+                && TryExpandReferenceExit(
+                    exit,
+                    exitName,
+                    displayName,
+                    requirementTip,
+                    eligibleForPmc,
+                    localeCatalog,
+                    displayNameResolver,
+                    globalTable,
+                    out var expandedReference))
+            {
+                candidate = expandedReference;
+            }
+            else
+            {
+                candidate = new MapExfilDto(
+                    ExitName: exitName,
+                    DisplayName: displayName,
+                    PassageRequirement: passageRequirement,
+                    RequiredItemTpl: requiredItemTpl,
+                    RequiredItemLabel: requiredItemLabel,
+                    RequiredItemCount: requiredItemCount,
+                    RequiredSlot: requiredSlot,
+                    RequirementTip: requirementTip,
+                    EligibleForPmc: eligibleForPmc);
+            }
 
             byExitName[exitName] = byExitName.TryGetValue(exitName, out var existing)
                 ? MergeExitRequirements(existing, candidate)
@@ -266,7 +307,57 @@ public sealed class SptMapExfilCatalog
             return localized.Trim();
         }
 
+        if (localeCatalog.TryGetGlobalLocaleValue($"{trimmed}_PMC", out localized)
+            && !string.IsNullOrWhiteSpace(localized))
+        {
+            return localized.Trim();
+        }
+
         return null;
+    }
+
+    private static string? NormalizeRequirementTip(
+        string? rawTip,
+        string? passageRequirement,
+        string? requiredItemLabel,
+        SptLocaleCatalog? localeCatalog)
+    {
+        if (string.IsNullOrWhiteSpace(rawTip))
+        {
+            return null;
+        }
+
+        var trimmed = rawTip.Trim();
+        if (trimmed.Equals("TIP IS HARDCODED", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (IsNoneRequirement(passageRequirement)
+            && trimmed.Equals("Free Exit", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!string.Equals(passageRequirement, "ScavCooperation", StringComparison.OrdinalIgnoreCase)
+            && (trimmed.Equals("EXFIL_Cooperate", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals("EXFIL_Cooperate_PMC", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var resolved = TryResolveLocaleString(localeCatalog, trimmed) ?? trimmed;
+        if (resolved.Contains("{0}", StringComparison.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(requiredItemLabel))
+            {
+                return null;
+            }
+
+            resolved = resolved.Replace("{0}", requiredItemLabel, StringComparison.Ordinal);
+        }
+
+        return resolved;
     }
 
     private static MapExfilDto MergeExitRequirements(MapExfilDto existing, MapExfilDto candidate)
@@ -281,7 +372,7 @@ public sealed class SptMapExfilCatalog
         var sameItem = primary.RequiredItemTpl is null
             || string.Equals(primary.RequiredItemTpl, secondary.RequiredItemTpl, StringComparison.OrdinalIgnoreCase);
         var requirements = (existing.Requirements ?? [AsRequirement(existing)])
-            .Append(AsRequirement(candidate))
+            .Concat(candidate.Requirements ?? [AsRequirement(candidate)])
             .Where(static requirement => !IsNoneRequirement(requirement.PassageRequirement)
                 || requirement.RequiredSlot is not null || requirement.RequirementTip is not null)
             .Distinct()
@@ -298,21 +389,209 @@ public sealed class SptMapExfilCatalog
         };
     }
 
+    private static bool TryExpandReferenceExit(
+        Exit exit,
+        string exitName,
+        string displayName,
+        string? outerRequirementTip,
+        bool? eligibleForPmc,
+        SptLocaleCatalog? localeCatalog,
+        SptDisplayNameResolver? displayNameResolver,
+        GlobalTable? globalTable,
+        out MapExfilDto expanded)
+    {
+        expanded = default!;
+        var referenceId = exit.Id?.Trim();
+        if (string.IsNullOrWhiteSpace(referenceId)
+            || globalTable?.Configuration?.RequirementReferences is not { } references)
+        {
+            return false;
+        }
+
+        var candidates = new List<MapExfilDto>(4);
+        var matchedKnownReference = false;
+
+        void AddReferenceEntry(
+            string? rawRequirement,
+            string? rawId,
+            double? rawCount,
+            string? rawRequiredSlot,
+            string? rawTip)
+        {
+            var reqType = rawRequirement?.Trim();
+            if (string.IsNullOrWhiteSpace(reqType))
+            {
+                return;
+            }
+
+            var isNone = IsNoneRequirement(reqType);
+            string? itemTpl = null;
+            string? itemLabel = null;
+            int? itemCount = null;
+
+            if (!isNone && IsItemRequirement(reqType))
+            {
+                itemTpl = string.IsNullOrWhiteSpace(rawId) ? null : rawId.Trim();
+                itemLabel = !string.IsNullOrWhiteSpace(itemTpl)
+                    ? displayNameResolver?.ItemNameOrTpl(itemTpl)
+                    : null;
+
+                if (rawCount is > 0d && double.IsFinite(rawCount.Value))
+                {
+                    itemCount = Math.Max(1, (int)Math.Round(rawCount.Value, MidpointRounding.AwayFromZero));
+                }
+                else if (itemTpl is not null)
+                {
+                    itemCount = 1;
+                }
+            }
+
+            var slot = !isNone && IsSlotRequirement(reqType) && !string.IsNullOrWhiteSpace(rawRequiredSlot)
+                ? rawRequiredSlot.Trim()
+                : null;
+            var tip = NormalizeRequirementTip(rawTip, reqType, itemLabel, localeCatalog);
+
+            candidates.Add(new MapExfilDto(
+                ExitName: exitName,
+                DisplayName: displayName,
+                PassageRequirement: reqType,
+                RequiredItemTpl: itemTpl,
+                RequiredItemLabel: itemLabel,
+                RequiredItemCount: itemCount,
+                RequiredSlot: slot,
+                RequirementTip: tip,
+                EligibleForPmc: eligibleForPmc));
+        }
+
+        if ((string.Equals(referenceId, "Alpinist", StringComparison.OrdinalIgnoreCase)
+             || string.Equals(referenceId, "Alpinists", StringComparison.OrdinalIgnoreCase))
+            && references.Alpinists is not null)
+        {
+            matchedKnownReference = true;
+            foreach (var entry in references.Alpinists)
+            {
+                if (entry is null)
+                {
+                    continue;
+                }
+
+                AddReferenceEntry(entry.Requirement, entry.Id, entry.Count, entry.RequiredSlot, entry.RequirementTip);
+            }
+        }
+        else if (references.ExtensionData is { Count: > 0 })
+        {
+            foreach (var (extKey, extValue) in references.ExtensionData)
+            {
+                if (!string.Equals(extKey?.Trim(), referenceId, StringComparison.OrdinalIgnoreCase) || extValue is null)
+                {
+                    continue;
+                }
+
+                if (extValue is JsonElement jsonEl && jsonEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var itemEl in jsonEl.EnumerateArray())
+                    {
+                        if (itemEl.ValueKind != JsonValueKind.Object)
+                        {
+                            continue;
+                        }
+
+                        AddReferenceEntry(
+                            ProfileValueReader.GetString(itemEl, "Requirement", "requirement"),
+                            ProfileValueReader.GetString(itemEl, "Id", "id"),
+                            ProfileValueReader.GetInt(itemEl, "Count", "count"),
+                            ProfileValueReader.GetString(itemEl, "RequiredSlot", "requiredSlot"),
+                            ProfileValueReader.GetString(itemEl, "RequirementTip", "requirementTip"));
+                    }
+                }
+                else if (extValue is IEnumerable list && extValue is not string)
+                {
+                    foreach (var entry in list)
+                    {
+                        if (entry is null)
+                        {
+                            continue;
+                        }
+
+                        AddReferenceEntry(
+                            ProfileValueReader.GetString(entry, "Requirement", "requirement"),
+                            ProfileValueReader.GetString(entry, "Id", "id"),
+                            ProfileValueReader.TryGetDouble(entry, "Count", "count"),
+                            ProfileValueReader.GetString(entry, "RequiredSlot", "requiredSlot"),
+                            ProfileValueReader.GetString(entry, "RequirementTip", "requirementTip"));
+                    }
+                }
+
+                break;
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            if (matchedKnownReference)
+            {
+                expanded = new MapExfilDto(
+                    ExitName: exitName,
+                    DisplayName: displayName,
+                    PassageRequirement: "None",
+                    RequiredItemTpl: null,
+                    RequiredItemLabel: null,
+                    RequiredItemCount: null,
+                    RequiredSlot: null,
+                    RequirementTip: null,
+                    EligibleForPmc: eligibleForPmc);
+                return true;
+            }
+
+            return false;
+        }
+
+        var merged = candidates[0];
+        for (var i = 1; i < candidates.Count; i++)
+        {
+            merged = MergeExitRequirements(merged, candidates[i]);
+        }
+
+        expanded = merged with
+        {
+            RequirementTip = merged.RequirementTip ?? outerRequirementTip,
+            Requirements = merged.Requirements ?? [AsRequirement(merged)],
+        };
+        return true;
+    }
+
     private static MapExfilRequirementDto AsRequirement(MapExfilDto exfil)
         => new(exfil.PassageRequirement, exfil.RequiredItemTpl, exfil.RequiredItemLabel, exfil.RequiredItemCount,
             exfil.RequiredSlot, exfil.RequirementTip);
 
     private static bool IsItemRequirement(string? passageRequirement)
-        => passageRequirement is "TransferItem" or "SecretTransferItem" or "HasItem" or "WearsItem";
+        => string.Equals(passageRequirement, "TransferItem", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "SecretTransferItem", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "HasItem", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "WearsItem", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSlotRequirement(string? passageRequirement)
+        => string.Equals(passageRequirement, "Empty", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "NotEmpty", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "WearsItem", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "EmptyOrSize", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(passageRequirement, "RequiredSlot", StringComparison.OrdinalIgnoreCase);
 
     private static int GetRequirementPriority(string? passageRequirement)
     {
-        return passageRequirement switch
+        if (string.Equals(passageRequirement, "TransferItem", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(passageRequirement, "SecretTransferItem", StringComparison.OrdinalIgnoreCase))
         {
-            "TransferItem" or "SecretTransferItem" => 3,
-            "HasItem" or "WearsItem" => 2,
-            _ => IsNoneRequirement(passageRequirement) ? 0 : 1,
-        };
+            return 3;
+        }
+
+        if (string.Equals(passageRequirement, "HasItem", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(passageRequirement, "WearsItem", StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+
+        return IsNoneRequirement(passageRequirement) ? 0 : 1;
     }
 
     private static bool IsNoneRequirement(string? passageRequirement)

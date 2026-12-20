@@ -165,7 +165,7 @@ public sealed class ProfileAchievementProgressSnapshotProvider
                 ProgressBarEnabled: item.ProgressBarEnabled,
                 Conditions: conditionDtos,
                 Rewards: item.Rewards,
-                IsUnobtainable: item.Conditions.Any(static condition =>
+                IsUnobtainable: item.IsArchivedEvent || item.Conditions.Any(static condition =>
                     condition.ConditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))));
 
             var side = prepared.Version.Profile.Side;
@@ -263,7 +263,10 @@ public sealed class ProfileAchievementProgressSnapshotProvider
             results[i] = new AchievementConditionProgressDto(
                 ConditionId: cond.ConditionId,
                 ConditionType: cond.ConditionType,
-                Text: cond.Text,
+                Text: cond.ConditionType.Equals("Block", StringComparison.OrdinalIgnoreCase)
+                    && cond.Text.Equals("Block", StringComparison.OrdinalIgnoreCase)
+                    ? "Unavailable"
+                    : cond.Text,
                 Current: current,
                 Target: target,
                 IsComplete: isComplete,

@@ -403,6 +403,7 @@ describe("raidPrep engine", () => {
 
     const withRepeatables = buildRaidPrepSummary("bigmap", index, statusMaps, stash, {
       repeatableTasks: repeatables,
+      nowUnix: 1767200000,
     });
     expect(withRepeatables!.repeatableTaskCount).toBe(1);
     expect(withRepeatables!.taskCount).toBe(3);
@@ -418,6 +419,7 @@ describe("raidPrep engine", () => {
       pinnedOnly: true,
       pinnedTaskIds: new Set(["q-checking", "rep-daily-customs"]),
       repeatableTasks: repeatables,
+      nowUnix: 1767200000,
     });
     expect(pinnedOnlySummary!.taskCount).toBe(2);
     expect(pinnedOnlySummary!.bringIntoRaid).toHaveLength(0);

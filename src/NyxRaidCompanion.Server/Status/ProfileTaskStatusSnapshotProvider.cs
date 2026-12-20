@@ -13,13 +13,16 @@ using NyxRaidCompanion.Core.Status;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
+using NyxRaidCompanion.Server.Prestige;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 using RepeatableQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.RepeatableQuest;
+using SptTraders = SPTarkov.Server.Core.Models.Enums.Traders;
 using TaskStatus = NyxRaidCompanion.Core.Models.TaskStatus;
 
 namespace NyxRaidCompanion.Server.Status;
@@ -29,6 +32,12 @@ public sealed class ProfileTaskStatusSnapshotProvider
 {
     private const string ApiVersion = RaidBoardVersions.ApiVersion;
     private static readonly TimeSpan SnapshotCacheLifetime = TimeSpan.FromSeconds(2);
+
+    private static readonly HashSet<string> GatedTraderIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        SptTraders.JAEGER.ToString(), SptTraders.REF.ToString(),
+        SptTraders.LIGHTHOUSEKEEPER.ToString(), SptTraders.BTR.ToString()
+    };
 
     private readonly SelectedPmcProfileResolver _profileResolver;
     private readonly TaskIndexProvider _taskIndexProvider;
@@ -41,6 +50,9 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private readonly TaskIndexRewardExtractor? _rewardExtractor;
     private readonly MapLocaleResolver? _mapLocaleResolver;
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
+    private readonly ServerPhraseCatalog? _phraseCatalog;
+    private readonly SptPrestigeCatalog? _prestigeCatalog;
+    private readonly TradersTable? _tradersTable;
 
     public ProfileTaskStatusSnapshotProvider(
         SelectedPmcProfileResolver profileResolver,
@@ -53,7 +65,10 @@ public sealed class ProfileTaskStatusSnapshotProvider
         TraderLocaleResolver? traderLocaleResolver = null,
         TaskIndexRewardExtractor? rewardExtractor = null,
         MapLocaleResolver? mapLocaleResolver = null,
-        ISptLogger<NyxRaidCompanionMod>? logger = null)
+        ISptLogger<NyxRaidCompanionMod>? logger = null,
+        ServerPhraseCatalog? phraseCatalog = null,
+        TradersTable? tradersTable = null,
+        SptPrestigeCatalog? prestigeCatalog = null)
     {
         _profileResolver = profileResolver;
         _taskIndexProvider = taskIndexProvider;
@@ -66,7 +81,15 @@ public sealed class ProfileTaskStatusSnapshotProvider
         _rewardExtractor = rewardExtractor;
         _mapLocaleResolver = mapLocaleResolver;
         _logger = logger;
+        _phraseCatalog = phraseCatalog;
+        _tradersTable = tradersTable;
+        _prestigeCatalog = prestigeCatalog;
     }
+
+    private string ActiveLocaleCode
+        => _phraseCatalog?.ActiveLocaleCode
+            ?? _displayNameResolver?.ActiveLocaleCode
+            ?? ServerPhraseCatalog.FallbackLocaleCode;
 
     public TaskStatusVersionResponseDto BuildStatusVersion(string? requestedProfileId = null)
     {
@@ -80,7 +103,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
     internal PreparedStatusSnapshot PrepareStatusSnapshot(string? requestedProfileId = null)
         => PrepareStatusSnapshot(new SelectedPmcProfileResult(_profileResolver.Resolve(requestedProfileId)), tree: null);
 
-    private PreparedStatusSnapshot PrepareStatusSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
+    internal PreparedStatusSnapshot PrepareStatusSnapshot(SelectedPmcProfileResult resolved, TaskTreeIndexResponseDto? tree)
     {
         var effectiveTree = tree ?? _taskIndexProvider.GetOrBuildTree(resolved);
         return _snapshotCache.GetOrCreate(
@@ -95,7 +118,15 @@ public sealed class ProfileTaskStatusSnapshotProvider
     {
         var versionKeys = _statusVersionCache.GetOrCreateVersionKeys(tree);
         var progress = BuildProfileProgress(resolved, versionKeys.TaskLookup);
-        var liveProgress = BuildLiveProgress(resolved, tree, progress);
+        var liveState = new PmcLiveConditionState(resolved, progress.TraderInfos, progress.TaskStatusById);
+        var liveProgress = BuildLiveProgress(tree, liveState);
+        var info = ProfileValueReader.GetObject(resolved.PmcData, "Info");
+        var prestigeLevel = Math.Max(0, ProfileValueReader.GetInt(info, "PrestigeLevel"));
+        var profile = resolved.Profile with
+        {
+            PrestigeLevel = prestigeLevel,
+            Prestige = _prestigeCatalog?.Build(resolved, liveState, prestigeLevel, _displayNameResolver)
+        };
         var activeLocale = _displayNameResolver?.ActiveLocaleCode;
         var statusVersion = ComputeStatusVersion(
             versionKeys,
@@ -112,14 +143,15 @@ public sealed class ProfileTaskStatusSnapshotProvider
             progress.AvailableAfterUnlockUnixByTaskId,
             progress.RepeatableTasks,
             activeLocale,
-            liveProgress);
+            liveProgress,
+            profile);
 
         var version = new TaskStatusVersionResponseDto(
             ApiVersion: ApiVersion,
             IndexVersion: tree.IndexVersion,
             StatusVersion: statusVersion,
             GeneratedAtUtc: DateTimeOffset.UtcNow.UtcDateTime.ToString("O"),
-            Profile: resolved.Profile);
+            Profile: profile);
 
         return new PreparedStatusSnapshot(progress, tree, version, liveProgress);
     }
@@ -163,21 +195,21 @@ public sealed class ProfileTaskStatusSnapshotProvider
             availableAfterUnlockUnixByTaskId: progress.AvailableAfterUnlockUnixByTaskId,
             repeatableTasks: progress.RepeatableTasks,
             resolveLiveProgress: (taskId, conditionId) =>
-                prepared.LiveProgress.TryGetValue((taskId, conditionId), out var live) ? live : null);
+                prepared.LiveProgress.TryGetValue((taskId, conditionId), out var live) ? live : null)
+            with
+        { Profile = prepared.Version.Profile };
     }
 
     private Dictionary<(string TaskId, string ConditionId), TaskLiveProgress> BuildLiveProgress(
-        SelectedPmcProfileResult resolved,
         TaskTreeIndexResponseDto tree,
-        ProfileTaskProgress progress)
+        PmcLiveConditionState liveState)
     {
         var results = new Dictionary<(string, string), TaskLiveProgress>();
-        if (!_taskIndexProvider.TryGetCached(out var index) || index.IndexVersion != tree.IndexVersion)
+        if (!_taskIndexProvider.TryGetCachedByVersion(tree.IndexVersion, out var index))
         {
             return results;
         }
 
-        var liveState = new PmcLiveConditionState(resolved, progress.TraderInfos, progress.TaskStatusById);
         foreach (var task in index.Tasks)
         {
             foreach (var objective in task.Objectives)
@@ -220,7 +252,8 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
         var profile = resolved.Profile;
         var pmcTasks = ExtractPmcTasks(pmc);
-        var traderInfos = PmcProfileReader.ExtractTraderInfos(pmc);
+        var profileTraders = PmcProfileReader.ExtractTraderInfos(pmc);
+        var traderInfos = MergeUnlockedByDefaultTraders(profileTraders);
         var taskConditionCounters = PmcProfileReader.ExtractTaskConditionCounters(pmc);
 
         var taskStatusById = new Dictionary<string, TaskStatus>(StringComparer.OrdinalIgnoreCase);
@@ -269,6 +302,29 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
         }
 
+        var traders = new Dictionary<string, TaskStatusTraderInfoDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var trader in traderInfos)
+        {
+            traders[trader.TraderId] = trader;
+        }
+
+        // Some SPT tables mark Lightkeeper as default even while the profile has him locked.
+        foreach (var trader in profileTraders)
+        {
+            if (!trader.Unlocked && GatedTraderIds.Contains(trader.TraderId))
+            {
+                traders.Remove(trader.TraderId);
+            }
+        }
+
+        foreach (var task in taskLookup.Values)
+        {
+            if (!taskStatusById.ContainsKey(task.TaskId) && CanStartRoot(task, profile, traders))
+            {
+                taskStatusById[task.TaskId] = TaskStatus.AvailableForStart;
+            }
+        }
+
         var availableAfterUnlockUnixByTaskId = ComputeAvailableAfterUnlockUnix(
             taskLookup,
             taskStatusById,
@@ -293,6 +349,116 @@ public sealed class ProfileTaskStatusSnapshotProvider
             TaskConditionCounters: taskConditionCounters,
             AvailableAfterUnlockUnixByTaskId: availableAfterUnlockUnixByTaskId,
             RepeatableTasks: repeatableTasks);
+    }
+
+    private static bool CanStartRoot(
+        TaskBranchDto task,
+        TaskStatusProfileDto profile,
+        IReadOnlyDictionary<string, TaskStatusTraderInfoDto> traders)
+    {
+        // SPT can mark gated traders unlocked before their quests are offered.
+        if (GatedTraderIds.Contains(task.TraderId))
+        {
+            return false;
+        }
+
+        if (task.PrerequisiteTaskIds.Count != 0 || task.MinLevel > profile.Level
+            || !TaskIndexVisibilityFilter.IsVisibleForProfile(task.RequiredSide, profile.Side)
+            || !traders.TryGetValue(task.TraderId, out var owner) || !owner.Unlocked || owner.Disabled)
+        {
+            return false;
+        }
+
+        foreach (var requirement in task.StartRequirements)
+        {
+            var trader = traders.GetValueOrDefault(requirement.TraderId ?? owner.TraderId);
+            double? current = requirement.Kind switch
+            {
+                "Level" => profile.Level,
+                "TraderStanding" => trader?.Standing,
+                "TraderLoyalty" => trader?.LoyaltyLevel,
+                _ => null
+            };
+            if (current is null || requirement.Value is not double target
+                || !TaskLiveProgress.Evaluate(current.Value, target, requirement.CompareMethod).IsComplete)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private HashSet<string> GetUnlockedByDefaultTraderIds()
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_tradersTable is null)
+        {
+            return result;
+        }
+
+        foreach (var (traderKey, trader) in _tradersTable)
+        {
+            if (trader?.Base?.UnlockedByDefault != true)
+            {
+                continue;
+            }
+
+            var keyId = traderKey.ToString();
+            if (!string.IsNullOrWhiteSpace(keyId))
+            {
+                result.Add(keyId.Trim());
+            }
+
+            var baseId = trader.Base.Id.ToString();
+            if (!string.IsNullOrWhiteSpace(baseId))
+            {
+                result.Add(baseId.Trim());
+            }
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<TaskStatusTraderInfoDto> MergeUnlockedByDefaultTraders(
+        IReadOnlyList<TaskStatusTraderInfoDto> extracted)
+    {
+        var unlockedByDefault = GetUnlockedByDefaultTraderIds();
+        if (unlockedByDefault.Count == 0)
+        {
+            return extracted;
+        }
+
+        var results = new List<TaskStatusTraderInfoDto>(extracted.Count + unlockedByDefault.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entry in extracted)
+        {
+            seen.Add(entry.TraderId);
+            var unlocked = entry.Unlocked || (!entry.Disabled && unlockedByDefault.Contains(entry.TraderId));
+            results.Add(unlocked == entry.Unlocked ? entry : entry with { Unlocked = unlocked });
+        }
+
+        foreach (var traderId in unlockedByDefault)
+        {
+            if (seen.Contains(traderId))
+            {
+                continue;
+            }
+
+            results.Add(new TaskStatusTraderInfoDto(
+                TraderId: traderId,
+                LoyaltyLevel: 1,
+                SalesSum: 0d,
+                Standing: 0d,
+                NextResupply: 0L,
+                Unlocked: true,
+                Disabled: false));
+        }
+
+        return results
+            .OrderBy(static x => x.TraderId, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private static IReadOnlyDictionary<string, long> ComputeAvailableAfterUnlockUnix(
@@ -321,8 +487,17 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
 
             long? maxUnlockUnix = null;
+            var hasDispersionUncertainty = false;
             foreach (var link in task.UnlockedBy)
             {
+                // When EFT dispersion > 0, the server rolls a random delay between Min and Max;
+                // without an authoritative profile AvailableAfter timestamp, avoid fabricating an exact countdown.
+                if (link.AvailableAfterSecondsMax is { } maxSec && maxSec > (link.AvailableAfterSeconds ?? 0))
+                {
+                    hasDispersionUncertainty = true;
+                    break;
+                }
+
                 if (link.AvailableAfterSeconds is not > 0
                     || string.IsNullOrWhiteSpace(link.SourceTaskId)
                     || !statusTimersByTaskId.TryGetValue(link.SourceTaskId, out var prereqTimers))
@@ -345,7 +520,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
                     : candidate;
             }
 
-            if (maxUnlockUnix is > 0)
+            if (!hasDispersionUncertainty && maxUnlockUnix is > 0)
             {
                 result[task.TaskId] = maxUnlockUnix.Value;
             }
@@ -524,10 +699,10 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
         return rq.Type.ToString() switch
         {
-            "Elimination" => "Elimination",
-            "Completion" => "Find and transfer",
-            "Exploration" => "Exit the location",
-            "PickUp" => "Find and extract",
+            "Elimination" => ServerPhraseCatalog.Get(ActiveLocaleCode, "repeatable.title_elimination"),
+            "Completion" => ServerPhraseCatalog.Get(ActiveLocaleCode, "repeatable.title_completion"),
+            "Exploration" => ServerPhraseCatalog.Get(ActiveLocaleCode, "repeatable.title_exploration"),
+            "PickUp" => ServerPhraseCatalog.Get(ActiveLocaleCode, "repeatable.title_pickup"),
             var other => other,
         };
     }
@@ -740,7 +915,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
         }
 
-        return BuildSyntheticRepeatableObjectiveText(leaf, map, requiredCount, requiredItems);
+        return BuildSyntheticRepeatableObjectiveText(leaf, map, requiredCount, requiredItems, ActiveLocaleCode);
     }
 
     private static string FormatRepeatableLocaleText(string text, int requiredCount)
@@ -764,7 +939,8 @@ public sealed class ProfileTaskStatusSnapshotProvider
         TaskIndexObjectiveLeafDto leaf,
         MapRefDto? map,
         int requiredCount,
-        IReadOnlyList<TaskItemRequirementDto>? requiredItems)
+        IReadOnlyList<TaskItemRequirementDto>? requiredItems,
+        string? localeCode = null)
     {
         var type = (leaf.ConditionType ?? string.Empty).Trim();
         var concreteMapName = map is not null
@@ -776,11 +952,17 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
         if (type.Equals("Kills", StringComparison.OrdinalIgnoreCase))
         {
-            var targetLabel = FormatKillTargetLabel(leaf);
-            var baseText = requiredCount > 0
-                ? $"Eliminate {requiredCount} {targetLabel}"
-                : $"Eliminate {targetLabel}";
-            return concreteMapName is not null ? $"{baseText} on {concreteMapName}" : baseText;
+            var targetLabel = FormatKillTargetLabel(leaf, localeCode);
+            if (requiredCount > 0)
+            {
+                return concreteMapName is not null
+                    ? ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate_count_on_map", requiredCount, targetLabel, concreteMapName)
+                    : ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate_count", requiredCount, targetLabel);
+            }
+
+            return concreteMapName is not null
+                ? ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate_on_map", targetLabel, concreteMapName)
+                : ServerPhraseCatalog.Format(localeCode, "repeatable.eliminate", targetLabel);
         }
 
         if (type.Equals("HandoverItem", StringComparison.OrdinalIgnoreCase)
@@ -789,28 +971,37 @@ public sealed class ProfileTaskStatusSnapshotProvider
             || type.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
             || type.Equals("CollectItem", StringComparison.OrdinalIgnoreCase))
         {
-            var verb = type.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
-                || type.Equals("CollectItem", StringComparison.OrdinalIgnoreCase)
-                ? "Find"
-                : "Hand over";
+            var isFind = type.Equals("FindItem", StringComparison.OrdinalIgnoreCase)
+                || type.Equals("CollectItem", StringComparison.OrdinalIgnoreCase);
             var req = requiredItems is { Count: > 0 } ? requiredItems[0] : null;
             var itemLabel = req is not null
                 ? string.Join(" / ", req.TargetItemLabels ?? req.TargetItemTpls)
                 : string.Empty;
             var qty = requiredCount > 0 ? requiredCount : req?.Quantity ?? 1;
-            var fir = req?.FoundInRaid == true ? " (Found in raid)" : string.Empty;
-            return !string.IsNullOrWhiteSpace(itemLabel)
-                ? $"{verb} {qty} x {itemLabel}{fir}"
-                : $"{verb} {qty} item(s){fir}";
+            var baseText = !string.IsNullOrWhiteSpace(itemLabel)
+                ? ServerPhraseCatalog.Format(localeCode, isFind ? "repeatable.find_item" : "repeatable.handover_item", qty, itemLabel)
+                : ServerPhraseCatalog.Format(localeCode, isFind ? "repeatable.find_item_generic" : "repeatable.handover_item_generic", qty);
+            return req?.FoundInRaid == true
+                ? ServerPhraseCatalog.Format(localeCode, "repeatable.with_found_in_raid", baseText)
+                : baseText;
         }
 
         if (type.Equals("ExitStatus", StringComparison.OrdinalIgnoreCase)
             || type.Equals("ExitName", StringComparison.OrdinalIgnoreCase))
         {
-            var locPart = concreteMapName ?? "any location";
-            var exitPart = !string.IsNullOrWhiteSpace(leaf.ExitName) ? $" via {leaf.ExitName.Trim()}" : string.Empty;
-            var countPart = requiredCount > 1 ? $" ({requiredCount}x)" : string.Empty;
-            return $"Survive and extract on {locPart}{exitPart}{countPart}";
+            var locPart = concreteMapName ?? ServerPhraseCatalog.Get(localeCode, "repeatable.any_location");
+            var text = ServerPhraseCatalog.Format(localeCode, "repeatable.survive_and_extract_on", locPart);
+            if (!string.IsNullOrWhiteSpace(leaf.ExitName))
+            {
+                text = ServerPhraseCatalog.Format(localeCode, "repeatable.via_exit", text, leaf.ExitName.Trim());
+            }
+
+            if (requiredCount > 1)
+            {
+                text = ServerPhraseCatalog.Format(localeCode, "repeatable.count_times", text, requiredCount);
+            }
+
+            return text;
         }
 
         if (!string.IsNullOrWhiteSpace(leaf.ObjectiveText)
@@ -823,7 +1014,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         return string.IsNullOrWhiteSpace(type) ? leaf.ConditionId : type;
     }
 
-    private static string FormatKillTargetLabel(TaskIndexObjectiveLeafDto leaf)
+    private static string FormatKillTargetLabel(TaskIndexObjectiveLeafDto leaf, string? localeCode = null)
     {
         if (leaf.BotRoles is { Count: > 0 })
         {
@@ -838,14 +1029,18 @@ public sealed class ProfileTaskStatusSnapshotProvider
             }
         }
 
-        return (leaf.Target ?? string.Empty).Trim() switch
+        var rawTarget = (leaf.Target ?? string.Empty).Trim();
+        return rawTarget.ToLowerInvariant() switch
         {
-            "Savage" => "Scavs",
-            "Pmc" or "AnyPmc" => "PMC operatives",
-            "Usec" => "USEC operatives",
-            "Bear" => "BEAR operatives",
-            "Any" or "" => "any targets",
-            var other => other,
+            "savage" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_scavs"),
+            "pmc" or "anypmc" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_pmcs"),
+            "usec" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_usec"),
+            "bear" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_bear"),
+            "pmcbot" or "raiders" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_raiders"),
+            "exusec" or "rogues" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_rogues"),
+            "boss" or "bosses" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_bosses"),
+            "any" or "" => ServerPhraseCatalog.Get(localeCode, "repeatable.target_any"),
+            _ => rawTarget,
         };
     }
 
@@ -909,13 +1104,20 @@ public sealed class ProfileTaskStatusSnapshotProvider
         IReadOnlyDictionary<string, long>? availableAfterUnlockUnixByTaskId = null,
         IReadOnlyList<RepeatableTaskDto>? repeatableTasks = null,
         string? localeCode = null,
-        IReadOnlyDictionary<(string TaskId, string ConditionId), TaskLiveProgress>? liveProgress = null)
+        IReadOnlyDictionary<(string TaskId, string ConditionId), TaskLiveProgress>? liveProgress = null,
+        TaskStatusProfileDto? profile = null)
     {
         var canonical = new StringBuilder(16 * 1024);
 
         void Add(string s)
         {
             canonical.Append(s);
+        }
+
+        if (profile is not null && (profile.PrestigeLevel != 0 || profile.Prestige is not null))
+        {
+            canonical.Append("prestige|").Append(profile.PrestigeLevel).Append('|')
+                .Append(JsonSerializer.Serialize(profile.Prestige)).Append('\n');
         }
 
         Add("IDX|");

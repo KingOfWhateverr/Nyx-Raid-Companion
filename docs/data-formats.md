@@ -41,11 +41,11 @@ their task-id lists are read as category hints and combined with the live SPT ga
 
 ## Event visibility and settings
 
-Event and Arena task visibility is stored in `data/task-visibility.json` (`TaskVisibilityStore`, schema version `2`,
-migrating legacy `data/quest-visibility.json` files) and resolved against live SPT state by
+Event and Arena task visibility is stored in `data/task-visibility.json` (`TaskVisibilityStore`, clean
+`schemaVersion: 1`, with no legacy `quest-visibility.json` or v1 boolean shims) and resolved against live SPT state by
 `SptSeasonalEventVisibilityResolver`:
 
-- **Configured fields**: `schemaVersion` (`2`), `christmasMode`, `halloweenMode`, `mortarStrikesMode`,
+- **Configured fields**: `schemaVersion` (`1`), `christmasMode`, `halloweenMode`, `mortarStrikesMode`,
   `otherEventsMode`, and `showArenaTasks` (boolean, default `true`).
 - **3-state event modes** (`EventVisibilityModes`): `"auto"` (default), `"show"`, or `"hide"`.
 - **SPT-synced `auto` resolution**: `SptSeasonalEventVisibilityResolver` reads SPT's `SeasonalEventService` and
@@ -55,11 +55,6 @@ migrating legacy `data/quest-visibility.json` files) and resolved against live S
   `showNonSeasonalEventTasks`.
 - **Effective filtering**: `effective` (`christmas`, `halloween`, `mortarStrikes`, `otherEvents`, `arena`) is evaluated
   by `TaskIndexVisibilityFilter`, which requires every category on an indivisible event component to be enabled.
-- **v1 auto-migration**: `TaskVisibilityStore.ParseOrMigrate` automatically migrates legacy v1 boolean payloads
-  (`showAllEventQuests`, `showChristmasEventQuests`, `showHalloweenEventQuests`, `showMortarStrikesEventQuests`,
-  `showArenaQuests`) when `schemaVersion < 2` and no v2 `*Mode` fields are present. Legacy default flags
-  (`true, true, true, false, true`) map to the schema v2 `"auto"` defaults; custom legacy booleans map to `"show"` or
-  `"hide"`.
 
 ## Internal Versioning & Persisted Schemas
 
@@ -73,7 +68,7 @@ Version constants are centralized in `RaidBoardVersions` (`NyxRaidCompanion.Core
 - **Disk store & asset schemas (`RaidBoardVersions.Schemas`)**:
   - `data/pins.json`: `schemaVersion: 1` (`Schemas.Pins`)
   - `data/notes.json`: `schemaVersion: 1` (`Schemas.TaskNotes`)
-  - `data/task-visibility.json`: `schemaVersion: 2` (`Schemas.TaskVisibility`)
+  - `data/task-visibility.json`: `schemaVersion: 1` (`Schemas.TaskVisibility`)
   - `data/locale.json`: `schemaVersion: 1` (`Schemas.Locale`; legacy files without `schemaVersion` load cleanly)
   - `data/profile-selection.json`: `schemaVersion: 1` (`Schemas.ProfileSelection`; legacy files load cleanly)
   - `data/event-tasks.json` / `Assets/event-tasks.master.json`: `version: 3` (`Schemas.EventTasksCatalog`)
@@ -92,10 +87,12 @@ The tree index endpoint (`/raidboard/api/index`, `apiVersion: "1.1.0"`) projects
   - `OnFail` (status `5`)
   - `OnAcceptOrComplete` (statuses `2` and `4`)
   - `OnCompleteOrFail` (statuses `4` and `5`)
+  - `OnAcceptCompleteOrFail` (statuses `2`, `4`, and `5`)
   - `Unknown` (when statuses are missing/empty or do not match the cases above)
 - `sourceTaskId`, `targetTaskId`, optional `targetTraderId`, and optional `targetStatuses`
-- `availableAfterSeconds`: optional integer (omitted when null) populated on prerequisite edges from matching `Quest`
-  `startRequirements` (`availableAfter` plus optional `dispersion`)
+- `availableAfterSeconds` / `availableAfterSecondsMax`: optional integers (omitted when null) populated on
+  prerequisite edges from matching `Quest` `startRequirements` (`availableAfter` plus optional `dispersion`, where
+  `availableAfterSecondsMax` is emitted when `dispersion` defines a randomized unlock window `> availableAfterSeconds`)
 
 ## Objective rows
 
@@ -115,9 +112,10 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   - `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`
 - Other non-`CounterCreator` containers with child conditions recurse into their children while inheriting location
   hints (`zoneId`, `locationId`, `target`, `exitName`).
-- In the tree index (`/raidboard/api/index`), `TaskConditionNodeDto` also exposes an optional `exitName` field
-  (trimmed, omitted when `null`) alongside `map`, `taskType`, `requiredCount`, `requiredItems`, `weaponAssembly`, and
-  `raidConstraints`.
+- In the tree index (`/raidboard/api/index`), `TaskConditionNodeDto` emits `targetTaskId` strictly when
+  `conditionType == "Quest"`, optional `killTargets` for structured bot-role/target tokens on `Kills`/`Shots` nodes,
+  and an optional `exitName` field (trimmed, omitted when `null`) alongside `map`, `taskType`, `requiredCount`,
+  `requiredItems`, `weaponAssembly`, and `raidConstraints`.
 
 ### Raid constraints (`TaskRaidConstraintsDto`)
 
@@ -169,26 +167,29 @@ Per-profile task, Hideout stage, and craft pins are stored in `data/pins.json` b
   (`areaType >= 0`, `level >= 1`). Keys are trimmed, deduplicated, and capped at `500` per profile.
 - `craftsByProfileId`: case-insensitive map of `profileId` to normalized `string[]` Hideout craft recipe IDs.
   IDs are trimmed, deduplicated case-insensitively, and capped at `500` per profile.
+- `MaxProfiles = 64`: stores cap persisted profile entries at `64` profiles.
 
 A saved empty pin list or notes map still sets `initialized` in the corresponding settings response.
 
-### Portable client backup (`nyx-raid-companion-backup` v2)
+### Portable client backup (`nyx-raid-companion-backup` v1)
 
-In the **Settings** tab, the Raid Board SPA supports exporting `nyx-raid-companion-backup` version `2` JSON files
-(and importing both v2 and legacy v1 backups) containing client Raid Board settings, view filters, profile pins, and
-optional `notes` (`Record<string, string>`, backwards-compatible when omitted in older backups) so players can migrate
-or back up configurations across browsers and SPT installs.
+In the **Settings** tab, the Raid Board SPA supports exporting and importing `nyx-raid-companion-backup` (`version: 1`)
+JSON files containing client Raid Board settings, view filters, and server-authoritative profile pins (`data/pins.json`,
+`MaxProfiles = 64`) and optional `notes` (`data/notes.json`, `MaxProfiles = 64`, `Record<string, string>`) so players
+can migrate or back up configurations across browsers and SPT installs.
 
 ### Task key requirements (`Assets/task-keys.json`) & personal notes (`data/notes.json`)
 
 - **`Assets/task-keys.json`** (`version: 1`): maps vanilla `taskId` entries to arrays of `{ tpl, mapId, room,
   optional }` key/keycard objects loaded by `TaskKeyCatalog`, projected onto `TaskBranchDto.requiredKeys` in
   `/raidboard/api/index`, and matched against PMC Secured Container / carried / stash inventory (`ownedKeys` in
-  `/raidboard/api/items`) with remaining key uses calculated from `upd.Key.NumberOfUsages` and
-  `MaximumNumberOfUsage`.
+  `/raidboard/api/items`). `OwnedKeyStatusDto` counts usable (`remainingUses == null || remainingUses > 0`) copies in
+  `inPouchCount`, `carriedCount`, and `inStashCount`, and emits optional `pouchRemainingUses`, `carriedRemainingUses`,
+  `stashRemainingUses`, and `exhaustedCount` for per-location key durability and `0/maxUses` dead copies. Remaining
+  key uses are calculated from `upd.Key.NumberOfUsages` and `MaximumNumberOfUsage`.
 - **`data/notes.json`** (`schemaVersion: 1`): stores `{ profiles: { "<profileId>": { "<taskId>": "<note>" } } }`
-  managed by `TaskNotesStore`, trimming whitespace and capping at `500` notes per profile and `1000` characters per
-  note.
+  managed by `TaskNotesStore`, trimming whitespace and capping at `MaxProfiles = 64` profiles, `500` notes per profile,
+  and `1000` characters per note.
 
 ### Map exfils and trader offers (`/raidboard/api/meta`)
 
@@ -264,7 +265,8 @@ populates `ids` and `names`.
 
 The Raid Board SPA polls `GET /raidboard/api/versions?profileId=<id>` for the unified
 `RaidBoardVersionsResponseDto` (`apiVersion`, `indexVersion`, `profileId`, `statusVersion`, `itemsVersion`,
-`hideoutVersion`, `skillsVersion`, `achievementsVersion`). Domain endpoints also support conditional requests:
+`hideoutVersion`, `skillsVersion`, `achievementsVersion`, `settingsVersion`). Domain endpoints also support conditional
+requests:
 
 - `api/status?knownStatusVersion=...`
 - `api/items?knownItemsVersion=...`
@@ -327,12 +329,16 @@ with a nonzero inventory count.
 Each entry is a qualifier-aware stack bucket (`RequiredItemInventoryStackDto`):
 
 ```text
-{ templateId, count, foundInRaid, dogtagLevel?, dogtagSide?, durabilityPercent?, isEncoded?, equippedCount? }
+{
+  templateId, count, foundInRaid, dogtagLevel?, dogtagSide?,
+  durabilityPercent?, isEncoded?, equippedCount?, carriedCount?
+}
 ```
 
 When nonzero, `equippedCount` (omitted when `0`) tracks how many units in that stack bucket are currently worn in PMC
 equipment slots or attached to equipped weapons, without counting items stored in backpack/rig pockets or stash cargo.
-`dogtagSide` records the PMC faction for qualifying dogtag stacks when known.
+`carriedCount` (omitted when `0`) tracks units in carried PMC containers. `dogtagSide` records the PMC faction for
+qualifying dogtag stacks when known.
 
 When present, `loadout` (`PmcLoadoutSnapshotDto`) exposes the selected PMC's live equipment, carried items, and task
 inventories via `PmcLoadoutSnapshotExtractor`:

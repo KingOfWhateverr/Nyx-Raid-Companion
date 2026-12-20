@@ -2,6 +2,8 @@ using System;
 using NyxRaidCompanion.Core.Localization;
 using NyxRaidCompanion.Core.Traders;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Localization;
 
@@ -9,10 +11,12 @@ namespace NyxRaidCompanion.Server.Localization;
 public sealed class TraderLocaleResolver
 {
     private readonly IGlobalLocaleCatalog _locale;
+    private readonly TradersTable? _traders;
 
-    public TraderLocaleResolver(IGlobalLocaleCatalog locale)
+    public TraderLocaleResolver(IGlobalLocaleCatalog locale, TradersTable? traders = null)
     {
         _locale = locale;
+        _traders = traders;
     }
 
     public string GetNickname(string? traderIdOrAlias)
@@ -35,6 +39,22 @@ public sealed class TraderLocaleResolver
         if (EnglishFallbacks.TryGetTraderNickname(traderId, out var english))
         {
             return english;
+        }
+
+        if (_traders is not null
+            && MongoId.IsValidMongoId(traderId)
+            && (_traders.TryGetValue(new MongoId(traderId.ToLowerInvariant()), out var trader)
+                || _traders.TryGetValue(new MongoId(traderId), out trader)))
+        {
+            if (!string.IsNullOrWhiteSpace(trader?.Base?.Nickname))
+            {
+                return NormalizeSpecialNickname(trader.Base.Nickname.Trim(), activeLocale);
+            }
+
+            if (!string.IsNullOrWhiteSpace(trader?.Base?.Name))
+            {
+                return trader.Base.Name.Trim();
+            }
         }
 
         return traderId;

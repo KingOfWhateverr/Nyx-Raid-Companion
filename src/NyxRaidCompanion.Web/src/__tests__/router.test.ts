@@ -175,12 +175,12 @@ describe("router", () => {
     });
   });
 
-  it("supports legacy ?quest= fallback, prioritizes ?task=, and normalizes ?quest= via replaceState", () => {
+  it("ignores legacy ?quest= query param and reads canonical ?task= only", () => {
     expect(parseRouteFromLocation("?view=tree&trader=skier&quest=q-legacy")).toEqual({
       view: "tree",
       trader: "skier",
       map: null,
-      task: "q-legacy",
+      task: null,
       focus: null,
       tab: "overview",
       mode: "trader",
@@ -204,13 +204,8 @@ describe("router", () => {
     });
 
     const parsed = parseRouteFromLocation();
-    expect(parsed.task).toBe("q-legacy");
-    expect(replaceState).toHaveBeenCalledTimes(1);
-    expect(replaceState).toHaveBeenCalledWith(
-      null,
-      "",
-      "/raidboard?view=tasks&trader=prapor&task=q-legacy"
-    );
+    expect(parsed.task).toBeNull();
+    expect(replaceState).not.toHaveBeenCalled();
   });
 
   it("builds clean search strings and round-trips through parseRouteFromLocation", () => {

@@ -11,7 +11,8 @@ public sealed record RequiredItemInventoryStackDto(
     [property: JsonPropertyName("durabilityPercent")] double? DurabilityPercent = null,
     [property: JsonPropertyName("isEncoded")] bool? IsEncoded = null,
     [property: JsonPropertyName("equippedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long EquippedCount = 0,
-    [property: JsonPropertyName("dogtagSide"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DogtagSide = null);
+    [property: JsonPropertyName("dogtagSide"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DogtagSide = null,
+    [property: JsonPropertyName("carriedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long CarriedCount = 0);
 
 public sealed record RequiredItemInventoryVersionResponseDto(
     [property: JsonPropertyName("apiVersion")] string ApiVersion,
@@ -81,4 +82,17 @@ public sealed record RequiredItemInventoryResponseDto(
     [property: JsonPropertyName("categoryCounts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, RequiredItemCategoryCountDto>? CategoryCounts = null,
     [property: JsonPropertyName("loadout"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PmcLoadoutSnapshotDto? Loadout = null,
     [property: JsonPropertyName("ownedKeys"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OwnedKeyStatusDto>? OwnedKeys = null,
-    [property: JsonPropertyName("cashBalances"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashBalancesDto? CashBalances = null);
+    [property: JsonPropertyName("cashBalances"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashBalancesDto? CashBalances = null,
+    [property: JsonPropertyName("scavItems")] IReadOnlyList<ScavInventoryItemDto>? ScavItems = null,
+    [property: JsonPropertyName("categoryMatchedItemNames")] IReadOnlyDictionary<string, IReadOnlyList<string>>? CategoryMatchedItemNames = null,
+    [property: JsonPropertyName("stashWeaponDurabilities")] IReadOnlyList<StashWeaponDurabilityDto>? StashWeaponDurabilities = null);
+
+public sealed record ScavInventoryItemDto(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("label")] string? Label = null);
+
+public sealed record StashWeaponDurabilityDto(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("durability")] double Durability,
+    [property: JsonPropertyName("maxDurability")] double MaxDurability);

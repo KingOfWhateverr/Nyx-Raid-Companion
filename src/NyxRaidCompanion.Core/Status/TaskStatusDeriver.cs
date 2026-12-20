@@ -341,6 +341,26 @@ public sealed class TaskStatusDeriver
                     findIndex = j;
                     break;
                 }
+
+                if (findIndex is null && handHasTpls)
+                {
+                    for (var j = handIndex + 1; j < objectives.Count; j++)
+                    {
+                        var candidate = objectives[j];
+                        if (!IsFindObjective(candidate.TaskType) || pairedFindIndexes.Contains(j))
+                        {
+                            continue;
+                        }
+
+                        if (!SharesAnyTargetItemTpl(hand.TargetItemTpls, candidate.TargetItemTpls))
+                        {
+                            continue;
+                        }
+
+                        findIndex = j;
+                        break;
+                    }
+                }
             }
 
             if (findIndex is null)

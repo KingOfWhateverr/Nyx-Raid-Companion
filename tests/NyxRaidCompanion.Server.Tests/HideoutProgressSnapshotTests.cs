@@ -339,7 +339,7 @@ public sealed class HideoutProgressSnapshotTests
         Assert.False(firReq.IsMet);
 
         var security = Assert.Single(response.Areas, a => a.Type == (int)HideoutAreas.Security);
-        Assert.False(security.CanUpgradeNow); // 0 requirements
+        Assert.True(security.CanUpgradeNow); // 0 requirements
         Assert.Null(security.NextStage!.ConstructionTimeSeconds);
 
         Assert.NotNull(response.CraftRecipes);

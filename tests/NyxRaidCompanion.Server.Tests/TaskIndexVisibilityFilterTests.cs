@@ -78,9 +78,10 @@ public sealed class TaskIndexVisibilityFilterTests
         bool halloween = true,
         bool mortar = true)
         => new(
-            ShowAllEventTasks: general,
-            ShowChristmasEventTasks: christmas,
-            ShowHalloweenEventTasks: halloween,
-            ShowMortarStrikesEventTasks: mortar,
-            ShowArenaTasks: true);
+            schemaVersion: 1,
+            christmasMode: christmas ? EventVisibilityModes.Show : EventVisibilityModes.Hide,
+            halloweenMode: halloween ? EventVisibilityModes.Show : EventVisibilityModes.Hide,
+            mortarStrikesMode: mortar ? EventVisibilityModes.Show : EventVisibilityModes.Hide,
+            otherEventsMode: general ? EventVisibilityModes.Show : EventVisibilityModes.Hide,
+            showArenaTasks: true);
 }

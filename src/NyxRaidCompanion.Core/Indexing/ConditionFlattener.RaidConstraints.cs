@@ -167,7 +167,7 @@ public static partial class ConditionFlattener
             distance ?? distanceMin ?? distanceMax,
             ReadDistinctStringList(node, "bodyPart"),
             ReadDistinctStringList(node, "weaponCaliber"),
-            ReadHealthEffects(node),
+            ReadHealthEffects(node, conditionType),
             distanceMin,
             distanceMax,
             exitStatuses,
@@ -230,7 +230,7 @@ public static partial class ConditionFlattener
             OneSessionOnly: oneSessionOnly);
     }
 
-    private static IReadOnlyList<JsonElement>? ReadHealthEffects(JsonElement node)
+    private static IReadOnlyList<JsonElement>? ReadHealthEffects(JsonElement node, string conditionType)
     {
         var effects = new List<JsonElement>();
         foreach (var key in new[] { "healthEffect", "healthEffects", "enemyHealthEffects", "buff" })
@@ -247,6 +247,28 @@ public static partial class ConditionFlattener
             else if (raw.ValueKind is JsonValueKind.Object or JsonValueKind.String)
             {
                 effects.Add(raw.Clone());
+            }
+        }
+
+        if (conditionType.Equals("HealthBuff", StringComparison.OrdinalIgnoreCase)
+            && TryGet(node, "target", out var buffTarget))
+        {
+            if (buffTarget.ValueKind == JsonValueKind.String)
+            {
+                if (!string.IsNullOrWhiteSpace(buffTarget.GetString()))
+                {
+                    effects.Add(buffTarget.Clone());
+                }
+            }
+            else if (buffTarget.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in buffTarget.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(entry.GetString()))
+                    {
+                        effects.Add(entry.Clone());
+                    }
+                }
             }
         }
 

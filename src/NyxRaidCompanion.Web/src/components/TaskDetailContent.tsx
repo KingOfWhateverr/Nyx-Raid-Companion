@@ -1,11 +1,17 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findCraftSuggestionsForTpls } from "../domain/hideoutIntel";
-import { computeGunsmithReadiness, type GunsmithReadinessResult } from "../domain/itemAllocation";
+import {
+  computeGunsmithReadiness,
+  evaluateGunsmithSpecPartRows,
+  type GunsmithReadinessResult,
+  isHandInObjectiveType,
+} from "../domain/itemAllocation";
 import { findHandInReadyObjectives } from "../domain/liveLoadout";
 import {
+  buildChoiceForkMap,
+  collectTaskDerankRisks,
   computeTargetPathCost,
-  evaluateTraderDerankRisks,
   getChoiceComparisonForTask,
 } from "../domain/progressionIntel";
 import {
@@ -20,7 +26,9 @@ import {
   getTaskStatus,
   getTrackableObjectives,
   isNonRaidMapId,
+  isTaskAvailableStatus,
   type LiveStatusMaps,
+  normalizeMapBucketId,
 } from "../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../domain/traderOffers";
 import { formatNumber, type Translator, t as translate } from "../i18n";
@@ -30,6 +38,7 @@ import { appStore, useAppStore } from "../state/store";
 import type {
   CashBalancesDto,
   ItemHandbookEntryDto,
+  MapBossSpawnDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskFailRuleDto,
@@ -50,6 +59,52 @@ import {
 } from "./StatusViews";
 import { TraderAvatar } from "./TraderBadge";
 import { TraderOffersBadge } from "./TraderOffersBadge";
+
+const RAW_ITEM_VARIANT_SUFFIX = /\s+—\s+variant\s+[a-f0-9]+\s*$/i;
+
+function RequiredItemOffers({
+  offers,
+  itemLabelsByTpl,
+  cashBalances,
+  requiresFir,
+  traderPurchasesAreFir,
+  t,
+}: {
+  offers: EvaluatedTraderOffer[];
+  itemLabelsByTpl: Map<string, string>;
+  cashBalances: CashBalancesDto | null | undefined;
+  requiresFir: boolean;
+  traderPurchasesAreFir: boolean;
+  t: Translator;
+}): JSX.Element {
+  const renderOffer = (item: EvaluatedTraderOffer) => {
+    const { offer } = item;
+    const label = itemLabelsByTpl.get(offer.itemTpl.trim().toLowerCase());
+    return (
+      <div key={`${offer.traderId}|${offer.assortId}|${offer.itemTpl}`}>
+        {label && <strong class="nrc-text-xs">{label}</strong>}
+        <TraderOffersBadge offers={[item]} cashBalances={cashBalances} compact />
+      </div>
+    );
+  };
+  const visibleLimit = 3;
+  return (
+    <div class="nrc-trader-offers-list">
+      {offers.slice(0, visibleLimit).map(renderOffer)}
+      {offers.length > visibleLimit && (
+        <details>
+          <summary class="nrc-trader-offers-more">
+            {t("traderOffer.showMore", { count: offers.length - visibleLimit })}
+          </summary>
+          <div class="nrc-trader-offers-list">{offers.slice(visibleLimit).map(renderOffer)}</div>
+        </details>
+      )}
+      {requiresFir && !traderPurchasesAreFir && (
+        <div class="nrc-trader-offers-fir-note">{t("traderOffer.nonFirWarning")}</div>
+      )}
+    </div>
+  );
+}
 
 interface TaskDetailContentProps {
   task: TaskBranchDto;
@@ -109,19 +164,43 @@ function formatComparison(
   return `${op} ${comp.value}${suffix}`;
 }
 
+function buildTarkovWikiUrl(title: string): string {
+  return `https://escapefromtarkov.fandom.com/wiki/${encodeURIComponent(title.trim().replace(/\s+/g, "_"))}`;
+}
+
+function tr(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) return res;
+  if (!params) return englishFallback;
+  return englishFallback.replace(/\{(\w+)\}/g, (_, k: string) =>
+    k in params ? String(params[k]) : `{${k}}`
+  );
+}
+
 export function WeaponAssemblyCard({
   spec,
   readiness,
   t,
+  locale = "en",
   resolveOffers,
   cashBalances,
 }: {
   spec: TaskWeaponAssemblyRequirementDto;
   readiness?: GunsmithReadinessResult | null;
   t: Translator;
+  locale?: string;
   resolveOffers?: (tpls: readonly string[]) => EvaluatedTraderOffer[];
   cashBalances?: CashBalancesDto | null;
 }): JSX.Element | null {
+  const specRows = readiness ? evaluateGunsmithSpecPartRows(spec, readiness) : null;
   const rows: Array<{ key: string; label: string; value: JSX.Element | string; wide?: boolean }> =
     [];
 
@@ -244,15 +323,17 @@ export function WeaponAssemblyCard({
       value: (
         <div class={hasAnyPartOffers ? "nrc-spec-part-list" : "nrc-spec-chip-wrap"}>
           {partEntries.map(({ lbl, tpl, idx, offers }) => {
-            const ownedCount = tpl && readiness ? (readiness.partOwnedByTpl[tpl] ?? 0) : null;
-            const owned = ownedCount !== null && ownedCount > 0;
+            const rowEval = specRows?.partRows[idx] ?? null;
+            const owned = rowEval ? rowEval.satisfied : false;
             const chip = (
               <span
                 key={`${tpl ?? lbl}-${idx}`}
-                class={`nrc-stash-tag ${ownedCount === null ? "" : owned ? "is-owned" : "is-missing"}`}
+                class={`nrc-stash-tag ${rowEval === null ? "" : owned ? "is-owned" : "is-missing"}`}
               >
-                {ownedCount !== null && (owned ? "✓ " : "· ")}
+                {rowEval !== null && (owned ? "✓ " : "· ")}
                 {lbl}
+                {rowEval !== null &&
+                  ` (${formatNumber(rowEval.allocatedCount, locale)}/${formatNumber(rowEval.requiredCount, locale)})`}
               </span>
             );
             if (!hasAnyPartOffers) {
@@ -285,16 +366,17 @@ export function WeaponAssemblyCard({
         <span class="nrc-spec-chip-wrap">
           {catLabels.map((lbl, idx) => {
             const catId = catIds[idx];
-            const ownedCount =
-              catId && readiness ? (readiness.categoryOwnedById[catId] ?? 0) : null;
-            const owned = ownedCount !== null && ownedCount > 0;
+            const catEval = specRows?.categoryRows[idx] ?? null;
+            const owned = catEval ? catEval.satisfied : false;
             return (
               <span
                 key={`${catId ?? lbl}-${idx}`}
-                class={`nrc-stash-tag ${ownedCount === null ? "" : owned ? "is-owned" : "is-missing"}`}
+                class={`nrc-stash-tag ${catEval === null ? "" : owned ? "is-owned" : "is-missing"}`}
               >
-                {ownedCount !== null && (owned ? "✓ " : "· ")}
+                {catEval !== null && (owned ? "✓ " : "· ")}
                 {lbl}
+                {catEval !== null &&
+                  ` (${formatNumber(catEval.allocatedCount, locale)}/${formatNumber(catEval.requiredCount, locale)})`}
               </span>
             );
           })}
@@ -450,6 +532,65 @@ function RewardList({
   );
 }
 
+const BOSS_TARGET_ALIASES: Record<string, string> = {
+  knight: "goons",
+  bigpipe: "goons",
+  birdeye: "goons",
+  bossknight: "goons",
+  followerbigpipe: "goons",
+  followerbirdeye: "goons",
+  gluhar: "glukhar",
+  kolontay: "kollontay",
+  cultist: "cultists",
+  sectantwarrior: "cultists",
+  raider: "raiders",
+  rogue: "rogues",
+};
+
+function normalizeBossTarget(target: string): string {
+  const key = target
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/^the(?=goons$)/, "");
+  return BOSS_TARGET_ALIASES[key] ?? key;
+}
+
+function collectBossSpawns(
+  objectives: ReturnType<typeof flattenObjectives>,
+  spawnsByMap: Record<string, MapBossSpawnDto[]> | undefined,
+  mapById: BuiltTaskIndex["mapById"]
+) {
+  const matches = new Map<string, { spawn: MapBossSpawnDto; mapName: string }>();
+  if (!spawnsByMap) return matches;
+  for (const { node } of objectives) {
+    if (!/^(kills?|elimination)$/i.test(node.taskType ?? "") || !node.killTargets?.length) continue;
+    const targets = new Set(node.killTargets.map(normalizeBossTarget));
+    const mapIds = extractMapIdsFromRef(node.map)
+      .filter((id) => !isNonRaidMapId(id))
+      .map((id) => id.toLowerCase());
+    for (const [rawMapId, spawns] of Object.entries(spawnsByMap)) {
+      const mapId = normalizeMapBucketId(rawMapId) ?? rawMapId;
+      if (mapIds.length > 0 && !mapIds.includes(mapId.toLowerCase())) continue;
+      for (const spawn of spawns) {
+        if (
+          !targets.has(normalizeBossTarget(spawn.bossId)) &&
+          !targets.has(normalizeBossTarget(spawn.displayName))
+        )
+          continue;
+        const key = `${mapId}/${spawn.bossId}`;
+        matches.set(key, {
+          spawn,
+          mapName:
+            mapById.get(mapId)?.name ||
+            (mapIds.length === 1 ? formatMapRefLabel(node.map) : "") ||
+            rawMapId,
+        });
+      }
+    }
+  }
+  return matches;
+}
+
 export function TaskDetailContent({
   task,
   taskIndex,
@@ -475,6 +616,8 @@ export function TaskDetailContent({
   const latestContextKeyRef = useRef(activeContextKey);
   latestContextKeyRef.current = activeContextKey;
   const savingNoteRef = useRef(false);
+  const hasNoteSaveErrorRef = useRef(false);
+  hasNoteSaveErrorRef.current = noteStatus?.kind === "error";
 
   useEffect(() => {
     const contextKey = `${state.selectedProfileId}::${task.taskId}`;
@@ -483,13 +626,14 @@ export function TaskDetailContent({
 
     if (contextChanged) {
       savingNoteRef.current = false;
+      hasNoteSaveErrorRef.current = false;
       setNoteDraft(savedNote);
       setIsNoteExpanded(Boolean(savedNote));
       setNoteStatus(null);
       return;
     }
 
-    if (!savingNoteRef.current) {
+    if (!savingNoteRef.current && !hasNoteSaveErrorRef.current) {
       setNoteDraft(savedNote);
       if (savedNote) {
         setIsNoteExpanded(true);
@@ -520,6 +664,10 @@ export function TaskDetailContent({
   }, [state.ownedKeys]);
 
   const title = getTaskDisplayTitle(task);
+  const wikiUrl =
+    !task.isModded && !state.repeatableTasks.some((repeatable) => repeatable.taskId === task.taskId)
+      ? buildTarkovWikiUrl((task as TaskBranchDto & { name?: string }).name || title)
+      : null;
   const trader = taskIndex.traderById.get(task.traderId);
   const traderColor = taskIndex.traderColorById.get(task.traderId) ?? "#64748b";
   const status = getTaskStatus(task.taskId, statusMaps);
@@ -533,15 +681,26 @@ export function TaskDetailContent({
   const flattened =
     taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
   const trackable = getTrackableObjectives(flattened);
+  const bossSpawns = collectBossSpawns(flattened, state.meta?.mapBossSpawns, taskIndex.mapById);
   const completedSet = statusMaps.completedConditionIdsByTaskId.get(task.taskId);
 
   const acceptDelay = formatDurationSeconds(
     task.acceptDelaySecondsMin ?? task.acceptDelaySecondsMax
   );
 
+  const choiceForkMap = useMemo(
+    () => buildChoiceForkMap(taskIndex, statusMaps, state.traderStatusById),
+    [taskIndex, statusMaps, state.traderStatusById]
+  );
+
+  const choiceFork = useMemo(
+    () => getChoiceComparisonForTask(task.taskId, choiceForkMap),
+    [task.taskId, choiceForkMap]
+  );
+
   const derankRisks = useMemo(
-    () => evaluateTraderDerankRisks(task, taskIndex, state.traderStatusById, "both"),
-    [task, taskIndex, state.traderStatusById]
+    () => collectTaskDerankRisks(task, taskIndex, state.traderStatusById, choiceFork, statusMaps),
+    [task, taskIndex, state.traderStatusById, choiceFork, statusMaps]
   );
 
   const pathCost = useMemo(() => {
@@ -554,11 +713,6 @@ export function TaskDetailContent({
       playerLevel
     );
   }, [status, task.taskId, taskIndex, statusMaps, state.traderStatusById, playerLevel]);
-
-  const choiceFork = useMemo(
-    () => getChoiceComparisonForTask(task.taskId, taskIndex, statusMaps, state.traderStatusById),
-    [task.taskId, taskIndex, statusMaps, state.traderStatusById]
-  );
 
   const handInSummary = useMemo(
     () =>
@@ -576,6 +730,10 @@ export function TaskDetailContent({
   // Prerequisites & follow-ups
   const prereqLinks = task.unlockedBy ?? [];
   const followUpLinks = task.leadsTo ?? [];
+  const briefing = task.description?.trim();
+  const showNote = isNoteExpanded || Boolean(savedNote);
+  const traderPurchasesAreFir =
+    state.meta?.traderPurchasesAreFir ?? state.meta?.traderPurchasesAreFoundInRaid ?? false;
 
   const nonTaskStartReqs = (task.startRequirements ?? []).filter(
     (r) => r.kind.toLowerCase() !== "task" && r.kind.toLowerCase() !== "quest"
@@ -597,7 +755,11 @@ export function TaskDetailContent({
         (required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0));
 
     const mapIds = extractMapIdsFromRef(obj.map);
+    const isHandIn = isHandInObjectiveType(obj.taskType);
+    const visibleMapIds = isHandIn ? mapIds.filter((id) => id.toLowerCase() !== "hand_in") : mapIds;
     const mapLabel = formatMapRefLabel(obj.map, taskIndex.mapById);
+    const showMapLabel =
+      mapIds.length === 0 && mapLabel && !(isHandIn && /^hand[ _-]in$/i.test(mapLabel));
     const assemblyReadiness = obj.weaponAssembly
       ? computeGunsmithReadiness({ objectives: [obj] }, state.inventoryStacks, state.categoryCounts)
       : null;
@@ -622,8 +784,8 @@ export function TaskDetailContent({
               {obj.taskType && (
                 <span class="nrc-tag">{formatObjectiveTypeLabel(obj.taskType, locale)}</span>
               )}
-              {mapIds.length > 0 ? (
-                mapIds.map((mid) => (
+              {visibleMapIds.length > 0 ? (
+                visibleMapIds.map((mid) => (
                   <button
                     key={mid}
                     type="button"
@@ -631,14 +793,18 @@ export function TaskDetailContent({
                     onClick={() =>
                       isNonRaidMapId(mid)
                         ? appStore.navigate({ view: "tasks", mode: "map", map: mid, task: null })
-                        : appStore.openRaidPrepForMap(mid)
+                        : appStore.openRaidPrepForMap(mid, {
+                            pinnedOnly:
+                              state.raidPrepPinnedOnly && state.pinnedTaskIds.has(task.taskId),
+                            includeAvailable: isTaskAvailableStatus(status) ? true : undefined,
+                          })
                     }
                     title={t("detail.openInMapTitle")}
                   >
                     {taskIndex.mapById.get(mid)?.name ?? mid}
                   </button>
                 ))
-              ) : mapLabel ? (
+              ) : showMapLabel ? (
                 <span class="nrc-tag">{mapLabel}</span>
               ) : null}
               <RaidConstraintsPills constraints={obj.raidConstraints} />
@@ -668,8 +834,31 @@ export function TaskDetailContent({
         {obj.requiredItems && obj.requiredItems.length > 0 && (
           <div class="nrc-obj-items">
             {obj.requiredItems.map((req, rIdx) => {
+              const labels = req.targetItemLabels ?? [];
+              const largeItemList = labels.length > 3;
+              const acceptedLabels = largeItemList
+                ? [
+                    ...new Set(
+                      labels
+                        .map((name) => name?.replace(RAW_ITEM_VARIANT_SUFFIX, "").trim())
+                        .filter((name): name is string => Boolean(name))
+                    ),
+                  ]
+                : [];
+              const acceptedCount = formatNumber(acceptedLabels.length, locale);
+              const more = acceptedLabels.length - 2;
               const label =
-                req.targetItemLabels?.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
+                acceptedLabels.length > 0
+                  ? [
+                      acceptedLabels.slice(0, 2).join(" / "),
+                      more > 0 ? t("common.moreCount", { count: formatNumber(more, locale) }) : "",
+                      tr(t, "detail.acceptedItemCount", "({count} accepted)", {
+                        count: acceptedCount,
+                      }),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  : labels.filter(Boolean).join(" / ") || req.targetItemTpls.join(" / ");
               let itemIconUrl: string | null = null;
               for (const tpl of req.targetItemTpls ?? []) {
                 const icon = handbookByTpl.get(tpl.trim().toLowerCase())?.iconUrl;
@@ -687,8 +876,10 @@ export function TaskDetailContent({
                       statusMaps
                     )
                   : [];
+              const suppressOffers =
+                req.targetItemTpls.length > 3 && req.foundInRaid && !traderPurchasesAreFir;
               const traderOffers =
-                !isComplete && req.targetItemTpls.length > 0 && !req.isTaskItem
+                !isComplete && req.targetItemTpls.length > 0 && !req.isTaskItem && !suppressOffers
                   ? evaluateTraderOffersForTpls(req.targetItemTpls, {
                       traderOffers: state.meta?.traderOffers,
                       taskIndex,
@@ -719,17 +910,49 @@ export function TaskDetailContent({
                     ) : null}
                     {req.isEncoded ? <span class="nrc-mono">{t("common.encoded")}</span> : null}
                   </span>
+                  {largeItemList && acceptedLabels.length > 0 && (
+                    <details class="nrc-text-xs" style={{ flexBasis: "100%" }}>
+                      <summary style={{ cursor: "pointer" }}>
+                        {tr(t, "detail.showAcceptedItems", "Show accepted items ({count})", {
+                          count: acceptedCount,
+                        })}
+                      </summary>
+                      <ul>
+                        {acceptedLabels.map((name) => (
+                          <li key={name}>{name}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                   {craftSuggestions.length > 0 && (
                     <CraftSuggestionsBadge suggestions={craftSuggestions} compact />
                   )}
                   {traderOffers.length > 0 && (
                     <div class="nrc-obj-item-offers">
-                      <TraderOffersBadge
-                        offers={traderOffers}
-                        cashBalances={state.cashBalances}
-                        requiresFir={req.foundInRaid}
-                        compact
-                      />
+                      {req.targetItemTpls.length > 1 ? (
+                        <RequiredItemOffers
+                          offers={traderOffers}
+                          itemLabelsByTpl={
+                            new Map(
+                              req.targetItemTpls.map((tpl, index) => [
+                                tpl.trim().toLowerCase(),
+                                labels[index]?.trim() || "",
+                              ])
+                            )
+                          }
+                          cashBalances={state.cashBalances}
+                          requiresFir={req.foundInRaid}
+                          traderPurchasesAreFir={traderPurchasesAreFir}
+                          t={t}
+                        />
+                      ) : (
+                        <TraderOffersBadge
+                          offers={traderOffers}
+                          cashBalances={state.cashBalances}
+                          requiresFir={req.foundInRaid}
+                          compact
+                        />
+                      )}
                     </div>
                   )}
                 </div>
@@ -743,6 +966,7 @@ export function TaskDetailContent({
             spec={obj.weaponAssembly}
             readiness={assemblyReadiness}
             t={t}
+            locale={locale}
             cashBalances={state.cashBalances}
             resolveOffers={
               !isComplete
@@ -776,12 +1000,16 @@ export function TaskDetailContent({
             size={34}
           />
           <div class="nrc-detail-title-wrap">
-            <h2 class="nrc-detail-title">{title}</h2>
+            <h2 class="nrc-detail-title" tabIndex={-1}>
+              {title}
+            </h2>
             <div class="nrc-detail-meta">
               <span style={{ color: traderColor, fontWeight: 600 }}>
                 {trader?.name ?? task.traderId}
               </span>
-              <span class="nrc-mono nrc-text-muted">{task.taskId}</span>
+              {Boolean((state as { showInternalIds?: boolean }).showInternalIds) && (
+                <span class="nrc-mono nrc-text-muted">{task.taskId}</span>
+              )}
             </div>
           </div>
         </div>
@@ -796,9 +1024,12 @@ export function TaskDetailContent({
           {task.minLevel !== null && (
             <span class="nrc-tag">{t("common.levelPlus", { level: task.minLevel })}</span>
           )}
-          {task.requiredSide && task.requiredSide.toLowerCase() !== "pmc" && (
-            <span class="nrc-tag">{task.requiredSide.toUpperCase()}</span>
-          )}
+          {(() => {
+            const reqSide = (task.requiredSide ?? "").trim().toLowerCase();
+            return reqSide === "usec" || reqSide === "bear" ? (
+              <span class="nrc-tag">{reqSide.toUpperCase()}</span>
+            ) : null;
+          })()}
           {isCollector ? (
             <span class="nrc-tag nrc-tag-kappa">{t("common.collector")}</span>
           ) : isKappa ? (
@@ -806,6 +1037,16 @@ export function TaskDetailContent({
           ) : null}
           {task.isModded && <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>}
           <EventCategoryBadge event={task.event} />
+          {Array.from(bossSpawns, ([key, { spawn, mapName }]) => (
+            <span
+              key={key}
+              class="nrc-tag nrc-tag-timegate"
+              title={spawn.isNightOnly ? "Night-only spawn" : undefined}
+            >
+              {spawn.displayName}: {formatNumber(spawn.spawnChance, locale)}% on {mapName}
+              {spawn.isNightOnly && " (night)"}
+            </span>
+          ))}
           {acceptDelay && (
             <span class="nrc-tag nrc-tag-timegate">
               <IconClock size={11} /> {t("detail.delay", { duration: acceptDelay })}
@@ -831,14 +1072,29 @@ export function TaskDetailContent({
             <IconCrosshair size={14} />
             <span>{t("detail.focusPath")}</span>
           </button>
+          {wikiUrl && (
+            <a
+              href={wikiUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="nrc-btn nrc-btn-xs nrc-wiki-link"
+              title={tr(
+                t,
+                "detail.wikiTooltip",
+                "Open on Escape from Tarkov Wiki (note: live wiki may differ slightly from SPT 4.1 or mod overrides)"
+              )}
+            >
+              {tr(t, "detail.wikiLink", "Wiki ↗")}
+            </a>
+          )}
         </div>
 
         {!imgFailed && (
-          <div class="nrc-task-briefing-photo-wrap">
+          <div class="nrc-task-banner-wrap nrc-task-briefing-photo-wrap">
             <img
               src={`/raidboard/assets/tasks/${encodeURIComponent(task.taskId)}`}
               alt={title}
-              class="nrc-task-briefing-photo"
+              class="nrc-task-banner nrc-task-briefing-photo"
               loading="lazy"
               onError={() => setImgFailed(true)}
             />
@@ -846,31 +1102,37 @@ export function TaskDetailContent({
         )}
       </div>
 
-      {task.description?.trim() && (
-        <section class="nrc-detail-section nrc-task-briefing-section">
-          <button
-            type="button"
-            class="nrc-btn nrc-btn-xs"
-            aria-expanded={briefingExpanded}
-            onClick={() => setBriefingExpanded((v) => !v)}
-          >
-            {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
-          </button>
-          {briefingExpanded && (
-            <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">
-              {task.description.trim()}
-            </p>
+      {(briefing || !showNote) && (
+        <div class="nrc-detail-toggle-row nrc-note-toggle-row nrc-tag-row">
+          {briefing && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              aria-expanded={briefingExpanded}
+              onClick={() => setBriefingExpanded((v) => !v)}
+            >
+              {briefingExpanded ? t("raidPrep.briefingHide") : t("raidPrep.briefingShow")}
+            </button>
           )}
+          {!showNote && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs"
+              onClick={() => setIsNoteExpanded(true)}
+            >
+              {t("notes.addPrompt")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {briefing && briefingExpanded && (
+        <section class="nrc-detail-section nrc-task-briefing-section">
+          <p class="nrc-task-briefing-text nrc-text-secondary nrc-text-sm">{briefing}</p>
         </section>
       )}
 
-      {!isNoteExpanded && !savedNote ? (
-        <div class="nrc-note-toggle-row">
-          <button type="button" class="nrc-btn nrc-btn-xs" onClick={() => setIsNoteExpanded(true)}>
-            {t("notes.addPrompt")}
-          </button>
-        </div>
-      ) : (
+      {showNote && (
         <section class="nrc-detail-section nrc-note-panel">
           <div class="nrc-detail-key-main">
             <h3 class="nrc-section-heading">{t("notes.heading")}</h3>
@@ -938,7 +1200,7 @@ export function TaskDetailContent({
               <button
                 type="button"
                 class="nrc-btn nrc-btn-primary nrc-btn-xs"
-                disabled={noteDraft.trim() === savedNote.trim()}
+                disabled={noteStatus?.kind !== "error" && noteDraft.trim() === savedNote.trim()}
                 onClick={() => {
                   const trimmed = noteDraft.trim();
                   const saveContext = `${state.selectedProfileId}::${task.taskId}`;
@@ -987,10 +1249,9 @@ export function TaskDetailContent({
           <h3 class="nrc-section-heading">{t("pathCost.heading")}</h3>
           <div class="nrc-chip-wrap nrc-mono">
             <span class="nrc-tag">
-              {t("pathCost.summary", {
+              {tr(t, "pathCost.summaryNoDelay", "{count} remaining · Lv {level}", {
                 count: pathCost.remainingTaskCount,
                 level: pathCost.maxMinLevel || playerLevel,
-                hours: Math.round((pathCost.criticalPathTimeGateSeconds / 3600) * 10) / 10,
               })}
             </span>
             {pathCost.levelDelta > 0 && (
@@ -1000,9 +1261,7 @@ export function TaskDetailContent({
             )}
             {pathCost.criticalPathTimeGateSeconds > 0 && (
               <span class="nrc-tag nrc-tag-timegate">
-                {t("pathCost.timeGate", {
-                  duration: formatDurationSeconds(pathCost.criticalPathTimeGateSeconds),
-                })}
+                ~{formatDurationSeconds(pathCost.criticalPathTimeGateSeconds)}
               </span>
             )}
             {pathCost.unmetTraderRequirements.map((req) => (
@@ -1171,38 +1430,92 @@ export function TaskDetailContent({
           <div class="nrc-detail-keys-list">
             {task.requiredKeys.map((keyReq, idx) => {
               const owned = ownedKeyByTpl.get(keyReq.templateId.toLowerCase());
-              const inPouchCount = owned?.inPouchCount ?? 0;
-              const carriedCount = owned?.carriedCount ?? 0;
-              const inStash = owned?.inStashCount ?? 0;
-              const isReady = inPouchCount > 0 || carriedCount > 0;
-              const statusPill =
-                inPouchCount > 0
-                  ? { className: "is-pouch", text: translate(locale, "keys.statusInPouch") }
-                  : carriedCount > 0
+              const inPouchCount = Math.max(0, owned?.inPouchCount ?? 0);
+              const carriedCount = Math.max(0, owned?.carriedCount ?? 0);
+              const inStashCount = Math.max(0, owned?.inStashCount ?? 0);
+              const exhaustedCount = Math.max(0, owned?.exhaustedCount ?? 0);
+              const totalOwned = inPouchCount + carriedCount + inStashCount;
+              const totalIncludingExhausted = totalOwned + exhaustedCount;
+
+              const maxUses =
+                totalIncludingExhausted > 0 && owned?.maxUses != null && owned.maxUses > 0
+                  ? owned.maxUses
+                  : null;
+              const normalizeUses = (raw: number | null | undefined): number | null => {
+                if (raw == null || !Number.isFinite(raw)) return null;
+                if (owned?.maxUses != null && owned.maxUses <= 0) return null;
+                return Math.max(0, raw);
+              };
+              const rawRemainingUses =
+                totalIncludingExhausted > 0 ? normalizeUses(owned?.remainingUses) : null;
+              const pouchRemainingUses =
+                inPouchCount > 0 ? normalizeUses(owned?.pouchRemainingUses) : null;
+              const carriedRemainingUses =
+                carriedCount > 0 ? normalizeUses(owned?.carriedRemainingUses) : null;
+              const stashRemainingUses =
+                inStashCount > 0 ? normalizeUses(owned?.stashRemainingUses) : null;
+
+              const pouchEffectiveUses = pouchRemainingUses ?? rawRemainingUses;
+              const carriedEffectiveUses = carriedRemainingUses ?? rawRemainingUses;
+              const stashEffectiveUses = stashRemainingUses ?? rawRemainingUses;
+
+              const usableInPouch = inPouchCount > 0 && (pouchEffectiveUses ?? 1) > 0;
+              const usableCarried = carriedCount > 0 && (carriedEffectiveUses ?? 1) > 0;
+              const usableInStash = inStashCount > 0 && (stashEffectiveUses ?? 1) > 0;
+              const hasUsableCopy = usableInPouch || usableCarried || usableInStash;
+              const isExhausted =
+                !hasUsableCopy &&
+                (exhaustedCount > 0 ||
+                  (totalIncludingExhausted > 0 &&
+                    rawRemainingUses !== null &&
+                    rawRemainingUses <= 0));
+
+              const effectiveRemainingUses = usableInPouch
+                ? pouchEffectiveUses
+                : usableCarried
+                  ? carriedEffectiveUses
+                  : usableInStash
+                    ? stashEffectiveUses
+                    : isExhausted
+                      ? 0
+                      : null;
+
+              const statusPill = usableInPouch
+                ? { className: "is-pouch", text: translate(locale, "keys.statusInPouch") }
+                : usableCarried
+                  ? {
+                      className: "is-carried is-pouch",
+                      text: translate(locale, "keys.statusCarried"),
+                    }
+                  : usableInStash
                     ? {
-                        className: "is-carried is-pouch",
-                        text: translate(locale, "keys.statusCarried"),
+                        className: "is-stash",
+                        text: translate(locale, "keys.statusInStash", {
+                          count: formatNumber(inStashCount, locale),
+                        }),
                       }
-                    : inStash > 0
+                    : isExhausted
                       ? {
-                          className: "is-stash",
-                          text: translate(locale, "keys.statusInStash", {
-                            count: formatNumber(inStash, locale),
-                          }),
+                          className: "is-missing is-exhausted",
+                          text:
+                            maxUses !== null
+                              ? tr(t, "keys.statusExhausted", "Exhausted (0/{maxUses})", {
+                                  maxUses: formatNumber(maxUses, locale),
+                                })
+                              : tr(t, "keys.statusExhaustedSimple", "Exhausted (0 uses)"),
                         }
                       : { className: "is-missing", text: translate(locale, "keys.statusMissing") };
-              const keyOffers =
-                !isReady && inStash === 0
-                  ? evaluateTraderOffersForTpls([keyReq.templateId], {
-                      traderOffers: state.meta?.traderOffers,
-                      taskIndex,
-                      statusMaps,
-                      traderStatusById: state.traderStatusById,
-                      inventoryStacks: state.inventoryStacks,
-                      cashBalances: state.cashBalances,
-                      localeCode: locale,
-                    })
-                  : [];
+              const keyOffers = !hasUsableCopy
+                ? evaluateTraderOffersForTpls([keyReq.templateId], {
+                    traderOffers: state.meta?.traderOffers,
+                    taskIndex,
+                    statusMaps,
+                    traderStatusById: state.traderStatusById,
+                    inventoryStacks: state.inventoryStacks,
+                    cashBalances: state.cashBalances,
+                    localeCode: locale,
+                  })
+                : [];
               const mapLabel =
                 (keyReq.mapId ? taskIndex.mapById.get(keyReq.mapId)?.name : null) ?? keyReq.mapId;
 
@@ -1218,17 +1531,14 @@ export function TaskDetailContent({
                       {keyReq.optional && <span class="nrc-tag">{t("keys.optional")}</span>}
                     </div>
                     <div class="nrc-tag-row">
-                      {owned?.remainingUses !== null &&
-                        owned?.remainingUses !== undefined &&
-                        owned?.maxUses !== null &&
-                        owned?.maxUses !== undefined && (
-                          <span class="nrc-mono nrc-text-xs nrc-text-muted">
-                            {t("keys.usesRemaining", {
-                              remaining: formatNumber(owned.remainingUses, locale),
-                              max: formatNumber(owned.maxUses, locale),
-                            })}
-                          </span>
-                        )}
+                      {!isExhausted && effectiveRemainingUses !== null && maxUses !== null && (
+                        <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                          {t("keys.usesRemaining", {
+                            remaining: formatNumber(effectiveRemainingUses, locale),
+                            max: formatNumber(maxUses, locale),
+                          })}
+                        </span>
+                      )}
                       <span class={`nrc-tag nrc-key-status-badge ${statusPill.className}`}>
                         {statusPill.text}
                       </span>
@@ -1337,7 +1647,9 @@ export function TaskDetailContent({
 
         <section class="nrc-detail-section">
           <h3 class="nrc-section-heading">
-            {t("detail.unlocksHeading", { count: followUpLinks.length })}
+            {tr(t, "detail.unlocksHeading", "Unlocks ({count})", {
+              count: followUpLinks.length,
+            }).replace("Unlocks / Follow-ups", "Unlocks")}
           </h3>
           {followUpLinks.length === 0 ? (
             <p class="nrc-text-muted nrc-text-sm">{t("detail.noUnlocks")}</p>
@@ -1351,21 +1663,36 @@ export function TaskDetailContent({
                   : "#64748b";
                 const dstStatus = getTaskStatus(link.targetTaskId, statusMaps);
                 const delay = formatDurationSeconds(link.availableAfterSeconds);
+                const trigger = formatTriggerLabel(link.trigger, locale, link.targetStatuses);
+                let triggerLabel = trigger;
+                if (trigger === t("trigger.onComplete")) triggerLabel = "";
+                else if (trigger === formatTriggerLabel("OnAcceptCompleteOrFail", locale)) {
+                  triggerLabel = t("trigger.onAccept");
+                } else if (trigger === t("trigger.onCompleteOrFail")) {
+                  triggerLabel = tr(t, "trigger.onFinish", "On Finish");
+                }
                 return (
                   <button
                     key={`${link.targetTaskId}-${link.trigger}`}
                     type="button"
-                    class="nrc-task-link-card"
+                    class="nrc-link-row nrc-unlock-row nrc-task-link-card"
                     onClick={() => onSelectTask(link.targetTaskId)}
                   >
-                    <span class="nrc-trader-dot" style={{ backgroundColor: dstColor }} />
-                    <span class="nrc-task-link-title">
-                      {dst ? getTaskDisplayTitle(dst) : link.targetTaskId}
+                    <span class="nrc-tag-row">
+                      <span class="nrc-trader-dot" style={{ backgroundColor: dstColor }} />
+                      <span class="nrc-task-link-title">
+                        {dst ? getTaskDisplayTitle(dst) : link.targetTaskId}
+                      </span>
+                      <span class="nrc-text-muted nrc-text-xs">{dstTrader?.name}</span>
                     </span>
-                    <span class="nrc-text-muted nrc-text-xs">{dstTrader?.name}</span>
-                    <span class="nrc-trigger-pill">{formatTriggerLabel(link.trigger, locale)}</span>
-                    {delay && <span class="nrc-timegate-pill">+{delay}</span>}
-                    <TaskStatusBadge status={dstStatus} compact />
+                    <span
+                      class="nrc-tag-row"
+                      style={{ marginInlineStart: "auto", justifyContent: "flex-end" }}
+                    >
+                      {triggerLabel && <span class="nrc-trigger-pill">{triggerLabel}</span>}
+                      {delay && <span class="nrc-timegate-pill">+{delay}</span>}
+                      <TaskStatusBadge status={dstStatus} compact />
+                    </span>
                   </button>
                 );
               })}

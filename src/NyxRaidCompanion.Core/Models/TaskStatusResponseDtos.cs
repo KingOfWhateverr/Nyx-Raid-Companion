@@ -45,7 +45,9 @@ public sealed record TaskStatusProfileDto(
     [property: JsonPropertyName("nickname")] string Nickname,
     [property: JsonPropertyName("side")] string Side,
     [property: JsonPropertyName("level")] int Level,
-    [property: JsonPropertyName("experience")] long Experience = 0
+    [property: JsonPropertyName("experience")] long Experience = 0,
+    [property: JsonPropertyName("prestigeLevel")] int PrestigeLevel = 0,
+    [property: JsonPropertyName("prestige")] ProfilePrestigeSummaryDto? Prestige = null
 );
 
 public sealed record TaskStatusTraderInfoDto(

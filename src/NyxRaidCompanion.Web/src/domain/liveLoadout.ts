@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../i18n";
 import type {
   AchievementEntryDto,
   AchievementProgressResponseDto,
@@ -25,6 +26,8 @@ import {
 } from "./itemAllocation";
 import {
   collectMapExfilRequirements,
+  isBringIntoRaidObjectiveType,
+  isOperationalTaskExpired,
   objectiveMatchesMap,
   type RaidPrepExfilRequirement,
   type RaidPrepOptions,
@@ -51,14 +54,13 @@ import {
 // Shared Constants & Normalization Helpers
 // ---------------------------------------------------------------------------
 
-const BRING_OR_PLANT_TYPES = new Set([
-  "placebeacon",
-  "leaveitematlocation",
+const TASK_ITEM_PLANT_TYPES = new Set([
   "placeitem",
-  "launchflare",
+  "plant",
+  "leaveitematlocation",
+  "leaveitematlocationcondition",
+  "placebeacon",
 ]);
-
-const TASK_ITEM_PLANT_TYPES = new Set(["placeitem", "leaveitematlocation", "placebeacon"]);
 
 const MAX_DIFF_BATCH_EVENTS = 30;
 
@@ -375,6 +377,35 @@ export type LoadoutCheckKind =
   | "forbidden_mod"
   | "forbidden_gear";
 
+export type LoadoutGuidanceKind =
+  | "bring_ready"
+  | "bring_pack_from_stash"
+  | "bring_partial"
+  | "bring_missing"
+  | "task_item_ready"
+  | "task_item_transfer_from_stash"
+  | "task_item_partial"
+  | "task_item_missing"
+  | "exfil_fee_ready"
+  | "exfil_fee_pack_from_stash"
+  | "exfil_fee_missing"
+  | "weapon_equipped"
+  | "weapon_in_stash"
+  | "weapon_missing"
+  | "weapon_mod_mounted"
+  | "weapon_mod_has_forbidden"
+  | "weapon_mod_in_stash"
+  | "weapon_mod_partial"
+  | "weapon_mod_missing"
+  | "forbidden_mod_remove"
+  | "equipment_equipped"
+  | "equipment_partial_in_stash"
+  | "equipment_in_stash"
+  | "equipment_partial_worn"
+  | "equipment_partial_stash"
+  | "equipment_missing"
+  | "forbidden_gear_remove";
+
 export interface RaidLoadoutCheckItem {
   id: string;
   kind: LoadoutCheckKind;
@@ -386,6 +417,8 @@ export interface RaidLoadoutCheckItem {
   objectiveText: string;
   label: string;
   detail: string;
+  guidanceKind?: LoadoutGuidanceKind;
+  guidanceParams?: Record<string, string | number>;
   neededCount?: number;
   packedCount?: number;
   inStashCount?: number;
@@ -414,6 +447,10 @@ export interface RaidLoadoutEvaluation {
   attentionCount: number;
   missingCount: number;
   forbiddenCount: number;
+  missingMandatoryKeyCount: number;
+  stashMandatoryKeyCount: number;
+  blockedRequiredExfilCount: number;
+  stashRequiredExfilCount: number;
   overallStatus: "ready" | "attention" | "missing" | "forbidden" | "unavailable";
 }
 
@@ -492,7 +529,11 @@ function collectLoadoutObjectives(
     }
   }
 
+  const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
   for (const rq of options.repeatableTasks ?? []) {
+    if (isOperationalTaskExpired(rq, nowSec)) {
+      continue;
+    }
     const isIncludedStatus =
       isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) {
@@ -657,7 +698,14 @@ function evaluateModGroupsAgainstStashAndWeapons(
   candidateWeapons: readonly EquippedWeaponSnapshotDto[],
   ownedCountByTpl: ReadonlyMap<string, number>,
   labelResolver: ReadonlyMap<string, string>
-): { status: LoadoutCheckStatus; matchedItems: string[]; missingItems: string[]; detail: string } {
+): {
+  status: LoadoutCheckStatus;
+  matchedItems: string[];
+  missingItems: string[];
+  detail: string;
+  guidanceKind: LoadoutGuidanceKind;
+  guidanceParams: Record<string, string | number>;
+} {
   const candidateModTpls = new Set<string>();
   for (const w of candidateWeapons) {
     const wtpl = normalizeTpl(w.templateId);
@@ -706,20 +754,26 @@ function evaluateModGroupsAgainstStashAndWeapons(
   }
 
   if (bestAllAvailable) {
+    const missingItems = dedupePreserveCase(bestMissing);
     return {
       status: "pack_from_stash",
       matchedItems: dedupePreserveCase(bestMatched),
-      missingItems: dedupePreserveCase(bestMissing),
+      missingItems,
       detail: `Required mod(s) owned in stash (${bestMissing.join(", ")}) — attach before raid`,
+      guidanceKind: "weapon_mod_in_stash",
+      guidanceParams: { items: missingItems.join(", ") },
     };
   }
 
   if (bestMatched.length > 0 || bestScore > 0) {
+    const missingItems = dedupePreserveCase(bestMissing);
     return {
       status: "partial",
       matchedItems: dedupePreserveCase(bestMatched),
-      missingItems: dedupePreserveCase(bestMissing),
+      missingItems,
       detail: `Missing required mod(s): ${bestMissing.join(", ")}`,
+      guidanceKind: "weapon_mod_partial",
+      guidanceParams: { items: missingItems.join(", ") },
     };
   }
 
@@ -728,6 +782,8 @@ function evaluateModGroupsAgainstStashAndWeapons(
     matchedItems: [],
     missingItems: dedupePreserveCase(bestMissing),
     detail: "No matching weapon mod equipped or owned in stash",
+    guidanceKind: "weapon_mod_missing",
+    guidanceParams: {},
   };
 }
 
@@ -804,15 +860,18 @@ interface StackPoolEntry {
   stack: RequiredItemInventoryStackDto;
   tpl: string;
   remaining: number;
+  remainingCarried: number;
   idx: number;
 }
 
 interface SharedLoadoutInventoryPool {
   carriedPool: CarriedPoolEntry[];
   stackPool: StackPoolEntry[];
+  hasStackCarriedCounts: boolean;
   remainingTaskRaid: TaskInventoryItemDto[];
   remainingTaskStash: TaskInventoryItemDto[];
   cashRemainingByTpl: Map<string, number>;
+  carriedCashRemainingByTpl: Map<string, number>;
 }
 
 function createSharedLoadoutInventoryPool(
@@ -841,23 +900,31 @@ function createSharedLoadoutInventoryPool(
 
   const stackPool: StackPoolEntry[] = [];
   const rawStacks = inventoryStacks ?? [];
+  const hasStackCarriedCounts = rawStacks.some((s) => typeof s.carriedCount === "number");
   for (let i = 0; i < rawStacks.length; i++) {
     const stack = rawStacks[i];
     const tpl = normalizeTpl(stack.templateId);
     if (!tpl || stack.count <= 0) continue;
+    const remainingCarried = Math.min(stack.count, Math.max(0, stack.carriedCount ?? 0));
     stackPool.push({
       stack,
       tpl,
       remaining: stack.count,
+      remainingCarried,
       idx: i,
     });
   }
 
   const cashRemainingByTpl = new Map<string, number>();
+  const carriedCashRemainingByTpl = new Map<string, number>();
   for (const cashTpl of [CASH_ROUBLES_TPL, CASH_DOLLARS_TPL, CASH_EUROS_TPL]) {
     let stackTotal = 0;
+    let stackCarriedTotal = 0;
     for (const entry of stackPool) {
-      if (entry.tpl === cashTpl) stackTotal += entry.remaining;
+      if (entry.tpl === cashTpl) {
+        stackTotal += entry.remaining;
+        stackCarriedTotal += entry.remainingCarried;
+      }
     }
     let carriedTotal = 0;
     for (const entry of carriedPool) {
@@ -868,17 +935,24 @@ function createSharedLoadoutInventoryPool(
       carriedTotal,
       getCashBalanceForTemplate(cashTpl, cashBalances)
     );
-    if (cashTotal > stackTotal) {
-      cashRemainingByTpl.set(cashTpl, cashTotal - stackTotal);
+    const extraCash = Math.max(0, cashTotal - stackTotal);
+    if (extraCash > 0) {
+      cashRemainingByTpl.set(cashTpl, extraCash);
+    }
+    const extraCarriedCash = Math.min(extraCash, Math.max(0, carriedTotal - stackCarriedTotal));
+    if (extraCarriedCash > 0) {
+      carriedCashRemainingByTpl.set(cashTpl, extraCarriedCash);
     }
   }
 
   return {
     carriedPool,
     stackPool,
+    hasStackCarriedCounts,
     remainingTaskRaid: [...(loadout.taskRaidItems ?? [])],
     remainingTaskStash: [...(loadout.taskStashItems ?? [])],
     cashRemainingByTpl,
+    carriedCashRemainingByTpl,
   };
 }
 
@@ -916,16 +990,19 @@ function claimFromSharedInventoryPool(
   });
 
   let extraCashAvailable = 0;
+  let extraCarriedCashAvailable = 0;
   if (!requiresFir && !qualifiersActive) {
     for (const tpl of tplSet) {
       extraCashAvailable += pool.cashRemainingByTpl.get(tpl) ?? 0;
+      extraCarriedCashAvailable += pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
     }
   }
 
   const totalFromStacks =
     matchingStacks.reduce((sum, entry) => sum + entry.remaining, 0) + extraCashAvailable;
 
-  // Measure matching carried units (respecting foundInRaid -> firCount, and bounding by qualifying stacks when qualifiers are active)
+  // Measure matching carried units (strictly from stack-qualified carriedCount when provided by server snapshots,
+  // preserving legacy fallback for mock fixtures that omit carriedCount on stacks).
   const matchingCarried = pool.carriedPool.filter((entry) => {
     if (!tplSet.has(entry.tpl)) return false;
     const avail = requiresFir ? entry.remainingFir : entry.remainingNonFir + entry.remainingFir;
@@ -937,9 +1014,12 @@ function claimFromSharedInventoryPool(
       sum + (requiresFir ? entry.remainingFir : entry.remainingNonFir + entry.remainingFir),
     0
   );
-  const effectiveCarriedAvailable = qualifiersActive
-    ? Math.min(rawCarriedAvailable, totalFromStacks)
-    : rawCarriedAvailable;
+  const effectiveCarriedAvailable = pool.hasStackCarriedCounts
+    ? matchingStacks.reduce((sum, entry) => sum + entry.remainingCarried, 0) +
+      extraCarriedCashAvailable
+    : qualifiersActive
+      ? Math.min(rawCarriedAvailable, totalFromStacks)
+      : rawCarriedAvailable;
 
   const totalOwned = Math.max(totalFromStacks, effectiveCarriedAvailable);
   const packedToClaim = Math.min(needed, effectiveCarriedAvailable);
@@ -993,21 +1073,76 @@ function claimFromSharedInventoryPool(
   }
 
   // Claim up to `needed` total units from stackPool (+ cash supplement) so subsequent objectives share remaining inventory
-  let stackUnitsToClaim = Math.min(needed, totalFromStacks);
-  for (const entry of matchingStacks) {
-    if (stackUnitsToClaim <= 0) break;
-    const take = Math.min(stackUnitsToClaim, entry.remaining);
-    entry.remaining -= take;
-    stackUnitsToClaim -= take;
-  }
-  if (stackUnitsToClaim > 0 && !requiresFir && !qualifiersActive) {
-    for (const tpl of tplSet) {
+  if (pool.hasStackCarriedCounts) {
+    let carriedStackToClaim = packedToClaim;
+    for (const entry of matchingStacks) {
+      if (carriedStackToClaim <= 0) break;
+      const takeCarried = Math.min(carriedStackToClaim, entry.remainingCarried, entry.remaining);
+      if (takeCarried <= 0) continue;
+      entry.remainingCarried -= takeCarried;
+      entry.remaining -= takeCarried;
+      carriedStackToClaim -= takeCarried;
+    }
+    if (carriedStackToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (carriedStackToClaim <= 0) break;
+        const carriedCashRem = pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
+        if (carriedCashRem <= 0) continue;
+        const take = Math.min(carriedStackToClaim, carriedCashRem);
+        pool.carriedCashRemainingByTpl.set(tpl, carriedCashRem - take);
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        pool.cashRemainingByTpl.set(tpl, Math.max(0, cashRem - take));
+        carriedStackToClaim -= take;
+      }
+    }
+
+    let stashUnitsToClaim = Math.max(0, Math.min(needed, totalFromStacks) - packedToClaim);
+    for (const entry of matchingStacks) {
+      if (stashUnitsToClaim <= 0) break;
+      const stashAvail = Math.max(0, entry.remaining - entry.remainingCarried);
+      if (stashAvail <= 0) continue;
+      const take = Math.min(stashUnitsToClaim, stashAvail);
+      entry.remaining -= take;
+      stashUnitsToClaim -= take;
+    }
+    if (stashUnitsToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (stashUnitsToClaim <= 0) break;
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        const carriedCashRem = pool.carriedCashRemainingByTpl.get(tpl) ?? 0;
+        const stashCashRem = Math.max(0, cashRem - carriedCashRem);
+        if (stashCashRem <= 0) continue;
+        const take = Math.min(stashUnitsToClaim, stashCashRem);
+        pool.cashRemainingByTpl.set(tpl, cashRem - take);
+        stashUnitsToClaim -= take;
+      }
+    }
+    if (stashUnitsToClaim > 0) {
+      for (const entry of matchingStacks) {
+        if (stashUnitsToClaim <= 0) break;
+        const take = Math.min(stashUnitsToClaim, entry.remaining);
+        entry.remaining -= take;
+        entry.remainingCarried = Math.min(entry.remainingCarried, entry.remaining);
+        stashUnitsToClaim -= take;
+      }
+    }
+  } else {
+    let stackUnitsToClaim = Math.min(needed, totalFromStacks);
+    for (const entry of matchingStacks) {
       if (stackUnitsToClaim <= 0) break;
-      const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
-      if (cashRem <= 0) continue;
-      const take = Math.min(stackUnitsToClaim, cashRem);
-      pool.cashRemainingByTpl.set(tpl, cashRem - take);
+      const take = Math.min(stackUnitsToClaim, entry.remaining);
+      entry.remaining -= take;
       stackUnitsToClaim -= take;
+    }
+    if (stackUnitsToClaim > 0 && !requiresFir && !qualifiersActive) {
+      for (const tpl of tplSet) {
+        if (stackUnitsToClaim <= 0) break;
+        const cashRem = pool.cashRemainingByTpl.get(tpl) ?? 0;
+        if (cashRem <= 0) continue;
+        const take = Math.min(stackUnitsToClaim, cashRem);
+        pool.cashRemainingByTpl.set(tpl, cashRem - take);
+        stackUnitsToClaim -= take;
+      }
     }
   }
 
@@ -1056,15 +1191,39 @@ function evaluateExfilFeeCheck(
 
   let status: LoadoutCheckStatus;
   let detail: string;
+  let guidanceKind: LoadoutGuidanceKind;
+  let guidanceParams: Record<string, string | number>;
   if (packedOnPmc >= needed) {
     status = "ready";
     detail = `${packedOnPmc}/${needed} carried on PMC${containerSuffix} for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_ready";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      secured: inSecuredContainer,
+      special: inSpecialSlot,
+      exfil: exfil.displayName,
+    };
   } else if (totalOwned >= needed) {
     status = "pack_from_stash";
     detail = `${packedOnPmc}/${needed} carried · ${inStashCount} in stash — pack for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_pack_from_stash";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      stash: inStashCount,
+      exfil: exfil.displayName,
+    };
   } else {
     status = "missing";
     detail = `${totalOwned}/${needed} owned — bring ${itemLabel} for ${exfil.displayName}`;
+    guidanceKind = "exfil_fee_missing";
+    guidanceParams = {
+      owned: totalOwned,
+      needed,
+      item: itemLabel,
+      exfil: exfil.displayName,
+    };
   }
 
   const primaryTaskId = exfil.taskIds[0] ?? "";
@@ -1085,6 +1244,8 @@ function evaluateExfilFeeCheck(
     objectiveText: exfil.objectiveSummaries[0] || exfil.displayName,
     label: `${exfil.displayName} · ${itemLabel}`,
     detail,
+    guidanceKind,
+    guidanceParams,
     neededCount: needed,
     packedCount: packedOnPmc,
     inStashCount,
@@ -1101,6 +1262,7 @@ function evaluateExfilFeeCheck(
 function evaluateBringItemCheck(
   obj: NormalizedLoadoutObjective,
   req: TaskItemRequirementDto,
+  needed: number,
   pool: SharedLoadoutInventoryPool
 ): RaidLoadoutCheckItem | null {
   const tpls = normalizeTplList(req.targetItemTpls);
@@ -1110,11 +1272,6 @@ function evaluateBringItemCheck(
 
   const tplSet = new Set(tpls);
   const label = resolveRequirementLabel(req);
-  const baseQty = Math.max(1, req.quantity || 1);
-  const needed = Math.max(0, baseQty - Math.max(0, obj.currentProgress));
-  if (needed <= 0) {
-    return null;
-  }
 
   const primaryKey = tpls[0] ?? label.toLowerCase();
 
@@ -1152,18 +1309,28 @@ function evaluateBringItemCheck(
 
     let status: LoadoutCheckStatus;
     let detail: string;
+    let guidanceKind: LoadoutGuidanceKind;
+    let guidanceParams: Record<string, string | number>;
     if (packedOnPmc >= needed) {
       status = "ready";
       detail = `${packedOnPmc}/${needed} in task raid inventory`;
+      guidanceKind = "task_item_ready";
+      guidanceParams = { packed: packedOnPmc, needed };
     } else if (totalTaskItems >= needed) {
       status = "pack_from_stash";
       detail = `${packedOnPmc}/${needed} on PMC · ${inTaskStash} in Task Stash — transfer before raid`;
+      guidanceKind = "task_item_transfer_from_stash";
+      guidanceParams = { packed: packedOnPmc, needed, taskStash: inTaskStash };
     } else if (totalTaskItems > 0) {
       status = "partial";
       detail = `${packedOnPmc}/${needed} on PMC · ${inTaskStash} in Task Stash`;
+      guidanceKind = "task_item_partial";
+      guidanceParams = { packed: packedOnPmc, needed, taskStash: inTaskStash };
     } else {
       status = "missing";
       detail = `0/${needed} in task inventory`;
+      guidanceKind = "task_item_missing";
+      guidanceParams = { needed };
     }
 
     return {
@@ -1177,6 +1344,8 @@ function evaluateBringItemCheck(
       objectiveText: obj.objectiveText,
       label,
       detail,
+      guidanceKind,
+      guidanceParams,
       neededCount: needed,
       packedCount: packedOnPmc,
       inTaskStashCount: inTaskStash,
@@ -1193,18 +1362,33 @@ function evaluateBringItemCheck(
 
   let status: LoadoutCheckStatus;
   let detail: string;
+  let guidanceKind: LoadoutGuidanceKind;
+  let guidanceParams: Record<string, string | number>;
   if (packedOnPmc >= needed) {
     status = "ready";
     detail = `${packedOnPmc}/${needed} packed on PMC${containerSuffix}`;
+    guidanceKind = "bring_ready";
+    guidanceParams = {
+      packed: packedOnPmc,
+      needed,
+      secured: inSecuredContainer,
+      special: inSpecialSlot,
+    };
   } else if (totalOwned >= needed) {
     status = "pack_from_stash";
     detail = `${packedOnPmc}/${needed} packed · ${inStashCount} in stash — pack before raid`;
+    guidanceKind = "bring_pack_from_stash";
+    guidanceParams = { packed: packedOnPmc, needed, stash: inStashCount };
   } else if (totalOwned > 0) {
     status = "partial";
     detail = `${totalOwned}/${needed} owned (${packedOnPmc} packed, ${inStashCount} in stash)`;
+    guidanceKind = "bring_partial";
+    guidanceParams = { owned: totalOwned, needed, packed: packedOnPmc, stash: inStashCount };
   } else {
     status = "missing";
     detail = `0/${needed} owned`;
+    guidanceKind = "bring_missing";
+    guidanceParams = { needed };
   }
 
   return {
@@ -1218,6 +1402,8 @@ function evaluateBringItemCheck(
     objectiveText: obj.objectiveText,
     label,
     detail,
+    guidanceKind,
+    guidanceParams,
     neededCount: needed,
     packedCount: packedOnPmc,
     inStashCount,
@@ -1275,6 +1461,8 @@ function evaluateCandidateWeaponMods(params: {
       objectiveText: obj.objectiveText,
       label: `Forbidden mod: ${uniqueOffending.join(", ")}`,
       detail: `Remove forbidden mod(s) from equipped weapon: ${uniqueOffending.join(", ")}`,
+      guidanceKind: "forbidden_mod_remove",
+      guidanceParams: { items: uniqueOffending.join(", ") },
       offendingItems: uniqueOffending,
     });
   }
@@ -1295,6 +1483,11 @@ function evaluateCandidateWeaponMods(params: {
         objectiveText: obj.objectiveText,
         label: modLabel,
         detail: `Mounted on ${cleanMatch.weapon.label}: ${cleanMatch.matchedMods.join(" + ")}`,
+        guidanceKind: "weapon_mod_mounted",
+        guidanceParams: {
+          weapon: cleanMatch.weapon.label,
+          mods: cleanMatch.matchedMods.join(" + "),
+        },
         matchedItems: cleanMatch.matchedMods,
       });
     } else {
@@ -1311,6 +1504,8 @@ function evaluateCandidateWeaponMods(params: {
           objectiveText: obj.objectiveText,
           label: modLabel,
           detail: `Required mod(s) mounted on ${violatedMatch.weapon.label}, but weapon has forbidden mod(s)`,
+          guidanceKind: "weapon_mod_has_forbidden",
+          guidanceParams: { weapon: violatedMatch.weapon.label },
           matchedItems: violatedMatch.matchedMods,
         });
       } else {
@@ -1331,6 +1526,8 @@ function evaluateCandidateWeaponMods(params: {
           objectiveText: obj.objectiveText,
           label: modLabel,
           detail: modEval.detail,
+          guidanceKind: modEval.guidanceKind,
+          guidanceParams: modEval.guidanceParams,
           matchedItems: modEval.matchedItems.length > 0 ? modEval.matchedItems : undefined,
           missingItems: modEval.missingItems.length > 0 ? modEval.missingItems : undefined,
         });
@@ -1402,6 +1599,8 @@ function evaluateObjectiveWeaponConstraints(
       detail: weaponInStash
         ? "Required weapon in stash — equip before raid"
         : "No matching weapon equipped or in stash",
+      guidanceKind: weaponInStash ? "weapon_in_stash" : "weapon_missing",
+      guidanceParams: { item: weaponLabel },
       missingItems: [weaponLabel],
     });
 
@@ -1423,6 +1622,8 @@ function evaluateObjectiveWeaponConstraints(
         objectiveText: obj.objectiveText,
         label: modLabel,
         detail: modEval.detail,
+        guidanceKind: modEval.guidanceKind,
+        guidanceParams: modEval.guidanceParams,
         matchedItems: modEval.matchedItems.length > 0 ? modEval.matchedItems : undefined,
         missingItems: modEval.missingItems.length > 0 ? modEval.missingItems : undefined,
       });
@@ -1431,6 +1632,7 @@ function evaluateObjectiveWeaponConstraints(
     return checks;
   }
 
+  const matchedWeaponNames = dedupePreserveCase(matchingWeapons.map((w) => w.label));
   checks.push({
     id: `${obj.taskId}|${obj.objectiveId}|weapon`,
     kind: "weapon",
@@ -1441,8 +1643,10 @@ function evaluateObjectiveWeaponConstraints(
     objectiveId: obj.objectiveId,
     objectiveText: obj.objectiveText,
     label: weaponLabel,
-    detail: `Equipped: ${dedupePreserveCase(matchingWeapons.map((w) => w.label)).join(", ")}`,
-    matchedItems: dedupePreserveCase(matchingWeapons.map((w) => w.label)),
+    detail: `Equipped: ${matchedWeaponNames.join(", ")}`,
+    guidanceKind: "weapon_equipped",
+    guidanceParams: { items: matchedWeaponNames.join(", ") },
+    matchedItems: matchedWeaponNames,
   });
 
   checks.push(
@@ -1555,27 +1759,49 @@ function evaluateObjectiveEquipmentConstraints(
         objectiveText: obj.objectiveText,
         label: eqSummaryLabel,
         detail: `Equipped: ${satisfiedWorn.join(" + ")}`,
+        guidanceKind: "equipment_equipped",
+        guidanceParams: { items: satisfiedWorn.join(" + ") },
         matchedItems: satisfiedWorn,
         missingItems: [],
       });
     } else if (bestOption) {
       let status: LoadoutCheckStatus;
       let detail: string;
+      let guidanceKind: LoadoutGuidanceKind;
+      let guidanceParams: Record<string, string | number>;
       if (bestOption.allMissingOwned) {
         status = "pack_from_stash";
-        detail =
-          bestOption.worn.length > 0
-            ? `Wearing ${bestOption.worn.join(" + ")}; equip ${bestOption.missingLabels.join(" + ")} from stash`
-            : `Owned in stash — equip ${bestOption.missingLabels.join(" + ")}`;
+        if (bestOption.worn.length > 0) {
+          detail = `Wearing ${bestOption.worn.join(" + ")}; equip ${bestOption.missingLabels.join(" + ")} from stash`;
+          guidanceKind = "equipment_partial_in_stash";
+          guidanceParams = {
+            worn: bestOption.worn.join(" + "),
+            missing: bestOption.missingLabels.join(" + "),
+          };
+        } else {
+          detail = `Owned in stash — equip ${bestOption.missingLabels.join(" + ")}`;
+          guidanceKind = "equipment_in_stash";
+          guidanceParams = { missing: bestOption.missingLabels.join(" + ") };
+        }
       } else if (bestOption.worn.length > 0 || bestOption.ownedMissingCount > 0) {
         status = "partial";
-        detail =
-          bestOption.worn.length > 0
-            ? `Wearing ${bestOption.worn.join(" + ")}; missing ${bestOption.missingLabels.join(", ")}`
-            : `Partially owned in stash; missing ${bestOption.missingLabels.join(", ")}`;
+        if (bestOption.worn.length > 0) {
+          detail = `Wearing ${bestOption.worn.join(" + ")}; missing ${bestOption.missingLabels.join(", ")}`;
+          guidanceKind = "equipment_partial_worn";
+          guidanceParams = {
+            worn: bestOption.worn.join(" + "),
+            missing: bestOption.missingLabels.join(", "),
+          };
+        } else {
+          detail = `Partially owned in stash; missing ${bestOption.missingLabels.join(", ")}`;
+          guidanceKind = "equipment_partial_stash";
+          guidanceParams = { missing: bestOption.missingLabels.join(", ") };
+        }
       } else {
         status = "missing";
         detail = `Missing required gear: ${bestOption.missingLabels.join(", ")}`;
+        guidanceKind = "equipment_missing";
+        guidanceParams = { missing: bestOption.missingLabels.join(", ") };
       }
 
       checks.push({
@@ -1589,6 +1815,8 @@ function evaluateObjectiveEquipmentConstraints(
         objectiveText: obj.objectiveText,
         label: eqSummaryLabel,
         detail,
+        guidanceKind,
+        guidanceParams,
         matchedItems: bestOption.worn.length > 0 ? bestOption.worn : undefined,
         missingItems: bestOption.missingLabels,
       });
@@ -1643,6 +1871,8 @@ function evaluateObjectiveEquipmentConstraints(
         objectiveText: obj.objectiveText,
         label: `Forbidden gear: ${uniqueOffendingGear.join(", ")}`,
         detail: `Remove forbidden equipped item(s): ${uniqueOffendingGear.join(", ")}`,
+        guidanceKind: "forbidden_gear_remove",
+        guidanceParams: { items: uniqueOffendingGear.join(", ") },
         offendingItems: uniqueOffendingGear,
       });
     }
@@ -1673,6 +1903,10 @@ export function evaluateRaidLoadout(
       attentionCount: 0,
       missingCount: 0,
       forbiddenCount: 0,
+      missingMandatoryKeyCount: 0,
+      stashMandatoryKeyCount: 0,
+      blockedRequiredExfilCount: 0,
+      stashRequiredExfilCount: 0,
       overallStatus: "unavailable",
     };
   }
@@ -1691,34 +1925,51 @@ export function evaluateRaidLoadout(
   interface PendingBringSlot {
     obj: NormalizedLoadoutObjective;
     req: TaskItemRequirementDto;
+    needed: number;
     checksSlotIndex: number;
     priorityTuple: [number, number, number, number, number];
   }
 
   const pendingSlots: PendingBringSlot[] = [];
+  const bringByTarget = new Map<string, PendingBringSlot>();
   const placeholderChecks: Array<RaidLoadoutCheckItem | null> = [];
   let jobOrder = 0;
 
   for (const obj of objectives) {
-    const tType = obj.taskType.trim().toLowerCase();
-    if (BRING_OR_PLANT_TYPES.has(tType) && obj.requiredItems && obj.requiredItems.length > 0) {
+    if (obj.requiredItems && obj.requiredItems.length > 0) {
       for (const req of obj.requiredItems) {
-        const slotIdx = placeholderChecks.length;
-        placeholderChecks.push(null);
+        if (!isBringIntoRaidObjectiveType(obj.taskType, req.foundInRaid)) {
+          continue;
+        }
+        const needed = Math.max(1, req.quantity || 1) - Math.max(0, obj.currentProgress);
+        if (needed <= 0) continue;
         const q = buildQualifiers(req);
-        const tplCount = normalizeTplList(req.targetItemTpls).length;
-        pendingSlots.push({
+        const tpls = normalizeTplList(req.targetItemTpls);
+        // Only pool requirements that can consume the same inventory stacks.
+        const key = req.isTaskItem
+          ? null
+          : JSON.stringify([obj.taskId, tpls.sort(), req.foundInRaid === true, q]);
+        const existing = key && bringByTarget.get(key);
+        if (existing) {
+          existing.needed += needed;
+          continue;
+        }
+        const slot: PendingBringSlot = {
           obj,
           req,
-          checksSlotIndex: slotIdx,
+          needed,
+          checksSlotIndex: placeholderChecks.length,
           priorityTuple: [
             isTaskActiveStatus(obj.taskStatus) ? 0 : 1,
             req.foundInRaid ? 0 : 1,
             -qualifierSpecificity(q),
-            tplCount,
+            tpls.length,
             jobOrder++,
           ],
-        });
+        };
+        if (key) bringByTarget.set(key, slot);
+        pendingSlots.push(slot);
+        placeholderChecks.push(null);
       }
     }
 
@@ -1758,6 +2009,7 @@ export function evaluateRaidLoadout(
     placeholderChecks[slot.checksSlotIndex] = evaluateBringItemCheck(
       slot.obj,
       slot.req,
+      slot.needed,
       sharedPool
     );
   }
@@ -1819,12 +2071,55 @@ export function evaluateRaidLoadout(
     }
   }
 
+  let missingMandatoryKeyCount = 0;
+  let stashMandatoryKeyCount = 0;
+  for (const key of options.plan?.requiredKeys ?? []) {
+    if (key.optional) continue;
+    if (key.status === "missing") {
+      missingMandatoryKeyCount++;
+    } else if (key.status === "in_stash") {
+      stashMandatoryKeyCount++;
+    }
+  }
+
+  let blockedRequiredExfilCount = 0;
+  let stashRequiredExfilCount = 0;
+  if (
+    exfilReqs.length > 0 &&
+    options.plan?.exfilReadiness &&
+    options.plan.exfilReadiness.length > 0
+  ) {
+    const requiredExitNames = new Set<string>();
+    const requiredDisplayNames = new Set<string>();
+    for (const exfil of exfilReqs) {
+      const exitLower = exfil.exitName.trim().toLowerCase();
+      if (exitLower) requiredExitNames.add(exitLower);
+      const displayLower = exfil.displayName.trim().toLowerCase();
+      if (displayLower) requiredDisplayNames.add(displayLower);
+    }
+
+    for (const exfilItem of options.plan.exfilReadiness) {
+      const exitLower = exfilItem.exitName.trim().toLowerCase();
+      const displayLower = exfilItem.displayName.trim().toLowerCase();
+      const isRequired =
+        (exitLower !== "" && requiredExitNames.has(exitLower)) ||
+        (displayLower !== "" && requiredDisplayNames.has(displayLower));
+      if (!isRequired) continue;
+
+      if (exfilItem.status === "blocked" || exfilItem.status === "missing") {
+        blockedRequiredExfilCount++;
+      } else if (exfilItem.status === "in_stash") {
+        stashRequiredExfilCount++;
+      }
+    }
+  }
+
   let overallStatus: RaidLoadoutEvaluation["overallStatus"] = "ready";
   if (forbiddenCount > 0) {
     overallStatus = "forbidden";
-  } else if (missingCount > 0) {
+  } else if (missingCount > 0 || missingMandatoryKeyCount > 0 || blockedRequiredExfilCount > 0) {
     overallStatus = "missing";
-  } else if (attentionCount > 0) {
+  } else if (attentionCount > 0 || stashMandatoryKeyCount > 0 || stashRequiredExfilCount > 0) {
     overallStatus = "attention";
   }
 
@@ -1837,6 +2132,10 @@ export function evaluateRaidLoadout(
     attentionCount,
     missingCount,
     forbiddenCount,
+    missingMandatoryKeyCount,
+    stashMandatoryKeyCount,
+    blockedRequiredExfilCount,
+    stashRequiredExfilCount,
     overallStatus,
   };
 }
@@ -1934,7 +2233,8 @@ export function analyzeTaskInventory(
   loadout: PmcLoadoutSnapshotDto | null | undefined,
   taskIndex: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
-  repeatableTasks?: readonly RepeatableTaskDto[] | null
+  repeatableTasks?: readonly RepeatableTaskDto[] | null,
+  options?: { nowUnix?: number }
 ): TaskInventoryRiskAnalysis {
   if (!loadout) {
     return {
@@ -2001,8 +2301,9 @@ export function analyzeTaskInventory(
     }
   }
 
+  const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
   for (const rq of repeatableTasks ?? []) {
-    if (rq.status === TaskStatus.Success) continue;
+    if (rq.status === TaskStatus.Success || isOperationalTaskExpired(rq, nowSec)) continue;
     const isPrimaryScope = isTaskActiveStatus(rq.status);
     const targetMap = isPrimaryScope ? primaryByTpl : fallbackByTpl;
     const traderName =
@@ -2130,7 +2431,7 @@ export function findHandInReadyObjectives(
   statusMaps: LiveStatusMaps | null | undefined,
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   loadout?: PmcLoadoutSnapshotDto | null,
-  options?: { repeatableTasks?: readonly RepeatableTaskDto[] }
+  options?: { repeatableTasks?: readonly RepeatableTaskDto[]; nowUnix?: number }
 ): HandInReadySummary {
   interface HandInCandidate {
     taskId: string;
@@ -2231,8 +2532,9 @@ export function findHandInReadyObjectives(
     }
   }
 
+  const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
   for (const rq of options?.repeatableTasks ?? []) {
-    if (!isTaskActiveStatus(rq.status)) {
+    if (!isTaskActiveStatus(rq.status) || isOperationalTaskExpired(rq, nowSec)) {
       continue;
     }
     const traderName =
@@ -2452,16 +2754,22 @@ export type PostRaidRecapEventKind =
   | "craft_ready";
 
 export interface PostRaidRecapEvent {
+  source?: "raid" | "hideout" | "task" | "stash";
   id: string;
   timestampUtc: string;
   kind: PostRaidRecapEventKind;
   taskId?: string;
   achievementId?: string;
+  areaType?: number;
   traderId?: string;
   tpl?: string;
   title: string;
   detail?: string;
   delta?: number;
+  titleI18nKey?: string;
+  titleI18nParams?: Record<string, string | number>;
+  i18nKey?: string;
+  i18nParams?: Record<string, string | number>;
 }
 
 export interface BuildRecapBaselineInput {
@@ -2730,11 +3038,15 @@ export function diffRecapBaselines(
   repeatableTasks?: readonly RepeatableTaskDto[] | null,
   itemLabelsByTpl?: ReadonlyMap<string, string> | null,
   hideoutProgress?: HideoutProgressResponseDto | null,
-  achievementsProgress?: AchievementProgressResponseDto | null
+  achievementsProgress?: AchievementProgressResponseDto | null,
+  localeCode?: string | null
 ): PostRaidRecapEvent[] {
   if (!prev.profileId || prev.profileId !== next.profileId) {
     return [];
   }
+
+  const fmtNum = (value: number): string =>
+    localeCode ? formatNumber(value, localeCode) : value.toLocaleString("en-US");
 
   const timestampUtc = next.capturedAtUtc || new Date().toISOString();
   const sameIndexVersion = prev.indexVersion === next.indexVersion;
@@ -2800,6 +3112,10 @@ export function diffRecapBaselines(
       title: `Reached Level ${next.level}`,
       detail: `PMC level ${prev.level} → ${next.level}`,
       delta: next.level - prev.level,
+      titleI18nKey: "recap.titleLevelUp",
+      titleI18nParams: { level: next.level },
+      i18nKey: "recap.detailLevelUp",
+      i18nParams: { prev: prev.level, next: next.level },
     });
   }
 
@@ -2809,9 +3125,13 @@ export function diffRecapBaselines(
       id: `${timestampUtc}|xp_gained|${next.experience}`,
       timestampUtc,
       kind: "xp_gained",
-      title: `+${xpDelta.toLocaleString("en-US")} XP`,
-      detail: `${prev.experience.toLocaleString("en-US")} → ${next.experience.toLocaleString("en-US")} XP`,
+      title: `+${fmtNum(xpDelta)} XP`,
+      detail: `${fmtNum(prev.experience)} → ${fmtNum(next.experience)} XP`,
       delta: xpDelta,
+      titleI18nKey: "recap.kindXp",
+      titleI18nParams: { xp: xpDelta },
+      i18nKey: "recap.detailXpGained",
+      i18nParams: { prev: prev.experience, next: next.experience },
     });
   }
 
@@ -2836,10 +3156,12 @@ export function diffRecapBaselines(
 
     const title = meta?.title ?? taskId;
     const traderId = meta?.traderId;
-    const traderPrefix = meta?.traderName ? `${meta.traderName} · ` : "";
+    const traderName = meta?.traderName ?? "";
+    const traderPrefix = traderName ? `${traderName} · ` : "";
 
     if (nextStatus === TaskStatus.Success) {
       completedTaskIds.add(taskId);
+      const statusText = localeCode ? t(localeCode, "recap.kindCompleted") : "Completed";
       events.push({
         id: `${timestampUtc}|task_completed|${taskId}`,
         timestampUtc,
@@ -2847,9 +3169,12 @@ export function diffRecapBaselines(
         taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Completed`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskCompletedWithTrader" : "recap.kindCompleted",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     } else if (nextStatus === TaskStatus.AvailableForFinish) {
+      const statusText = localeCode ? t(localeCode, "recap.kindReady") : "Ready to turn in";
       events.push({
         id: `${timestampUtc}|task_ready|${taskId}`,
         timestampUtc,
@@ -2857,9 +3182,12 @@ export function diffRecapBaselines(
         taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Ready to turn in`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskReadyWithTrader" : "recap.kindReady",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     } else if (isTaskFailedStatus(nextStatus) && !isTaskFailedStatus(prevStatus)) {
+      const statusText = localeCode ? t(localeCode, "recap.kindFailed") : "Failed";
       events.push({
         id: `${timestampUtc}|task_failed|${taskId}`,
         timestampUtc,
@@ -2867,9 +3195,12 @@ export function diffRecapBaselines(
         taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Failed`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskFailedWithTrader" : "recap.kindFailed",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     } else if (nextStatus === TaskStatus.Started && prevStatus !== TaskStatus.AvailableForFinish) {
+      const statusText = localeCode ? t(localeCode, "recap.kindStarted") : "Accepted";
       events.push({
         id: `${timestampUtc}|task_started|${taskId}`,
         timestampUtc,
@@ -2877,12 +3208,15 @@ export function diffRecapBaselines(
         taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Accepted`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskStartedWithTrader" : "recap.kindStarted",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     } else if (
       nextStatus === TaskStatus.AvailableForStart &&
       (prevStatus === TaskStatus.Locked || prevStatus === TaskStatus.AvailableAfter)
     ) {
+      const statusText = localeCode ? t(localeCode, "recap.kindUnlocked") : "Unlocked";
       events.push({
         id: `${timestampUtc}|task_unlocked|${taskId}`,
         timestampUtc,
@@ -2890,7 +3224,9 @@ export function diffRecapBaselines(
         taskId,
         traderId,
         title,
-        detail: `${traderPrefix}Unlocked`,
+        detail: `${traderPrefix}${statusText}`,
+        i18nKey: traderName ? "recap.detailTaskUnlockedWithTrader" : "recap.kindUnlocked",
+        i18nParams: traderName ? { trader: traderName } : {},
       });
     }
   }
@@ -2922,6 +3258,8 @@ export function diffRecapBaselines(
         title: meta?.taskTitle ?? "Objective completed",
         detail: meta?.objectiveText ?? "Completed",
         delta: delta > 0 ? delta : undefined,
+        ...(meta?.taskTitle ? {} : { titleI18nKey: "recap.kindObjDone" }),
+        ...(meta?.objectiveText ? {} : { i18nKey: "recap.kindCompleted", i18nParams: {} }),
       });
     } else if (!nextObj.complete && nextObj.current > prevObj.current) {
       const delta = nextObj.current - prevObj.current;
@@ -2934,6 +3272,13 @@ export function diffRecapBaselines(
         title: meta?.taskTitle ?? "Objective progress",
         detail: `${meta?.objectiveText ?? "Progress"} (${nextObj.current}/${nextObj.required})`,
         delta,
+        ...(meta?.taskTitle ? {} : { titleI18nKey: "recap.kindProgress" }),
+        i18nKey: "recap.detailObjectiveProgress",
+        i18nParams: {
+          text: meta?.objectiveText ?? "",
+          current: nextObj.current,
+          required: nextObj.required,
+        },
       });
     }
   }
@@ -2971,8 +3316,10 @@ export function diffRecapBaselines(
       kind: "item_acquired",
       tpl,
       title: label,
-      detail: `+${firDelta} Found in Raid (${nextCounts.fir} FIR total)`,
+      detail: `+${fmtNum(firDelta)} Found in Raid (${fmtNum(nextCounts.fir)} FIR total)`,
       delta: firDelta,
+      i18nKey: "recap.detailItemAcquired",
+      i18nParams: { delta: firDelta, total: nextCounts.fir },
     });
   }
 
@@ -3003,6 +3350,8 @@ export function diffRecapBaselines(
       title: label,
       detail: "Picked up in in-raid task inventory",
       delta,
+      i18nKey: "recap.detailTaskRaidItem",
+      i18nParams: { delta },
     });
   }
 
@@ -3019,16 +3368,20 @@ export function diffRecapBaselines(
       const prevLevel = prev.hideoutLevels[areaTypeKey];
       if (nextLevel > prevLevel) {
         const areaType = Number.parseInt(areaTypeKey, 10);
+        const validAreaType = Number.isFinite(areaType) ? areaType : undefined;
         const areaName =
-          (Number.isFinite(areaType) ? areaNameByType.get(areaType) : undefined) ||
+          (validAreaType !== undefined ? areaNameByType.get(validAreaType) : undefined) ||
           `Station ${areaTypeKey}`;
         events.push({
           id: `${timestampUtc}|hideout_upgraded|${areaTypeKey}|${nextLevel}`,
           timestampUtc,
           kind: "hideout_upgraded",
+          areaType: validAreaType,
           title: areaName,
           detail: `Lv.${prevLevel} → Lv.${nextLevel}`,
           delta: nextLevel - prevLevel,
+          i18nKey: "recap.detailHideoutUpgraded",
+          i18nParams: { prev: prevLevel, next: nextLevel },
         });
       }
     }
@@ -3044,12 +3397,16 @@ export function diffRecapBaselines(
           (parsed ? areaNameByType.get(parsed.areaType) : undefined) ||
           (parsed ? `Station ${parsed.areaType}` : readyKey);
         const title = parsed ? `${areaName} Lv.${parsed.level}` : readyKey;
+        const readyDetail = localeCode ? t(localeCode, "hideout.readyToBuild") : "Ready to upgrade";
         events.push({
           id: `${timestampUtc}|hideout_ready|${readyKey}`,
           timestampUtc,
           kind: "hideout_ready",
+          areaType: parsed?.areaType,
           title,
-          detail: "Ready to upgrade",
+          detail: readyDetail,
+          i18nKey: "hideout.readyToBuild",
+          i18nParams: parsed ? { area: areaName, level: parsed.level } : {},
         });
       }
     }
@@ -3071,17 +3428,22 @@ export function diffRecapBaselines(
         }
         const craft = activeCraftById.get(normId);
         const title = craft?.productLabel?.trim() || craft?.areaName?.trim() || recipeId;
-        const detail = craft?.areaName
-          ? `${craft.areaName} · Ready to collect`
+        const areaName = craft?.areaName?.trim() || "";
+        const collectText = localeCode
+          ? t(localeCode, "hideout.readyToCollect")
           : "Ready to collect";
+        const detail = areaName ? `${areaName} · ${collectText}` : collectText;
         events.push({
           id: `${timestampUtc}|craft_ready|${recipeId}`,
           timestampUtc,
           kind: "craft_ready",
+          areaType: typeof craft?.areaType === "number" ? craft.areaType : undefined,
           tpl: craft?.endProductTpl ?? undefined,
           title,
           detail,
           delta: craft && craft.count > 1 ? craft.count : undefined,
+          i18nKey: areaName ? "recap.detailCraftReadyWithArea" : "hideout.readyToCollect",
+          i18nParams: areaName ? { area: areaName } : {},
         });
       }
     }
@@ -3106,9 +3468,8 @@ export function diffRecapBaselines(
       }
       const entry = achievementById.get(achievementId);
       const title = entry?.name?.trim() || achievementId;
-      const detail = entry?.rarity?.trim()
-        ? `Achievement Unlocked · ${entry.rarity.trim()}`
-        : "Achievement Unlocked";
+      const rarity = entry?.rarity?.trim() || "";
+      const detail = rarity ? `Achievement Unlocked · ${rarity}` : "Achievement Unlocked";
       events.push({
         id: `${timestampUtc}|achievement_unlocked|${achievementId}`,
         timestampUtc,
@@ -3116,6 +3477,8 @@ export function diffRecapBaselines(
         achievementId,
         title,
         detail,
+        i18nKey: rarity ? "recap.detailAchievementWithRarity" : "recap.detailAchievement",
+        i18nParams: rarity ? { rarity } : {},
       });
     }
   }

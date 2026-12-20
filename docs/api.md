@@ -17,7 +17,9 @@ https://127.0.0.1:6969/raidboard
 - Responses containing live profile or index state use `Cache-Control: no-store`.
 - Embedded SPA assets (`app.css`, `app.js`) use immutable caching when the `v` query parameter matches the asset
   ETag. Other bundle requests and image requests use `Cache-Control: public, max-age=300, must-revalidate`.
-  Images provide `ETag` and `Last-Modified` validators.
+  Images (`/raidboard/assets/traders/*`, `/raidboard/assets/maps/*`, `/raidboard/assets/handbook/*`,
+  `/raidboard/assets/achievements/*`, etc.) provide `Last-Modified` and RFC-compliant weak `W/"..."` `ETag`
+  validators derived from `(Length, LastWriteUtc)`.
 - All versioned HTTP API responses (`index`, `status`, `items`, `hideout`, `skills`, `achievements`) report the
   unified contract `apiVersion: "1.1.0"` (`RaidBoardVersions.ApiVersion`).
 
@@ -63,11 +65,26 @@ activity to establish an initial fallback.
 ## Version polling
 
 `GET /raidboard/api/versions?profileId=<id>` returns `RaidBoardVersionsResponseDto` with `apiVersion`,
-`indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`, and
-`achievementsVersion`. Domain endpoints also accept their corresponding `known*Version` query parameter and return
-`unchanged: true` when it matches.
+`indexVersion`, `profileId`, `statusVersion`, `itemsVersion`, `hideoutVersion`, `skillsVersion`,
+`achievementsVersion`, and `settingsVersion` (combining profile pins revision, notes revision, and task visibility
+revision for multi-tab live sync). Domain endpoints also accept their corresponding `known*Version` query parameter
+and return `unchanged: true` when it matches.
+
+## Cold-build and error statuses
+
+- `/raidboard/api/meta`, `/raidboard/api/versions`, `/raidboard/api/index`, and progress endpoints
+  (`/raidboard/api/status`, `/raidboard/api/items`, `/raidboard/api/hideout`, `/raidboard/api/skills`,
+  `/raidboard/api/achievements`) return `503 Service Unavailable` (`index_unavailable_building`) during cold index
+  build or database initialization, and `500 Internal Server Error` (`index_build_failed`) on uncached build failures.
 
 ## Settings endpoints
+
+Shared error responses for profile-scoped settings endpoints (`/raidboard/api/settings/pins`,
+`/raidboard/api/settings/notes`, `/raidboard/api/settings/profile`) across both `GET` and `POST`:
+
+- `503 Service Unavailable` (`settings_store_unavailable`) on transient disk read locks or corrupt store reads
+- `400 Bad Request` (`invalid_profile_id`) on non-string `profileId`
+- `404 Not Found` (`profile_not_found`) on unknown explicit `profileId`
 
 ### Task visibility (`/raidboard/api/settings/task-visibility`)
 
@@ -75,12 +92,10 @@ activity to establish an initial fallback.
   `"auto"`, `"show"`, or `"hide"`, plus `showArenaTasks`), resolved `effective` flags (`christmas`, `halloween`,
   `mortarStrikes`, `otherEvents`, `arena`), and live `sptState` (`automaticDetectionEnabled`, `christmasActive`,
   `halloweenActive`, `showNonSeasonalEventTasks`).
-- **POST** accepts `christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode`, and `showArenaTasks`
-  (accepting legacy `showArenaQuests` as an input alias), saves `data/task-visibility.json`, starts an async index
-  rebuild (`settings.task_visibility`), and returns `{ ok, kicked, ...snapshot }`. Invalid mode values return `400`
-  (`invalid_visibility_mode`).
-- The HTTP contract accepts v2 mode fields; `TaskVisibilityStore` auto-migrates v1 disk settings and legacy
-  `data/quest-visibility.json` files to `data/task-visibility.json`.
+- **POST** accepts `christmasMode`, `halloweenMode`, `mortarStrikesMode`, `otherEventsMode`, and `showArenaTasks`,
+  saves `data/task-visibility.json` using clean `schemaVersion: 1` (no legacy `quest-visibility.json` or v1 boolean
+  shims), starts an async index rebuild (`settings.task_visibility`), and returns `{ ok, kicked, ...snapshot }`.
+  Invalid mode values return `400` (`invalid_visibility_mode`).
 
 ### Locale (`/raidboard/api/settings/locale`)
 
@@ -119,12 +134,12 @@ activity to establish an initial fallback.
   (`invalid_pinned_hideout_targets`), invalid `pinnedCraftIds` (`invalid_pinned_craft_ids`), or an unresolved profile
   (`no_profile_selected`) return `400`.
 
-### Client settings backup (`nyx-raid-companion-backup` v2)
+### Client settings backup (`nyx-raid-companion-backup` v1)
 
-The **Settings** tab provides a portable client-side JSON export/import (`nyx-raid-companion-backup`, version `2`
-export with backward-compatible version `1` import) for backing up and restoring Raid Board UI preferences, profile
-pins (syncing via `/raidboard/api/settings/pins`), and optional per-task notes (syncing via
-`/raidboard/api/settings/notes`).
+The **Settings** tab provides a portable client-side JSON export/import (`nyx-raid-companion-backup`, `version: 1`)
+for backing up and restoring Raid Board UI preferences alongside server-authoritative profile pins (`data/pins.json`,
+`MaxProfiles = 64`, synced via `/raidboard/api/settings/pins`) and optional per-task notes (`data/notes.json`,
+`MaxProfiles = 64`, synced via `/raidboard/api/settings/notes`).
 
 ### Per-task notes (`/raidboard/api/settings/notes`)
 
@@ -149,6 +164,11 @@ compatible:
 - **`GET /raidboard/api/index`**:
   - `traders[].tasks[].requiredKeys`: optional array of `TaskKeyRequirementDto` (`templateId`, `label`, `mapId`, `room`,
     `optional?`) mapped from `Assets/task-keys.json` and omitted when null or empty.
+  - `TaskConditionNodeDto`: `targetTaskId` is emitted strictly when `conditionType == "Quest"`; optional `killTargets`
+    emits structured bot-role/target tokens on `Kills`/`Shots` nodes.
+  - `TaskLinkDtoV2` (`leadsTo`, `unlockedBy`, `linkedOtherTraderTasks`): includes optional `availableAfterSecondsMax`
+    when EFT `dispersion` defines a randomized unlock window (`> availableAfterSeconds`), and supports
+    `"OnAcceptCompleteOrFail"` (`[2, 4, 5]`).
   - Condition nodes may carry a `TaskRaidConstraintsDto` in `raidConstraints`. Optional fields include `bodyParts`,
     `weaponCalibers`, `healthEffects`, `distanceMin` and `distanceMax` (each `{ compareMethod, value }`),
     `exitStatuses`, `plantTimeSeconds`, and `oneSessionOnly`. Repeatable task objectives use the same DTO.
@@ -180,9 +200,9 @@ compatible:
     `weaponAssembly`, curated task keys, and active repeatable tasks), Hideout upgrade `Item` requirements, and
     unlocked Hideout production recipes (`endProductTpl` plus `Item` and `Tool` ingredients).
   - `items[]` (`RequiredItemInventoryStackDto`): qualifier-aware inventory stack buckets. Includes optional
-    `equippedCount` (integer omitted when `0`), tracking items currently worn in PMC equipment slots or attached to
-    equipped weapons without counting backpack/rig pockets/stash cargo. `dogtagSide` identifies the dogtag's faction
-    when known.
+    `equippedCount` (integer omitted when `0`, tracking items currently worn in PMC equipment slots or attached to
+    equipped weapons without counting backpack/rig pockets/stash cargo) and optional `carriedCount` (integer omitted
+    when `0`, tracking items in carried PMC containers). `dogtagSide` identifies the dogtag's faction when known.
   - `cashBalances`: optional `{ rub, usd, eur }` totals for the selected profile.
   - `categoryCounts`: optional map (omitted when `null`) of required item category IDs to `{ total, fir }` inventory
     counts (`RequiredItemCategoryCountDto`), used for Gunsmith category checks.
@@ -191,10 +211,14 @@ compatible:
     containers, in-raid task pouch, and task stash. `carriedItems[]` (`CarriedLoadoutItemDto`) includes
     `inSpecialSlotCount` when the count of items in PMC special slots is nonzero.
   - `ownedKeys`: optional array of `OwnedKeyStatusDto` objects (omitted when `null`) summarizing tracked key and
-    keycard counts (`inPouchCount`, `inStashCount`, `carriedCount`, `remainingUses?`, `maxUses?`).
+    keycard counts. `inPouchCount`, `carriedCount`, and `inStashCount` count usable
+    (`remainingUses == null || remainingUses > 0`) copies only; optional `pouchRemainingUses`,
+    `carriedRemainingUses`, `stashRemainingUses`, and `exhaustedCount` report per-location key durability and
+    `0/maxUses` dead copies alongside `remainingUses?` and `maxUses?`.
   - `itemsVersion`: SHA-256 hash over profile metadata, tracked template IDs, inventory `items` (including
-    `equippedCount` and `dogtagSide`), `categoryCounts`, the canonicalized `loadout` snapshot, `ownedKeys`, and
-    `cashBalances`. These values trigger fresh snapshots when they change on conditional `?knownItemsVersion=` polls.
+    `equippedCount`, `carriedCount`, and `dogtagSide`), `categoryCounts`, the canonicalized `loadout` snapshot,
+    `ownedKeys`, and `cashBalances`. These values trigger fresh snapshots when they change on conditional
+    `?knownItemsVersion=` polls.
 - **`GET /raidboard/api/hideout`**:
   - `hideoutFirPolicy`: optional `"all_fir" | "mixed" | "non_fir"` string (omitted when `null`) summarizing whether
     non-currency Hideout upgrade item requirements require Found-in-Raid status.

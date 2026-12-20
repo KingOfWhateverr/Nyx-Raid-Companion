@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NyxRaidCompanion.Core;
+using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
@@ -42,9 +43,25 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var services = context.RequestServices;
+            var indexProvider = services.GetRequiredService<TaskIndexProvider>();
+            if (indexProvider.IsIndexBuildInProgress && !indexProvider.HasCachedIndex)
+            {
+                await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(context, indexProvider, isBuildFailure: false);
+                return;
+            }
+
             var resolver = services.GetRequiredService<SelectedPmcProfileResolver>();
             var resolved = new SelectedPmcProfileResult(resolver.Resolve(ReadProfileId(context)));
-            var tree = services.GetRequiredService<TaskIndexProvider>().GetOrBuildTree(resolved);
+            var outcome = indexProvider.TryResolveTreeForRequest(resolved, out var tree);
+            if (outcome != ColdIndexOutcome.Ready || tree is null)
+            {
+                await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(
+                    context,
+                    indexProvider,
+                    isBuildFailure: outcome == ColdIndexOutcome.BuildFailed);
+                return;
+            }
+
             var dto = new RaidBoardVersionsResponseDto(
                 RaidBoardVersions.ApiVersion,
                 tree.IndexVersion,
@@ -53,7 +70,8 @@ internal static class RaidBoardProgressEndpoints
                 services.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>().BuildVersion(resolved, tree).ItemsVersion,
                 services.GetRequiredService<ProfileHideoutProgressSnapshotProvider>().BuildVersion(resolved, tree).HideoutVersion,
                 services.GetRequiredService<ProfileSkillProgressSnapshotProvider>().BuildVersion(resolved, tree).SkillsVersion,
-                services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion);
+                services.GetRequiredService<ProfileAchievementProgressSnapshotProvider>().BuildVersion(resolved, tree).AchievementsVersion,
+                BuildSettingsVersion(services, resolved.ProfileId));
 
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(dto);
@@ -72,6 +90,11 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
+            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            {
+                return;
+            }
+
             var knownStatusVersion = ReadKnownStatusVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileTaskStatusSnapshotProvider>();
@@ -105,6 +128,11 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
+            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            {
+                return;
+            }
+
             var knownItemsVersion = ReadKnownItemsVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileRequiredItemInventorySnapshotProvider>();
@@ -171,6 +199,11 @@ internal static class RaidBoardProgressEndpoints
         try
         {
             var profileId = ReadProfileId(context);
+            if (!await TryEnsureTreeReadyForProgressAsync(context, profileId))
+            {
+                return;
+            }
+
             var knownSkillsVersion = ReadKnownSkillsVersion(context);
 
             var provider = context.RequestServices.GetRequiredService<ProfileSkillProgressSnapshotProvider>();
@@ -230,6 +263,51 @@ internal static class RaidBoardProgressEndpoints
             context.Response.Headers["Cache-Control"] = "no-store";
             await context.Response.WriteAsJsonAsync(new { ok = false, error = "achievements_endpoint_failed" }, RaidBoardEndpointUtilities.JsonOptions);
         }
+    }
+
+    private static string BuildSettingsVersion(IServiceProvider services, string? profileId)
+    {
+        var pinsStore = services.GetService<PinnedTasksStore>();
+        var notesStore = services.GetService<TaskNotesStore>();
+        var visibilityStore = services.GetService<TaskVisibilityStore>();
+        if (pinsStore is null && notesStore is null && visibilityStore is null)
+        {
+            return string.Empty;
+        }
+
+        var pinsRev = pinsStore?.GetProfileRevision(profileId) ?? string.Empty;
+        var notesRev = notesStore?.GetProfileRevision(profileId) ?? string.Empty;
+        var visibilityRev = visibilityStore?.GetRevision() ?? string.Empty;
+        return Sha256Hex.Compute($"{pinsRev}|{notesRev}|{visibilityRev}");
+    }
+
+    private static async Task<bool> TryEnsureTreeReadyForProgressAsync(HttpContext context, string? requestedProfileId)
+    {
+        var indexProvider = context.RequestServices.GetService<TaskIndexProvider>();
+        if (indexProvider is null)
+        {
+            return true;
+        }
+
+        if (indexProvider.IsIndexBuildInProgress && !indexProvider.HasCachedIndex)
+        {
+            await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(context, indexProvider, isBuildFailure: false);
+            return false;
+        }
+
+        var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
+        var resolved = resolver is null ? null : new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
+        var outcome = indexProvider.TryResolveTreeForRequest(resolved, out _);
+        if (outcome != ColdIndexOutcome.Ready)
+        {
+            await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(
+                context,
+                indexProvider,
+                isBuildFailure: outcome == ColdIndexOutcome.BuildFailed);
+            return false;
+        }
+
+        return true;
     }
 
     private static string? ReadProfileId(HttpContext context)

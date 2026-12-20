@@ -50,19 +50,22 @@ public sealed class PersistenceAndRequestTests
     }
 
     [Fact]
-    public void TaskKeysReadLegacyQuestsAndPreferCanonicalTasksWhenBothArePresent()
+    public void TaskKeysReadCanonicalTasksAndIgnoreRemovedLegacyQuestsProperty()
     {
-        var dto = JsonSerializer.Deserialize<TaskKeyFileDto>(
+        var legacyOnly = JsonSerializer.Deserialize<TaskKeyFileDto>(
             """{"quests":{"legacy":[{"tpl":"key","mapId":"bigmap","room":"Room"}]}}""");
-        Assert.NotNull(dto);
-        Assert.Equal("key", Assert.Single(dto.Tasks["legacy"]).Tpl);
-        using var saved = JsonDocument.Parse(JsonSerializer.Serialize(dto));
-        Assert.True(saved.RootElement.GetProperty("tasks").TryGetProperty("legacy", out _));
-        Assert.False(saved.RootElement.TryGetProperty("quests", out _));
+        Assert.NotNull(legacyOnly);
+        Assert.Empty(legacyOnly.Tasks);
 
         var canonical = JsonSerializer.Deserialize<TaskKeyFileDto>(
-            """{"tasks":{},"quests":{"legacy":[{"tpl":"key"}]}}""");
-        Assert.Empty(canonical!.Tasks);
+            """{"tasks":{"canonical":[{"tpl":"key","mapId":"bigmap","room":"Room"}]},"quests":{"legacy":[{"tpl":"key"}]}}""");
+        Assert.NotNull(canonical);
+        Assert.Equal("key", Assert.Single(canonical.Tasks["canonical"]).Tpl);
+        Assert.False(canonical.Tasks.ContainsKey("legacy"));
+
+        using var saved = JsonDocument.Parse(JsonSerializer.Serialize(canonical));
+        Assert.True(saved.RootElement.GetProperty("tasks").TryGetProperty("canonical", out _));
+        Assert.False(saved.RootElement.TryGetProperty("quests", out _));
     }
 
     [Fact]

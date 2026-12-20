@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -19,8 +20,10 @@ public sealed record HandbookItemMetadata(string? IconFileName, double PriceRub)
 public sealed partial class HandbookAssetAndPriceCatalog
 {
     private const string HandbookRoutePrefix = "/files/handbook/";
+    private readonly object _gate = new();
+    private readonly TemplateTable _templates;
     private readonly SptImageFiles _images;
-    private readonly Lazy<FrozenDictionary<string, HandbookItemMetadata>> _items;
+    private FrozenDictionary<string, HandbookItemMetadata>? _items;
 
     public HandbookAssetAndPriceCatalog(TemplateTable templates, ImageRouterService imageRoutes, FileUtil fileUtil)
         : this(templates, imageRoutes, fileUtil, imagesDirectory: null)
@@ -33,14 +36,44 @@ public sealed partial class HandbookAssetAndPriceCatalog
         FileUtil fileUtil,
         string? imagesDirectory)
     {
+        _templates = templates;
         _images = new SptImageFiles(imageRoutes, fileUtil, imagesDirectory);
-        _items = new Lazy<FrozenDictionary<string, HandbookItemMetadata>>(() => BuildItems(templates.Handbook));
+    }
+
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            Volatile.Write(ref _items, null);
+        }
     }
 
     public bool TryGetItemMetadata(string? itemTpl, [NotNullWhen(true)] out HandbookItemMetadata? metadata)
     {
         metadata = null;
-        return !string.IsNullOrWhiteSpace(itemTpl) && _items.Value.TryGetValue(itemTpl.Trim(), out metadata);
+        return !string.IsNullOrWhiteSpace(itemTpl) && EnsureItems().TryGetValue(itemTpl.Trim(), out metadata);
+    }
+
+    private FrozenDictionary<string, HandbookItemMetadata> EnsureItems()
+    {
+        var cached = Volatile.Read(ref _items);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        lock (_gate)
+        {
+            cached = Volatile.Read(ref _items);
+            if (cached is not null)
+            {
+                return cached;
+            }
+
+            var built = BuildItems(_templates.Handbook);
+            Volatile.Write(ref _items, built);
+            return built;
+        }
     }
 
     public bool TryGetHandbookIconFilePath(string? iconFile, out string? filePath)

@@ -1,12 +1,37 @@
 import type { JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { HideoutCraftSuggestion } from "../domain/hideoutIntel";
+import {
+  getAvailableCraftIngredientCount,
+  type HideoutCraftSuggestion,
+} from "../domain/hideoutIntel";
 import { formatDurationSeconds } from "../domain/taskIndex";
-import { formatNumber } from "../i18n";
+import { formatNumber, type Translator } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { appStore, useAppStore } from "../state/store";
+import { useDialogFocusTrap } from "./focusTrap";
 import { IconPin } from "./Icons";
+
+function tr(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
+    Object.hasOwn(params, k) ? String(params[k]) : full
+  );
+}
 
 export function isCraftRecipePinned(
   pinnedCraftIds: ReadonlySet<string> | null | undefined,
@@ -117,13 +142,23 @@ export function CraftSuggestionsBadge({
   });
   const anchorRef = useRef<HTMLSpanElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const wasOpenRef = useRef(false);
+  const suppressSelfCloseEventRef = useRef(false);
   const instanceIdRef = useRef<number | null>(null);
   if (instanceIdRef.current === null) {
     instanceIdRef.current = ++nextCraftPopoverId;
   }
 
+  if (open && !wasOpenRef.current) {
+    wasOpenRef.current = true;
+    suppressSelfCloseEventRef.current = true;
+  }
+
   useEffect(() => {
     const onCloseAll = (e: Event) => {
+      if (suppressSelfCloseEventRef.current) {
+        return;
+      }
       const custom = e as CustomEvent<number | undefined>;
       if (custom.detail !== instanceIdRef.current) {
         setOpen(false);
@@ -132,6 +167,17 @@ export function CraftSuggestionsBadge({
     window.addEventListener(CLOSE_CRAFT_POPOVERS_EVENT, onCloseAll);
     return () => window.removeEventListener(CLOSE_CRAFT_POPOVERS_EVENT, onCloseAll);
   }, []);
+
+  useDialogFocusTrap(open, popoverRef);
+
+  useEffect(() => {
+    if (open) {
+      suppressSelfCloseEventRef.current = false;
+    } else {
+      wasOpenRef.current = false;
+      suppressSelfCloseEventRef.current = false;
+    }
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -198,6 +244,7 @@ export function CraftSuggestionsBadge({
   const popoverNode = open ? (
     <div
       ref={popoverRef}
+      tabIndex={-1}
       role="dialog"
       aria-label={t("craft.toggleAria")}
       class={`nrc-craft-popover is-portaled ${inDrawer ? "is-in-drawer" : ""}`}
@@ -283,27 +330,42 @@ export function CraftSuggestionsBadge({
               {matchingActiveCraft?.isPaused && (
                 <span class="nrc-craft-status is-blocked">{t("hideout.craftPaused")}</span>
               )}
+              {s.hasBusyToolBlock && (
+                <span class="nrc-craft-status is-blocked">
+                  {tr(t, "craft.busyToolBlocked", "Tool in Active Craft")}
+                </span>
+              )}
             </div>
 
             {s.ingredients.length > 0 && (
               <ul class="nrc-craft-ing-list">
                 {s.ingredients.map((ing, idx) => {
-                  const met = ing.inStashCount >= ing.count;
+                  const availableCount = getAvailableCraftIngredientCount(ing);
+                  const met = availableCount >= ing.count;
+                  const isBusyToolBlocked =
+                    Boolean(ing.isTool) &&
+                    (ing.inActiveCraftCount ?? 0) > 0 &&
+                    availableCount < ing.count;
                   return (
                     <li
                       key={`${s.recipeId}-${ing.templateId}-${idx}`}
-                      class={`nrc-craft-ing-row ${met ? "is-met" : "is-missing"}`}
+                      class={`nrc-craft-ing-row ${met ? "is-met" : "is-missing"} ${isBusyToolBlocked ? "is-busy-tool" : ""}`}
                     >
                       <span class="nrc-craft-ing-name">
                         <span class="nrc-mono">{met ? "✓" : "·"}</span>
                         <span>{ing.label}</span>
                         {ing.isTool && <span class="nrc-craft-tool-tag">{t("craft.toolTag")}</span>}
+                        {isBusyToolBlocked && (
+                          <span class="nrc-craft-status is-blocked">
+                            {tr(t, "craft.busyToolBlocked", "Tool in Active Craft")}
+                          </span>
+                        )}
                         {ing.requiresFoundInRaid && (
                           <span class="nrc-fir-badge">{t("common.fir")}</span>
                         )}
                       </span>
                       <span class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}>
-                        {formatNumber(ing.inStashCount, locale)} / {formatNumber(ing.count, locale)}
+                        {formatNumber(availableCount, locale)} / {formatNumber(ing.count, locale)}
                       </span>
                     </li>
                   );

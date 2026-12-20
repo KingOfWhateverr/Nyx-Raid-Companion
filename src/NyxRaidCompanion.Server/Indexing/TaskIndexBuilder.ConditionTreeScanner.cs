@@ -197,7 +197,7 @@ internal sealed class TaskConditionTreeScanner
 
         void Consider(int minSeconds, int maxSeconds)
         {
-            if (minSeconds < 0)
+            if (minSeconds <= 0)
             {
                 return;
             }
@@ -290,6 +290,83 @@ internal sealed class TaskConditionTreeScanner
         }
     }
 
+    public static IReadOnlyList<IReadOnlyList<string>> ExtractPrerequisiteGroups(
+        IEnumerable<JsonElement> startRoots)
+    {
+        var groups = new List<List<string>>();
+        var groupIndexByConditionId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        void Scan(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                var conditionType = TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "conditionType");
+                if (!string.IsNullOrWhiteSpace(conditionType)
+                    && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
+                {
+                    var statuses = ConditionFlattener.ReadTaskStatuses(element);
+                    if (!TaskExclusion.IsExclusion(statuses))
+                    {
+                        var targets = ReadTargetStrings(element)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+                        if (targets.Length > 0)
+                        {
+                            var condId = (TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "id")
+                                ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(element, "_id"))?.Trim();
+                            if (!string.IsNullOrWhiteSpace(condId)
+                                && groupIndexByConditionId.TryGetValue(condId, out var existingIndex))
+                            {
+                                var existing = groups[existingIndex];
+                                foreach (var target in targets)
+                                {
+                                    if (!existing.Contains(target, StringComparer.OrdinalIgnoreCase))
+                                    {
+                                        existing.Add(target);
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                var group = new List<string>(targets);
+                                if (!string.IsNullOrWhiteSpace(condId))
+                                {
+                                    groupIndexByConditionId[condId] = groups.Count;
+                                }
+
+                                groups.Add(group);
+                            }
+                        }
+                    }
+                }
+
+                foreach (var prop in element.EnumerateObject())
+                {
+                    Scan(prop.Value);
+                }
+
+                return;
+            }
+
+            if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray())
+                {
+                    Scan(item);
+                }
+            }
+        }
+
+        foreach (var root in startRoots)
+        {
+            Scan(root);
+        }
+
+        return groups.Count == 0
+            ? Array.Empty<IReadOnlyList<string>>()
+            : groups.Select(static g => (IReadOnlyList<string>)g).ToArray();
+    }
+
     public static void ScanForPositiveQuestPrerequisites(JsonElement element, Action<IReadOnlyList<string>> emit)
     {
         if (element.ValueKind == JsonValueKind.Object)
@@ -340,11 +417,15 @@ internal sealed class TaskConditionTreeScanner
                 if (conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase))
                 {
                     var statuses = ConditionFlattener.ReadTaskStatuses(element);
-                    var availableAfterMin = TaskIndexJsonElementReader.TryGetIntIgnoreCase(element, "availableAfter");
-                    var dispersion = TaskIndexJsonElementReader.TryGetIntIgnoreCase(element, "dispersion") ?? 0;
-                    var availableAfterMax = availableAfterMin.HasValue
-                        ? availableAfterMin.Value + Math.Max(0, dispersion)
-                        : (int?)null;
+                    var rawAvailableAfter = TaskIndexJsonElementReader.TryGetIntIgnoreCase(element, "availableAfter");
+                    int? availableAfterMin = null;
+                    int? availableAfterMax = null;
+                    if (rawAvailableAfter is > 0)
+                    {
+                        var dispersion = TaskIndexJsonElementReader.TryGetIntIgnoreCase(element, "dispersion") ?? 0;
+                        availableAfterMin = rawAvailableAfter.Value;
+                        availableAfterMax = rawAvailableAfter.Value + Math.Max(0, dispersion);
+                    }
 
                     foreach (var taskId in ReadTargetStrings(element))
                     {
@@ -454,7 +535,9 @@ internal sealed class TaskConditionTreeScanner
             if (conditionType is not null && conditionType.Equals("Quest", StringComparison.OrdinalIgnoreCase)
                 && !TaskExclusion.IsExclusion(ConditionFlattener.ReadTaskStatuses(element)))
             {
-                if (element.TryGetProperty("availableAfter", out var aa) && TryGetInt(aa, out var availableAfterSeconds))
+                if (element.TryGetProperty("availableAfter", out var aa)
+                    && TryGetInt(aa, out var availableAfterSeconds)
+                    && availableAfterSeconds > 0)
                 {
                     var dispersionSeconds = 0;
                     if (element.TryGetProperty("dispersion", out var ds) && TryGetInt(ds, out var d))

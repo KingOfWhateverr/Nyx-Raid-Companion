@@ -20,7 +20,7 @@ const fr: TranslationDictionary = {
 
   "status.locked": "Verrouillée",
   "status.available": "Disponible",
-  "status.timeGated": "Temporisée",
+  "status.timeGated": "Délai de déblocage",
   "status.inProgress": "En cours",
   "status.readyToTurnIn": "Prête à rendre",
   "status.completed": "Terminée",
@@ -129,7 +129,7 @@ const fr: TranslationDictionary = {
   "search.footerNav": "Naviguer",
 
   "detail.dialogAria": "Détails de la quête",
-  "detail.kicker": "Dossier de quête",
+  "detail.kicker": "Détails de la quête",
   "detail.closeAria": "Fermer le panneau",
   "detail.closeTitle": "Fermer (Échap)",
   "detail.delay": "Délai {duration}",
@@ -222,7 +222,7 @@ const fr: TranslationDictionary = {
   "tree.emptyTrader": "Aucune quête ne correspond au marchand et aux filtres de visibilité.",
   "tree.availableAfter": "Disponible après {duration}",
   "tree.legendAria": "Légende des liens",
-  "tree.legendTimegate": "Délai",
+  "tree.legendTimegate": "Délai de déblocage",
   "tree.prereqPortalTitle": "Prérequis de {trader} : {title} (Clic : ouvrir, Maj+Clic : cibler)",
   "tree.unlockPortalTitle": "Débloque {trader} : {title} (Clic : ouvrir)",
   "tree.hubPrereqs": "{completed}/{total} Prérequis inter-marchands · Cibler",
@@ -482,7 +482,7 @@ const fr: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Actives en cours",
   "dashboard.xpQuestsSummary": "{count} quêtes · +{xp} EXP → Niv. {level}",
   "dashboard.milestonesCrossed": "Paliers débloqués :",
-  "dashboard.milestoneFlea": "Marché aux puces (Niv. 15)",
+  "dashboard.milestoneFlea": "Marché aux puces (Niv. {level})",
   "dashboard.milestoneReady": "Prêt",
   "dashboard.milestoneActive": "Actif",
   "dashboard.priorityQuestsFirst": "Quêtes d'abord",
@@ -511,14 +511,16 @@ const fr: TranslationDictionary = {
   "alert.actionSafe": "Stocké en sécurité",
   "alert.dismiss": "Ignorer",
 
-  "recap.triggerLabel": "Bilan",
-  "recap.triggerTitle": "Changements post-raid et activité récente",
-  "recap.title": "Bilan post-raid",
+  "recap.triggerLabel": "Activité",
+  "recap.triggerTitle": "Activité récente",
+  "recap.title": "Activité récente",
+  "recap.activityHeading": "Activité récente",
   "recap.emptyTitle": "Aucun changement récent",
   "recap.emptyHint":
     "Terminez des objectifs, gagnez de l'EXP ou extrayez avec des objets FIR pour voir les changements.",
   "recap.clear": "Effacer",
-  "recap.closeAria": "Fermer le bilan",
+  "recap.closeAria": "Fermer l’activité récente",
+  "recap.closeActivity": "Fermer l’activité récente",
   "recap.kindLevelUp": "Niveau supérieur",
   "recap.kindXp": "+{xp} EXP",
   "recap.kindCompleted": "Terminée",
@@ -567,7 +569,7 @@ const fr: TranslationDictionary = {
   "overview.questStorageTitle": "Stockage des objets de quête",
   "overview.inRaidPouchHeading": "Pochette en raid (À risque)",
   "overview.offRaidStashHeading": "Réserve d'objets de quête (hors raid)",
-  "overview.recentRecapTitle": "Bilan récent ({count})",
+  "overview.recentRecapTitle": "Activité récente ({count})",
   "overview.hideoutReadyTitle": "Planque & fabrications prêtes ({count})",
   "overview.openHideout": "Ouvrir la Planque",
   "overview.pinnedHideoutHeader": "Modules de Planque épinglés ({count})",
@@ -625,7 +627,7 @@ const fr: TranslationDictionary = {
   "hideout.totalBuildTime": "Durée totale : {duration}",
   "hideout.chainStagesHeading": "Niveaux requis dans l'ordre",
   "hideout.chainItemsHeading": "Objets agrégés",
-  "hideout.chainGateRequirements": "Prérequis marchands & compétences",
+  "hideout.chainGateRequirements": "Prérequis de marchands et de compétences",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Construit ✓",
 
@@ -841,7 +843,7 @@ const fr: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Espèces",
   "traderOffer.barterTag": "Troc",
-  "traderOffer.buyNow": "Acheter",
+  "traderOffer.buyNow": "Disponible à l’achat",
   "traderOffer.barterReady": "Troc prêt",
   "traderOffer.needsMats": "Matériaux requis",
   "traderOffer.needsLl": "LL{level} requis",
@@ -934,8 +936,8 @@ const fr: TranslationDictionary = {
 
   "topbar.navRaidPrep": "Préparation de raid",
   "topbar.navStashHideout": "Réserve & Planque",
-  "topbar.navDossier": "Dossier PMC",
-  "dossier.tabsAria": "Sections du dossier",
+  "topbar.navDossier": "Profil",
+  "dossier.tabsAria": "Sections du profil",
   "stash.tabsAria": "Sections Réserve et Planque",
   "raidPrep.allClear":
     "Rien à signaler — aucune clé, règle d'équipement ou objet d'extraction requis",
@@ -960,6 +962,123 @@ const fr: TranslationDictionary = {
   "tree.fitWholeTree": "Ajuster tout l'arbre",
   "search.operationalHeading": "Tâches opérationnelles",
   "search.hideoutHeading": "Modules de planque & fabrications",
+
+  "topbar.searchEverything": "Rechercher quêtes, objets, fabrications…",
+  "topbar.previewModeBadge": "Mode aperçu",
+  "topbar.noProfilePreviewBody":
+    "Navigation dans le catalogue des quêtes en mode aperçu — les épingles, notes personnelles et le suivi en direct de la réserve se débloqueront automatiquement dès qu'un PMC sera créé en jeu.",
+  "topbar.discoveredProfileSynced": "PMC synchronisé : {nickname}",
+  "topbar.discoveredProfileDetail":
+    "La progression en direct, les épingles et les notes personnelles sont désormais actives.",
+
+  "settings.importSuccessWithNotes":
+    "{quests} épingles de quête, {hideout} épingles de planque, {crafts} épingles de fabrication, {notes} notes et préférences importées.",
+  "settings.importCrossProfileWarning":
+    "La sauvegarde exportée depuis {source} écrasera les épingles et préférences du PMC actif {target}.",
+  "settings.importCrossProfileWarningWithNotes":
+    "La sauvegarde exportée depuis {source} écrasera les épingles, notes et préférences du PMC actif {target}.",
+
+  "verdict.hideoutPending": "Planque en attente",
+  "verdict.equippedProtectedOnly":
+    "Équipé / Protégé — Tous les exemplaires possédés sont actuellement équipés sur votre PMC",
+  "verdict.zeroDemandSafeToSell": "0 besoin quête / planque — Vendable sans risque",
+  "items.handbookValueLabel": "Valeur du manuel",
+  "items.sellableValueLabel": "Valeur de vente est.",
+  "items.operationalDemandHiddenHint":
+    "Cet objet n'est actuellement requis que par des tâches opérationnelles actives (quotidiennes/hebdomadaires).",
+  "items.enableRepeatablesAction":
+    "Activer les quêtes quotidiennes/hebdomadaires pour inclure la demande opérationnelle",
+  "search.noResultsAll": "Aucune quête, objet ou module ne correspond à « {query} ».",
+
+  "keys.statusExhausted": "Épuisée (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Épuisée (0 utilisation)",
+  "craft.busyToolBlocked": "Outil en cours de fabrication",
+  "traderOffer.insufficientCash": "Fonds insuffisants",
+  "globalLoot.expandRail": "Déplier",
+  "globalLoot.collapseRail": "Replier",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Rép./dépenses requises",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternative satisfaite",
+  "maps.operationalQuestsOnMap": "Tâches opérationnelles sur {map} ({count})",
+  "maps.openOperationalTask": "Voir chez le marchand",
+  "tree.focusCapNoticeRemaining":
+    "Affichage des {shown} quêtes restantes les plus proches sur {total} prérequis au total (limite : {cap}).",
+  "tree.viewportAria": "Canevas du graphe de l'arbre des quêtes",
+  "trigger.onAcceptCompleteOrFail": "À l'acceptation / réussite / échec",
+
+  "recap.titleLevelUp": "Niveau {level} atteint",
+  "recap.detailLevelUp": "Niveau PMC {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} XP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Terminée",
+  "recap.detailTaskReadyWithTrader": "{trader} · Prête à rendre",
+  "recap.detailTaskFailedWithTrader": "{trader} · Échouée",
+  "recap.detailTaskStartedWithTrader": "{trader} · Acceptée",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Débloquée",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Trouvé en raid ({total} FIR au total)",
+  "recap.detailTaskRaidItem": "Récupéré dans l'inventaire de quête en raid",
+  "recap.detailHideoutUpgraded": "Niv. {prev} → Niv. {next}",
+  "recap.detailCraftReadyWithArea": "{area} · Prêt à récupérer",
+  "recap.detailAchievementWithRarity": "Succès débloqué · {rarity}",
+  "recap.detailAchievement": "Succès débloqué",
+
+  "loadout.overallMissingKeys": "Clés manquantes ({count})",
+  "loadout.overallExfilBlocked": "Extraction bloquée ({count})",
+  "loadout.alertMissingKeys": "Clés obligatoires manquantes : {count}",
+  "loadout.alertStashKeys": "Clés obligatoires en réserve : {count}",
+  "loadout.alertBlockedExfils": "Extractions requises bloquées/manquantes : {count}",
+  "loadout.alertStashExfils": "Objets d'extraction requis en réserve : {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} en conteneur sécurisé, {special} en emplacement spécial)",
+  "loadout.guidanceContainerSecured": " ({secured} en conteneur sécurisé)",
+  "loadout.guidanceContainerSpecial": " ({special} en emplacement spécial)",
+  "loadout.guidanceBringReady": "{packed}/{needed} équipé sur le PMC{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} équipé · {stash} en réserve — à prendre avant le raid",
+  "loadout.guidanceBringPartial": "{owned}/{needed} possédé ({packed} équipé, {stash} en réserve)",
+  "loadout.guidanceBringMissing": "0/{needed} possédé",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} dans l'inventaire de quête en raid",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} sur le PMC · {taskStash} dans la réserve de quête — à transférer avant le raid",
+  "loadout.guidanceTaskItemPartial":
+    "{packed}/{needed} sur le PMC · {taskStash} dans la réserve de quête",
+  "loadout.guidanceTaskItemMissing": "0/{needed} dans l'inventaire de quête",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} porté sur le PMC{container} pour {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} porté · {stash} en réserve — à prendre pour {exfil}",
+  "loadout.guidanceExfilFeeMissing": "{owned}/{needed} possédé — apportez {item} pour {exfil}",
+  "loadout.guidanceWeaponEquipped": "Équipé : {items}",
+  "loadout.guidanceWeaponInStash": "Arme requise en réserve — équipez avant le raid",
+  "loadout.guidanceWeaponMissing": "Aucune arme correspondante équipée ou en réserve",
+  "loadout.guidanceWeaponModMounted": "Monté sur {weapon} : {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "Mod(s) requis monté(s) sur {weapon}, mais l'arme comporte un/des mod(s) interdit(s)",
+  "loadout.guidanceWeaponModInStash": "Mod(s) requis en réserve ({items}) — montez avant le raid",
+  "loadout.guidanceWeaponModPartial": "Mod(s) requis manquant(s) : {items}",
+  "loadout.guidanceWeaponModMissing": "Aucun mod d'arme correspondant équipé ou en réserve",
+  "loadout.guidanceForbiddenModRemove":
+    "Retirez le(s) mod(s) interdit(s) de l'arme équipée : {items}",
+  "loadout.guidanceEquipmentEquipped": "Équipé : {items}",
+  "loadout.guidanceEquipmentPartialInStash":
+    "Vous portez {worn} ; équipez {missing} depuis la réserve",
+  "loadout.guidanceEquipmentInStash": "En réserve — équipez {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Vous portez {worn} ; il manque {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Partiellement en réserve ; il manque {missing}",
+  "loadout.guidanceEquipmentMissing": "Équipement requis manquant : {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Retirez les objets équipés interdits : {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Vous portez {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash": "Prenez {toPack} {item} en réserve ({stash} en réserve)",
+  "raidPrep.exfilGuidanceInStashUnknown": "{required} {item} en réserve (équipement inconnu)",
+  "raidPrep.exfilGuidanceRequiresUnknown": "Requiert {required}× {item} (équipement inconnu)",
+  "raidPrep.exfilGuidanceMissingItem": "Manque {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Non porté ({stash} en réserve)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Équipé dans {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Non équipé dans {slot} ({stash} en réserve)",
+  "raidPrep.exfilGuidanceMissingInSlot": "{item} manquant dans {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown": "{slot} doit être vide (équipement inconnu)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Bloqué par {item} dans {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "Emplacement {slot} vide",
 };
 
 export default fr;

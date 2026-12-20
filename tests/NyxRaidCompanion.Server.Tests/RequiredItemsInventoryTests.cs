@@ -676,7 +676,7 @@ public sealed class RequiredItemsInventoryTests
                     MakeSptItem("630000000000000000000029", tplArmorPlate, nestedRigInBackpackId, "Front_plate"),
                     MakeSptItem("630000000000000000000030", tplScope, backpackId, "main"),
 
-                    // Pockets & SecuredContainer (neither containers nor contents are equipped)
+                    // Pockets & SecuredContainer (SpecialSlot items and SecuredContainer shell are equipped; regular pocket/pouch cargo is not)
                     MakeSptItem(pocketsId, tplPockets, eqRoot, "Pockets"),
                     MakeSptItem("630000000000000000000031", tplCargoItem, pocketsId, "pocket1"),
                     MakeSptItem("630000000000000000000032", tplScope, pocketsId, "SpecialSlot1"),
@@ -740,9 +740,9 @@ public sealed class RequiredItemsInventoryTests
         AssertStackCounts(stacks, tplBackpack, expectedTotal: 2, expectedEquipped: 1);
         AssertStackCounts(stacks, tplWeapon, expectedTotal: 2, expectedEquipped: 1);
         AssertStackCounts(stacks, tplSuppressor, expectedTotal: 3, expectedEquipped: 1);
-        AssertStackCounts(stacks, tplScope, expectedTotal: 4, expectedEquipped: 1);
+        AssertStackCounts(stacks, tplScope, expectedTotal: 4, expectedEquipped: 2);
         AssertStackCounts(stacks, tplPockets, expectedTotal: 1, expectedEquipped: 0);
-        AssertStackCounts(stacks, tplSecured, expectedTotal: 1, expectedEquipped: 0);
+        AssertStackCounts(stacks, tplSecured, expectedTotal: 1, expectedEquipped: 1);
         AssertStackCounts(stacks, tplCargoItem, expectedTotal: 4, expectedEquipped: 0);
 
         // Verify JSON serialization omits equippedCount when 0 and emits it when > 0.

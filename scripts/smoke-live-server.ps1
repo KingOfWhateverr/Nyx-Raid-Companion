@@ -257,8 +257,20 @@ $sandboxMap = @($meta.maps | Where-Object { $_.mapId -eq 'sandbox' }) | Select-O
 Assert-Condition -Condition ($null -ne $sandboxMap) -Message '/raidboard/api/meta is missing Ground Zero (sandbox).'
 $sandboxExfils = @($sandboxMap.exfils)
 Assert-Condition -Condition ($sandboxExfils.Count -gt 0) -Message 'Ground Zero (sandbox) exfils array is empty.'
-$hasSandboxVEx = @($sandboxExfils | Where-Object { $_.exitName -eq 'Sandbox_VExit' }).Count -gt 0
-Assert-Condition -Condition $hasSandboxVEx -Message 'Ground Zero (sandbox) exfils does not include Sandbox_VExit.'
+$sandboxVEx = @($sandboxExfils | Where-Object { $_.exitName -eq 'Sandbox_VExit' }) | Select-Object -First 1
+Assert-Condition -Condition ($null -ne $sandboxVEx) -Message 'Ground Zero (sandbox) exfils does not include Sandbox_VExit.'
+$hasBogusCarSlot = ($null -ne $sandboxVEx.PSObject.Properties['requiredSlot'] -and -not [string]::IsNullOrWhiteSpace([string]$sandboxVEx.requiredSlot))
+Assert-Condition -Condition (-not $hasBogusCarSlot) -Message "Sandbox_VExit emitted unexpected requiredSlot '$($sandboxVEx.requiredSlot)'."
+
+$reserveMap = @($meta.maps | Where-Object { $_.mapId -eq 'rezervbase' }) | Select-Object -First 1
+Assert-Condition -Condition ($null -ne $reserveMap) -Message '/raidboard/api/meta is missing Reserve (rezervbase).'
+$alpinistExfil = @($reserveMap.exfils | Where-Object { $_.exitName -eq 'Alpinist' }) | Select-Object -First 1
+Assert-Condition -Condition ($null -ne $alpinistExfil) -Message 'Reserve (rezervbase) is missing Cliff Descent (Alpinist).'
+Assert-Condition -Condition ([string]$alpinistExfil.passageRequirement -ne 'Reference') -Message 'Reserve Cliff Descent (Alpinist) remained unexpanded PassageRequirement=Reference.'
+if ([string]$alpinistExfil.passageRequirement -ne 'None') {
+  $hasExpandedReqs = ($null -ne $alpinistExfil.PSObject.Properties['requirements'] -and @($alpinistExfil.requirements).Count -ge 3)
+  Assert-Condition -Condition $hasExpandedReqs -Message 'Reserve Cliff Descent (Alpinist) did not expand into >= 3 requirements.'
+}
 
 Assert-Condition -Condition ($null -ne $meta.PSObject.Properties['traderOffers']) -Message '/raidboard/api/meta is missing traderOffers property.'
 $traderOfferKeysCount = @($meta.traderOffers.PSObject.Properties).Count
@@ -309,7 +321,9 @@ foreach ($assetPath in $imagePaths) {
   Assert-Condition -Condition ([int]$imageResp.StatusCode -eq 200) -Message "GET $assetPath returned HTTP $([int]$imageResp.StatusCode), expected 200."
   $contentType = Get-ResponseHeaderValue -Response $imageResp -HeaderName 'Content-Type'
   Assert-Condition -Condition ($contentType -like 'image/*' -and $imageResp.RawContentLength -gt 0) -Message "GET $assetPath did not return an image."
-  Write-CheckPass -Label "GET $assetPath" -Detail $contentType
+  $imgEtag = Get-ResponseHeaderValue -Response $imageResp -HeaderName 'ETag'
+  Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace($imgEtag) -and $imgEtag.StartsWith('W/"')) -Message "GET $assetPath did not emit a weak W/ ETag (got '$imgEtag')."
+  Write-CheckPass -Label "GET $assetPath" -Detail "$contentType, ETag=$imgEtag"
 }
 
 $visibility = Invoke-JsonGet -PathAndQuery '/raidboard/api/settings/task-visibility'
@@ -327,7 +341,8 @@ Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versions
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.hideoutVersion)) -Message 'hideoutVersion is missing from /raidboard/api/versions.'
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.skillsVersion)) -Message 'skillsVersion is missing from /raidboard/api/versions.'
 Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.achievementsVersion)) -Message 'achievementsVersion is missing from /raidboard/api/versions.'
-Write-CheckPass -Label 'GET /raidboard/api/versions' -Detail "apiVersion=1.1.0, profileId=$($versionsDto.profileId)"
+Assert-Condition -Condition (-not [string]::IsNullOrWhiteSpace([string]$versionsDto.settingsVersion)) -Message 'settingsVersion is missing from /raidboard/api/versions.'
+Write-CheckPass -Label 'GET /raidboard/api/versions' -Detail "apiVersion=1.1.0, profileId=$($versionsDto.profileId), settingsVersion=$($versionsDto.settingsVersion)"
 
 $statusCond = Invoke-JsonGet -PathAndQuery ("/raidboard/api/status?knownStatusVersion={0}" -f [Uri]::EscapeDataString([string]$versionsDto.statusVersion))
 Assert-Condition -Condition ([string]$statusCond.apiVersion -eq '1.1.0') -Message "/raidboard/api/status apiVersion was '$($statusCond.apiVersion)', expected '1.1.0'."

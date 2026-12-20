@@ -61,6 +61,7 @@ public sealed class RaidBoardControllerRouteTests
             "GET /raidboard/assets/handbook/{iconFile}",
             "GET /raidboard/assets/hideout/{iconName}",
             "GET /raidboard/assets/maps/{bannerFile}",
+            "GET /raidboard/assets/prestige/{prestigeId}",
             "GET /raidboard/assets/tasks/{taskId}",
             "GET /raidboard/assets/traders/{traderId}",
             "GET /raidboard/ping",

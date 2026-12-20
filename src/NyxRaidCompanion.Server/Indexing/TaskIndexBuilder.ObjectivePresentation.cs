@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NyxRaidCompanion.Core.Models;
@@ -50,6 +51,12 @@ public sealed partial class TaskIndexBuilder
                 if (string.Equals(leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase))
                 {
                     text = TryResolveTaskObjectiveText(leaf, text, taskNameHintsById);
+                }
+
+                if (string.Equals(leaf.ConditionType, "TraderStanding", StringComparison.OrdinalIgnoreCase)
+                    && string.IsNullOrWhiteSpace(text))
+                {
+                    text = TryBuildTraderStandingObjectiveText(leaf, activeLocale);
                 }
 
                 if (isFailObjectiveSet)
@@ -114,6 +121,130 @@ public sealed partial class TaskIndexBuilder
         }
 
         return currentText;
+    }
+
+    internal string? TryBuildTraderStandingObjectiveText(
+        TaskIndexObjectiveLeafDto leaf,
+        string? localeCode = null)
+    {
+        if (!string.Equals(leaf.ConditionType, "TraderStanding", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var traderId = (leaf.LiveCondition?.TargetId ?? leaf.Target)?.Trim();
+        var compare = leaf.LiveCondition?.CompareMethod?.Trim();
+        var valuePart = leaf.LiveCondition?.Value is double threshold && double.IsFinite(threshold)
+            ? threshold.ToString("0.00", CultureInfo.InvariantCulture)
+            : null;
+
+        if ((string.IsNullOrWhiteSpace(traderId) || string.IsNullOrWhiteSpace(compare) || string.IsNullOrWhiteSpace(valuePart))
+            && TryParseSyntheticTraderStandingText(leaf.ObjectiveText, out var parsedTrader, out var parsedCompare, out var parsedValue))
+        {
+            traderId ??= parsedTrader;
+            compare ??= parsedCompare;
+            valuePart ??= parsedValue;
+        }
+
+        var traderDisplayName = ResolveTraderStandingDisplayName(traderId, localeCode);
+        var formattedValue = string.IsNullOrWhiteSpace(valuePart)
+            ? ServerPhraseCatalog.Get(localeCode, "objective.unknown_value")
+            : valuePart;
+
+        return compare switch
+        {
+            "<" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_lt", traderDisplayName, formattedValue),
+            "<=" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_lte", traderDisplayName, formattedValue),
+            ">" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_gt", traderDisplayName, formattedValue),
+            ">=" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_gte", traderDisplayName, formattedValue),
+            "==" or "=" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_eq", traderDisplayName, formattedValue),
+            "!=" => ServerPhraseCatalog.Format(localeCode, "objective.trader_standing_neq", traderDisplayName, formattedValue),
+            _ => ServerPhraseCatalog.Format(
+                localeCode,
+                "objective.trader_standing_generic",
+                traderDisplayName,
+                string.IsNullOrWhiteSpace(compare)
+                    ? ServerPhraseCatalog.Get(localeCode, "objective.trader_standing_compares")
+                    : compare,
+                formattedValue),
+        };
+    }
+
+    private string ResolveTraderStandingDisplayName(string? traderId, string? localeCode)
+    {
+        if (string.IsNullOrWhiteSpace(traderId)
+            || string.Equals(traderId, "(Unknown trader)", StringComparison.OrdinalIgnoreCase))
+        {
+            return ServerPhraseCatalog.Get(localeCode, "trader.unknown");
+        }
+
+        var trimmed = traderId.Trim();
+        var nickname = _traderLocale.GetNickname(trimmed);
+        if (!string.IsNullOrWhiteSpace(nickname)
+            && !string.Equals(nickname, trimmed, StringComparison.OrdinalIgnoreCase))
+        {
+            return nickname;
+        }
+
+        var resolved = _displayNameResolver.TraderNameOrId(trimmed);
+        return string.IsNullOrWhiteSpace(resolved) ? trimmed : resolved;
+    }
+
+    private static bool TryParseSyntheticTraderStandingText(
+        string? rawText,
+        out string? traderId,
+        out string? compareMethod,
+        out string? valueText)
+    {
+        traderId = null;
+        compareMethod = null;
+        valueText = null;
+
+        if (string.IsNullOrWhiteSpace(rawText))
+        {
+            return false;
+        }
+
+        const string marker = " reputation ";
+        var markerIndex = rawText.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (markerIndex <= 0)
+        {
+            return false;
+        }
+
+        var candidateTrader = rawText[..markerIndex].Trim();
+        if (!string.IsNullOrWhiteSpace(candidateTrader)
+            && !string.Equals(candidateTrader, "(Unknown trader)", StringComparison.OrdinalIgnoreCase))
+        {
+            traderId = candidateTrader;
+        }
+
+        var rest = rawText[(markerIndex + marker.Length)..].Trim();
+        ReadOnlySpan<(string Phrase, string Operator)> patterns =
+        [
+            ("drops to or below ", "<="),
+            ("reaches or exceeds ", ">="),
+            ("does not equal ", "!="),
+            ("drops below ", "<"),
+            ("exceeds ", ">"),
+            ("equals ", "=="),
+            ("compares ", string.Empty),
+        ];
+
+        foreach (var (phrase, op) in patterns)
+        {
+            if (rest.StartsWith(phrase, StringComparison.OrdinalIgnoreCase))
+            {
+                compareMethod = op.Length == 0 ? null : op;
+                var val = rest[phrase.Length..].Trim();
+                valueText = string.IsNullOrWhiteSpace(val) || string.Equals(val, "(Unknown)", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : val;
+                return true;
+            }
+        }
+
+        return true;
     }
 
     internal static string? AugmentSkillObjectiveText(

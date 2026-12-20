@@ -137,6 +137,7 @@ public sealed class HideoutCatalogFileService
             }
 
             var parentAreaId = TryGetString(el, "parentArea");
+            var needsFuel = TryGetBool(el, "needsFuel") ?? true;
 
             var stages = new Dictionary<int, HideoutStageDefinition>();
             if (TryGetProperty(el, "stages", out var stagesEl) && stagesEl.ValueKind == JsonValueKind.Object)
@@ -177,7 +178,7 @@ public sealed class HideoutCatalogFileService
             }
 
             var maxLevel = stages.Count == 0 ? 0 : stages.Keys.Max();
-            list.Add(new HideoutAreaDefinition(type.Value, maxLevel, stages, parentAreaId));
+            list.Add(new HideoutAreaDefinition(type.Value, maxLevel, stages, parentAreaId, needsFuel));
         }
 
         return list
@@ -274,6 +275,22 @@ public sealed class HideoutCatalogFileService
         return null;
     }
 
+    private static bool? TryGetBool(JsonElement obj, string name)
+    {
+        if (!TryGetProperty(obj, name, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => bool.TryParse(value.GetString(), out var b) ? b : null,
+            _ => null,
+        };
+    }
+
     private static string ComputeVersion(string json)
         => Sha256Hex.Compute(json);
 }
@@ -282,7 +299,8 @@ public sealed record HideoutAreaDefinition(
     int Type,
     int MaxLevel,
     IReadOnlyDictionary<int, HideoutStageDefinition> Stages,
-    string? ParentAreaId = null);
+    string? ParentAreaId = null,
+    bool NeedsFuel = true);
 
 public sealed record HideoutStageDefinition(
     int Level,

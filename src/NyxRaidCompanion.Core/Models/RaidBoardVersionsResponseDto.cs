@@ -10,5 +10,9 @@ public sealed record RaidBoardVersionsResponseDto(
     [property: JsonPropertyName("itemsVersion")] string ItemsVersion,
     [property: JsonPropertyName("hideoutVersion")] string HideoutVersion,
     [property: JsonPropertyName("skillsVersion")] string SkillsVersion,
-    [property: JsonPropertyName("achievementsVersion")] string AchievementsVersion
+    [property: JsonPropertyName("achievementsVersion")] string AchievementsVersion,
+    [property: JsonPropertyName("settingsVersion")] string SettingsVersion = "",
+    [property: JsonPropertyName("inRaid")] bool InRaid = false,
+    [property: JsonPropertyName("inRaidLocation")] string? InRaidLocation = null,
+    [property: JsonPropertyName("inRaidCharacter")] string? InRaidCharacter = null
 );

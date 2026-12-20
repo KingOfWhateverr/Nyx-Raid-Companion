@@ -9,7 +9,7 @@ import {
 } from "../domain/traderOffers";
 import { formatNumber, type Translator } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
-import { appStore } from "../state/store";
+import { appStore, useAppStore } from "../state/store";
 import type { CashBalancesDto } from "../types/api";
 
 const ROUBLES_TPL = "5449016a4bdc2d6f028b456f";
@@ -25,6 +25,27 @@ export interface TraderOffersBadgeProps {
   compact?: boolean;
   maxVisible?: number;
   onOpenTask?: (taskId: string) => void;
+}
+
+function tr(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k: string) =>
+    Object.hasOwn(params, k) ? String(params[k]) : full
+  );
 }
 
 function resolveCurrencyBalance(
@@ -57,7 +78,12 @@ function applyCashBalancesToEvaluatedOffers(
 
   let changed = false;
   const reconciled = offers.map((item) => {
-    if (item.offer.isBarter) {
+    const hasCurrencyCost =
+      !item.offer.isBarter ||
+      item.costSummaries.some(
+        (c) => resolveCurrencyBalance(c.templateId, c.label, c.isCurrency, cashBalances) !== null
+      );
+    if (!hasCurrencyCost) {
       return item;
     }
     const pool: CashBalancesDto = {
@@ -90,26 +116,36 @@ function applyCashBalancesToEvaluatedOffers(
       return { ...c, ownedCount, met };
     });
 
-    const canAffordCash = nextCosts.every((c) => c.met);
+    const canAffordBarter = nextCosts.filter((c) => !c.isCurrency).every((c) => c.met);
+    const canAffordCash = nextCosts.filter((c) => c.isCurrency).every((c) => c.met);
+    const canAfford = canAffordBarter && canAffordCash;
     const nextReadiness: TraderOfferReadiness = !item.traderUnlocked
       ? "trader_locked"
       : !item.loyaltyMet
         ? "loyalty_locked"
         : !item.taskMet
           ? "task_locked"
-          : !canAffordCash
-            ? "missing_barter_mats"
+          : !canAfford
+            ? !canAffordBarter
+              ? "missing_barter_mats"
+              : "insufficient_cash"
             : "available_now";
 
-    if (!rowChanged && canAffordCash === item.canAffordCash && nextReadiness === item.readiness) {
+    if (
+      !rowChanged &&
+      canAffordBarter === item.canAffordBarter &&
+      canAffordCash === item.canAffordCash &&
+      nextReadiness === item.readiness
+    ) {
       return item;
     }
     changed = true;
     return {
       ...item,
       costSummaries: nextCosts,
+      canAffordBarter,
       canAffordCash,
-      canAfford: canAffordCash,
+      canAfford,
       readiness: nextReadiness,
     };
   });
@@ -128,8 +164,15 @@ function getReadinessDisplay(
   switch (readiness) {
     case "available_now":
       return {
-        label: item.offer.isBarter ? t("traderOffer.barterReady") : t("traderOffer.buyNow"),
+        label: item.offer.isBarter
+          ? t("traderOffer.barterReady")
+          : tr(t, "traderOffer.canBuy", "Can Buy"),
         cssClass: "is-ready",
+      };
+    case "insufficient_cash":
+      return {
+        label: tr(t, "traderOffer.insufficientCash", "Insufficient Cash"),
+        cssClass: "is-insufficient-cash is-warn",
       };
     case "missing_barter_mats":
       return {
@@ -158,6 +201,8 @@ function getRowCardClass(readiness: TraderOfferReadiness): string {
   switch (readiness) {
     case "available_now":
       return "is-ready";
+    case "insufficient_cash":
+      return "is-insufficient-cash is-warn";
     case "missing_barter_mats":
       return "is-warn";
     case "task_locked":
@@ -179,6 +224,9 @@ export function TraderOffersBadge({
   onOpenTask,
 }: TraderOffersBadgeProps): JSX.Element | null {
   const { locale, t } = useTranslation();
+  const { meta } = useAppStore();
+  const traderPurchasesAreFir =
+    meta?.traderPurchasesAreFir === true || meta?.traderPurchasesAreFoundInRaid === true;
   const [expanded, setExpanded] = useState(false);
 
   const offers = useMemo(() => {
@@ -238,6 +286,11 @@ export function TraderOffersBadge({
                 <span class="nrc-trader-offer-trader">
                   <span class="nrc-trader-dot" style={{ backgroundColor: item.traderColor }} />
                   <strong>{offer.traderName}</strong>
+                  {offer.isRotatingStock && (
+                    <span class="nrc-tag nrc-text-xs">
+                      {tr(t, "traderOffer.liveStock", "Live Stock")}
+                    </span>
+                  )}
                   <span
                     class={`nrc-trader-offer-ll nrc-mono ${item.loyaltyMet ? "is-met" : "is-unmet"}`}
                   >
@@ -258,7 +311,7 @@ export function TraderOffersBadge({
               </div>
 
               <div class="nrc-trader-offer-meta">
-                <span class={`nrc-trader-offer-status ${readinessDisplay.cssClass}`}>
+                <span class={`nrc-tag nrc-offer-status-pill ${readinessDisplay.cssClass}`}>
                   {readinessDisplay.label}
                 </span>
 
@@ -333,7 +386,7 @@ export function TraderOffersBadge({
         </button>
       )}
 
-      {requiresFir && (
+      {requiresFir && !traderPurchasesAreFir && (
         <div class="nrc-trader-offers-fir-note">{t("traderOffer.nonFirWarning")}</div>
       )}
     </div>

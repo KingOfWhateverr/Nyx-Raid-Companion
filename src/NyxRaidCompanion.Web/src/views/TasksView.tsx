@@ -50,7 +50,41 @@ export function TasksView({
         ))}
       </div>
 
-      <div class="nrc-tasks-body">
+      {mode === "trader" && (
+        <style>{`
+          .nrc-trader-sidebar-badges .nrc-trader-rail-item {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 4px 8px;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-info {
+            display: contents;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-top {
+            flex-wrap: wrap;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-name {
+            overflow: visible;
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+          .nrc-trader-sidebar-badges :is(.nrc-progress-track, .nrc-trader-rail-meta) {
+            grid-column: 1 / -1;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-meta {
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 4px 8px;
+          }
+          .nrc-trader-sidebar-badges .nrc-trader-rail-meta > span {
+            white-space: nowrap;
+          }
+        `}</style>
+      )}
+      <div
+        class={mode === "trader" ? "nrc-tasks-body nrc-trader-sidebar-badges" : "nrc-tasks-body"}
+      >
         {mode === "trader" && (
           <ByTraderView
             taskIndex={taskIndex}

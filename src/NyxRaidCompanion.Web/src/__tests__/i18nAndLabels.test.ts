@@ -82,7 +82,7 @@ describe("i18n & canonical labeling", () => {
   it("uses unified canonical task status and trigger labels", () => {
     expect(getTaskStatusLabel(TaskStatus.Locked, "en")).toBe("Locked");
     expect(getTaskStatusLabel(TaskStatus.AvailableForStart, "en")).toBe("Available");
-    expect(getTaskStatusLabel(TaskStatus.AvailableAfter, "en")).toBe("Time-Gated");
+    expect(getTaskStatusLabel(TaskStatus.AvailableAfter, "en")).toBe("Unlock Delay");
     expect(getTaskStatusLabel(TaskStatus.Started, "en")).toBe("In Progress");
     expect(getTaskStatusLabel(TaskStatus.AvailableForFinish, "en")).toBe("Ready to Turn In");
     expect(getTaskStatusLabel(TaskStatus.Success, "en")).toBe("Completed");
@@ -169,7 +169,8 @@ describe("i18n & canonical labeling", () => {
     expect(formatRewardTypeLabel("AssortmentUnlock", "en")).toBe("Purchase Unlock");
     expect(formatRewardTypeLabel("ProductionScheme", "en")).toBe("Craft Unlock");
     expect(formatRewardTypeLabel("TraderStanding", "en")).toBe("Trader Rep");
-    expect(formatRewardTypeLabel("CustomizationDirect", "en")).toBe("Clothing Unlock");
+    expect(formatRewardTypeLabel("CustomizationDirect", "en")).toBe("Hideout");
+    expect(formatRewardTypeLabel("CustomizationUnlock", "en")).toBe("Clothing Unlock");
 
     const startedDisplay = formatRewardDisplay(
       {

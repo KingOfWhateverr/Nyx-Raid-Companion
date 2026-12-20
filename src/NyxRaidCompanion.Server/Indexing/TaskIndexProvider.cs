@@ -14,7 +14,7 @@ using SPTarkov.Server.Core.Helpers;
 
 namespace NyxRaidCompanion.Server.Indexing;
 
-[Injectable(InjectionType.Singleton, OnLoadOrder.PostLoad)]
+[Injectable(InjectionType.Singleton, TypePriority = OnLoadOrder.PostLoad + 100_000)]
 public sealed class TaskIndexProvider : IOnLoad
 {
     internal const string CurrentApiVersion = RaidBoardVersions.ApiVersion;
@@ -53,6 +53,8 @@ public sealed class TaskIndexProvider : IOnLoad
     }
 
     public bool IsIndexBuildInProgress => _runtimeState.IsBuildInProgress;
+
+    public bool HasCachedIndex => _runtimeState.HasCachedIndex;
 
     internal Task CurrentBackgroundWork => _warmupService.CurrentBackgroundWork;
 
@@ -135,16 +137,115 @@ public sealed class TaskIndexProvider : IOnLoad
         return index;
     }
 
-    public bool TryGetCached([NotNullWhen(true)] out TaskIndexResponseDto? cached)
+    internal ColdIndexOutcome TryResolveTreeForRequest(
+        SelectedPmcProfileResult? selected,
+        [NotNullWhen(true)] out TaskTreeIndexResponseDto? tree)
     {
-        cached = _runtimeState.CachedIndex;
-        return cached is not null;
+        if (IsIndexBuildInProgress)
+        {
+            if (TryGetCachedTreeForProfile(selected, out tree))
+            {
+                return ColdIndexOutcome.Ready;
+            }
+
+            tree = null;
+            return ColdIndexOutcome.DbNotReady;
+        }
+
+        if (_buildPipeline is null)
+        {
+            if (_runtimeState.TryGetAnyCachedTree(out tree))
+            {
+                _runtimeState.MarkReadyIfNotReady();
+                return ColdIndexOutcome.Ready;
+            }
+
+            tree = null;
+            return _runtimeState.GetBuildStateSnapshot().State == TaskIndexRuntimeState.BuildState.Failed
+                ? ColdIndexOutcome.BuildFailed
+                : ColdIndexOutcome.DbNotReady;
+        }
+
+        var filterSignature = _buildPipeline.GetFilterSignature(selected);
+        string? beforeVersion = null;
+        if (_runtimeState.TryGetCachedIndex(filterSignature, out var beforeIndex))
+        {
+            beforeVersion = beforeIndex.IndexVersion;
+        }
+
+        ColdIndexOutcome outcome;
+        TaskTreeIndexResponseDto builtTree;
+        try
+        {
+            outcome = _buildPipeline.TryGetOrBuildTree(selected, forceRebuild: false, out builtTree);
+        }
+        catch (Exception ex)
+        {
+            _runtimeState.MarkFailed(ex.ToString());
+            tree = null;
+            return ColdIndexOutcome.BuildFailed;
+        }
+
+        if (outcome != ColdIndexOutcome.Ready)
+        {
+            tree = null;
+            return outcome;
+        }
+
+        if (!string.Equals(builtTree.IndexVersion, beforeVersion, StringComparison.Ordinal))
+        {
+            InvalidateDependentStaticCaches();
+        }
+
+        tree = builtTree;
+        return ColdIndexOutcome.Ready;
     }
 
-    public bool TryGetCachedTree([NotNullWhen(true)] out TaskTreeIndexResponseDto? cachedTree)
+    public bool TryGetCachedByVersion(
+        string? indexVersion,
+        [NotNullWhen(true)] out TaskIndexResponseDto? cachedIndex)
     {
-        cachedTree = _runtimeState.CachedTree;
-        return cachedTree is not null;
+        if (string.IsNullOrEmpty(indexVersion))
+        {
+            cachedIndex = null;
+            return false;
+        }
+
+        if (_runtimeState.TryGetCachedIndexByContentHash(indexVersion, out var found))
+        {
+            cachedIndex = found;
+            return true;
+        }
+
+        cachedIndex = null;
+        return false;
+    }
+
+    internal bool TryGetCachedTreeForProfile(
+        SelectedPmcProfileResult? selected,
+        [NotNullWhen(true)] out TaskTreeIndexResponseDto? cachedTree)
+    {
+        if (_buildPipeline is null)
+        {
+            cachedTree = null;
+            return false;
+        }
+
+        var filterSignature = _buildPipeline.GetFilterSignature(selected);
+        if (_runtimeState.TryGetCachedTreeForFilter(filterSignature, out var found))
+        {
+            cachedTree = found;
+            return true;
+        }
+
+        if (!_buildPipeline.HasTreeBuilder && _runtimeState.TryGetAnyCachedTree(out var fallback))
+        {
+            cachedTree = fallback;
+            return true;
+        }
+
+        cachedTree = null;
+        return false;
     }
 
     internal bool IsIndexCompatibleWithProfile(SelectedPmcProfileResult? profile)
@@ -152,7 +253,29 @@ public sealed class TaskIndexProvider : IOnLoad
 
     internal bool IsIndexCompatibleWithSide(string? activeSide)
     {
-        var signature = _runtimeState.CachedFilterSignature;
+        var signatures = _runtimeState.GetCachedFilterSignatures();
+        if (signatures.Count == 0)
+        {
+            return true;
+        }
+
+        var (normalizedSide, normalizedEdition) = ParseProfileFilterToken(activeSide);
+        foreach (var signature in signatures)
+        {
+            if (IsSignatureCompatible(signature, normalizedSide, normalizedEdition))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsSignatureCompatible(
+        string signature,
+        string normalizedSide,
+        string? normalizedEdition)
+    {
         if (string.IsNullOrWhiteSpace(signature))
         {
             return true;
@@ -167,7 +290,6 @@ public sealed class TaskIndexProvider : IOnLoad
             return true;
         }
 
-        var (normalizedSide, normalizedEdition) = ParseProfileFilterToken(activeSide);
         if (!cachedSideIsUnfiltered
             && !string.Equals(cachedSide, normalizedSide, StringComparison.OrdinalIgnoreCase))
         {

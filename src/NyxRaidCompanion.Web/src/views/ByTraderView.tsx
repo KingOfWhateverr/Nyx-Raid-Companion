@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { IconLock } from "../components/Icons";
 import {
   ChoiceForkBadge,
@@ -9,6 +9,7 @@ import {
   RaidConstraintsPills,
   RepeatableCategoryBadge,
   TaskStatusBadge,
+  TimeGateBadge,
 } from "../components/StatusViews";
 import { TaskDetailContent } from "../components/TaskDetailContent";
 import { describeTraderAccess, TraderAvatar } from "../components/TraderBadge";
@@ -78,8 +79,14 @@ export function ByTraderView({
   const [hideCompleted, setHideCompleted] = useState(true);
   const [hideLocked, setHideLocked] = useState(true);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [highlightedOpTaskId, setHighlightedOpTaskId] = useState<string | null>(null);
+  const detailPaneRef = useRef<HTMLElement>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
+  const repeatableSectionRef = useRef<HTMLDivElement>(null);
+  const opCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const taskNotes = state.taskNotes;
   const playerLevel = state.activeProfile?.level ?? 1;
+  const selectedOperationalTaskId = state.selectedOperationalTaskId;
 
   const traderCountsAndTasks = useMemo(() => {
     const countsMap = new Map<string, { total: number; complete: number; active: number }>();
@@ -295,6 +302,94 @@ export function ByTraderView({
       null;
     setSelectedTaskId(firstActive?.taskId ?? null);
   }, [filteredTasks, selectedTaskId, statusMaps]);
+
+  // Reset detail scroll position whenever selected task changes (U-02)
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  }, [selectedTaskId]);
+
+  // Deep-link scroll & highlight for Operational Tasks (U-09)
+  useEffect(() => {
+    if (!selectedOperationalTaskId) return;
+    const isSpecificTask = selectedOperationalTaskId !== "__section__";
+    const matchingRep = isSpecificTask
+      ? sortedTraderRepeatables.find((rq) => rq.taskId === selectedOperationalTaskId)
+      : undefined;
+    const isCurrentlyVisible =
+      !isSpecificTask ||
+      !matchingRep ||
+      filteredTraderRepeatables.some((rq) => rq.taskId === selectedOperationalTaskId);
+
+    const needsFilterClear =
+      kappaOnly ||
+      moddedOnly ||
+      hasNoteOnly ||
+      (isSpecificTask && Boolean(matchingRep) && !isCurrentlyVisible);
+
+    if (needsFilterClear) {
+      if (kappaOnly) setKappaOnly(false);
+      if (moddedOnly) setModdedOnly(false);
+      if (hasNoteOnly) setHasNoteOnly(false);
+      if (matchingRep) {
+        if (statusFilter !== "all" && getTaskStatusCategory(matchingRep.status) !== statusFilter) {
+          setStatusFilter("all");
+        }
+        if (hideCompleted && matchingRep.status === TaskStatus.Success) {
+          setHideCompleted(false);
+        }
+        if (hideLocked && matchingRep.status === TaskStatus.Locked) {
+          setHideLocked(false);
+        }
+        if (search.trim()) {
+          setSearch("");
+        }
+      }
+      return;
+    }
+
+    const targetEl = isSpecificTask
+      ? (opCardRefs.current.get(selectedOperationalTaskId) ?? repeatableSectionRef.current)
+      : repeatableSectionRef.current;
+
+    setHighlightedOpTaskId(selectedOperationalTaskId);
+    const rafId = window.requestAnimationFrame(() => {
+      targetEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    appStore.clearSelectedOperationalTask();
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    selectedOperationalTaskId,
+    kappaOnly,
+    moddedOnly,
+    hasNoteOnly,
+    statusFilter,
+    hideCompleted,
+    hideLocked,
+    search,
+    sortedTraderRepeatables,
+    filteredTraderRepeatables,
+  ]);
+
+  useEffect(() => {
+    if (!highlightedOpTaskId) return;
+    const timer = window.setTimeout(() => setHighlightedOpTaskId(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedOpTaskId]);
+
+  const handleSelectTask = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+      window.requestAnimationFrame(() => {
+        detailPaneRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+  };
 
   const selectedTask = selectedTaskId ? (taskIndex.taskById.get(selectedTaskId) ?? null) : null;
 
@@ -560,7 +655,10 @@ export function ByTraderView({
 
         <div class="nrc-task-list-scroll">
           {filteredTraderRepeatables.length > 0 && (
-            <div class="nrc-repeatable-section">
+            <div
+              ref={repeatableSectionRef}
+              class={`nrc-repeatable-section ${highlightedOpTaskId === "__section__" ? "is-highlighted" : ""}`}
+            >
               <div class="nrc-repeatable-head">
                 {t("repeatable.heading", { count: filteredTraderRepeatables.length })}
               </div>
@@ -570,10 +668,25 @@ export function ByTraderView({
                 const triage = repeatableTriageById.get(rq.taskId);
                 const hasHandInReady = handInSummary.byTaskId.has(rq.taskId);
                 const targetMapId = triage?.primaryMapId ?? null;
+                const targetMapName = targetMapId
+                  ? (taskIndex.mapById.get(targetMapId)?.name ??
+                    triage?.synergyMapNames[0] ??
+                    targetMapId)
+                  : null;
+                const targetMapSynergyCount =
+                  targetMapId && triage ? (triage.synergyStoryCountByMapId[targetMapId] ?? 0) : 0;
+                const isOpHighlighted = highlightedOpTaskId === rq.taskId;
                 return (
                   <div
                     key={rq.taskId}
-                    class={`nrc-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""}`}
+                    ref={(el) => {
+                      if (el) {
+                        opCardRefs.current.set(rq.taskId, el);
+                      } else {
+                        opCardRefs.current.delete(rq.taskId);
+                      }
+                    }}
+                    class={`nrc-repeatable-card ${triage?.isInstantTurnIn ? "is-instant" : ""} ${isOpHighlighted ? "is-highlighted" : ""}`}
                   >
                     <div class="nrc-task-row-top">
                       <span class="nrc-task-row-title">{rq.title}</span>
@@ -589,17 +702,17 @@ export function ByTraderView({
                             </span>
                           )
                         )}
-                        {triage && triage.synergyStoryTaskCount > 0 && targetMapId && (
+                        {triage && targetMapId && targetMapSynergyCount > 0 && (
                           <button
                             type="button"
                             class="nrc-tag nrc-tag-synergy is-compact nrc-ops-synergy-btn"
                             title={t("ops.mapSynergyTitle", {
-                              map: triage.synergyMapNames[0] ?? targetMapId,
+                              map: targetMapName ?? targetMapId,
                             })}
                             onClick={() => appStore.openRaidPrepForMap(targetMapId)}
                           >
-                            {t("ops.mapSynergy", { count: triage.synergyStoryTaskCount })}
-                            {triage.synergyMapNames[0] ? ` · ${triage.synergyMapNames[0]}` : ""}
+                            {t("ops.mapSynergy", { count: targetMapSynergyCount })}
+                            {targetMapName ? ` · ${targetMapName}` : ""}
                           </button>
                         )}
                         <PinTaskButton taskId={rq.taskId} pinned={isPinned} compact />
@@ -767,9 +880,20 @@ export function ByTraderView({
               );
               const isSelected = task.taskId === selectedTaskId;
               const isKappa = taskIndex.kappaRequiredIds.has(task.taskId);
+              const isLightkeeperUnlock = taskIndex.lightkeeperUnlockTaskId === task.taskId;
               const isPinned = pinnedTaskIds.has(task.taskId);
               const fork = getChoiceComparisonForTask(task.taskId, choiceForkMap);
-              const derankRisks = collectTaskDerankRisks(task, taskIndex, traderStatusById, fork);
+              const derankRisks = collectTaskDerankRisks(
+                task,
+                taskIndex,
+                traderStatusById,
+                fork,
+                statusMaps
+              );
+              const unlockUnix =
+                status === TaskStatus.AvailableAfter
+                  ? statusMaps.availableAfterUnlockUnixByTaskId.get(task.taskId)
+                  : null;
               const mapLabels = Array.from(
                 new Set(
                   (taskIndex.flattenedObjectivesByTaskId.get(task.taskId) ?? [])
@@ -784,11 +908,12 @@ export function ByTraderView({
                   role="button"
                   tabIndex={0}
                   class={`nrc-task-row ${isSelected ? "is-active" : ""}`}
-                  onClick={() => setSelectedTaskId(task.taskId)}
+                  onClick={() => handleSelectTask(task.taskId)}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedTaskId(task.taskId);
+                      handleSelectTask(task.taskId);
                     }
                   }}
                 >
@@ -812,14 +937,15 @@ export function ByTraderView({
                       <span class="nrc-text-secondary">{mapLabels.join(", ")}</span>
                     )}
                     {isKappa && <span class="nrc-tag nrc-tag-kappa">{t("common.kappa")}</span>}
-                    {task.isModded && (
-                      <span class="nrc-tag nrc-tag-modded">{t("common.modded")}</span>
+                    {isLightkeeperUnlock && (
+                      <span class="nrc-tag nrc-tag-kappa">{t("tree.presetLightkeeper")}</span>
                     )}
                     {taskNotes[task.taskId] && (
-                      <span class="nrc-tag nrc-tag-note" title={taskNotes[task.taskId]}>
+                      <span class="nrc-tag nrc-tag-note is-compact" title={taskNotes[task.taskId]}>
                         {t("notes.badge")}
                       </span>
                     )}
+                    <TimeGateBadge unlockUnix={unlockUnix} compact />
                     <EventCategoryBadge event={task.event} compact />
                     <ChoiceForkBadge taskId={task.taskId} fork={fork} compact />
                     <DerankRiskBadge risks={derankRisks} compact />
@@ -845,9 +971,9 @@ export function ByTraderView({
       </section>
 
       {/* Right Split Detail Pane */}
-      <section class="nrc-detail-pane" aria-label={t("traders.detailAria")}>
+      <section ref={detailPaneRef} class="nrc-detail-pane" aria-label={t("traders.detailAria")}>
         {selectedTask ? (
-          <div class="nrc-detail-pane-scroll">
+          <div ref={detailScrollRef} class="nrc-detail-pane-scroll">
             <TaskDetailContent
               task={selectedTask}
               taskIndex={taskIndex}

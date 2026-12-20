@@ -12,6 +12,7 @@ import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   buildItemAllocations,
   collectDedupedTaskRequirements,
+  collectProtectedRaidConstraintGroups,
   getStackEquippedCount,
   type ItemAllocationCommitment,
   type ItemAllocationGroup,
@@ -92,6 +93,21 @@ function buildStashCountsByTpl(
     counts.set(tpl, existing);
   }
   return counts;
+}
+
+export function isHideoutNextStageAvailable(
+  area: HideoutAreaProgressDto,
+  allAreas: readonly HideoutAreaProgressDto[]
+): boolean {
+  if (!area.nextStage) return false;
+  return area.nextStage.requirements.every((req) => {
+    if (req.kind !== "area" || req.isMet) return true;
+    const level = req.required;
+    return (
+      level != null &&
+      allAreas.some((other) => other.type === req.areaType && other.currentLevel >= level)
+    );
+  });
 }
 
 function getAreaUpcomingStages(area: HideoutAreaProgressDto): HideoutNextStageDto[] {
@@ -262,11 +278,10 @@ export function computeHideoutUpgradeChain(
   for (const { area, stage } of orderedPairs) {
     const isNextLevel = stage.level === area.currentLevel + 1;
     const isConstructing = Boolean(area.isConstructing && isNextLevel);
+    const allRequirementsMet = stage.requirements.every((r) => r.isMet);
     const canUpgradeNow = isNextLevel
       ? !isConstructing &&
-        (area.canUpgradeNow !== undefined
-          ? area.canUpgradeNow
-          : stage.requirements.length > 0 && stage.requirements.every((r) => r.isMet))
+        (area.canUpgradeNow !== undefined ? area.canUpgradeNow : allRequirementsMet)
       : false;
 
     const stageTime = isConstructing
@@ -427,13 +442,19 @@ export interface ItemKeepVerdict {
   surplusFir: number;
   surplusNonFir: number;
   linkedNames: string[];
+  hideoutPending: boolean;
   verdict: KeepVerdictKind;
 }
 
 export interface KeepVerdictOptions {
   pinnedCraftIds?: ReadonlySet<string> | null;
+  pinnedTaskIds?: ReadonlySet<string> | null;
   craftRecipes?: readonly HideoutCraftRecipeDto[] | null;
   hideoutProgress?: HideoutProgressResponseDto | null;
+  hideoutLoaded?: boolean;
+  taskIndex?: BuiltTaskIndex | null;
+  statusMaps?: LiveStatusMaps | null;
+  protectedGearGroups?: readonly ItemAllocationGroup[] | null;
 }
 
 const EMPTY_QUALIFIERS: ItemQualifierInfo = {
@@ -624,7 +645,22 @@ function buildEffectiveGroupsWithPinnedCrafts(
     const firCount = Math.min(tool.maxTotal, tool.maxFir);
     const nonFirCount = Math.max(0, tool.maxTotal - firCount);
 
-    if (firCount > 0) {
+    let existingFir = 0;
+    let existingNonFir = 0;
+    for (const c of group.commitments) {
+      if (c.objectiveType === "CraftTool" || c.remainingNeeded <= 0) continue;
+      const isUnpinnedLockedTask =
+        c.source === "task" &&
+        c.tier === "locked" &&
+        !(c.taskId && options?.pinnedTaskIds?.has(c.taskId));
+      if (isUnpinnedLockedTask) continue;
+      if (c.foundInRaid) existingFir += c.remainingNeeded;
+      else existingNonFir += c.remainingNeeded;
+    }
+    const netFirCount = Math.max(0, firCount - existingFir);
+    const netNonFirCount = Math.max(0, nonFirCount - existingNonFir);
+
+    if (netFirCount > 0) {
       group.commitments.push({
         id: `craft|tool|${lower}|fir`,
         groupKey: group.key,
@@ -641,15 +677,15 @@ function buildEffectiveGroupsWithPinnedCrafts(
         hideoutAreaType: primary.areaType,
         hideoutStageLevel: primary.requiredAreaLevel,
         foundInRaid: true,
-        totalRequired: firCount,
+        totalRequired: netFirCount,
         alreadyHandedOver: 0,
-        remainingNeeded: firCount,
+        remainingNeeded: netFirCount,
         allocatedFromStash: 0,
-        shortage: firCount,
+        shortage: netFirCount,
         taskStatus: null,
       });
     }
-    if (nonFirCount > 0) {
+    if (netNonFirCount > 0) {
       group.commitments.push({
         id: `craft|tool|${lower}|any`,
         groupKey: group.key,
@@ -666,11 +702,11 @@ function buildEffectiveGroupsWithPinnedCrafts(
         hideoutAreaType: primary.areaType,
         hideoutStageLevel: primary.requiredAreaLevel,
         foundInRaid: false,
-        totalRequired: nonFirCount,
+        totalRequired: netNonFirCount,
         alreadyHandedOver: 0,
-        remainingNeeded: nonFirCount,
+        remainingNeeded: netNonFirCount,
         allocatedFromStash: 0,
-        shortage: nonFirCount,
+        shortage: netNonFirCount,
         taskStatus: null,
       });
     }
@@ -679,14 +715,39 @@ function buildEffectiveGroupsWithPinnedCrafts(
   return clonedGroups;
 }
 
+function clampSurplusBreakdown(
+  surplusFir: number,
+  surplusNonFir: number,
+  targetSurplusTotal: number
+): { surplusFir: number; surplusNonFir: number; surplusTotal: number } {
+  const clampedTotal = Math.max(0, targetSurplusTotal);
+  const currentSum = surplusFir + surplusNonFir;
+  if (currentSum <= clampedTotal) {
+    return { surplusFir, surplusNonFir, surplusTotal: currentSum };
+  }
+  let excess = currentSum - clampedTotal;
+  const reduceNonFir = Math.min(surplusNonFir, excess);
+  const nextNonFir = surplusNonFir - reduceNonFir;
+  excess -= reduceNonFir;
+  const reduceFir = Math.min(surplusFir, excess);
+  const nextFir = surplusFir - reduceFir;
+  return {
+    surplusFir: nextFir,
+    surplusNonFir: nextNonFir,
+    surplusTotal: nextFir + nextNonFir,
+  };
+}
+
 export function computeKeepVerdict(
   primaryTpl: string,
   commitments: readonly ItemAllocationCommitment[],
   inStashTotal: number,
   inStashFir: number,
   equippedTotal = 0,
-  equippedFir = 0
+  equippedFir = 0,
+  options?: Pick<KeepVerdictOptions, "hideoutLoaded">
 ): ItemKeepVerdict {
+  const hideoutPending = options?.hideoutLoaded === false;
   let totalNeeded = 0;
   let taskNeeded = 0;
   let hideoutNeeded = 0;
@@ -759,22 +820,29 @@ export function computeKeepVerdict(
   const deductFromFir = primaryDeductFir + spillDeductFir;
   const deductFromNonFir = primaryDeductNonFir + spillDeductNonFir;
   const equippedProtected = deductFromFir + deductFromNonFir;
-  const surplusNonFir = rawSurplusNonFir - deductFromNonFir;
-  const surplusFir = rawSurplusFir - deductFromFir;
+  const afterEqNonFir = rawSurplusNonFir - deductFromNonFir;
+  const afterEqFir = rawSurplusFir - deductFromFir;
 
   // When only FIR copies are needed (nonFirNeeded === 0) and non-FIR copies exist, non-FIR copies
   // can never satisfy FIR demand, so expose sellable non-FIR surplus cleanly as "surplus".
   const hasPureFirShortfallWithSellableNonFir =
-    firNeeded > inStashFir && nonFirNeeded === 0 && surplusNonFir > 0;
+    firNeeded > inStashFir && nonFirNeeded === 0 && afterEqNonFir > 0;
   const maxSellableAboveTotalNeed = Math.max(0, inStashTotal - totalNeeded - equippedProtected);
-  const surplusTotal = hasPureFirShortfallWithSellableNonFir
-    ? surplusFir + surplusNonFir
+  const rawTargetSurplusTotal = hasPureFirShortfallWithSellableNonFir
+    ? afterEqFir + afterEqNonFir
     : shortfall > 0
-      ? Math.min(surplusFir + surplusNonFir, maxSellableAboveTotalNeed)
-      : surplusFir + surplusNonFir;
+      ? Math.min(afterEqFir + afterEqNonFir, maxSellableAboveTotalNeed)
+      : afterEqFir + afterEqNonFir;
+
+  const clamped = hideoutPending
+    ? { surplusFir: 0, surplusNonFir: 0, surplusTotal: 0 }
+    : clampSurplusBreakdown(afterEqFir, afterEqNonFir, rawTargetSurplusTotal);
+  const { surplusFir, surplusNonFir, surplusTotal } = clamped;
 
   let verdict: KeepVerdictKind;
-  if (totalNeeded === 0 && surplusTotal === inStashTotal) {
+  if (hideoutPending) {
+    verdict = "keep";
+  } else if (totalNeeded === 0 && surplusTotal === inStashTotal) {
     verdict = "safe_to_sell";
   } else if (inStashTotal <= 0) {
     verdict = "keep";
@@ -804,8 +872,30 @@ export function computeKeepVerdict(
     surplusFir,
     surplusNonFir,
     linkedNames,
+    hideoutPending,
     verdict,
   };
+}
+
+function resolveProtectedGearGroups(
+  allocationResult: ItemAllocationResult,
+  inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
+  options?: KeepVerdictOptions
+): readonly ItemAllocationGroup[] {
+  if (allocationResult.protectedGearGroups) {
+    return allocationResult.protectedGearGroups;
+  }
+  if (options?.protectedGearGroups) {
+    return options.protectedGearGroups;
+  }
+  if (options?.taskIndex) {
+    return collectProtectedRaidConstraintGroups(
+      options.taskIndex,
+      options.statusMaps,
+      inventoryStacks
+    );
+  }
+  return [];
 }
 
 function evaluateQualifierAwareKeepVerdict(
@@ -813,13 +903,18 @@ function evaluateQualifierAwareKeepVerdict(
   effectiveGroups: readonly ItemAllocationGroup[],
   inventoryStacks: readonly RequiredItemInventoryStackDto[] | null | undefined,
   isTargetStack: (stack: RequiredItemInventoryStackDto) => boolean,
-  isRelevantGroup: (groupTplSet: Set<string>) => boolean
+  isRelevantGroup: (groupTplSet: Set<string>) => boolean,
+  options?: KeepVerdictOptions
 ): ItemKeepVerdict {
+  const hideoutPending = options?.hideoutLoaded === false;
+
   interface StackUnitPoolEntry {
     stack: RequiredItemInventoryStackDto;
+    tplLower: string;
     isTarget: boolean;
     remaining: number;
     idx: number;
+    poolIdx: number;
   }
 
   const stackPool: StackUnitPoolEntry[] = [];
@@ -831,13 +926,16 @@ function evaluateQualifierAwareKeepVerdict(
   const rawStacks = inventoryStacks ?? [];
   for (let i = 0; i < rawStacks.length; i++) {
     const stack = rawStacks[i];
-    if (!stack.templateId || stack.count <= 0) continue;
+    const tplLower = stack.templateId?.trim().toLowerCase() ?? "";
+    if (!tplLower || stack.count <= 0) continue;
     const isTarget = isTargetStack(stack);
     stackPool.push({
       stack,
+      tplLower,
       isTarget,
       remaining: stack.count,
       idx: i,
+      poolIdx: stackPool.length,
     });
     if (isTarget) {
       inStashTotal += stack.count;
@@ -853,9 +951,12 @@ function evaluateQualifierAwareKeepVerdict(
   interface ScopedCommitment {
     commitment: ItemAllocationCommitment;
     tplSet: Set<string>;
+    tplOrder: Map<string, number>;
     qualifiers: ItemQualifierInfo;
     specificity: number;
+    isRaidConstraint: boolean;
     relevantToQuery: boolean;
+    initialDemand: number;
     remainingDemand: number;
   }
 
@@ -863,10 +964,17 @@ function evaluateQualifierAwareKeepVerdict(
   const seenCommitmentIds = new Set<string>();
 
   for (const group of effectiveGroups) {
-    const gTplSet = new Set(
-      group.targetItemTpls.map((t) => t.trim().toLowerCase()).filter(Boolean)
-    );
-    if (gTplSet.size === 0) continue;
+    const orderedLowers: string[] = [];
+    const tplOrder = new Map<string, number>();
+    for (const rawTpl of group.targetItemTpls) {
+      const lower = rawTpl.trim().toLowerCase();
+      if (lower && !tplOrder.has(lower)) {
+        tplOrder.set(lower, orderedLowers.length);
+        orderedLowers.push(lower);
+      }
+    }
+    if (orderedLowers.length === 0) continue;
+    const gTplSet = new Set(orderedLowers);
     const relevant = isRelevantGroup(gTplSet);
     const specificity = qualifierSpecificityScore(group.qualifiers);
 
@@ -876,11 +984,163 @@ function evaluateQualifierAwareKeepVerdict(
       allScoped.push({
         commitment: c,
         tplSet: gTplSet,
+        tplOrder,
         qualifiers: group.qualifiers,
         specificity,
+        isRaidConstraint: c.objectiveType === "RaidConstraint",
         relevantToQuery: relevant,
+        initialDemand: c.remainingNeeded,
         remainingDemand: c.remainingNeeded,
       });
+    }
+  }
+
+  // Canonical, query-independent pool reservation with augmenting-path reassignment so
+  // AnyOf sibling queries never contradict each other by each blaming the other sibling.
+  const canonicalCommitments = [...allScoped].sort((a, b) => {
+    if (a.commitment.foundInRaid !== b.commitment.foundInRaid) {
+      return a.commitment.foundInRaid ? -1 : 1;
+    }
+    if (b.specificity !== a.specificity) return b.specificity - a.specificity;
+    if (a.tplSet.size !== b.tplSet.size) return a.tplSet.size - b.tplSet.size;
+    if (a.isRaidConstraint !== b.isRaidConstraint) return a.isRaidConstraint ? 1 : -1;
+    const gCmp = a.commitment.groupKey.localeCompare(b.commitment.groupKey);
+    if (gCmp !== 0) return gCmp;
+    return a.commitment.id.localeCompare(b.commitment.id);
+  });
+
+  const compareCandidatesForScoped = (
+    sc: ScopedCommitment,
+    a: StackUnitPoolEntry,
+    b: StackUnitPoolEntry
+  ): number => {
+    if (!sc.commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
+      return a.stack.foundInRaid ? 1 : -1;
+    }
+    const dogA = a.stack.dogtagLevel ?? -1;
+    const dogB = b.stack.dogtagLevel ?? -1;
+    if (dogA !== dogB) return dogA - dogB;
+    const durA = a.stack.durabilityPercent ?? -1;
+    const durB = b.stack.durabilityPercent ?? -1;
+    if (durA !== durB) return durA - durB;
+    if (a.tplLower !== b.tplLower) {
+      const ordA = sc.tplOrder.get(a.tplLower) ?? Number.MAX_SAFE_INTEGER;
+      const ordB = sc.tplOrder.get(b.tplLower) ?? Number.MAX_SAFE_INTEGER;
+      if (ordA !== ordB) return ordA - ordB;
+      return a.tplLower.localeCompare(b.tplLower);
+    }
+    return a.idx - b.idx;
+  };
+
+  const canPoolEntrySatisfy = (entry: StackUnitPoolEntry, sc: ScopedCommitment): boolean =>
+    stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack) &&
+    (!sc.commitment.foundInRaid || entry.stack.foundInRaid === true);
+
+  const claimedByScoped = new Map<ScopedCommitment, Map<number, number>>();
+  const holdersByPoolIdx = new Map<number, Set<ScopedCommitment>>();
+
+  const recordScopedClaim = (sc: ScopedCommitment, poolIdx: number, delta: number) => {
+    if (delta === 0) return;
+    let map = claimedByScoped.get(sc);
+    if (!map) {
+      map = new Map<number, number>();
+      claimedByScoped.set(sc, map);
+    }
+    const next = (map.get(poolIdx) ?? 0) + delta;
+    if (next <= 0) {
+      map.delete(poolIdx);
+      holdersByPoolIdx.get(poolIdx)?.delete(sc);
+    } else {
+      map.set(poolIdx, next);
+      let holders = holdersByPoolIdx.get(poolIdx);
+      if (!holders) {
+        holders = new Set<ScopedCommitment>();
+        holdersByPoolIdx.set(poolIdx, holders);
+      }
+      holders.add(sc);
+    }
+  };
+
+  const tryAugmentScopedUnit = (sc: ScopedCommitment): boolean => {
+    const matchingRoots = stackPool.filter((entry) => canPoolEntrySatisfy(entry, sc));
+    if (matchingRoots.length === 0) return false;
+    matchingRoots.sort((a, b) => compareCandidatesForScoped(sc, a, b));
+
+    const visitedPool = new Set<number>();
+    const parentByPoolIdx = new Map<number, { prevPoolIdx: number; holder: ScopedCommitment }>();
+    const queue: number[] = [];
+
+    for (const root of matchingRoots) {
+      if (root.remaining > 0) {
+        root.remaining -= 1;
+        recordScopedClaim(sc, root.poolIdx, 1);
+        return true;
+      }
+      visitedPool.add(root.poolIdx);
+      queue.push(root.poolIdx);
+    }
+
+    let freeLeafPoolIdx: number | null = null;
+    while (queue.length > 0 && freeLeafPoolIdx === null) {
+      const currPoolIdx = queue.shift();
+      if (currPoolIdx === undefined) break;
+      const holders = holdersByPoolIdx.get(currPoolIdx);
+      if (!holders || holders.size === 0) continue;
+
+      for (const holder of holders) {
+        const claimed = claimedByScoped.get(holder)?.get(currPoolIdx) ?? 0;
+        if (claimed <= 0) continue;
+
+        const holderCandidates = stackPool.filter(
+          (entry) => !visitedPool.has(entry.poolIdx) && canPoolEntrySatisfy(entry, holder)
+        );
+        holderCandidates.sort((a, b) => compareCandidatesForScoped(holder, a, b));
+
+        for (const nextEntry of holderCandidates) {
+          visitedPool.add(nextEntry.poolIdx);
+          parentByPoolIdx.set(nextEntry.poolIdx, { prevPoolIdx: currPoolIdx, holder });
+          if (nextEntry.remaining > 0) {
+            freeLeafPoolIdx = nextEntry.poolIdx;
+            break;
+          }
+          queue.push(nextEntry.poolIdx);
+        }
+        if (freeLeafPoolIdx !== null) break;
+      }
+    }
+
+    if (freeLeafPoolIdx === null) return false;
+
+    stackPool[freeLeafPoolIdx].remaining -= 1;
+    let cursorIdx = freeLeafPoolIdx;
+    while (parentByPoolIdx.has(cursorIdx)) {
+      const step = parentByPoolIdx.get(cursorIdx);
+      if (!step) break;
+      recordScopedClaim(step.holder, step.prevPoolIdx, -1);
+      recordScopedClaim(step.holder, cursorIdx, 1);
+      cursorIdx = step.prevPoolIdx;
+    }
+    recordScopedClaim(sc, cursorIdx, 1);
+    return true;
+  };
+
+  for (const sc of canonicalCommitments) {
+    if (sc.remainingDemand <= 0) continue;
+    const candidates = stackPool.filter(
+      (entry) => entry.remaining > 0 && canPoolEntrySatisfy(entry, sc)
+    );
+    candidates.sort((a, b) => compareCandidatesForScoped(sc, a, b));
+
+    for (const entry of candidates) {
+      if (sc.remainingDemand <= 0) break;
+      const take = Math.min(sc.remainingDemand, entry.remaining);
+      entry.remaining -= take;
+      recordScopedClaim(sc, entry.poolIdx, take);
+      sc.remainingDemand -= take;
+    }
+
+    while (sc.remainingDemand > 0 && tryAugmentScopedUnit(sc)) {
+      sc.remainingDemand -= 1;
     }
   }
 
@@ -889,22 +1149,50 @@ function evaluateQualifierAwareKeepVerdict(
   let hideoutNeeded = 0;
   let firNeeded = 0;
   let nonFirNeeded = 0;
+  let residualTargetNonFirDemand = 0;
+  let residualTargetTotalDemand = 0;
   const linkedNames: string[] = [];
   const seenLinked = new Set<string>();
 
   for (const sc of allScoped) {
     if (!sc.relevantToQuery) continue;
-    const c = sc.commitment;
-    totalNeeded += c.remainingNeeded;
-    if (c.source === "task") taskNeeded += c.remainingNeeded;
-    else if (c.source === "hideout") hideoutNeeded += c.remainingNeeded;
-    if (c.foundInRaid) firNeeded += c.remainingNeeded;
-    else nonFirNeeded += c.remainingNeeded;
+    const claims = claimedByScoped.get(sc);
+    let claimedFromOutside = 0;
+    if (claims) {
+      for (const [poolIdx, qty] of claims.entries()) {
+        if (!stackPool[poolIdx].isTarget) {
+          claimedFromOutside += qty;
+        }
+      }
+    }
 
-    const name = c.taskTitle.trim();
-    if (name && !seenLinked.has(name)) {
-      seenLinked.add(name);
-      linkedNames.push(name);
+    const demandAfterOutside = Math.max(0, sc.initialDemand - claimedFromOutside);
+    const countedNeeded = sc.isRaidConstraint ? demandAfterOutside : sc.initialDemand;
+    if (countedNeeded > 0) {
+      const c = sc.commitment;
+      totalNeeded += countedNeeded;
+      if (c.source === "task") taskNeeded += countedNeeded;
+      else if (c.source === "hideout") hideoutNeeded += countedNeeded;
+      if (c.foundInRaid) firNeeded += countedNeeded;
+      else nonFirNeeded += countedNeeded;
+
+      const name = c.taskTitle.trim();
+      if (name && !seenLinked.has(name)) {
+        seenLinked.add(name);
+        linkedNames.push(name);
+      }
+    }
+
+    if (demandAfterOutside > 0) {
+      const matchesAnyTarget = stackPool.some(
+        (entry) => entry.isTarget && stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack)
+      );
+      if (matchesAnyTarget) {
+        residualTargetTotalDemand += demandAfterOutside;
+        if (!sc.commitment.foundInRaid) {
+          residualTargetNonFirDemand += demandAfterOutside;
+        }
+      }
     }
   }
 
@@ -934,95 +1222,9 @@ function evaluateQualifierAwareKeepVerdict(
       surplusFir: 0,
       surplusNonFir: 0,
       linkedNames,
-      verdict: totalNeeded === 0 ? "safe_to_sell" : "keep",
+      hideoutPending,
+      verdict: hideoutPending || totalNeeded > 0 ? "keep" : "safe_to_sell",
     };
-  }
-
-  // Phase 1: Let non-relevant commitments claim their own outside stacks first so AnyOf siblings
-  // only absorb genuinely free outside stacks; then let relevant commitments absorb free outside stacks.
-  const outsideSorted = [...allScoped].sort((a, b) => {
-    if (a.relevantToQuery !== b.relevantToQuery) return a.relevantToQuery ? 1 : -1;
-    if (a.commitment.foundInRaid !== b.commitment.foundInRaid) {
-      return a.commitment.foundInRaid ? -1 : 1;
-    }
-    if (b.specificity !== a.specificity) return b.specificity - a.specificity;
-    return a.tplSet.size - b.tplSet.size;
-  });
-
-  for (const sc of outsideSorted) {
-    if (sc.remainingDemand <= 0) continue;
-    const candidates = stackPool.filter(
-      (entry) =>
-        !entry.isTarget &&
-        entry.remaining > 0 &&
-        stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack) &&
-        (!sc.commitment.foundInRaid || entry.stack.foundInRaid === true)
-    );
-    candidates.sort((a, b) => {
-      if (!sc.commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-        return a.stack.foundInRaid ? 1 : -1;
-      }
-      return a.idx - b.idx;
-    });
-    for (const entry of candidates) {
-      if (sc.remainingDemand <= 0) break;
-      const take = Math.min(sc.remainingDemand, entry.remaining);
-      entry.remaining -= take;
-      sc.remainingDemand -= take;
-    }
-  }
-
-  // Phase 2: Satisfy residual relevant commitments from targetStacks (FIR & stricter qualifiers first).
-  const targetSorted = allScoped
-    .filter((sc) => sc.relevantToQuery && sc.remainingDemand > 0)
-    .sort((a, b) => {
-      if (a.commitment.foundInRaid !== b.commitment.foundInRaid) {
-        return a.commitment.foundInRaid ? -1 : 1;
-      }
-      if (b.specificity !== a.specificity) return b.specificity - a.specificity;
-      return a.tplSet.size - b.tplSet.size;
-    });
-
-  let residualTargetNonFirDemand = 0;
-  let residualTargetTotalDemand = 0;
-
-  for (const sc of targetSorted) {
-    const matchesAnyTarget = stackPool.some(
-      (entry) => entry.isTarget && stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack)
-    );
-    if (matchesAnyTarget) {
-      residualTargetTotalDemand += sc.remainingDemand;
-      if (!sc.commitment.foundInRaid) {
-        residualTargetNonFirDemand += sc.remainingDemand;
-      }
-    }
-
-    const candidates = stackPool.filter(
-      (entry) =>
-        entry.isTarget &&
-        entry.remaining > 0 &&
-        stackMatchesQualifiers(sc.tplSet, sc.qualifiers, entry.stack) &&
-        (!sc.commitment.foundInRaid || entry.stack.foundInRaid === true)
-    );
-    candidates.sort((a, b) => {
-      if (!sc.commitment.foundInRaid && a.stack.foundInRaid !== b.stack.foundInRaid) {
-        return a.stack.foundInRaid ? 1 : -1;
-      }
-      const dogA = a.stack.dogtagLevel ?? -1;
-      const dogB = b.stack.dogtagLevel ?? -1;
-      if (dogA !== dogB) return dogA - dogB;
-      const durA = a.stack.durabilityPercent ?? -1;
-      const durB = b.stack.durabilityPercent ?? -1;
-      if (durA !== durB) return durA - durB;
-      return a.idx - b.idx;
-    });
-
-    for (const entry of candidates) {
-      if (sc.remainingDemand <= 0) break;
-      const take = Math.min(sc.remainingDemand, entry.remaining);
-      entry.remaining -= take;
-      sc.remainingDemand -= take;
-    }
   }
 
   let rawSurplusFir = 0;
@@ -1039,8 +1241,9 @@ function evaluateQualifierAwareKeepVerdict(
 
   // Check whether any remaining unconsumed target stack matches qualifiers of an unmet FIR commitment
   // while mixed non-FIR demand is also present on those stacks.
-  const hasUnmetCompatibleFirDemand = targetSorted.some(
+  const hasUnmetCompatibleFirDemand = allScoped.some(
     (sc) =>
+      sc.relevantToQuery &&
       sc.remainingDemand > 0 &&
       sc.commitment.foundInRaid &&
       stackPool.some(
@@ -1067,8 +1270,8 @@ function evaluateQualifierAwareKeepVerdict(
   const deductFromNonFir = primaryDeductNonFir + spillDeductNonFir;
   const equippedProtected = deductFromFir + deductFromNonFir;
 
-  const surplusFir = rawSurplusFir - deductFromFir;
-  const surplusNonFir = rawSurplusNonFir - deductFromNonFir;
+  const afterEqFir = rawSurplusFir - deductFromFir;
+  const afterEqNonFir = rawSurplusNonFir - deductFromNonFir;
 
   const shouldClampMixedFirShortfall =
     hasUnmetCompatibleFirDemand && residualTargetNonFirDemand > 0;
@@ -1076,12 +1279,19 @@ function evaluateQualifierAwareKeepVerdict(
     0,
     inStashTotal - residualTargetTotalDemand - equippedProtected
   );
-  const surplusTotal = shouldClampMixedFirShortfall
-    ? Math.min(surplusFir + surplusNonFir, maxSellableAboveTargetNeed)
-    : surplusFir + surplusNonFir;
+  const rawTargetSurplusTotal = shouldClampMixedFirShortfall
+    ? Math.min(afterEqFir + afterEqNonFir, maxSellableAboveTargetNeed)
+    : afterEqFir + afterEqNonFir;
+
+  const clamped = hideoutPending
+    ? { surplusFir: 0, surplusNonFir: 0, surplusTotal: 0 }
+    : clampSurplusBreakdown(afterEqFir, afterEqNonFir, rawTargetSurplusTotal);
+  const { surplusFir, surplusNonFir, surplusTotal } = clamped;
 
   let verdict: KeepVerdictKind;
-  if (rawSurplusTotal > 0 && surplusTotal === 0) {
+  if (hideoutPending) {
+    verdict = "keep";
+  } else if (rawSurplusTotal > 0 && surplusTotal === 0) {
     verdict = "keep";
   } else if (totalNeeded === 0 && surplusTotal === inStashTotal) {
     verdict = "safe_to_sell";
@@ -1108,6 +1318,7 @@ function evaluateQualifierAwareKeepVerdict(
     surplusFir,
     surplusNonFir,
     linkedNames,
+    hideoutPending,
     verdict,
   };
 }
@@ -1120,10 +1331,18 @@ export function evaluateItemKeepVerdict(
 ): ItemKeepVerdict {
   const trimmedTpl = tpl.trim();
   const normTpl = trimmedTpl.toLowerCase();
-  const effectiveGroups = buildEffectiveGroupsWithPinnedCrafts(allocationResult.groups, options);
+  const protectedGearGroups = resolveProtectedGearGroups(
+    allocationResult,
+    inventoryStacks,
+    options
+  );
+  const effectiveGroups = [
+    ...buildEffectiveGroupsWithPinnedCrafts(allocationResult.groups, options),
+    ...protectedGearGroups,
+  ];
 
   if (!normTpl) {
-    return computeKeepVerdict(trimmedTpl, [], 0, 0, 0, 0);
+    return computeKeepVerdict(trimmedTpl, [], 0, 0, 0, 0, options);
   }
 
   return evaluateQualifierAwareKeepVerdict(
@@ -1131,7 +1350,8 @@ export function evaluateItemKeepVerdict(
     effectiveGroups,
     inventoryStacks,
     (stack) => stack.templateId?.trim().toLowerCase() === normTpl,
-    (groupTplSet) => groupTplSet.has(normTpl)
+    (groupTplSet) => groupTplSet.has(normTpl),
+    options
   );
 }
 
@@ -1145,13 +1365,17 @@ export function evaluateGroupKeepVerdict(
   const primaryTpl = group.targetItemTpls[0]?.trim() ?? "";
 
   if (tplSet.size === 0) {
-    return computeKeepVerdict(primaryTpl, group.commitments, 0, 0, 0, 0);
+    return computeKeepVerdict(primaryTpl, group.commitments, 0, 0, 0, 0, options);
   }
 
   const baseWithGroup = fullAllocation.groups.some((g) => g.key === group.key)
     ? fullAllocation.groups
     : [...fullAllocation.groups, group];
-  const effectiveGroups = buildEffectiveGroupsWithPinnedCrafts(baseWithGroup, options);
+  const protectedGearGroups = resolveProtectedGearGroups(fullAllocation, inventoryStacks, options);
+  const effectiveGroups = [
+    ...buildEffectiveGroupsWithPinnedCrafts(baseWithGroup, options),
+    ...protectedGearGroups,
+  ];
 
   return evaluateQualifierAwareKeepVerdict(
     primaryTpl,
@@ -1163,7 +1387,8 @@ export function evaluateGroupKeepVerdict(
         if (tplSet.has(candidateTpl)) return true;
       }
       return false;
-    }
+    },
+    options
   );
 }
 
@@ -1181,6 +1406,7 @@ export interface HideoutCraftSuggestion {
   stationReady: boolean;
   taskUnlocked: boolean;
   isLocked?: boolean;
+  hasBusyToolBlock: boolean;
   missingTaskIds: string[];
   missingTaskTitles: string[];
   ingredientsReadyCount: number;
@@ -1198,6 +1424,7 @@ export interface EvaluatedCraftRecipe {
   stationReady: boolean;
   taskUnlocked: boolean;
   isLocked: boolean;
+  hasBusyToolBlock: boolean;
   missingTaskIds: string[];
   missingTaskTitles: string[];
   ingredientsReadyCount: number;
@@ -1205,6 +1432,14 @@ export interface EvaluatedCraftRecipe {
   missingIngredientCount: number;
   missingIngredients: HideoutCraftIngredientDto[];
   canCraftNow: boolean;
+}
+
+export function getAvailableCraftIngredientCount(
+  ing: Pick<HideoutCraftIngredientDto, "inStashCount" | "isTool" | "inActiveCraftCount">
+): number {
+  return ing.isTool
+    ? Math.max(0, (ing.inStashCount ?? 0) - Math.max(0, ing.inActiveCraftCount ?? 0))
+    : Math.max(0, ing.inStashCount ?? 0);
 }
 
 function buildAreaLevelMap(
@@ -1230,16 +1465,21 @@ export function evaluateCraftReadiness(
   const missingTaskTitles: string[] = [];
   const seenMissingIds = new Set<string>();
 
-  for (const rawTid of recipe.requiredTaskIds ?? []) {
-    const tid = rawTid.trim();
-    if (!tid || seenMissingIds.has(tid)) {
-      continue;
-    }
-    if (getTaskStatus(tid, statusMaps) !== TaskStatus.Success) {
-      seenMissingIds.add(tid);
-      missingTaskIds.push(tid);
-      const task = taskIndex?.taskById.get(tid);
-      missingTaskTitles.push(task ? getTaskDisplayTitle(task) : tid);
+  // ProductionScheme-locked crafts unlocked at quest start (e.g. Getting Acquainted V3 flash drive)
+  // have isLocked === true && isUnlocked === true while their requiredTaskIds are still Started.
+  const isQuestStartSchemeUnlocked = Boolean(recipe.isLocked && recipe.isUnlocked === true);
+  if (!isQuestStartSchemeUnlocked) {
+    for (const rawTid of recipe.requiredTaskIds ?? []) {
+      const tid = rawTid.trim();
+      if (!tid || seenMissingIds.has(tid)) {
+        continue;
+      }
+      if (getTaskStatus(tid, statusMaps) !== TaskStatus.Success) {
+        seenMissingIds.add(tid);
+        missingTaskIds.push(tid);
+        const task = taskIndex?.taskById.get(tid);
+        missingTaskTitles.push(task ? getTaskDisplayTitle(task) : tid);
+      }
     }
   }
 
@@ -1249,13 +1489,16 @@ export function evaluateCraftReadiness(
   const ingredientsTotalCount = ingredients.length;
   const missingIngredients: HideoutCraftIngredientDto[] = [];
   let ingredientsReadyCount = 0;
+  let hasBusyToolBlock = false;
 
   for (const ing of ingredients) {
     // Server semantics: ing.inStashCount === looseStash + inActiveCraftCount.
     // A tool currently locked inside an active craft is NOT free to start another craft immediately.
     const totalOwned = Math.max(0, ing.inStashCount ?? 0);
-    const activeToolLocked = ing.isTool ? Math.max(0, ing.inActiveCraftCount ?? 0) : 0;
-    const looseAvailableNow = ing.isTool ? Math.max(0, totalOwned - activeToolLocked) : totalOwned;
+    const looseAvailableNow = getAvailableCraftIngredientCount(ing);
+    if (ing.isTool && totalOwned >= ing.count && looseAvailableNow < ing.count) {
+      hasBusyToolBlock = true;
+    }
     if (looseAvailableNow >= ing.count) {
       ingredientsReadyCount++;
     } else {
@@ -1272,6 +1515,7 @@ export function evaluateCraftReadiness(
     stationReady,
     taskUnlocked,
     isLocked: isEffectivelyLocked,
+    hasBusyToolBlock,
     missingTaskIds,
     missingTaskTitles,
     ingredientsReadyCount,
@@ -1298,6 +1542,7 @@ function buildCraftSuggestion(
     stationReady: evaluated.stationReady,
     taskUnlocked: evaluated.taskUnlocked,
     isLocked: evaluated.isLocked,
+    hasBusyToolBlock: evaluated.hasBusyToolBlock,
     missingTaskIds: evaluated.missingTaskIds,
     missingTaskTitles: evaluated.missingTaskTitles,
     ingredientsReadyCount: evaluated.ingredientsReadyCount,
@@ -1446,6 +1691,7 @@ export interface PinnedCraftSummary {
   stationLocked: boolean;
   taskUnlocked: boolean;
   isLocked?: boolean;
+  hasBusyToolBlock: boolean;
   missingTaskIds: string[];
   missingTaskTitles: string[];
   canCraftNow: boolean;
@@ -1596,6 +1842,7 @@ export function buildPinnedCraftSummaries(
       stationLocked: !evaluated.stationReady,
       taskUnlocked: evaluated.taskUnlocked,
       isLocked: evaluated.isLocked,
+      hasBusyToolBlock: evaluated.hasBusyToolBlock,
       missingTaskIds: evaluated.missingTaskIds,
       missingTaskTitles: evaluated.missingTaskTitles,
       canCraftNow: evaluated.canCraftNow,
@@ -1760,7 +2007,7 @@ export function buildGlobalPinnedLootList(
       const canUpgradeNow = isNextLevel
         ? area.canUpgradeNow !== undefined
           ? area.canUpgradeNow
-          : stage.requirements.length > 0 && stage.requirements.every((r) => r.isMet)
+          : stage.requirements.every((r) => r.isMet)
         : false;
       const pinId = makeHideoutPinKey(area.type, stage.level);
 
@@ -2137,6 +2384,7 @@ export interface DashboardCraftNeedItem {
   stationLocked: boolean;
   taskUnlocked: boolean;
   isLocked?: boolean;
+  hasBusyToolBlock: boolean;
   missingTaskIds: string[];
   missingTaskTitles: string[];
   canCraftNow: boolean;
@@ -2309,6 +2557,7 @@ export function buildDashboardCraftingAvailability(
         includeRepeatables: true,
         repeatableTasks: input.repeatableTasks ?? [],
         pinnedCraftIds: input.pinnedCraftIds ?? undefined,
+        nowUnix,
       }
     );
 
@@ -2451,6 +2700,7 @@ export function buildDashboardCraftingAvailability(
       stationLocked: !evaluated.stationReady,
       taskUnlocked: evaluated.taskUnlocked,
       isLocked: evaluated.isLocked,
+      hasBusyToolBlock: evaluated.hasBusyToolBlock,
       missingTaskIds: evaluated.missingTaskIds,
       missingTaskTitles: evaluated.missingTaskTitles,
       canCraftNow: evaluated.canCraftNow,

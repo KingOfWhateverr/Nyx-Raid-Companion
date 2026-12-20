@@ -5,26 +5,11 @@ namespace NyxRaidCompanion.Core.Models;
 
 public sealed record TaskKeyFileDto
 {
-    private readonly Dictionary<string, List<TaskKeyFileEntryDto>>? _tasks;
-    private readonly Dictionary<string, List<TaskKeyFileEntryDto>> _legacyTasks = new();
-
     [JsonPropertyName("version")]
     public int Version { get; init; } = RaidBoardVersions.Schemas.TaskKeys;
 
     [JsonPropertyName("tasks")]
-    public Dictionary<string, List<TaskKeyFileEntryDto>> Tasks
-    {
-        get => _tasks ?? _legacyTasks;
-        init => _tasks = value;
-    }
-
-    [JsonPropertyName("quests")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, List<TaskKeyFileEntryDto>>? LegacyTasks
-    {
-        get => null;
-        init => _legacyTasks = value ?? new();
-    }
+    public Dictionary<string, List<TaskKeyFileEntryDto>> Tasks { get; init; } = new();
 }
 
 public sealed record TaskKeyFileEntryDto
@@ -55,4 +40,8 @@ public sealed record OwnedKeyStatusDto(
     [property: JsonPropertyName("inStashCount")] int InStashCount,
     [property: JsonPropertyName("carriedCount")] int CarriedCount,
     [property: JsonPropertyName("remainingUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RemainingUses = null,
-    [property: JsonPropertyName("maxUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxUses = null);
+    [property: JsonPropertyName("maxUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxUses = null,
+    [property: JsonPropertyName("pouchRemainingUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PouchRemainingUses = null,
+    [property: JsonPropertyName("carriedRemainingUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CarriedRemainingUses = null,
+    [property: JsonPropertyName("stashRemainingUses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StashRemainingUses = null,
+    [property: JsonPropertyName("exhaustedCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExhaustedCount = 0);

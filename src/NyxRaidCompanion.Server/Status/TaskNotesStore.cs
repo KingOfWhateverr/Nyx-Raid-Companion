@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Serialization;
 using NyxRaidCompanion.Core;
+using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -16,6 +18,7 @@ public sealed class TaskNotesStore
     internal const int CurrentSchemaVersion = RaidBoardVersions.Schemas.TaskNotes;
     internal const int MaxNotesPerProfile = 500;
     internal const int MaxNoteLength = 1000;
+    internal const int MaxProfiles = 64;
     private const string FileName = "notes.json";
 
     private static readonly IReadOnlyDictionary<string, string> s_emptyNotes =
@@ -24,8 +27,10 @@ public sealed class TaskNotesStore
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
     private readonly string? _customFilePath;
+    private readonly Dictionary<string, string> _revisionCache = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _loaded;
+    private JsonStoreLoadStatus _lastLoadStatus = JsonStoreLoadStatus.Missing;
     private TaskNotesDocumentDto _document = new();
 
     public TaskNotesStore(ISptLogger<NyxRaidCompanionMod> logger)
@@ -46,17 +51,65 @@ public sealed class TaskNotesStore
     internal (IReadOnlyDictionary<string, string> Notes, bool Initialized) GetNotesSnapshot(string? profileId)
     {
         var normalizedProfileId = profileId?.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedProfileId))
-        {
-            return (s_emptyNotes, false);
-        }
-
         lock (_gate)
         {
             EnsureLoaded();
+            ThrowIfUnavailableLocked();
+            if (string.IsNullOrWhiteSpace(normalizedProfileId))
+            {
+                return (s_emptyNotes, false);
+            }
+
             return _document.Profiles.TryGetValue(normalizedProfileId, out var notes)
                 ? (new Dictionary<string, string>(notes, StringComparer.OrdinalIgnoreCase), true)
                 : (s_emptyNotes, false);
+        }
+    }
+
+    public string GetProfileRevision(string? profileId)
+    {
+        var normalized = string.IsNullOrWhiteSpace(profileId) ? string.Empty : profileId.Trim();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (!_loaded)
+            {
+                return $"unavailable:{_lastLoadStatus}";
+            }
+
+            if (_revisionCache.TryGetValue(normalized, out var cached))
+            {
+                return cached;
+            }
+
+            string revision;
+            if (normalized.Length == 0)
+            {
+                revision = "empty";
+            }
+            else if (_document.Profiles.TryGetValue(normalized, out var notes))
+            {
+                var sb = new StringBuilder();
+                sb.Append("1|");
+                foreach (var (taskId, note) in notes.OrderBy(static kvp => kvp.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    sb.Append(taskId).Append('=').Append(note.Length).Append(':').Append(note).Append('\0');
+                }
+
+                revision = Sha256Hex.Compute(sb.ToString())[..16];
+            }
+            else
+            {
+                revision = Sha256Hex.Compute("0|")[..16];
+            }
+
+            if (_revisionCache.Count >= MaxProfiles * 2)
+            {
+                _revisionCache.Clear();
+            }
+
+            _revisionCache[normalized] = revision;
+            return revision;
         }
     }
 
@@ -143,17 +196,23 @@ public sealed class TaskNotesStore
 
     private void CommitProfileNotesLocked(string profileId, Dictionary<string, string> map)
     {
+        var nextProfiles = new Dictionary<string, Dictionary<string, string>>(_document.Profiles, StringComparer.OrdinalIgnoreCase)
+        {
+            [profileId] = map,
+        };
+        EnforceProfileLimit(nextProfiles, profileId);
+
         var nextDocument = new TaskNotesDocumentDto
         {
             SchemaVersion = _document.SchemaVersion,
-            Profiles = new Dictionary<string, Dictionary<string, string>>(_document.Profiles, StringComparer.OrdinalIgnoreCase),
+            Profiles = nextProfiles,
         };
-
-        nextDocument.Profiles[profileId] = map;
 
         JsonFileBackedStore.Save(ResolvePath(), nextDocument, Sanitize);
         _document = nextDocument;
         _loaded = true;
+        _lastLoadStatus = JsonStoreLoadStatus.Loaded;
+        _revisionCache.Clear();
     }
 
     private void EnsureLoaded(bool forWrite = false)
@@ -165,6 +224,7 @@ public sealed class TaskNotesStore
 
         var path = ResolvePath();
         var result = JsonFileBackedStore.Load<TaskNotesDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
+        _lastLoadStatus = result.Status;
         _loaded = result.CanCache;
         if (forWrite)
         {
@@ -174,6 +234,62 @@ public sealed class TaskNotesStore
         if (result.Status != JsonStoreLoadStatus.TransientError)
         {
             _document = result.Value ?? new TaskNotesDocumentDto();
+            _revisionCache.Clear();
+        }
+    }
+
+    private void ThrowIfUnavailableLocked()
+    {
+        if (!_loaded && _lastLoadStatus is JsonStoreLoadStatus.TransientError
+            or JsonStoreLoadStatus.CorruptJson
+            or JsonStoreLoadStatus.UnsupportedSchema)
+        {
+            throw new IOException("Settings store is temporarily unavailable.");
+        }
+    }
+
+    private static void EnforceProfileLimit(
+        Dictionary<string, Dictionary<string, string>> profiles,
+        string? protectedProfileId = null)
+    {
+        if (profiles.Count <= MaxProfiles)
+        {
+            return;
+        }
+
+        var keys = profiles.Keys.ToList();
+        while (keys.Count > MaxProfiles)
+        {
+            var victimIndex = -1;
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var candidate = keys[i];
+                if (protectedProfileId is not null
+                    && string.Equals(candidate, protectedProfileId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (victimIndex < 0)
+                {
+                    victimIndex = i;
+                }
+
+                if (profiles.TryGetValue(candidate, out var notes) && notes.Count == 0)
+                {
+                    victimIndex = i;
+                    break;
+                }
+            }
+
+            if (victimIndex < 0)
+            {
+                break;
+            }
+
+            var victim = keys[victimIndex];
+            keys.RemoveAt(victimIndex);
+            profiles.Remove(victim);
         }
     }
 
@@ -211,12 +327,15 @@ public sealed class TaskNotesStore
             }
         }
 
+        var normalizedProfiles = profiles
+            .Select(pair => (pair.Key, Notes: NormalizeProfileNotes(pair.Value)))
+            .ToDictionary(pair => pair.Key, pair => pair.Notes, StringComparer.OrdinalIgnoreCase);
+        EnforceProfileLimit(normalizedProfiles);
+
         return new TaskNotesDocumentDto
         {
             SchemaVersion = CurrentSchemaVersion,
-            Profiles = profiles
-                .Select(pair => (pair.Key, Notes: NormalizeProfileNotes(pair.Value)))
-                .ToDictionary(pair => pair.Key, pair => pair.Notes, StringComparer.OrdinalIgnoreCase),
+            Profiles = normalizedProfiles,
         };
     }
 

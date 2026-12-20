@@ -925,25 +925,27 @@ describe("uiComponents happy-dom integration", () => {
     expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
     expect(root.querySelector(".nrc-recap-popover")).not.toBeNull();
 
-    // Open topmost CommandSearchModal
+    // Open topmost CommandSearchModal: U-18 intentionally closes PostRaidRecapPopover so popovers never linger behind modals
     const searchBtn = mustQuery<HTMLButtonElement>(root, ".nrc-search-trigger");
     await act(async () => {
       searchBtn.click();
     });
     expect(root.querySelector(".nrc-command-modal")).not.toBeNull();
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector(".nrc-recap-popover")).toBeNull();
 
-    // First Escape: closes ONLY CommandSearchModal; Recap & Drawer remain open
+    // First Escape: closes ONLY CommandSearchModal; underlying TaskDetailDrawer remains open
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
     expect(root.querySelector(".nrc-command-modal")).toBeNull();
-    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector(".nrc-drawer")).not.toBeNull();
     expect(appStore.getState().route.task).toBe("q-customs-raid");
 
-    // Second Escape: closes TaskDetailDrawer (z-index 70 above popover z-index 55); Recap remains open
+    // Second Escape: closes TaskDetailDrawer
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
@@ -951,9 +953,12 @@ describe("uiComponents happy-dom integration", () => {
     });
     expect(root.querySelector(".nrc-drawer")).toBeNull();
     expect(appStore.getState().route.task).toBeNull();
-    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
 
-    // Third Escape: closes PostRaidRecapPopover
+    // Reopen PostRaidRecapPopover standalone and verify Escape closes it cleanly
+    await act(async () => {
+      recapBtn.click();
+    });
+    expect(recapBtn.getAttribute("aria-expanded")).toBe("true");
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
@@ -1327,10 +1332,17 @@ describe("uiComponents happy-dom integration", () => {
       render(<RaidPrepHarness />, root);
     });
 
-    expect(root.textContent).toContain("Required Exfils & Transits (1)");
-    expect(root.textContent).toContain("Dorms V-Ex");
-    expect(root.textContent).toContain("Paid V-Ex · 5,000 Roubles");
-    expect(root.textContent).toContain("V-Ex Fee · Dorms V-Ex");
+    expect(root.textContent).not.toContain("Required Exfils & Transits");
+    expect(root.textContent).not.toContain("V-Ex Fee · Dorms V-Ex");
+    expect(root.querySelectorAll(".nrc-exfil-readiness-card")).toHaveLength(1);
+    const mapInfo = mustQuery(root, "details.nrc-map-info-dropdown");
+    expect(mustQuery(mapInfo, "summary").textContent).toBe("Map Info");
+    const extracts = mustQuery(mapInfo, ".nrc-exfil-readiness-card");
+    expect(mustQuery(extracts, "h3").textContent).toBe("Map Extracts");
+    const vex = mustQuery(extracts, ".nrc-prep-item");
+    expect(mustQuery(vex, ".nrc-exfil-item-label").textContent).toContain("Dorms V-Ex");
+    expect(mustQuery(vex, ".nrc-tag-vex").textContent).toBe("Paid V-Ex");
+    expect(mustQuery(vex, ".nrc-exfil-tip").textContent).toContain("5,000× Roubles");
     const markerOffer = mustQuery(root, ".nrc-prep-item-offers .nrc-trader-offers-card");
     expect(markerOffer.textContent).toContain("Prapor");
     expect(markerOffer.textContent).toContain("₽17,000");
@@ -1743,7 +1755,15 @@ describe("uiComponents happy-dom integration", () => {
     expect(kappaGroups[0].textContent).toContain("Playable Now (1)");
     expect(kappaGroups[0].textContent).toContain("Debut");
     expect(kappaGroups[0].querySelector(".nrc-kappa-card.is-playable")).not.toBeNull();
-    expect(kappaGroups[1].textContent).toContain("Locked / Prerequisite Chain (2)");
+    const lockedToggle = findButtonByText(kappaGroups[1], "Show Locked Tasks");
+    expect(lockedToggle.textContent).toMatch(/Show Locked Tasks\s*\(2\)/);
+    expect(lockedToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(kappaGroups[1].querySelector(".nrc-kappa-card")).toBeNull();
+    await act(async () => {
+      lockedToggle.click();
+    });
+    expect(lockedToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(kappaGroups[1].querySelectorAll(".nrc-kappa-card")).toHaveLength(2);
     expect(kappaGroups[1].textContent).toContain("Punisher - Part 1");
     expect(kappaGroups[1].textContent).toContain("Collector");
   });
@@ -2108,6 +2128,7 @@ describe("uiComponents happy-dom integration", () => {
       pinnedTaskIds: [],
       pinnedHideoutTargets: [],
       pinnedCraftIds: [],
+      pinnedItemTpls: [],
     });
 
     // Import valid .json backup file -> populates pins + preferences and displays importSuccess
@@ -2437,7 +2458,7 @@ describe("uiComponents happy-dom integration", () => {
       "Tasks",
       "Task Tree",
       "Stash & Hideout",
-      "Dossier",
+      "Profile",
       "Settings",
     ]);
     const crest = root.querySelector<HTMLImageElement>(".nrc-profile-faction-crest");
@@ -2470,6 +2491,7 @@ describe("uiComponents happy-dom integration", () => {
         missingTaskTitles: [],
         ingredientsReadyCount: 0,
         ingredientsTotalCount: 0,
+        hasBusyToolBlock: false,
         canCraftNow: true,
         endProductTpl: SALEWA_TPL,
         endProductLabel: "Salewa first aid kit",

@@ -63,7 +63,13 @@ public sealed class EventTaskPipelineIntegrationTests
             requiredSide: "usec",
             profileSide: "bear",
             eventMetadata: null,
-            new TaskVisibilityStore.TaskVisibilitySettingsDto(true, true, true, true, true)));
+            new TaskVisibilityStore.TaskVisibilitySettingsDto(
+                schemaVersion: 1,
+                christmasMode: EventVisibilityModes.Show,
+                halloweenMode: EventVisibilityModes.Show,
+                mortarStrikesMode: EventVisibilityModes.Show,
+                otherEventsMode: EventVisibilityModes.Show,
+                showArenaTasks: true)));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ public static class RaidBoardVersions
     public static class Schemas
     {
         public const int Pins = 1;
-        public const int TaskVisibility = 2;
+        public const int TaskVisibility = 1;
         public const int Locale = 1;
         public const int ProfileSelection = 1;
         public const int EventTasksCatalog = 3;

@@ -75,6 +75,7 @@ export function AchievementsTab({
   const [rewardsOnly, setRewardsOnly] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [highlightTrigger, setHighlightTrigger] = useState(0);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const hasFilterOverrides =
@@ -117,7 +118,12 @@ export function AchievementsTab({
 
   useEffect(() => {
     const targetId = state.selectedAchievementId;
-    if (!targetId || allAchievements.length === 0) return;
+    if (!targetId) return;
+    if (achievementsProgress === null) return;
+    if (allAchievements.length === 0) {
+      appStore.clearSelectedAchievement();
+      return;
+    }
 
     const match = allAchievements.find(
       (a) => a.achievementId.toLowerCase() === targetId.toLowerCase()
@@ -133,16 +139,9 @@ export function AchievementsTab({
     } else {
       setHighlightedId(targetId);
     }
+    setHighlightTrigger((n) => n + 1);
     appStore.clearSelectedAchievement();
-  }, [state.selectedAchievementId, allAchievements]);
-
-  useEffect(() => {
-    if (!highlightedId || !gridRef.current) return;
-    const card = Array.from(
-      gridRef.current.querySelectorAll<HTMLElement>("[data-achievement-id]")
-    ).find((el) => el.dataset.achievementId === highlightedId);
-    card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [highlightedId, allAchievements]);
+  }, [state.selectedAchievementId, achievementsProgress, allAchievements]);
 
   const filteredAchievements = useMemo(() => {
     const qLower = search.trim().toLowerCase();
@@ -201,6 +200,14 @@ export function AchievementsTab({
     customOnly,
     t,
   ]);
+
+  useEffect(() => {
+    if (!highlightedId || !gridRef.current) return;
+    const card = Array.from(
+      gridRef.current.querySelectorAll<HTMLElement>("[data-achievement-id]")
+    ).find((el) => el.dataset.achievementId === highlightedId);
+    card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [highlightedId, highlightTrigger, filteredAchievements.length]);
 
   const rarityLabel = (rarity: "common" | "rare" | "legendary"): string => {
     switch (rarity) {
@@ -398,6 +405,11 @@ export function AchievementsTab({
             const displayTitle = isMasked
               ? t("achievements.hiddenLabel")
               : ach.name || ach.achievementId;
+            const visibleConditions = ach.conditions.filter(
+              (c) =>
+                !ach.description?.trim() ||
+                c.text.trim().toLowerCase() !== ach.description.trim().toLowerCase()
+            );
             const displayDesc = isMasked ? t("achievements.hiddenHint") : ach.description;
             const unlockedDateText =
               ach.isUnlocked && ach.unlockedAtUnix && ach.unlockedAtUnix > 0
@@ -429,6 +441,7 @@ export function AchievementsTab({
                     </div>
                     <div class="nrc-tag-row">
                       <span class={`nrc-rarity-badge is-${rarity}`}>{rarityLabel(rarity)}</span>
+                      {ach.hidden && <span class="nrc-tag is-compact">Hidden</span>}
                       {ach.isCustom && (
                         <span class="nrc-tag nrc-tag-modded">{t("achievements.customBadge")}</span>
                       )}
@@ -451,9 +464,9 @@ export function AchievementsTab({
 
                 {displayDesc && <p class="nrc-ach-desc nrc-text-secondary">{displayDesc}</p>}
 
-                {!isMasked && ach.conditions.length > 0 && (
+                {!isMasked && visibleConditions.length > 0 && (
                   <div class="nrc-ach-conds">
-                    {ach.conditions.map((cond) => {
+                    {visibleConditions.map((cond) => {
                       const target = Math.max(1, cond.target || 1);
                       const current = ach.isUnlocked
                         ? target
@@ -525,14 +538,14 @@ export function AchievementsTab({
                           <button
                             key={`${reward.type}-${idx}`}
                             type="button"
-                            class="nrc-link-chip"
+                            class="nrc-link-chip nrc-ach-reward-pill"
                             onClick={() => appStore.openTaskDrawer(taskTpl)}
                           >
                             {disp.typeLabel}: {amt ? `${amt} ` : ""}
                             {disp.label}
                           </button>
                         ) : (
-                          <span key={`${reward.type}-${idx}`} class="nrc-tag">
+                          <span key={`${reward.type}-${idx}`} class="nrc-tag nrc-ach-reward-pill">
                             <span class="nrc-text-muted">{disp.typeLabel}:</span>{" "}
                             {amt ? `${amt} ` : ""}
                             {disp.label}

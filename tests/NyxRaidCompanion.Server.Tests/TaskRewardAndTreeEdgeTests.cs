@@ -30,7 +30,9 @@ public sealed class TaskRewardAndTreeEdgeTests
     [InlineData(new[] { 2 }, "OnAccept")]
     [InlineData(new[] { 3 }, "OnAccept")]
     [InlineData(new[] { 2, 4 }, "OnAcceptOrComplete")]
-    [InlineData(new[] { 2, 4, 5 }, "OnAcceptOrComplete")]
+    [InlineData(new[] { 3, 4 }, "OnAcceptOrComplete")]
+    [InlineData(new[] { 2, 4, 5 }, "OnAcceptCompleteOrFail")]
+    [InlineData(new[] { 3, 4, 5 }, "OnAcceptCompleteOrFail")]
     [InlineData(new[] { 4, 5 }, "OnCompleteOrFail")]
     [InlineData(new[] { 4 }, "OnComplete")]
     [InlineData(new int[0], "Unknown")]
@@ -70,13 +72,26 @@ public sealed class TaskRewardAndTreeEdgeTests
                     AvailableAfterSecondsMax: 0)
             ]);
 
+        var rangedTask = CreateIndexTask(
+            "q-ranged",
+            links: [new TaskLinkDto("Prerequisite", "q-prev", [2, 4, 5])],
+            startRequirements:
+            [
+                new TaskStartRequirementDto(
+                    Kind: "Task",
+                    TaskId: "q-prev",
+                    Statuses: [2, 4, 5],
+                    AvailableAfterSecondsMin: 21600,
+                    AvailableAfterSecondsMax: 39600)
+            ]);
+
         var index = new TaskIndexResponseDto(
             ApiVersion: "1.1.0",
             IndexVersion: "v1",
             GeneratedAtUtc: "2026-01-01T00:00:00Z",
             BuildDurationMs: 1,
-            Stats: new TaskIndexStatsDto(3, 0, 0),
-            Tasks: [prereqTask, nextTask, immediateTask]);
+            Stats: new TaskIndexStatsDto(4, 0, 0),
+            Tasks: [prereqTask, nextTask, immediateTask, rangedTask]);
 
         var tree = treeBuilder.BuildTreeFromIndex(index, 1);
         var tasks = tree.Traders.SelectMany(t => t.Tasks).ToDictionary(q => q.TaskId);
@@ -84,13 +99,26 @@ public sealed class TaskRewardAndTreeEdgeTests
         var edgeDelayed = Assert.Single(tasks["q-next"].UnlockedBy);
         Assert.Equal("OnAcceptOrComplete", edgeDelayed.Trigger);
         Assert.Equal(75600, edgeDelayed.AvailableAfterSeconds);
+        Assert.Null(edgeDelayed.AvailableAfterSecondsMax);
+
+        var edgeRanged = Assert.Single(tasks["q-ranged"].UnlockedBy);
+        Assert.Equal("OnAcceptCompleteOrFail", edgeRanged.Trigger);
+        Assert.Equal(21600, edgeRanged.AvailableAfterSeconds);
+        Assert.Equal(39600, edgeRanged.AvailableAfterSecondsMax);
 
         var edgeImmediate = Assert.Single(tasks["q-immediate"].UnlockedBy);
         Assert.Equal("OnComplete", edgeImmediate.Trigger);
         Assert.Null(edgeImmediate.AvailableAfterSeconds);
+        Assert.Null(edgeImmediate.AvailableAfterSecondsMax);
 
         var serialized = JsonSerializer.Serialize(edgeImmediate);
         Assert.DoesNotContain("availableAfterSeconds", serialized, StringComparison.OrdinalIgnoreCase);
+
+        var serializedDelayed = JsonSerializer.Serialize(edgeDelayed);
+        Assert.DoesNotContain("availableAfterSecondsMax", serializedDelayed, StringComparison.OrdinalIgnoreCase);
+
+        var serializedRanged = JsonSerializer.Serialize(edgeRanged);
+        Assert.Contains("\"availableAfterSecondsMax\":39600", serializedRanged, StringComparison.Ordinal);
     }
 
     [Fact]

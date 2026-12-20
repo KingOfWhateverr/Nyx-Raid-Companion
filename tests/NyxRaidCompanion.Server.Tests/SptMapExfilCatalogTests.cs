@@ -134,7 +134,7 @@ public sealed class SptMapExfilCatalogTests
         Assert.Equal("TransferItem", dorms.PassageRequirement);
         Assert.Equal(RoublesTpl, dorms.RequiredItemTpl);
         Assert.Equal("Roubles", dorms.RequiredItemLabel);
-        Assert.Equal(7000, dorms.RequiredItemCount);
+        Assert.Equal(5000, dorms.RequiredItemCount);
 
         var lightVEx = exfils[2];
         Assert.Equal("V-Ex_light", lightVEx.ExitName);
@@ -143,7 +143,7 @@ public sealed class SptMapExfilCatalogTests
         Assert.Equal(RoublesTpl, lightVEx.RequiredItemTpl);
         Assert.Equal("Roubles", lightVEx.RequiredItemLabel);
         Assert.Equal(5000, lightVEx.RequiredItemCount);
-        Assert.Equal("Bring {0}", lightVEx.RequirementTip);
+        Assert.Equal("Bring Roubles", lightVEx.RequirementTip);
         Assert.True(lightVEx.EligibleForPmc);
 
         var vent = exfils[3];

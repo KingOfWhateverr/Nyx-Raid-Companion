@@ -61,10 +61,18 @@ public sealed class TaskIndexTreeBuilder
             string targetId,
             string trigger,
             IReadOnlyList<int>? statuses,
-            int? availableAfterSeconds = null)
+            int? availableAfterSeconds = null,
+            int? availableAfterSecondsMax = null)
         {
             var targetTrader = taskTraderById.TryGetValue(targetId, out var t) ? t : null;
-            var edge = new TaskLinkDtoV2(trigger, sourceId, targetId, targetTrader, statuses, availableAfterSeconds);
+            var edge = new TaskLinkDtoV2(
+                trigger,
+                sourceId,
+                targetId,
+                targetTrader,
+                statuses,
+                availableAfterSeconds,
+                availableAfterSecondsMax);
 
             if (!bySource.TryGetValue(sourceId, out var sList))
             {
@@ -97,7 +105,9 @@ public sealed class TaskIndexTreeBuilder
 
                 if (string.Equals(link.Kind, "Prerequisite", StringComparison.OrdinalIgnoreCase))
                 {
-                    var availableAfterSeconds = ResolveAvailableAfterSeconds(q.StartRequirements, link.TargetTaskId);
+                    var (availableAfterSeconds, availableAfterSecondsMax) = ResolveAvailableAfterSecondsRange(
+                        q.StartRequirements,
+                        link.TargetTaskId);
                     AddEdge(
                         prereqEdgesBySource,
                         prereqEdgesByTarget,
@@ -105,7 +115,8 @@ public sealed class TaskIndexTreeBuilder
                         q.TaskId,
                         InferTrigger(link.TargetStatuses),
                         link.TargetStatuses,
-                        availableAfterSeconds);
+                        availableAfterSeconds,
+                        availableAfterSecondsMax);
                 }
                 else if (string.Equals(link.Kind, "FailsWhenTargetStatus", StringComparison.OrdinalIgnoreCase))
                 {
@@ -312,6 +323,11 @@ public sealed class TaskIndexTreeBuilder
                                 continue;
                             }
 
+                            var targetTaskId = string.Equals(x.Leaf.ConditionType, "Quest", StringComparison.OrdinalIgnoreCase)
+                                && !string.IsNullOrWhiteSpace(x.Leaf.Target)
+                                ? x.Leaf.Target.Trim()
+                                : null;
+
                             nodeByConditionId[key] = new TaskConditionNodeDto(
                                 ObjectiveId: x.Leaf.ObjectiveId,
                                 ConditionId: x.Leaf.ConditionId,
@@ -319,7 +335,7 @@ public sealed class TaskIndexTreeBuilder
                                 TaskId: q.TaskId,
                                 Map: x.Leaf.Map ?? mapFallback,
                                 TaskType: x.Leaf.ConditionType,
-                                TargetTaskId: x.Leaf.Target,
+                                TargetTaskId: targetTaskId,
                                 ConditionText: x.Leaf.ObjectiveText,
                                 RequiredCount: x.Leaf.RequiredCount,
                                 RequiredItems: x.Leaf.RequiredItems,
@@ -330,7 +346,8 @@ public sealed class TaskIndexTreeBuilder
                                 Children: new List<TaskConditionNodeDto>(),
                                 WeaponAssembly: x.Leaf.WeaponAssembly,
                                 RaidConstraints: x.Leaf.RaidConstraints,
-                                ExitName: string.IsNullOrWhiteSpace(x.Leaf.ExitName) ? null : x.Leaf.ExitName.Trim());
+                                ExitName: string.IsNullOrWhiteSpace(x.Leaf.ExitName) ? null : x.Leaf.ExitName.Trim(),
+                                KillTargets: ResolveKillTargets(x.Leaf));
                         }
 
                         var roots = new List<TaskConditionNodeDto>();
@@ -380,13 +397,14 @@ public sealed class TaskIndexTreeBuilder
                         .Select(x => x.First())
                         .ToList();
 
+                    // TaskIndexBuilder already merges edition-filtered ProductionScheme unlocks; do not
+                    // re-inject un-editioned production unlocks here when a task has zero remaining rewards.
                     var mergedRewards = q.Rewards.Count > 0
                         ? q.Rewards
                         : _rewardExtractor.MergeRewards(
                             q.Rewards,
                             _taskAssortUnlockIndex.GetRewardsForTask(q.TaskId),
-                            _taskServiceUnlockIndex.GetRewardsForTask(q.TaskId),
-                            _taskProductionUnlockIndex.GetRewardsForTask(q.TaskId));
+                            _taskServiceUnlockIndex.GetRewardsForTask(q.TaskId));
                     var requiredKeys = _taskKeyCatalog?.GetRequirementsForTask(q.TaskId, _displayNameResolver);
                     if (requiredKeys is { Count: 0 })
                     {
@@ -485,32 +503,93 @@ public sealed class TaskIndexTreeBuilder
             Traders: traders);
     }
 
+    internal static IReadOnlyList<string>? ResolveKillTargets(TaskIndexObjectiveLeafDto leaf)
+    {
+        if (!string.Equals(leaf.ConditionType, "Kills", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(leaf.ConditionType, "Shots", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (leaf.BotRoles is { Count: > 0 })
+        {
+            var roles = new List<string>(leaf.BotRoles.Count);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawRole in leaf.BotRoles)
+            {
+                if (string.IsNullOrWhiteSpace(rawRole))
+                {
+                    continue;
+                }
+
+                var trimmedRole = rawRole.Trim();
+                if (!string.Equals(trimmedRole, "Any", StringComparison.OrdinalIgnoreCase)
+                    && seen.Add(trimmedRole))
+                {
+                    roles.Add(trimmedRole);
+                }
+            }
+
+            if (roles.Count > 0)
+            {
+                return roles;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaf.Target))
+        {
+            var trimmedTarget = leaf.Target.Trim();
+            if (!string.Equals(trimmedTarget, "Any", StringComparison.OrdinalIgnoreCase))
+            {
+                return [trimmedTarget];
+            }
+        }
+
+        return null;
+    }
+
     internal static int? ResolveAvailableAfterSeconds(
+        IReadOnlyList<TaskStartRequirementDto>? startRequirements,
+        string? sourceTaskId)
+        => ResolveAvailableAfterSecondsRange(startRequirements, sourceTaskId).Min;
+
+    internal static (int? Min, int? Max) ResolveAvailableAfterSecondsRange(
         IReadOnlyList<TaskStartRequirementDto>? startRequirements,
         string? sourceTaskId)
     {
         if (startRequirements is null || startRequirements.Count == 0 || string.IsNullOrWhiteSpace(sourceTaskId))
         {
-            return null;
+            return (null, null);
         }
 
-        int? resolved = null;
+        int? resolvedMin = null;
+        int? resolvedMax = null;
         foreach (var req in startRequirements)
         {
-            if (req is null ||
-                !string.Equals(req.TaskId, sourceTaskId, StringComparison.OrdinalIgnoreCase))
+            if (req is null
+                || string.Equals(req.Kind, TaskExclusion.Kind, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(req.TaskId, sourceTaskId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var seconds = req.AvailableAfterSecondsMin ?? req.AvailableAfterSecondsMax;
-            if (seconds is > 0)
+            var min = req.AvailableAfterSecondsMin;
+            if (min is not > 0)
             {
-                resolved = resolved.HasValue ? Math.Max(resolved.Value, seconds.Value) : seconds.Value;
+                continue;
             }
+
+            var max = req.AvailableAfterSecondsMax is > 0
+                ? Math.Max(min.Value, req.AvailableAfterSecondsMax.Value)
+                : min.Value;
+            resolvedMin = resolvedMin.HasValue ? Math.Max(resolvedMin.Value, min.Value) : min.Value;
+            resolvedMax = resolvedMax.HasValue ? Math.Max(resolvedMax.Value, max) : max;
         }
 
-        return resolved;
+        var effectiveMax = resolvedMin.HasValue && resolvedMax.HasValue && resolvedMax.Value > resolvedMin.Value
+            ? resolvedMax
+            : null;
+        return (resolvedMin, effectiveMax);
     }
 
     internal static string InferTrigger(IReadOnlyList<int>? statuses)
@@ -525,7 +604,12 @@ public sealed class TaskIndexTreeBuilder
         var has4 = statuses.Contains(4);
         var has5 = statuses.Contains(5);
 
-        if (has2 && has4)
+        if ((has2 || has3) && has4 && has5)
+        {
+            return "OnAcceptCompleteOrFail";
+        }
+
+        if ((has2 || has3) && has4)
         {
             return "OnAcceptOrComplete";
         }

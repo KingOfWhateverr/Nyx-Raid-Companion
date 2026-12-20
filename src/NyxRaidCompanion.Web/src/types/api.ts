@@ -134,6 +134,10 @@ export interface OwnedKeyStatusDto {
   carriedCount: number;
   remainingUses?: number | null;
   maxUses?: number | null;
+  pouchRemainingUses?: number | null;
+  carriedRemainingUses?: number | null;
+  stashRemainingUses?: number | null;
+  exhaustedCount?: number;
 }
 
 export interface TaskConditionNodeDto {
@@ -155,6 +159,7 @@ export interface TaskConditionNodeDto {
   weaponAssembly?: TaskWeaponAssemblyRequirementDto | null;
   raidConstraints?: TaskRaidConstraintsDto | null;
   exitName?: string | null;
+  killTargets?: string[] | null;
 }
 
 export interface TaskRaidConstraintsDto {
@@ -188,6 +193,7 @@ export interface TaskLinkDtoV2 {
   targetTraderId: string | null;
   targetStatuses: number[] | null;
   availableAfterSeconds?: number | null;
+  availableAfterSecondsMax?: number | null;
 }
 
 export interface TaskRewardDto {
@@ -346,6 +352,7 @@ export interface TraderOfferCostItemDto {
 }
 
 export interface TraderItemOfferDto {
+  isRotatingStock?: boolean;
   assortId: string;
   itemTpl: string;
   traderId: string;
@@ -367,13 +374,27 @@ export interface ItemHandbookEntryDto {
   priceRub: number;
 }
 
+export interface MapBossSpawnDto {
+  bossId: string;
+  displayName: string;
+  spawnChance: number;
+  isNightOnly?: boolean;
+  zone?: string | null;
+}
+
 export interface RaidBoardMetaDto {
+  traderPurchasesAreFir?: boolean;
+  tarkovTimeAcceleration?: number;
+  serverTimeUtcMs?: number;
+  mapBossSpawns?: Record<string, MapBossSpawnDto[]>;
   modVersion: string;
   indexVersion: string;
   indexState: IndexBuildStateSnapshotDto;
   collectorTaskId: string;
   localeCode?: string;
   pmcLevelCumulativeXp?: number[] | null;
+  fleaMarketMinLevel?: number | null;
+  traderPurchasesAreFoundInRaid?: boolean | null;
   traders: RaidBoardMetaTraderDto[];
   maps: RaidBoardMetaMapDto[];
   specialItemTpls: string[];
@@ -413,6 +434,7 @@ export interface PinnedTasksResponseDto {
   pinnedTaskIds: string[];
   pinnedHideoutTargets?: string[];
   pinnedCraftIds?: string[];
+  pinnedItemTpls?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -420,6 +442,9 @@ export interface PinnedTasksResponseDto {
 // ---------------------------------------------------------------------------
 
 export interface RaidBoardVersionsResponseDto {
+  inRaid?: boolean;
+  inRaidLocation?: string | null;
+  inRaidCharacter?: string | null;
   apiVersion: string;
   indexVersion: string;
   profileId: string;
@@ -428,13 +453,41 @@ export interface RaidBoardVersionsResponseDto {
   hideoutVersion: string;
   skillsVersion: string;
   achievementsVersion: string;
+  settingsVersion?: string;
 }
 
 // ---------------------------------------------------------------------------
 // Task Status (/raidboard/api/status)
 // ---------------------------------------------------------------------------
 
+export interface PrestigeConditionProgressDto {
+  id: string;
+  label: string;
+  current: number;
+  required: number;
+  isMet: boolean;
+}
+
+export interface PrestigeTierDto {
+  level: number;
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  conditions: PrestigeConditionProgressDto[];
+  metCount: number;
+  totalCount: number;
+}
+
+export interface ProfilePrestigeSummaryDto {
+  currentLevel: number;
+  currentIconUrl: string | null;
+  nextTier: PrestigeTierDto | null;
+  maxLevel: number;
+}
+
 export interface TaskStatusProfileDto {
+  prestigeLevel?: number;
+  prestige?: ProfilePrestigeSummaryDto | null;
   profileId: string;
   nickname: string;
   side: string;
@@ -549,6 +602,7 @@ export interface RequiredItemInventoryStackDto {
   durabilityPercent?: number | null;
   isEncoded?: boolean | null;
   equippedCount?: number | null;
+  carriedCount?: number;
 }
 
 export interface RequiredItemInventoryUnchangedResponseDto {
@@ -608,7 +662,22 @@ export interface CashBalancesDto {
   eur: number;
 }
 
+export interface ScavInventoryItemDto {
+  templateId: string;
+  count: number;
+  label?: string | null;
+}
+
+export interface StashWeaponDurabilityDto {
+  templateId: string;
+  durability: number;
+  maxDurability: number;
+}
+
 export interface RequiredItemInventoryResponseDto {
+  scavItems?: ScavInventoryItemDto[];
+  categoryMatchedItemNames?: Record<string, string[]>;
+  stashWeaponDurabilities?: StashWeaponDurabilityDto[];
   apiVersion: string;
   indexVersion: string;
   itemsVersion: string;

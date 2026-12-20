@@ -11,6 +11,8 @@ using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.IO;
 using NyxRaidCompanion.Server.Localization;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 
 namespace NyxRaidCompanion.Server.Items;
@@ -19,6 +21,7 @@ namespace NyxRaidCompanion.Server.Items;
 public sealed class TaskKeyCatalog
 {
     private const string KeysRelativePath = "Assets/task-keys.json";
+    private const string LabsAccessKeycardTpl = "5c94bbff86f7747ee735c08f";
 
     private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlyList<TaskKeyFileEntryDto> s_emptyEntries = Array.Empty<TaskKeyFileEntryDto>();
@@ -26,29 +29,37 @@ public sealed class TaskKeyCatalog
 
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
+    private readonly LocationTable? _locationTable;
     private readonly string? _customFilePath;
     private readonly bool _isInMemoryFixture;
     private KeySnapshot? _snapshot;
 
-    public TaskKeyCatalog(ISptLogger<NyxRaidCompanionMod> logger)
-        : this(logger, filePath: null)
+    public TaskKeyCatalog(
+        ISptLogger<NyxRaidCompanionMod> logger,
+        LocationTable? locationTable = null)
+        : this(logger, filePath: null, locationTable)
     {
     }
 
-    internal TaskKeyCatalog(ISptLogger<NyxRaidCompanionMod>? logger, string? filePath)
+    internal TaskKeyCatalog(
+        ISptLogger<NyxRaidCompanionMod>? logger,
+        string? filePath,
+        LocationTable? locationTable = null)
     {
         _logger = logger;
         _customFilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
+        _locationTable = locationTable;
     }
 
-    private TaskKeyCatalog(KeySnapshot snapshot)
+    private TaskKeyCatalog(KeySnapshot snapshot, LocationTable? locationTable = null)
     {
         _snapshot = snapshot;
+        _locationTable = locationTable;
         _isInMemoryFixture = true;
     }
 
-    internal static TaskKeyCatalog CreateForTests(TaskKeyFileDto? dto)
-        => new(BuildSnapshot(dto));
+    internal static TaskKeyCatalog CreateForTests(TaskKeyFileDto? dto, LocationTable? locationTable = null)
+        => new(BuildSnapshot(dto), locationTable);
 
     public IReadOnlyList<TaskKeyFileEntryDto> GetEntriesForTask(string? taskId)
     {
@@ -58,9 +69,18 @@ public sealed class TaskKeyCatalog
             return s_emptyEntries;
         }
 
-        return EnsureLoaded().TasksById.TryGetValue(normalizedTaskId, out var entries)
-            ? entries
-            : s_emptyEntries;
+        if (!EnsureLoaded().TasksById.TryGetValue(normalizedTaskId, out var entries))
+        {
+            return s_emptyEntries;
+        }
+
+        if (IsLabsEntryKeycardRequired())
+        {
+            return entries;
+        }
+
+        var filtered = entries.Where(static entry => !IsSuppressedLabsEntryKey(entry)).ToArray();
+        return filtered.Length == 0 ? s_emptyEntries : filtered;
     }
 
     public IReadOnlyList<TaskKeyRequirementDto> GetRequirementsForTask(
@@ -106,9 +126,24 @@ public sealed class TaskKeyCatalog
         return (shortName, description);
     }
 
-    internal string Version => EnsureLoaded().Version;
+    internal string Version
+    {
+        get
+        {
+            var snapshot = EnsureLoaded();
+            return IsLabsEntryKeycardRequired()
+                ? snapshot.Version
+                : Sha256Hex.Compute($"{snapshot.ContentHash}:labsEntry=0");
+        }
+    }
 
-    public string GetContentHash() => EnsureLoaded().ContentHash;
+    public string GetContentHash()
+    {
+        var snapshot = EnsureLoaded();
+        return IsLabsEntryKeycardRequired()
+            ? snapshot.ContentHash
+            : Sha256Hex.Compute($"{snapshot.ContentHash}:labsEntry=0");
+    }
 
     public void Invalidate()
     {
@@ -122,7 +157,63 @@ public sealed class TaskKeyCatalog
     }
 
     public IReadOnlySet<string> GetAllKeyTemplateIds()
-        => EnsureLoaded().AllKeyTemplateIds;
+    {
+        var snapshot = EnsureLoaded();
+        if (IsLabsEntryKeycardRequired() || !snapshot.AllKeyTemplateIds.Contains(LabsAccessKeycardTpl))
+        {
+            return snapshot.AllKeyTemplateIds;
+        }
+
+        var stillReferenced = snapshot.TasksById.Values
+            .SelectMany(static entries => entries)
+            .Any(static entry => !IsSuppressedLabsEntryKey(entry)
+                && string.Equals(entry.Tpl, LabsAccessKeycardTpl, StringComparison.OrdinalIgnoreCase));
+        if (stillReferenced)
+        {
+            return snapshot.AllKeyTemplateIds;
+        }
+
+        return snapshot.AllKeyTemplateIds
+            .Where(static tpl => !string.Equals(tpl, LabsAccessKeycardTpl, StringComparison.OrdinalIgnoreCase))
+            .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSuppressedLabsEntryKey(TaskKeyFileEntryDto entry)
+        => string.Equals(entry.MapId, "laboratory", StringComparison.OrdinalIgnoreCase)
+           && string.Equals(entry.Tpl, LabsAccessKeycardTpl, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsLabsEntryKeycardRequired()
+    {
+        if (_locationTable?.GetDictionary() is not { Count: > 0 } locations)
+        {
+            return true;
+        }
+
+        Location? labLocation = null;
+        foreach (var (key, location) in locations)
+        {
+            if (location is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(key, "laboratory", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(location.Base?.Id?.Trim(), "laboratory", StringComparison.OrdinalIgnoreCase))
+            {
+                labLocation = location;
+                break;
+            }
+        }
+
+        labLocation ??= _locationTable.Laboratory;
+        if (labLocation?.Base?.AccessKeys is { } accessKeys)
+        {
+            return accessKeys.Any(static k =>
+                string.Equals(k?.Trim(), LabsAccessKeycardTpl, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return true;
+    }
 
     private KeySnapshot EnsureLoaded()
     {

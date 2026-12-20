@@ -3,7 +3,6 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
 using SPTarkov.DI.Annotations;
@@ -11,6 +10,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Services.Commerce;
 
 namespace NyxRaidCompanion.Server.Traders;
 
@@ -18,6 +18,8 @@ namespace NyxRaidCompanion.Server.Traders;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptTraderAssortOfferCatalog
 {
+    private const string FenceId = "579dc571d53a0658a154fbec";
+    private readonly FenceService? _fenceService;
     private const int MaxOffersPerTemplate = 6;
 
     private static readonly FrozenDictionary<string, double> FallbackCurrencyRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
@@ -48,14 +50,16 @@ public sealed class SptTraderAssortOfferCatalog
         SptDisplayNameResolver displayNameResolver,
         TradersTable traders,
         ServerPhraseCatalog? phraseCatalog = null,
-        TemplateTable? templates = null)
+        TemplateTable? templates = null,
+        FenceService? fenceService = null)
         : this(
             traders,
             traderLocale.GetNickname,
             displayNameResolver.ItemNameOrTpl,
             message => logger.Error(message),
             () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode,
-            templates)
+            templates,
+            fenceService)
     {
     }
 
@@ -65,7 +69,8 @@ public sealed class SptTraderAssortOfferCatalog
         Func<string, string> itemNameResolver,
         Action<string>? logError = null,
         Func<string>? localeCodeProvider = null,
-        TemplateTable? templates = null)
+        TemplateTable? templates = null,
+        FenceService? fenceService = null)
     {
         ArgumentNullException.ThrowIfNull(traders);
         ArgumentNullException.ThrowIfNull(traderNameResolver);
@@ -73,6 +78,7 @@ public sealed class SptTraderAssortOfferCatalog
 
         _traders = traders;
         _templates = templates;
+        _fenceService = fenceService;
         _traderNameResolver = traderNameResolver;
         _itemNameResolver = itemNameResolver;
         _logError = logError ?? (_ => { });
@@ -133,45 +139,50 @@ public sealed class SptTraderAssortOfferCatalog
     {
         lock (_gate)
         {
-            Volatile.Write(ref _cache, null);
+            _cache = null;
         }
     }
 
     private CacheSnapshot EnsureBuilt()
     {
-        var activeLocale = NormalizeLocaleCode(_localeCodeProvider());
-        var cached = Volatile.Read(ref _cache);
-        if (cached is not null && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
-        {
-            return cached;
-        }
-
         lock (_gate)
         {
-            activeLocale = NormalizeLocaleCode(_localeCodeProvider());
-            cached = Volatile.Read(ref _cache);
-            if (cached is not null && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
-            {
-                return cached;
-            }
-
-            CacheSnapshot built;
+            var locale = NormalizeLocaleCode(_localeCodeProvider());
             try
             {
-                built = BuildIndex(activeLocale);
+                var stock = ReadStockState();
+                if (_cache is { } cached && cached.LocaleCode == locale && cached.Stock == stock)
+                {
+                    return cached;
+                }
+
+                return _cache = BuildIndex(locale, stock);
             }
             catch (Exception ex)
             {
                 _logError($"Failed to build SptTraderAssortOfferCatalog: {ex}");
-                built = CacheSnapshot.Empty(activeLocale);
+                return CacheSnapshot.Empty(locale);
             }
-
-            Volatile.Write(ref _cache, built);
-            return built;
         }
     }
 
-    private CacheSnapshot BuildIndex(string activeLocale)
+    private StockState ReadStockState()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var earliest = double.PositiveInfinity;
+        foreach (var (id, trader) in _traders)
+        {
+            if (trader?.Assort?.NextResupply is double next && next > now && next < earliest
+                && !string.Equals(ResolveTraderId(id, trader), FenceId, StringComparison.OrdinalIgnoreCase))
+            {
+                earliest = next;
+            }
+        }
+
+        return new StockState(earliest, _fenceService?.GetNextFenceUpdateTimestamp(), _fenceService?.GetOfferCount());
+    }
+
+    private CacheSnapshot BuildIndex(string activeLocale, StockState stock)
     {
         var rawOffersByTpl = new Dictionary<string, List<TraderItemOfferDto>>(StringComparer.OrdinalIgnoreCase);
         var currencyRates = ReadCurrencyRates();
@@ -184,18 +195,31 @@ public sealed class SptTraderAssortOfferCatalog
             }
 
             var traderId = ResolveTraderId(tableTraderId, trader);
-            if (string.IsNullOrWhiteSpace(traderId))
+            if (string.IsNullOrWhiteSpace(traderId) || string.Equals(traderId, FenceId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             try
             {
-                CollectTraderOffers(rawOffersByTpl, traderId, trader, currencyRates);
+                CollectTraderOffers(rawOffersByTpl, traderId, trader.Assort, currencyRates, trader);
             }
             catch (Exception ex)
             {
                 _logError($"SptTraderAssortOfferCatalog: failed indexing assortments for trader {traderId}: {ex.Message}");
+            }
+        }
+
+        if (_fenceService is not null)
+        {
+            try
+            {
+                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetMainFenceAssort(), currencyRates);
+                CollectTraderOffers(rawOffersByTpl, FenceId, _fenceService.GetDiscountFenceAssort(), currencyRates, loyaltyOverride: 4);
+            }
+            catch (Exception ex)
+            {
+                _logError($"SptTraderAssortOfferCatalog: failed indexing live Fence stock: {ex.Message}");
             }
         }
 
@@ -236,16 +260,17 @@ public sealed class SptTraderAssortOfferCatalog
             }
         }
 
-        return new CacheSnapshot(activeLocale, finalized);
+        return new CacheSnapshot(activeLocale, finalized, stock);
     }
 
     private void CollectTraderOffers(
         Dictionary<string, List<TraderItemOfferDto>> rawOffersByTpl,
         string traderId,
-        Trader trader,
-        Dictionary<string, double> currencyRates)
+        TraderAssort? assort,
+        Dictionary<string, double> currencyRates,
+        Trader? trader = null,
+        int? loyaltyOverride = null)
     {
-        var assort = trader.Assort;
         if (assort?.Items is null || assort.BarterScheme is null || assort.Items.Count == 0 || assort.BarterScheme.Count == 0)
         {
             return;
@@ -254,7 +279,7 @@ public sealed class SptTraderAssortOfferCatalog
         var childrenByParentId = assort.Items
             .Where(static item => item is not null && !IsRootAssortItem(item.ParentId))
             .ToLookup(static item => item.ParentId!, StringComparer.OrdinalIgnoreCase);
-        var taskRequirementsByAssortId = BuildTaskAssortLookup(trader.QuestAssort);
+        var taskRequirementsByAssortId = BuildTaskAssortLookup(trader?.QuestAssort);
         var resolvedTraderName = _traderNameResolver(traderId);
         var traderName = string.IsNullOrWhiteSpace(resolvedTraderName) ? traderId : resolvedTraderName;
 
@@ -346,7 +371,8 @@ public sealed class SptTraderAssortOfferCatalog
                     ItemTpl: itemTpl,
                     TraderId: traderId,
                     TraderName: traderName,
-                    LoyaltyLevel: loyaltyLevel,
+                    LoyaltyLevel: loyaltyOverride ?? loyaltyLevel,
+                    IsRotatingStock: traderId == FenceId,
                     IsBarter: isBarter,
                     Costs: costs,
                     RequiredTaskId: requiredTaskId,
@@ -520,9 +546,12 @@ public sealed class SptTraderAssortOfferCatalog
             ? ServerPhraseCatalog.FallbackLocaleCode
             : localeCode.Trim().ToLowerInvariant();
 
+    private readonly record struct StockState(double NextResupply, long? FenceUpdate, int? FenceCount);
+
     private sealed record CacheSnapshot(
         string LocaleCode,
-        IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> OffersByItemTpl)
+        IReadOnlyDictionary<string, IReadOnlyList<TraderItemOfferDto>> OffersByItemTpl,
+        StockState Stock = default)
     {
         public static CacheSnapshot Empty(string localeCode) => new(
             localeCode,

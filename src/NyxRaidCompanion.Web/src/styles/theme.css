@@ -4,3 +4,8 @@
 @import "./tasks-and-tree.css";
 @import "./stash-and-hideout.css";
 @import "./responsive.css";
+
+:focus-visible {
+  outline: 2px solid var(--nrc-border-focus);
+  outline-offset: 2px;
+}

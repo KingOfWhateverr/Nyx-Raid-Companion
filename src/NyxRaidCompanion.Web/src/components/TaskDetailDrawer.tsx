@@ -24,8 +24,26 @@ export function TaskDetailDrawer({
   const task = taskId ? (taskIndex.taskById.get(taskId) ?? null) : null;
   const drawerRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const prevTaskIdRef = useRef<string | null>(null);
 
   useDialogFocusTrap(Boolean(task), drawerRef, closeBtnRef);
+
+  useEffect(() => {
+    const currentId = task?.taskId ?? null;
+    const prevId = prevTaskIdRef.current;
+    prevTaskIdRef.current = currentId;
+    if (!currentId) {
+      return;
+    }
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+    if (prevId !== null && prevId !== currentId) {
+      const titleEl = drawerRef.current?.querySelector<HTMLElement>(".nrc-detail-title");
+      titleEl?.focus();
+    }
+  }, [task?.taskId]);
 
   useEffect(() => {
     if (!task || suppressEscape) return;
@@ -75,7 +93,7 @@ export function TaskDetailDrawer({
             <IconClose size={16} />
           </button>
         </div>
-        <div class="nrc-drawer-scroll">
+        <div ref={scrollRef} class="nrc-drawer-scroll">
           <TaskDetailContent
             task={task}
             taskIndex={taskIndex}

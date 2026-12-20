@@ -37,10 +37,10 @@ The top bar organizes the Raid Board into six primary views (`1`–`6` hotkeys):
   **Hand-In Ready in Stash** and perishable **In-Raid Task Pouch** alerts, **Crafting Availability**, Kappa progression
   (`Playable Now` vs. `Locked Chain`) with **Next-Loyalty-Level** gaps, live skill progress against task/Hideout
   thresholds, and SPT **Achievements** tracking.
-- **Settings, `Ctrl+K` Search & Companion UX:** Global `Ctrl+K` search with item Keep/Sell verdict parity, `?`
-  keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore (`nyx-raid-companion-backup`
-  v2 export with v1 import), **17 SPT locales**, one-click privacy-safe **Copy Diagnostics**, and a responsive layout
-  for desktops, vertical side-monitors, tablets, and phones.
+- **Settings, `Ctrl+K` Search & Companion UX:** Instant `Ctrl+K` task/item/craft search with Keep/Sell verdicts,
+  `?` keyboard-shortcuts overlay, **Post-Raid Recap** diff feed, portable JSON Backup/Restore
+  (`nyx-raid-companion-backup` v1), **17 SPT locales**, one-click privacy-safe **Copy Diagnostics**, and a responsive
+  layout for desktops, vertical side-monitors, tablets, and phones.
 
 ## Requirements & Compatibility
 
@@ -67,13 +67,12 @@ The top bar organizes the Raid Board into six primary views (`1`–`6` hotkeys):
 
 - **Selecting a Profile:** Use the profile dropdown in the top bar. Changes in stash, gear, Hideout, and tasks poll
   automatically every few seconds while the SPT server is running.
-- **Pinning Goals:** Pin tasks from **Tasks** or **Task Tree**, or pin Hideout upgrades and crafts
-  (`pinnedCraftIds`) under **Stash & Hideout -> Hideout** or **Craftable Suggestions**. Pins are saved per profile in
-  your browser and on disk at `SPT_Runtime/user/mods/NyxRaidCompanion/data/pins.json`.
+- **Pinning Goals & Notes:** Pin tasks from **Tasks** or **Task Tree**, or pin Hideout upgrades and crafts
+  (`pinnedCraftIds`) under **Stash & Hideout -> Hideout** or **Craftable Suggestions**. Pins and task notes are
+  server-saved per profile on disk at `SPT_Runtime/user/mods/NyxRaidCompanion/data/pins.json` and `data/notes.json`.
 - **Settings Tab & Shortcuts:** Switch among the 17 SPT-supported languages, configure seasonal event task
-  visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyx-raid-companion-backup` v2 with v1
-  import), trigger an index rebuild if you add/update other task or Hideout mods, or press `?` anywhere for keyboard
-  shortcuts.
+  visibility (`Auto`, `Show`, or `Hide`), export/import portable JSON backups (`nyx-raid-companion-backup` v1), trigger
+  an index rebuild if you add/update other task or Hideout mods, or press `?` anywhere for keyboard shortcuts.
 - **LAN / Companion Devices:** The Raid Board inherits the SPT HTTP server's bind address, which defaults to localhost
   (`127.0.0.1`). Its endpoints are unauthenticated and intended for a single user. Binding SPT to a LAN interface in
   `SPT_Data/configs/http.json` lets you visit `https://<host-lan-ip>:6969/raidboard` from another device. It also

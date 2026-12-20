@@ -38,7 +38,7 @@ public sealed class SeasonalEventVisibilityTests
         bool expectedArena)
     {
         var settings = new TaskVisibilityStore.TaskVisibilitySettingsDto(
-            schemaVersion: 2,
+            schemaVersion: 1,
             christmasMode: christmasMode,
             halloweenMode: halloweenMode,
             mortarStrikesMode: mortarMode,
@@ -57,7 +57,7 @@ public sealed class SeasonalEventVisibilityTests
 
         Assert.Equal(staticSnapshot, instanceSnapshot);
         Assert.Equal(sptState, instanceSnapshot.SptState);
-        Assert.Equal(2, instanceSnapshot.Configured.SchemaVersion);
+        Assert.Equal(1, instanceSnapshot.Configured.SchemaVersion);
         Assert.Equal(expectedChristmas, instanceSnapshot.Effective.Christmas);
         Assert.Equal(expectedHalloween, instanceSnapshot.Effective.Halloween);
         Assert.Equal(expectedMortar, instanceSnapshot.Effective.MortarStrikes);
@@ -69,7 +69,7 @@ public sealed class SeasonalEventVisibilityTests
     public void ResolveWithoutSptTreatsAutoAsHiddenAndShowAsVisible()
     {
         var settings = new TaskVisibilityStore.TaskVisibilitySettingsDto(
-            schemaVersion: 2,
+            schemaVersion: 1,
             christmasMode: EventVisibilityModes.Auto,
             halloweenMode: EventVisibilityModes.Show,
             mortarStrikesMode: EventVisibilityModes.Hide,
@@ -86,80 +86,25 @@ public sealed class SeasonalEventVisibilityTests
     }
 
     [Fact]
-    public void ParseOrMigrateConvertsV1DefaultsToV2AllAuto()
+    public void ParseOrMigrateDefaultsEmptyObjectToCleanV1AllAuto()
     {
-        const string legacyDefaultJson = """
-            {
-              "showAllEventQuests": true,
-              "showChristmasEventQuests": true,
-              "showHalloweenEventQuests": true,
-              "showMortarStrikesEventQuests": false,
-              "showArenaQuests": true
-            }
-            """;
+        var emptyParsed = TaskVisibilityStore.ParseOrMigrate("{}");
 
-        var migrated = TaskVisibilityStore.ParseOrMigrate(legacyDefaultJson);
-        var emptyMigrated = TaskVisibilityStore.ParseOrMigrate("{}");
-
-        Assert.NotNull(migrated);
-        Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, migrated);
-        Assert.Equal(2, migrated.SchemaVersion);
-        Assert.Equal(EventVisibilityModes.Auto, migrated.ChristmasMode);
-        Assert.Equal(EventVisibilityModes.Auto, migrated.HalloweenMode);
-        Assert.Equal(EventVisibilityModes.Auto, migrated.MortarStrikesMode);
-        Assert.Equal(EventVisibilityModes.Auto, migrated.OtherEventsMode);
-        Assert.True(migrated.ShowArenaTasks);
-
-        Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, emptyMigrated);
+        Assert.NotNull(emptyParsed);
+        Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, emptyParsed);
+        Assert.Equal(1, emptyParsed.SchemaVersion);
+        Assert.Equal(EventVisibilityModes.Auto, emptyParsed.ChristmasMode);
+        Assert.Equal(EventVisibilityModes.Auto, emptyParsed.HalloweenMode);
+        Assert.Equal(EventVisibilityModes.Auto, emptyParsed.MortarStrikesMode);
+        Assert.Equal(EventVisibilityModes.Auto, emptyParsed.OtherEventsMode);
+        Assert.True(emptyParsed.ShowArenaTasks);
     }
 
     [Fact]
-    public void ParseOrMigrateConvertsV1CustomOverridesToExplicitShowAndHide()
-    {
-        const string customLegacyJson = """
-            {
-              "showAllEventQuests": false,
-              "showChristmasEventQuests": true,
-              "showHalloweenEventQuests": false,
-              "showMortarStrikesEventQuests": true,
-              "showArenaQuests": false
-            }
-            """;
-
-        var migrated = TaskVisibilityStore.ParseOrMigrate(customLegacyJson);
-
-        Assert.NotNull(migrated);
-        Assert.Equal(2, migrated.SchemaVersion);
-        Assert.Equal(EventVisibilityModes.Show, migrated.ChristmasMode);
-        Assert.Equal(EventVisibilityModes.Hide, migrated.HalloweenMode);
-        Assert.Equal(EventVisibilityModes.Show, migrated.MortarStrikesMode);
-        Assert.Equal(EventVisibilityModes.Hide, migrated.OtherEventsMode);
-        Assert.False(migrated.ShowArenaTasks);
-
-        const string singleDeltaLegacyJson = """
-            {
-              "showAllEventQuests": true,
-              "showChristmasEventQuests": true,
-              "showHalloweenEventQuests": true,
-              "showMortarStrikesEventQuests": true,
-              "showArenaQuests": true
-            }
-            """;
-
-        var singleDelta = TaskVisibilityStore.ParseOrMigrate(singleDeltaLegacyJson);
-        Assert.NotNull(singleDelta);
-        Assert.Equal(2, singleDelta.SchemaVersion);
-        Assert.Equal(EventVisibilityModes.Show, singleDelta.ChristmasMode);
-        Assert.Equal(EventVisibilityModes.Show, singleDelta.HalloweenMode);
-        Assert.Equal(EventVisibilityModes.Show, singleDelta.MortarStrikesMode);
-        Assert.Equal(EventVisibilityModes.Show, singleDelta.OtherEventsMode);
-    }
-
-    [Fact]
-    public void ParseOrMigrateRoundTripsV2SettingsAndRejectsNonObjects()
+    public void ParseOrMigrateRoundTripsV1SettingsAndRejectsNonObjects()
     {
         var original = new TaskVisibilityStore.TaskVisibilitySettingsDto(
-            schemaVersion: 2,
+            schemaVersion: 1,
             christmasMode: EventVisibilityModes.Show,
             halloweenMode: EventVisibilityModes.Hide,
             mortarStrikesMode: EventVisibilityModes.Auto,
@@ -174,41 +119,34 @@ public sealed class SeasonalEventVisibilityTests
     }
 
     [Fact]
-    public void StoreMigratesLegacyVisibilityFileAndPrefersTheCanonicalFileOnReload()
+    public void StoreIgnoresRemovedLegacyVisibilityFileAndTracksRevisionChanges()
     {
-        const string legacy = """
-            {
-              "schemaVersion": 1,
-              "showAllEventQuests": false,
-              "showChristmasEventQuests": true,
-              "showHalloweenEventQuests": false,
-              "showMortarStrikesEventQuests": true,
-              "showArenaQuests": false
-            }
-            """;
         var directory = Directory.CreateTempSubdirectory("nrc-task-visibility-");
         try
         {
             var legacyPath = Path.Combine(directory.FullName, "quest-visibility.json");
             var path = Path.Combine(directory.FullName, "task-visibility.json");
-            File.WriteAllText(legacyPath, legacy);
+            File.WriteAllText(
+                legacyPath,
+                """{"schemaVersion":1,"christmasMode":"show","showArenaTasks":false}""");
+
             var logger = TestLoggerFactory.Create<NyxRaidCompanionMod>();
             var store = new TaskVisibilityStore(logger, path);
 
-            var migrated = store.Get();
+            var initial = store.Get();
+            var initialRev = store.GetRevision();
 
-            Assert.Equal(EventVisibilityModes.Show, migrated.ChristmasMode);
-            Assert.Equal(EventVisibilityModes.Hide, migrated.HalloweenMode);
-            Assert.Equal(EventVisibilityModes.Show, migrated.MortarStrikesMode);
-            Assert.Equal(EventVisibilityModes.Hide, migrated.OtherEventsMode);
-            Assert.False(migrated.ShowArenaTasks);
-            Assert.Equal(legacy, File.ReadAllText(legacyPath));
-            using var canonical = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.False(canonical.RootElement.GetProperty("showArenaTasks").GetBoolean());
-            Assert.False(canonical.RootElement.TryGetProperty("showArenaQuests", out _));
+            Assert.Equal(TaskVisibilityStore.TaskVisibilitySettingsDto.Default, initial);
+            Assert.False(File.Exists(path));
 
-            store.Save(migrated with { ShowArenaTasks = true });
-            Assert.True(new TaskVisibilityStore(logger, path).Get().ShowArenaTasks);
+            store.Save(initial with { ChristmasMode = EventVisibilityModes.Show, ShowArenaTasks = false });
+            var updatedRev = store.GetRevision();
+            Assert.NotEqual(initialRev, updatedRev);
+
+            var reloaded = new TaskVisibilityStore(logger, path);
+            Assert.Equal(EventVisibilityModes.Show, reloaded.Get().ChristmasMode);
+            Assert.False(reloaded.Get().ShowArenaTasks);
+            Assert.Equal(updatedRev, reloaded.GetRevision());
         }
         finally
         {

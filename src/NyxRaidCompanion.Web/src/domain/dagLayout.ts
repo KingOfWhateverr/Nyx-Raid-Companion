@@ -7,7 +7,7 @@ import {
   classifyEdgeTrigger,
   dedupeLinks,
   type EdgeTriggerKind,
-  formatDurationSeconds,
+  formatDurationRangeSeconds,
   getTaskDisplayTitle,
   getTaskStatus,
   isTaskLinkSatisfied,
@@ -25,6 +25,7 @@ export interface CrossTraderPortalChip {
   title: string;
   trigger: string;
   availableAfterSeconds: number | null;
+  availableAfterSecondsMax?: number | null;
   status: TaskStatus;
   direction: "incoming" | "outgoing";
 }
@@ -67,6 +68,7 @@ export interface DagEdgeLayout {
   targetTaskId: string;
   trigger: string;
   availableAfterSeconds: number | null;
+  availableAfterSecondsMax?: number | null;
   timegateLabel: string;
   styleKind: EdgeTriggerKind;
   isCrossTrader: boolean;
@@ -85,6 +87,7 @@ export interface DagLayoutResult {
   height: number;
   truncatedByCap: boolean;
   totalAncestorCount: number;
+  shownAncestorCount: number;
   notice: string | null;
 }
 
@@ -112,7 +115,6 @@ export const NODE_WIDTH = 288;
 export const NODE_HEIGHT = 90;
 const DEFAULT_NODE_WIDTH = NODE_WIDTH;
 const DEFAULT_BASE_HEIGHT = NODE_HEIGHT;
-const DEFAULT_FOCUS_HEIGHT = 96;
 const DEFAULT_MAX_ANCESTORS = 220;
 const EMPTY_PORTALS: CrossTraderPortals = {
   mode: "none",
@@ -120,6 +122,18 @@ const EMPTY_PORTALS: CrossTraderPortals = {
   hub: null,
   allLinks: [],
 };
+
+export function computeDagNodeHeight(
+  incomingCrossTraders: Pick<CrossTraderPortals, "mode">,
+  outgoingCrossTraders: Pick<CrossTraderPortals, "mode">,
+  baseHeight = NODE_HEIGHT
+): number {
+  const portalRows =
+    (incomingCrossTraders.mode !== "none" ? 1 : 0) + (outgoingCrossTraders.mode !== "none" ? 1 : 0);
+  if (portalRows === 0) return baseHeight;
+  if (portalRows === 1) return baseHeight + 14;
+  return baseHeight + 30;
+}
 
 function buildPortalList(
   links: readonly TaskLinkDtoV2[],
@@ -167,6 +181,7 @@ function buildPortalList(
       title: getTaskDisplayTitle(otherTask),
       trigger: link.trigger || "OnComplete",
       availableAfterSeconds: link.availableAfterSeconds ?? null,
+      availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
       status,
       direction,
     });
@@ -217,7 +232,9 @@ interface RawEdge {
   sourceTaskId: string;
   targetTaskId: string;
   trigger: string;
+  targetStatuses: number[] | null;
   availableAfterSeconds: number | null;
+  availableAfterSecondsMax: number | null;
   isCrossTrader: boolean;
 }
 
@@ -374,6 +391,7 @@ function runDagreLayout(
     ranksep: number;
     truncatedByCap: boolean;
     totalAncestorCount: number;
+    shownAncestorCount: number;
     notice: string | null;
   }
 ): DagLayoutResult {
@@ -387,6 +405,7 @@ function runDagreLayout(
       height: 0,
       truncatedByCap: options.truncatedByCap,
       totalAncestorCount: options.totalAncestorCount,
+      shownAncestorCount: options.shownAncestorCount,
       notice: options.notice,
     };
   }
@@ -479,8 +498,12 @@ function runDagreLayout(
       targetTaskId: edge.targetTaskId,
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
-      timegateLabel: formatDurationSeconds(edge.availableAfterSeconds),
-      styleKind: classifyEdgeTrigger(edge.trigger),
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
       isCrossTrader: edge.isCrossTrader,
       isBackEdge: false,
       ...routed,
@@ -503,8 +526,12 @@ function runDagreLayout(
       targetTaskId: edge.targetTaskId,
       trigger: edge.trigger,
       availableAfterSeconds: edge.availableAfterSeconds,
-      timegateLabel: formatDurationSeconds(edge.availableAfterSeconds),
-      styleKind: classifyEdgeTrigger(edge.trigger),
+      availableAfterSecondsMax: edge.availableAfterSecondsMax,
+      timegateLabel: formatDurationRangeSeconds(
+        edge.availableAfterSeconds,
+        edge.availableAfterSecondsMax
+      ),
+      styleKind: classifyEdgeTrigger(edge.trigger, edge.targetStatuses),
       isCrossTrader: edge.isCrossTrader,
       isBackEdge: true,
       ...routed,
@@ -524,6 +551,7 @@ function runDagreLayout(
     height,
     truncatedByCap: options.truncatedByCap,
     totalAncestorCount: options.totalAncestorCount,
+    shownAncestorCount: options.shownAncestorCount,
     notice: options.notice,
   };
 }
@@ -634,7 +662,9 @@ export function layoutTraderTree(
           sourceTaskId: link.sourceTaskId,
           targetTaskId: task.taskId,
           trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
           availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
           isCrossTrader: false,
         });
       }
@@ -649,15 +679,15 @@ export function layoutTraderTree(
           sourceTaskId: task.taskId,
           targetTaskId: link.targetTaskId,
           trigger: link.trigger || "OnComplete",
+          targetStatuses: link.targetStatuses ?? null,
           availableAfterSeconds: link.availableAfterSeconds ?? null,
+          availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
           isCrossTrader: false,
         });
       }
     }
 
-    const portalRows =
-      (incomingCross.mode !== "none" ? 1 : 0) + (outgoingCross.mode !== "none" ? 1 : 0);
-    const height = baseHeight + portalRows * 24;
+    const height = computeDagNodeHeight(incomingCross, outgoingCross, baseHeight);
 
     return {
       task,
@@ -674,6 +704,7 @@ export function layoutTraderTree(
     ranksep,
     truncatedByCap: false,
     totalAncestorCount: 0,
+    shownAncestorCount: 0,
     notice: null,
   });
 }
@@ -689,17 +720,26 @@ export function layoutFocusSubgraph(
   statusMaps: LiveStatusMaps | null | undefined,
   options: FocusLayoutOptions = {}
 ): DagLayoutResult {
+  return layoutMultiFocusSubgraph(index, [focusTaskId], statusMaps, options);
+}
+
+export function layoutMultiFocusSubgraph(
+  index: BuiltTaskIndex,
+  targetTaskIds: readonly string[],
+  statusMaps: LiveStatusMaps | null | undefined,
+  options: FocusLayoutOptions = {}
+): DagLayoutResult {
+  const targets = new Set(targetTaskIds.filter((id) => index.taskById.has(id)));
   const scope: FocusScope = options.scope ?? "remaining";
   const includeDownstream = options.includeDownstream ?? false;
-  const maxAncestors = options.maxAncestors ?? DEFAULT_MAX_ANCESTORS;
+  const maxAncestors = Math.max(targets.size, options.maxAncestors ?? DEFAULT_MAX_ANCESTORS);
   const nodeWidth = options.nodeWidth ?? DEFAULT_NODE_WIDTH;
-  const nodeHeight = options.nodeHeight ?? DEFAULT_FOCUS_HEIGHT;
+  const nodeHeight = options.nodeHeight ?? computeDagNodeHeight(EMPTY_PORTALS, EMPTY_PORTALS);
   const nodesep = options.nodesep ?? 28;
   const ranksep = options.ranksep ?? 64;
   const localeCode = options.localeCode;
 
-  const focusTask = index.taskById.get(focusTaskId);
-  if (!focusTask) {
+  if (!targets.size) {
     return {
       mode: "focus",
       nodes: [],
@@ -709,14 +749,15 @@ export function layoutFocusSubgraph(
       height: 0,
       truncatedByCap: false,
       totalAncestorCount: 0,
+      shownAncestorCount: 0,
       notice: t(localeCode, "tree.focusNotFound"),
     };
   }
 
-  // BFS backward from focusTaskId to find all structural ancestors and their hop distance
+  // BFS backward from all targets to find all structural ancestors and their hop distance
   const ancestorDistance = new Map<string, number>();
-  const upstreamQueue: Array<{ id: string; dist: number }> = [{ id: focusTaskId, dist: 0 }];
-  ancestorDistance.set(focusTaskId, 0);
+  const upstreamQueue = Array.from(targets, (id) => ({ id, dist: 0 }));
+  for (const id of targets) ancestorDistance.set(id, 0);
 
   let qHead = 0;
   while (qHead < upstreamQueue.length) {
@@ -732,14 +773,14 @@ export function layoutFocusSubgraph(
     }
   }
 
-  const totalAncestorCount = Math.max(0, ancestorDistance.size - 1);
+  const totalAncestorCount = ancestorDistance.size - targets.size;
 
   // Filter according to scope ('remaining' traverses only along unsatisfied incoming links,
-  // handling [Fail], [Started, Success], and [Success] requirements accurately while keeping focusTaskId).
+  // handling [Fail], [Started, Success], and [Success] requirements accurately while keeping all targets).
   let eligibleIds: string[];
   if (scope === "remaining") {
-    const remainingSet = new Set<string>([focusTaskId]);
-    const remQueue: string[] = [focusTaskId];
+    const remainingSet = new Set(targets);
+    const remQueue = Array.from(targets);
     let rHead = 0;
     while (rHead < remQueue.length) {
       const currId = remQueue[rHead++];
@@ -776,7 +817,7 @@ export function layoutFocusSubgraph(
   // Optional downstream traversal (BFS forward along leadsTo / dependents)
   const downstreamDistance = new Map<string, number>();
   if (includeDownstream) {
-    const downQueue: Array<{ id: string; dist: number }> = [{ id: focusTaskId, dist: 0 }];
+    const downQueue = Array.from(targets, (id) => ({ id, dist: 0 }));
     let dHead = 0;
     while (dHead < downQueue.length) {
       const { id, dist } = downQueue[dHead++];
@@ -784,7 +825,7 @@ export function layoutFocusSubgraph(
       if (!task) continue;
       for (const link of resolveOutgoingLinks(task, index)) {
         const tid = link.targetTaskId;
-        if (!ancestorDistance.has(tid) && !downstreamDistance.has(tid)) {
+        if (!targets.has(tid) && !downstreamDistance.has(tid)) {
           downstreamDistance.set(tid, dist + 1);
           downQueue.push({ id: tid, dist: dist + 1 });
         }
@@ -792,7 +833,7 @@ export function layoutFocusSubgraph(
     }
   }
 
-  // Apply maxAncestors cap safely (closest hops to focusTaskId first)
+  // Apply maxAncestors cap safely (closest hops to any target first)
   let truncatedByCap = false;
   let keptUpstreamIds = eligibleIds;
   if (eligibleIds.length > maxAncestors) {
@@ -811,6 +852,7 @@ export function layoutFocusSubgraph(
   if (includeDownstream) {
     const remainingBudget = Math.max(0, maxAncestors - keptSet.size + 40);
     const downOrdered = Array.from(downstreamDistance.entries())
+      .filter(([id]) => !keptSet.has(id))
       .sort((a, b) => a[1] - b[1])
       .slice(0, remainingBudget);
     for (const [did] of downOrdered) {
@@ -833,7 +875,9 @@ export function layoutFocusSubgraph(
             sourceTaskId: link.sourceTaskId,
             targetTaskId: task.taskId,
             trigger: link.trigger || "OnComplete",
+            targetStatuses: link.targetStatuses ?? null,
             availableAfterSeconds: link.availableAfterSeconds ?? null,
+            availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
             isCrossTrader: src ? src.traderId !== task.traderId : false,
           });
         }
@@ -849,7 +893,9 @@ export function layoutFocusSubgraph(
             sourceTaskId: task.taskId,
             targetTaskId: link.targetTaskId,
             trigger: link.trigger || "OnComplete",
+            targetStatuses: link.targetStatuses ?? null,
             availableAfterSeconds: link.availableAfterSeconds ?? null,
+            availableAfterSecondsMax: link.availableAfterSecondsMax ?? null,
             isCrossTrader: dst ? dst.traderId !== task.traderId : false,
           });
         }
@@ -859,18 +905,20 @@ export function layoutFocusSubgraph(
         task,
         width: nodeWidth,
         height: nodeHeight,
-        isFocusTarget: task.taskId === focusTaskId,
+        isFocusTarget: targets.has(task.taskId),
         incomingCrossTraders: EMPTY_PORTALS,
         outgoingCrossTraders: EMPTY_PORTALS,
       };
     });
 
-  const upstreamTotalCount = Math.max(0, eligibleIds.length - 1);
-  const upstreamRetainedCount = keptUpstreamIds.filter((id) => id !== focusTaskId).length;
-  const effectiveUpstreamCap = Math.max(0, maxAncestors - 1);
+  const upstreamTotalCount = eligibleIds.length - targets.size;
+  const shownAncestorCount = keptUpstreamIds.filter(
+    (id) => !targets.has(id) && index.taskById.has(id)
+  ).length;
+  const effectiveUpstreamCap = maxAncestors - targets.size;
   const notice = truncatedByCap
     ? t(localeCode, "tree.focusCapNotice", {
-        shown: upstreamRetainedCount,
+        shown: shownAncestorCount,
         total: upstreamTotalCount,
         cap: effectiveUpstreamCap,
       })
@@ -881,6 +929,7 @@ export function layoutFocusSubgraph(
     ranksep,
     truncatedByCap,
     totalAncestorCount,
+    shownAncestorCount,
     notice,
   });
 }

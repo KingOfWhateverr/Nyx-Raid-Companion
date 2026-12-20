@@ -74,7 +74,9 @@ internal static class ImageAssetPathResolver
     internal static string? ResolveRoute(
         ImageRouterService imageRoutes, FileUtil fileUtil, string rawPath, string? imagesDirectory)
     {
-        if (!TryGetFileName(rawPath, out _))
+        if (!SptImageFiles.TryUnescapeSafely(rawPath.Trim(), out var unescaped)
+            || SptImageFiles.HasUnsafeRawPathToken(unescaped)
+            || !SptImageFiles.IsSafeSingleFileName(Path.GetFileName(unescaped)))
         {
             return null;
         }

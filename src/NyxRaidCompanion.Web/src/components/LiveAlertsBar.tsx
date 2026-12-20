@@ -73,6 +73,12 @@ export function LiveAlertsBar({ state }: { state: AppStoreState }): JSX.Element 
               !primaryTask.isRepeatable &&
               state.taskIndex?.taskById.has(primaryTask.taskId)
           );
+          const repTraderId = primaryTask?.isRepeatable
+            ? primaryTask.traderId ||
+              state.repeatableTasks.find((rq) => rq.taskId === primaryTask.taskId)?.traderId ||
+              ""
+            : "";
+          const canOpenOperational = Boolean(primaryTask?.isRepeatable && repTraderId);
           const actionLabel = formatTaskInventoryActionLabel(
             item.recommendedAction,
             primaryTask,
@@ -92,6 +98,16 @@ export function LiveAlertsBar({ state }: { state: AppStoreState }): JSX.Element 
                     type="button"
                     class="nrc-link-chip nrc-live-alert-task-btn"
                     onClick={() => appStore.openTaskDrawer(primaryTask.taskId)}
+                  >
+                    {primaryTask.taskTitle}
+                    {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}
+                    {primaryTask.mapName ? ` · ${primaryTask.mapName}` : ""}
+                  </button>
+                ) : canOpenOperational ? (
+                  <button
+                    type="button"
+                    class="nrc-link-chip nrc-live-alert-task-btn"
+                    onClick={() => appStore.openOperationalTask(repTraderId, primaryTask.taskId)}
                   >
                     {primaryTask.taskTitle}
                     {primaryTask.traderName ? ` · ${primaryTask.traderName}` : ""}

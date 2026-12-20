@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
 
@@ -46,7 +47,7 @@ public sealed class HideoutTaskProductionUnlockIndex
             return Array.Empty<TaskRewardDto>();
         }
 
-        var normalizedEdition = NormalizeEditionToken(profileEdition);
+        var normalizedEdition = EditionTokenNormalizer.Normalize(profileEdition);
         var result = new List<TaskRewardDto>(entries.Count);
         for (var i = 0; i < entries.Count; i++)
         {
@@ -56,7 +57,7 @@ public sealed class HideoutTaskProductionUnlockIndex
                 var matches = false;
                 for (var j = 0; j < allowed.Count; j++)
                 {
-                    if (NormalizeEditionToken(allowed[j]).Equals(normalizedEdition, StringComparison.OrdinalIgnoreCase))
+                    if (EditionTokenNormalizer.Normalize(allowed[j]).Equals(normalizedEdition, StringComparison.OrdinalIgnoreCase))
                     {
                         matches = true;
                         break;
@@ -73,16 +74,6 @@ public sealed class HideoutTaskProductionUnlockIndex
         }
 
         return result;
-    }
-
-    private static string NormalizeEditionToken(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        return raw.Trim().Replace(' ', '_').Replace('-', '_');
     }
 
     public void Invalidate()

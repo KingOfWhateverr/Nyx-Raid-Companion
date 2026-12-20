@@ -58,17 +58,23 @@ public sealed class ProfileInventoryCounter
         IReadOnlySet<string>? equippedItemIds)
     {
         var templateCatalog = itemTemplateCatalog ?? _itemTemplateCatalog;
-        var counts = new Dictionary<InventoryStackKey, (long TotalCount, long EquippedCount)>();
+        var counts = new Dictionary<InventoryStackKey, (long TotalCount, long EquippedCount, long CarriedCount)>();
         foreach (var item in inventory.Items)
         {
             var templateId = item.TemplateId;
-            if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId)
-                || inventory.GetGeneralLocation(item) == InventoryLocation.Excluded)
+            if (string.IsNullOrWhiteSpace(templateId) || !relevantTemplateIds.Contains(templateId))
+            {
+                continue;
+            }
+
+            var location = inventory.GetGeneralLocation(item);
+            if (location == InventoryLocation.Excluded)
             {
                 continue;
             }
 
             var isEquipped = equippedItemIds is not null && item.Id.Length > 0 && equippedItemIds.Contains(item.Id);
+            var isCarried = location is InventoryLocation.Carried or InventoryLocation.SecuredContainer;
             var upd = item.Upd;
             var stack = item.StackCount;
             var foundInRaid = item.FoundInRaid;
@@ -89,7 +95,8 @@ public sealed class ProfileInventoryCounter
             counts.TryGetValue(key, out var current);
             counts[key] = (
                 current.TotalCount + stack,
-                current.EquippedCount + (isEquipped ? stack : 0L));
+                current.EquippedCount + (isEquipped ? stack : 0L),
+                current.CarriedCount + (isCarried ? stack : 0L));
         }
 
         return counts
@@ -101,7 +108,8 @@ public sealed class ProfileInventoryCounter
                 entry.Key.DurabilityPercent,
                 entry.Key.IsEncoded,
                 EquippedCount: entry.Value.EquippedCount,
-                DogtagSide: entry.Key.DogtagSide))
+                DogtagSide: entry.Key.DogtagSide,
+                CarriedCount: entry.Value.CarriedCount))
             .OrderBy(static item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(static item => item.FoundInRaid)
             .ThenBy(static item => item.DogtagLevel)
@@ -212,13 +220,11 @@ public sealed class ProfileInventoryCounter
                     continue;
                 }
 
-                var repairable = ProfileValueReader.GetObject(child.Upd, "Repairable");
-                var current = ProfileValueReader.TryGetDouble(repairable, "Durability");
-                var max = ProfileValueReader.TryGetDouble(repairable, "MaxDurability");
-                if (max is not > 0 && templates?.TryGetTemplateMaxDurability(child.TemplateId, out var templateMax) == true)
-                {
-                    max = templateMax;
-                }
+                var repairable = ProfileValueReader.GetObject(child.Upd, "Repairable", "repairable");
+                var current = ProfileValueReader.TryGetDouble(repairable, "Durability", "durability");
+                var max = templates?.TryGetTemplateMaxDurability(child.TemplateId, out var templateMax) == true && templateMax > 0
+                    ? templateMax
+                    : ProfileValueReader.TryGetDouble(repairable, "MaxDurability", "maxDurability");
 
                 if (current is double value && double.IsFinite(value) && max is > 0 && double.IsFinite(max.Value))
                 {

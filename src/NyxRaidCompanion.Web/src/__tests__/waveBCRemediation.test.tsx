@@ -27,7 +27,6 @@ import { evaluateRepeatableTasksTriage } from "../domain/repeatableTriage";
 import { buildSettingsBackupPayload } from "../domain/settingsBackup";
 import { buildLiveStatusMaps, buildTaskIndex } from "../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../domain/traderOffers";
-import { NOTES_STORAGE_PREFIX, PINS_STORAGE_PREFIX } from "../state/storageVersions";
 import { appStore } from "../state/store";
 import type {
   AchievementProgressResponseDto,
@@ -423,14 +422,14 @@ describe("Wave B & Wave C Remediation Regressions", () => {
     expect(appStore.getState().activeProfile?.profileId).toBe("pmc-b");
   });
 
-  it("H-11, H-14 & M-33: empty initialized server pins/notes do not resurrect stale localStorage, 409 note cap rejects cleanly, delayed backup import aborts on profile switch, and TaskDetailContent resets draft on profile switch", async () => {
+  it("H-11, H-14 & M-33: pins/notes are strictly server-authoritative (ignoring legacy localStorage), 409 note cap rejects cleanly, delayed backup import aborts on profile switch, and TaskDetailContent resets draft on profile switch", async () => {
     const q1 = makeTask({ taskId: "q-note-1", title: "Checking", traderId: PRAPOR_ID });
     const { meta, tree } = makeMetaAndTree([q1]);
 
-    // Pre-seed stale localStorage pins and notes that were previously cleared on the server
-    window.localStorage.setItem(`${PINS_STORAGE_PREFIX}pmc-a`, JSON.stringify(["q-note-1"]));
+    // Pre-seed legacy localStorage pin/note keys to verify server-authoritative hydration ignores them
+    window.localStorage.setItem("nrc:pins:v2:pmc-a", JSON.stringify(["q-note-1"]));
     window.localStorage.setItem(
-      `${NOTES_STORAGE_PREFIX}pmc-a`,
+      "nrc:notes:v1:pmc-a",
       JSON.stringify({ "q-note-1": "Stale deleted local note" })
     );
 
@@ -573,11 +572,16 @@ describe("Wave B & Wave C Remediation Regressions", () => {
               return jsonResponse({ ok: false, error: "note_limit_reached" }, 409);
             }
             const body = JSON.parse(String(init.body));
+            const nextNotes =
+              body.notes ??
+              (typeof body.taskId === "string" && typeof body.note === "string" && body.note.trim()
+                ? { [body.taskId]: body.note.trim() }
+                : {});
             return jsonResponse({
               ok: true,
               initialized: true,
               profileId: body.profileId ?? activeProfileId,
-              notes: body.notes ?? {},
+              notes: nextNotes,
             });
           }
           return jsonResponse({
@@ -599,8 +603,20 @@ describe("Wave B & Wave C Remediation Regressions", () => {
 
     await appStore.bootstrap();
 
-    // 1. Stale localStorage pins & notes must NOT resurrect when server returned initialized: true
+    // 1. Server-authoritative pins & notes ignore legacy localStorage and persist exclusively via /api/settings/{pins,notes}
     expect(appStore.getState().pinnedTaskIds.size).toBe(0);
+    expect(appStore.getState().taskNotes).toEqual({});
+    window.localStorage.clear();
+
+    const saveRes = await appStore.setTaskNote("q-note-1", "Server authoritative note");
+    expect(saveRes).toEqual({ ok: true });
+    expect(appStore.getState().taskNotes).toEqual({ "q-note-1": "Server authoritative note" });
+    expect(
+      Object.keys(window.localStorage).some(
+        (k) => k.startsWith("nrc:pins:") || k.startsWith("nrc:notes:")
+      )
+    ).toBe(false);
+    await appStore.setTaskNote("q-note-1", "");
     expect(appStore.getState().taskNotes).toEqual({});
 
     // 2. M-33: Empty notes export includes explicit `notes: {}`

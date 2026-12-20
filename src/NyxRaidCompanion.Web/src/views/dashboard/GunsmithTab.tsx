@@ -1,16 +1,19 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CraftSuggestionsBadge } from "../../components/CraftSuggestionsBadge";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import { findCraftSuggestionsForTpls } from "../../domain/hideoutIntel";
 import {
   computeGunsmithReadiness,
+  evaluateGunsmithSpecPartRows,
   type GunsmithReadinessResult,
 } from "../../domain/itemAllocation";
 import {
   type BuiltTaskIndex,
   extractGunsmithTasks,
+  formatDurationRangeSeconds,
+  formatRewardAmount,
   getTaskDisplayTitle,
   getTaskStatus,
   isTaskActiveStatus,
@@ -19,6 +22,7 @@ import {
 } from "../../domain/taskIndex";
 import { type EvaluatedTraderOffer, evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
+import { formatRewardDisplay } from "../../i18n/labels";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appStore, useAppStore } from "../../state/store";
 import {
@@ -29,6 +33,28 @@ import {
   TaskStatus,
   type TaskWeaponAssemblyRequirementDto,
 } from "../../types/api";
+
+function translateWithFallback(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = params[name];
+    return value !== undefined ? String(value) : match;
+  });
+}
 
 function formatComp(c: TaskNumericComparisonDto | null, unit = ""): string {
   if (!c || c.value <= 0) return "";
@@ -160,6 +186,8 @@ export function GunsmithTab({
   const [hideCompleted, setHideCompleted] = useState(true);
   const [hideLocked, setHideLocked] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
 
   const assortmentUnlockByTpl = useMemo(() => {
     const map = new Map<string, { taskId: string; taskTitle: string }>();
@@ -180,7 +208,7 @@ export function GunsmithTab({
     return gunsmithTasks.map((entry) => ({
       entry,
       status: getTaskStatus(entry.task.taskId, statusMaps),
-      readiness: computeGunsmithReadiness(entry, inventoryStacks, categoryCounts),
+      readiness: computeGunsmithReadiness(entry, inventoryStacks, categoryCounts, statusMaps),
     }));
   }, [gunsmithTasks, statusMaps, inventoryStacks, categoryCounts]);
 
@@ -259,6 +287,19 @@ export function GunsmithTab({
   const activeItem =
     filtered.find((e) => e.entry.task.taskId === selectedId) ?? filtered[0] ?? null;
 
+  useEffect(() => {
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  }, [activeItem?.entry.task.taskId]);
+
+  const handleSelectTask = (taskId: string) => {
+    setSelectedId(taskId);
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+      detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  };
+
   const activeChainIdx = activeItem
     ? enriched.findIndex((e) => e.entry.task.taskId === activeItem.entry.task.taskId)
     : -1;
@@ -267,6 +308,28 @@ export function GunsmithTab({
     activeChainIdx >= 0 && activeChainIdx < enriched.length - 1
       ? enriched[activeChainIdx + 1]
       : null;
+
+  const task = activeItem?.entry.task;
+  const wikiTitle = activeItem?.entry.partNumber
+    ? `Gunsmith - Part ${activeItem.entry.partNumber}`
+    : task?.taskName || activeItem?.entry.title;
+  const followUps = (task?.leadsTo ?? []).flatMap((link) => {
+    const target = enriched.find((item) => item.entry.task.taskId === link.targetTaskId);
+    return target ? [{ link, target }] : [];
+  });
+  const rewards = (task?.rewards ?? []).flatMap((reward, index) => {
+    const kind = reward.type.trim().toLowerCase();
+    const display = formatRewardDisplay(reward, locale);
+    if (display.isOnAccept || ["task", "taskunlock", "questunlock"].includes(kind)) return [];
+    const amount = formatRewardAmount(reward, locale);
+    const text =
+      kind === "experience"
+        ? `${amount} ${display.typeLabel}`
+        : /^[₽$€]/.test(amount)
+          ? amount
+          : [amount && `${amount} ×`, display.label].filter(Boolean).join(" ");
+    return [{ index, text }];
+  });
 
   const navigateToChainItem = (target: (typeof enriched)[number] | null) => {
     if (!target) return;
@@ -377,7 +440,7 @@ export function GunsmithTab({
                   type="button"
                   aria-pressed={active}
                   class={`nrc-task-row ${active ? "is-active" : ""}`}
-                  onClick={() => setSelectedId(entry.task.taskId)}
+                  onClick={() => handleSelectTask(entry.task.taskId)}
                 >
                   <div class="nrc-task-row-top">
                     <span class="nrc-task-row-title">{entry.title}</span>
@@ -415,7 +478,7 @@ export function GunsmithTab({
         )}
       </div>
 
-      <div class="nrc-detail-pane">
+      <div class="nrc-detail-pane" ref={detailPaneRef}>
         {!activeItem ? (
           <div class="nrc-empty-state">
             <strong>{t("dashboard.gunsmithEmptyFiltered")}</strong>
@@ -436,7 +499,7 @@ export function GunsmithTab({
             )}
           </div>
         ) : (
-          <div class="nrc-detail-pane-scroll">
+          <div class="nrc-detail-pane-scroll" ref={detailScrollRef}>
             {/* Build Sheet Header */}
             <div class="nrc-detail-hero">
               <div class="nrc-task-row-top">
@@ -478,6 +541,21 @@ export function GunsmithTab({
                   >
                     {t("detail.focusPath")}
                   </button>
+                  {task && !task.isModded && wikiTitle && (
+                    <a
+                      class="nrc-btn nrc-btn-secondary nrc-wiki-link"
+                      href={`https://escapefromtarkov.fandom.com/wiki/${encodeURIComponent(wikiTitle.replace(/\s+/g, "_"))}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={translateWithFallback(
+                        t,
+                        "detail.wikiTooltip",
+                        "The live wiki may differ from SPT 4.1 or mod overrides."
+                      )}
+                    >
+                      {translateWithFallback(t, "detail.wikiLink", "Wiki ↗")}
+                    </a>
+                  )}
                 </div>
 
                 <div class="nrc-gunsmith-nav">
@@ -512,6 +590,21 @@ export function GunsmithTab({
               const objReadiness = spec
                 ? computeGunsmithReadiness({ objectives: [obj] }, inventoryStacks, categoryCounts)
                 : null;
+              const specRows = spec
+                ? evaluateGunsmithSpecPartRows(
+                    spec,
+                    objReadiness ?? inventoryStacks,
+                    categoryCounts
+                  )
+                : null;
+              const partRows =
+                activeItem.readiness.partRowEvaluationsByObjectiveId?.[obj.objectiveId] ??
+                specRows?.partRows ??
+                [];
+              const categoryRows =
+                activeItem.readiness.categoryRowEvaluationsByObjectiveId?.[obj.objectiveId] ??
+                specRows?.categoryRows ??
+                [];
               const specConstraints = spec ? extractTargetBuildSpecs(spec, t) : [];
 
               const weaponTpls = spec?.targetItemTpls ?? [];
@@ -519,25 +612,8 @@ export function GunsmithTab({
                 spec?.targetItemLabels && spec.targetItemLabels.length > 0
                   ? spec.targetItemLabels
                   : weaponTpls;
-              const partTpls = spec?.containsItemTpls ?? [];
-              const partLabels =
-                spec?.containsItemLabels && spec.containsItemLabels.length > 0
-                  ? spec.containsItemLabels
-                  : partTpls;
-              const catIds = spec?.requiredCategoryIds ?? [];
-              const catLabels =
-                spec?.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
-                  ? spec.requiredCategoryLabels
-                  : catIds;
               const isMultiWeaponOrGroup = weaponLabels.length > 1;
               const anyBaseWeaponOwned = Boolean(objReadiness?.weaponOwned);
-              const hasTurnInPrepNote = Boolean(
-                spec &&
-                  ((spec.width && spec.width.value > 0) ||
-                    (spec.height && spec.height.value > 0) ||
-                    (spec.weight && spec.weight.value > 0) ||
-                    (spec.emptyTacticalSlot && spec.emptyTacticalSlot.value > 0))
-              );
 
               return (
                 <div key={obj.objectiveId || idx} class="nrc-gunsmith-sheet">
@@ -554,11 +630,8 @@ export function GunsmithTab({
 
                   {spec && (
                     <>
-                      {/* Section 1: Required Hardware Checklist */}
                       <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">
-                          {t("dashboard.gunsmithHardwareHeading")}
-                        </h4>
+                        <h4 class="nrc-section-heading">Base Gun &amp; Required Parts</h4>
 
                         <div class="nrc-gunsmith-checklist">
                           {weaponLabels.length > 0 && (
@@ -578,9 +651,38 @@ export function GunsmithTab({
                                       ? (objReadiness.partEquippedByTpl[tpl] ?? 0)
                                       : 0;
                                   const hasIt = owned > 0;
+                                  const currentDurability = (
+                                    state.stashWeaponDurabilities ?? []
+                                  ).reduce<number | null>(
+                                    (best, weapon) =>
+                                      weapon.templateId.toLowerCase() === tpl.toLowerCase()
+                                        ? Math.max(best ?? 0, weapon.durability)
+                                        : best,
+                                    null
+                                  );
+                                  // Stash stacks already normalize against the template's original maximum.
+                                  const durability =
+                                    currentDurability === null
+                                      ? null
+                                      : ((inventoryStacks ?? state.inventoryStacks ?? []).reduce<
+                                          number | null
+                                        >(
+                                          (best, stack) =>
+                                            stack.templateId.toLowerCase() === tpl.toLowerCase() &&
+                                            stack.count > (stack.carriedCount ?? 0) &&
+                                            stack.durabilityPercent != null
+                                              ? Math.max(best ?? 0, stack.durabilityPercent)
+                                              : best,
+                                          null
+                                        ) ?? currentDurability);
+                                  const minDurability = spec.durability?.value ?? 0;
+                                  const meetsDurability =
+                                    durability !== null && durability >= minDurability;
                                   const groupSatisfied = isMultiWeaponOrGroup
                                     ? anyBaseWeaponOwned
                                     : hasIt;
+                                  const isAlternativeSatisfied =
+                                    isMultiWeaponOrGroup && groupSatisfied && !hasIt;
                                   const craftSuggestions =
                                     !groupSatisfied && tpl
                                       ? findCraftSuggestionsForTpls(
@@ -602,6 +704,7 @@ export function GunsmithTab({
                                           statusMaps,
                                           traderStatusById: state.traderStatusById,
                                           inventoryStacks: inventoryStacks ?? state.inventoryStacks,
+                                          cashBalances: state.cashBalances,
                                           localeCode: locale,
                                         })
                                       : [];
@@ -609,15 +712,41 @@ export function GunsmithTab({
                                   return (
                                     <div
                                       key={`w-${tpl || lbl}-${wIdx}`}
-                                      class={`nrc-gunsmith-check-row ${groupSatisfied ? "is-owned" : "is-missing"}`}
+                                      class={`nrc-gunsmith-check-row ${
+                                        hasIt
+                                          ? "is-owned"
+                                          : isAlternativeSatisfied
+                                            ? "is-owned is-alternative-satisfied"
+                                            : "is-missing"
+                                      }`}
                                     >
                                       <span class="nrc-gunsmith-check-main">
                                         <span class="nrc-mono">
-                                          {hasIt || groupSatisfied ? "✓" : "·"}
+                                          {hasIt ? "✓" : isAlternativeSatisfied ? "○" : "·"}
                                         </span>
                                         <strong>{lbl}</strong>
                                       </span>
                                       <div class="nrc-tag-row">
+                                        {durability !== null && (
+                                          <span
+                                            class={`nrc-tag is-compact nrc-mono ${meetsDurability ? "" : "nrc-warn-text"}`}
+                                          >
+                                            {formatNumber(Math.floor(durability), locale)}% dur
+                                            {minDurability > 0 &&
+                                              (meetsDurability
+                                                ? " ✓"
+                                                : ` (below ${formatNumber(minDurability, locale)}% min)`)}
+                                          </span>
+                                        )}
+                                        {isAlternativeSatisfied && (
+                                          <span class="nrc-tag is-compact">
+                                            {translateWithFallback(
+                                              t,
+                                              "dashboard.gunsmithAlternativeSatisfied",
+                                              "Alternative satisfied"
+                                            )}
+                                          </span>
+                                        )}
                                         {!groupSatisfied && craftSuggestions.length > 0 && (
                                           <CraftSuggestionsBadge
                                             suggestions={craftSuggestions}
@@ -645,13 +774,16 @@ export function GunsmithTab({
                                           </span>
                                         )}
                                         <span
-                                          class={`nrc-stash-tag nrc-mono ${groupSatisfied ? "is-owned" : "is-missing"}`}
+                                          class={`nrc-stash-tag nrc-mono ${
+                                            hasIt
+                                              ? "is-owned"
+                                              : isAlternativeSatisfied
+                                                ? ""
+                                                : "is-missing"
+                                          }`}
                                         >
                                           {t("dashboard.gunsmithOwnedRatio", {
-                                            owned: formatNumber(
-                                              groupSatisfied && !hasIt ? 1 : owned,
-                                              locale
-                                            ),
+                                            owned: formatNumber(owned, locale),
                                             needed: formatNumber(1, locale),
                                           })}
                                         </span>
@@ -669,23 +801,15 @@ export function GunsmithTab({
                             </div>
                           )}
 
-                          {partLabels.length > 0 && (
+                          {partRows.length > 0 && (
                             <div class="nrc-gunsmith-group">
                               <div class="nrc-gunsmith-group-label">
                                 {t("dashboard.gunsmithAttachments")}
                               </div>
                               <div class="nrc-gunsmith-check-items">
-                                {partLabels.map((lbl, pIdx) => {
-                                  const tpl = partTpls[pIdx] ?? "";
-                                  const owned =
-                                    tpl && objReadiness
-                                      ? (objReadiness.partOwnedByTpl[tpl] ?? 0)
-                                      : 0;
-                                  const equipped =
-                                    tpl && objReadiness
-                                      ? (objReadiness.partEquippedByTpl[tpl] ?? 0)
-                                      : 0;
-                                  const hasIt = owned > 0;
+                                {partRows.map((row) => {
+                                  const tpl = row.tpl;
+                                  const hasIt = row.satisfied;
                                   const craftSuggestions =
                                     !hasIt && tpl
                                       ? findCraftSuggestionsForTpls(
@@ -707,18 +831,19 @@ export function GunsmithTab({
                                           statusMaps,
                                           traderStatusById: state.traderStatusById,
                                           inventoryStacks: inventoryStacks ?? state.inventoryStacks,
+                                          cashBalances: state.cashBalances,
                                           localeCode: locale,
                                         })
                                       : [];
 
                                   return (
                                     <div
-                                      key={`p-${tpl || lbl}-${pIdx}`}
+                                      key={`p-${tpl || row.label}-${row.index}`}
                                       class={`nrc-gunsmith-check-row ${hasIt ? "is-owned" : "is-missing"}`}
                                     >
                                       <span class="nrc-gunsmith-check-main">
                                         <span class="nrc-mono">{hasIt ? "✓" : "·"}</span>
-                                        <span>{lbl}</span>
+                                        <span>{row.label}</span>
                                       </span>
                                       <div class="nrc-tag-row">
                                         {craftSuggestions.length > 0 && (
@@ -740,10 +865,13 @@ export function GunsmithTab({
                                             })}
                                           </button>
                                         )}
-                                        {equipped > 0 && (
+                                        {row.allocatedEquippedCount > 0 && (
                                           <span class="nrc-equipped-pill nrc-mono">
                                             {t("dashboard.gunsmithEquippedPill", {
-                                              count: formatNumber(equipped, locale),
+                                              count: formatNumber(
+                                                row.allocatedEquippedCount,
+                                                locale
+                                              ),
                                             })}
                                           </span>
                                         )}
@@ -751,8 +879,8 @@ export function GunsmithTab({
                                           class={`nrc-stash-tag nrc-mono ${hasIt ? "is-owned" : "is-missing"}`}
                                         >
                                           {t("dashboard.gunsmithOwnedRatio", {
-                                            owned: formatNumber(owned, locale),
-                                            needed: formatNumber(1, locale),
+                                            owned: formatNumber(row.allocatedCount, locale),
+                                            needed: formatNumber(row.requiredCount, locale),
                                           })}
                                         </span>
                                       </div>
@@ -769,34 +897,35 @@ export function GunsmithTab({
                             </div>
                           )}
 
-                          {catLabels.length > 0 && (
+                          {categoryRows.length > 0 && (
                             <div class="nrc-gunsmith-group">
                               <div class="nrc-gunsmith-group-label">
                                 {t("dashboard.gunsmithCategories")}
                               </div>
                               <div class="nrc-gunsmith-check-items">
-                                {catLabels.map((lbl, cIdx) => {
-                                  const catId = catIds[cIdx] ?? "";
-                                  const owned =
-                                    catId && objReadiness
-                                      ? (objReadiness.categoryOwnedById[catId] ?? 0)
-                                      : 0;
-                                  const hasIt = owned > 0;
+                                {categoryRows.map((row) => {
+                                  const hasIt = row.satisfied;
+                                  const matches =
+                                    state.categoryMatchedItemNames?.[row.categoryId] ??
+                                    state.categoryMatchedItemNames?.[row.categoryId.toLowerCase()];
                                   return (
                                     <div
-                                      key={`c-${catId || lbl}-${cIdx}`}
+                                      key={`c-${row.categoryId || row.label}-${row.index}`}
                                       class={`nrc-gunsmith-check-row ${hasIt ? "is-owned" : "is-missing"}`}
                                     >
                                       <span class="nrc-gunsmith-check-main">
                                         <span class="nrc-mono">{hasIt ? "✓" : "·"}</span>
-                                        <span>{lbl}</span>
+                                        <span>
+                                          {row.label}
+                                          {matches?.length ? ` — ${matches.join(", ")}` : ""}
+                                        </span>
                                       </span>
                                       <span
                                         class={`nrc-stash-tag nrc-mono ${hasIt ? "is-owned" : "is-missing"}`}
                                       >
                                         {t("dashboard.gunsmithOwnedRatio", {
-                                          owned: formatNumber(owned, locale),
-                                          needed: formatNumber(1, locale),
+                                          owned: formatNumber(row.allocatedCount, locale),
+                                          needed: formatNumber(row.requiredCount, locale),
                                         })}
                                       </span>
                                     </div>
@@ -808,17 +937,8 @@ export function GunsmithTab({
                         </div>
                       </section>
 
-                      {/* Section 2: Target Build Specifications */}
                       <section class="nrc-gunsmith-section">
-                        <h4 class="nrc-section-heading">{t("dashboard.gunsmithSpecsHeading")}</h4>
-                        <p class="nrc-gunsmith-stats-note nrc-text-xs">
-                          {t("dashboard.gunsmithStatsNotice")}
-                        </p>
-                        {hasTurnInPrepNote && (
-                          <p class="nrc-gunsmith-stats-note nrc-text-xs">
-                            {t("dashboard.gunsmithTurnInTip")}
-                          </p>
-                        )}
+                        <h4 class="nrc-section-heading">Build Specs</h4>
 
                         {specConstraints.length === 0 ? (
                           <p class="nrc-text-muted nrc-text-sm">{t("dashboard.gunsmithNoSpecs")}</p>
@@ -838,6 +958,39 @@ export function GunsmithTab({
                 </div>
               );
             })}
+            {(rewards.length > 0 || followUps.length > 0) && (
+              <section class="nrc-gunsmith-section">
+                <h4 class="nrc-section-heading">Rewards &amp; Next in Chain</h4>
+                <div class="nrc-tag-row">
+                  {rewards.map(({ index, text }) => (
+                    <span key={index} class="nrc-tag is-compact">
+                      {text}
+                    </span>
+                  ))}
+                  {followUps.map(({ link, target }) => {
+                    const delay = formatDurationRangeSeconds(
+                      link.availableAfterSeconds ?? target.entry.task.acceptDelaySecondsMin,
+                      link.availableAfterSecondsMax ?? target.entry.task.acceptDelaySecondsMax
+                    );
+                    return (
+                      <button
+                        type="button"
+                        key={link.targetTaskId}
+                        class="nrc-link-chip"
+                        onClick={() => navigateToChainItem(target)}
+                      >
+                        Next: {target.entry.title}
+                        {delay && ` · ${delay} unlock delay`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+            <p class="nrc-text-muted nrc-text-xs">
+              Verify the build in-game before turning it in. Unload the weapon and check the stock
+              and tactical slots.
+            </p>
           </div>
         )}
       </div>

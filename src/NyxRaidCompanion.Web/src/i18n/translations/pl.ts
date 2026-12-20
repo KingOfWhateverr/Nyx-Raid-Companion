@@ -20,7 +20,7 @@ const pl: TranslationDictionary = {
 
   "status.locked": "Zablokowane",
   "status.available": "Dostępne",
-  "status.timeGated": "Ograniczone czasowo",
+  "status.timeGated": "Oczekiwanie na odblokowanie",
   "status.inProgress": "W trakcie",
   "status.readyToTurnIn": "Gotowe do oddania",
   "status.completed": "Ukończone",
@@ -129,7 +129,7 @@ const pl: TranslationDictionary = {
   "search.footerNav": "Nawigacja",
 
   "detail.dialogAria": "Szczegóły zadania",
-  "detail.kicker": "Akta zadania",
+  "detail.kicker": "Szczegóły zadania",
   "detail.closeAria": "Zamknij panel zadania",
   "detail.closeTitle": "Zamknij (Esc)",
   "detail.delay": "Opóźnienie {duration}",
@@ -222,7 +222,7 @@ const pl: TranslationDictionary = {
   "tree.emptyTrader": "Brak zadań spełniających wybrane filtry widoczności.",
   "tree.availableAfter": "Dostępne po {duration}",
   "tree.legendAria": "Legenda połączeń",
-  "tree.legendTimegate": "Oczekiwanie",
+  "tree.legendTimegate": "Oczekiwanie na odblokowanie",
   "tree.prereqPortalTitle": "Wymaganie od {trader}: {title} (Klik: skocz, Shift+Klik: ścieżka)",
   "tree.unlockPortalTitle": "Odblokowuje {trader}: {title} (Klik: skocz)",
   "tree.hubPrereqs": "{completed}/{total} Wymagań innych kupców · Ścieżka",
@@ -348,7 +348,7 @@ const pl: TranslationDictionary = {
   "dashboard.met": "Spełniono",
   "dashboard.unmet": "Brakuje",
   "dashboard.noSkills": "Brak wymagań umiejętności",
-  "dashboard.skillsHeading": "Umiejętności wymagane w zadaniach ({count})",
+  "dashboard.skillsHeading": "Wymagane umiejętności ({count})",
   "dashboard.elite": "Elita",
   "dashboard.questRequirementsCount": "{count} wymagań zadań",
   "dashboard.maxReqLv": "Maks. wym. Poz. {level}",
@@ -438,7 +438,7 @@ const pl: TranslationDictionary = {
   "pathCost.heading": "Koszt najkrótszej ścieżki",
   "pathCost.summary": "Pozostało {count} · Poz. {level} · ~{hours}h oczekiwania",
   "pathCost.levelDelta": "(wymagane +{delta} poz.)",
-  "pathCost.timeGate": "~{duration} blokady",
+  "pathCost.timeGate": "~{duration} oczekiwania",
   "pathCost.unmetTraderLl": "{trader} LL {current}/{required}",
   "pathCost.unmetTraderRep": "{trader} Rep {current}/{required}",
 
@@ -481,7 +481,7 @@ const pl: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Aktywne w trakcie",
   "dashboard.xpQuestsSummary": "{count} zadań · +{xp} PD → Poz. {level}",
   "dashboard.milestonesCrossed": "Osiągnięte progi:",
-  "dashboard.milestoneFlea": "Pchli targ (Poz. 15)",
+  "dashboard.milestoneFlea": "Pchli targ (Poz. {level})",
   "dashboard.milestoneReady": "Gotowe",
   "dashboard.milestoneActive": "Aktywne",
   "dashboard.priorityQuestsFirst": "Najpierw zadania",
@@ -510,13 +510,15 @@ const pl: TranslationDictionary = {
   "alert.actionSafe": "Bezpiecznie schowane",
   "alert.dismiss": "Ukryj",
 
-  "recap.triggerLabel": "Podsum.",
-  "recap.triggerTitle": "Zmiany po rajdzie i ostatnia aktywność",
-  "recap.title": "Podsumowanie po rajdzie",
+  "recap.triggerLabel": "Aktywność",
+  "recap.triggerTitle": "Ostatnia aktywność",
+  "recap.title": "Ostatnia aktywność",
+  "recap.activityHeading": "Ostatnia aktywność",
   "recap.emptyTitle": "Brak ostatnich zmian",
   "recap.emptyHint": "Ukończ cele, zdobądź PD lub wynieś przedmioty FIR, aby zobaczyć tu zmiany.",
   "recap.clear": "Wyczyść",
-  "recap.closeAria": "Zamknij podsumowanie",
+  "recap.closeAria": "Zamknij ostatnią aktywność",
+  "recap.closeActivity": "Zamknij ostatnią aktywność",
   "recap.kindLevelUp": "Awans",
   "recap.kindXp": "+{xp} PD",
   "recap.kindCompleted": "Ukończono",
@@ -564,7 +566,7 @@ const pl: TranslationDictionary = {
   "overview.questStorageTitle": "Przechowywanie przedmiotów zadań",
   "overview.inRaidPouchHeading": "Torba rajdowa (Zagrożone)",
   "overview.offRaidStashHeading": "Skrytka zadań poza rajdem (Bezpieczne)",
-  "overview.recentRecapTitle": "Ostatnie podsumowanie ({count})",
+  "overview.recentRecapTitle": "Ostatnia aktywność ({count})",
   "overview.hideoutReadyTitle": "Ulepszenia kryjówki i wytwarzanie gotowe ({count})",
   "overview.openHideout": "Otwórz Kryjówkę",
   "overview.pinnedHideoutHeader": "Przypięte poziomy Kryjówki ({count})",
@@ -622,7 +624,7 @@ const pl: TranslationDictionary = {
   "hideout.totalBuildTime": "Łączny czas budowy: {duration}",
   "hideout.chainStagesHeading": "Wymagane poziomy po kolei",
   "hideout.chainItemsHeading": "Zsumowane przedmioty",
-  "hideout.chainGateRequirements": "Wymagania handlarzy i umiejętności",
+  "hideout.chainGateRequirements": "Wymagania dotyczące handlarzy i umiejętności",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Zbudowano ✓",
 
@@ -838,7 +840,7 @@ const pl: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Gotówka",
   "traderOffer.barterTag": "Wymiana",
-  "traderOffer.buyNow": "Kup teraz",
+  "traderOffer.buyNow": "Można kupić",
   "traderOffer.barterReady": "Wymiana gotowa",
   "traderOffer.needsMats": "Brak materiałów",
   "traderOffer.needsLl": "Wymaga LL{level}",
@@ -931,8 +933,8 @@ const pl: TranslationDictionary = {
 
   "topbar.navRaidPrep": "Przygotowanie do rajdu",
   "topbar.navStashHideout": "Schowek i Kryjówka",
-  "topbar.navDossier": "Akta",
-  "dossier.tabsAria": "Sekcje akt",
+  "topbar.navDossier": "Profil gracza",
+  "dossier.tabsAria": "Sekcje profilu",
   "stash.tabsAria": "Sekcje Schowka i Kryjówki",
   "raidPrep.allClear":
     "Czysto — brak wymaganych kluczy, zasad ekwipunku ani specjalnych przedmiotów do ewakuacji",
@@ -957,6 +959,124 @@ const pl: TranslationDictionary = {
   "tree.fitWholeTree": "Dopasuj całe drzewo",
   "search.operationalHeading": "Zadania operacyjne",
   "search.hideoutHeading": "Stanowiska w kryjówce i wytwarzanie",
+
+  "topbar.searchEverything": "Szukaj zadań, przedmiotów, przepisów…",
+  "topbar.previewModeBadge": "Tryb podglądu",
+  "topbar.noProfilePreviewBody":
+    "Przeglądasz katalog zadań w trybie podglądu — przypięcia, notatki osobiste i śledzenie schowka na żywo odblokują się automatycznie po utworzeniu PMC w grze.",
+  "topbar.discoveredProfileSynced": "Zsynchronizowano PMC: {nickname}",
+  "topbar.discoveredProfileDetail":
+    "Postęp zadań na żywo, przypięcia i notatki osobiste są teraz aktywne.",
+
+  "settings.importSuccessWithNotes":
+    "Zaimportowano przypięcia zadań ({quests}), Kryjówki ({hideout}), wytwarzania ({crafts}), notatki ({notes}) oraz preferencje.",
+  "settings.importCrossProfileWarning":
+    "Kopia zapasowa wyeksportowana z {source} nadpisze przypięcia i preferencje aktywnego PMC {target}.",
+  "settings.importCrossProfileWarningWithNotes":
+    "Kopia zapasowa wyeksportowana z {source} nadpisze przypięcia, notatki i preferencje aktywnego PMC {target}.",
+
+  "verdict.hideoutPending": "Oczekuje na Kryjówkę",
+  "verdict.equippedProtectedOnly":
+    "Założone / Chronione — wszystkie posiadane sztuki są obecnie założone na Twoim PMC",
+  "verdict.zeroDemandSafeToSell": "0 potrzeb zadań / Kryjówki — można sprzedać",
+  "items.handbookValueLabel": "Wartość katalogowa",
+  "items.sellableValueLabel": "Szac. wartość sprzedaży",
+  "items.operationalDemandHiddenHint":
+    "Ten przedmiot jest obecnie potrzebny wyłącznie do aktywnych zadań operacyjnych (Dziennych/Tygodniowych).",
+  "items.enableRepeatablesAction":
+    "Włącz Dzienne/Tygodniowe, aby uwzględnić zapotrzebowanie operacyjne",
+  "search.noResultsAll": 'Brak zadań, przedmiotów lub stanowisk pasujących do "{query}".',
+
+  "keys.statusExhausted": "Zużyty (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Zużyty (0 użyć)",
+  "craft.busyToolBlocked": "Narzędzie w aktywnym wytwarzaniu",
+  "traderOffer.insufficientCash": "Niewystarczająca gotówka",
+  "globalLoot.expandRail": "Rozwiń",
+  "globalLoot.collapseRail": "Zwiń",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Wymaga reputacji/wydatków",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternatywa spełniona",
+  "maps.operationalQuestsOnMap": "Zadania operacyjne na {map} ({count})",
+  "maps.openOperationalTask": "Zobacz u kupca",
+  "tree.focusCapNoticeRemaining":
+    "Wyświetlanie {shown} najbliższych pozostałych zadań z {total} wszystkich wymagań wstępnych (limit: {cap}).",
+  "tree.viewportAria": "Obszar wykresu drzewa zadań",
+  "trigger.onAcceptCompleteOrFail": "Przy przyjęciu / ukończeniu / porażce",
+
+  "recap.titleLevelUp": "Osiągnięto poziom {level}",
+  "recap.detailLevelUp": "Poziom PMC {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} XP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Ukończono",
+  "recap.detailTaskReadyWithTrader": "{trader} · Gotowe do oddania",
+  "recap.detailTaskFailedWithTrader": "{trader} · Niepowodzenie",
+  "recap.detailTaskStartedWithTrader": "{trader} · Przyjęto",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Odblokowano",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Znaleziono w rajdzie (łącznie {total} FIR)",
+  "recap.detailTaskRaidItem": "Podniesiono do ekwipunku zadaniowego w rajdzie",
+  "recap.detailHideoutUpgraded": "Poz.{prev} → Poz.{next}",
+  "recap.detailCraftReadyWithArea": "{area} · Gotowe do odbioru",
+  "recap.detailAchievementWithRarity": "Odblokowano osiągnięcie · {rarity}",
+  "recap.detailAchievement": "Odblokowano osiągnięcie",
+
+  "loadout.overallMissingKeys": "Brakujące klucze ({count})",
+  "loadout.overallExfilBlocked": "Wyjście zablokowane ({count})",
+  "loadout.alertMissingKeys": "Brakujące obowiązkowe klucze: {count}",
+  "loadout.alertStashKeys": "Obowiązkowe klucze w schowku: {count}",
+  "loadout.alertBlockedExfils": "Zablokowane/brakujące wymagane wyjścia: {count}",
+  "loadout.alertStashExfils": "Wymagane przedmioty do wyjścia w schowku: {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} w zabezpieczonym pojemniku, {special} w slocie specjalnym)",
+  "loadout.guidanceContainerSecured": " ({secured} w zabezpieczonym pojemniku)",
+  "loadout.guidanceContainerSpecial": " ({special} w slocie specjalnym)",
+  "loadout.guidanceBringReady": "{packed}/{needed} spakowane przy PMC{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} spakowane · {stash} w schowku — spakuj przed rajdem",
+  "loadout.guidanceBringPartial":
+    "{owned}/{needed} posiadane ({packed} spakowane, {stash} w schowku)",
+  "loadout.guidanceBringMissing": "0/{needed} posiadane",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} w rajdowym ekwipunku zadaniowym",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} przy PMC · {taskStash} w schowku zadaniowym — przenieś przed rajdem",
+  "loadout.guidanceTaskItemPartial":
+    "{packed}/{needed} przy PMC · {taskStash} w schowku zadaniowym",
+  "loadout.guidanceTaskItemMissing": "0/{needed} w ekwipunku zadaniowym",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} zabrane przy PMC{container} dla {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} zabrane · {stash} w schowku — spakuj dla {exfil}",
+  "loadout.guidanceExfilFeeMissing": "{owned}/{needed} posiadane — zabierz {item} dla {exfil}",
+  "loadout.guidanceWeaponEquipped": "Założono: {items}",
+  "loadout.guidanceWeaponInStash": "Wymagana broń w schowku — załóż przed rajdem",
+  "loadout.guidanceWeaponMissing": "Brak pasującej broni na wyposażeniu lub w schowku",
+  "loadout.guidanceWeaponModMounted": "Zamontowano na {weapon}: {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "Wymagane modyfikacje zamontowane na {weapon}, ale broń ma zabronione modyfikacje",
+  "loadout.guidanceWeaponModInStash":
+    "Wymagane modyfikacje w schowku ({items}) — zamontuj przed rajdem",
+  "loadout.guidanceWeaponModPartial": "Brakujące wymagane modyfikacje: {items}",
+  "loadout.guidanceWeaponModMissing":
+    "Brak pasujących modyfikacji broni na wyposażeniu lub w schowku",
+  "loadout.guidanceForbiddenModRemove": "Zdejmij zabronione modyfikacje z założonej broni: {items}",
+  "loadout.guidanceEquipmentEquipped": "Założono: {items}",
+  "loadout.guidanceEquipmentPartialInStash": "Założone: {worn}; załóż {missing} ze schowka",
+  "loadout.guidanceEquipmentInStash": "Posiadane w schowku — załóż {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Założone: {worn}; brakuje {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Częściowo w schowku; brakuje {missing}",
+  "loadout.guidanceEquipmentMissing": "Brak wymaganego ekwipunku: {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Zdejmij zabroniony założony ekwipunek: {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Zabrano {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash": "Spakuj {toPack} {item} ze schowka ({stash} w schowku)",
+  "raidPrep.exfilGuidanceInStashUnknown": "{required} {item} w schowku (nieznany ekwipunek)",
+  "raidPrep.exfilGuidanceRequiresUnknown": "Wymaga {required}× {item} (nieznany ekwipunek)",
+  "raidPrep.exfilGuidanceMissingItem": "Brakuje {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Niezabrane ({stash} w schowku)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Założono w slocie {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Niezałożono w slocie {slot} ({stash} w schowku)",
+  "raidPrep.exfilGuidanceMissingInSlot": "Brak {item} w slocie {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown": "Slot {slot} musi być pusty (nieznany ekwipunek)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Zablokowane przez {item} w slocie {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "Slot {slot} jest pusty",
 };
 
 export default pl;

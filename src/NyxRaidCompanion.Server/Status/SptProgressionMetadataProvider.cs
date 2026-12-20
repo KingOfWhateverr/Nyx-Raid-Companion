@@ -4,6 +4,7 @@ using System.Linq;
 using NyxRaidCompanion.Core.Models;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Status;
@@ -11,21 +12,47 @@ namespace NyxRaidCompanion.Server.Status;
 [Injectable(InjectionType.Singleton)]
 public sealed class SptProgressionMetadataProvider
 {
+    private const int DefaultFleaMarketMinLevel = 15;
+
     private readonly GlobalTable? _globals;
     private readonly TradersTable? _traders;
+    private readonly TraderConfig? _traderConfig;
     private readonly IReadOnlyList<int>? _expTableDeltasOverride;
+    private readonly int? _fleaMarketMinLevelOverride;
+    private readonly bool? _traderPurchasesAreFoundInRaidOverride;
 
-    public SptProgressionMetadataProvider(GlobalTable globals, TradersTable traders)
+    public SptProgressionMetadataProvider(GlobalTable globals, TradersTable traders, TraderConfig? traderConfig = null)
     {
         _globals = globals;
         _traders = traders;
+        _traderConfig = traderConfig;
     }
 
-    internal SptProgressionMetadataProvider(IReadOnlyList<int>? expTableDeltas, TradersTable? traders = null)
+    internal SptProgressionMetadataProvider(
+        IReadOnlyList<int>? expTableDeltas,
+        TradersTable? traders = null,
+        int? fleaMarketMinLevel = null,
+        bool? traderPurchasesAreFoundInRaid = null)
     {
         _expTableDeltasOverride = expTableDeltas;
         _traders = traders;
+        _fleaMarketMinLevelOverride = fleaMarketMinLevel;
+        _traderPurchasesAreFoundInRaidOverride = traderPurchasesAreFoundInRaid;
     }
+
+    public int GetFleaMarketMinLevel()
+    {
+        if (_fleaMarketMinLevelOverride is > 0)
+        {
+            return _fleaMarketMinLevelOverride.Value;
+        }
+
+        var minUserLevel = _globals?.Configuration?.RagFair?.MinUserLevel;
+        return minUserLevel is > 0 ? minUserLevel.Value : DefaultFleaMarketMinLevel;
+    }
+
+    public bool GetTraderPurchasesAreFoundInRaid()
+        => _traderPurchasesAreFoundInRaidOverride ?? (_traderConfig?.PurchasesAreFoundInRaid == true);
 
     public IReadOnlyList<long> GetPmcLevelCumulativeXp()
     {

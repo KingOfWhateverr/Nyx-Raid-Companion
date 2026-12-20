@@ -201,9 +201,16 @@ public sealed partial class TaskIndexBuilder
                 taskConfig.AllowsEdition,
                 profileEdition);
 
+            var prerequisiteGroupsByTaskId = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase);
             foreach (var prepared in preparedDefinitions)
             {
                 var definition = prepared.Definition;
+                if (prepared.SerializedStartConditions is not null && !string.IsNullOrWhiteSpace(definition.TaskId))
+                {
+                    prerequisiteGroupsByTaskId[definition.TaskId] =
+                        TaskConditionTreeScanner.ExtractPrerequisiteGroups(prepared.SerializedStartConditions);
+                }
+
                 eventClassification.MetadataByTaskId.TryGetValue(definition.TaskId, out var eventMetadata);
 
                 if (editionDisallowedTaskIds.Contains(definition.TaskId)
@@ -270,7 +277,7 @@ public sealed partial class TaskIndexBuilder
                 }
             }
 
-            var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(ApplyInferredMinLevels(builtTasks));
+            var finalizedTasks = dtoAssembler.FinalizeTaskOrdering(ApplyInferredMinLevels(builtTasks, prerequisiteGroupsByTaskId));
             sw.Stop();
 
             var dto = dtoAssembler.AssembleResponse(
@@ -703,8 +710,8 @@ public sealed partial class TaskIndexBuilder
             return leaf.Map.Ids.Any(id => string.Equals(id, MapConstants.ArenaId, StringComparison.OrdinalIgnoreCase));
         }
 
-        return objectives.Any(o => o.Leaves.Any(HasArenaMapId))
-            || failObjectives.Any(o => o.Leaves.Any(HasArenaMapId));
+        _ = failObjectives;
+        return objectives.Any(o => o.Leaves.Any(HasArenaMapId));
     }
 
     private string? SelectTaskNameHint(string taskId, string? localeKeyOrName, string? taskName)
@@ -841,15 +848,36 @@ public sealed partial class TaskIndexBuilder
             taskJson = default;
         }
 
+        var rejectedProductionTpls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rewards = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskSuccessRewards(taskJson, definition.TraderId, profileEdition)
+            ? _rewardExtractor.ExtractTaskSuccessRewards(taskJson, definition.TraderId, profileEdition, rejectedProductionTpls)
             : Array.Empty<TaskRewardDto>();
         var startedUnlockRewards = taskJson.ValueKind == JsonValueKind.Object
-            ? _rewardExtractor.ExtractTaskStartedUnlockRewards(taskJson, definition.TraderId, profileEdition)
+            ? _rewardExtractor.ExtractTaskStartedUnlockRewards(taskJson, definition.TraderId, profileEdition, rejectedProductionTpls)
             : Array.Empty<TaskRewardDto>();
+        if (rejectedProductionTpls.Count > 0)
+        {
+            foreach (var accepted in rewards.Concat(startedUnlockRewards))
+            {
+                if (string.Equals(accepted.Type, "ProductionScheme", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(accepted.SourceItemTpl))
+                {
+                    rejectedProductionTpls.Remove(accepted.SourceItemTpl.Trim());
+                }
+            }
+        }
+
         var derivedAssortRewards = _taskAssortUnlockIndex.GetRewardsForTask(definition.TaskId);
         var derivedServiceRewards = _taskServiceUnlockIndex.GetRewardsForTask(definition.TaskId);
         var derivedProductionRewards = _taskProductionUnlockIndex.GetRewardsForTask(definition.TaskId, profileEdition);
+        if (rejectedProductionTpls.Count > 0 && derivedProductionRewards.Count > 0)
+        {
+            derivedProductionRewards = derivedProductionRewards
+                .Where(r => string.IsNullOrWhiteSpace(r.SourceItemTpl)
+                    || !rejectedProductionTpls.Contains(r.SourceItemTpl.Trim()))
+                .ToArray();
+        }
+
         rewards = _rewardExtractor.MergeRewards(
             rewards,
             startedUnlockRewards,

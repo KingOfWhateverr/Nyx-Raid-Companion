@@ -53,27 +53,48 @@ internal static class OwnedKeyStatusExtractor
                 accumulators[keyItem.TemplateId] = acc;
             }
 
+            int? remaining = null;
+            if (acc.MaxUses is { } max && max > 0)
+            {
+                var keyUpd = ProfileValueReader.GetObject(keyItem.Upd, "Key", "key");
+                var used = Math.Max(0, ProfileValueReader.GetInt(keyUpd, "NumberOfUsages", "numberOfUsages"));
+                remaining = Math.Max(0, max - used);
+                if (remaining == 0)
+                {
+                    acc.ExhaustedCount++;
+                    continue;
+                }
+            }
+
             switch (location)
             {
                 case InventoryLocation.SecuredContainer:
                     acc.InPouchCount++;
+                    if (remaining.HasValue)
+                    {
+                        acc.PouchRemainingUses = acc.PouchRemainingUses.HasValue
+                            ? Math.Max(acc.PouchRemainingUses.Value, remaining.Value)
+                            : remaining.Value;
+                    }
                     break;
                 case InventoryLocation.Carried:
                     acc.CarriedCount++;
+                    if (remaining.HasValue)
+                    {
+                        acc.CarriedRemainingUses = acc.CarriedRemainingUses.HasValue
+                            ? Math.Max(acc.CarriedRemainingUses.Value, remaining.Value)
+                            : remaining.Value;
+                    }
                     break;
                 case InventoryLocation.Stash:
                     acc.InStashCount++;
+                    if (remaining.HasValue)
+                    {
+                        acc.StashRemainingUses = acc.StashRemainingUses.HasValue
+                            ? Math.Max(acc.StashRemainingUses.Value, remaining.Value)
+                            : remaining.Value;
+                    }
                     break;
-            }
-
-            if (acc.MaxUses is { } max && max > 0)
-            {
-                var keyUpd = ProfileValueReader.GetObject(keyItem.Upd, "Key");
-                var used = Math.Max(0, ProfileValueReader.GetInt(keyUpd, "NumberOfUsages"));
-                var remaining = Math.Max(0, max - used);
-                acc.BestRemainingUses = acc.BestRemainingUses.HasValue
-                    ? Math.Max(acc.BestRemainingUses.Value, remaining)
-                    : remaining;
             }
         }
 
@@ -84,8 +105,15 @@ internal static class OwnedKeyStatusExtractor
                 acc.InPouchCount,
                 acc.InStashCount,
                 acc.CarriedCount,
-                acc.BestRemainingUses,
-                acc.MaxUses))
+                RemainingUses: acc.PouchRemainingUses
+                    ?? acc.CarriedRemainingUses
+                    ?? acc.StashRemainingUses
+                    ?? (acc.ExhaustedCount > 0 ? 0 : null),
+                MaxUses: acc.MaxUses,
+                PouchRemainingUses: acc.PouchRemainingUses,
+                CarriedRemainingUses: acc.CarriedRemainingUses,
+                StashRemainingUses: acc.StashRemainingUses,
+                ExhaustedCount: acc.ExhaustedCount))
             .ToArray();
     }
 
@@ -101,7 +129,10 @@ internal static class OwnedKeyStatusExtractor
         public int InPouchCount { get; set; }
         public int InStashCount { get; set; }
         public int CarriedCount { get; set; }
-        public int? BestRemainingUses { get; set; }
+        public int? PouchRemainingUses { get; set; }
+        public int? CarriedRemainingUses { get; set; }
+        public int? StashRemainingUses { get; set; }
+        public int ExhaustedCount { get; set; }
         public int? MaxUses { get; }
     }
 }

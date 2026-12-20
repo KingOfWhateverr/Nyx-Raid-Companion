@@ -198,13 +198,34 @@ public sealed class PmcLoadoutSnapshotExtractor
                 gearItems.Add(child);
             }
 
-            if (string.Equals(child.SlotId, "Pockets", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(child.SlotId, "Backpack", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(child.SlotId, "Pockets", StringComparison.OrdinalIgnoreCase))
+            {
+                if (equippedItemIds is not null
+                    && !string.IsNullOrEmpty(child.Id)
+                    && childrenByParentId.TryGetValue(child.Id, out var pocketChildren))
+                {
+                    foreach (var pocketChild in pocketChildren)
+                    {
+                        if (IsSpecialSlot(pocketChild.SlotId) && !string.IsNullOrEmpty(pocketChild.Id))
+                        {
+                            equippedItemIds.Add(pocketChild.Id);
+                        }
+                    }
+                }
+
+                AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals);
+            }
+            else if (string.Equals(child.SlotId, "Backpack", StringComparison.OrdinalIgnoreCase))
             {
                 AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.Regular, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "SecuredContainer", StringComparison.OrdinalIgnoreCase))
             {
+                if (!string.IsNullOrEmpty(child.Id))
+                {
+                    equippedItemIds?.Add(child.Id);
+                }
+
                 AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SecuredContainer, carriedTotals);
             }
             else if (string.Equals(child.SlotId, "TacticalVest", StringComparison.OrdinalIgnoreCase))
@@ -213,6 +234,11 @@ public sealed class PmcLoadoutSnapshotExtractor
             }
             else if (IsSpecialSlot(child.SlotId))
             {
+                if (!string.IsNullOrEmpty(child.Id))
+                {
+                    equippedItemIds?.Add(child.Id);
+                }
+
                 AddCarriedItem(child, CarriedSlot.SpecialSlot, carriedTotals);
                 AccumulateContainerDescendants(child, childrenByParentId, CarriedSlot.SpecialSlot, carriedTotals);
             }

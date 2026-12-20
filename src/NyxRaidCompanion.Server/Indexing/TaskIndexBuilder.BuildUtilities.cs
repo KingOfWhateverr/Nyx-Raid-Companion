@@ -82,14 +82,21 @@ public sealed partial class TaskIndexBuilder
     }
 
     internal static List<TaskIndexTaskDto> ApplyInferredMinLevels(List<TaskIndexTaskDto> tasks)
+        => ApplyInferredMinLevels(tasks, prerequisiteGroupsByTaskId: null);
+
+    internal static List<TaskIndexTaskDto> ApplyInferredMinLevels(
+        List<TaskIndexTaskDto> tasks,
+        IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<string>>>? prerequisiteGroupsByTaskId)
     {
         if (tasks.Count == 0)
         {
             return tasks;
         }
 
-        // Build prerequisite adjacency: thisTask -> [targetTaskId...]
-        var prereqs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        // Build conjunctive (AND) lists of disjunctive (OR) prerequisite groups per task.
+        // A single Quest condition with multiple target task IDs (or shared condition ID) is an OR group
+        // whose level requirement is the minimum across alternatives; distinct conditions are AND-ed via max.
+        var prereqGroups = new Dictionary<string, IReadOnlyList<IReadOnlyList<string>>>(StringComparer.OrdinalIgnoreCase);
         foreach (var q in tasks)
         {
             if (string.IsNullOrWhiteSpace(q.TaskId))
@@ -97,7 +104,15 @@ public sealed partial class TaskIndexBuilder
                 continue;
             }
 
-            var list = new List<string>();
+            if (prerequisiteGroupsByTaskId is not null
+                && prerequisiteGroupsByTaskId.TryGetValue(q.TaskId, out var explicitGroups))
+            {
+                prereqGroups[q.TaskId] = explicitGroups;
+                continue;
+            }
+
+            var singletonGroups = new List<IReadOnlyList<string>>();
+            var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (q.Links is not null)
             {
                 foreach (var link in q.Links)
@@ -107,30 +122,26 @@ public sealed partial class TaskIndexBuilder
                         continue;
                     }
 
-                    var target = link.TargetTaskId;
-                    if (string.IsNullOrWhiteSpace(target))
+                    var target = link.TargetTaskId?.Trim();
+                    if (string.IsNullOrWhiteSpace(target) || !seenTargets.Add(target))
                     {
                         continue;
                     }
 
-                    // Avoid duplicates; keep deterministic behavior.
-                    if (!list.Contains(target, StringComparer.OrdinalIgnoreCase))
-                    {
-                        list.Add(target);
-                    }
+                    singletonGroups.Add([target]);
                 }
             }
 
-            prereqs[q.TaskId] = list;
+            prereqGroups[q.TaskId] = singletonGroups;
         }
 
-        // Fixpoint compute effective min levels (monotonic non-decreasing).
-        var effective = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        // Fixpoint compute effective min levels (monotonic non-decreasing from explicit level or 1).
+        var effective = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var q in tasks)
         {
             if (!string.IsNullOrWhiteSpace(q.TaskId))
             {
-                effective[q.TaskId] = q.MinLevel;
+                effective[q.TaskId] = q.MinLevel ?? 1;
             }
         }
 
@@ -148,28 +159,32 @@ public sealed partial class TaskIndexBuilder
                 }
 
                 var prereqMax = (int?)null;
-                if (prereqs.TryGetValue(id, out var ps) && ps.Count > 0)
+                if (prereqGroups.TryGetValue(id, out var groups) && groups.Count > 0)
                 {
-                    foreach (var p in ps)
+                    for (var g = 0; g < groups.Count; g++)
                     {
-                        if (!effective.TryGetValue(p, out var pv) || !pv.HasValue)
+                        var orGroup = groups[g];
+                        int? groupMin = null;
+                        for (var t = 0; t < orGroup.Count; t++)
                         {
-                            continue;
+                            var p = orGroup[t];
+                            if (string.IsNullOrWhiteSpace(p) || !effective.TryGetValue(p, out var pv))
+                            {
+                                continue;
+                            }
+
+                            groupMin = groupMin.HasValue ? Math.Min(groupMin.Value, pv) : pv;
                         }
 
-                        prereqMax = prereqMax.HasValue ? Math.Max(prereqMax.Value, pv.Value) : pv.Value;
+                        if (groupMin.HasValue)
+                        {
+                            prereqMax = prereqMax.HasValue ? Math.Max(prereqMax.Value, groupMin.Value) : groupMin.Value;
+                        }
                     }
                 }
 
-                int? next;
-                if (q.MinLevel.HasValue)
-                {
-                    next = prereqMax.HasValue ? Math.Max(q.MinLevel.Value, prereqMax.Value) : q.MinLevel.Value;
-                }
-                else
-                {
-                    next = prereqMax;
-                }
+                var baseLevel = q.MinLevel ?? 1;
+                var next = prereqMax.HasValue ? Math.Max(baseLevel, prereqMax.Value) : baseLevel;
 
                 if (effective.TryGetValue(id, out var cur) && cur == next)
                 {
@@ -186,7 +201,6 @@ public sealed partial class TaskIndexBuilder
             }
         }
 
-        // Apply results and default remaining unknowns to level 1.
         var updated = new List<TaskIndexTaskDto>(tasks.Count);
         foreach (var q in tasks)
         {
@@ -196,9 +210,7 @@ public sealed partial class TaskIndexBuilder
                 continue;
             }
 
-            var lvl = effective.TryGetValue(q.TaskId, out var v) ? v : q.MinLevel;
-            lvl ??= 1;
-
+            var lvl = effective.TryGetValue(q.TaskId, out var v) ? v : (q.MinLevel ?? 1);
             updated.Add(q with { MinLevel = lvl });
         }
 

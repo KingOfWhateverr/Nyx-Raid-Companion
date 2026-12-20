@@ -63,6 +63,9 @@ public sealed class SptLocaleCatalog : IGlobalLocaleCatalog
         }
     }
 
+    public void Invalidate()
+        => Refresh();
+
     private string ResolveConfiguredLocaleCode()
     {
         var configured = _localeSettings?.Get().LocaleCode;

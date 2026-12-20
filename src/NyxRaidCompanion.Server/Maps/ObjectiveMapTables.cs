@@ -61,6 +61,11 @@ public sealed class ObjectiveMapTables
             return ResolveCandidateMaps(NarrowWithPreferred(overrideMaps, preferredCanonicalMapId), MapSource.ZoneId);
         }
 
+        if (_signals.TryGetMapsForCustomZone(token, out var customZoneMaps))
+        {
+            return ResolveCandidateMaps(NarrowWithPreferred(customZoneMaps, preferredCanonicalMapId), MapSource.ZoneId);
+        }
+
         if (_signals.TryGetMapsForTaskItemTpl(token, out var lootMaps))
         {
             return ResolveCandidateMaps(NarrowWithPreferred(lootMaps, preferredCanonicalMapId), MapSource.ZoneId);
@@ -85,6 +90,11 @@ public sealed class ObjectiveMapTables
         if (_overrides.TryResolveToken(token, out var overrideMaps))
         {
             return ResolveCandidateMaps(overrideMaps, MapSource.ZoneId);
+        }
+
+        if (_signals.TryGetMapsForCustomZone(token, out var customZoneMaps))
+        {
+            return ResolveCandidateMaps(customZoneMaps, MapSource.ZoneId);
         }
 
         return Unresolved();
@@ -143,6 +153,11 @@ public sealed class ObjectiveMapTables
             return ResolveCandidateMaps(overrideMaps, MapSource.ZoneId);
         }
 
+        if (_signals.TryGetMapsForCustomZone(token, out var customZoneMaps))
+        {
+            return ResolveCandidateMaps(customZoneMaps, MapSource.ZoneId);
+        }
+
         if (!token.Contains(','))
         {
             return Unresolved();
@@ -152,7 +167,8 @@ public sealed class ObjectiveMapTables
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in token.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!_overrides.TryResolveToken(part, out var partMaps))
+            if (!_overrides.TryResolveToken(part, out var partMaps)
+                && !_signals.TryGetMapsForCustomZone(part, out partMaps))
             {
                 return Unresolved();
             }

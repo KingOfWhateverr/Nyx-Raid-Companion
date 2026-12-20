@@ -24,4 +24,5 @@ public sealed record TraderItemOfferDto(
     [property: JsonPropertyName("buyRestrictionMax"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? BuyRestrictionMax = null,
     [property: JsonPropertyName("roubleEquivalent"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RoubleEquivalent = null,
     [property: JsonPropertyName("bundleItemTpl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleItemTpl = null,
-    [property: JsonPropertyName("bundleItemLabel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleItemLabel = null);
+    [property: JsonPropertyName("bundleItemLabel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BundleItemLabel = null,
+    [property: JsonPropertyName("isRotatingStock")] bool IsRotatingStock = false);

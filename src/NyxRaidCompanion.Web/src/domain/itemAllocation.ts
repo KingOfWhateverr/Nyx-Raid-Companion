@@ -5,7 +5,10 @@ import type {
   RequiredItemCategoryCountDto,
   RequiredItemInventoryStackDto,
   TaskBranchDto,
+  TaskConditionNodeDto,
   TaskItemRequirementDto,
+  TaskRaidConstraintsDto,
+  TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
@@ -17,6 +20,7 @@ import {
   getTaskStatus,
   isInactiveBtrChoiceTask,
   isNonRaidMapId,
+  isRepeatableTaskExpired,
   isTaskActiveStatus,
   isTaskAvailableStatus,
   isTaskFailedStatus,
@@ -95,19 +99,101 @@ export interface ItemAllocationOptions {
   nextHideoutStageOnly?: boolean;
   includeRepeatables?: boolean;
   repeatableTasks?: readonly RepeatableTaskDto[];
+  currentTasksOnly?: boolean;
   pinnedOnly?: boolean;
   pinnedTaskIds?: ReadonlySet<string>;
   pinnedHideoutTargets?: ReadonlySet<string>;
   pinnedCraftIds?: ReadonlySet<string>;
   pinnedCraftRecipes?: readonly HideoutCraftRecipeDto[];
+  nowSec?: number;
+  nowUnix?: number;
 }
 
 export type BuildItemAllocationsInput = ItemAllocationOptions;
+
+export interface ProtectedRaidConstraintDemand {
+  signature: string;
+  targetItemTpls: string[];
+  targetItemLabels: string[];
+  taskId: string;
+  taskTitle: string;
+  traderId: string;
+  traderName: string;
+  objectiveId: string;
+  conditionText: string;
+  tier: AllocationSourceTier;
+  taskStatus: TaskStatus;
+  isKappaRequired: boolean;
+  isRepeatable: boolean;
+}
+
+// Keep every transitive AnyOf competitor together, including protected raid gear.
+export function buildKeepVerdictContext(
+  full: ItemAllocationResult,
+  inventory: readonly RequiredItemInventoryStackDto[]
+) {
+  const groupsByTpl = new Map<string, ItemAllocationGroup[]>();
+  const templates = (group: ItemAllocationGroup) =>
+    group.targetItemTpls.map((t) => t.trim().toLowerCase());
+  const gear = full.protectedGearGroups ?? [];
+  for (const group of [...full.groups, ...gear]) {
+    for (const tpl of templates(group)) {
+      const bucket = groupsByTpl.get(tpl);
+      if (bucket) bucket.push(group);
+      else groupsByTpl.set(tpl, [group]);
+    }
+  }
+
+  type Component = { allocation: ItemAllocationResult; stacks: RequiredItemInventoryStackDto[] };
+  const byTpl = new Map<string, Component>();
+  const byKey = new Map<string, Component>();
+  for (const root of groupsByTpl.keys()) {
+    if (byTpl.has(root)) continue;
+    const component: Component = {
+      allocation: { groups: [], itemGroups: [], currencyGroups: [], protectedGearGroups: [] },
+      stacks: [],
+    };
+    const pending = new Set([root]);
+    const visited = new Set<ItemAllocationGroup>();
+    for (const tpl of pending) {
+      byTpl.set(tpl, component);
+      for (const group of groupsByTpl.get(tpl) ?? []) {
+        if (visited.has(group)) continue;
+        visited.add(group);
+        for (const sibling of templates(group)) pending.add(sibling);
+      }
+    }
+  }
+  // Preserve original group and stack order for ties and linked names.
+  for (const group of full.groups) {
+    const component = byTpl.get(group.targetItemTpls[0]?.trim().toLowerCase());
+    if (!component) continue;
+    byKey.set(group.key, component);
+    const result = component.allocation;
+    result.groups.push(group);
+    (group.isCurrency ? result.currencyGroups : result.itemGroups).push(group);
+  }
+  for (const group of gear) {
+    byTpl
+      .get(group.targetItemTpls[0]?.trim().toLowerCase())
+      ?.allocation.protectedGearGroups?.push(group);
+  }
+  const stacksByTpl = new Map<string, RequiredItemInventoryStackDto[]>();
+  for (const stack of inventory) {
+    const tpl = stack.templateId.trim().toLowerCase();
+    byTpl.get(tpl)?.stacks.push(stack);
+    const bucket = stacksByTpl.get(tpl);
+    if (bucket) bucket.push(stack);
+    else stacksByTpl.set(tpl, [stack]);
+  }
+  return { byKey, stacksByTpl };
+}
 
 export interface ItemAllocationResult {
   groups: ItemAllocationGroup[];
   currencyGroups: ItemAllocationGroup[];
   itemGroups: ItemAllocationGroup[];
+  protectedGearGroups?: ItemAllocationGroup[];
 }
 
 export interface GunsmithReadinessItem {
@@ -116,6 +202,32 @@ export interface GunsmithReadinessItem {
   ownedCount: number;
   equippedCount: number;
   requiredCount?: number;
+}
+
+export interface GunsmithPartRowEvaluation {
+  index: number;
+  tpl: string;
+  label: string;
+  requiredCount: number;
+  allocatedCount: number;
+  allocatedEquippedCount: number;
+  totalOwnedForTpl: number;
+  satisfied: boolean;
+}
+
+export interface GunsmithCategoryRowEvaluation {
+  index: number;
+  categoryId: string;
+  label: string;
+  requiredCount: number;
+  allocatedCount: number;
+  totalOwnedForCategory: number;
+  satisfied: boolean;
+}
+
+export interface GunsmithSpecRowEvaluationResult {
+  partRows: GunsmithPartRowEvaluation[];
+  categoryRows: GunsmithCategoryRowEvaluation[];
 }
 
 export interface GunsmithReadinessResult {
@@ -128,7 +240,13 @@ export interface GunsmithReadinessResult {
   partEquippedByTpl: Record<string, number>;
   categoryOwnedById: Record<string, number>;
   items: GunsmithReadinessItem[];
+  partRowEvaluations?: GunsmithPartRowEvaluation[];
+  categoryRowEvaluations?: GunsmithCategoryRowEvaluation[];
+  partRowEvaluationsByObjectiveId?: Record<string, GunsmithPartRowEvaluation[]>;
+  categoryRowEvaluationsByObjectiveId?: Record<string, GunsmithCategoryRowEvaluation[]>;
 }
+
+export type GunsmithTaskReadinessResult = GunsmithReadinessResult;
 
 export function getStackEquippedCount(stack: RequiredItemInventoryStackDto): number {
   const raw = stack.equippedCount ?? 0;
@@ -568,7 +686,11 @@ export function collectDedupedTaskRequirements(
   }
 
   if (options.includeRepeatables !== false) {
+    const nowSec = options.nowSec ?? options.nowUnix;
     for (const rq of options.repeatableTasks ?? []) {
+      if (isRepeatableTaskExpired(rq, nowSec)) {
+        continue;
+      }
       const isIncluded =
         isTaskActiveStatus(rq.status) ||
         (includeAvailableRepeatables && isTaskAvailableStatus(rq.status));
@@ -685,6 +807,541 @@ function qualifierSpecificity(q: ItemQualifierInfo): number {
   if (q.maxDurability !== null) score++;
   if (q.isEncoded) score++;
   return score;
+}
+
+function pruneSupersetClauses(clauses: readonly (readonly string[])[]): string[][] {
+  const unique: string[][] = [];
+  const seenKeys = new Set<string>();
+  for (const clause of clauses) {
+    if (clause.length === 0) continue;
+    const sortedKey = [...clause].sort().join(",");
+    if (seenKeys.has(sortedKey)) continue;
+    seenKeys.add(sortedKey);
+    unique.push([...clause]);
+  }
+  unique.sort((a, b) => a.length - b.length);
+
+  const minimal: string[][] = [];
+  for (const candidate of unique) {
+    const candSet = new Set(candidate);
+    const isSuperset = minimal.some((smaller) => smaller.every((item) => candSet.has(item)));
+    if (!isSuperset) {
+      minimal.push(candidate);
+    }
+  }
+  return minimal;
+}
+
+function tryFactorCartesianSlots(clauses: readonly (readonly string[])[]): string[][] | null {
+  if (clauses.length < 2) return null;
+  const k = clauses[0].length;
+  if (k < 2) return null;
+  for (const c of clauses) {
+    if (c.length !== k) return null;
+  }
+
+  const clauseKeySet = new Set(clauses.map((c) => [...c].sort().join(",")));
+  const allItems = new Set<string>();
+  for (const c of clauses) {
+    for (const item of c) allItems.add(item);
+  }
+
+  const base = clauses[0];
+  const slots: string[][] = [];
+  const covered = new Set<string>();
+  let expectedProduct = 1;
+
+  for (let pos = 0; pos < k; pos++) {
+    const slot: string[] = [];
+    for (const candidateItem of allItems) {
+      const substituted = [...base];
+      substituted[pos] = candidateItem;
+      const deduped = new Set(substituted);
+      if (deduped.size !== k) continue;
+      const key = Array.from(deduped).sort().join(",");
+      if (clauseKeySet.has(key)) {
+        slot.push(candidateItem);
+      }
+    }
+    if (slot.length === 0) return null;
+    for (const item of slot) {
+      if (covered.has(item)) return null;
+      covered.add(item);
+    }
+    slots.push(slot);
+    expectedProduct *= slot.length;
+    if (expectedProduct > clauses.length) return null;
+  }
+
+  if (covered.size !== allItems.size || expectedProduct !== clauses.length) {
+    return null;
+  }
+
+  const slotSets = slots.map((s) => new Set(s));
+  for (const clause of clauses) {
+    for (const sSet of slotSets) {
+      let hits = 0;
+      for (const item of clause) {
+        if (sSet.has(item)) hits++;
+      }
+      if (hits !== 1) return null;
+    }
+  }
+
+  return slots;
+}
+
+function decomposePositiveDnfConstraintGroups(
+  rawGroups: readonly (readonly string[])[] | null | undefined,
+  rawLabelGroups: readonly (readonly string[])[] | null | undefined,
+  ownedCountByLowerTpl?: ReadonlyMap<string, number>
+): Array<{ tpls: string[]; labels: string[] }> {
+  if (!rawGroups || rawGroups.length === 0) {
+    return [];
+  }
+
+  const metaByLower = new Map<string, { tpl: string; label: string }>();
+  const rawClauses: string[][] = [];
+
+  for (let gIdx = 0; gIdx < rawGroups.length; gIdx++) {
+    const group = rawGroups[gIdx];
+    if (!group || group.length === 0) continue;
+    const labelGroup = rawLabelGroups?.[gIdx];
+    const clause: string[] = [];
+    const seenInClause = new Set<string>();
+
+    for (let i = 0; i < group.length; i++) {
+      const tpl = group[i]?.trim();
+      const lower = tpl?.toLowerCase();
+      if (!tpl || !lower) continue;
+      const label = labelGroup?.[i]?.trim() || tpl;
+      if (!metaByLower.has(lower)) {
+        metaByLower.set(lower, { tpl, label });
+      }
+      if (!seenInClause.has(lower)) {
+        seenInClause.add(lower);
+        clause.push(lower);
+      }
+    }
+
+    if (clause.length > 0) {
+      rawClauses.push(clause);
+    }
+  }
+
+  const clauses = pruneSupersetClauses(rawClauses);
+  if (clauses.length === 0) {
+    return [];
+  }
+
+  const toSlot = (lowers: readonly string[]): { tpls: string[]; labels: string[] } => {
+    const tpls: string[] = [];
+    const labels: string[] = [];
+    for (const lower of lowers) {
+      const meta = metaByLower.get(lower);
+      if (meta) {
+        tpls.push(meta.tpl);
+        labels.push(meta.label);
+      }
+    }
+    return { tpls, labels };
+  };
+
+  if (clauses.length === 1) {
+    return clauses[0].map((lower) => toSlot([lower]));
+  }
+
+  if (clauses.every((c) => c.length === 1)) {
+    return [toSlot(clauses.map((c) => c[0]))];
+  }
+
+  // Factor out common required templates shared across every disjunctive branch
+  const common = clauses[0].filter((lower) => clauses.every((c) => c.includes(lower)));
+  const out: Array<{ tpls: string[]; labels: string[] }> = [];
+  for (const lower of common) {
+    out.push(toSlot([lower]));
+  }
+
+  const commonSet = new Set(common);
+  const stripped = clauses.map((c) => c.filter((lower) => !commonSet.has(lower)));
+  if (stripped.some((c) => c.length === 0)) {
+    return out;
+  }
+
+  const remaining = pruneSupersetClauses(stripped);
+  if (remaining.length === 0) {
+    return out;
+  }
+  if (remaining.length === 1) {
+    for (const lower of remaining[0]) {
+      out.push(toSlot([lower]));
+    }
+    return out;
+  }
+  if (remaining.every((c) => c.length === 1)) {
+    out.push(toSlot(remaining.map((c) => c[0])));
+    return out;
+  }
+
+  const cartesianSlots = tryFactorCartesianSlots(remaining);
+  if (cartesianSlots) {
+    for (const slot of cartesianSlots) {
+      out.push(toSlot(slot));
+    }
+    return out;
+  }
+
+  // Irregular multi-item DNF (e.g. [[vest, ushanka], [rigAlt]]): select the best-satisfied
+  // branch deterministically (100% owned first, else highest owned count, else fewest missing, else canonical index 0).
+  let bestClause = remaining[0];
+  let bestFullyOwned = false;
+  let bestOwnedCount = -1;
+  let bestMissingCount = Number.MAX_SAFE_INTEGER;
+
+  for (const clause of remaining) {
+    let ownedInClause = 0;
+    for (const lower of clause) {
+      if ((ownedCountByLowerTpl?.get(lower) ?? 0) > 0) {
+        ownedInClause++;
+      }
+    }
+    const fullyOwned = ownedInClause === clause.length;
+    const missingCount = clause.length - ownedInClause;
+    const isBetter =
+      (fullyOwned && !bestFullyOwned) ||
+      (fullyOwned === bestFullyOwned &&
+        (ownedInClause > bestOwnedCount ||
+          (ownedInClause === bestOwnedCount && missingCount < bestMissingCount)));
+    if (isBetter) {
+      bestClause = clause;
+      bestFullyOwned = fullyOwned;
+      bestOwnedCount = ownedInClause;
+      bestMissingCount = missingCount;
+    }
+  }
+
+  for (const lower of bestClause) {
+    out.push(toSlot([lower]));
+  }
+  return out;
+}
+
+function extractPositiveRaidConstraintSlots(
+  rc: TaskRaidConstraintsDto | null | undefined,
+  ownedCountByLowerTpl?: ReadonlyMap<string, number>
+): Array<{ tpls: string[]; labels: string[] }> {
+  if (!rc) {
+    return [];
+  }
+  const slots: Array<{ tpls: string[]; labels: string[] }> = [];
+
+  if (rc.weaponTpls && rc.weaponTpls.length > 0) {
+    const tpls: string[] = [];
+    const labels: string[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < rc.weaponTpls.length; i++) {
+      const tpl = rc.weaponTpls[i]?.trim();
+      const lower = tpl?.toLowerCase();
+      if (!tpl || !lower || seen.has(lower)) continue;
+      seen.add(lower);
+      tpls.push(tpl);
+      labels.push(rc.weaponLabels?.[i]?.trim() || tpl);
+    }
+    if (tpls.length > 0) {
+      slots.push({ tpls, labels });
+    }
+  }
+
+  // Only positive required groups (weaponModGroups & equipmentGroups) are protected;
+  // negated/forbidden groups (weaponModExclusiveGroups & equipmentExclusiveGroups) are intentionally excluded!
+  slots.push(
+    ...decomposePositiveDnfConstraintGroups(
+      rc.weaponModGroups,
+      rc.weaponModGroupLabels,
+      ownedCountByLowerTpl
+    )
+  );
+  slots.push(
+    ...decomposePositiveDnfConstraintGroups(
+      rc.equipmentGroups,
+      rc.equipmentGroupLabels,
+      ownedCountByLowerTpl
+    )
+  );
+
+  return slots;
+}
+
+export function collectProtectedRaidConstraintDemands(
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  options: ItemAllocationOptions = {},
+  inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null
+): ProtectedRaidConstraintDemand[] {
+  if (options.sourceFilter === "hideout") {
+    return [];
+  }
+
+  const ownedCountByLowerTpl = new Map<string, number>();
+  for (const stack of inventoryStacks ?? []) {
+    const lower = stack.templateId?.trim().toLowerCase();
+    if (lower && stack.count > 0) {
+      ownedCountByLowerTpl.set(lower, (ownedCountByLowerTpl.get(lower) ?? 0) + stack.count);
+    }
+  }
+
+  const pinnedOnly = options.pinnedOnly ?? false;
+  const pinnedTaskIds = options.pinnedTaskIds;
+  const priorityMode = options.priorityMode ?? "tasks_first";
+  const bySignature = new Map<string, ProtectedRaidConstraintDemand>();
+
+  const recordSlot = (params: {
+    tpls: string[];
+    labels: string[];
+    taskId: string;
+    taskTitle: string;
+    traderId: string;
+    traderName: string;
+    objectiveId: string;
+    conditionText: string;
+    tier: AllocationSourceTier;
+    taskStatus: TaskStatus;
+    isKappaRequired: boolean;
+    isRepeatable: boolean;
+  }) => {
+    if (params.tpls.length === 0) return;
+    const reqDto: TaskItemRequirementDto = {
+      targetItemTpls: params.tpls,
+      targetItemLabels: params.labels,
+      quantity: 1,
+      foundInRaid: false,
+      targetMatch: params.tpls.length > 1 ? "AnyOf" : "Single",
+    };
+    const sig = buildRequirementSignature(reqDto);
+    const candidate: ProtectedRaidConstraintDemand = {
+      signature: sig,
+      targetItemTpls: params.tpls,
+      targetItemLabels: params.labels,
+      taskId: params.taskId,
+      taskTitle: params.taskTitle,
+      traderId: params.traderId,
+      traderName: params.traderName,
+      objectiveId: params.objectiveId,
+      conditionText: params.conditionText,
+      tier: params.tier,
+      taskStatus: params.taskStatus,
+      isKappaRequired: params.isKappaRequired,
+      isRepeatable: params.isRepeatable,
+    };
+
+    const existing = bySignature.get(sig);
+    if (!existing) {
+      bySignature.set(sig, candidate);
+      return;
+    }
+
+    const existingRank = tierRank(
+      { tier: existing.tier, source: "task", isNextHideoutStage: false },
+      priorityMode
+    );
+    const candidateRank = tierRank(
+      { tier: candidate.tier, source: "task", isNextHideoutStage: false },
+      priorityMode
+    );
+    if (
+      candidateRank < existingRank ||
+      (candidateRank === existingRank && candidate.isKappaRequired && !existing.isKappaRequired)
+    ) {
+      bySignature.set(sig, candidate);
+    }
+  };
+
+  for (const task of index.allTasks) {
+    if (pinnedOnly && !pinnedTaskIds?.has(task.taskId)) {
+      continue;
+    }
+    const taskStatus = getTaskStatus(task.taskId, statusMaps);
+    if (taskStatus === TaskStatus.Success || isTaskFailedStatus(taskStatus)) {
+      continue;
+    }
+    if (isInactiveBtrChoiceTask(task, index, statusMaps, pinnedTaskIds)) {
+      continue;
+    }
+
+    const completedSet = statusMaps?.completedConditionIdsByTaskId.get(task.taskId);
+    const traderMeta = index.traderById.get(task.traderId);
+    const traderName = traderMeta?.name ?? task.traderId;
+    const taskTitle = getTaskDisplayTitle(task);
+    const isKappaRequired = index.kappaRequiredIds.has(task.taskId);
+    const tier = tierForTaskStatus(taskStatus);
+
+    const visitObjectiveNode = (node: TaskConditionNodeDto) => {
+      const live = statusMaps?.objectiveById.get(node.objectiveId);
+      const isComplete =
+        live?.state === ObjectiveProgressState.Complete ||
+        Boolean(node.conditionId && completedSet?.has(node.conditionId));
+      if (isComplete) {
+        return;
+      }
+
+      if (node.raidConstraints) {
+        const slots = extractPositiveRaidConstraintSlots(
+          node.raidConstraints,
+          ownedCountByLowerTpl
+        );
+        for (const slot of slots) {
+          recordSlot({
+            tpls: slot.tpls,
+            labels: slot.labels,
+            taskId: task.taskId,
+            taskTitle,
+            traderId: task.traderId,
+            traderName,
+            objectiveId: node.objectiveId,
+            conditionText: node.conditionText || slot.labels.join(" / "),
+            tier,
+            taskStatus,
+            isKappaRequired,
+            isRepeatable: false,
+          });
+        }
+      }
+
+      for (const child of node.children ?? []) {
+        visitObjectiveNode(child);
+      }
+    };
+
+    for (const root of task.objectives ?? []) {
+      visitObjectiveNode(root);
+    }
+  }
+
+  if (options.includeRepeatables !== false) {
+    const nowSec = options.nowSec ?? options.nowUnix;
+    for (const rq of options.repeatableTasks ?? []) {
+      if (isRepeatableTaskExpired(rq, nowSec)) {
+        continue;
+      }
+      if (!isTaskActiveStatus(rq.status) || isTaskFailedStatus(rq.status)) {
+        continue;
+      }
+      if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) {
+        continue;
+      }
+
+      const traderName = rq.traderName || (index.traderById.get(rq.traderId)?.name ?? rq.traderId);
+      const tier = tierForTaskStatus(rq.status);
+
+      for (const obj of rq.objectives ?? []) {
+        const isComplete =
+          obj.state === ObjectiveProgressState.Complete ||
+          (obj.requiredCount > 0 && obj.currentCount >= obj.requiredCount);
+        if (isComplete || !obj.raidConstraints) {
+          continue;
+        }
+        const slots = extractPositiveRaidConstraintSlots(obj.raidConstraints, ownedCountByLowerTpl);
+        for (const slot of slots) {
+          recordSlot({
+            tpls: slot.tpls,
+            labels: slot.labels,
+            taskId: rq.taskId,
+            taskTitle: rq.title,
+            traderId: rq.traderId,
+            traderName,
+            objectiveId: obj.objectiveId,
+            conditionText: obj.text || slot.labels.join(" / "),
+            tier,
+            taskStatus: rq.status,
+            isKappaRequired: false,
+            isRepeatable: true,
+          });
+        }
+      }
+    }
+  }
+
+  return Array.from(bySignature.values());
+}
+
+export function collectProtectedRaidConstraintGroups(
+  index: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  inventoryStacks?: readonly RequiredItemInventoryStackDto[] | null,
+  options: ItemAllocationOptions = {}
+): ItemAllocationGroup[] {
+  const demands = collectProtectedRaidConstraintDemands(
+    index,
+    statusMaps,
+    options,
+    inventoryStacks
+  );
+  if (demands.length === 0) {
+    return [];
+  }
+
+  const emptyQualifiers: ItemQualifierInfo = {
+    dogtagLevel: null,
+    minDurability: null,
+    maxDurability: null,
+    isEncoded: false,
+  };
+
+  return demands.map((d) => {
+    const key = `RaidConstraint|${d.signature}`;
+    const commitment: ItemAllocationCommitment = {
+      id: `raidConstraint|${d.taskId}|${d.objectiveId}|${d.signature}`,
+      groupKey: key,
+      source: "task",
+      tier: d.tier,
+      taskId: d.taskId,
+      taskTitle: d.taskTitle,
+      traderId: d.traderId,
+      traderName: d.traderName,
+      objectiveId: d.objectiveId,
+      objectiveType: "RaidConstraint",
+      isKappaRequired: d.isKappaRequired,
+      isNextHideoutStage: false,
+      isRepeatable: d.isRepeatable,
+      foundInRaid: false,
+      totalRequired: 1,
+      alreadyHandedOver: 0,
+      remainingNeeded: 1,
+      allocatedFromStash: 0,
+      shortage: 1,
+      taskStatus: d.taskStatus,
+    };
+
+    return {
+      key,
+      title: resolveGroupTitle(d.targetItemTpls, d.targetItemLabels, d.conditionText),
+      isCurrency: d.targetItemTpls.some((t) => CURRENCY_TEMPLATE_IDS.has(t.toLowerCase())),
+      targetItemTpls: d.targetItemTpls,
+      targetItemLabels: d.targetItemLabels,
+      qualifiers: emptyQualifiers,
+      hasFirRequirement: false,
+      hasKappaRequirement: d.isKappaRequired,
+      hasActiveRequirement: d.tier === "active",
+      hasTaskSource: true,
+      hasHideoutSource: false,
+      totalNeeded: 1,
+      firNeeded: 0,
+      nonFirNeeded: 1,
+      taskNeeded: 1,
+      hideoutNeeded: 0,
+      isContended: false,
+      inStashTotal: 0,
+      inStashFir: 0,
+      equippedTotal: 0,
+      equippedFir: 0,
+      allocatedTotal: 0,
+      shortageTotal: 1,
+      activeNeeded: d.tier === "active" ? 1 : 0,
+      activeAllocated: 0,
+      activeShortage: d.tier === "active" ? 1 : 0,
+      commitments: [commitment],
+    };
+  });
 }
 
 /**
@@ -914,6 +1571,21 @@ export function buildItemAllocations(
     }
   }
 
+  // Hidden locked tasks must not reserve stock ahead of visible hideout upgrades.
+  if (options.currentTasksOnly) {
+    for (const [key, meta] of groupMetaByKey) {
+      meta.commitments = meta.commitments.filter(
+        (c) =>
+          c.tier === "active" ||
+          c.tier === "available" ||
+          (c.taskId !== null &&
+            options.pinnedTaskIds?.has(c.taskId) &&
+            c.taskStatus !== TaskStatus.Success)
+      );
+      if (!meta.commitments.length) groupMetaByKey.delete(key);
+    }
+  }
+
   // 2. Collect upcoming hideout item requirements & pinned craft commitments
   if (sourceFilter !== "tasks") {
     const emptyHideoutQualifiers: ItemQualifierInfo = {
@@ -1114,7 +1786,25 @@ export function buildItemAllocations(
         const firCount = Math.min(tool.maxTotal, tool.maxFir);
         const nonFirCount = Math.max(0, tool.maxTotal - firCount);
 
-        if (firCount > 0) {
+        // Align with buildGlobalPinnedLootList: reusable craft tools share physical units with
+        // non-tool commitments of the same FIR bucket (Math.max(maxToolNeeded, nonToolNeeded))
+        // rather than double-reserving tool + consumed when 1 tool can run the craft first.
+        let existingFir = 0;
+        let existingNonFir = 0;
+        for (const c of group.commitments) {
+          if (c.objectiveType === "CraftTool" || c.remainingNeeded <= 0) continue;
+          const isUnpinnedLockedTask =
+            c.source === "task" &&
+            c.tier === "locked" &&
+            !(c.taskId && options.pinnedTaskIds?.has(c.taskId));
+          if (isUnpinnedLockedTask) continue;
+          if (c.foundInRaid) existingFir += c.remainingNeeded;
+          else existingNonFir += c.remainingNeeded;
+        }
+        const netFirCount = Math.max(0, firCount - existingFir);
+        const netNonFirCount = Math.max(0, nonFirCount - existingNonFir);
+
+        if (netFirCount > 0) {
           group.commitments.push({
             id: `craft|tool|${lower}|fir`,
             groupKey: sig,
@@ -1131,16 +1821,16 @@ export function buildItemAllocations(
             hideoutAreaType: primary.areaType,
             hideoutStageLevel: primary.requiredAreaLevel,
             foundInRaid: true,
-            totalRequired: firCount,
+            totalRequired: netFirCount,
             alreadyHandedOver: 0,
-            remainingNeeded: firCount,
+            remainingNeeded: netFirCount,
             allocatedFromStash: 0,
-            shortage: firCount,
+            shortage: netFirCount,
             taskStatus: null,
           });
         }
 
-        if (nonFirCount > 0) {
+        if (netNonFirCount > 0) {
           group.commitments.push({
             id: `craft|tool|${lower}|any`,
             groupKey: sig,
@@ -1157,11 +1847,11 @@ export function buildItemAllocations(
             hideoutAreaType: primary.areaType,
             hideoutStageLevel: primary.requiredAreaLevel,
             foundInRaid: false,
-            totalRequired: nonFirCount,
+            totalRequired: netNonFirCount,
             alreadyHandedOver: 0,
-            remainingNeeded: nonFirCount,
+            remainingNeeded: netNonFirCount,
             allocatedFromStash: 0,
-            shortage: nonFirCount,
+            shortage: netNonFirCount,
             taskStatus: null,
           });
         }
@@ -1182,6 +1872,22 @@ export function buildItemAllocations(
   const tplSetByKey = new Map<string, Set<string>>();
   for (const [key, meta] of groupMetaByKey.entries()) {
     tplSetByKey.set(key, new Set(meta.targetItemTpls.map((t) => t.trim().toLowerCase())));
+  }
+
+  const poolByTpl = new Map<string, typeof pool>();
+  for (const entry of pool) {
+    const bucket = poolByTpl.get(entry.tplLower);
+    if (bucket) bucket.push(entry);
+    else poolByTpl.set(entry.tplLower, [entry]);
+  }
+  const poolByGroup = new Map<string, typeof pool>();
+  for (const [key, tpls] of tplSetByKey) {
+    poolByGroup.set(
+      key,
+      Array.from(tpls)
+        .flatMap((tpl) => poolByTpl.get(tpl) ?? [])
+        .sort((a, b) => a.idx - b.idx)
+    );
   }
 
   const allCommitments: Array<{ commitment: ItemAllocationCommitment; meta: GroupMeta }> = [];
@@ -1271,7 +1977,7 @@ export function buildItemAllocations(
 
   const tryAugmentUnit = (c: ItemAllocationCommitment, m: GroupMeta): boolean => {
     const matchingRootIndices: number[] = [];
-    for (const entry of pool) {
+    for (const entry of poolByGroup.get(m.key) ?? []) {
       if (canEntrySatisfy(entry, c, m)) {
         matchingRootIndices.push(entry.idx);
       }
@@ -1317,7 +2023,7 @@ export function buildItemAllocations(
         const holderMeta = metaByCommitment.get(holder);
         if (!holderMeta) continue;
 
-        const holderCandidates = pool.filter(
+        const holderCandidates = (poolByGroup.get(holderMeta.key) ?? []).filter(
           (entry) => !visitedPool.has(entry.idx) && canEntrySatisfy(entry, holder, holderMeta)
         );
         holderCandidates.sort((a, b) => {
@@ -1369,7 +2075,7 @@ export function buildItemAllocations(
     const tplSet = tplSetByKey.get(meta.key);
     if (!tplSet) continue;
 
-    const candidates = pool.filter(
+    const candidates = (poolByGroup.get(meta.key) ?? []).filter(
       (entry) => entry.remaining > 0 && canEntrySatisfy(entry, commitment, meta)
     );
 
@@ -1439,7 +2145,7 @@ export function buildItemAllocations(
     let inStashFir = 0;
     let equippedTotal = 0;
     let equippedFir = 0;
-    for (const entry of pool) {
+    for (const entry of poolByGroup.get(meta.key) ?? []) {
       if (stackMatchesQualifiers(tplSet, meta.qualifiers, entry.stack)) {
         inStashTotal += entry.stack.count;
         const eq = getStackEquippedCount(entry.stack);
@@ -1527,11 +2233,154 @@ export function buildItemAllocations(
     return a.title.localeCompare(b.title);
   });
 
+  const protectedGearGroups = collectProtectedRaidConstraintGroups(
+    index,
+    statusMaps,
+    inventoryStacks,
+    options
+  );
+
   return {
     groups,
     currencyGroups: groups.filter((g) => g.isCurrency),
     itemGroups: groups.filter((g) => !g.isCurrency),
+    protectedGearGroups,
   };
+}
+
+export function evaluateGunsmithSpecPartRows(
+  spec: Pick<
+    TaskWeaponAssemblyRequirementDto,
+    "containsItemTpls" | "containsItemLabels" | "requiredCategoryIds" | "requiredCategoryLabels"
+  >,
+  readinessOrStacks:
+    | Pick<GunsmithReadinessResult, "partOwnedByTpl" | "partEquippedByTpl" | "categoryOwnedById">
+    | readonly RequiredItemInventoryStackDto[]
+    | null
+    | undefined,
+  categoryCounts?: Readonly<Record<string, RequiredItemCategoryCountDto>> | null
+): GunsmithSpecRowEvaluationResult {
+  const totalByLowerTpl = new Map<string, number>();
+  const equippedByLowerTpl = new Map<string, number>();
+  const totalByLowerCategory = new Map<string, number>();
+
+  if (Array.isArray(readinessOrStacks)) {
+    for (const stack of readinessOrStacks) {
+      const lower = stack.templateId?.trim().toLowerCase();
+      if (!lower || stack.count <= 0) continue;
+      totalByLowerTpl.set(lower, (totalByLowerTpl.get(lower) ?? 0) + stack.count);
+      const eq = getStackEquippedCount(stack);
+      if (eq > 0) {
+        equippedByLowerTpl.set(lower, (equippedByLowerTpl.get(lower) ?? 0) + eq);
+      }
+    }
+    if (categoryCounts) {
+      for (const [catId, counts] of Object.entries(categoryCounts)) {
+        const lower = catId.trim().toLowerCase();
+        if (lower && counts) {
+          totalByLowerCategory.set(lower, Math.max(0, counts.total ?? 0));
+        }
+      }
+    }
+  } else if (readinessOrStacks) {
+    const r = readinessOrStacks as Pick<
+      GunsmithReadinessResult,
+      "partOwnedByTpl" | "partEquippedByTpl" | "categoryOwnedById"
+    >;
+    for (const [tpl, count] of Object.entries(r.partOwnedByTpl ?? {})) {
+      const lower = tpl.trim().toLowerCase();
+      if (lower) {
+        totalByLowerTpl.set(lower, Math.max(totalByLowerTpl.get(lower) ?? 0, count));
+      }
+    }
+    for (const [tpl, count] of Object.entries(r.partEquippedByTpl ?? {})) {
+      const lower = tpl.trim().toLowerCase();
+      if (lower) {
+        equippedByLowerTpl.set(lower, Math.max(equippedByLowerTpl.get(lower) ?? 0, count));
+      }
+    }
+    for (const [catId, count] of Object.entries(r.categoryOwnedById ?? {})) {
+      const lower = catId.trim().toLowerCase();
+      if (lower) {
+        totalByLowerCategory.set(lower, Math.max(totalByLowerCategory.get(lower) ?? 0, count));
+      }
+    }
+  }
+
+  const remainingTpl = new Map(totalByLowerTpl);
+  const remainingEquipped = new Map<string, number>();
+  for (const [lower, total] of totalByLowerTpl.entries()) {
+    remainingEquipped.set(lower, Math.min(total, equippedByLowerTpl.get(lower) ?? 0));
+  }
+  const remainingCat = new Map(totalByLowerCategory);
+
+  const partTpls = spec.containsItemTpls ?? [];
+  const partLabels =
+    spec.containsItemLabels && spec.containsItemLabels.length > 0
+      ? spec.containsItemLabels
+      : partTpls;
+  const rowCount = Math.max(partTpls.length, partLabels.length);
+  const partRows: GunsmithPartRowEvaluation[] = [];
+
+  for (let idx = 0; idx < rowCount; idx++) {
+    const tpl = partTpls[idx]?.trim() ?? "";
+    const lower = tpl.toLowerCase();
+    const label = partLabels[idx]?.trim() || tpl;
+    const totalOwned = lower ? (totalByLowerTpl.get(lower) ?? 0) : 0;
+    const rem = lower ? (remainingTpl.get(lower) ?? 0) : 0;
+    const allocatedCount = rem >= 1 ? 1 : 0;
+    if (allocatedCount > 0 && lower) {
+      remainingTpl.set(lower, rem - allocatedCount);
+    }
+    const remEq = lower ? (remainingEquipped.get(lower) ?? 0) : 0;
+    const allocatedEquippedCount = allocatedCount > 0 && remEq >= 1 ? 1 : 0;
+    if (allocatedEquippedCount > 0 && lower) {
+      remainingEquipped.set(lower, remEq - allocatedEquippedCount);
+    }
+
+    partRows.push({
+      index: idx,
+      tpl,
+      label,
+      requiredCount: 1,
+      allocatedCount,
+      allocatedEquippedCount,
+      totalOwnedForTpl: totalOwned,
+      satisfied: allocatedCount >= 1,
+    });
+  }
+
+  const catIds = spec.requiredCategoryIds ?? [];
+  const catLabels =
+    spec.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
+      ? spec.requiredCategoryLabels
+      : catIds;
+  const catRowCount = Math.max(catIds.length, catLabels.length);
+  const categoryRows: GunsmithCategoryRowEvaluation[] = [];
+
+  for (let idx = 0; idx < catRowCount; idx++) {
+    const categoryId = catIds[idx]?.trim() ?? "";
+    const lower = categoryId.toLowerCase();
+    const label = catLabels[idx]?.trim() || categoryId;
+    const totalOwned = lower ? (totalByLowerCategory.get(lower) ?? 0) : 0;
+    const rem = lower ? (remainingCat.get(lower) ?? 0) : 0;
+    const allocatedCount = rem >= 1 ? 1 : 0;
+    if (allocatedCount > 0 && lower) {
+      remainingCat.set(lower, rem - allocatedCount);
+    }
+
+    categoryRows.push({
+      index: idx,
+      categoryId,
+      label,
+      requiredCount: 1,
+      allocatedCount,
+      totalOwnedForCategory: totalOwned,
+      satisfied: allocatedCount >= 1,
+    });
+  }
+
+  return { partRows, categoryRows };
 }
 
 export function computeGunsmithReadiness(
@@ -1562,6 +2411,10 @@ export function computeGunsmithReadiness(
   }
 
   const remainingStashByTpl = new Map<string, number>(stashTotalByTpl);
+  const remainingEquippedByTpl = new Map<string, number>();
+  for (const [lower, total] of stashTotalByTpl.entries()) {
+    remainingEquippedByTpl.set(lower, Math.min(total, equippedTotalByTpl.get(lower) ?? 0));
+  }
   const remainingCategoryById = new Map<string, number>(categoryTotalById);
 
   const taskId = entry.task?.taskId;
@@ -1577,6 +2430,10 @@ export function computeGunsmithReadiness(
   const items: GunsmithReadinessItem[] = [];
   const itemByKey = new Map<string, GunsmithReadinessItem>();
   const seenBaseEquippedLower = new Set<string>();
+  const partRowEvaluations: GunsmithPartRowEvaluation[] = [];
+  const categoryRowEvaluations: GunsmithCategoryRowEvaluation[] = [];
+  const partRowEvaluationsByObjectiveId: Record<string, GunsmithPartRowEvaluation[]> = {};
+  const categoryRowEvaluationsByObjectiveId: Record<string, GunsmithCategoryRowEvaluation[]> = {};
 
   let totalChecks = 0;
   let ownedCount = 0;
@@ -1656,18 +2513,55 @@ export function computeGunsmithReadiness(
       }
     }
 
-    // 2. Required mod parts for THIS objective: count occurrences per template ID
-    const objPartCounts = new Map<string, { tpl: string; needed: number }>();
-    for (const rawTpl of spec.containsItemTpls ?? []) {
-      const tpl = rawTpl.trim();
+    // 2. Required mod parts for THIS objective: consume per-row sequentially across duplicate template IDs
+    const rawPartTpls = spec.containsItemTpls ?? [];
+    const rawPartLabels =
+      spec.containsItemLabels && spec.containsItemLabels.length > 0
+        ? spec.containsItemLabels
+        : rawPartTpls;
+    const objPartRows: GunsmithPartRowEvaluation[] = [];
+    const objPartCounts = new Map<string, { tpl: string; needed: number; claimed: number }>();
+
+    for (let pIdx = 0; pIdx < rawPartTpls.length; pIdx++) {
+      const tpl = rawPartTpls[pIdx]?.trim() ?? "";
       const lower = tpl.toLowerCase();
       if (!tpl) continue;
+      const label = rawPartLabels[pIdx]?.trim() || tpl;
+      const total = stashTotalByTpl.get(lower) ?? 0;
+      const rem = remainingStashByTpl.get(lower) ?? 0;
+      const allocatedCount = rem >= 1 ? 1 : 0;
+      if (allocatedCount > 0) {
+        remainingStashByTpl.set(lower, rem - allocatedCount);
+      }
+      const remEq = remainingEquippedByTpl.get(lower) ?? 0;
+      const allocatedEquippedCount = allocatedCount > 0 && remEq >= 1 ? 1 : 0;
+      if (allocatedEquippedCount > 0) {
+        remainingEquippedByTpl.set(lower, remEq - allocatedEquippedCount);
+      }
+
+      const rowEval: GunsmithPartRowEvaluation = {
+        index: pIdx,
+        tpl,
+        label,
+        requiredCount: 1,
+        allocatedCount,
+        allocatedEquippedCount,
+        totalOwnedForTpl: total,
+        satisfied: allocatedCount >= 1,
+      };
+      objPartRows.push(rowEval);
+      partRowEvaluations.push(rowEval);
+
       const existing = objPartCounts.get(lower);
       if (existing) {
         existing.needed += 1;
+        existing.claimed += allocatedCount;
       } else {
-        objPartCounts.set(lower, { tpl, needed: 1 });
+        objPartCounts.set(lower, { tpl, needed: 1, claimed: allocatedCount });
       }
+    }
+    if (obj.objectiveId) {
+      partRowEvaluationsByObjectiveId[obj.objectiveId] = objPartRows;
     }
 
     for (const [lower, part] of objPartCounts.entries()) {
@@ -1692,36 +2586,61 @@ export function computeGunsmithReadiness(
         items.push(item);
       }
 
-      const rem = remainingStashByTpl.get(lower) ?? 0;
-      const claimed = Math.min(part.needed, rem);
-      remainingStashByTpl.set(lower, rem - claimed);
       totalChecks += part.needed;
-      ownedCount += claimed;
+      ownedCount += part.claimed;
     }
 
-    // 3. Required categories for THIS objective: count occurrences per category ID
-    const objCategoryCounts = new Map<string, { catId: string; needed: number }>();
-    for (const rawCat of spec.requiredCategoryIds ?? []) {
-      const catId = rawCat.trim();
+    // 3. Required categories for THIS objective: consume per-row sequentially across duplicate category IDs
+    const rawCatIds = spec.requiredCategoryIds ?? [];
+    const rawCatLabels =
+      spec.requiredCategoryLabels && spec.requiredCategoryLabels.length > 0
+        ? spec.requiredCategoryLabels
+        : rawCatIds;
+    const objCatRows: GunsmithCategoryRowEvaluation[] = [];
+    const objCategoryCounts = new Map<string, { catId: string; needed: number; claimed: number }>();
+
+    for (let cIdx = 0; cIdx < rawCatIds.length; cIdx++) {
+      const catId = rawCatIds[cIdx]?.trim() ?? "";
       const lower = catId.toLowerCase();
       if (!catId) continue;
+      const label = rawCatLabels[cIdx]?.trim() || catId;
+      const total = categoryTotalById.get(lower) ?? 0;
+      const rem = remainingCategoryById.get(lower) ?? 0;
+      const allocatedCount = rem >= 1 ? 1 : 0;
+      if (allocatedCount > 0) {
+        remainingCategoryById.set(lower, rem - allocatedCount);
+      }
+
+      const catEval: GunsmithCategoryRowEvaluation = {
+        index: cIdx,
+        categoryId: catId,
+        label,
+        requiredCount: 1,
+        allocatedCount,
+        totalOwnedForCategory: total,
+        satisfied: allocatedCount >= 1,
+      };
+      objCatRows.push(catEval);
+      categoryRowEvaluations.push(catEval);
+
       const existing = objCategoryCounts.get(lower);
       if (existing) {
         existing.needed += 1;
+        existing.claimed += allocatedCount;
       } else {
-        objCategoryCounts.set(lower, { catId, needed: 1 });
+        objCategoryCounts.set(lower, { catId, needed: 1, claimed: allocatedCount });
       }
+    }
+    if (obj.objectiveId) {
+      categoryRowEvaluationsByObjectiveId[obj.objectiveId] = objCatRows;
     }
 
     for (const [lower, cat] of objCategoryCounts.entries()) {
       const total = categoryTotalById.get(lower) ?? 0;
       categoryOwnedById[cat.catId] = total;
 
-      const rem = remainingCategoryById.get(lower) ?? 0;
-      const claimed = Math.min(cat.needed, rem);
-      remainingCategoryById.set(lower, rem - claimed);
       totalChecks += cat.needed;
-      ownedCount += claimed;
+      ownedCount += cat.claimed;
     }
   }
 
@@ -1746,6 +2665,10 @@ export function computeGunsmithReadiness(
     partEquippedByTpl,
     categoryOwnedById,
     items,
+    partRowEvaluations,
+    categoryRowEvaluations,
+    partRowEvaluationsByObjectiveId,
+    categoryRowEvaluationsByObjectiveId,
   };
 }
 

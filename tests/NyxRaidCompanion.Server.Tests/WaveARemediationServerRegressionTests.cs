@@ -570,7 +570,7 @@ public sealed class WaveARemediationServerRegressionTests
             File.WriteAllText(corruptPath, "{not-valid-json");
 
             var corruptStore = new TaskNotesStore(corruptPath, logger);
-            Assert.Empty(corruptStore.GetNotes(ProfileAId));
+            Assert.Throws<IOException>(() => corruptStore.GetNotes(ProfileAId));
 
             corruptStore.SetNote(ProfileAId, "task-recovered", "Fresh note");
             var backups = Directory.GetFiles(tempDir.FullName, "corrupt-notes.json.corrupt.*.bak");
@@ -586,7 +586,7 @@ public sealed class WaveARemediationServerRegressionTests
             var readerWriterStore = new TaskNotesStore(lockedPath, logger);
             using (var exclusiveLock = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                Assert.Empty(readerWriterStore.GetNotes(ProfileAId));
+                Assert.Throws<IOException>(() => readerWriterStore.GetNotes(ProfileAId));
                 Assert.Throws<IOException>(() => readerWriterStore.SetNote(ProfileBId, "task-b", "Attempt while locked"));
             }
 
@@ -984,17 +984,24 @@ public sealed class WaveARemediationServerRegressionTests
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(initialRequest);
             Assert.Equal(StatusCodes.Status200OK, initialRequest.Response.StatusCode);
             var etag = initialRequest.Response.Headers.ETag.ToString();
-            Assert.StartsWith("\"", etag, StringComparison.Ordinal);
+            Assert.StartsWith("W/\"", etag, StringComparison.Ordinal);
+            var strongPart = etag[2..];
 
             var weakRequest = CreateGetContext(uiServices);
             weakRequest.Request.RouteValues["traderId"] = PraporId;
-            weakRequest.Request.Headers.IfNoneMatch = $"W/{etag}";
+            weakRequest.Request.Headers.IfNoneMatch = etag;
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(weakRequest);
             Assert.Equal(StatusCodes.Status304NotModified, weakRequest.Response.StatusCode);
 
+            var strongRequest = CreateGetContext(uiServices);
+            strongRequest.Request.RouteValues["traderId"] = PraporId;
+            strongRequest.Request.Headers.IfNoneMatch = strongPart;
+            await RaidBoardUiEndpoints.WriteTraderAvatarAsync(strongRequest);
+            Assert.Equal(StatusCodes.Status304NotModified, strongRequest.Response.StatusCode);
+
             var listRequest = CreateGetContext(uiServices);
             listRequest.Request.RouteValues["traderId"] = PraporId;
-            listRequest.Request.Headers.IfNoneMatch = $"\"stale-1\", W/{etag}, \"stale-2\"";
+            listRequest.Request.Headers.IfNoneMatch = $"\"stale-1\", {etag}, \"stale-2\"";
             await RaidBoardUiEndpoints.WriteTraderAvatarAsync(listRequest);
             Assert.Equal(StatusCodes.Status304NotModified, listRequest.Response.StatusCode);
         }

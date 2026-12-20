@@ -22,7 +22,7 @@ public sealed class Spt41HostIntegrationTests
 
         var injectable = typeof(TaskIndexProvider).GetCustomAttribute<Injectable>();
         Assert.NotNull(injectable);
-        Assert.Equal(OnLoadOrder.PostLoad, injectable.TypePriority);
+        Assert.Equal(OnLoadOrder.PostLoad + 100_000, injectable.TypePriority);
     }
 
     [Fact]

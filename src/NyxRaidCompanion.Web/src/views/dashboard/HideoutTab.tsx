@@ -1,29 +1,50 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isCraftRecipePinned } from "../../components/CraftSuggestionsBadge";
 import { IconPin } from "../../components/Icons";
 import { TraderOffersBadge } from "../../components/TraderOffersBadge";
 import {
   computeHideoutUpgradeChain,
+  evaluateCraftReadiness,
+  getAvailableCraftIngredientCount,
   makeHideoutPinKey,
   parseHideoutPinKey,
 } from "../../domain/hideoutIntel";
 import {
   type BuiltTaskIndex,
   formatDurationSeconds,
-  getTaskDisplayTitle,
-  getTaskStatus,
   type LiveStatusMaps,
 } from "../../domain/taskIndex";
 import { evaluateTraderOffersForTpls } from "../../domain/traderOffers";
 import { formatNumber, type Translator } from "../../i18n";
 import { appStore, useAppStore } from "../../state/store";
-import {
-  type HideoutAreaProgressDto,
-  type HideoutProgressResponseDto,
-  TaskStatus,
-} from "../../types/api";
+import type { HideoutAreaProgressDto, HideoutProgressResponseDto } from "../../types/api";
 import { clampPercent, formatCountdown } from "./dashboardUtils";
+
+function remainingStages(area: HideoutAreaProgressDto) {
+  return area.upcomingStages?.length ? area.upcomingStages : area.nextStage ? [area.nextStage] : [];
+}
+function translateWithFallback(
+  t: Translator,
+  key: string,
+  englishFallback: string,
+  params?: Record<string, string | number>
+): string {
+  const res = (t as unknown as (k: string, p?: Record<string, string | number>) => string)(
+    key,
+    params
+  );
+  if (res !== key) {
+    return res;
+  }
+  if (!params) {
+    return englishFallback;
+  }
+  return englishFallback.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = params[name];
+    return value !== undefined ? String(value) : match;
+  });
+}
 
 export interface HideoutTabProps {
   hideoutProgress: HideoutProgressResponseDto | null;
@@ -75,6 +96,8 @@ export function HideoutTab({
   const [unlockedLevelOnly, setUnlockedLevelOnly] = useState(false);
   const [expandedChains, setExpandedChains] = useState<Record<string, boolean>>({});
   const [nowUnix, setNowUnix] = useState(() => Math.floor(Date.now() / 1000));
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
 
   const hasActiveTimer = useMemo(
     () =>
@@ -152,6 +175,24 @@ export function HideoutTab({
     };
   }, [areas, pinnedAreaTypes]);
 
+  const activeCraftAreaTypes = useMemo(() => {
+    const set = new Set<number>();
+    for (const craft of activeCrafts) {
+      if (typeof craft.areaType === "number") {
+        set.add(craft.areaType);
+      }
+    }
+    return set;
+  }, [activeCrafts]);
+
+  const areaLevelByType = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const area of areas) {
+      map.set(area.type, area.currentLevel);
+    }
+    return map;
+  }, [areas]);
+
   const isAreaMaxed = (area: HideoutAreaProgressDto): boolean =>
     area.maxLevel > 0 && area.currentLevel >= area.maxLevel;
 
@@ -163,14 +204,26 @@ export function HideoutTab({
     const visible: HideoutAreaProgressDto[] = [];
     let hiddenCount = 0;
     for (const a of preHide) {
-      if (isAreaMaxed(a)) {
+      const keepVisible =
+        a.type === selectedType ||
+        a.type === state.selectedHideoutAreaType ||
+        activeCraftAreaTypes.has(a.type);
+      if (isAreaMaxed(a) && !keepVisible) {
         hiddenCount++;
       } else {
         visible.push(a);
       }
     }
     return { filteredAreas: visible, hiddenMaxedCount: hiddenCount };
-  }, [areas, statusFilter, pinnedAreaTypes, hideCompleted]);
+  }, [
+    areas,
+    statusFilter,
+    pinnedAreaTypes,
+    hideCompleted,
+    selectedType,
+    state.selectedHideoutAreaType,
+    activeCraftAreaTypes,
+  ]);
 
   useEffect(() => {
     const targetAreaType = state.selectedHideoutAreaType;
@@ -207,6 +260,19 @@ export function HideoutTab({
 
   const activeArea = filteredAreas.find((a) => a.type === selectedType) ?? filteredAreas[0] ?? null;
 
+  useEffect(() => {
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  }, [activeArea?.type]);
+
+  const handleSelectStation = (areaType: number) => {
+    setSelectedType(areaType);
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
+      detailPaneRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  };
+
   const stationCrafts = useMemo(() => {
     if (!activeArea || !hideoutProgress?.craftRecipes?.length) {
       return { allCount: 0, recipes: [] };
@@ -216,33 +282,23 @@ export function HideoutTab({
 
     const evaluated = forStation
       .map((recipe) => {
-        const stationLocked = recipe.requiredAreaLevel > activeArea.currentLevel;
-        const missingTasks: Array<{ taskId: string; title: string }> = [];
-        const seenTids = new Set<string>();
-        const isTaskLocked = Boolean(recipe.isLocked && !recipe.isUnlocked);
-        const requiredTaskIds = recipe.isUnlocked ? [] : (recipe.requiredTaskIds ?? []);
-        for (const rawTid of requiredTaskIds) {
-          const tid = rawTid.trim();
-          if (!tid || seenTids.has(tid)) continue;
-          if (getTaskStatus(tid, effectiveStatusMaps) !== TaskStatus.Success) {
-            seenTids.add(tid);
-            const task = effectiveTaskIndex?.taskById.get(tid);
-            missingTasks.push({
-              taskId: tid,
-              title: task ? getTaskDisplayTitle(task) : tid,
-            });
-          }
-        }
-        const ingredients = recipe.ingredients ?? [];
-        const ingredientsReady = ingredients.every((ing) => ing.inStashCount >= ing.count);
-        const canCraftNow =
-          !stationLocked && !isTaskLocked && missingTasks.length === 0 && ingredientsReady;
+        const readiness = evaluateCraftReadiness(
+          recipe,
+          areaLevelByType,
+          effectiveTaskIndex,
+          effectiveStatusMaps
+        );
+        const missingTasks = readiness.missingTaskIds.map((taskId, idx) => ({
+          taskId,
+          title: readiness.missingTaskTitles[idx] ?? taskId,
+        }));
 
         return {
           recipe,
-          stationLocked,
+          stationLocked: !readiness.stationReady,
           missingTasks,
-          canCraftNow,
+          hasBusyToolBlock: readiness.hasBusyToolBlock,
+          canCraftNow: readiness.canCraftNow,
         };
       })
       .filter((entry) => {
@@ -268,6 +324,7 @@ export function HideoutTab({
     return { allCount: forStation.length, recipes: evaluated };
   }, [
     activeArea,
+    areaLevelByType,
     hideoutProgress?.craftRecipes,
     craftSearch,
     craftableNowOnly,
@@ -309,6 +366,46 @@ export function HideoutTab({
     { id: "pinned", label: t("hideout.filterPinned", { count: filterCounts.pinned }) },
   ];
 
+  const stages = activeArea ? remainingStages(activeArea) : [];
+  const stageKeys = activeArea
+    ? stages.map((stage) => makeHideoutPinKey(activeArea.type, stage.level))
+    : [];
+  const allPinned = stageKeys.every((key) => state.pinnedHideoutTargets.has(key));
+  const pinNextButton = (area: HideoutAreaProgressDto, compact: boolean) => {
+    const next = remainingStages(area)[0];
+    if (!next) return null;
+    const pinned = state.pinnedHideoutTargets.has(makeHideoutPinKey(area.type, next.level));
+    const label = pinned
+      ? translateWithFallback(t, "hideout.unpinNext", "Unpin Next (Lv {level})", {
+          level: next.level,
+        })
+      : translateWithFallback(t, "hideout.pinNext", "Pin Next (Lv {level})", { level: next.level });
+    return (
+      <button
+        type="button"
+        class={pinned ? "nrc-pin-btn is-compact is-pinned" : "nrc-pin-btn is-compact"}
+        title={`${area.name} · ${label}`}
+        aria-label={`${area.name} · ${label}`}
+        aria-pressed={pinned}
+        style={
+          pinned
+            ? {
+                color: "var(--nrc-gold-bright)",
+                borderColor: "var(--nrc-gold)",
+                background: "var(--nrc-gold-dim)",
+              }
+            : undefined
+        }
+        onClick={(e) => {
+          e.stopPropagation();
+          appStore.togglePinHideout(area.type, next.level);
+        }}
+      >
+        <IconPin size={13} filled={pinned} />
+        {!compact && label}
+      </button>
+    );
+  };
   const toggleChainExpanded = (pinKey: string) => {
     setExpandedChains((prev) => ({ ...prev, [pinKey]: !prev[pinKey] }));
   };
@@ -456,61 +553,67 @@ export function HideoutTab({
                 const countdown = area.isConstructing
                   ? formatCountdown(area.completeTimeUnix, nowUnix)
                   : "";
-                const hasPinned = pinnedAreaTypes.has(area.type);
-
+                const next = remainingStages(area)[0];
+                const hasPinned =
+                  pinnedAreaTypes.has(area.type) &&
+                  (!next ||
+                    !state.pinnedHideoutTargets.has(makeHideoutPinKey(area.type, next.level)));
                 return (
-                  <button
-                    key={area.type}
-                    type="button"
-                    aria-pressed={active}
-                    class={`nrc-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
-                    onClick={() => setSelectedType(area.type)}
-                  >
-                    <div class="nrc-task-row-top">
-                      <strong>{area.name}</strong>
-                      <div class="nrc-tag-row">
-                        {hasPinned && (
-                          <span class="nrc-gold-text" title={t("pin.pinned")}>
-                            <IconPin size={11} filled />
+                  <div key={area.type} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <button
+                      style={{ flex: 1, minWidth: 0 }}
+                      type="button"
+                      aria-pressed={active}
+                      class={`nrc-hideout-card ${active ? "is-active" : ""} ${area.isConstructing ? "is-constructing" : ""} ${area.canUpgradeNow ? "is-ready" : ""}`}
+                      onClick={() => handleSelectStation(area.type)}
+                    >
+                      <div class="nrc-task-row-top">
+                        <strong>{area.name}</strong>
+                        <div class="nrc-tag-row">
+                          {hasPinned && (
+                            <span class="nrc-gold-text" title={t("pin.pinned")}>
+                              <IconPin size={11} filled />
+                            </span>
+                          )}
+                          {area.canUpgradeNow && (
+                            <span class="nrc-status-badge is-complete is-compact">
+                              {t("hideout.readyToBuild")}
+                            </span>
+                          )}
+                          <span class="nrc-mono nrc-text-xs">
+                            {t("common.levelShortRange", {
+                              current: area.currentLevel,
+                              max: area.maxLevel,
+                            })}
                           </span>
-                        )}
-                        {area.canUpgradeNow && (
-                          <span class="nrc-status-badge is-complete is-compact">
-                            {t("hideout.readyToBuild")}
-                          </span>
-                        )}
-                        <span class="nrc-mono nrc-text-xs">
-                          {t("common.levelShortRange", {
-                            current: area.currentLevel,
-                            max: area.maxLevel,
-                          })}
-                        </span>
+                        </div>
                       </div>
-                    </div>
-                    <div class="nrc-progress-track is-thin">
-                      <div
-                        class={`nrc-progress-fill ${pct === 100 ? "is-complete" : ""}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div class="nrc-text-xs nrc-text-muted">
-                      {area.isConstructing
-                        ? countdown
-                          ? t("hideout.constructingTime", { duration: countdown })
-                          : t("dashboard.constructing")
-                        : t("hideout.stageProgress", {
-                            current: area.currentLevel,
-                            max: area.maxLevel,
-                          })}
-                    </div>
-                  </button>
+                      <div class="nrc-progress-track is-thin">
+                        <div
+                          class={`nrc-progress-fill ${pct === 100 ? "is-complete" : ""}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <div class="nrc-text-xs nrc-text-muted">
+                        {area.isConstructing
+                          ? countdown
+                            ? t("hideout.constructingTime", { duration: countdown })
+                            : t("dashboard.constructing")
+                          : t("hideout.stageProgress", {
+                              current: area.currentLevel,
+                              max: area.maxLevel,
+                            })}
+                      </div>
+                    </button>
+                    {pinNextButton(area, true)}
+                  </div>
                 );
               })
             )}
           </div>
         </div>
 
-        <div class="nrc-detail-pane">
+        <div class="nrc-detail-pane" ref={detailPaneRef}>
           {!activeArea ? (
             <div class="nrc-empty-state">
               <strong>
@@ -540,7 +643,7 @@ export function HideoutTab({
               </div>
             </div>
           ) : (
-            <div class="nrc-detail-pane-scroll">
+            <div class="nrc-detail-pane-scroll" ref={detailScrollRef}>
               <div class="nrc-detail-hero">
                 <div class="nrc-task-row-top">
                   <h3 class="nrc-detail-title">{activeArea.name}</h3>
@@ -564,6 +667,34 @@ export function HideoutTab({
                         max: activeArea.maxLevel,
                       })}
                     </span>
+                    {stages.length > 0 && (
+                      <>
+                        {pinNextButton(activeArea, false)}
+                        <button
+                          type="button"
+                          class={
+                            allPinned
+                              ? "nrc-pin-btn is-compact is-pinned"
+                              : "nrc-pin-btn is-compact"
+                          }
+                          aria-pressed={allPinned}
+                          onClick={() =>
+                            allPinned
+                              ? appStore.unpinHideoutTargets(stageKeys)
+                              : appStore.pinHideoutTargets(stageKeys)
+                          }
+                        >
+                          {allPinned
+                            ? translateWithFallback(t, "hideout.unpinAll", "Unpin All")
+                            : translateWithFallback(
+                                t,
+                                "hideout.pinAllStages",
+                                "Pin All Stages ({count})",
+                                { count: stages.length }
+                              )}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
                 {activeArea.currentStageDescription && (
@@ -572,13 +703,6 @@ export function HideoutTab({
               </div>
 
               {(() => {
-                const stages =
-                  activeArea.upcomingStages.length > 0
-                    ? activeArea.upcomingStages
-                    : activeArea.nextStage
-                      ? [activeArea.nextStage]
-                      : [];
-
                 if (stages.length === 0) {
                   return <p class="nrc-ok-text">{t("dashboard.maxStationLevel")}</p>;
                 }
@@ -677,6 +801,7 @@ export function HideoutTab({
                                       statusMaps: effectiveStatusMaps,
                                       traderStatusById: state.traderStatusById,
                                       inventoryStacks: state.inventoryStacks,
+                                      cashBalances: state.cashBalances,
                                       localeCode: locale,
                                     })
                                   : [];
@@ -963,7 +1088,13 @@ export function HideoutTab({
                   ) : (
                     <div class="nrc-station-crafts-list">
                       {stationCrafts.recipes.map(
-                        ({ recipe, stationLocked, missingTasks, canCraftNow }) => {
+                        ({
+                          recipe,
+                          stationLocked,
+                          missingTasks,
+                          hasBusyToolBlock,
+                          canCraftNow,
+                        }) => {
                           const duration = formatDurationSeconds(recipe.productionTimeSeconds);
                           const isPinned = isCraftRecipePinned(
                             state.pinnedCraftIds,
@@ -984,11 +1115,21 @@ export function HideoutTab({
                                   )}
                                 </div>
                                 <div class="nrc-tag-row">
-                                  {canCraftNow && (
+                                  {canCraftNow ? (
                                     <span class="nrc-status-badge is-complete is-compact">
                                       {t("overview.craftableNow")}
                                     </span>
-                                  )}
+                                  ) : hasBusyToolBlock &&
+                                    !stationLocked &&
+                                    missingTasks.length === 0 ? (
+                                    <span class="nrc-craft-status is-blocked">
+                                      {translateWithFallback(
+                                        t,
+                                        "craft.busyToolBlocked",
+                                        "Tool in Active Craft"
+                                      )}
+                                    </span>
+                                  ) : null}
                                   <span
                                     class={`nrc-craft-status ${stationLocked ? "is-blocked" : "is-ready"}`}
                                   >
@@ -1040,7 +1181,13 @@ export function HideoutTab({
                               {(recipe.ingredients ?? []).length > 0 && (
                                 <div class="nrc-station-craft-ings">
                                   {(recipe.ingredients ?? []).map((ing, idx) => {
-                                    const met = ing.inStashCount >= ing.count;
+                                    const availableCount = getAvailableCraftIngredientCount(ing);
+                                    const met = availableCount >= ing.count;
+                                    const isBusyTool = Boolean(
+                                      ing.isTool &&
+                                        ing.inStashCount >= ing.count &&
+                                        availableCount < ing.count
+                                    );
                                     return (
                                       <span
                                         key={`${recipe.recipeId}-${ing.templateId}-${idx}`}
@@ -1050,7 +1197,7 @@ export function HideoutTab({
                                         <span
                                           class={`nrc-mono ${met ? "nrc-ok-text" : "nrc-warn-text"}`}
                                         >
-                                          {formatNumber(ing.inStashCount, locale)}/
+                                          {formatNumber(availableCount, locale)}/
                                           {formatNumber(ing.count, locale)}
                                         </span>
                                         {ing.requiresFoundInRaid && (
@@ -1060,7 +1207,13 @@ export function HideoutTab({
                                         )}
                                         {ing.isTool && (
                                           <span class="nrc-craft-tool-tag">
-                                            {t("craft.toolTag")}
+                                            {isBusyTool
+                                              ? translateWithFallback(
+                                                  t,
+                                                  "craft.busyToolBlocked",
+                                                  "Tool in Active Craft"
+                                                )
+                                              : t("craft.toolTag")}
                                           </span>
                                         )}
                                       </span>

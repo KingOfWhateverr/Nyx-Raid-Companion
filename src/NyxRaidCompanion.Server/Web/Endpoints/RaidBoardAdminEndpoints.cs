@@ -6,6 +6,7 @@ using NyxRaidCompanion.Server.Achievements;
 using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Items;
+using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Maps;
 using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
@@ -20,10 +21,15 @@ internal static class RaidBoardAdminEndpoints
     {
         try
         {
+            context.RequestServices.GetService<SptLocaleCatalog>()?.Refresh();
+            context.RequestServices.GetService<HandbookAssetAndPriceCatalog>()?.Invalidate();
             context.RequestServices.GetService<HideoutCatalogFileService>()?.Invalidate();
             context.RequestServices.GetService<HideoutProductionCatalogFileService>()?.Invalidate();
             context.RequestServices.GetService<HideoutTaskProductionUnlockIndex>()?.Invalidate();
             context.RequestServices.GetService<SptTraderAssortOfferCatalog>()?.Invalidate();
+            context.RequestServices.GetService<TraderTaskAssortUnlockIndex>()?.Invalidate();
+            context.RequestServices.GetService<TraderTaskServiceUnlockIndex>()?.Invalidate();
+            context.RequestServices.GetService<SptLocationMapSignalCatalog>()?.Invalidate();
             context.RequestServices.GetService<SptAchievementCatalog>()?.Invalidate();
             context.RequestServices.GetService<TaskSkillRequirementCatalog>()?.Invalidate();
             context.RequestServices.GetService<TaskKeyCatalog>()?.Invalidate();

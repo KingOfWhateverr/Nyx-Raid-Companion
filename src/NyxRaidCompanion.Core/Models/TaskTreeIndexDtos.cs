@@ -87,7 +87,8 @@ public sealed record TaskConditionNodeDto(
     [property: JsonPropertyName("children")] List<TaskConditionNodeDto> Children,
     [property: JsonPropertyName("weaponAssembly")] TaskWeaponAssemblyRequirementDto? WeaponAssembly = null,
     [property: JsonPropertyName("raidConstraints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskRaidConstraintsDto? RaidConstraints = null,
-    [property: JsonPropertyName("exitName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExitName = null
+    [property: JsonPropertyName("exitName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExitName = null,
+    [property: JsonPropertyName("killTargets"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? KillTargets = null
 );
 
 public sealed record TaskLinkDtoV2
@@ -111,6 +112,10 @@ public sealed record TaskLinkDtoV2
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? AvailableAfterSeconds { get; init; }
 
+    [JsonPropertyName("availableAfterSecondsMax")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AvailableAfterSecondsMax { get; init; }
+
     [JsonConstructor]
     public TaskLinkDtoV2(
         string trigger,
@@ -118,7 +123,8 @@ public sealed record TaskLinkDtoV2
         string targetTaskId,
         string? targetTraderId,
         IReadOnlyList<int>? targetStatuses,
-        int? availableAfterSeconds = null)
+        int? availableAfterSeconds = null,
+        int? availableAfterSecondsMax = null)
     {
         Trigger = trigger;
         SourceTaskId = sourceTaskId;
@@ -126,6 +132,7 @@ public sealed record TaskLinkDtoV2
         TargetTraderId = targetTraderId;
         TargetStatuses = targetStatuses;
         AvailableAfterSeconds = availableAfterSeconds;
+        AvailableAfterSecondsMax = availableAfterSecondsMax;
     }
 }
 
@@ -186,3 +193,9 @@ public sealed record TaskRewardDto
         StandingDelta = standingDelta;
     }
 }
+
+public sealed record RaidBoardMetaDto(
+    [property: JsonPropertyName("traderPurchasesAreFir")] bool TraderPurchasesAreFir = false,
+    [property: JsonPropertyName("tarkovTimeAcceleration")] double TarkovTimeAcceleration = 7,
+    [property: JsonPropertyName("serverTimeUtcMs")] long ServerTimeUtcMs = 0,
+    [property: JsonPropertyName("mapBossSpawns")] IReadOnlyDictionary<string, IReadOnlyList<MapBossSpawnDto>>? MapBossSpawns = null);

@@ -47,6 +47,7 @@ internal sealed class TaskObjectiveExtractor
         objectives = _owner.PopulateObjectiveTexts(definition.TaskId, objectives, taskNameHintsById, isFailObjectiveSet: false);
         failObjectives = _owner.PopulateObjectiveTexts(definition.TaskId, failObjectives, taskNameHintsById, isFailObjectiveSet: true);
         objectives = _owner.PopulateObjectiveItemLabels(objectives);
+        failObjectives = _owner.PopulateObjectiveItemLabels(failObjectives);
 
         var failMapResolutionCounters = new MapResolutionCounters();
         objectives = _owner.FinalizeObjectives(definition.TaskId, definition.DbLocation, objectives, mapResolutionCounters);

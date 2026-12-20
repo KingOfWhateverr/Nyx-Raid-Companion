@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Server.IO;
@@ -15,6 +16,7 @@ public sealed class LocaleSettingsStore
 {
     private const string DefaultLocaleCode = "en";
     private const string FileName = "locale.json";
+    private static readonly JsonSerializerOptions s_readOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
@@ -64,27 +66,44 @@ public sealed class LocaleSettingsStore
 
         lock (_gate)
         {
-            EnsureLoaded();
+            EnsureLoaded(forWrite: true);
             var fallback = ResolveInitialLocaleSettings();
             var sanitized = Sanitize(settings) ?? fallback;
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, sanitized, Sanitize);
             _settings = sanitized;
+            _loaded = IsDiscoveryReady();
         }
     }
 
-    private void EnsureLoaded()
+    private void EnsureLoaded(bool forWrite = false)
     {
-        if (_loaded)
+        if (_loaded && !forWrite)
         {
             return;
         }
 
         var path = ResolvePath();
-        var fallback = ResolveInitialLocaleSettings();
-        _settings = JsonFileBackedStore.LoadOrDefault(path, fallback, Sanitize, LogLoadFailure);
-        _loaded = true;
+        var result = JsonFileBackedStore.Read<LocaleSettingsDto>(
+            path,
+            RaidBoardVersions.Schemas.Locale,
+            root => Sanitize(root.Deserialize<LocaleSettingsDto>(s_readOptions)),
+            LogLoadFailure);
+
+        _loaded = result.CanCache && IsDiscoveryReady();
+        if (forWrite)
+        {
+            JsonFileBackedStore.PrepareWrite(path, result);
+        }
+
+        if (result.Status != JsonStoreLoadStatus.TransientError)
+        {
+            _settings = result.Value ?? ResolveInitialLocaleSettings();
+        }
     }
+
+    private bool IsDiscoveryReady()
+        => _discovery is null || _discovery.DiscoverLanguages().Count > 0;
 
     private LocaleSettingsDto ResolveInitialLocaleSettings()
     {

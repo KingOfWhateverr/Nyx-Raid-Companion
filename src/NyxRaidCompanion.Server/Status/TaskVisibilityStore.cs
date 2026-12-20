@@ -17,7 +17,6 @@ public sealed class TaskVisibilityStore
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
     private readonly string? _customFilePath;
     private const string FileName = "task-visibility.json";
-    private const string LegacyFileName = "quest-visibility.json";
 
     private bool _loaded;
     private TaskVisibilitySettingsDto _settings = TaskVisibilitySettingsDto.Default;
@@ -40,6 +39,12 @@ public sealed class TaskVisibilityStore
             EnsureLoaded();
             return _settings;
         }
+    }
+
+    public string GetRevision()
+    {
+        var s = Get();
+        return $"{s.ChristmasMode}:{s.HalloweenMode}:{s.MortarStrikesMode}:{s.OtherEventsMode}:{(s.ShowArenaTasks ? '1' : '0')}";
     }
 
     public void Save(TaskVisibilitySettingsDto settings)
@@ -81,35 +86,11 @@ public sealed class TaskVisibilityStore
         }
 
         var path = ResolvePath();
-        var sourcePath = path;
         var result = LoadFromPath(path);
-        if (result.Status == JsonStoreLoadStatus.Missing)
-        {
-            var legacyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, LegacyFileName);
-            result = LoadFromPath(legacyPath);
-            sourcePath = legacyPath;
-            if (result.Value is { } settings)
-            {
-                try
-                {
-                    JsonFileBackedStore.Save(path, settings, overwrite: false);
-                }
-                catch (IOException) when (File.Exists(path))
-                {
-                    result = LoadFromPath(path);
-                    sourcePath = path;
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-                {
-                    LogLoadFailure($"Could not migrate '{legacyPath}' to '{path}': {ex.Message}");
-                }
-            }
-        }
-
         _loaded = result.CanCache;
         if (forWrite)
         {
-            JsonFileBackedStore.PrepareWrite(sourcePath, result);
+            JsonFileBackedStore.PrepareWrite(path, result);
         }
 
         if (result.Status != JsonStoreLoadStatus.TransientError)
@@ -135,42 +116,13 @@ public sealed class TaskVisibilityStore
             return null;
         }
 
-        var schemaVersion = ReadInt(root, "schemaVersion") ?? 0;
-        var hasV2ModeProperty = HasProperty(root, "christmasMode")
-            || HasProperty(root, "halloweenMode")
-            || HasProperty(root, "mortarStrikesMode")
-            || HasProperty(root, "otherEventsMode");
-        var showArena = ReadBool(root, "showArenaTasks", ReadBool(root, "showArenaQuests", defaultValue: true));
-
-        if (schemaVersion >= RaidBoardVersions.Schemas.TaskVisibility || hasV2ModeProperty)
-        {
-            return new TaskVisibilitySettingsDto(
-                schemaVersion: RaidBoardVersions.Schemas.TaskVisibility,
-                christmasMode: ReadMode(root, "christmasMode", EventVisibilityModes.Auto),
-                halloweenMode: ReadMode(root, "halloweenMode", EventVisibilityModes.Auto),
-                mortarStrikesMode: ReadMode(root, "mortarStrikesMode", EventVisibilityModes.Auto),
-                otherEventsMode: ReadMode(root, "otherEventsMode", EventVisibilityModes.Auto),
-                showArenaTasks: showArena);
-        }
-
-        // Legacy v1 payload migration.
-        var showAll = ReadBool(root, "showAllEventQuests", defaultValue: true);
-        var showChristmas = ReadBool(root, "showChristmasEventQuests", defaultValue: true);
-        var showHalloween = ReadBool(root, "showHalloweenEventQuests", defaultValue: true);
-        var showMortar = ReadBool(root, "showMortarStrikesEventQuests", defaultValue: false);
-
-        if (showAll && showChristmas && showHalloween && !showMortar && showArena)
-        {
-            return TaskVisibilitySettingsDto.Default;
-        }
-
         return new TaskVisibilitySettingsDto(
             schemaVersion: RaidBoardVersions.Schemas.TaskVisibility,
-            christmasMode: EventVisibilityModes.FromLegacyBool(showChristmas),
-            halloweenMode: EventVisibilityModes.FromLegacyBool(showHalloween),
-            mortarStrikesMode: EventVisibilityModes.FromLegacyBool(showMortar),
-            otherEventsMode: EventVisibilityModes.FromLegacyBool(showAll),
-            showArenaTasks: showArena);
+            christmasMode: ReadMode(root, "christmasMode", EventVisibilityModes.Auto),
+            halloweenMode: ReadMode(root, "halloweenMode", EventVisibilityModes.Auto),
+            mortarStrikesMode: ReadMode(root, "mortarStrikesMode", EventVisibilityModes.Auto),
+            otherEventsMode: ReadMode(root, "otherEventsMode", EventVisibilityModes.Auto),
+            showArenaTasks: ReadBool(root, "showArenaTasks", defaultValue: true));
     }
 
     private static TaskVisibilitySettingsDto Normalize(TaskVisibilitySettingsDto settings)
@@ -181,9 +133,6 @@ public sealed class TaskVisibilityStore
             mortarStrikesMode: EventVisibilityModes.Normalize(settings.MortarStrikesMode),
             otherEventsMode: EventVisibilityModes.Normalize(settings.OtherEventsMode),
             showArenaTasks: settings.ShowArenaTasks);
-
-    private static bool HasProperty(JsonElement obj, string name)
-        => TryGetPropertyIgnoreCase(obj, name, out _);
 
     private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
     {
@@ -203,16 +152,6 @@ public sealed class TaskVisibilityStore
 
         value = default;
         return false;
-    }
-
-    private static int? ReadInt(JsonElement obj, string name)
-    {
-        if (!TryGetPropertyIgnoreCase(obj, name, out var prop))
-        {
-            return null;
-        }
-
-        return prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var val) ? val : null;
     }
 
     private static string ReadMode(JsonElement obj, string name, string defaultValue)
@@ -292,22 +231,6 @@ public sealed class TaskVisibilityStore
             MortarStrikesMode = EventVisibilityModes.Normalize(mortarStrikesMode);
             OtherEventsMode = EventVisibilityModes.Normalize(otherEventsMode);
             ShowArenaTasks = showArenaTasks;
-        }
-
-        public TaskVisibilitySettingsDto(
-            bool ShowAllEventTasks,
-            bool ShowChristmasEventTasks,
-            bool ShowHalloweenEventTasks,
-            bool ShowMortarStrikesEventTasks,
-            bool ShowArenaTasks)
-            : this(
-                schemaVersion: RaidBoardVersions.Schemas.TaskVisibility,
-                christmasMode: EventVisibilityModes.FromLegacyBool(ShowChristmasEventTasks),
-                halloweenMode: EventVisibilityModes.FromLegacyBool(ShowHalloweenEventTasks),
-                mortarStrikesMode: EventVisibilityModes.FromLegacyBool(ShowMortarStrikesEventTasks),
-                otherEventsMode: EventVisibilityModes.FromLegacyBool(ShowAllEventTasks),
-                showArenaTasks: ShowArenaTasks)
-        {
         }
 
         public static TaskVisibilitySettingsDto Default => new(

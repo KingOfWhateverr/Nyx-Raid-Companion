@@ -79,15 +79,15 @@ public sealed class AchievementIconResolver
 
     private string? ResolveIconFilePath(string rawImageUrl)
     {
-        if (!ImageAssetPathResolver.TryGetFileName(rawImageUrl, out var fileName))
-        {
-            return null;
-        }
-
         var routed = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, rawImageUrl, imagesDirectory: null);
         if (routed is not null)
         {
             return routed;
+        }
+
+        if (!ImageAssetPathResolver.TryGetFileName(rawImageUrl, out var fileName))
+        {
+            return null;
         }
 
         var sptData = Path.Combine(AppContext.BaseDirectory, "SPT_Data");

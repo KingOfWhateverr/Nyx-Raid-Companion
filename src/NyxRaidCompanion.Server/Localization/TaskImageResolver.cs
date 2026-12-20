@@ -14,6 +14,9 @@ public sealed class TaskImageResolver
 {
     private const string TaskRoutePrefix = "/files/quest/icon/";
     private readonly TemplateTable _templates;
+    private readonly ImageRouterService _imageRoutes;
+    private readonly FileUtil _fileUtil;
+    private readonly string? _imagesDirectory;
     private readonly SptImageFiles _images;
 
     public TaskImageResolver(TemplateTable templates, ImageRouterService imageRoutes, FileUtil fileUtil)
@@ -28,6 +31,9 @@ public sealed class TaskImageResolver
         string? imagesDirectory)
     {
         _templates = templates;
+        _imageRoutes = imageRoutes;
+        _fileUtil = fileUtil;
+        _imagesDirectory = imagesDirectory;
         _images = new SptImageFiles(imageRoutes, fileUtil, imagesDirectory);
     }
 
@@ -51,25 +57,29 @@ public sealed class TaskImageResolver
         }
 
         var fileName = unescaped[TaskRoutePrefix.Length..];
-        if (!SptImageFiles.IsSafeSingleFileName(fileName) || !SptImageFiles.IsImageExtension(fileName))
+        if (!SptImageFiles.IsSafeSingleFileName(fileName))
         {
             return false;
         }
 
         var directory = Path.Combine("quest", "icon");
-        filePath = _images.Resolve(rawImage, directory, fileName);
-        if (filePath is null)
+        filePath = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, rawImage, _imagesDirectory);
+        if (filePath is null && SptImageFiles.IsImageExtension(fileName))
         {
-            // Some SPT task records still point to the previous extension of the bundled image.
-            var alternateExtension = Path.GetExtension(fileName).ToLowerInvariant() switch
+            filePath = _images.GetDiskFile(directory, fileName);
+            if (filePath is null)
             {
-                ".jpg" or ".jpeg" => ".png",
-                ".png" => ".jpg",
-                _ => null,
-            };
-            if (alternateExtension is not null)
-            {
-                filePath = _images.GetDiskFile(directory, Path.ChangeExtension(fileName, alternateExtension));
+                // Some SPT task records still point to the previous extension of the bundled image.
+                var alternateExtension = Path.GetExtension(fileName).ToLowerInvariant() switch
+                {
+                    ".jpg" or ".jpeg" => ".png",
+                    ".png" => ".jpg",
+                    _ => null,
+                };
+                if (alternateExtension is not null)
+                {
+                    filePath = _images.GetDiskFile(directory, Path.ChangeExtension(fileName, alternateExtension));
+                }
             }
         }
 
@@ -185,7 +195,7 @@ internal sealed class SptImageFiles(ImageRouterService imageRoutes, FileUtil fil
     }
 
     internal static bool IsImageExtension(string fileName)
-        => Path.GetExtension(fileName).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp";
+        => Path.GetExtension(fileName).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp";
 
     internal static bool HasUnsafeRawPathToken(string value)
         => value.Contains("..", StringComparison.Ordinal) || value.IndexOfAny(['\\', '\0', '%']) >= 0;

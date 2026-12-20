@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +16,9 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Utils;
+using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Endpoints;
 
@@ -64,12 +68,12 @@ internal static class RaidBoardUiEndpoints
 
     private static bool MatchesIfNoneMatch(Microsoft.Extensions.Primitives.StringValues headerValues, string etag)
     {
-        if (!EntityTagHeaderValue.TryParseList(headerValues, out var candidates))
+        if (!EntityTagHeaderValue.TryParseList(headerValues, out var candidates)
+            || !EntityTagHeaderValue.TryParse(etag, out var currentTag))
         {
             return false;
         }
 
-        var currentTag = new EntityTagHeaderValue(etag);
         return candidates.Any(candidate => candidate.Equals(EntityTagHeaderValue.Any)
             || candidate.Compare(currentTag, useStrongComparison: false));
     }
@@ -168,6 +172,25 @@ internal static class RaidBoardUiEndpoints
         try
         {
             var provider = context.RequestServices.GetRequiredService<TaskIndexProvider>();
+            if (provider.IsIndexBuildInProgress && !provider.HasCachedIndex)
+            {
+                await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(context, provider, isBuildFailure: false);
+                return;
+            }
+
+            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
+            var resolver = context.RequestServices.GetService<SelectedPmcProfileResolver>();
+            var resolved = resolver is null ? null : new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
+            var outcome = provider.TryResolveTreeForRequest(resolved, out var tree);
+            if (outcome != ColdIndexOutcome.Ready || tree is null)
+            {
+                await RaidBoardIndexEndpoints.WriteIndexUnavailableOrFailedAsync(
+                    context,
+                    provider,
+                    isBuildFailure: outcome == ColdIndexOutcome.BuildFailed);
+                return;
+            }
+
             var mapLocale = context.RequestServices.GetRequiredService<MapLocaleResolver>();
             var traderLocale = context.RequestServices.GetRequiredService<TraderLocaleResolver>();
             var traderAvatars = context.RequestServices.GetRequiredService<TraderAvatarResolver>();
@@ -178,11 +201,9 @@ internal static class RaidBoardUiEndpoints
             var hideoutCatalog = context.RequestServices.GetService<HideoutCatalogFileService>();
             var productionCatalog = context.RequestServices.GetService<HideoutProductionCatalogFileService>();
             var handbookCatalog = context.RequestServices.GetService<HandbookAssetAndPriceCatalog>();
+            var itemTemplateCatalog = context.RequestServices.GetService<SptItemTemplateCatalog>();
+            var jsonUtil = context.RequestServices.GetService<JsonUtil>();
 
-            var requestedProfileId = context.Request.Query["profileId"].FirstOrDefault();
-            var resolver = context.RequestServices.GetRequiredService<SelectedPmcProfileResolver>();
-            var resolved = new SelectedPmcProfileResult(resolver.Resolve(requestedProfileId));
-            var tree = provider.GetOrBuildTree(resolved);
             var indexState = provider.GetIndexBuildStateSnapshot();
             var payload = RaidBoardUiMetadataHelper.BuildMetaPayload(
                 NyxRaidCompanionBuildInfo.ModVersion,
@@ -198,11 +219,24 @@ internal static class RaidBoardUiEndpoints
                 hideoutCatalog,
                 productionCatalog,
                 context.RequestServices.GetService<TaskKeyCatalog>(),
-                activeSide: resolved.Profile.Side,
-                handbookCatalog: handbookCatalog);
+                activeSide: resolved?.Profile.Side,
+                handbookCatalog: handbookCatalog,
+                selectedPmc: resolved?.PmcData,
+                itemTemplateCatalog: itemTemplateCatalog,
+                jsonUtil: jsonUtil);
+
+            var traderConfig = context.RequestServices.GetService<TraderConfig>();
+            var weatherConfig = context.RequestServices.GetService<WeatherConfig>();
+            var mapBossCatalog = context.RequestServices.GetService<SptMapBossCatalog>();
+            var jsonOptions = RaidBoardEndpointUtilities.JsonOptions;
+            var response = (JsonObject)JsonSerializer.SerializeToNode(payload, jsonOptions)!;
+            response["traderPurchasesAreFir"] = traderConfig?.PurchasesAreFoundInRaid ?? false;
+            response["tarkovTimeAcceleration"] = weatherConfig?.Acceleration ?? 7;
+            response["mapBossSpawns"] = JsonSerializer.SerializeToNode(mapBossCatalog?.GetBossSpawnsByMap(), jsonOptions);
+            response["serverTimeUtcMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
             context.Response.Headers["Cache-Control"] = "no-store";
-            await context.Response.WriteAsJsonAsync(payload, RaidBoardEndpointUtilities.JsonOptions);
+            await context.Response.WriteAsJsonAsync(response, jsonOptions);
         }
         catch (Exception ex)
         {
@@ -217,7 +251,7 @@ internal static class RaidBoardUiEndpoints
         HttpContext context,
         RaidBoardUiMetadataHelper.AssetFileDescriptor asset)
     {
-        var etag = $"\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
+        var etag = $"W/\"{asset.Length:x}-{asset.LastWriteUtc.Ticks:x}\"";
         context.Response.Headers["Cache-Control"] = RevalidateCacheControl;
         context.Response.Headers.ETag = etag;
         context.Response.Headers.LastModified = asset.LastWriteUtc.ToString("R");

@@ -28,7 +28,8 @@ Objective rows come from flattening `conditions.AvailableForFinish` (and `condit
   hints (`zoneId`, `locationId`, `target`, `exitName`).
 - **`CounterCreator` is the special case**: `ConditionFlattener` emits the `CounterCreator` node itself as the
   objective leaf so structural fields on the wrapper (`parentId`, `index`, `visibilityConditions`) stay intact. It mines
-  `counter.conditions[]` for the primary child `conditionType` (preferring `Kills` when present, otherwise the first
+  `counter.conditions[]` for the primary child `conditionType` (preferring `Kills` when present, then spatial/gameplay
+  children over modifier children such as `Equipment`, `HealthBuff`, and `HealthEffect`, otherwise the first
   non-`Location` child, falling back to `CounterCreator`), `botRoles` (`savageRole`), location/zone/exit hints,
   `requiredCount`, `requiredItems`, `weaponAssembly`, and `raidConstraints`.
 
@@ -58,9 +59,16 @@ From each inspected node, the extractor reads:
 - `equipmentInclusive` (nested any-of template groups into `equipmentGroups`)
 - `equipmentExclusive` (nested forbidden template groups into `equipmentExclusiveGroups`)
 - `distance` (`compareMethod` + positive `value` into `distance`)
+- `healthEffects` (including `HealthBuff.target` extraction alongside `HealthEffect` condition objects)
 
 `TaskIndexBuilder` then resolves display names into `weaponLabels`, `weaponModGroupLabels`,
 `weaponModExclusiveGroupLabels`, `equipmentGroupLabels`, and `equipmentExclusiveGroupLabels`.
+
+## Start requirements and prerequisite level inference
+
+- **Disjunctive (`OR`) `MinLevel` inference**: When `AvailableForStart` conditions include grouped `OR` `Level`
+  requirements alongside `AND` prerequisites, `MinLevel` inference takes `Math.Min` within `OR` groups and `Math.Max`
+  across `AND` groups.
 
 ## Item placement, exfil, and hand-in extraction
 
@@ -73,6 +81,12 @@ Structural hint extraction (`ConditionFlattener.Structural.cs`) also captures `e
 propagates it through `CounterCreator` wrappers onto `TaskIndexObjectiveLeafDto.ExitName` and tree
 `TaskConditionNodeDto.ExitName`, enabling `InferExitStatusMap` and Raid Prep's Required Exfils matching (for example
 `Sandbox_VExit` on *Burning Rubber*).
+
+When pairing `FindItem` and `HandoverItem` objectives, fallback pairing also checks forward when `HandoverItem`
+precedes `FindItem` in the task condition list (for example *Vitamins - Part 2* and *Ambulance*).
+
+For map exfils (`MapExfilDto`), `PassageRequirement == "Reference"` entries (such as *Cliff Descent* / `Alpinist` on
+Reserve) are expanded from `GlobalTable` so required items and slot rules surface in Raid Prep.
 
 ## Unknown and unsupported shapes
 

@@ -1,16 +1,17 @@
 import type { JSX } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useMemo } from "preact/hooks";
 import { GlobalPinnedLootPanel } from "../components/GlobalPinnedLootPanel";
 import { IconAlert, IconClose } from "../components/Icons";
 import { formatTaskInventoryActionLabel } from "../components/LiveAlertsBar";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { analyzeTaskInventory, findHandInReadyObjectives } from "../domain/liveLoadout";
-import { buildXpMilestoneForecast } from "../domain/progressionIntel";
+import { buildXpMilestoneForecast, computeKappaRemainingTaskIds } from "../domain/progressionIntel";
 import { rankRecommendedRaidMaps } from "../domain/raidPrep";
 import {
   type BuiltTaskIndex,
   getTaskStatus,
   isNonRaidMapId,
+  isRepeatableTaskExpired,
   isTaskActiveStatus,
   type LiveStatusMaps,
   normalizeMapBucketId,
@@ -27,12 +28,11 @@ import type {
 } from "../types/api";
 import { TaskStatus } from "../types/api";
 import { AchievementsTab } from "./dashboard/AchievementsTab";
-import { DashboardOverviewTab } from "./dashboard/DashboardOverviewTab";
 import { clampPercent } from "./dashboard/dashboardUtils";
 import { GunsmithTab } from "./dashboard/GunsmithTab";
 import { HideoutTab } from "./dashboard/HideoutTab";
+import { OverviewTab } from "./dashboard/OverviewTab";
 import { RequiredItemsTab } from "./dashboard/RequiredItemsTab";
-import { SkillsTab } from "./dashboard/SkillsTab";
 import { TradersKappaTab } from "./dashboard/TradersKappaTab";
 
 export type DashboardMode = "raid-prep" | "stash" | "dossier";
@@ -60,7 +60,7 @@ export function DashboardView({
 }: DashboardViewProps): JSX.Element {
   const { locale, t } = useTranslation();
   const state = useAppStore();
-  const [includeAvailableInPrep, setIncludeAvailableInPrep] = useState(false);
+  const includeAvailableInPrep = state.includeAvailableInPrep;
 
   const stashTabs: Array<{ id: StashTab; label: string }> = [
     { id: "items", label: t("dashboard.tabItems") },
@@ -71,15 +71,12 @@ export function DashboardView({
   const dossierTabs: Array<{ id: DossierTab; label: string }> = [
     { id: "overview", label: t("dashboard.tabOverview") },
     { id: "kappa", label: t("dashboard.tabTradersKappa") },
-    { id: "skills", label: t("dashboard.tabSkills") },
     { id: "achievements", label: t("dashboard.tabAchievements") },
   ];
 
   const dossierSummary = useMemo(() => {
     let activeCount = 0;
-    let readyTurnInCount = 0;
-    let kappaTotal = 0;
-    let kappaComplete = 0;
+    const readyStoryTasks: Array<{ taskId: string; traderId: string }> = [];
 
     for (const q of taskIndex.allTasks) {
       const status = getTaskStatus(q.taskId, statusMaps);
@@ -87,17 +84,21 @@ export function DashboardView({
         activeCount++;
       }
       if (status === TaskStatus.AvailableForFinish) {
-        readyTurnInCount++;
-      }
-      if (taskIndex.kappaRequiredIds.has(q.taskId)) {
-        kappaTotal++;
-        if (status === TaskStatus.Success) {
-          kappaComplete++;
-        }
+        readyStoryTasks.push({ taskId: q.taskId, traderId: q.traderId });
       }
     }
 
-    return { activeCount, readyTurnInCount, kappaTotal, kappaComplete };
+    const kappaTotal = taskIndex.kappaRequiredIds.size;
+    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
+    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
+
+    return {
+      activeCount,
+      readyTurnInCount: readyStoryTasks.length,
+      readyStoryTasks,
+      kappaTotal,
+      kappaComplete,
+    };
   }, [taskIndex, statusMaps]);
 
   const xpForecast = useMemo(
@@ -109,6 +110,7 @@ export function DashboardView({
         taskIndex,
         statusMaps,
         repeatableTasks: state.repeatableTasks,
+        traderStatusById,
       }),
     [
       state.activeProfile,
@@ -116,6 +118,7 @@ export function DashboardView({
       taskIndex,
       statusMaps,
       state.repeatableTasks,
+      traderStatusById,
     ]
   );
 
@@ -159,13 +162,94 @@ export function DashboardView({
     ? (raidMaps.find((m) => m.mapId.toLowerCase() === normalizedSelectedMap.toLowerCase())?.mapId ??
       null)
     : null;
+  const selectedMapRanked = validSelectedMap
+    ? (rankedMaps.find((r) => r.mapId === validSelectedMap) ?? null)
+    : null;
+  const topRankedMap = rankedMaps[0] ?? null;
+  const selectedMapHasMatchedTasks = Boolean(
+    selectedMapRanked &&
+      selectedMapRanked.activeTaskCount +
+        selectedMapRanked.availableTaskCount +
+        selectedMapRanked.repeatableTaskCount >
+        0
+  );
+  const topRankedHasMatchedTasks = Boolean(
+    topRankedMap &&
+      topRankedMap.activeTaskCount +
+        topRankedMap.availableTaskCount +
+        topRankedMap.repeatableTaskCount >
+        0
+  );
   const effectiveRaidPrepMapId =
-    validSelectedMap ?? rankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null;
+    state.raidPrepPinnedOnly &&
+    validSelectedMap &&
+    !selectedMapHasMatchedTasks &&
+    topRankedHasMatchedTasks &&
+    topRankedMap
+      ? topRankedMap.mapId
+      : (validSelectedMap ?? rankedMaps[0]?.mapId ?? raidMaps[0]?.mapId ?? null);
 
   if (mode === "raid-prep") {
     const levelPct = clampPercent(Math.round(xpForecast.currentLevelProgress01 * 100), 100);
     const achSummary = state.achievementsProgress?.summary ?? { total: 0, unlocked: 0 };
-    const handInCount = Math.max(dossierSummary.readyTurnInCount, handInSummary.alerts.length);
+    const readyFinishRepeatables = state.repeatableTasks.filter(
+      (rq) => rq.status === TaskStatus.AvailableForFinish && !isRepeatableTaskExpired(rq)
+    );
+    const uniqueReadyTaskIds = new Set<string>();
+    for (const q of dossierSummary.readyStoryTasks) {
+      uniqueReadyTaskIds.add(q.taskId);
+    }
+    for (const rq of readyFinishRepeatables) {
+      uniqueReadyTaskIds.add(rq.taskId);
+    }
+    for (const alert of handInSummary.alerts) {
+      uniqueReadyTaskIds.add(alert.taskId);
+    }
+    const handInCount = uniqueReadyTaskIds.size;
+
+    const openFirstHandInReady = () => {
+      const firstReadyStory = dossierSummary.readyStoryTasks[0];
+      if (firstReadyStory) {
+        appStore.navigate({
+          view: "tasks",
+          mode: "trader",
+          trader: firstReadyStory.traderId,
+          focus: null,
+        });
+        appStore.openTaskDrawer(firstReadyStory.taskId);
+        return;
+      }
+      const firstStoryAlert = handInSummary.alerts.find(
+        (alert) => !alert.isRepeatable && taskIndex.taskById.has(alert.taskId)
+      );
+      if (firstStoryAlert) {
+        appStore.navigate({
+          view: "tasks",
+          mode: "trader",
+          trader: firstStoryAlert.traderId,
+          focus: null,
+        });
+        appStore.openTaskDrawer(firstStoryAlert.taskId);
+        return;
+      }
+      const firstReadyRep = readyFinishRepeatables[0];
+      if (firstReadyRep?.traderId) {
+        appStore.openOperationalTask(firstReadyRep.traderId, firstReadyRep.taskId);
+        return;
+      }
+      const firstRepAlert = handInSummary.alerts.find((alert) => alert.isRepeatable);
+      if (firstRepAlert) {
+        const repTraderId =
+          firstRepAlert.traderId ||
+          state.repeatableTasks.find((rq) => rq.taskId === firstRepAlert.taskId)?.traderId ||
+          "";
+        if (repTraderId) {
+          appStore.openOperationalTask(repTraderId, firstRepAlert.taskId);
+          return;
+        }
+      }
+      appStore.setView("tasks");
+    };
     const hasPouchRisk =
       taskInventory.atRiskCount > 0 &&
       taskInventory.riskSignature !== state.dismissedTaskRaidSignature;
@@ -214,12 +298,19 @@ export function DashboardView({
             onClick={() => appStore.setView("tasks")}
           >
             <span>{t("dashboard.activeSummary", { count: dossierSummary.activeCount })}</span>
-            {handInCount > 0 && (
+          </button>
+
+          {handInCount > 0 && (
+            <button
+              type="button"
+              class="nrc-btn nrc-btn-xs nrc-dossier-stat-btn"
+              onClick={openFirstHandInReady}
+            >
               <span class="nrc-tag nrc-tag-handin is-compact">
                 {t("handIn.readyLabel")}: {formatNumber(handInCount, locale)}
               </span>
-            )}
-          </button>
+            </button>
+          )}
 
           <button
             type="button"
@@ -243,14 +334,6 @@ export function DashboardView({
               {formatNumber(achSummary.unlocked, locale)}/{formatNumber(achSummary.total, locale)}
             </strong>
           </button>
-
-          {state.cashBalances !== null && (
-            <div class="nrc-dossier-cash nrc-mono" style={{ fontVariantNumeric: "tabular-nums" }}>
-              <span>₽{formatNumber(state.cashBalances.rub, locale)}</span>
-              <span>${formatNumber(state.cashBalances.usd, locale)}</span>
-              <span>€{formatNumber(state.cashBalances.eur, locale)}</span>
-            </div>
-          )}
         </div>
 
         {/* 2. Conditional Between-Raid Action Strip */}
@@ -261,17 +344,38 @@ export function DashboardView({
                 <span class="nrc-tag nrc-tag-handin">{t("handIn.readyLabel")}</span>
                 <div class="nrc-tag-row">
                   {handInSummary.alerts.slice(0, 6).map((alert) => {
-                    const canOpen = !alert.isRepeatable && taskIndex.taskById.has(alert.taskId);
-                    return canOpen ? (
-                      <button
-                        key={alert.id}
-                        type="button"
-                        class="nrc-link-chip"
-                        onClick={() => appStore.openTaskDrawer(alert.taskId)}
-                      >
-                        {alert.taskTitle} · {alert.itemLabel}
-                      </button>
-                    ) : (
+                    const canOpenStory =
+                      !alert.isRepeatable && taskIndex.taskById.has(alert.taskId);
+                    const repTraderId =
+                      alert.traderId ||
+                      state.repeatableTasks.find((rq) => rq.taskId === alert.taskId)?.traderId ||
+                      "";
+                    const canOpenRepeatable = Boolean(alert.isRepeatable && repTraderId);
+                    if (canOpenStory) {
+                      return (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          class="nrc-link-chip"
+                          onClick={() => appStore.openTaskDrawer(alert.taskId)}
+                        >
+                          {alert.taskTitle} · {alert.itemLabel}
+                        </button>
+                      );
+                    }
+                    if (canOpenRepeatable) {
+                      return (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          class="nrc-link-chip"
+                          onClick={() => appStore.openOperationalTask(repTraderId, alert.taskId)}
+                        >
+                          {alert.taskTitle} · {alert.itemLabel}
+                        </button>
+                      );
+                    }
+                    return (
                       <span key={alert.id} class="nrc-tag">
                         {alert.taskTitle} · {alert.itemLabel}
                       </span>
@@ -330,7 +434,13 @@ export function DashboardView({
                       key={`${craft.recipeId}-${idx}`}
                       type="button"
                       class="nrc-link-chip is-craft is-ready"
-                      onClick={() => appStore.setDashboardTab("hideout")}
+                      onClick={() => {
+                        if (typeof craft.areaType === "number") {
+                          appStore.openHideoutStation(craft.areaType);
+                        } else {
+                          appStore.setDashboardTab("hideout");
+                        }
+                      }}
                     >
                       {craft.productLabel}
                       {craft.count > 1 ? ` ×${formatNumber(craft.count, locale)}` : ""}
@@ -409,7 +519,13 @@ export function DashboardView({
 
         {/* 4. 2-Column Tactical Workspace: RaidPrepPanel + GlobalPinnedLootPanel */}
         <div
-          class={`nrc-dashboard-body nrc-raidprep-workspace${hasPinnedLoot ? " has-pinned" : ""}`}
+          class={`nrc-dashboard-body nrc-raidprep-workspace${
+            hasPinnedLoot
+              ? state.pinnedRailCollapsed
+                ? " has-pinned is-rail-collapsed"
+                : " has-pinned"
+              : ""
+          }`}
         >
           <RaidPrepPanel
             taskIndex={taskIndex}
@@ -417,7 +533,7 @@ export function DashboardView({
             inventoryStacks={inventoryStacks}
             selectedMapId={effectiveRaidPrepMapId}
             includeAvailable={includeAvailableInPrep}
-            onIncludeAvailableChange={setIncludeAvailableInPrep}
+            onIncludeAvailableChange={(v) => appStore.setIncludeAvailableInPrep(v)}
             pinnedOnly={state.raidPrepPinnedOnly}
             onPinnedOnlyChange={(v) => appStore.setRaidPrepPinnedOnly(v)}
             hideMapStrip
@@ -487,8 +603,7 @@ export function DashboardView({
     );
   }
 
-  const activeDossierTab: DossierTab =
-    tab === "kappa" || tab === "skills" || tab === "achievements" ? tab : "overview";
+  const activeDossierTab: DossierTab = tab === "kappa" || tab === "achievements" ? tab : "overview";
 
   return (
     <div class="nrc-dashboard-view">
@@ -509,7 +624,8 @@ export function DashboardView({
 
       <div class="nrc-dashboard-body">
         {activeDossierTab === "overview" && (
-          <DashboardOverviewTab
+          <OverviewTab
+            skillGroups={skillGroups}
             taskIndex={taskIndex}
             statusMaps={statusMaps}
             pmcLevelCumulativeXp={state.meta?.pmcLevelCumulativeXp ?? null}
@@ -535,9 +651,6 @@ export function DashboardView({
             pinnedTaskIds={state.pinnedTaskIds}
             t={t}
           />
-        )}
-        {activeDossierTab === "skills" && (
-          <SkillsTab skillGroups={skillGroups} statusMaps={statusMaps} locale={locale} t={t} />
         )}
         {activeDossierTab === "achievements" && (
           <AchievementsTab

@@ -20,7 +20,7 @@ const ro: TranslationDictionary = {
 
   "status.locked": "Blocată",
   "status.available": "Disponibilă",
-  "status.timeGated": "Temporizată",
+  "status.timeGated": "Așteptare pentru deblocare",
   "status.inProgress": "În desfășurare",
   "status.readyToTurnIn": "Gata de predare",
   "status.completed": "Finalizată",
@@ -129,7 +129,7 @@ const ro: TranslationDictionary = {
   "search.footerNav": "Navigare",
 
   "detail.dialogAria": "Detalii sarcină",
-  "detail.kicker": "Dosar sarcină",
+  "detail.kicker": "Detaliile sarcinii",
   "detail.closeAria": "Închide panoul sarcinii",
   "detail.closeTitle": "Închide (Esc)",
   "detail.delay": "Întârziere {duration}",
@@ -222,7 +222,7 @@ const ro: TranslationDictionary = {
   "tree.emptyTrader": "Nicio sarcină nu corespunde comerciantului și filtrelor de vizibilitate.",
   "tree.availableAfter": "Disponibilă după {duration}",
   "tree.legendAria": "Legendă conexiuni",
-  "tree.legendTimegate": "Temporizare",
+  "tree.legendTimegate": "Așteptare pentru deblocare",
   "tree.prereqPortalTitle": "Precondiție de la {trader}: {title} (Clic: sari, Shift+Clic: cale)",
   "tree.unlockPortalTitle": "Deblochează {trader}: {title} (Clic: sari)",
   "tree.hubPrereqs": "{completed}/{total} Precondiții externe · Cale",
@@ -348,7 +348,7 @@ const ro: TranslationDictionary = {
   "dashboard.met": "Îndeplinit",
   "dashboard.unmet": "Neîndeplinit",
   "dashboard.noSkills": "Nu s-au găsit cerințe de abilități",
-  "dashboard.skillsHeading": "Abilități cu praguri de sarcină ({count})",
+  "dashboard.skillsHeading": "Abilități necesare ({count})",
   "dashboard.elite": "Elită",
   "dashboard.questRequirementsCount": "{count} cerințe de sarcină",
   "dashboard.maxReqLv": "Niv max cerut {level}",
@@ -481,7 +481,7 @@ const ro: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Active în desfășurare",
   "dashboard.xpQuestsSummary": "{count} sarcini · +{xp} XP → Nv {level}",
   "dashboard.milestonesCrossed": "Repere deblocate:",
-  "dashboard.milestoneFlea": "Piața neagră (Nv 15)",
+  "dashboard.milestoneFlea": "Piața neagră (Nv {level})",
   "dashboard.milestoneReady": "Gata",
   "dashboard.milestoneActive": "Activ",
   "dashboard.priorityQuestsFirst": "Sarcini mai întâi",
@@ -510,14 +510,16 @@ const ro: TranslationDictionary = {
   "alert.actionSafe": "Păstrat în siguranță",
   "alert.dismiss": "Ascunde",
 
-  "recap.triggerLabel": "Rezumat",
-  "recap.triggerTitle": "Modificări post-raid și activitate recentă",
-  "recap.title": "Rezumat post-raid",
+  "recap.triggerLabel": "Activitate",
+  "recap.triggerTitle": "Activitate recentă",
+  "recap.title": "Activitate recentă",
+  "recap.activityHeading": "Activitate recentă",
   "recap.emptyTitle": "Nicio modificare recentă",
   "recap.emptyHint":
     "Finalizează obiective, câștigă XP sau extrage cu obiecte FIR pentru a vedea modificările.",
   "recap.clear": "Șterge",
-  "recap.closeAria": "Închide rezumatul",
+  "recap.closeAria": "Închide activitatea recentă",
+  "recap.closeActivity": "Închide activitatea recentă",
   "recap.kindLevelUp": "Nivel nou",
   "recap.kindXp": "+{xp} XP",
   "recap.kindCompleted": "Finalizată",
@@ -566,7 +568,7 @@ const ro: TranslationDictionary = {
   "overview.questStorageTitle": "Depozitare obiecte de sarcină",
   "overview.inRaidPouchHeading": "Buzunar în raid (În pericol)",
   "overview.offRaidStashHeading": "Stoc sarcini în afara raidului (Sigur)",
-  "overview.recentRecapTitle": "Rezumat recent ({count})",
+  "overview.recentRecapTitle": "Activitate recentă ({count})",
   "overview.hideoutReadyTitle": "Îmbunătățiri și producții gata ({count})",
   "overview.openHideout": "Deschide Ascunzătoarea",
   "overview.pinnedHideoutHeader": "Niveluri Ascunzătoare fixate ({count})",
@@ -624,7 +626,7 @@ const ro: TranslationDictionary = {
   "hideout.totalBuildTime": "Timp total: {duration}",
   "hideout.chainStagesHeading": "Niveluri necesare în ordine",
   "hideout.chainItemsHeading": "Obiecte cumulate",
-  "hideout.chainGateRequirements": "Cerințe negustori și abilități",
+  "hideout.chainGateRequirements": "Cerințe privind negustorii și abilitățile",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Construit ✓",
 
@@ -840,7 +842,7 @@ const ro: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Numerar",
   "traderOffer.barterTag": "Schimb",
-  "traderOffer.buyNow": "Cumpără acum",
+  "traderOffer.buyNow": "Disponibil pentru cumpărare",
   "traderOffer.barterReady": "Schimb gata",
   "traderOffer.needsMats": "Lipsesc materiale",
   "traderOffer.needsLl": "Necesită LL{level}",
@@ -933,8 +935,8 @@ const ro: TranslationDictionary = {
 
   "topbar.navRaidPrep": "Pregătire raid",
   "topbar.navStashHideout": "Depozit și Ascunzătoare",
-  "topbar.navDossier": "Dosar",
-  "dossier.tabsAria": "Secțiuni dosar",
+  "topbar.navDossier": "Profil",
+  "dossier.tabsAria": "Secțiunile profilului",
   "stash.tabsAria": "Secțiuni Depozit și Ascunzătoare",
   "raidPrep.allClear":
     "Totul în regulă — nu sunt necesare chei, reguli de echipament sau obiecte speciale de extragere",
@@ -959,6 +961,124 @@ const ro: TranslationDictionary = {
   "tree.fitWholeTree": "Încadrează tot arborele",
   "search.operationalHeading": "Sarcini operaționale",
   "search.hideoutHeading": "Stații ascunzătoare și producție",
+
+  "topbar.searchEverything": "Caută sarcini, obiecte, rețete…",
+  "topbar.previewModeBadge": "Mod previzualizare",
+  "topbar.noProfilePreviewBody":
+    "Răsfoiești catalogul de sarcini în Modul previzualizare — fixările, notele personale și urmărirea în timp real a depozitului se deblochează automat odată ce un PMC este creat în joc.",
+  "topbar.discoveredProfileSynced": "PMC sincronizat: {nickname}",
+  "topbar.discoveredProfileDetail":
+    "Progresul în timp real al sarcinilor, fixările și notele personale sunt acum active.",
+
+  "settings.importSuccessWithNotes":
+    "S-au importat {quests} fixări de sarcini, {hideout} fixări ascunzătoare, {crafts} fixări producție, {notes} note și preferințe.",
+  "settings.importCrossProfileWarning":
+    "Backup-ul exportat din {source} va suprascrie fixările și preferințele pe PMC-ul activ {target}.",
+  "settings.importCrossProfileWarningWithNotes":
+    "Backup-ul exportat din {source} va suprascrie fixările, notele și preferințele pe PMC-ul activ {target}.",
+
+  "verdict.hideoutPending": "Ascunzătoare în așteptare",
+  "verdict.equippedProtectedOnly":
+    "Echipat / Protejat — Toate exemplarele deținute sunt echipate pe PMC-ul tău",
+  "verdict.zeroDemandSafeToSell": "0 nevoi Sarcini / Ascunzătoare — Sigur de vândut",
+  "items.handbookValueLabel": "Valoare catalog",
+  "items.sellableValueLabel": "Valoare est. de vânzare",
+  "items.operationalDemandHiddenHint":
+    "Acest obiect este necesar momentan doar pentru Sarcinile operaționale active (Zilnice/Săptămânale).",
+  "items.enableRepeatablesAction":
+    "Activează Zilnice/Săptămânale pentru a include cererea operațională",
+  "search.noResultsAll": 'Nicio sarcină, obiect sau stație nu se potrivește cu "{query}".',
+
+  "keys.statusExhausted": "Epuizată (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Epuizată (0 utilizări)",
+  "craft.busyToolBlocked": "Unealtă în producție activă",
+  "traderOffer.insufficientCash": "Fonduri insuficiente",
+  "globalLoot.expandRail": "Extinde",
+  "globalLoot.collapseRail": "Restrânge",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Necesită Rep./Cheltuieli",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternativă îndeplinită",
+  "maps.operationalQuestsOnMap": "Sarcini operaționale pe {map} ({count})",
+  "maps.openOperationalTask": "Vezi la comerciant",
+  "tree.focusCapNoticeRemaining":
+    "Se afișează cele mai apropiate {shown} sarcini rămase din {total} cerințe prealabile totale (limită: {cap}).",
+  "tree.viewportAria": "Pânză grafic arbore sarcini",
+  "trigger.onAcceptCompleteOrFail": "La acceptare / finalizare / eșec",
+
+  "recap.titleLevelUp": "Nivel {level} atins",
+  "recap.detailLevelUp": "Nivel PMC {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} XP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Finalizată",
+  "recap.detailTaskReadyWithTrader": "{trader} · Gata de predare",
+  "recap.detailTaskFailedWithTrader": "{trader} · Eșuată",
+  "recap.detailTaskStartedWithTrader": "{trader} · Acceptată",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Deblocată",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Găsit în raid ({total} FIR total)",
+  "recap.detailTaskRaidItem": "Ridicat în inventarul de sarcini din raid",
+  "recap.detailHideoutUpgraded": "Niv.{prev} → Niv.{next}",
+  "recap.detailCraftReadyWithArea": "{area} · Gata de colectat",
+  "recap.detailAchievementWithRarity": "Realizare deblocată · {rarity}",
+  "recap.detailAchievement": "Realizare deblocată",
+
+  "loadout.overallMissingKeys": "Chei lipsă ({count})",
+  "loadout.overallExfilBlocked": "Extragere blocată ({count})",
+  "loadout.alertMissingKeys": "Chei obligatorii lipsă: {count}",
+  "loadout.alertStashKeys": "Chei obligatorii în depozit: {count}",
+  "loadout.alertBlockedExfils": "Extrageri obligatorii blocate/lipsă: {count}",
+  "loadout.alertStashExfils": "Obiecte obligatorii de extragere în depozit: {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} în containerul securizat, {special} în slotul special)",
+  "loadout.guidanceContainerSecured": " ({secured} în containerul securizat)",
+  "loadout.guidanceContainerSpecial": " ({special} în slotul special)",
+  "loadout.guidanceBringReady": "{packed}/{needed} pregătite pe PMC{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} pregătite · {stash} în depozit — împachetează înainte de raid",
+  "loadout.guidanceBringPartial":
+    "{owned}/{needed} deținute ({packed} pregătite, {stash} în depozit)",
+  "loadout.guidanceBringMissing": "0/{needed} deținute",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} în inventarul de sarcini din raid",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} pe PMC · {taskStash} în Depozitul de Sarcini — transferă înainte de raid",
+  "loadout.guidanceTaskItemPartial":
+    "{packed}/{needed} pe PMC · {taskStash} în Depozitul de Sarcini",
+  "loadout.guidanceTaskItemMissing": "0/{needed} în inventarul de sarcini",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} purtate pe PMC{container} pentru {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} purtate · {stash} în depozit — împachetează pentru {exfil}",
+  "loadout.guidanceExfilFeeMissing": "{owned}/{needed} deținute — adu {item} pentru {exfil}",
+  "loadout.guidanceWeaponEquipped": "Echipată: {items}",
+  "loadout.guidanceWeaponInStash": "Arma necesară este în depozit — echipează înainte de raid",
+  "loadout.guidanceWeaponMissing": "Nicio armă compatibilă echipată sau în depozit",
+  "loadout.guidanceWeaponModMounted": "Montat pe {weapon}: {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "Modurile necesare sunt montate pe {weapon}, dar arma are moduri interzise",
+  "loadout.guidanceWeaponModInStash":
+    "Modurile necesare sunt în depozit ({items}) — atașează înainte de raid",
+  "loadout.guidanceWeaponModPartial": "Moduri necesare lipsă: {items}",
+  "loadout.guidanceWeaponModMissing": "Niciun mod de armă compatibil echipat sau în depozit",
+  "loadout.guidanceForbiddenModRemove": "Scoate modurile interzise de pe arma echipată: {items}",
+  "loadout.guidanceEquipmentEquipped": "Echipat: {items}",
+  "loadout.guidanceEquipmentPartialInStash": "Porți {worn}; echipează {missing} din depozit",
+  "loadout.guidanceEquipmentInStash": "Deținut în depozit — echipează {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Porți {worn}; lipsește {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Deținut parțial în depozit; lipsește {missing}",
+  "loadout.guidanceEquipmentMissing": "Echipament necesar lipsă: {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Scoate obiectele interzise echipate: {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Porți {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash":
+    "Împachetează {toPack} {item} din depozit ({stash} în depozit)",
+  "raidPrep.exfilGuidanceInStashUnknown": "{required} {item} în depozit (echipament necunoscut)",
+  "raidPrep.exfilGuidanceRequiresUnknown": "Necesită {required}× {item} (echipament necunoscut)",
+  "raidPrep.exfilGuidanceMissingItem": "Lipsește {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Nepurtat ({stash} în depozit)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Echipat în {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Neechipat în {slot} ({stash} în depozit)",
+  "raidPrep.exfilGuidanceMissingInSlot": "Lipsește {item} în {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown": "{slot} trebuie să fie gol (echipament necunoscut)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Blocat de {item} în {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "Slotul {slot} este gol",
 };
 
 export default ro;

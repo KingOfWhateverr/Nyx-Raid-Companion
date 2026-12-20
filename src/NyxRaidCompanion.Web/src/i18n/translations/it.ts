@@ -20,7 +20,7 @@ const it: TranslationDictionary = {
 
   "status.locked": "Bloccata",
   "status.available": "Disponibile",
-  "status.timeGated": "Temporizzata",
+  "status.timeGated": "Attesa per lo sblocco",
   "status.inProgress": "In corso",
   "status.readyToTurnIn": "Pronta da consegnare",
   "status.completed": "Completata",
@@ -129,7 +129,7 @@ const it: TranslationDictionary = {
   "search.footerNav": "Naviga",
 
   "detail.dialogAria": "Dettagli missione",
-  "detail.kicker": "Dossier missione",
+  "detail.kicker": "Dettagli dell’incarico",
   "detail.closeAria": "Chiudi pannello missione",
   "detail.closeTitle": "Chiudi (Esc)",
   "detail.delay": "Attesa {duration}",
@@ -222,7 +222,7 @@ const it: TranslationDictionary = {
   "tree.emptyTrader": "Nessuna missione corrisponde al mercante e ai filtri di visibilità.",
   "tree.availableAfter": "Disponibile dopo {duration}",
   "tree.legendAria": "Legenda collegamenti",
-  "tree.legendTimegate": "Attesa",
+  "tree.legendTimegate": "Attesa per lo sblocco",
   "tree.prereqPortalTitle": "Prerequisito da {trader}: {title} (Clic: vai, Shift+Clic: percorso)",
   "tree.unlockPortalTitle": "Sblocca {trader}: {title} (Clic: vai)",
   "tree.hubPrereqs": "{completed}/{total} Prereq. esterni · Percorso",
@@ -349,7 +349,7 @@ const it: TranslationDictionary = {
   "dashboard.met": "Soddisfatto",
   "dashboard.unmet": "Mancante",
   "dashboard.noSkills": "Nessun requisito abilità trovato",
-  "dashboard.skillsHeading": "Abilità richieste ({count})",
+  "dashboard.skillsHeading": "Requisiti di abilità ({count})",
   "dashboard.elite": "Élite",
   "dashboard.questRequirementsCount": "{count} requisiti missione",
   "dashboard.maxReqLv": "Liv max rich. {level}",
@@ -482,7 +482,7 @@ const it: TranslationDictionary = {
   "dashboard.activeInProgressXp": "Attive in corso",
   "dashboard.xpQuestsSummary": "{count} missioni · +{xp} ESP → Lv {level}",
   "dashboard.milestonesCrossed": "Traguardi raggiunti:",
-  "dashboard.milestoneFlea": "Mercatino (Lv 15)",
+  "dashboard.milestoneFlea": "Mercatino (Lv {level})",
   "dashboard.milestoneReady": "Pronto",
   "dashboard.milestoneActive": "Attivo",
   "dashboard.priorityQuestsFirst": "Prima missioni",
@@ -511,14 +511,16 @@ const it: TranslationDictionary = {
   "alert.actionSafe": "Al sicuro",
   "alert.dismiss": "Ignora",
 
-  "recap.triggerLabel": "Riepilogo",
-  "recap.triggerTitle": "Cambiamenti post-raid e attività recenti",
-  "recap.title": "Riepilogo post-raid",
+  "recap.triggerLabel": "Attività",
+  "recap.triggerTitle": "Attività recente",
+  "recap.title": "Attività recente",
+  "recap.activityHeading": "Attività recente",
   "recap.emptyTitle": "Nessuna modifica recente",
   "recap.emptyHint":
     "Completa obiettivi, ottieni ESP o estrai con oggetti FIR per vedere i cambiamenti qui.",
   "recap.clear": "Cancella",
-  "recap.closeAria": "Chiudi riepilogo",
+  "recap.closeAria": "Chiudi l’attività recente",
+  "recap.closeActivity": "Chiudi l’attività recente",
   "recap.kindLevelUp": "Salito di livello",
   "recap.kindXp": "+{xp} ESP",
   "recap.kindCompleted": "Completata",
@@ -567,7 +569,7 @@ const it: TranslationDictionary = {
   "overview.questStorageTitle": "Scorta degli oggetti della missione",
   "overview.inRaidPouchHeading": "Tasca in raid (A rischio)",
   "overview.offRaidStashHeading": "Scorta missioni fuori raid (Al sicuro)",
-  "overview.recentRecapTitle": "Riepilogo recente ({count})",
+  "overview.recentRecapTitle": "Attività recente ({count})",
   "overview.hideoutReadyTitle": "Miglioramenti e produzioni pronti ({count})",
   "overview.openHideout": "Apri Rifugio",
   "overview.pinnedHideoutHeader": "Livelli Rifugio fissati ({count})",
@@ -625,7 +627,7 @@ const it: TranslationDictionary = {
   "hideout.totalBuildTime": "Tempo totale: {duration}",
   "hideout.chainStagesHeading": "Livelli richiesti in ordine",
   "hideout.chainItemsHeading": "Oggetti aggregati",
-  "hideout.chainGateRequirements": "Requisiti mercanti e abilità",
+  "hideout.chainGateRequirements": "Requisiti di mercanti e abilità",
   "hideout.chainGateProgress": "{display} ({current}/{required})",
   "hideout.built": "Costruito ✓",
 
@@ -839,7 +841,7 @@ const it: TranslationDictionary = {
   "traderOffer.llTag": "LL{level}",
   "traderOffer.cashTag": "Contanti",
   "traderOffer.barterTag": "Baratto",
-  "traderOffer.buyNow": "Acquista ora",
+  "traderOffer.buyNow": "Acquistabile",
   "traderOffer.barterReady": "Baratto pronto",
   "traderOffer.needsMats": "Servono materiali",
   "traderOffer.needsLl": "Richiede LL{level}",
@@ -932,8 +934,8 @@ const it: TranslationDictionary = {
 
   "topbar.navRaidPrep": "Preparazione raid",
   "topbar.navStashHideout": "Scorta e Rifugio",
-  "topbar.navDossier": "Fascicolo",
-  "dossier.tabsAria": "Sezioni del fascicolo",
+  "topbar.navDossier": "Profilo",
+  "dossier.tabsAria": "Sezioni del profilo",
   "stash.tabsAria": "Sezioni Scorta e Rifugio",
   "raidPrep.allClear":
     "Tutto libero — nessuna chiave, regola equipaggiamento o oggetto speciale di estrazione richiesto",
@@ -958,6 +960,127 @@ const it: TranslationDictionary = {
   "tree.fitWholeTree": "Adatta intero albero",
   "search.operationalHeading": "Incarichi operativi",
   "search.hideoutHeading": "Moduli rifugio e produzioni",
+
+  "topbar.searchEverything": "Cerca missioni, oggetti, produzioni…",
+  "topbar.previewModeBadge": "Modalità anteprima",
+  "topbar.noProfilePreviewBody":
+    "Consultazione del catalogo missioni in modalità anteprima — gli elementi fissati, le note personali e il tracciamento live della scorta si sbloccheranno automaticamente appena crei un PMC in gioco.",
+  "topbar.discoveredProfileSynced": "PMC sincronizzato: {nickname}",
+  "topbar.discoveredProfileDetail":
+    "Avanzamento missioni live, elementi fissati e note personali ora attivi.",
+
+  "settings.importSuccessWithNotes":
+    "Importati {quests} missioni fissate, {hideout} moduli rifugio fissati, {crafts} produzioni fissate, {notes} note e preferenze.",
+  "settings.importCrossProfileWarning":
+    "Il backup esportato da {source} sovrascriverà gli elementi fissati e le preferenze sul PMC attivo {target}.",
+  "settings.importCrossProfileWarningWithNotes":
+    "Il backup esportato da {source} sovrascriverà gli elementi fissati, le note e le preferenze sul PMC attivo {target}.",
+
+  "verdict.hideoutPending": "Rifugio in sospeso",
+  "verdict.equippedProtectedOnly":
+    "Equipaggiato / Protetto — Tutte le copie possedute sono attualmente equipaggiate sul tuo PMC",
+  "verdict.zeroDemandSafeToSell": "0 richieste missioni / rifugio — Vendibile senza rischi",
+  "items.handbookValueLabel": "Valore manuale",
+  "items.sellableValueLabel": "Valore vendita stim.",
+  "items.operationalDemandHiddenHint":
+    "Questo oggetto è attualmente richiesto solo da incarichi operativi attivi (giornalieri/settimanali).",
+  "items.enableRepeatablesAction":
+    "Attiva giornalieri/settimanali per includere la richiesta operativa",
+  "search.noResultsAll": 'Nessuna missione, oggetto o modulo corrisponde a "{query}".',
+
+  "keys.statusExhausted": "Esaurita (0/{maxUses})",
+  "keys.statusExhaustedSimple": "Esaurita (0 usi)",
+  "craft.busyToolBlocked": "Strumento in produzione attiva",
+  "traderOffer.insufficientCash": "Contanti insufficienti",
+  "globalLoot.expandRail": "Espandi",
+  "globalLoot.collapseRail": "Comprimi",
+
+  "dashboard.milestoneNeedsRepOrSpend": "Serve rep./spesa",
+  "dashboard.gunsmithAlternativeSatisfied": "Alternativa soddisfatta",
+  "maps.operationalQuestsOnMap": "Incarichi operativi su {map} ({count})",
+  "maps.openOperationalTask": "Vedi dal mercante",
+  "tree.focusCapNoticeRemaining":
+    "Mostrate le {shown} missioni rimanenti più vicine su {total} prerequisiti totali (limite: {cap}).",
+  "tree.viewportAria": "Area grafico albero missioni",
+  "trigger.onAcceptCompleteOrFail": "All'accettazione / completamento / fallimento",
+
+  "recap.titleLevelUp": "Raggiunto livello {level}",
+  "recap.detailLevelUp": "Livello PMC {prev} → {next}",
+  "recap.detailXpGained": "{prev} → {next} ESP",
+  "recap.detailTaskCompletedWithTrader": "{trader} · Completata",
+  "recap.detailTaskReadyWithTrader": "{trader} · Pronta per la consegna",
+  "recap.detailTaskFailedWithTrader": "{trader} · Fallita",
+  "recap.detailTaskStartedWithTrader": "{trader} · Accettata",
+  "recap.detailTaskUnlockedWithTrader": "{trader} · Sbloccata",
+  "recap.detailObjectiveProgress": "{text} ({current}/{required})",
+  "recap.detailItemAcquired": "+{delta} Trovato in raid ({total} FIR totali)",
+  "recap.detailTaskRaidItem": "Raccolto nell'inventario missioni in raid",
+  "recap.detailHideoutUpgraded": "Liv. {prev} → Liv. {next}",
+  "recap.detailCraftReadyWithArea": "{area} · Pronto da ritirare",
+  "recap.detailAchievementWithRarity": "Obiettivo sbloccato · {rarity}",
+  "recap.detailAchievement": "Obiettivo sbloccato",
+
+  "loadout.overallMissingKeys": "Chiavi mancanti ({count})",
+  "loadout.overallExfilBlocked": "Estrazione bloccata ({count})",
+  "loadout.alertMissingKeys": "Chiavi obbligatorie mancanti: {count}",
+  "loadout.alertStashKeys": "Chiavi obbligatorie nella scorta: {count}",
+  "loadout.alertBlockedExfils": "Estrazioni richieste bloccate/mancanti: {count}",
+  "loadout.alertStashExfils": "Oggetti di estrazione richiesti nella scorta: {count}",
+  "loadout.guidanceContainerBoth":
+    " ({secured} nel contenitore sicuro, {special} nello slot speciale)",
+  "loadout.guidanceContainerSecured": " ({secured} nel contenitore sicuro)",
+  "loadout.guidanceContainerSpecial": " ({special} nello slot speciale)",
+  "loadout.guidanceBringReady": "{packed}/{needed} preparato sul PMC{container}",
+  "loadout.guidanceBringPackFromStash":
+    "{packed}/{needed} preparato · {stash} nella scorta — prepara prima del raid",
+  "loadout.guidanceBringPartial":
+    "{owned}/{needed} posseduto ({packed} preparato, {stash} nella scorta)",
+  "loadout.guidanceBringMissing": "0/{needed} posseduto",
+  "loadout.guidanceTaskItemReady": "{packed}/{needed} nell'inventario missioni in raid",
+  "loadout.guidanceTaskItemTransfer":
+    "{packed}/{needed} sul PMC · {taskStash} nella scorta missioni — trasferisci prima del raid",
+  "loadout.guidanceTaskItemPartial":
+    "{packed}/{needed} sul PMC · {taskStash} nella scorta missioni",
+  "loadout.guidanceTaskItemMissing": "0/{needed} nell'inventario missioni",
+  "loadout.guidanceExfilFeeReady": "{packed}/{needed} portato sul PMC{container} per {exfil}",
+  "loadout.guidanceExfilFeePack":
+    "{packed}/{needed} portato · {stash} nella scorta — prepara per {exfil}",
+  "loadout.guidanceExfilFeeMissing": "{owned}/{needed} posseduto — porta {item} per {exfil}",
+  "loadout.guidanceWeaponEquipped": "Equipaggiato: {items}",
+  "loadout.guidanceWeaponInStash": "Arma richiesta nella scorta — equipaggia prima del raid",
+  "loadout.guidanceWeaponMissing": "Nessuna arma compatibile equipaggiata o nella scorta",
+  "loadout.guidanceWeaponModMounted": "Montato su {weapon}: {mods}",
+  "loadout.guidanceWeaponModHasForbidden":
+    "Mod richiesta/e montata/e su {weapon}, ma l'arma ha mod vietata/e",
+  "loadout.guidanceWeaponModInStash":
+    "Mod richiesta/e nella scorta ({items}) — monta prima del raid",
+  "loadout.guidanceWeaponModPartial": "Mod richiesta/e mancante/i: {items}",
+  "loadout.guidanceWeaponModMissing": "Nessuna mod arma compatibile equipaggiata o nella scorta",
+  "loadout.guidanceForbiddenModRemove": "Rimuovi mod vietata/e dall'arma equipaggiata: {items}",
+  "loadout.guidanceEquipmentEquipped": "Equipaggiato: {items}",
+  "loadout.guidanceEquipmentPartialInStash": "Indossi {worn}; equipaggia {missing} dalla scorta",
+  "loadout.guidanceEquipmentInStash": "Nella scorta — equipaggia {missing}",
+  "loadout.guidanceEquipmentPartialWorn": "Indossi {worn}; manca {missing}",
+  "loadout.guidanceEquipmentPartialStash": "Parzialmente nella scorta; manca {missing}",
+  "loadout.guidanceEquipmentMissing": "Equipaggiamento richiesto mancante: {missing}",
+  "loadout.guidanceForbiddenGearRemove": "Rimuovi gli oggetti equipaggiati vietati: {items}",
+
+  "raidPrep.exfilGuidanceCarrying": "Porti con te {carried} / {required} {item}",
+  "raidPrep.exfilGuidancePackFromStash":
+    "Prepara {toPack} {item} dalla scorta ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceInStashUnknown":
+    "{required} {item} nella scorta (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceRequiresUnknown":
+    "Richiede {required}× {item} (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceMissingItem": "Manca {required}× {item}",
+  "raidPrep.exfilGuidanceNotCarriedInStash": "Non portato con te ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceEquippedInSlot": "Equipaggiato in {slot}",
+  "raidPrep.exfilGuidanceNotEquippedInStash": "Non equipaggiato in {slot} ({stash} nella scorta)",
+  "raidPrep.exfilGuidanceMissingInSlot": "Manca {item} in {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyUnknown":
+    "{slot} deve essere vuoto (equipaggiamento sconosciuto)",
+  "raidPrep.exfilGuidanceSlotBlocked": "Bloccato da {item} in {slot}",
+  "raidPrep.exfilGuidanceSlotEmptyReady": "Slot {slot} vuoto",
 };
 
 export default it;

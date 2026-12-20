@@ -1,3 +1,4 @@
+import { formatNumber } from "../i18n";
 import type {
   CashBalancesDto,
   LoadoutItemRefDto,
@@ -15,7 +16,7 @@ import type {
   TaskRaidConstraintsDto,
   TaskWeaponAssemblyRequirementDto,
 } from "../types/api";
-import { ObjectiveProgressState, type TaskStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   type BuiltTaskIndex,
   extractMapIdsFromRef,
@@ -92,6 +93,7 @@ export interface RaidPrepObjectiveAction {
   daytimeFrom?: number | null;
   daytimeTo?: number | null;
   raidConstraints?: TaskRaidConstraintsDto | null;
+  killTargets?: string[] | null;
 }
 
 export interface RaidPrepTaskActionGroup {
@@ -143,6 +145,8 @@ export interface MapSynergyAnalysis {
 
 export type RaidPrepKeyStatus = "ready_in_pouch" | "ready_carried" | "in_stash" | "missing";
 
+export type RaidPrepKeyStatusKind = "in_pouch" | "carried" | "in_stash" | "exhausted" | "missing";
+
 export interface RaidPrepKeyRequirement {
   templateId: string;
   label: string;
@@ -150,11 +154,18 @@ export interface RaidPrepKeyRequirement {
   optional: boolean;
   status: RaidPrepKeyStatus;
   statusDetail?: string | null;
+  statusKind?: RaidPrepKeyStatusKind;
+  statusParams?: Record<string, string | number>;
   inPouchCount: number;
   inStashCount: number;
   carriedCount: number;
   remainingUses: number | null;
   maxUses: number | null;
+  pouchRemainingUses: number | null;
+  carriedRemainingUses: number | null;
+  stashRemainingUses: number | null;
+  exhaustedCount: number;
+  isExhaustedOnly: boolean;
   tasks: Array<{
     taskId: string;
     title: string;
@@ -164,6 +175,21 @@ export interface RaidPrepKeyRequirement {
 
 export type RaidPrepExfilReadinessStatus = "ready" | "in_stash" | "missing" | "blocked" | "info";
 
+export type ExfilReadinessGuidanceKind =
+  | "carrying_item"
+  | "pack_from_stash"
+  | "in_stash_loadout_unknown"
+  | "requires_item_loadout_unknown"
+  | "missing_item"
+  | "not_carried_in_stash"
+  | "equipped_in_slot"
+  | "not_equipped_in_stash"
+  | "missing_in_slot"
+  | "slot_empty_loadout_unknown"
+  | "slot_blocked"
+  | "slot_empty_ready"
+  | "info";
+
 export interface RaidPrepExfilReadinessCheck {
   passageRequirement: string;
   label: string;
@@ -172,6 +198,8 @@ export interface RaidPrepExfilReadinessCheck {
   requiredSlot: string | null;
   inStashCount: number;
   detail: string;
+  guidanceKind?: ExfilReadinessGuidanceKind;
+  guidanceParams?: Record<string, string | number>;
 }
 
 export interface RaidPrepExfilReadinessItem {
@@ -209,6 +237,8 @@ export interface RaidPrepOptions {
   ownedKeys?: readonly OwnedKeyStatusDto[];
   loadout?: PmcLoadoutSnapshotDto | null;
   cashBalances?: CashBalancesDto | null;
+  nowUnix?: number;
+  localeCode?: string | null;
 }
 
 export interface RecommendedMapScore {
@@ -230,9 +260,41 @@ export interface RecommendedMapScore {
 const BRING_OR_PLANT_TYPES = new Set([
   "placebeacon",
   "leaveitematlocation",
+  "leaveitematlocationcondition",
   "placeitem",
+  "plant",
   "launchflare",
 ]);
+
+export function isBringIntoRaidObjectiveType(
+  conditionType: string | null | undefined,
+  foundInRaid?: boolean
+): boolean {
+  const normalized = (conditionType ?? "").trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+  if (BRING_OR_PLANT_TYPES.has(normalized)) {
+    return true;
+  }
+  if (normalized === "useitem") {
+    return foundInRaid !== true;
+  }
+  return false;
+}
+
+export function isOperationalTaskExpired(
+  rep: Pick<RepeatableTaskDto, "status" | "endTimeUnix">,
+  nowUnix: number = Math.floor(Date.now() / 1000)
+): boolean {
+  if (rep.status === TaskStatus.Expired) {
+    return true;
+  }
+  const endTime = rep.endTimeUnix;
+  return (
+    typeof endTime === "number" && Number.isFinite(endTime) && endTime > 0 && endTime <= nowUnix
+  );
+}
 
 const FIND_OR_EXTRACT_TYPES = new Set([
   "finditem",
@@ -427,21 +489,121 @@ function extractDaytimePair(
   return { from, to };
 }
 
-function classifyKillTarget(text: string): { key: string; label: string } {
+export interface EliminationTargetTag {
+  key: string;
+  label: string;
+}
+
+const BOSS_TOKEN_DISPLAY: Record<string, EliminationTargetTag> = {
+  bully: { key: "boss:reshala", label: "Reshala / Guard eliminations" },
+  killa: { key: "boss:killa", label: "Killa eliminations" },
+  tagilla: { key: "boss:tagilla", label: "Tagilla eliminations" },
+  sanitar: { key: "boss:sanitar", label: "Sanitar / Guard eliminations" },
+  kojaniy: { key: "boss:shturman", label: "Shturman / Guard eliminations" },
+  gluhar: { key: "boss:glukhar", label: "Glukhar / Guard eliminations" },
+  boar: { key: "boss:kaban", label: "Kaban / Guard eliminations" },
+  kolontay: { key: "boss:kollontay", label: "Kollontay / Guard eliminations" },
+  knight: { key: "boss:goons", label: "Goons eliminations" },
+  bigpipe: { key: "boss:goons", label: "Goons eliminations" },
+  birdeye: { key: "boss:goons", label: "Goons eliminations" },
+  zryachiy: { key: "boss:zryachiy", label: "Zryachiy / Guard eliminations" },
+  partisan: { key: "boss:partisan", label: "Partisan eliminations" },
+};
+
+function mapKillTargetToken(rawToken: string): EliminationTargetTag | null {
+  const token = rawToken.trim().toLowerCase();
+  if (!token || token === "any" || token === "anytarget") {
+    return null;
+  }
   if (
-    /\b(reshala|killa|tagilla|sanitar|shturman|glukhar|kaban|kollontay|knight|big pipe|birdeye|zryachiy|partisan|boss(?:es)?)\b/i.test(
-      text
-    )
+    token === "savage" ||
+    token === "assault" ||
+    token === "marksman" ||
+    token === "cursedassault" ||
+    token === "assaultgroup" ||
+    token === "crazyassaultevent"
   ) {
-    return { key: "boss", label: "Boss eliminations" };
-  }
-  if (/\b(pmcs?|usec|bear|operatives)\b/i.test(text)) {
-    return { key: "pmc", label: "PMC eliminations" };
-  }
-  if (/\bscavs?\b/i.test(text)) {
     return { key: "scav", label: "Scav eliminations" };
   }
-  return { key: "any", label: "Any-target eliminations" };
+  if (
+    token === "anypmc" ||
+    token === "pmc" ||
+    token === "usec" ||
+    token === "bear" ||
+    token === "pmcbear" ||
+    token === "pmcusec"
+  ) {
+    return { key: "pmc", label: "PMC eliminations" };
+  }
+  if (token === "pmcbot") {
+    return { key: "raider", label: "Raider eliminations" };
+  }
+  if (token === "exusec") {
+    return { key: "rogue", label: "Rogue eliminations" };
+  }
+  if (token.startsWith("sectant") || token === "cultist") {
+    return { key: "cultist", label: "Cultist eliminations" };
+  }
+  if (token.startsWith("boss") || token.startsWith("follower")) {
+    const stem = token.replace(/^(?:boss|follower)/, "");
+    for (const [prefix, info] of Object.entries(BOSS_TOKEN_DISPLAY)) {
+      if (stem.startsWith(prefix)) {
+        return info;
+      }
+    }
+    return { key: "boss", label: "Boss eliminations" };
+  }
+  return null;
+}
+
+export function inferEliminationTargets(
+  killTargets: readonly string[] | null | undefined,
+  text?: string | null
+): EliminationTargetTag[] {
+  const results: EliminationTargetTag[] = [];
+  const seen = new Set<string>();
+  const add = (tag: EliminationTargetTag | null) => {
+    if (!tag || seen.has(tag.key)) return;
+    seen.add(tag.key);
+    results.push(tag);
+  };
+
+  if (killTargets && killTargets.length > 0) {
+    for (const token of killTargets) {
+      add(mapKillTargetToken(token));
+    }
+    return results;
+  }
+
+  const cleanText = (text ?? "").trim();
+  if (!cleanText) {
+    return [];
+  }
+
+  if (
+    /\b(reshala|killa|tagilla|sanitar|shturman|glukhar|kaban|kollontay|knight|big pipe|birdeye|zryachiy|partisan|boss(?:es)?)\b/i.test(
+      cleanText
+    )
+  ) {
+    add({ key: "boss", label: "Boss eliminations" });
+  }
+  if (/\braiders?\b/i.test(cleanText)) {
+    add({ key: "raider", label: "Raider eliminations" });
+  }
+  if (/\brogues?\b/i.test(cleanText)) {
+    add({ key: "rogue", label: "Rogue eliminations" });
+  }
+  if (/\bcultists?\b/i.test(cleanText)) {
+    add({ key: "cultist", label: "Cultist eliminations" });
+  }
+  if (/\b(pmcs?|usec|bear|operatives)\b/i.test(cleanText)) {
+    add({ key: "pmc", label: "PMC eliminations" });
+  }
+  if (/\bscavs?\b/i.test(cleanText)) {
+    add({ key: "scav", label: "Scav eliminations" });
+  }
+
+  return results;
 }
 
 export function summarizeConstraintGroups(
@@ -535,13 +697,15 @@ export function detectMapSynergies(
       const tType = obj.taskType.trim().toLowerCase();
 
       if (KILL_OBJECTIVE_TYPES.has(tType)) {
-        const target = classifyKillTarget(text);
-        let bucket = killBuckets.get(target.key);
-        if (!bucket) {
-          bucket = { label: target.label, tasks: new Map() };
-          killBuckets.set(target.key, bucket);
+        const targets = inferEliminationTargets(obj.killTargets ?? node?.killTargets, text);
+        for (const target of targets) {
+          let bucket = killBuckets.get(target.key);
+          if (!bucket) {
+            bucket = { label: target.label, tasks: new Map() };
+            killBuckets.set(target.key, bucket);
+          }
+          bucket.tasks.set(group.taskId, group.title);
         }
-        bucket.tasks.set(group.taskId, group.title);
 
         const weaponSet = getAllowedWeaponKeys(rc);
         if (weaponSet) {
@@ -705,6 +869,7 @@ interface NormalizedPrepObjective {
   taskType: string;
   conditionText: string;
   exitName?: string | null;
+  killTargets?: string[] | null;
   requiredCount: number | null;
   requiredItems: TaskItemRequirementDto[] | null;
   weaponAssembly: TaskWeaponAssemblyRequirementDto | null;
@@ -1036,7 +1201,9 @@ export function collectMapExfilRequirements(
     }
   }
 
+  const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
   for (const rq of options.repeatableTasks ?? []) {
+    if (isOperationalTaskExpired(rq, nowSec)) continue;
     const isIncludedStatus =
       isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) continue;
@@ -1077,8 +1244,11 @@ export function evaluateMapExfilReadiness(
   mapExfils: readonly MapExfilDto[],
   stashByTpl: ReadonlyMap<string, { total: number; fir: number }>,
   loadout: PmcLoadoutSnapshotDto | null | undefined,
-  cashBalances: CashBalancesDto | null | undefined
+  cashBalances: CashBalancesDto | null | undefined,
+  localeCode?: string | null
 ): RaidPrepExfilReadinessItem[] {
+  const fmt = (value: number): string =>
+    localeCode ? formatNumber(value, localeCode) : String(value);
   const carriedByTpl = new Map<string, number>();
   const equippedBySlot = new Map<string, LoadoutItemRefDto[]>();
   const equippedByTpl = new Map<string, LoadoutItemRefDto[]>();
@@ -1195,6 +1365,8 @@ export function evaluateMapExfilReadiness(
             requiredSlot,
             inStashCount: 0,
             detail: req.requirementTip?.trim() || passageRequirement,
+            guidanceKind: "info",
+            guidanceParams: { text: req.requirementTip?.trim() || passageRequirement },
           });
           continue;
         }
@@ -1212,7 +1384,9 @@ export function evaluateMapExfilReadiness(
               requiredItemTpl: rawItemTpl,
               requiredSlot,
               inStashCount: availableTotal,
-              detail: `Carrying ${carriedCount} / ${requiredCount} ${label}`,
+              detail: `Carrying ${fmt(carriedCount)} / ${fmt(requiredCount)} ${label}`,
+              guidanceKind: "carrying_item",
+              guidanceParams: { carried: carriedCount, required: requiredCount, item: label },
             });
           } else if (loadout && availableTotal >= requiredCount) {
             const toPack = Math.max(1, requiredCount - carriedCount);
@@ -1223,7 +1397,9 @@ export function evaluateMapExfilReadiness(
               requiredItemTpl: rawItemTpl,
               requiredSlot,
               inStashCount: availableTotal,
-              detail: `Pack ${toPack} ${label} from stash (${availableTotal} in stash)`,
+              detail: `Pack ${fmt(toPack)} ${label} from stash (${fmt(availableTotal)} in stash)`,
+              guidanceKind: "pack_from_stash",
+              guidanceParams: { toPack, item: label, stash: availableTotal },
             });
           } else if (!loadout && cashBalances == null) {
             checks.push({
@@ -1235,8 +1411,13 @@ export function evaluateMapExfilReadiness(
               inStashCount: availableTotal,
               detail:
                 availableTotal >= requiredCount
-                  ? `${requiredCount} ${label} in stash (loadout unknown)`
-                  : `Requires ${requiredCount} ${label} (loadout unknown)`,
+                  ? `${fmt(requiredCount)} ${label} in stash (loadout unknown)`
+                  : `Requires ${fmt(requiredCount)} ${label} (loadout unknown)`,
+              guidanceKind:
+                availableTotal >= requiredCount
+                  ? "in_stash_loadout_unknown"
+                  : "requires_item_loadout_unknown",
+              guidanceParams: { required: requiredCount, item: label, stash: availableTotal },
             });
           } else if (!loadout && availableTotal >= requiredCount) {
             checks.push({
@@ -1246,7 +1427,9 @@ export function evaluateMapExfilReadiness(
               requiredItemTpl: rawItemTpl,
               requiredSlot,
               inStashCount: availableTotal,
-              detail: `${requiredCount} ${label} available in stash (loadout unknown)`,
+              detail: `${fmt(requiredCount)} ${label} available in stash (loadout unknown)`,
+              guidanceKind: "in_stash_loadout_unknown",
+              guidanceParams: { required: requiredCount, item: label, stash: availableTotal },
             });
           } else {
             checks.push({
@@ -1256,7 +1439,9 @@ export function evaluateMapExfilReadiness(
               requiredItemTpl: rawItemTpl,
               requiredSlot,
               inStashCount: availableTotal,
-              detail: `Missing ${requiredCount} ${label}`,
+              detail: `Missing ${fmt(requiredCount)} ${label}`,
+              guidanceKind: "missing_item",
+              guidanceParams: { required: requiredCount, item: label },
             });
           }
           continue;
@@ -1274,7 +1459,12 @@ export function evaluateMapExfilReadiness(
             detail:
               inStashCount >= requiredCount
                 ? `${label} in stash (loadout unknown)`
-                : `Requires ${requiredCount}x ${label} (loadout unknown)`,
+                : `Requires ${fmt(requiredCount)}x ${label} (loadout unknown)`,
+            guidanceKind:
+              inStashCount >= requiredCount
+                ? "in_stash_loadout_unknown"
+                : "requires_item_loadout_unknown",
+            guidanceParams: { required: requiredCount, item: label, stash: inStashCount },
           });
           continue;
         }
@@ -1288,7 +1478,9 @@ export function evaluateMapExfilReadiness(
             requiredItemTpl: rawItemTpl,
             requiredSlot,
             inStashCount,
-            detail: `Carrying ${carriedCount} / ${requiredCount} ${label}`,
+            detail: `Carrying ${fmt(carriedCount)} / ${fmt(requiredCount)} ${label}`,
+            guidanceKind: "carrying_item",
+            guidanceParams: { carried: carriedCount, required: requiredCount, item: label },
           });
         } else {
           checks.push({
@@ -1300,8 +1492,13 @@ export function evaluateMapExfilReadiness(
             inStashCount,
             detail:
               inStashCount >= requiredCount
-                ? `Not carried (${inStashCount} in stash)`
-                : `Missing ${requiredCount}x ${label}`,
+                ? `Not carried (${fmt(inStashCount)} in stash)`
+                : `Missing ${fmt(requiredCount)}x ${label}`,
+            guidanceKind: inStashCount >= requiredCount ? "not_carried_in_stash" : "missing_item",
+            guidanceParams:
+              inStashCount >= requiredCount
+                ? { stash: inStashCount, item: label }
+                : { required: requiredCount, item: label },
           });
         }
         continue;
@@ -1320,6 +1517,8 @@ export function evaluateMapExfilReadiness(
             requiredSlot,
             inStashCount,
             detail: `Requires ${label} (loadout unknown)`,
+            guidanceKind: "requires_item_loadout_unknown",
+            guidanceParams: { required: requiredCount, item: label, stash: inStashCount },
           });
           continue;
         }
@@ -1339,6 +1538,8 @@ export function evaluateMapExfilReadiness(
               requiredSlot,
               inStashCount,
               detail: `Equipped in ${requiredSlot}`,
+              guidanceKind: "equipped_in_slot",
+              guidanceParams: { slot: requiredSlot ?? "", item: label },
             });
           } else {
             checks.push({
@@ -1350,8 +1551,14 @@ export function evaluateMapExfilReadiness(
               inStashCount,
               detail:
                 inStashCount > 0
-                  ? `Not equipped in ${requiredSlot} (${inStashCount} in stash)`
+                  ? `Not equipped in ${requiredSlot} (${fmt(inStashCount)} in stash)`
                   : `Missing ${label} in ${requiredSlot}`,
+              guidanceKind: inStashCount > 0 ? "not_equipped_in_stash" : "missing_in_slot",
+              guidanceParams: {
+                slot: requiredSlot ?? "",
+                item: label,
+                ...(inStashCount > 0 ? { stash: inStashCount } : {}),
+              },
             });
           }
         } else if (tplLower) {
@@ -1366,7 +1573,9 @@ export function evaluateMapExfilReadiness(
               requiredItemTpl: rawItemTpl,
               requiredSlot,
               inStashCount,
-              detail: `Carrying ${totalOnPmc} / ${requiredCount} ${label}`,
+              detail: `Carrying ${fmt(totalOnPmc)} / ${fmt(requiredCount)} ${label}`,
+              guidanceKind: "carrying_item",
+              guidanceParams: { carried: totalOnPmc, required: requiredCount, item: label },
             });
           } else {
             checks.push({
@@ -1378,8 +1587,13 @@ export function evaluateMapExfilReadiness(
               inStashCount,
               detail:
                 inStashCount >= requiredCount
-                  ? `Not carried (${inStashCount} in stash)`
-                  : `Missing ${requiredCount}x ${label}`,
+                  ? `Not carried (${fmt(inStashCount)} in stash)`
+                  : `Missing ${fmt(requiredCount)}x ${label}`,
+              guidanceKind: inStashCount >= requiredCount ? "not_carried_in_stash" : "missing_item",
+              guidanceParams:
+                inStashCount >= requiredCount
+                  ? { stash: inStashCount, item: label }
+                  : { required: requiredCount, item: label },
             });
           }
         } else {
@@ -1391,6 +1605,8 @@ export function evaluateMapExfilReadiness(
             requiredSlot,
             inStashCount,
             detail: req.requirementTip?.trim() || passageRequirement,
+            guidanceKind: "info",
+            guidanceParams: { text: req.requirementTip?.trim() || passageRequirement },
           });
         }
         continue;
@@ -1409,6 +1625,10 @@ export function evaluateMapExfilReadiness(
             detail: requiredSlot
               ? `${requiredSlot} must be empty (loadout unknown)`
               : req.requirementTip?.trim() || passageRequirement,
+            guidanceKind: requiredSlot ? "slot_empty_loadout_unknown" : "info",
+            guidanceParams: requiredSlot
+              ? { slot: requiredSlot }
+              : { text: req.requirementTip?.trim() || passageRequirement },
           });
           continue;
         }
@@ -1424,6 +1644,8 @@ export function evaluateMapExfilReadiness(
             requiredSlot,
             inStashCount: 0,
             detail: `Blocked by ${occupiedName} in ${requiredSlot}`,
+            guidanceKind: "slot_blocked",
+            guidanceParams: { item: occupiedName ?? "", slot: requiredSlot ?? "" },
           });
         } else {
           checks.push({
@@ -1434,6 +1656,8 @@ export function evaluateMapExfilReadiness(
             requiredSlot,
             inStashCount: 0,
             detail: `${requiredSlot} slot is empty`,
+            guidanceKind: "slot_empty_ready",
+            guidanceParams: { slot: requiredSlot ?? "" },
           });
         }
         continue;
@@ -1447,6 +1671,8 @@ export function evaluateMapExfilReadiness(
         requiredSlot,
         inStashCount,
         detail: req.requirementTip?.trim() || passageRequirement,
+        guidanceKind: "info",
+        guidanceParams: { text: req.requirementTip?.trim() || passageRequirement },
       });
     }
 
@@ -1615,7 +1841,7 @@ export function buildRaidPrepSummary(
           const isSpecial = tpls.some((t) => index.specialItemTplSet.has(t));
           const needed = obj.remainingQuantity ?? Math.max(1, req.quantity || 1);
 
-          if (isBringOrPlant) {
+          if (isBringIntoRaidObjectiveType(tType, req.foundInRaid)) {
             const primaryTpl = tpls[0] ?? null;
             const key = primaryTpl ?? label.toLowerCase();
             let inStash = 0;
@@ -1802,6 +2028,9 @@ export function buildRaidPrepSummary(
           daytimeFrom: daytime?.from ?? null,
           daytimeTo: daytime?.to ?? null,
           raidConstraints: rc,
+          ...(obj.killTargets && obj.killTargets.length > 0
+            ? { killTargets: obj.killTargets }
+            : {}),
         });
       }
     }
@@ -1892,6 +2121,7 @@ export function buildRaidPrepSummary(
         taskType: obj.taskType ?? "",
         conditionText: obj.conditionText ?? "",
         exitName: obj.exitName ?? null,
+        killTargets: obj.killTargets ?? null,
         requiredCount: obj.requiredCount,
         requiredItems: obj.requiredItems,
         weaponAssembly: obj.weaponAssembly ?? null,
@@ -1943,7 +2173,11 @@ export function buildRaidPrepSummary(
     }
   }
 
+  const nowSec = options.nowUnix ?? Math.floor(Date.now() / 1000);
   for (const rq of options.repeatableTasks ?? []) {
+    if (isOperationalTaskExpired(rq, nowSec)) {
+      continue;
+    }
     const isIncludedStatus =
       isTaskActiveStatus(rq.status) || (includeAvailable && isTaskAvailableStatus(rq.status));
     if (!isIncludedStatus) {
@@ -2202,35 +2436,72 @@ export function buildRaidPrepSummary(
       const inPouchCount = Math.max(0, owned?.inPouchCount ?? 0);
       const inStashCount = Math.max(0, owned?.inStashCount ?? 0);
       const carriedCount = Math.max(0, owned?.carriedCount ?? 0);
+      const exhaustedCount = Math.max(0, owned?.exhaustedCount ?? 0);
       const totalOwned = inPouchCount + carriedCount + inStashCount;
+      const totalIncludingExhausted = totalOwned + exhaustedCount;
 
       const maxUses =
-        totalOwned > 0 && owned?.maxUses != null && owned.maxUses > 0 ? owned.maxUses : null;
-      const remainingUses =
-        totalOwned > 0 &&
-        owned?.remainingUses != null &&
-        (owned.maxUses == null || owned.maxUses > 0)
-          ? Math.max(0, owned.remainingUses)
+        totalIncludingExhausted > 0 && owned?.maxUses != null && owned.maxUses > 0
+          ? owned.maxUses
           : null;
-      const isExhausted = maxUses !== null && remainingUses !== null && remainingUses <= 0;
+      const normalizeUses = (raw: number | null | undefined): number | null => {
+        if (raw == null || !Number.isFinite(raw)) return null;
+        if (owned?.maxUses != null && owned.maxUses <= 0) return null;
+        return Math.max(0, raw);
+      };
+      const rawRemainingUses =
+        totalIncludingExhausted > 0 ? normalizeUses(owned?.remainingUses) : null;
+      const pouchRemainingUses = inPouchCount > 0 ? normalizeUses(owned?.pouchRemainingUses) : null;
+      const carriedRemainingUses =
+        carriedCount > 0 ? normalizeUses(owned?.carriedRemainingUses) : null;
+      const stashRemainingUses = inStashCount > 0 ? normalizeUses(owned?.stashRemainingUses) : null;
+
+      const pouchEffectiveUses = pouchRemainingUses ?? rawRemainingUses;
+      const carriedEffectiveUses = carriedRemainingUses ?? rawRemainingUses;
+      const stashEffectiveUses = stashRemainingUses ?? rawRemainingUses;
+
+      const usableInPouch = inPouchCount > 0 && (pouchEffectiveUses ?? 1) > 0;
+      const usableCarried = carriedCount > 0 && (carriedEffectiveUses ?? 1) > 0;
+      const usableInStash = inStashCount > 0 && (stashEffectiveUses ?? 1) > 0;
 
       let status: RaidPrepKeyStatus;
       let statusDetail: string;
-      if (isExhausted) {
-        status = "missing";
-        statusDetail = `Exhausted (0 / ${maxUses} uses remaining)`;
-      } else if (inPouchCount > 0) {
+      let statusKind: RaidPrepKeyStatusKind;
+      let statusParams: Record<string, string | number> | undefined;
+      let remainingUses: number | null;
+      let isExhaustedOnly = false;
+
+      if (usableInPouch) {
         status = "ready_in_pouch";
+        statusKind = "in_pouch";
         statusDetail = "In secure container";
-      } else if (carriedCount > 0) {
+        remainingUses = pouchEffectiveUses;
+      } else if (usableCarried) {
         status = "ready_carried";
+        statusKind = "carried";
         statusDetail = "Carried on PMC (outside secure container)";
-      } else if (inStashCount > 0) {
+        remainingUses = carriedEffectiveUses;
+      } else if (usableInStash) {
         status = "in_stash";
+        statusKind = "in_stash";
         statusDetail = "In stash — move to secure container";
+        remainingUses = stashEffectiveUses;
       } else {
         status = "missing";
-        statusDetail = "Missing key";
+        isExhaustedOnly =
+          exhaustedCount > 0 || (rawRemainingUses !== null && rawRemainingUses <= 0);
+        remainingUses = isExhaustedOnly ? 0 : null;
+        if (isExhaustedOnly) {
+          statusKind = "exhausted";
+          statusParams = maxUses !== null ? { maxUses } : undefined;
+          statusDetail =
+            maxUses !== null
+              ? `Exhausted (0 / ${maxUses} uses remaining)`
+              : "Exhausted (0 uses remaining)";
+        } else {
+          statusKind = "missing";
+          statusDetail = "Missing key";
+        }
       }
 
       return {
@@ -2240,11 +2511,18 @@ export function buildRaidPrepSummary(
         optional: acc.optional,
         status,
         statusDetail,
+        statusKind,
+        ...(statusParams ? { statusParams } : {}),
         inPouchCount,
         inStashCount,
         carriedCount,
         remainingUses,
         maxUses,
+        pouchRemainingUses,
+        carriedRemainingUses,
+        stashRemainingUses,
+        exhaustedCount,
+        isExhaustedOnly,
         tasks: Array.from(acc.tasks.values()).sort((a, b) => a.title.localeCompare(b.title)),
       };
     })
@@ -2259,7 +2537,8 @@ export function buildRaidPrepSummary(
     mapExfils,
     stashByTpl,
     options.loadout,
-    options.cashBalances
+    options.cashBalances,
+    options.localeCode
   );
 
   return {
@@ -2281,6 +2560,29 @@ export function buildRaidPrepSummary(
   };
 }
 
+const KEY_GROUP_STATUS_RANK: Record<RaidPrepKeyStatus, number> = {
+  missing: 0,
+  in_stash: 1,
+  ready_carried: 2,
+  ready_in_pouch: 3,
+};
+
+/**
+ * Aggregates readiness across a group of AnyOf alternative keys by taking the highest
+ * usable location readiness among its alternatives.
+ */
+export function evaluateKeyGroupReadiness(
+  alternatives: readonly Pick<RaidPrepKeyRequirement, "status">[]
+): RaidPrepKeyStatus {
+  let best: RaidPrepKeyStatus = "missing";
+  for (const alt of alternatives) {
+    if (KEY_GROUP_STATUS_RANK[alt.status] > KEY_GROUP_STATUS_RANK[best]) {
+      best = alt.status;
+    }
+  }
+  return best;
+}
+
 export function rankRecommendedRaidMaps(
   index: BuiltTaskIndex,
   statusMaps: LiveStatusMaps | null | undefined,
@@ -2289,12 +2591,14 @@ export function rankRecommendedRaidMaps(
     repeatableTasks?: readonly RepeatableTaskDto[];
     includeAvailable?: boolean;
     pinnedOnly?: boolean;
+    nowUnix?: number;
   }
 ): RecommendedMapScore[] {
   const includeAvailable = options?.includeAvailable ?? false;
   const pinnedOnly = options?.pinnedOnly ?? false;
   const pinnedTaskIds = options?.pinnedTaskIds;
   const repeatableTasks = options?.repeatableTasks ?? [];
+  const nowSec = options?.nowUnix ?? Math.floor(Date.now() / 1000);
   const results: RecommendedMapScore[] = [];
 
   for (const map of index.maps) {
@@ -2307,6 +2611,7 @@ export function rankRecommendedRaidMaps(
       pinnedOnly,
       pinnedTaskIds,
       repeatableTasks,
+      nowUnix: nowSec,
     });
     if (!prep) continue;
 
@@ -2359,6 +2664,7 @@ export function rankRecommendedRaidMaps(
       }
     }
     for (const rq of repeatableTasks) {
+      if (isOperationalTaskExpired(rq, nowSec)) continue;
       if (pinnedOnly && !pinnedTaskIds?.has(rq.taskId)) continue;
       if (!isTaskAvailableStatus(rq.status)) continue;
       if (rq.objectives.some((o) => objectiveMatchesMap(o.map, map.mapId))) {

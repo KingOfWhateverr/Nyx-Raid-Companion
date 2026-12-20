@@ -1,40 +1,39 @@
 /* Responsive Breakpoint Ladder */
 
-/* Ultrawide / 1440p+ */
-@media (min-width: 2200px) {
-  .nrc-app-main {
-    max-width: 1960px;
-    margin: 0 auto;
-    width: 100%;
-  }
-  .nrc-app-main.is-tree,
-  .nrc-app-main:has(> .nrc-tree-view) {
-    max-width: none;
-    margin: 0;
+/* 1080p at 125% DPI / 1366px Laptops: keep Raid Prep cards spacious alongside Pinned Loot rail */
+@media (max-width: 1480px) {
+  .nrc-raidprep-workspace.has-pinned:not(.is-rail-collapsed) .nrc-raidprep-grid {
+    grid-template-columns: 1fr;
   }
 }
 
-/* Laptop / 1280x800 / Half-1440p */
-@media (max-width: 1360px) {
-  .nrc-topbar {
-    gap: 8px;
-    padding: 7px 10px;
+/* Laptop / 1180px-1366px Single-Row TopBar & Split Sizing */
+@media (max-width: 1366px) {
+  .nrc-topbar-inner {
+    gap: 6px;
+    padding: 6px 10px;
   }
   .nrc-topbar-left,
   .nrc-topbar-right {
-    gap: 6px;
+    gap: 5px;
+    min-width: 0;
+  }
+  .nrc-nav {
+    gap: 2px;
   }
   .nrc-brand-text {
-    font-size: 13px;
-  }
-  .nrc-nav-tab {
-    padding: 5px 8px;
     font-size: 12px;
   }
+  .nrc-nav-tab {
+    padding: 4px 7px;
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
+  }
   .nrc-search-trigger {
-    max-width: 172px;
-    padding: 0 8px;
-    gap: 6px;
+    max-width: 148px;
+    padding: 0 7px;
+    gap: 5px;
   }
   .nrc-search-trigger-label {
     overflow: hidden;
@@ -42,13 +41,27 @@
     white-space: nowrap;
   }
   .nrc-profile-select {
-    max-width: 135px;
+    max-width: 116px;
+    padding: 0 6px;
+    font-size: 12px;
   }
-  .nrc-lang-select {
-    max-width: 120px;
+  .nrc-lang-select,
+  .nrc-topbar-locale-select {
+    max-width: 100px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .nrc-profile-cash-strip {
+    padding: 2px 6px;
+    gap: 2px 6px;
+  }
+  .nrc-recap-trigger,
+  .nrc-sync-pill {
+    padding: 0 7px;
+    gap: 4px;
   }
   .nrc-bytrader-layout {
-    grid-template-columns: 205px minmax(260px, 320px) minmax(0, 1fr);
+    grid-template-columns: 250px minmax(260px, 320px) minmax(0, 1fr);
   }
   .nrc-items-split,
   .nrc-gunsmith-split,
@@ -59,17 +72,41 @@
   .nrc-kpi-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   }
-  .nrc-raidprep-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .nrc-ach-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   }
 }
 
+@media (min-width: 1180px) and (max-width: 1366px) {
+  .nrc-topbar-inner {
+    flex-wrap: nowrap;
+  }
+  .nrc-topbar-left,
+  .nrc-topbar-right,
+  .nrc-nav {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (max-width: 1280px) {
+  .nrc-brand-text {
+    display: none;
+  }
+  .nrc-search-trigger .nrc-kbd {
+    display: none;
+  }
+  .nrc-search-trigger {
+    max-width: 122px;
+  }
+  .nrc-lang-select,
+  .nrc-topbar-locale-select {
+    max-width: 88px;
+  }
+}
+
 /* Vertical 1080x1920 Side Monitor / Tablet */
 @media (max-width: 1080px) {
-  .nrc-topbar {
+  .nrc-topbar-inner {
     flex-wrap: wrap;
     padding: 8px 12px;
   }
@@ -90,13 +127,13 @@
     grid-auto-rows: max-content;
     overflow-y: auto;
   }
-  .nrc-trader-rail,
+  :is(.nrc-trader-rail, .nrc-trader-sidebar),
   .nrc-list-pane {
     max-height: 360px;
     border-right: none;
     border-bottom: 1px solid var(--nrc-border-default);
   }
-  .nrc-trader-rail {
+  :is(.nrc-trader-rail, .nrc-trader-sidebar) {
     max-height: 240px;
   }
   .nrc-detail-pane {
@@ -106,8 +143,18 @@
   .nrc-detail-pane-scroll {
     overflow-y: visible;
   }
-  .nrc-raidprep-workspace.has-pinned {
+  .nrc-raidprep-workspace.has-pinned,
+  .nrc-raidprep-workspace.has-pinned.is-rail-collapsed {
     grid-template-columns: 1fr;
+  }
+  .nrc-global-loot-panel.is-collapsed,
+  .nrc-pinned-loot-panel.is-collapsed {
+    max-width: 100%;
+  }
+  .nrc-global-loot-panel.is-collapsed .nrc-global-loot-head,
+  .nrc-pinned-loot-panel.is-collapsed .nrc-global-loot-head {
+    flex-direction: row;
+    align-items: center;
   }
   .nrc-raidprep-workspace > * {
     grid-column: 1 / -1;
@@ -170,7 +217,7 @@
 
 /* Phone Companion 390x844 */
 @media (max-width: 640px) {
-  .nrc-topbar {
+  .nrc-topbar-inner {
     padding: 8px 10px;
     gap: 8px;
   }
@@ -199,7 +246,8 @@
     min-width: 0;
     max-width: 135px;
   }
-  .nrc-lang-select {
+  .nrc-lang-select,
+  .nrc-topbar-locale-select {
     min-width: 0;
     max-width: 112px;
   }

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using NyxRaidCompanion.Core.Hashing;
+using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
@@ -44,15 +45,21 @@ public sealed class HideoutProductionCatalogFileService
         get
         {
             var speed = _hideout.Settings?.GeneratorSpeedWithoutFuel;
-            return speed is > 0d and <= 1d ? speed.Value : 0.07d;
+            return speed is >= 0d && double.IsFinite(speed.Value) ? speed.Value : 0.07d;
+        }
+    }
+
+    internal double GpuBoostRate
+    {
+        get
+        {
+            var rate = _hideout.Settings?.GpuBoostRate;
+            return rate is >= 0d && double.IsFinite(rate.Value) ? rate.Value : 0.041225d;
         }
     }
 
     internal static string NormalizeEdition(string edition)
-    {
-        var token = edition.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
-        return token is "unheard" or "the_unheard_edition" ? "unheard_edition" : token;
-    }
+        => EditionTokenNormalizer.Normalize(edition);
 
     public IReadOnlyList<HideoutProductionRecipeDefinition> LoadRecipes(out string catalogVersion)
     {
@@ -204,6 +211,7 @@ public sealed class HideoutProductionCatalogFileService
                 var productionTimeSeconds = TryGetNonNegativeRoundedSeconds(el, "productionTime");
                 var continuous = TryGetBool(el, "continuous") ?? false;
                 var needFuelForAllProductionTime = TryGetBool(el, "needFuelForAllProductionTime");
+                var productionLimitCount = TryGetInt(el, "productionLimitCount");
 
                 var requirements = new List<HideoutProductionRequirementDefinition>();
                 var taskIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -279,7 +287,8 @@ public sealed class HideoutProductionCatalogFileService
                     productionTimeSeconds,
                     continuous,
                     needFuelForAllProductionTime,
-                    allowedEditions.Count == 0 ? null : allowedEditions.ToArray()));
+                    allowedEditions.Count == 0 ? null : allowedEditions.ToArray(),
+                    productionLimitCount));
             }
         }
 
@@ -412,7 +421,8 @@ public sealed record HideoutProductionRecipeDefinition(
     int? ProductionTimeSeconds = null,
     bool Continuous = false,
     bool? NeedFuelForAllProductionTime = null,
-    IReadOnlyList<string>? AllowedEditions = null);
+    IReadOnlyList<string>? AllowedEditions = null,
+    int? ProductionLimitCount = null);
 
 // Keep the raw requirement payload because the SPT schema drifts and downstream checks still
 // need fields we do not normalize yet.

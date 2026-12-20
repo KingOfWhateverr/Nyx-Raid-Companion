@@ -236,7 +236,7 @@ describe("Phase 3 Gameplay Features (Keys & Notes)", () => {
     expect(prep.requiredKeys[0].tasks[0].title).toBe("Operation Aquarius - Part 1");
   });
 
-  it("supports v2 backup round-trip and auto-migrates v1 backups into canonical v2", () => {
+  it("supports clean v1 backup round-trip and rejects unsupported versions or legacy pre-release payloads", () => {
     const withNotes = buildSettingsBackupPayload({
       selectedProfileId: "pmc-1",
       pinnedTaskIds: ["q1"],
@@ -256,7 +256,7 @@ describe("Phase 3 Gameplay Features (Keys & Notes)", () => {
         q2: "   ",
       },
     });
-    expect(withNotes.version).toBe(2);
+    expect(withNotes.version).toBe(1);
     expect(withNotes.notes).toEqual({ q1: "Bring Dorm 206 key" });
     expect(withNotes.pins.pinnedTaskIds).toEqual(["q1"]);
     expect(withNotes.preferences.allocationPriority).toBe("tasks_first");
@@ -265,15 +265,21 @@ describe("Phase 3 Gameplay Features (Keys & Notes)", () => {
     const parsedWithNotes = parseSettingsBackupJson(JSON.stringify(withNotes));
     expect(parsedWithNotes.ok).toBe(true);
     if (parsedWithNotes.ok) {
-      expect(parsedWithNotes.data.version).toBe(2);
+      expect(parsedWithNotes.data.version).toBe(1);
       expect(parsedWithNotes.data.notes).toEqual({ q1: "Bring Dorm 206 key" });
       expect(parsedWithNotes.data.pins.pinnedTaskIds).toEqual(["q1"]);
       expect(parsedWithNotes.data.preferences.allocationPriority).toBe("tasks_first");
       expect(parsedWithNotes.data.taskVisibility?.showArenaTasks).toBe(false);
     }
 
-    // Legacy v1 backup with pinnedQuestIds, quests_first, questVisibility.showArenaQuests auto-migrates to canonical v2
-    const legacyV1 = {
+    // Unsupported future version returns unsupported_version
+    expect(parseSettingsBackupJson(JSON.stringify({ ...withNotes, version: 2 }))).toEqual({
+      ok: false,
+      error: "unsupported_version",
+    });
+
+    // Legacy pre-release payload keys (pinnedQuestIds / quests_first) are rejected without migration shims
+    const legacyPayload = {
       schema: "nyx-raid-companion-backup",
       version: 1,
       exportedAtUtc: "2026-01-01T00:00:00Z",
@@ -287,29 +293,11 @@ describe("Phase 3 Gameplay Features (Keys & Notes)", () => {
         allocationPriority: "quests_first",
         includeRepeatablesInItems: false,
       },
-      questVisibility: {
-        christmasMode: "show",
-        halloweenMode: "hide",
-        mortarStrikesMode: "auto",
-        otherEventsMode: "auto",
-        showArenaQuests: false,
-      },
     };
-    const parsedLegacy = parseSettingsBackupJson(JSON.stringify(legacyV1));
-    expect(parsedLegacy.ok).toBe(true);
-    if (parsedLegacy.ok) {
-      expect(parsedLegacy.data.version).toBe(2);
-      expect(parsedLegacy.data.pins.pinnedTaskIds).toEqual(["q-debut", "q-checking"]);
-      expect(parsedLegacy.data.preferences.allocationPriority).toBe("tasks_first");
-      expect(parsedLegacy.data.taskVisibility).toEqual({
-        christmasMode: "show",
-        halloweenMode: "hide",
-        mortarStrikesMode: "auto",
-        otherEventsMode: "auto",
-        showArenaTasks: false,
-      });
-      expect(parsedLegacy.data.notes).toBeUndefined();
-    }
+    expect(parseSettingsBackupJson(JSON.stringify(legacyPayload))).toEqual({
+      ok: false,
+      error: "invalid_payload",
+    });
 
     // Invalid notes map returns invalid_payload
     const bad = parseSettingsBackupJson(JSON.stringify({ ...withNotes, notes: { q1: 123 } }));
@@ -524,6 +512,7 @@ describe("Phase 3 Gameplay Features (Keys & Notes)", () => {
     expect(saveBtn).toBeDefined();
     await act(async () => {
       saveBtn?.click();
+      await new Promise((r) => setTimeout(r, 0));
     });
 
     expect(appStore.getState().taskNotes["q-check"]).toBe("Check Dorm 205 jacket");

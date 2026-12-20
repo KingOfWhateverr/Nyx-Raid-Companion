@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NyxRaidCompanion.Core;
+using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Server.IO;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Utils;
@@ -17,13 +19,16 @@ public sealed class PinnedTasksStore
 {
     internal const int CurrentSchemaVersion = RaidBoardVersions.Schemas.Pins;
     internal const int MaxPinsPerProfile = 500;
+    internal const int MaxProfiles = 64;
     private const string FileName = "pins.json";
 
     private readonly object _gate = new();
     private readonly ISptLogger<NyxRaidCompanionMod> _logger;
     private readonly string? _customFilePath;
+    private readonly Dictionary<string, string> _revisionCache = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _loaded;
+    private JsonStoreLoadStatus _lastLoadStatus = JsonStoreLoadStatus.Missing;
     private PinnedTasksDocumentDto _document = new();
 
     public PinnedTasksStore(ISptLogger<NyxRaidCompanionMod> logger)
@@ -42,22 +47,81 @@ public sealed class PinnedTasksStore
     public (IReadOnlyList<string> TaskIds, IReadOnlyList<string> HideoutTargets, IReadOnlyList<string> CraftIds, bool Initialized)
         GetPinsSnapshot(string? profileId)
     {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), false);
-        }
+        var pins = GetPinsSnapshotWithItems(profileId);
+        return (pins.TaskIds, pins.HideoutTargets, pins.CraftIds, pins.Initialized);
+    }
 
-        var id = profileId.Trim();
+    internal (IReadOnlyList<string> TaskIds, IReadOnlyList<string> HideoutTargets, IReadOnlyList<string> CraftIds,
+        IReadOnlyList<string> PinnedItemTpls, bool Initialized) GetPinsSnapshotWithItems(string? profileId)
+    {
         lock (_gate)
         {
             EnsureLoaded();
+            ThrowIfUnavailableLocked();
+            if (string.IsNullOrWhiteSpace(profileId))
+            {
+                return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), false);
+            }
+
+            var id = profileId.Trim();
             return (
                 ReadProfileMapValue(_document.ByProfileId, id),
                 ReadProfileMapValue(_document.HideoutByProfileId, id),
                 ReadProfileMapValue(_document.CraftsByProfileId, id),
+                ReadProfileMapValue(_document.PinnedItemTpls, id),
                 _document.ByProfileId.ContainsKey(id)
                     || _document.HideoutByProfileId.ContainsKey(id)
-                    || _document.CraftsByProfileId.ContainsKey(id));
+                    || _document.CraftsByProfileId.ContainsKey(id)
+                    || _document.PinnedItemTpls.ContainsKey(id));
+        }
+    }
+
+    public string GetProfileRevision(string? profileId)
+    {
+        var normalized = string.IsNullOrWhiteSpace(profileId) ? string.Empty : profileId.Trim();
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (!_loaded)
+            {
+                return $"unavailable:{_lastLoadStatus}";
+            }
+
+            if (_revisionCache.TryGetValue(normalized, out var cached))
+            {
+                return cached;
+            }
+
+            string revision;
+            if (normalized.Length == 0)
+            {
+                revision = "empty";
+            }
+            else
+            {
+                var tasks = ReadProfileMapValue(_document.ByProfileId, normalized);
+                var hideout = ReadProfileMapValue(_document.HideoutByProfileId, normalized);
+                var crafts = ReadProfileMapValue(_document.CraftsByProfileId, normalized);
+                var initialized = _document.ByProfileId.ContainsKey(normalized)
+                    || _document.HideoutByProfileId.ContainsKey(normalized)
+                    || _document.CraftsByProfileId.ContainsKey(normalized)
+                    || _document.PinnedItemTpls.ContainsKey(normalized);
+                var sb = new StringBuilder();
+                sb.Append(initialized ? '1' : '0').Append('|')
+                    .AppendJoin(',', tasks).Append('|')
+                    .AppendJoin(',', hideout).Append('|')
+                    .AppendJoin(',', crafts).Append('|')
+                    .AppendJoin(',', ReadProfileMapValue(_document.PinnedItemTpls, normalized));
+                revision = Sha256Hex.Compute(sb.ToString())[..16];
+            }
+
+            if (_revisionCache.Count >= MaxProfiles * 2)
+            {
+                _revisionCache.Clear();
+            }
+
+            _revisionCache[normalized] = revision;
+            return revision;
         }
     }
 
@@ -69,6 +133,12 @@ public sealed class PinnedTasksStore
 
     public IReadOnlyList<string> GetPinnedCraftIds(string? profileId)
         => GetProfilePins(profileId, static doc => doc.CraftsByProfileId);
+
+    public IReadOnlyList<string> GetPinnedItemTpls(string? profileId)
+        => GetProfilePins(profileId, static doc => doc.PinnedItemTpls);
+
+    public IReadOnlyList<string> SetPinnedItemTpls(string? profileId, IEnumerable<string>? itemTpls)
+        => UpdateProfilePins(profileId, false, null, false, null, false, null, itemTpls ?? []).PinnedItemTpls;
 
     public IReadOnlyList<string> SetPinnedTaskIds(string? profileId, IEnumerable<string>? taskIds)
         => UpdateProfilePins(
@@ -121,6 +191,18 @@ public sealed class PinnedTasksStore
         IEnumerable<string>? taskIds,
         IEnumerable<string>? hideoutTargets,
         IEnumerable<string>? craftIds)
+    {
+        var pins = SetAllPins(profileId, taskIds, hideoutTargets, craftIds, null);
+        return (pins.PinnedTaskIds, pins.PinnedHideoutTargets, pins.PinnedCraftIds);
+    }
+
+    public (IReadOnlyList<string> PinnedTaskIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds,
+        IReadOnlyList<string> PinnedItemTpls) SetAllPins(
+        string? profileId,
+        IEnumerable<string>? taskIds,
+        IEnumerable<string>? hideoutTargets,
+        IEnumerable<string>? craftIds,
+        IEnumerable<string>? itemTpls)
         => UpdateProfilePins(
             profileId,
             updateTasks: true,
@@ -128,7 +210,8 @@ public sealed class PinnedTasksStore
             updateHideout: true,
             hideoutTargets: hideoutTargets,
             updateCrafts: true,
-            craftIds: craftIds);
+            craftIds: craftIds,
+            itemTpls: itemTpls);
 
     public (IReadOnlyList<string> PinnedTaskIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds) SetPins(
         string? profileId,
@@ -138,52 +221,52 @@ public sealed class PinnedTasksStore
         IEnumerable<string>? hideoutTargets = null,
         bool updateCrafts = false,
         IEnumerable<string>? craftIds = null)
-        => UpdateProfilePins(
-            profileId,
-            updateTasks,
-            taskIds,
-            updateHideout,
-            hideoutTargets,
-            updateCrafts,
-            craftIds);
+    {
+        var pins = UpdateProfilePins(profileId, updateTasks, taskIds, updateHideout, hideoutTargets, updateCrafts, craftIds);
+        return (pins.PinnedTaskIds, pins.PinnedHideoutTargets, pins.PinnedCraftIds);
+    }
 
     private IReadOnlyList<string> GetProfilePins(
         string? profileId,
         Func<PinnedTasksDocumentDto, Dictionary<string, IReadOnlyList<string>>> mapSelector)
     {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return Array.Empty<string>();
-        }
-
-        var normalizedProfileId = profileId.Trim();
         lock (_gate)
         {
             EnsureLoaded();
+            ThrowIfUnavailableLocked();
+            if (string.IsNullOrWhiteSpace(profileId))
+            {
+                return Array.Empty<string>();
+            }
+
+            var normalizedProfileId = profileId.Trim();
             return mapSelector(_document).TryGetValue(normalizedProfileId, out var pins)
                 ? pins
                 : Array.Empty<string>();
         }
     }
 
-    private (IReadOnlyList<string> PinnedTaskIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds) UpdateProfilePins(
+    internal (IReadOnlyList<string> PinnedTaskIds, IReadOnlyList<string> PinnedHideoutTargets, IReadOnlyList<string> PinnedCraftIds,
+        IReadOnlyList<string> PinnedItemTpls) UpdateProfilePins(
         string? profileId,
         bool updateTasks,
         IEnumerable<string>? taskIds,
         bool updateHideout,
         IEnumerable<string>? hideoutTargets,
         bool updateCrafts,
-        IEnumerable<string>? craftIds)
+        IEnumerable<string>? craftIds,
+        IEnumerable<string>? itemTpls = null)
     {
         if (string.IsNullOrWhiteSpace(profileId))
         {
-            return (Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+            return ([], [], [], []);
         }
 
         var normalizedProfileId = profileId.Trim();
         var normalizedTasks = updateTasks ? NormalizeTaskIds(taskIds) : null;
         var normalizedHideout = updateHideout ? NormalizeHideoutTargets(hideoutTargets) : null;
         var normalizedCrafts = updateCrafts ? NormalizeCraftIds(craftIds) : null;
+        var normalizedItems = itemTpls is null ? null : NormalizeDistinctIds(itemTpls);
 
         lock (_gate)
         {
@@ -199,10 +282,16 @@ public sealed class PinnedTasksStore
                 _document.CraftsByProfileId,
                 StringComparer.OrdinalIgnoreCase);
 
+            var updatedItemsMap = new Dictionary<string, IReadOnlyList<string>>(
+                _document.PinnedItemTpls,
+                StringComparer.OrdinalIgnoreCase);
+
             ApplyProfileUpdate(updatedTasksMap, normalizedProfileId, normalizedTasks);
             ApplyProfileUpdate(updatedHideoutMap, normalizedProfileId, normalizedHideout);
             ApplyProfileUpdate(updatedCraftsMap, normalizedProfileId, normalizedCrafts);
+            ApplyProfileUpdate(updatedItemsMap, normalizedProfileId, normalizedItems);
             updatedTasksMap.TryAdd(normalizedProfileId, Array.Empty<string>());
+            EnforceProfileLimit(updatedTasksMap, updatedHideoutMap, updatedCraftsMap, updatedItemsMap, normalizedProfileId);
 
             var updatedDoc = new PinnedTasksDocumentDto
             {
@@ -210,17 +299,21 @@ public sealed class PinnedTasksStore
                 ByProfileId = updatedTasksMap,
                 HideoutByProfileId = updatedHideoutMap,
                 CraftsByProfileId = updatedCraftsMap,
+                PinnedItemTpls = updatedItemsMap,
             };
 
             var path = ResolvePath();
             JsonFileBackedStore.Save(path, updatedDoc, Sanitize);
             _document = updatedDoc;
             _loaded = true;
+            _lastLoadStatus = JsonStoreLoadStatus.Loaded;
+            _revisionCache.Clear();
 
             return (
                 ReadProfileMapValue(updatedTasksMap, normalizedProfileId),
                 ReadProfileMapValue(updatedHideoutMap, normalizedProfileId),
-                ReadProfileMapValue(updatedCraftsMap, normalizedProfileId));
+                ReadProfileMapValue(updatedCraftsMap, normalizedProfileId),
+                ReadProfileMapValue(updatedItemsMap, normalizedProfileId));
         }
     }
 
@@ -339,6 +432,7 @@ public sealed class PinnedTasksStore
 
         var path = ResolvePath();
         var result = JsonFileBackedStore.Load<PinnedTasksDocumentDto>(path, CurrentSchemaVersion, Sanitize, LogLoadFailure);
+        _lastLoadStatus = result.Status;
         _loaded = result.CanCache;
         if (forWrite)
         {
@@ -348,6 +442,78 @@ public sealed class PinnedTasksStore
         if (result.Status != JsonStoreLoadStatus.TransientError)
         {
             _document = result.Value ?? new PinnedTasksDocumentDto();
+            _revisionCache.Clear();
+        }
+    }
+
+    private void ThrowIfUnavailableLocked()
+    {
+        if (!_loaded && _lastLoadStatus is JsonStoreLoadStatus.TransientError
+            or JsonStoreLoadStatus.CorruptJson
+            or JsonStoreLoadStatus.UnsupportedSchema)
+        {
+            throw new IOException("Settings store is temporarily unavailable.");
+        }
+    }
+
+    private static void EnforceProfileLimit(
+        Dictionary<string, IReadOnlyList<string>> tasksMap,
+        Dictionary<string, IReadOnlyList<string>> hideoutMap,
+        Dictionary<string, IReadOnlyList<string>> craftsMap,
+        Dictionary<string, IReadOnlyList<string>> itemsMap,
+        string? protectedProfileId = null)
+    {
+        var distinctKeys = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var map in new[] { tasksMap, hideoutMap, craftsMap, itemsMap })
+        {
+            foreach (var key in map.Keys)
+            {
+                if (seen.Add(key))
+                {
+                    distinctKeys.Add(key);
+                }
+            }
+        }
+
+        while (distinctKeys.Count > MaxProfiles)
+        {
+            var victimIndex = -1;
+            for (var i = 0; i < distinctKeys.Count; i++)
+            {
+                var candidate = distinctKeys[i];
+                if (protectedProfileId is not null
+                    && string.Equals(candidate, protectedProfileId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (victimIndex < 0)
+                {
+                    victimIndex = i;
+                }
+
+                if (ReadProfileMapValue(tasksMap, candidate).Count == 0
+                    && ReadProfileMapValue(hideoutMap, candidate).Count == 0
+                    && ReadProfileMapValue(craftsMap, candidate).Count == 0
+                    && ReadProfileMapValue(itemsMap, candidate).Count == 0)
+                {
+                    victimIndex = i;
+                    break;
+                }
+            }
+
+            if (victimIndex < 0)
+            {
+                break;
+            }
+
+            var victim = distinctKeys[victimIndex];
+            distinctKeys.RemoveAt(victimIndex);
+            tasksMap.Remove(victim);
+            hideoutMap.Remove(victim);
+            craftsMap.Remove(victim);
+            itemsMap.Remove(victim);
         }
     }
 
@@ -364,13 +530,18 @@ public sealed class PinnedTasksStore
         var tasksByProfile = SanitizeProfileMap(dto.ByProfileId, NormalizeTaskIds);
         ReadTaskPinAlias(tasksByProfile, dto.TaskIds, dto.ProfileId);
         ReadTaskPinAlias(tasksByProfile, dto.LegacyTaskIds, dto.ProfileId);
+        var hideoutByProfile = SanitizeProfileMap(dto.HideoutByProfileId, NormalizeHideoutTargets);
+        var craftsByProfile = SanitizeProfileMap(dto.CraftsByProfileId, NormalizeCraftIds);
+        var itemsByProfile = SanitizeProfileMap(dto.PinnedItemTpls, NormalizeDistinctIds);
+        EnforceProfileLimit(tasksByProfile, hideoutByProfile, craftsByProfile, itemsByProfile);
 
         return new PinnedTasksDocumentDto
         {
             SchemaVersion = CurrentSchemaVersion,
             ByProfileId = tasksByProfile,
-            HideoutByProfileId = SanitizeProfileMap(dto.HideoutByProfileId, NormalizeHideoutTargets),
-            CraftsByProfileId = SanitizeProfileMap(dto.CraftsByProfileId, NormalizeCraftIds),
+            HideoutByProfileId = hideoutByProfile,
+            CraftsByProfileId = craftsByProfile,
+            PinnedItemTpls = itemsByProfile,
         };
     }
 
@@ -467,6 +638,9 @@ public sealed class PinnedTasksStore
 
         [JsonPropertyName("hideoutByProfileId")]
         public Dictionary<string, IReadOnlyList<string>> HideoutByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        [JsonPropertyName("pinnedItemTpls")]
+        public Dictionary<string, IReadOnlyList<string>> PinnedItemTpls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         [JsonPropertyName("craftsByProfileId")]
         public Dictionary<string, IReadOnlyList<string>> CraftsByProfileId { get; set; } = new(StringComparer.OrdinalIgnoreCase);

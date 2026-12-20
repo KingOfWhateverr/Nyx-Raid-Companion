@@ -24,6 +24,7 @@ const DOGTAG_PARENT_TPL = "55818b224bdc2dde698b456f";
 
 export type TraderOfferReadiness =
   | "available_now"
+  | "insufficient_cash"
   | "missing_barter_mats"
   | "loyalty_locked"
   | "task_locked"
@@ -69,10 +70,11 @@ export interface EvaluateTraderOffersOptions {
 
 const READINESS_RANK: Record<TraderOfferReadiness, number> = {
   available_now: 0,
-  missing_barter_mats: 1,
-  loyalty_locked: 2,
-  task_locked: 3,
-  trader_locked: 4,
+  insufficient_cash: 1,
+  missing_barter_mats: 2,
+  loyalty_locked: 3,
+  task_locked: 4,
+  trader_locked: 5,
 };
 
 const normalizedOfferMapCache = new WeakMap<
@@ -160,6 +162,26 @@ function resolveTraderStatus(
   return undefined;
 }
 
+const CUSTOM_TRADER_PALETTE = [
+  "#38bdf8",
+  "#fb7185",
+  "#c084fc",
+  "#34d399",
+  "#fbbf24",
+  "#f472b6",
+  "#818cf8",
+  "#2dd4bf",
+];
+
+function hashTraderId(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string {
   const direct = taskIndex.traderColorById.get(traderId);
   if (direct) {
@@ -171,7 +193,11 @@ function resolveTraderColor(traderId: string, taskIndex: BuiltTaskIndex): string
       return color;
     }
   }
-  return "#64748b";
+  if (!norm) {
+    return "#64748b";
+  }
+  const idx = hashTraderId(norm) % CUSTOM_TRADER_PALETTE.length;
+  return CUSTOM_TRADER_PALETTE[idx] ?? "#64748b";
 }
 
 function isTaskUnlockMet(
@@ -470,9 +496,11 @@ export function evaluateTraderOffersForTpls(
       const cost = rawCosts[rowIdx];
       const costTplLower = (cost.templateId ?? "").trim().toLowerCase();
       const currencyKind = resolveCostCurrencyKind(cost);
+      const isCurrencyRow = Boolean(cost.isCurrency || currencyKind !== null);
       const requiredCount = Math.max(0, cost.count ?? 0);
 
       let ownedCount = 0;
+      let hasCurrencyStackMatch = false;
 
       if (currencyKind !== null && cashPool !== null) {
         const stackCandidates = costTplLower
@@ -501,6 +529,9 @@ export function evaluateTraderOffersForTpls(
             entry.remaining > 0 &&
             stackMatchesOfferCost(cost, costTplLower, entry.stack, entry.tplLower)
         );
+        if (isCurrencyRow && matchingEntries.length > 0) {
+          hasCurrencyStackMatch = true;
+        }
         // Consume lowest qualifying dogtag level first so higher-level dogtags remain free for stricter rows
         matchingEntries.sort((a, b) => {
           const dogA = a.stack.dogtagLevel ?? -1;
@@ -520,7 +551,7 @@ export function evaluateTraderOffersForTpls(
       }
 
       const met =
-        currencyKind !== null && cashPool === null && !offer.isBarter
+        isCurrencyRow && cashPool === null && !hasCurrencyStackMatch
           ? true
           : ownedCount >= requiredCount;
 
@@ -529,7 +560,7 @@ export function evaluateTraderOffersForTpls(
         templateId: cost.templateId,
         label: cost.label?.trim() || cost.templateId,
         count: cost.count,
-        isCurrency: cost.isCurrency,
+        isCurrency: isCurrencyRow,
         dogtagMinLevel: cost.dogtagMinLevel ?? null,
         dogtagSide: cost.dogtagSide ?? null,
         ownedCount,
@@ -538,10 +569,9 @@ export function evaluateTraderOffersForTpls(
       };
     }
 
-    const canAffordBarter = offer.isBarter ? costSummaries.every((c) => c.met) : true;
-    const canAffordCash =
-      !offer.isBarter && cashPool !== null ? costSummaries.every((c) => c.met) : true;
-    const canAfford = offer.isBarter ? canAffordBarter : canAffordCash;
+    const canAffordBarter = costSummaries.filter((c) => !c.isCurrency).every((c) => c.met === true);
+    const canAffordCash = costSummaries.filter((c) => c.isCurrency).every((c) => c.met === true);
+    const canAfford = canAffordBarter && canAffordCash;
 
     let readiness: TraderOfferReadiness;
     if (!traderUnlocked) {
@@ -551,7 +581,7 @@ export function evaluateTraderOffersForTpls(
     } else if (!taskMet) {
       readiness = "task_locked";
     } else if (!canAfford) {
-      readiness = "missing_barter_mats";
+      readiness = !canAffordBarter ? "missing_barter_mats" : "insufficient_cash";
     } else {
       readiness = "available_now";
     }
@@ -583,3 +613,5 @@ export function evaluateTraderOffersForTpls(
 
   return evaluated;
 }
+
+export const evaluateTraderOffers = evaluateTraderOffersForTpls;

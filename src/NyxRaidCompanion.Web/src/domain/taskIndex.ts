@@ -1,9 +1,10 @@
-import { getBcp47LocaleTag, t } from "../i18n";
+import { getBcp47LocaleTag, LOCALE_DICTIONARIES, normalizeSptLocaleCode, t } from "../i18n";
 import type {
   MapRefDto,
   RaidBoardMetaDto,
   RaidBoardMetaMapDto,
   RaidBoardMetaTraderDto,
+  RepeatableTaskDto,
   TaskBranchDto,
   TaskConditionNodeDto,
   TaskLinkDtoV2,
@@ -41,6 +42,7 @@ export interface BtrVariantFamily {
 export interface BuiltTaskIndex {
   indexVersion: string;
   collectorTaskId: string;
+  fleaMarketMinLevel: number;
   taskById: Map<string, TaskBranchDto>;
   allTasks: TaskBranchDto[];
   traders: RaidBoardMetaTraderDto[];
@@ -433,6 +435,12 @@ export function buildTaskIndex(
   }
 
   const collectorTaskId = meta?.collectorTaskId || "5c51aac186f77432ea65c552";
+  const fleaMarketMinLevel =
+    typeof meta?.fleaMarketMinLevel === "number" &&
+    Number.isFinite(meta.fleaMarketMinLevel) &&
+    meta.fleaMarketMinLevel > 0
+      ? meta.fleaMarketMinLevel
+      : 15;
   const kappaChainIds = collectAncestorSet([collectorTaskId], taskById, true);
   // Required tasks for Kappa = Collector + all its prerequisites
   const kappaRequiredIds = new Set<string>(kappaChainIds);
@@ -467,6 +475,7 @@ export function buildTaskIndex(
   return {
     indexVersion: tree.indexVersion,
     collectorTaskId,
+    fleaMarketMinLevel,
     taskById,
     allTasks,
     traders,
@@ -554,6 +563,25 @@ export function isTaskActiveStatus(status: TaskStatus): boolean {
 
 export function isTaskAvailableStatus(status: TaskStatus): boolean {
   return status === TaskStatus.AvailableForStart || status === TaskStatus.AvailableAfter;
+}
+
+export function isRepeatableTaskExpired(
+  task: Pick<RepeatableTaskDto, "status" | "endTimeUnix">,
+  nowSec?: number
+): boolean {
+  if (task.status === TaskStatus.Expired) {
+    return true;
+  }
+  const rawEnd =
+    task.endTimeUnix ?? (task as { endTimestampUnix?: number | null }).endTimestampUnix ?? null;
+  if (typeof rawEnd === "number" && Number.isFinite(rawEnd) && rawEnd > 0) {
+    const effectiveNow =
+      typeof nowSec === "number" && Number.isFinite(nowSec)
+        ? Math.floor(nowSec)
+        : Math.floor(Date.now() / 1000);
+    return Math.floor(rawEnd) <= effectiveNow;
+  }
+  return false;
 }
 
 export function getTaskStatusLabel(status: TaskStatus, localeCode?: string | null): string {
@@ -646,11 +674,85 @@ export function formatDurationSeconds(seconds: number | null | undefined): strin
   return `${rounded}s`;
 }
 
+export function formatDurationRangeSeconds(
+  minSeconds: number | null | undefined,
+  maxSeconds?: number | null
+): string {
+  const minVal =
+    typeof minSeconds === "number" && Number.isFinite(minSeconds) && minSeconds > 0
+      ? minSeconds
+      : 0;
+  const maxVal =
+    typeof maxSeconds === "number" && Number.isFinite(maxSeconds) && maxSeconds > 0
+      ? maxSeconds
+      : 0;
+
+  if (maxVal > minVal) {
+    if (minVal <= 0) {
+      return formatDurationSeconds(maxVal);
+    }
+    const minFormatted = formatDurationSeconds(minVal);
+    const maxFormatted = formatDurationSeconds(maxVal);
+    if (!minFormatted) {
+      return maxFormatted;
+    }
+    return minFormatted === maxFormatted ? minFormatted : `${minFormatted}–${maxFormatted}`;
+  }
+
+  return formatDurationSeconds(minSeconds);
+}
+
+function resolveTriggerFromTargetStatuses(
+  trigger: string | null | undefined,
+  targetStatuses?: readonly number[] | null
+): string {
+  const trimmed = (trigger ?? "").trim();
+  if (
+    trimmed === "OnAcceptCompleteOrFail" ||
+    trimmed === "OnAcceptOrComplete" ||
+    trimmed === "OnCompleteOrFail" ||
+    trimmed === "OnAccept" ||
+    trimmed === "OnFail"
+  ) {
+    return trimmed;
+  }
+
+  if (targetStatuses && targetStatuses.length > 0) {
+    const hasAccept =
+      targetStatuses.includes(TaskStatus.Started) ||
+      targetStatuses.includes(TaskStatus.AvailableForFinish);
+    const hasComplete = targetStatuses.includes(TaskStatus.Success);
+    const hasFail = targetStatuses.some((st) => isTaskFailedStatus(st as TaskStatus));
+
+    if ((hasAccept && hasComplete && hasFail) || (hasAccept && hasFail)) {
+      return "OnAcceptCompleteOrFail";
+    }
+    if (hasAccept && hasComplete) {
+      return "OnAcceptOrComplete";
+    }
+    if (hasComplete && hasFail) {
+      return "OnCompleteOrFail";
+    }
+    if (hasFail) {
+      return "OnFail";
+    }
+    if (hasAccept) {
+      return "OnAccept";
+    }
+    if (hasComplete) {
+      return "OnComplete";
+    }
+  }
+
+  return trimmed;
+}
+
 export function formatTriggerLabel(
   trigger: string | null | undefined,
-  localeCode?: string | null
+  localeCode?: string | null,
+  targetStatuses?: readonly number[] | null
 ): string {
-  switch ((trigger ?? "").trim()) {
+  switch (resolveTriggerFromTargetStatuses(trigger, targetStatuses)) {
     case "OnComplete":
     case "Complete":
       return t(localeCode, "trigger.onComplete");
@@ -662,6 +764,20 @@ export function formatTriggerLabel(
       return t(localeCode, "trigger.onAcceptOrComplete");
     case "OnCompleteOrFail":
       return t(localeCode, "trigger.onCompleteOrFail");
+    case "OnAcceptCompleteOrFail": {
+      const code = normalizeSptLocaleCode(localeCode);
+      const dict = LOCALE_DICTIONARIES[code] as Record<string, string | undefined>;
+      const enDict = LOCALE_DICTIONARIES.en as Record<string, string | undefined>;
+      const translated =
+        dict?.["trigger.onAcceptCompleteOrFail"] ?? enDict?.["trigger.onAcceptCompleteOrFail"];
+      if (translated) {
+        return translated;
+      }
+      if (code === "en") {
+        return "On Accept / Complete / Fail";
+      }
+      return `${t(localeCode, "trigger.onAcceptOrComplete")} / ${t(localeCode, "trigger.onFail")}`;
+    }
     default:
       return t(localeCode, "trigger.prerequisite");
   }
@@ -669,14 +785,18 @@ export function formatTriggerLabel(
 
 export type EdgeTriggerKind = "complete" | "accept" | "fail" | "mixed";
 
-export function classifyEdgeTrigger(trigger: string | null | undefined): EdgeTriggerKind {
-  switch ((trigger ?? "").trim()) {
+export function classifyEdgeTrigger(
+  trigger: string | null | undefined,
+  targetStatuses?: readonly number[] | null
+): EdgeTriggerKind {
+  switch (resolveTriggerFromTargetStatuses(trigger, targetStatuses)) {
     case "OnAccept":
       return "accept";
     case "OnFail":
       return "fail";
     case "OnAcceptOrComplete":
     case "OnCompleteOrFail":
+    case "OnAcceptCompleteOrFail":
       return "mixed";
     default:
       return "complete";
@@ -1098,7 +1218,20 @@ export function isTaskLinkSatisfied(
     ) {
       return true;
     }
-    if (status === TaskStatus.AvailableForFinish && targetStatuses.includes(TaskStatus.Started)) {
+    if (
+      (status === TaskStatus.AvailableForFinish || status === TaskStatus.Success) &&
+      targetStatuses.includes(TaskStatus.Started)
+    ) {
+      return true;
+    }
+    if (status === TaskStatus.Success && targetStatuses.includes(TaskStatus.AvailableForFinish)) {
+      return true;
+    }
+    if (
+      status === TaskStatus.Started &&
+      (link.trigger ?? "").trim() === "OnAcceptCompleteOrFail" &&
+      targetStatuses.includes(TaskStatus.AvailableForFinish)
+    ) {
       return true;
     }
     return false;
@@ -1108,11 +1241,6 @@ export function isTaskLinkSatisfied(
     case "OnFail":
       return isTaskFailedStatus(status);
     case "OnAccept":
-      return (
-        status === TaskStatus.Started ||
-        status === TaskStatus.AvailableForFinish ||
-        status === TaskStatus.Success
-      );
     case "OnAcceptOrComplete":
       return (
         status === TaskStatus.Started ||
@@ -1121,6 +1249,13 @@ export function isTaskLinkSatisfied(
       );
     case "OnCompleteOrFail":
       return status === TaskStatus.Success || isTaskFailedStatus(status);
+    case "OnAcceptCompleteOrFail":
+      return (
+        status === TaskStatus.Started ||
+        status === TaskStatus.AvailableForFinish ||
+        status === TaskStatus.Success ||
+        isTaskFailedStatus(status)
+      );
     default:
       return status === TaskStatus.Success;
   }

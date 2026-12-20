@@ -109,16 +109,20 @@ public sealed class TraderTaskAssortUnlockIndex
 
     private CacheSnapshot EnsureBuilt()
     {
+        var activeLocale = _localeCodeProvider();
         var cached = Volatile.Read(ref _cache);
-        if (cached is not null)
+        if (cached is not null
+            && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
         {
             return cached;
         }
 
         lock (_gate)
         {
+            activeLocale = _localeCodeProvider();
             cached = Volatile.Read(ref _cache);
-            if (cached is not null)
+            if (cached is not null
+                && string.Equals(cached.LocaleCode, activeLocale, StringComparison.OrdinalIgnoreCase))
             {
                 return cached;
             }
@@ -126,12 +130,12 @@ public sealed class TraderTaskAssortUnlockIndex
             CacheSnapshot built;
             try
             {
-                built = BuildIndex();
+                built = BuildIndex(activeLocale);
             }
             catch (Exception ex)
             {
                 _logError($"Failed to build TraderTaskAssortUnlockIndex: {ex}");
-                built = CacheSnapshot.Empty;
+                built = CacheSnapshot.Empty(activeLocale);
             }
 
             Volatile.Write(ref _cache, built);
@@ -139,7 +143,7 @@ public sealed class TraderTaskAssortUnlockIndex
         }
     }
 
-    private CacheSnapshot BuildIndex()
+    private CacheSnapshot BuildIndex(string activeLocale)
     {
         var byTask = new Dictionary<string, List<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase);
         var assortUnlockLabelByAssortId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +164,7 @@ public sealed class TraderTaskAssortUnlockIndex
 
             try
             {
-                IndexTaskAssortUnlocks(byTask, assortUnlockLabelByAssortId, traderId, trader);
+                IndexTaskAssortUnlocks(byTask, assortUnlockLabelByAssortId, traderId, trader, activeLocale);
             }
             catch (Exception ex)
             {
@@ -169,7 +173,7 @@ public sealed class TraderTaskAssortUnlockIndex
 
             try
             {
-                IndexSuitUnlocks(byTask, customizationLabelById, traderId, trader);
+                IndexSuitUnlocks(byTask, customizationLabelById, traderId, trader, activeLocale);
             }
             catch (Exception ex)
             {
@@ -186,14 +190,15 @@ public sealed class TraderTaskAssortUnlockIndex
                 .ToList();
         }
 
-        return new CacheSnapshot(finalized, assortUnlockLabelByAssortId, customizationLabelById);
+        return new CacheSnapshot(activeLocale, finalized, assortUnlockLabelByAssortId, customizationLabelById);
     }
 
     private void IndexTaskAssortUnlocks(
         Dictionary<string, List<TaskRewardDto>> byTask,
         Dictionary<string, string> assortUnlockLabelByAssortId,
         string traderId,
-        Trader trader)
+        Trader trader,
+        string activeLocale)
     {
         var assort = trader.Assort;
         var taskAssort = trader.QuestAssort;
@@ -237,7 +242,6 @@ public sealed class TraderTaskAssortUnlockIndex
 
                 var itemTplStr = itemTpl.ToString();
                 var itemName = _itemNameResolver(itemTplStr);
-                var activeLocale = _localeCodeProvider();
                 var label = loyaltyLevel > 0
                     ? ServerPhraseCatalog.Format(activeLocale, "reward.assortment_unlock_full", itemName, traderName, loyaltyLevel)
                     : ServerPhraseCatalog.Format(activeLocale, "reward.assortment_unlock_at_trader", itemName, traderName);
@@ -256,10 +260,10 @@ public sealed class TraderTaskAssortUnlockIndex
         Dictionary<string, List<TaskRewardDto>> byTask,
         Dictionary<string, string> customizationLabelById,
         string traderId,
-        Trader trader)
+        Trader trader,
+        string activeLocale)
     {
         var traderName = _traderNameResolver(traderId);
-        var activeLocale = _localeCodeProvider();
 
         foreach (var suit in trader.Suits ?? [])
         {
@@ -441,11 +445,13 @@ public sealed class TraderTaskAssortUnlockIndex
     }
 
     private sealed record CacheSnapshot(
+        string LocaleCode,
         Dictionary<string, IReadOnlyList<TaskRewardDto>> RewardsByTaskId,
         Dictionary<string, string> AssortUnlockLabelByAssortId,
         Dictionary<string, string> CustomizationLabelById)
     {
-        public static CacheSnapshot Empty => new(
+        public static CacheSnapshot Empty(string localeCode) => new(
+            localeCode,
             new Dictionary<string, IReadOnlyList<TaskRewardDto>>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
