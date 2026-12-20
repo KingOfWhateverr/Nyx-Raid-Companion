@@ -49,3 +49,18 @@ jobs:
         if: github.event_name == 'pull_request'
         shell: pwsh
         run: pwsh -File .\scripts\check-doc-contract.ps1 -BaseRef "origin/$env:GITHUB_BASE_REF"
+
+      - name: Package drop-in SPT mod zip on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: pwsh -File .\scripts\package-mod.ps1 -Configuration Release
+
+      - name: Upload packaged mod zip artifact on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NyxRaidCompanion-main
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
