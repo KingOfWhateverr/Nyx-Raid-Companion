@@ -42,7 +42,7 @@ jobs:
       - name: Verify tag commit is contained in a release branch
         shell: pwsh
         run: |
-          $allowedBranches = @('main', '4.1')
+          $allowedBranches = @('main', 'spt-4.1')
           $fetchedBranches = @()
           foreach ($branch in $allowedBranches) {
             git ls-remote --exit-code --heads origin $branch *> $null
@@ -55,7 +55,7 @@ jobs:
           }
 
           if ($fetchedBranches.Count -eq 0) {
-            throw 'Unable to find any release branch (origin/main or origin/4.1).'
+            throw 'Unable to find any release branch (origin/main or origin/spt-4.1).'
           }
 
           $containingBranches = @(git branch -r --contains $env:GITHUB_SHA)
@@ -68,7 +68,7 @@ jobs:
           }
 
           if (-not $isContained) {
-            throw 'Release tags must point to a commit already contained in origin/main or origin/4.1.'
+            throw 'Release tags must point to a commit already contained in origin/main or origin/spt-4.1.'
           }
 
       - name: Verify release tag matches the mod version
