@@ -6,6 +6,24 @@ namespace NyxRaidCompanion.Core.Tests;
 
 public sealed class ConditionFlattenerItemConditionsTests
 {
+    [Theory]
+    [InlineData("CompletableItem")]
+    [InlineData("HasItem")]
+    [InlineData("LocationTrigger")]
+    [InlineData("SearchAndDestroy")]
+    [InlineData("PrestigeLevel")]
+    public void SptFiveConditionsRetainTypeAndCount(string conditionType)
+    {
+        var root = JsonSerializer.SerializeToElement(new { id = "c1", conditionType, target = "5991b51486f77447b112d44f", value = 2 });
+        var unknown = new Dictionary<string, int>();
+        var leaf = Assert.Single(Assert.Single(ConditionFlattener.BuildObjectives([root], unknown)).Leaves);
+        Assert.Equal(conditionType, leaf.ConditionType);
+        Assert.Equal(2, leaf.RequiredCount);
+        Assert.Empty(unknown);
+        if (conditionType is "CompletableItem" or "HasItem")
+            Assert.Equal(2, Assert.Single(leaf.RequiredItems!).Quantity);
+    }
+
     [Fact]
     public void PlaceBeaconWithoutValueDefaultsCountToOneAndIgnoresPlantTime()
     {

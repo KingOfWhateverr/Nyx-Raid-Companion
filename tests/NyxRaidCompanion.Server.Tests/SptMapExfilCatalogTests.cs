@@ -321,6 +321,75 @@ public sealed class SptMapExfilCatalogTests
         return (localeCatalog, displayNames);
     }
 
+    [Fact]
+    public void TransitsCanonicalizeDestinationsAndPreserveOrdinaryExits()
+    {
+        var source = CreateLocationBase("woods", [CreateExit("North", RequirementState.None)]);
+        static Transit CreateTransit(string name, string location) => new()
+        {
+            Name = name,
+            Location = location,
+            ActivateAfterSeconds = 60,
+            IsActive = true,
+            Conditions = "",
+            Description = "",
+            Id = 1,
+            Target = "",
+            Time = 20
+        };
+        source.Transits = [CreateTransit("North", "sandbox"), CreateTransit("Lab", "laboratory_dark"), CreateTransit("Lab", "laboratory")];
+        var exits = SptMapExfilCatalog.ExtractExfils(source, null, null);
+        Assert.Equal(2, exits.Count);
+        var transit = Assert.Single(exits, e => e.IsTransit);
+        Assert.True(transit.EligibleForPmc);
+        Assert.Equal("laboratory", transit.TargetMapId);
+        Assert.Equal("Transit to The Lab", transit.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("png", "image/png")]
+    [InlineData("jpg", "image/jpeg")]
+    [InlineData("webp", "image/webp")]
+    public void MapBannersUseTableFileAndMimeType(string extension, string mime)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var location = CreateLocationBase("Icebreaker");
+            var table = CreateLocationTable(icebreaker: new Location { Base = location });
+            var file = $"dynamic.{extension}";
+            location.Banners = [new Banner { Id = "image", Picture = new Pic { Path = $"banners/{file}" } }];
+            var path = System.IO.Path.Combine(root.CreateSubdirectory("images/banners").FullName, file);
+            File.WriteAllBytes(path, [1]);
+            Assert.True(RaidBoardUiMetadataHelper.TryResolveMapBannerAsset("icebreaker", out var asset, table, root.FullName));
+            Assert.Equal(path, asset!.FilePath);
+            Assert.Equal(mime, asset.ContentType);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void BossesCollapseRolesAndExcludeEventSpawns()
+    {
+        var source = CreateLocationBase("Lighthouse");
+        source.BossLocationSpawn = [
+            new BossLocationSpawn { BossName = "exUsec", BossChance = 30 },
+            new BossLocationSpawn { BossName = "exUsecFree", BossChance = 90 },
+            new BossLocationSpawn { BossName = "blackDivision", BossChance = 20 },
+            new BossLocationSpawn { BossName = "pmcBotBlackDiv", BossChance = 50 }
+        ];
+        var variant = CreateLocationBase("factory_event");
+        variant.BossLocationSpawn = [new BossLocationSpawn { BossName = "bossKillaAgro", BossChance = 100 }];
+        var table = CreateLocationTable(lighthouse: new Location { Base = source }, factoryEvent: new Location { Base = variant });
+        var bosses = Assert.Single(new SptMapBossCatalog(table).GetBossSpawnsByMap());
+        Assert.Equal("lighthouse", bosses.Key);
+        Assert.Equal(["Rogues", "Black Division"], bosses.Value.Select(x => x.DisplayName));
+        Assert.Equal([90, 50], bosses.Value.Select(x => x.SpawnChance));
+    }
+
     private static LocationBase CreateLocationBase(
         string id,
         IEnumerable<Exit>? exits = null,
@@ -358,7 +427,7 @@ public sealed class SptMapExfilCatalogTests
     private static LocationTable CreateLocationTable(
         Location? sandbox = null,
         Location? sandboxHigh = null,
-        Location? factory4Day = null)
+        Location? factory4Day = null, Location? icebreaker = null, Location? lighthouse = null, Location? factoryEvent = null)
         => new()
         {
             Bigmap = new Location(),
@@ -367,7 +436,7 @@ public sealed class SptMapExfilCatalogTests
             Factory4Night = new Location(),
             Interchange = new Location(),
             Laboratory = new Location(),
-            Lighthouse = new Location(),
+            Lighthouse = lighthouse ?? new Location(),
             Lighthouse2 = new Location(),
             RezervBase = new Location(),
             Shoreline = new Location(),
@@ -377,7 +446,8 @@ public sealed class SptMapExfilCatalogTests
             Sandbox = sandbox ?? new Location(),
             SandboxHigh = sandboxHigh ?? new Location(),
             SandboxStart = new Location(),
-            Icebreaker = new Location(),
+            Icebreaker = icebreaker ?? new Location(),
+            FactoryEvent = factoryEvent ?? new Location(),
             Base = new LocationsBase { Paths = [] },
         };
 }

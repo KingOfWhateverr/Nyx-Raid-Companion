@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Status;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
@@ -17,6 +18,7 @@ namespace NyxRaidCompanion.Server.Traders;
 [Injectable(InjectionType.Singleton)]
 public sealed class TraderTaskAssortUnlockIndex
 {
+    private readonly SptTaskConfigProvider? _config;
     private readonly TradersTable _traders;
     private readonly TemplateTable _templates;
     private readonly Func<string, string> _traderNameResolver;
@@ -34,7 +36,7 @@ public sealed class TraderTaskAssortUnlockIndex
         SptDisplayNameResolver displayNameResolver,
         TradersTable traders,
         TemplateTable templates,
-        ServerPhraseCatalog? phraseCatalog = null)
+        ServerPhraseCatalog? phraseCatalog = null, SptTaskConfigProvider? config = null)
         : this(
             traders,
             templates,
@@ -42,7 +44,7 @@ public sealed class TraderTaskAssortUnlockIndex
             displayNameResolver.ItemNameOrTpl,
             displayNameResolver.CustomizationNameOrId,
             message => logger.Error(message),
-            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode)
+            () => phraseCatalog?.ActiveLocaleCode ?? displayNameResolver.ActiveLocaleCode, config)
     {
     }
 
@@ -53,8 +55,10 @@ public sealed class TraderTaskAssortUnlockIndex
         Func<string, string> itemNameResolver,
         Func<string, string> customizationNameResolver,
         Action<string>? logError = null,
-        Func<string>? localeCodeProvider = null)
+        Func<string>? localeCodeProvider = null,
+        SptTaskConfigProvider? config = null)
     {
+        _config = config;
         _traders = traders;
         _templates = templates;
         _traderNameResolver = traderNameResolver;
@@ -178,6 +182,26 @@ public sealed class TraderTaskAssortUnlockIndex
             catch (Exception ex)
             {
                 _logError($"TraderTaskAssortUnlockIndex: failed indexing suits for trader {traderId}: {ex.Message}");
+            }
+        }
+
+        if (_config is not null)
+        {
+            var shared = _config.GetOrLoad().SharedAssortUnlocks;
+            foreach (var (source, alternatives) in shared)
+            {
+                if (!byTask.TryGetValue(source, out var rewards)) continue;
+                foreach (var reward in rewards.Where(r => r.Type == "AssortmentUnlock").ToArray())
+                {
+                    foreach (var alternative in alternatives)
+                    {
+                        if (!byTask.TryGetValue(alternative, out var existing)
+                            || !existing.Any(r => r.Type == reward.Type && r.Label == reward.Label && r.Stage == reward.Stage))
+                        {
+                            AddReward(byTask, alternative, reward, deduplicate: false);
+                        }
+                    }
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NyxRaidCompanion.Core.Traders;
 
 namespace NyxRaidCompanion.Core.Indexing;
 
@@ -28,7 +29,9 @@ public static class TaskSourceClassifier
     public static TaskSourceClassification Classify(string? taskId, string? traderId)
     {
         var normalizedTraderId = traderId?.Trim();
-        if (!string.IsNullOrEmpty(normalizedTraderId) && !VanillaTraderIds.Contains(normalizedTraderId))
+        if (!string.IsNullOrEmpty(normalizedTraderId)
+            && !VanillaTraderIds.Contains(normalizedTraderId)
+            && !TraderIdentityRegistry.IsStoryOnlyNpc(normalizedTraderId))
         {
             return new TaskSourceClassification(IsModded: true, Reason: "custom_trader");
         }

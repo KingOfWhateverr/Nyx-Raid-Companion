@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using NyxRaidCompanion.Core.Localization;
 using NyxRaidCompanion.Core.Maps;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Server.Localization;
@@ -195,6 +196,27 @@ public sealed class SptMapExfilCatalog
                 : candidate;
         }
 
+        foreach (var transit in locationBase.Transits ?? [])
+        {
+            if (transit?.IsActive != true) continue;
+            var target = MapIdentityRegistry.TryResolveCanonicalId(transit.Location)
+                ?? MapIdentityRegistry.TryResolveCanonicalId(transit.Target);
+            if (target is null)
+            {
+                continue;
+            }
+
+            var targetName = TryResolveLocaleString(localeCatalog, MapIdentityRegistry.TryGetLocaleKey(target) ?? target)
+                ?? (EnglishFallbacks.TryGetMapName(target, out var english) ? english : target);
+            var name = transit.Name?.Trim();
+            var label = TryResolveLocaleString(localeCatalog, transit.Description)
+                ?? TryResolveLocaleString(localeCatalog, name)
+                ?? $"Transit to {targetName}";
+            var key = string.IsNullOrEmpty(name) ? $"transit-{transit.Id}-{target}" : name;
+            byExitName.TryAdd(key, new MapExfilDto(key, label, "None", EligibleForPmc: true,
+                IsTransit: true, TargetMapId: target, TargetMapName: targetName));
+        }
+
         if (byExitName.Count == 0)
         {
             return Array.Empty<MapExfilDto>();
@@ -212,7 +234,12 @@ public sealed class SptMapExfilCatalog
         var trimmed = mapId.Trim();
         var canonical = MapIdentityRegistry.TryResolveCanonicalId(trimmed) ?? trimmed;
 
-        var candidates = new List<string>(4) { trimmed };
+        var candidates = new List<string>(4);
+        if (trimmed.ToLowerInvariant() is "sandbox_start" or "laboratory_dark")
+        {
+            AddCandidate(candidates, canonical);
+        }
+        AddCandidate(candidates, trimmed);
         AddCandidate(candidates, canonical);
         if (string.Equals(canonical, "sandbox", StringComparison.OrdinalIgnoreCase))
         {
@@ -283,7 +310,8 @@ public sealed class SptMapExfilCatalog
     }
 
     private static bool HasAnyExits(LocationBase locationBase)
-        => (locationBase.Exits is not null && locationBase.Exits.Any())
+        => locationBase.Transits?.Any() == true
+           || (locationBase.Exits is not null && locationBase.Exits.Any())
            || (locationBase.SecretExits is not null && locationBase.SecretExits.Count > 0);
 
     private static string? TryResolveLocaleString(SptLocaleCatalog? localeCatalog, string? rawValue)

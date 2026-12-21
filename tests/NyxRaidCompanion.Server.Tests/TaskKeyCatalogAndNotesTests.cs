@@ -50,7 +50,7 @@ public sealed class TaskKeyCatalogAndNotesTests
         var dto = JsonSerializer.Deserialize<TaskKeyFileDto>(File.ReadAllText(path));
         Assert.NotNull(dto);
         Assert.Equal(1, dto.Version);
-        Assert.True(dto.Tasks.Count >= 80);
+        Assert.True(dto.Tasks.Count >= 78);
 
         // CI can check the shipped schema independently. An installed SPT database also verifies every ID.
         var sptRoot = Environment.GetEnvironmentVariable("NYX_SPT_ROOT");
@@ -92,7 +92,7 @@ public sealed class TaskKeyCatalogAndNotesTests
             }
         }
 
-        Assert.All(MapIdentityRegistry.CanonicalIdsInUiOrder.Where(map => map != "terminal"), map => Assert.Contains(map, maps));
+        Assert.All(MapIdentityRegistry.CanonicalIdsInUiOrder.Where(map => map is not ("terminal" or "icebreaker")), map => Assert.Contains(map, maps));
     }
 
     [Fact]

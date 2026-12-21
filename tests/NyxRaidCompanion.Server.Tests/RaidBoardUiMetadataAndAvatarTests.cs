@@ -271,6 +271,31 @@ public sealed class RaidBoardUiMetadataAndAvatarTests
     }
 
     [Fact]
+    public void MissingAvatarRouteFallsBackOnlyToSafeTraderFiles()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = IOPath.Combine(root.CreateSubdirectory("trader/avatar").FullName, "portrait.png");
+            File.WriteAllBytes(file, [1]);
+            var trader = new TraderBase { Avatar = "/files/trader/avatar/portrait.png" };
+            var traders = new TradersTable
+            {
+                [new MongoId(PraporId)] = new Trader { Base = trader, Assort = new TraderAssort(), Dialogue = [], QuestAssort = [] }
+            };
+            var resolver = new TraderAvatarResolver(traders, new ImageRouterService(), new FileUtil(), root.FullName);
+            Assert.True(resolver.TryGetAvatarFilePath(PraporId, out var path));
+            Assert.Equal(file, path);
+            trader.Avatar = "/files/trader/%2e%2e/portrait.png";
+            Assert.False(resolver.TryGetAvatarFilePath(PraporId, out _));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task WriteTraderAvatarEndpointServesPngSupportsEtagAndReturns404ForMissingTrader()
     {
         var tempDirectory = IOPath.Combine(IOPath.GetTempPath(), $"nrc-avatar-ep-{Guid.NewGuid():N}");

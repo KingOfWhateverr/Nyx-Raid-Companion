@@ -30,9 +30,10 @@ public static class EnglishFallbacks
             // Ground Zero (collapsed: sandbox_high -> sandbox)
             ["sandbox"] = "Ground Zero",
 
-            // Optional / future content
+            // Optional / EFT 1.0+ content
             ["terminal"] = "Terminal",
             ["labyrinth"] = "Labyrinth",
+            ["icebreaker"] = "Icebreaker",
         };
 
     private static readonly Dictionary<string, string> s_traderNicknames =
@@ -49,6 +50,13 @@ public static class EnglishFallbacks
             [TraderIdentityRegistry.Lightkeeper] = "Lightkeeper",
             [TraderIdentityRegistry.BtrDriver] = "BTR Driver",
             [TraderIdentityRegistry.Ref] = "Ref",
+            [TraderIdentityRegistry.StorySystem] = "Story",
+            [TraderIdentityRegistry.StoryAlt] = "Story",
+            [TraderIdentityRegistry.MrKerman] = "Mr. Kerman",
+            [TraderIdentityRegistry.Voevoda] = "Voevoda",
+            [TraderIdentityRegistry.Taran] = "Taran",
+            [TraderIdentityRegistry.RadioStation] = "Radio Station",
+            [TraderIdentityRegistry.Survivor] = "Survivor",
         };
 
     public static bool TryGetMapName(string? canonicalMapId, out string name)

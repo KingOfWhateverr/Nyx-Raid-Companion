@@ -23,6 +23,7 @@ public static class MapLocaleTextMatcher
         ("laboratory", new Regex(@"\b(?:The\s+Lab|Lab)\b", RegexOptions.Compiled)),
         ("labyrinth", new Regex(@"\b(?:The\s+)?Labyrinth\b", RegexOptions.Compiled)),
         ("terminal", CreateCapitalizedMapRegex("Terminal")),
+        ("icebreaker", CreateCapitalizedMapRegex("Icebreaker")),
     };
 
     private static readonly Regex s_exclusionPrefixRegex =

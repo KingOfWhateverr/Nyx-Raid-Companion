@@ -198,6 +198,8 @@ public sealed partial class ObjectiveMapAssigner
             case "LeaveItemAtLocationCondition":
                 return _tables.ResolvePlaceItemZoneId(leaf.ZoneId, taskId, leaf.ConditionId, preferredDbMapId);
 
+            case "LaunchFlare":
+            case "LocationTrigger":
             case "VisitPlace":
                 return _tables.ResolveVisitZoneId(leaf.Target, taskId, leaf.ConditionId);
 

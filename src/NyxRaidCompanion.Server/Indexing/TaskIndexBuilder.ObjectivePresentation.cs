@@ -426,6 +426,19 @@ public sealed partial class TaskIndexBuilder
 
         return role.Trim() switch
         {
+            "exUsecFree" => "Rogues",
+            "bossTagillaAgro" => "Shadow of Tagilla",
+            "bossKillaAgro" => "Vengeful Killa",
+            "blackDivision" => "Black Division",
+            "bossBullyBlackDiv" => "Black Division",
+            "pmcBotBlackDiv" => "Black Division",
+            "bossWedge" => "Wedge",
+            "bossWedgeLab" => "Wedge",
+            "vsRF" => "RUAF",
+            "vsRFSniper" => "RUAF",
+            "infectedTagilla" => "Infected Tagilla",
+            "infectedPmc" => "Infected PMC",
+            "infectedAssault" => "Infected Scav",
             "bossSanitar" => "Sanitar",
             "bossKilla" => "Killa",
             "bossGluhar" => "Glukhar",

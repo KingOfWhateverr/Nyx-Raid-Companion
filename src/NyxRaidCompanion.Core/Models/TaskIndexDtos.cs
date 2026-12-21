@@ -52,7 +52,10 @@ public sealed record TaskIndexTaskDto(
     [property: JsonPropertyName("failRules")] IReadOnlyList<TaskFailRuleDto> FailRules,
     [property: JsonPropertyName("event")] TaskEventMetadataDto? Event = null,
     [property: JsonPropertyName("isModded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsModded = false,
-    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null
+    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null,
+    [property: JsonPropertyName("taskType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaskType = null,
+    [property: JsonPropertyName("chainId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainId = null,
+    [property: JsonPropertyName("chainName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChainName = null
 );
 
 public sealed record TaskDisplayLocationDto(
@@ -82,7 +85,9 @@ public sealed record TaskStartRequirementDto(
     [property: JsonPropertyName("traderId")] string? TraderId = null,
     [property: JsonPropertyName("statuses")] IReadOnlyList<int>? Statuses = null,
     [property: JsonPropertyName("availableAfterSecondsMin")] int? AvailableAfterSecondsMin = null,
-    [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null
+    [property: JsonPropertyName("availableAfterSecondsMax")] int? AvailableAfterSecondsMax = null,
+    [property: JsonPropertyName("targetId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetId = null,
+    [property: JsonPropertyName("label"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null
 );
 
 public sealed record TaskIndexObjectiveDto(

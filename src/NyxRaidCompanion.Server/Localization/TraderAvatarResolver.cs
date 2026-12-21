@@ -66,7 +66,16 @@ public sealed class TraderAvatarResolver
     }
 
     private string? ResolveAvatarFilePath(string avatarPath)
-        => ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, avatarPath, _imagesDirectory);
+    {
+        var routed = ImageAssetPathResolver.ResolveRoute(_imageRoutes, _fileUtil, avatarPath, _imagesDirectory);
+        if (routed is not null || !ImageAssetPathResolver.TryGetFileName(avatarPath, out var fileName))
+        {
+            return routed;
+        }
+
+        var root = _imagesDirectory ?? Path.Combine(AppContext.BaseDirectory, "SPT_Data", "images");
+        return ImageAssetPathResolver.GetContainedImage(Path.Combine(root, "trader", "avatar", fileName), root);
+    }
 }
 
 internal static class ImageAssetPathResolver

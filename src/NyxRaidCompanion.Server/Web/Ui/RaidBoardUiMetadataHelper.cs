@@ -15,6 +15,7 @@ using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Endpoints;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Utils;
 
 namespace NyxRaidCompanion.Server.Web.Ui;
@@ -69,7 +70,8 @@ internal static class RaidBoardUiMetadataHelper
             ["laboratory"] = 109,
             ["terminal"] = 110,
             ["labyrinth"] = 111,
-            [MapConstants.ArenaId] = 112,
+            ["icebreaker"] = 112,
+            [MapConstants.ArenaId] = 113,
 
             [MapConstants.NoMapId] = DiagnosticsMapOrder,
         };
@@ -142,7 +144,8 @@ internal static class RaidBoardUiMetadataHelper
         HandbookAssetAndPriceCatalog? handbookCatalog = null,
         object? selectedPmc = null,
         SptItemTemplateCatalog? itemTemplateCatalog = null,
-        JsonUtil? jsonUtil = null)
+        JsonUtil? jsonUtil = null,
+        LocationTable? locations = null)
     {
         var hideoutVersion = string.Empty;
         var productionVersion = string.Empty;
@@ -171,7 +174,7 @@ internal static class RaidBoardUiMetadataHelper
                     key,
                     trackedTpls.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
                     BuildTraderMetadataList(tree, traderLocale, traderAvatars, progressionMetadata),
-                    BuildMapMetadataList(tree, mapLocale, mapExfilCatalog),
+                    BuildMapMetadataList(tree, mapLocale, mapExfilCatalog, locations),
                     CollectSpecialItemTpls(tree, displayNameResolver),
                     progressionMetadata?.GetPmcLevelCumulativeXp() ?? Array.Empty<long>(),
                     offers,
@@ -334,11 +337,11 @@ internal static class RaidBoardUiMetadataHelper
         return n == 0 ? "none" : new string(buf[..n]);
     }
 
-    internal static bool TryGetMapBannerAssetUrl(string? mapId, out string? assetUrl)
+    internal static bool TryGetMapBannerAssetUrl(string? mapId, out string? assetUrl, LocationTable? locations = null)
     {
         assetUrl = null;
         var normalized = NormalizeMapBucketId(mapId);
-        if (string.IsNullOrWhiteSpace(normalized) || !s_mapBannerBaseNameByMapId.ContainsKey(normalized))
+        if (string.IsNullOrWhiteSpace(normalized) || (GetBannerPath(locations, normalized) is null && !s_mapBannerBaseNameByMapId.ContainsKey(normalized)))
         {
             return false;
         }
@@ -347,21 +350,48 @@ internal static class RaidBoardUiMetadataHelper
         return true;
     }
 
-    internal static bool TryResolveMapBannerAsset(string? mapId, out AssetFileDescriptor? asset)
+    private static string? GetBannerPath(LocationTable? locations, string mapId)
     {
-        asset = null;
-
-        var normalized = NormalizeMapBucketId(mapId);
-        if (string.IsNullOrWhiteSpace(normalized) ||
-            !s_mapBannerBaseNameByMapId.TryGetValue(normalized, out var bannerBaseName) ||
-            string.IsNullOrWhiteSpace(bannerBaseName))
+        if (locations is null) return null;
+        foreach (var (key, location) in locations.GetDictionary())
         {
-            return false;
+            if (mapId.Equals(location?.Base?.Id, StringComparison.OrdinalIgnoreCase)
+                || mapId.Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                var path = location?.Base?.Banners?.FirstOrDefault()?.Picture?.Path;
+                if (!string.IsNullOrWhiteSpace(path)) return path;
+            }
         }
 
-        var sptData = Path.Combine(AppContext.BaseDirectory, "SPT_Data");
+        return null;
+    }
+
+    internal static bool TryResolveMapBannerAsset(string? mapId, out AssetFileDescriptor? asset,
+        LocationTable? locations = null, string? dataDirectory = null)
+    {
+        asset = null;
+        var normalized = NormalizeMapBucketId(mapId);
+        if (string.IsNullOrWhiteSpace(normalized)) return false;
+
+        var sptData = dataDirectory ?? Path.Combine(AppContext.BaseDirectory, "SPT_Data");
         var bannersDir = Path.Combine(sptData, "images", "banners");
-        var bannerPath = ResolveFirstExistingFile(bannersDir, bannerBaseName, sptData);
+        string? bannerPath;
+        if (GetBannerPath(locations, normalized) is { } path)
+        {
+            if (!ImageAssetPathResolver.TryGetFileName(path, out var fileName)
+                || Path.GetExtension(fileName).ToLowerInvariant() is not (".jpg" or ".png" or ".webp"))
+            {
+                return false;
+            }
+
+            bannerPath = ImageAssetPathResolver.GetContainedImage(Path.Combine(bannersDir, fileName), sptData);
+        }
+        else
+        {
+            if (!s_mapBannerBaseNameByMapId.TryGetValue(normalized, out var baseName)) return false;
+            bannerPath = ResolveFirstExistingFile(bannersDir, baseName, sptData);
+        }
+
         if (string.IsNullOrWhiteSpace(bannerPath))
         {
             return false;
@@ -484,7 +514,7 @@ internal static class RaidBoardUiMetadataHelper
     private static IReadOnlyList<object> BuildMapMetadataList(
         TaskTreeIndexResponseDto tree,
         MapLocaleResolver mapLocale,
-        SptMapExfilCatalog? mapExfilCatalog = null)
+        SptMapExfilCatalog? mapExfilCatalog = null, LocationTable? locations = null)
     {
         var mapIds = new HashSet<string>(s_mapBucketUiOrder.Keys, StringComparer.OrdinalIgnoreCase);
         mapIds.Remove(FactoryNightMapId);
@@ -524,7 +554,7 @@ internal static class RaidBoardUiMetadataHelper
                 var name = mapLocale.GetDisplayName(mapId);
                 var order = GetMapUiOrderIndex(mapId);
                 var isSynthetic = s_syntheticMapIds.Contains(mapId);
-                TryGetMapBannerAssetUrl(mapId, out var bannerUrl);
+                TryGetMapBannerAssetUrl(mapId, out var bannerUrl, locations);
                 var exfils = isSynthetic
                     ? Array.Empty<MapExfilDto>()
                     : (mapExfilCatalog?.GetExfilsForMap(mapId) ?? Array.Empty<MapExfilDto>());

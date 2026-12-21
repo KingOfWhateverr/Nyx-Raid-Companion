@@ -13,7 +13,9 @@ public sealed class MetadataTests
 
         Assert.Equal(global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.ModVersion, metadata.Version.ToString());
         Assert.Equal(expectedRange.ToString(), metadata.SptVersion.ToString());
-        Assert.True(metadata.SptVersion.IsSatisfied(new SemanticVersioning.Version(global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.SptVersion)));
+        // The SDK package may be a pre-release build targeting a stable runtime range.
+        var targetRelease = global::NyxRaidCompanion.NyxRaidCompanionBuildInfo.SptVersion.Split('-')[0];
+        Assert.True(metadata.SptVersion.IsSatisfied(new SemanticVersioning.Version(targetRelease)));
         Assert.Equal("MIT", metadata.License);
         Assert.Equal("com.KingofWhateverr.nyxraidcompanion", metadata.ModGuid);
         Assert.Equal("Nyx Raid Companion", metadata.Name);

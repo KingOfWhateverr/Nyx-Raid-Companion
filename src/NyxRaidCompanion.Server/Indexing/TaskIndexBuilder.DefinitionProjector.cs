@@ -1,3 +1,4 @@
+using NyxRaidCompanion.Core.Traders;
 using NyxRaidCompanion.Server.Status;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
 
@@ -10,6 +11,23 @@ internal sealed class TaskDefinitionProjector
     public TaskDefinitionProjector(TaskIndexBuilder owner)
     {
         _owner = owner;
+    }
+
+    internal static bool IsSideTask(bool story, bool hidden, string? traderId, string? englishName, bool withheld)
+        => !story && !withheld && (!hidden || (!TraderIdentityRegistry.IsStoryOnlyNpc(traderId)
+            && !string.IsNullOrWhiteSpace(englishName)));
+
+    public bool Include(SptQuest task, SptTaskConfigProvider.TaskConfigSnapshot config)
+    {
+        var id = task.Id.ToString();
+        string? name = null;
+        if (task.NotDisplayedQuest == true)
+        {
+            _owner._displayNameResolver.TryGetEnglishGlobalLocaleValue($"{id} name", out name);
+        }
+
+        return IsSideTask(task.IsStoryQuest == true, task.NotDisplayedQuest == true,
+            task.TraderId.ToString(), name, config.WithheldTaskIds.Contains(id));
     }
 
     public TaskDefinitionBuildModel Project(

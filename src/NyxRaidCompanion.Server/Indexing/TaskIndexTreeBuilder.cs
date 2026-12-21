@@ -435,7 +435,10 @@ public sealed class TaskIndexTreeBuilder
                         Event: q.Event,
                         IsModded: q.IsModded,
                         RequiredKeys: requiredKeys,
-                        Description: q.Description);
+                        Description: q.Description,
+                        TaskType: q.TaskType,
+                        ChainId: q.ChainId,
+                        ChainName: q.ChainName);
                 }).ToList();
 
                 return new TaskTreeTraderDto(TraderId: traderId, Name: traderName, Tasks: branches);

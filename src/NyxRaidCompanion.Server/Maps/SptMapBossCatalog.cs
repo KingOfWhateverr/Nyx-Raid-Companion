@@ -26,6 +26,16 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
         ["sectantPriest"] = "Cultists",
         ["bossZryachiy"] = "Zryachiy",
         ["pmcBot"] = "Raiders",
+        ["exUsecFree"] = "Rogues",
+        ["bossTagillaAgro"] = "Shadow of Tagilla",
+        ["bossKillaAgro"] = "Vengeful Killa",
+        ["blackDivision"] = "Black Division",
+        ["bossBullyBlackDiv"] = "Black Division",
+        ["pmcBotBlackDiv"] = "Black Division",
+        ["bossWedge"] = "Wedge",
+        ["bossWedgeLab"] = "Wedge",
+        ["vsRF"] = "RUAF",
+        ["vsRFSniper"] = "RUAF",
         ["exUsec"] = "Rogues",
     };
 
@@ -34,7 +44,11 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
         var maps = new Dictionary<string, Dictionary<string, MapBossSpawnDto>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, location) in locationTable.GetDictionary())
         {
-            if (location?.Base?.BossLocationSpawn is not { Count: > 0 } spawns)
+            if (SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(key)
+                || key.Equals("sandbox_start", StringComparison.OrdinalIgnoreCase)
+                || location?.Base?.BossLocationSpawn is not { Count: > 0 } spawns
+                || SptLocationMapSignalCatalog.NonPlayableLocationIds.Contains(location.Base.Id ?? "")
+                || string.Equals(location.Base.Id, "sandbox_start", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -66,17 +80,17 @@ public sealed class SptMapBossCatalog(LocationTable locationTable)
                 var chance = (int)Math.Round(Math.Min(100, spawn.BossChance.Value), MidpointRounding.AwayFromZero);
                 var nightOnly = night || boss.Equals("sectantPriest", StringComparison.OrdinalIgnoreCase);
                 var zone = string.IsNullOrWhiteSpace(spawn.BossZone) ? null : spawn.BossZone.Trim();
-                if (bosses.TryGetValue(boss, out var previous))
+                if (bosses.TryGetValue(name, out var previous))
                 {
                     nightOnly &= previous.IsNightOnly;
                     if (previous.SpawnChance >= chance)
                     {
-                        bosses[boss] = previous with { IsNightOnly = nightOnly };
+                        bosses[name] = previous with { IsNightOnly = nightOnly };
                         continue;
                     }
                 }
 
-                bosses[boss] = new MapBossSpawnDto(boss, name, chance, nightOnly, zone);
+                bosses[name] = new MapBossSpawnDto(boss, name, chance, nightOnly, zone);
             }
         }
 

@@ -17,6 +17,7 @@ using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using NyxRaidCompanion.Server.Web.Ui;
 using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 
@@ -81,7 +82,7 @@ internal static class RaidBoardUiEndpoints
     internal static async Task WriteMapBannerAsync(HttpContext context)
     {
         var mapId = context.Request.RouteValues["bannerFile"]?.ToString();
-        if (!RaidBoardUiMetadataHelper.TryResolveMapBannerAsset(mapId, out var asset) || asset is null)
+        if (!RaidBoardUiMetadataHelper.TryResolveMapBannerAsset(mapId, out var asset, context.RequestServices.GetService<LocationTable>()) || asset is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             context.Response.Headers["Cache-Control"] = "no-store";
@@ -223,7 +224,8 @@ internal static class RaidBoardUiEndpoints
                 handbookCatalog: handbookCatalog,
                 selectedPmc: resolved?.PmcData,
                 itemTemplateCatalog: itemTemplateCatalog,
-                jsonUtil: jsonUtil);
+                jsonUtil: jsonUtil,
+                locations: context.RequestServices.GetService<LocationTable>());
 
             var traderConfig = context.RequestServices.GetService<TraderConfig>();
             var weatherConfig = context.RequestServices.GetService<WeatherConfig>();

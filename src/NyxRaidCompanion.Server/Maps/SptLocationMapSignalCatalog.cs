@@ -22,13 +22,18 @@ public sealed class SptLocationMapSignalCatalog
         "hideout",
         "privatearea",
         "suburbs",
-        "terminal",
+        "terminal_ui",
+        "factory_event",
+        "laboratory_event",
+        "lighthouse2",
         "town"
     };
 
     private static readonly IReadOnlySet<string> s_ignoredGenericBotRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "assault",
+        "assaultTutorial", "civilian", "sentry", "infectedAssault", "infectedPmc",
+        "vsRF", "vsRFSniper", "exUsecFree",
         "cursedAssault",
         "marksman",
         "savage",

@@ -5,6 +5,7 @@ using NyxRaidCompanion.Server.Hideout;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Skills;
+using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Tests.TestSupport;
 using NyxRaidCompanion.Server.Traders;
 using SPTarkov.Server.Core.Models.Common;
@@ -316,8 +317,32 @@ public sealed class TaskRewardAndTreeEdgeTests
                 Assort = new TraderAssort { Items = [new Item { Id = assortId, Template = new MongoId(AmmoItemTpl) }] },
             },
         };
-        var unlocks = new TraderTaskAssortUnlockIndex(traders, CreateEmptyTemplateTable(), static _ => "Prapor", static id => id, static id => id);
+        var alternative = new MongoId("cccccccccccccccccccccccc");
+        var config = new SptTaskConfigProvider(new QuestConfig
+        {
+            WithheldQuests = [taskId],
+            HiddenVariableGates = new() { [taskId] = new HiddenVariableGate { Level = 25 } },
+            SharedAssortUnlocks = new() { [taskId] = [alternative], [alternative] = [taskId] },
+            QuestLocationUnlocks = new() { [taskId] = "Icebreaker" },
+            MailRedeemTimeHours = [],
+            UsecOnlyQuests = [],
+            BearOnlyQuests = [],
+            ProfileBlacklist = [],
+            ProfileWhitelist = [],
+            RepeatableQuestTemplates = null!,
+            ShowNonSeasonalEventQuests = false,
+            EventQuests = [],
+            RepeatableQuests = [],
+            LocationIdMap = []
+        });
+        var snapshot = config.GetOrLoad();
+        Assert.Contains(taskId.ToString(), snapshot.WithheldTaskIds);
+        Assert.Equal(25, snapshot.HiddenVariableGates[taskId.ToString()].Level);
+        Assert.Equal("Icebreaker", snapshot.QuestLocationUnlocks[taskId.ToString()]);
+        var unlocks = new TraderTaskAssortUnlockIndex(traders, CreateEmptyTemplateTable(), static _ => "Prapor",
+            static id => id, static id => id, config: config);
         var rewards = unlocks.GetRewardsForTask(taskId.ToString());
+        Assert.Equal(rewards, unlocks.GetRewardsForTask(alternative.ToString()));
         var merged = extractor.MergeRewards(rewards, rewards);
         Assert.Equal(["fail", "started", "success"], merged.Select(static reward => reward.Stage).Order(StringComparer.Ordinal));
     }
@@ -360,6 +385,55 @@ public sealed class TaskRewardAndTreeEdgeTests
             new AchievementDisplayNameResolver(localeCatalog, fallback));
 
         return (localeCatalog, displayNameResolver);
+    }
+
+    [Fact]
+    public void SideTasksExcludeStoryWithheldAndHiddenPlaceholders()
+    {
+        Assert.False(TaskDefinitionProjector.IsSideTask(true, false, PraporId, "Named", false));
+        Assert.False(TaskDefinitionProjector.IsSideTask(false, false, PraporId, "Named", true));
+        Assert.False(TaskDefinitionProjector.IsSideTask(false, true, PraporId, " ", false));
+        Assert.False(TaskDefinitionProjector.IsSideTask(false, true, "688246518448b05efd61d461", "Named", false));
+        Assert.True(TaskDefinitionProjector.IsSideTask(false, true, PraporId, "Named", false));
+    }
+
+    [Fact]
+    public void HiddenAndExplicitStartRequirementsKeepValuesAndAlternatives()
+    {
+        var rule = new HiddenVariableGate
+        {
+            Level = 25,
+            Trader = new MongoId(PraporId),
+            Standing = 1,
+            AnyOf = [new HiddenVariableGate { Level = 40 }, new HiddenVariableGate { Target = new MongoId(AmmoItemTpl) }]
+        };
+        var requirements = TaskConditionTreeScanner.HiddenRequirements(rule, "bear", id => id, _ => "Prapor").ToList();
+        Assert.Equal(25, requirements[0].Value);
+        Assert.Equal(PraporId, requirements[1].TraderId);
+        Assert.Contains(" or ", requirements[2].Label);
+        Assert.DoesNotContain(AmmoItemTpl, requirements[2].Label);
+        using var doc = JsonDocument.Parse("""
+            [{"conditionType":"PrestigeLevel","compareMethod":">=","value":2},
+             {"conditionType":"HasItem","target":["item"],"value":3}]
+            """);
+        TaskIndexBuilder.ScanForStartRequirements(doc.RootElement, requirements.Add);
+        Assert.Equal(new TaskStartRequirementDto("PrestigeLevel", ">=", 2), requirements[3]);
+        Assert.Equal(new TaskStartRequirementDto("HasItem", Value: 3, TargetId: "item"), requirements[4]);
+    }
+
+    [Fact]
+    public void UnlockRewardsNameTheMapAndTraderAndOmitInternalVariables()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"rewards":{"Success":[
+                {"type":"LocationUnlock","target":"69af492a4819ea4ba10a69c5"},
+                {"type":"GlobalVariable","target":"internal"},
+                {"type":"TraderDialogueUnlock","target":"54cb50c76803fa8b248b4571"}]}}
+            """);
+        var rewards = CreateRewardExtractor().ExtractTaskSuccessRewards(doc.RootElement, PraporId);
+        Assert.Equal(["LocationUnlock", "TraderDialogueUnlock"], rewards.Select(r => r.Type));
+        Assert.Contains("Icebreaker", rewards[0].Label);
+        Assert.Contains("Prapor", rewards[1].Label);
     }
 
     private static TaskIndexRewardExtractor CreateRewardExtractor()

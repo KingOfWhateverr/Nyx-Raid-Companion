@@ -18,6 +18,7 @@ using NyxRaidCompanion.Server.Traders;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Utils;
 using SPTarkov.Server.Core.Utils;
 using SptQuest = SPTarkov.Server.Core.Models.Eft.Common.Tables.Quest;
@@ -35,6 +36,7 @@ public sealed partial class TaskIndexBuilder
     internal readonly ProfileSelectionService _profileSelection;
     internal readonly TaskVisibilityStore _taskVisibility;
     internal readonly SptSeasonalEventVisibilityResolver _seasonalVisibility;
+    private readonly TemplateTable? _templates;
     internal readonly SptTaskConfigProvider _taskConfig;
     internal readonly MapLocaleResolver _mapLocale;
     internal readonly TraderLocaleResolver _traderLocale;
@@ -67,8 +69,10 @@ public sealed partial class TaskIndexBuilder
         ISptLogger<NyxRaidCompanionMod> logger,
         SptDisplayNameResolver displayNameResolver,
         TaskKeyCatalog? taskKeyCatalog = null,
-        TaskMapOverrideCatalog? taskMapOverrideCatalog = null)
+        TaskMapOverrideCatalog? taskMapOverrideCatalog = null,
+        TemplateTable? templates = null)
     {
+        _templates = templates;
         _jsonUtil = jsonUtil;
         _profileSelection = profileSelection;
         _taskVisibility = taskVisibility;
@@ -146,6 +150,30 @@ public sealed partial class TaskIndexBuilder
             var profileEdition = profileFilter.Length > 1 ? profileFilter[1] : null;
             var visibility = _seasonalVisibility.Resolve(_taskVisibility.Get()).Effective;
             var taskConfig = _taskConfig.GetOrLoad();
+            var chains = new Dictionary<string, (string Id, string? Name)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (chain, members) in _templates?.QuestChains?.Elements ?? [])
+            {
+                var id = chain.ToString();
+                // SPT supplies ordered members, but vanilla chains have no separate title.
+                _displayNameResolver.TryGetGlobalLocaleValue($"{id} name", out var title);
+                if (string.IsNullOrWhiteSpace(title) && members is { Count: > 0 })
+                {
+                    foreach (var member in members)
+                    {
+                        if (_displayNameResolver.TryGetGlobalLocaleValue($"{member} name", out var name)
+                            && !string.IsNullOrWhiteSpace(name))
+                        {
+                            title = name.Split(" - ", 2, StringSplitOptions.TrimEntries)[0];
+                            break;
+                        }
+                    }
+                }
+
+                foreach (var member in members ?? [])
+                {
+                    chains.TryAdd(member.ToString(), (id, string.IsNullOrWhiteSpace(title) ? null : title));
+                }
+            }
 
             var totalObjectiveRoots = 0;
             var totalObjectiveLeaves = 0;
@@ -169,6 +197,7 @@ public sealed partial class TaskIndexBuilder
 
                 try
                 {
+                    if (!definitionProjector.Include(task, taskConfig)) continue;
                     var definition = definitionProjector.Project(
                         task,
                         taskConfig,
@@ -244,7 +273,20 @@ public sealed partial class TaskIndexBuilder
                         definition,
                         diagnostics.UnknownConditionTypes,
                         prepared.SerializedStartConditions);
-                    var rewards = AssembleRewards(definition, profileEdition);
+                    if (taskConfig.HiddenVariableGates.TryGetValue(definition.TaskId, out var hidden))
+                    {
+                        var extra = TaskConditionTreeScanner.HiddenRequirements(hidden, profileSide,
+                            id => _displayNameResolver.TryGetGlobalLocaleValue($"{id} name", out var name)
+                                && !string.IsNullOrWhiteSpace(name) ? name : "the required task",
+                            _traderLocale.GetNickname);
+                        prerequisites = prerequisites with
+                        {
+                            StartRequirements = prerequisites.StartRequirements.Concat(extra).Distinct().ToArray(),
+                        };
+                    }
+                    chains.TryGetValue(definition.TaskId, out var chainInfo);
+                    taskConfig.QuestLocationUnlocks.TryGetValue(definition.TaskId, out var unlockedMap);
+                    var rewards = AssembleRewards(definition, profileEdition, unlockedMap);
                     var taskDto = dtoAssembler.AssembleTask(
                         definition,
                         extractedObjectives,
@@ -253,6 +295,8 @@ public sealed partial class TaskIndexBuilder
                         _traderLocale.GetNickname(definition.TraderId),
                         eventMetadata) with
                     {
+                        ChainId = chainInfo.Id,
+                        ChainName = chainInfo.Name,
                         Description = _displayNameResolver.TryGetGlobalLocaleValue($"{definition.TaskId} description", out var description)
                             && !string.IsNullOrWhiteSpace(description) ? description.Trim() : null,
                     };
@@ -859,7 +903,7 @@ public sealed partial class TaskIndexBuilder
         return map with { Id = canonicalId, Name = pretty };
     }
 
-    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition, string? profileEdition)
+    private TaskRewardBuildModel AssembleRewards(TaskDefinitionBuildModel definition, string? profileEdition, string? unlockedMap)
     {
         JsonElement taskJson;
         try
@@ -906,7 +950,8 @@ public sealed partial class TaskIndexBuilder
             startedUnlockRewards,
             derivedAssortRewards,
             derivedServiceRewards,
-            derivedProductionRewards);
+            derivedProductionRewards,
+            string.IsNullOrWhiteSpace(unlockedMap) ? [] : [_rewardExtractor.LocationUnlock(unlockedMap)]);
 
         var startingItems = taskJson.ValueKind == JsonValueKind.Object
             ? _rewardExtractor.ExtractTaskStartedItemRewards(taskJson, profileEdition)
