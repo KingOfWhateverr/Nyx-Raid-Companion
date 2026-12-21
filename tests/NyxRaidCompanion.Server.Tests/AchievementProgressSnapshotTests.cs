@@ -172,8 +172,10 @@ public sealed class AchievementProgressSnapshotTests
         Assert.Empty(extractor.ExtractRewardArray(nonArray.RootElement));
     }
 
-    [Fact]
-    public void LiveAchievementConditionsTrackProfileChangesAndFactionSummary()
+    [Theory]
+    [InlineData("Rare", 1)]
+    [InlineData("Seasonal", 0)]
+    public void LiveAchievementConditionsTrackProfileChangesAndFactionSummary(string rarity, int rareTotal)
     {
         const string liveId = "aaaa11111111111111111171";
         const string opposingId = "aaaa11111111111111111172";
@@ -192,7 +194,7 @@ public sealed class AchievementProgressSnapshotTests
             Hidden = false,
             ShowConditions = true,
             ProgressBarEnabled = true,
-            Rarity = "Rare",
+            Rarity = rarity,
             Side = "USEC",
             ShowProgress = true,
             Conditions = new AchievementQuestConditionTypes
@@ -264,10 +266,11 @@ public sealed class AchievementProgressSnapshotTests
 
         var snapshot = provider.Build(ProfileAId);
         Assert.Equal(1, snapshot.Summary.Total);
-        Assert.Equal(1, snapshot.Summary.RareTotal);
+        Assert.Equal(rareTotal, snapshot.Summary.RareTotal);
         Assert.Equal(0, snapshot.Summary.LegendaryTotal);
         Assert.Equal(2, snapshot.Achievements.Count);
         var live = Assert.Single(snapshot.Achievements, entry => entry.AchievementId == liveId);
+        Assert.Equal(rarity, live.Rarity);
         Assert.True(live.IsUnobtainable);
         Assert.True(live.ShowProgress);
         Assert.Equal([1d, 10d, 2.5d, 2d, 1d, 0d], live.Conditions.Select(static condition => condition.Current));

@@ -1222,6 +1222,8 @@ export function RaidPrepPanel({
   type MapExit = {
     exitName: string;
     displayName: string;
+    isTransit?: boolean;
+    targetMapName?: string | null;
     required?: RaidPrepExfilRequirement;
     entry?: RaidPrepExfilReadinessItem;
   };
@@ -1300,90 +1302,94 @@ export function RaidPrepPanel({
       <h3 class="nrc-prep-card-title">Map Extracts</h3>
       {!displayedExits.size && <p>No extracts listed</p>}
       <ul class="nrc-prep-list">
-        {Array.from(displayedExits, ([key, { exitName, displayName, required, entry }]) => {
-          const badge = entry && exfilReadinessBadge(entry);
-          const name = displayName?.trim() || exitName;
-          const title = exitTitle({ exitName, displayName });
-          const checks = entry?.checks ?? [];
-          const tips = new Set(
-            [required?.requirementTip, ...(entry?.requirementTips ?? [])]
-              .filter((tip): tip is string => !!tip)
-              .map(cleanTip)
-          );
-          for (const check of checks) {
-            tips.delete(checkText(check));
-            if (check.requiredItemTpl && check.guidanceKind !== "info") tips.delete(check.label);
-          }
-          if (
-            required &&
-            !checks.length &&
-            required.passageRequirement &&
-            !/^(none|transit|transferitem)$/i.test(required.passageRequirement)
-          )
-            tips.add(cleanTip(required.passageRequirement));
-          if (required?.requiredItemLabel && required.requiredItemCount > 0 && !checks.length)
-            tips.add(
-              `${formatNumber(required.requiredItemCount, locale)}× ${required.requiredItemLabel}`
+        {Array.from(
+          displayedExits,
+          ([key, { exitName, displayName, isTransit, required, entry }]) => {
+            const badge = entry && exfilReadinessBadge(entry);
+            const name = displayName?.trim() || exitName;
+            const title = exitTitle({ exitName, displayName });
+            const checks = entry?.checks ?? [];
+            const tips = new Set(
+              [required?.requirementTip, ...(entry?.requirementTips ?? [])]
+                .filter((tip): tip is string => !!tip)
+                .map(cleanTip)
             );
-          if (
-            checks.some(
-              (c) =>
-                c.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
-                Number(c.guidanceParams?.required) > 0
-            ) ||
-            (required?.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
-              required.requiredItemCount > 0 &&
-              !checks.length)
-          ) {
-            for (const tip of tips) if (/^bring roubles[.!]?$/i.test(tip.trim())) tips.delete(tip);
-          }
-          return (
-            <li key={key} class={`nrc-prep-item is-${entry?.status ?? "info"}`}>
-              <div class="nrc-prep-item-top">
-                <span class="nrc-prep-item-label nrc-exfil-item-label">
-                  <strong>{title}</strong>
-                  {state.showInternalIds && exitName && exitName !== name && (
-                    <small class="nrc-mono nrc-text-muted">({exitName})</small>
-                  )}
-                </span>
-                <span class="nrc-tag-row">
-                  {required && <span class="nrc-tag nrc-tag-kappa">Task</span>}
-                  {required?.isPaidVex && (
-                    <span class="nrc-tag nrc-tag-vex">{t("raidPrep.badgePaidVex")}</span>
-                  )}
-                  {required?.isTransit && (
-                    <span class="nrc-tag nrc-tag-transit">{t("raidPrep.badgeTransit")}</span>
-                  )}
-                  {badge && entry?.status !== "info" && (
-                    <span class={`nrc-tag nrc-exfil-status-badge ${badge.cssClass}`}>
-                      {badge.label}
-                    </span>
-                  )}
-                </span>
-              </div>
-              {required && (
-                <div class="nrc-prep-item-tasks">
-                  {required.taskIds.map((id, i) =>
-                    renderPrepTaskChip(id, required.taskTitles[i] ?? id)
-                  )}
+            for (const check of checks) {
+              tips.delete(checkText(check));
+              if (check.requiredItemTpl && check.guidanceKind !== "info") tips.delete(check.label);
+            }
+            if (
+              required &&
+              !checks.length &&
+              required.passageRequirement &&
+              !/^(none|transit|transferitem)$/i.test(required.passageRequirement)
+            )
+              tips.add(cleanTip(required.passageRequirement));
+            if (required?.requiredItemLabel && required.requiredItemCount > 0 && !checks.length)
+              tips.add(
+                `${formatNumber(required.requiredItemCount, locale)}× ${required.requiredItemLabel}`
+              );
+            if (
+              checks.some(
+                (c) =>
+                  c.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
+                  Number(c.guidanceParams?.required) > 0
+              ) ||
+              (required?.requiredItemTpl === "5449016a4bdc2d6f028b456f" &&
+                required.requiredItemCount > 0 &&
+                !checks.length)
+            ) {
+              for (const tip of tips)
+                if (/^bring roubles[.!]?$/i.test(tip.trim())) tips.delete(tip);
+            }
+            return (
+              <li key={key} class={`nrc-prep-item is-${entry?.status ?? "info"}`}>
+                <div class="nrc-prep-item-top">
+                  <span class="nrc-prep-item-label nrc-exfil-item-label">
+                    <strong>{title}</strong>
+                    {state.showInternalIds && exitName && exitName !== name && (
+                      <small class="nrc-mono nrc-text-muted">({exitName})</small>
+                    )}
+                  </span>
+                  <span class="nrc-tag-row">
+                    {required && <span class="nrc-tag nrc-tag-kappa">Task</span>}
+                    {required?.isPaidVex && (
+                      <span class="nrc-tag nrc-tag-vex">{t("raidPrep.badgePaidVex")}</span>
+                    )}
+                    {(required?.isTransit || isTransit) && (
+                      <span class="nrc-tag nrc-tag-transit">{t("raidPrep.badgeTransit")}</span>
+                    )}
+                    {badge && entry?.status !== "info" && (
+                      <span class={`nrc-tag nrc-exfil-status-badge ${badge.cssClass}`}>
+                        {badge.label}
+                      </span>
+                    )}
+                  </span>
                 </div>
-              )}
-              {checks.map((check, i) => (
-                <p
-                  key={i}
-                  class={`nrc-text-xs nrc-exfil-tip ${check.status === "in_stash" ? "nrc-gold-text" : check.status === "missing" || check.status === "blocked" ? "nrc-warn-text" : "nrc-text-muted"}`}
-                >
-                  {checkText(check)}
-                </p>
-              ))}
-              {[...tips].map((tip) => (
-                <p key={tip} class="nrc-text-xs nrc-text-muted nrc-exfil-tip">
-                  {tip}
-                </p>
-              ))}
-            </li>
-          );
-        })}
+                {required && (
+                  <div class="nrc-prep-item-tasks">
+                    {required.taskIds.map((id, i) =>
+                      renderPrepTaskChip(id, required.taskTitles[i] ?? id)
+                    )}
+                  </div>
+                )}
+                {checks.map((check, i) => (
+                  <p
+                    key={i}
+                    class={`nrc-text-xs nrc-exfil-tip ${check.status === "in_stash" ? "nrc-gold-text" : check.status === "missing" || check.status === "blocked" ? "nrc-warn-text" : "nrc-text-muted"}`}
+                  >
+                    {checkText(check)}
+                  </p>
+                ))}
+                {[...tips].map((tip) => (
+                  <p key={tip} class="nrc-text-xs nrc-text-muted nrc-exfil-tip">
+                    {tip}
+                  </p>
+                ))}
+              </li>
+            );
+          }
+        )}
       </ul>
     </div>
   );

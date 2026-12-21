@@ -2,11 +2,17 @@ using System;
 using System.Linq;
 using NyxRaidCompanion.Core.Models;
 using NyxRaidCompanion.Core.Status;
+using NyxRaidCompanion.Server.Hideout;
+using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
+using NyxRaidCompanion.Server.Skills;
 using NyxRaidCompanion.Server.Status;
 using NyxRaidCompanion.Server.Util;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace NyxRaidCompanion.Server.Prestige;
@@ -15,7 +21,10 @@ namespace NyxRaidCompanion.Server.Prestige;
 public sealed class SptPrestigeCatalog(
     TemplateTable templates,
     PrestigeIconResolver? icons = null,
-    HandbookAssetAndPriceCatalog? prices = null)
+    HandbookAssetAndPriceCatalog? prices = null,
+    HideoutLocaleResolver? hideoutLocale = null,
+    SkillDisplayNameResolver? skillDisplayNames = null,
+    TaskIndexRewardExtractor? rewardExtractor = null)
 {
     internal ProfilePrestigeSummaryDto? Build(
         SelectedPmcProfileResult profile, PmcLiveConditionState state, int level, SptDisplayNameResolver? names)
@@ -26,17 +35,65 @@ public sealed class SptPrestigeCatalog(
         }
 
         // SPT stores tiers in unlock order with no explicit level field.
-        var current = level > 0 && level <= tiers.Count ? tiers[level - 1] : null;
+        var summaries = tiers.Select((tier, i) => new PrestigeTierSummaryDto(
+            i + 1, tier.Id, $"Prestige {i + 1}", icons?.GetIconAssetUrl(tier.Id),
+            tier.Conditions?.Count(c => c is not null) ?? 0,
+            tier.Rewards?.Where(r => r?.Type is not (null or RewardType.Stub))
+                .Select(r => RewardSummary(r, names)).ToArray())).ToArray();
+        var current = level > 0 && level <= tiers.Count ? summaries[level - 1] : null;
         PrestigeTierDto? next = null;
-        if (level < tiers.Count && tiers[level] is { Id: { } id } tier)
+        if (level >= 0 && level < tiers.Count && tiers[level] is { Id: { } id } tier)
         {
             var conditions = (tier.Conditions ?? []).Where(c => c is not null)
                 .Select(c => Evaluate(c, profile, state, names)).ToArray();
-            next = new PrestigeTierDto(level + 1, id, $"Prestige {level + 1}", icons?.GetIconAssetUrl(id),
-                conditions, conditions.Count(c => c.IsMet), conditions.Length);
+            next = new PrestigeTierDto(level + 1, id, summaries[level].Title, summaries[level].IconUrl,
+                conditions, conditions.Count(c => c.IsMet), conditions.Length, summaries[level].Rewards);
         }
 
-        return new ProfilePrestigeSummaryDto(level, icons?.GetIconAssetUrl(current?.Id), next, tiers.Count);
+        return new ProfilePrestigeSummaryDto(level, current?.IconUrl, next, tiers.Count, summaries);
+    }
+
+    private PrestigeRewardDto RewardSummary(Reward reward, SptDisplayNameResolver? names)
+    {
+        var type = reward.Type!.Value.ToString();
+        var target = reward.Target;
+        var label = type switch
+        {
+            "Item" when reward.Items?.FirstOrDefault() is { } item => ItemLabel(item.Template.ToString(), names),
+            "Skill" => rewardExtractor?.SkillRewardLabel(target) ?? $"{skillDisplayNames?.Resolve(target) ?? target} XP",
+            "CustomizationDirect" => target is not null && names?.CustomizationNameOrId(target) is { Length: > 0 } name
+                && name != target ? name : "Customization",
+            "ExtraDailyQuest" => names?.TryGetGlobalLocaleValue($"{target} Name", out var title) == true ? title : "Extra task",
+            "Quest" => "Task",
+            _ => type
+        };
+        return new PrestigeRewardDto(type, label, reward.Value);
+    }
+
+    private string ItemLabel(string id, SptDisplayNameResolver? names)
+    {
+        var label = names?.ItemNameOrTpl(id);
+        if (!string.IsNullOrWhiteSpace(label) && label != id) return label;
+        return MongoId.IsValidMongoId(id) && templates.Items?.TryGetValue(id, out var item) == true
+            ? item.Name ?? id : id;
+    }
+
+    private string TaskLabel(string id, SptDisplayNameResolver? names)
+    {
+        var title = names?.TaskNameOrId(id, null);
+        if (!string.IsNullOrWhiteSpace(title) && title != id) return title;
+        var key = $"{id} name";
+        if (names?.TryGetGlobalLocaleValue(key, out var global) == true && !string.IsNullOrWhiteSpace(global)) return global;
+        if (MongoId.IsValidMongoId(id) && templates.Quests?.TryGetValue(id, out var task) == true && task.Localization is { } locales)
+        {
+            foreach (var locale in new[] { names?.ActiveLocaleCode ?? "en", "en" })
+            {
+                if (locales.TryGetValue(locale, out var entries) && entries.TryGetValue(key, out var text)
+                    && !string.IsNullOrWhiteSpace(text)) return text.Trim();
+            }
+        }
+        return names?.TryGetEnglishGlobalLocaleValue(key, out var english) == true && !string.IsNullOrWhiteSpace(english)
+            ? english : id;
     }
 
     private PrestigeConditionProgressDto Evaluate(
@@ -45,12 +102,15 @@ public sealed class SptPrestigeCatalog(
         var id = condition.Id.ToString();
         var kind = condition.ConditionType ?? condition.Type ?? "Unknown";
         var targets = condition.Target?.List?.ToArray() ?? (condition.Target?.Item is { } item ? [item] : []);
-        var target = condition.AreaType?.ToString() ?? targets.FirstOrDefault();
+        var target = kind == "HideoutArea" ? condition.AreaType?.ToString() ?? targets.FirstOrDefault() : targets.FirstOrDefault();
         var label = kind switch
         {
-            "Quest" when target is not null => names?.TaskNameOrId(target, null) ?? target,
-            "HasItem" or "Item" when target is not null => names?.ItemNameOrTpl(target) ?? target,
-            "Skill" or "HideoutArea" => target ?? kind,
+            "Quest" when target is not null => TaskLabel(target, names),
+            "HasItem" or "Item" when target is not null => ItemLabel(target, names),
+            "Skill" when target is not null => skillDisplayNames?.Resolve(target) ?? target,
+            "HideoutArea" when Enum.TryParse<HideoutAreas>(target, true, out var area)
+                => hideoutLocale?.GetAreaName((int)area) ?? $"Hideout area {(int)area}",
+            "Quest" => "Task",
             _ => kind
         };
         var required = condition.Value ?? 1;

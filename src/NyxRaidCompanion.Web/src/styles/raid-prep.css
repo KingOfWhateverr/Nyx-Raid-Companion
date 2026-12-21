@@ -349,6 +349,35 @@
   border-top: 1px solid var(--nrc-border-subtle);
   padding-top: 8px;
 }
+.nrc-prestige-rewards,
+.nrc-prestige-ladder {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--nrc-border-subtle);
+}
+.nrc-prestige-ladder-summary {
+  cursor: pointer;
+}
+.nrc-prestige-tier-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.nrc-prestige-tier-row {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--nrc-radius-sm);
+  border: 1px solid var(--nrc-border-subtle);
+  background: var(--nrc-bg-surface);
+}
+.nrc-collector-reqs-card {
+  border-color: var(--nrc-gold-border);
+}
+.nrc-collector-reqs-chips {
+  gap: 6px;
+}
 .nrc-forecast-rows {
   display: grid;
   gap: 5px;

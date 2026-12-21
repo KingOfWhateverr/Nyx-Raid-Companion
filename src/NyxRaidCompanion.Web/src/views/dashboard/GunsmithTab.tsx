@@ -14,6 +14,7 @@ import {
   extractGunsmithTasks,
   formatDurationRangeSeconds,
   formatRewardAmount,
+  type GunsmithGroup,
   getTaskDisplayTitle,
   getTaskStatus,
   isTaskActiveStatus,
@@ -160,6 +161,17 @@ function GunsmithOffersBlock({
       <TraderOffersBadge offers={offers} compact />
     </div>
   );
+}
+
+function formatGunsmithGroupLabel(group: GunsmithGroup, t: Translator): string {
+  switch (group) {
+    case "gunsmith_master":
+      return t("dashboard.gunsmithGroupMaster");
+    case "other":
+      return t("dashboard.gunsmithGroupOther");
+    default:
+      return t("dashboard.gunsmithGroupStandard");
+  }
 }
 
 export interface GunsmithTabProps {
@@ -310,9 +322,12 @@ export function GunsmithTab({
       : null;
 
   const task = activeItem?.entry.task;
-  const wikiTitle = activeItem?.entry.partNumber
-    ? `Gunsmith - Part ${activeItem.entry.partNumber}`
-    : task?.taskName || activeItem?.entry.title;
+  const wikiTitle =
+    activeItem?.entry.group === "gunsmith_master" && activeItem.entry.partNumber
+      ? `Gunsmith Master - Part ${activeItem.entry.partNumber}`
+      : activeItem?.entry.group === "gunsmith" && activeItem.entry.partNumber
+        ? `Gunsmith - Part ${activeItem.entry.partNumber}`
+        : task?.taskName || activeItem?.entry.title;
   const followUps = (task?.leadsTo ?? []).flatMap((link) => {
     const target = enriched.find((item) => item.entry.task.taskId === link.targetTaskId);
     return target ? [{ link, target }] : [];
@@ -454,6 +469,13 @@ export function GunsmithTab({
                     </div>
                   </div>
                   <div class="nrc-task-row-meta nrc-mono">
+                    <span
+                      class={`nrc-tag is-compact ${
+                        entry.group === "gunsmith_master" ? "nrc-tag-kappa" : ""
+                      }`}
+                    >
+                      {formatGunsmithGroupLabel(entry.group, t)}
+                    </span>
                     <span>
                       {entry.task.minLevel !== null
                         ? t("common.levelPlus", { level: entry.task.minLevel })
@@ -505,6 +527,13 @@ export function GunsmithTab({
               <div class="nrc-task-row-top">
                 <div class="nrc-tag-row">
                   <h3 class="nrc-detail-title">{activeItem.entry.title}</h3>
+                  <span
+                    class={`nrc-tag ${
+                      activeItem.entry.group === "gunsmith_master" ? "nrc-tag-kappa" : ""
+                    }`}
+                  >
+                    {formatGunsmithGroupLabel(activeItem.entry.group, t)}
+                  </span>
                   {activeItem.entry.task.minLevel !== null && (
                     <span class="nrc-tag nrc-mono">
                       {t("common.levelPlus", { level: activeItem.entry.task.minLevel })}
@@ -550,7 +579,7 @@ export function GunsmithTab({
                       title={translateWithFallback(
                         t,
                         "detail.wikiTooltip",
-                        "The live wiki may differ from SPT 4.1 or mod overrides."
+                        "The live wiki may differ from SPT 5.0 or mod overrides."
                       )}
                     >
                       {translateWithFallback(t, "detail.wikiLink", "Wiki ↗")}

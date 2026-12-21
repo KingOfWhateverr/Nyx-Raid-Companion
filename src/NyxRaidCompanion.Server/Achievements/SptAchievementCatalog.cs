@@ -26,11 +26,17 @@ public sealed class SptAchievementCatalog
     // BSG achievements SPT ships in customAchievements.json to implement server-side triggers.
     private static readonly FrozenSet<string> VanillaCustomTriggerIds = new[]
     {
-        "651413e9c31fcb0e163577c9", "65141c30ec10ff011f17cc3b", "65141ab70dc723592b0f9482",
-        "6634ca69ee506a5c3e61be56", "6513f28cb49e3253755f47f3", "6512f16bde333c33d5127cbc",
-        "65141e37cf2f1c285e606361", "6514184ec31fcb0e163577d2", "65141eb5c31fcb0e163577dd",
-        "6514174fb1c08b0feb216d73", "6527ee4a647c29201011defe", "6634cae870af846d2868dada",
-        "6634c8886e083a141f4aa3f4", "67fce0c2f18dc20eae02240b",
+        "6512f16bde333c33d5127cbc", "6513f28cb49e3253755f47f3", "651413e9c31fcb0e163577c9",
+        "6514174fb1c08b0feb216d73", "651417d6ec10ff011f17cc31", "6514184ec31fcb0e163577d2",
+        "65141ab70dc723592b0f9482", "65141c30ec10ff011f17cc3b", "65141c80ec10ff011f17cc3e",
+        "65141e37cf2f1c285e606361", "65141eb5c31fcb0e163577dd", "6527ee4a647c29201011defe",
+        "6634c8886e083a141f4aa3f4", "6634ca69ee506a5c3e61be56", "6634cae870af846d2868dada",
+        "676091c0f457869a94017a23", "676094451fec2f7426093be6", "67fce0c2f18dc20eae02240b",
+        "6842c25bd02bc07d70054019", "6842c27a38482d35ac0bd847", "68d3fe84757f8967ec09099b",
+        "68d3ff840531ed76e808866c", "691212088e10a4e1fb0f48c4", "691213563d597b2ef80a21cf",
+        "69121515e329984a340f00b4", "6912153f761a11e52408fbd2", "6912156f3d597b2ef80a2209",
+        "6912159adf87c6a94a0b9f34", "691216216cd39d8e1d09173b", "6912163e680e04c5da057e5b",
+        "6912168c52ddd29bf002d37a",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] ConditionLocaleSuffixes =
@@ -176,7 +182,8 @@ public sealed class SptAchievementCatalog
 
             var isPrestige = achievementId.ToLowerInvariant() is
                 "676091c0f457869a94017a23" or "676094451fec2f7426093be6" // Prestige 1 and 2
-                or "6842c25bd02bc07d70054019" or "6842c27a38482d35ac0bd847"; // Prestige 3 and 4
+                or "6842c25bd02bc07d70054019" or "6842c27a38482d35ac0bd847" // Prestige 3 and 4
+                or "68d3fe84757f8967ec09099b" or "68d3ff840531ed76e808866c"; // Prestige 5 and 6
             var entry = ParseAchievement(
                 achievement,
                 achievementId,
@@ -194,12 +201,18 @@ public sealed class SptAchievementCatalog
         var rarity = string.IsNullOrWhiteSpace(achievement.Rarity) ? "Common" : achievement.Rarity.Trim();
         var side = string.IsNullOrWhiteSpace(achievement.Side) ? "All" : achievement.Side.Trim();
         var rawImageUrl = string.IsNullOrWhiteSpace(achievement.ImageUrl) ? null : achievement.ImageUrl.Trim();
-        var conditions = ParseConditions(achievement.Conditions, isPrestige, out var hasDummyBtrCondition);
-        var rewards = ParseRewards(achievement.Rewards);
-        var isArchivedEvent = hasDummyBtrCondition && achievementId.ToLowerInvariant() is
-            "675998a894008342eb04e47f" // Khorovod
+        var archivedId = achievementId.ToLowerInvariant() is
+            "660fe21454670811e304c045" or "66742c003a67b164a300fcbf" // Maslenitsa and Key to Salvation
+            or "668bf47c781d446fdc083711" or "66e2a7e5919bad697104f4b3" // Arms Race and Mortar Strike
+            or "675998a894008342eb04e47f" // Khorovod
             or "670febed5ee0fc738a0965a4" or "670feb95a4e71050310cc14b" // Halloween 2024
-            or "67a0e57b972c11a3f50773b2" or "67a0e57117e34930e50075f3"; // Labyrinth 2025
+            or "67a0e57b972c11a3f50773b2" or "67a0e57117e34930e50075f3" // Labyrinth 2025
+            or "693a83434cb1cf587c0a63f9" or "6984ab58ee0ae2c0d5075f33" // Kolotun and Duck Hunt
+            or "69de1be5d378f8aef8008409" or "69de1c2be33584b09a098e93" // Casus Belli
+            or "6a04f93d7a6a2b325906bb5c" or "6a399cb92c8999ddbd01268b" // Full Speed Ahead and Wild Wild Woods
+            or "6a4fbdaf39f54f9c000f1575"; // Blackout
+        var conditions = ParseConditions(achievement.Conditions, isPrestige, archivedId, out var isArchivedEvent);
+        var rewards = ParseRewards(achievement.Rewards);
 
         return new AchievementCatalogEntry(
             AchievementId: achievementId,
@@ -213,7 +226,7 @@ public sealed class SptAchievementCatalog
             RawImageUrl: rawImageUrl,
             ShowConditions: achievement.ShowConditions,
             ShowProgress: achievement.ShowProgress,
-            ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige,
+            ProgressBarEnabled: achievement.ProgressBarEnabled && !isPrestige && !isArchivedEvent,
             Conditions: conditions,
             Rewards: rewards)
         {
@@ -223,10 +236,10 @@ public sealed class SptAchievementCatalog
 
     private IReadOnlyList<AchievementCatalogConditionEntry> ParseConditions(
         AchievementQuestConditionTypes? conditions,
-        bool isPrestige,
-        out bool hasDummyBtrCondition)
+        bool isPrestige, bool archivedId,
+        out bool isArchivedEvent)
     {
-        hasDummyBtrCondition = false;
+        isArchivedEvent = false;
         var finishConditions = conditions?.AvailableForFinish;
         if (finishConditions is null || finishConditions.Count == 0)
         {
@@ -256,8 +269,9 @@ public sealed class SptAchievementCatalog
                 conditionType = "Unknown";
             }
 
-            if (isPrestige && conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
+            if ((isPrestige || archivedId) && conditionType.Equals("Block", StringComparison.OrdinalIgnoreCase))
             {
+                isArchivedEvent |= archivedId;
                 continue;
             }
 
@@ -280,9 +294,9 @@ public sealed class SptAchievementCatalog
                 : 1d;
 
             var innerConditions = ReadInnerCounterConditions(node);
-            if (target >= 10_000 && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
+            if ((archivedId || target >= 10_000) && (IsBtrKill(node) || innerConditions.Any(IsBtrKill)))
             {
-                hasDummyBtrCondition = true;
+                isArchivedEvent |= archivedId;
                 continue;
             }
 
@@ -808,6 +822,19 @@ public sealed class SptAchievementCatalog
         => role.Trim() switch
         {
             "shooterBTR" => "BTR",
+            "blackDivision" => "Black Division",
+            "bossBullyBlackDiv" => "Black Division",
+            "pmcBotBlackDiv" => "Black Division Raider",
+            "bossWedge" => "Wedge",
+            "bossWedgeLab" => "Wedge (The Lab)",
+            "bossTagillaAgro" => "Tagilla (aggressive)",
+            "bossKillaAgro" => "Killa (aggressive)",
+            "vsRF" => "Russian Armed Forces",
+            "vsRFSniper" => "Russian Armed Forces Sniper",
+            "exUsecFree" => "Rogue",
+            "infectedTagilla" => "Infected Tagilla",
+            "infectedPmc" => "Infected PMC",
+            "infectedAssault" => "Infected Scav",
             "sectantPriest" => "Cultist Priest",
             "sectantWarrior" => "Cultist Warrior",
             var other => TaskIndexBuilder.FormatBotRoleLabel(other),

@@ -49,7 +49,7 @@ public sealed class RaidBoardUiController : ControllerBase
         }
 
         Response.Headers.CacheControl = "public,max-age=86400";
-        return PhysicalFile(file, "image/png");
+        return PhysicalFile(file, Ui.RaidBoardUiMetadataHelper.GetImageContentType(file));
     }
 
     [HttpGet("assets/tasks/{taskId}")]

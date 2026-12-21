@@ -617,13 +617,17 @@ public sealed class TaskIndexRewardExtractor
     {
         var skillId = TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "target")
             ?? TaskIndexJsonElementReader.TryGetStringIgnoreCase(reward, "skillName");
-        var skillName = _skillDisplayNames.Resolve(skillId);
         var amount = TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "value")
             ?? TaskIndexJsonElementReader.TryGetIntIgnoreCase(reward, "Value");
-        var label = string.IsNullOrWhiteSpace(skillName)
+        return new TaskRewardDto("Skill", SkillRewardLabel(skillId), amount);
+    }
+
+    internal string SkillRewardLabel(string? skillId)
+    {
+        var skillName = _skillDisplayNames.Resolve(skillId);
+        return string.IsNullOrWhiteSpace(skillName)
             ? GetPhrase("reward.skill_exp_fallback")
             : FormatPhrase("reward.skill_exp_named", skillName);
-        return new TaskRewardDto("Skill", label, amount);
     }
 
     private void AddItemRewards(

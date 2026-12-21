@@ -64,6 +64,8 @@ export interface RaidPrepExfilRequirement {
   requirementTip: string | null;
   isPaidVex: boolean;
   isTransit: boolean;
+  targetMapId?: string | null;
+  targetMapName?: string | null;
   taskIds: string[];
   taskTitles: string[];
   objectiveSummaries: string[];
@@ -931,6 +933,8 @@ interface ExfilAccumulator {
   requirementTip: string | null;
   isPaidVex: boolean;
   isTransit: boolean;
+  targetMapId?: string | null;
+  targetMapName?: string | null;
   taskIds: string[];
   taskIdSet: Set<string>;
   taskTitles: string[];
@@ -983,9 +987,14 @@ function buildEntryFromMapExfil(
   "taskIds" | "taskIdSet" | "taskTitles" | "objectiveSummaries" | "objectiveSummarySet"
 > {
   const exitName = exfil.exitName.trim();
-  const displayName = exfil.displayName?.trim() || exitName;
+  const targetMapId = exfil.targetMapId?.trim() || null;
+  const targetMapName = exfil.targetMapName?.trim() || null;
+  const isTransitFlag = exfil.isTransit === true;
+  const displayName =
+    exfil.displayName?.trim() ||
+    (isTransitFlag && targetMapName ? `Transit to ${targetMapName}` : exitName);
   const passageRequirement =
-    exfil.passageRequirement?.trim() || (isTransitHint ? "Transit" : "None");
+    exfil.passageRequirement?.trim() || (isTransitFlag || isTransitHint ? "Transit" : "None");
   const requiredItemTpl = exfil.requiredItemTpl?.trim() || null;
   const requiredItemCount = Math.max(0, exfil.requiredItemCount ?? 0);
   const requiredItemLabel = resolveExfilItemLabel(requiredItemTpl, exfil.requiredItemLabel);
@@ -996,7 +1005,7 @@ function buildEntryFromMapExfil(
   const isPaidVex =
     isCurrencyTransfer ||
     (hasVehicleName && (!requiredItemTpl || isCashCurrencyTpl(requiredItemTpl)));
-  const isTransit = passageLower === "transit" || isTransitHint;
+  const isTransit = isTransitFlag || passageLower === "transit" || isTransitHint;
 
   return {
     key: `exfil:${exitName.toLowerCase()}`,
@@ -1010,7 +1019,64 @@ function buildEntryFromMapExfil(
     requirementTip: exfil.requirementTip?.trim() || null,
     isPaidVex,
     isTransit,
+    ...(targetMapId ? { targetMapId } : {}),
+    ...(targetMapName ? { targetMapName } : {}),
   };
+}
+
+function findMatchingStructuredTransit(
+  mapExfils: readonly MapExfilDto[],
+  targetLabel: string | undefined,
+  text: string
+): MapExfilDto | null {
+  const transitExfils = mapExfils.filter((e) => e.isTransit === true && e.eligibleForPmc !== false);
+  if (transitExfils.length === 0) {
+    return null;
+  }
+
+  const targetLower = targetLabel?.trim().toLowerCase() ?? "";
+  const targetBucket = targetLabel ? (normalizeMapBucketId(targetLabel)?.toLowerCase() ?? "") : "";
+  const textLower = text.toLowerCase();
+
+  if (targetLower) {
+    const exactMatch = transitExfils.find((e) => {
+      const tmName = e.targetMapName?.trim().toLowerCase() ?? "";
+      const tmId = e.targetMapId?.trim().toLowerCase() ?? "";
+      const tmBucket = tmId ? (normalizeMapBucketId(tmId)?.toLowerCase() ?? tmId) : "";
+      const dName = e.displayName?.trim().toLowerCase() ?? "";
+      const eName = e.exitName?.trim().toLowerCase() ?? "";
+      return (
+        (tmName &&
+          (tmName === targetLower ||
+            tmName.includes(targetLower) ||
+            targetLower.includes(tmName))) ||
+        (tmId && (tmId === targetLower || (targetBucket && tmBucket === targetBucket))) ||
+        dName === targetLower ||
+        eName === targetLower
+      );
+    });
+    if (exactMatch) {
+      return exactMatch;
+    }
+  }
+
+  const textMatched = transitExfils.find((e) => {
+    const tmName = e.targetMapName?.trim().toLowerCase() ?? "";
+    const dName = e.displayName?.trim().toLowerCase() ?? "";
+    return (
+      (tmName.length > 0 && textLower.includes(tmName)) ||
+      (dName.length > 0 && textLower.includes(dName))
+    );
+  });
+  if (textMatched) {
+    return textMatched;
+  }
+
+  if (!targetLower && transitExfils.length === 1) {
+    return transitExfils[0];
+  }
+
+  return null;
 }
 
 function accumulateObjectiveExfilRequirements(
@@ -1088,13 +1154,25 @@ function accumulateObjectiveExfilRequirements(
     }
   }
 
-  // 3. Transit objectives without exitName
+  // 3. Transit objectives without exitName — prefer structured mapExfils transits, fall back to text parsing
   if (isTransit) {
     const targetMatch =
       /\btransit(?:\s+from\s+.+?)?\s+to\s+([A-Za-z0-9][A-Za-z0-9\s'-]{1,40}?)(?:[.,;]|$)/i.exec(
         text
       );
     const targetLabel = targetMatch?.[1]?.trim();
+    const structuredTransit = findMatchingStructuredTransit(mapExfils, targetLabel, text);
+    if (structuredTransit) {
+      mergeExfilEntry(
+        accMap,
+        buildEntryFromMapExfil(structuredTransit, true),
+        taskId,
+        taskTitle,
+        text
+      );
+      return;
+    }
+
     const exitName = targetLabel || text || "Transit";
     const displayName = targetLabel ? `Transit to ${targetLabel}` : exitName;
     const key = `transit:${exitName.toLowerCase()}`;
@@ -1137,6 +1215,8 @@ function finalizeExfilRequirements(
       requirementTip: acc.requirementTip,
       isPaidVex: acc.isPaidVex,
       isTransit: acc.isTransit,
+      ...(acc.targetMapId !== undefined ? { targetMapId: acc.targetMapId } : {}),
+      ...(acc.targetMapName !== undefined ? { targetMapName: acc.targetMapName } : {}),
       taskIds: acc.taskIds,
       taskTitles: acc.taskTitles,
       objectiveSummaries: acc.objectiveSummaries,

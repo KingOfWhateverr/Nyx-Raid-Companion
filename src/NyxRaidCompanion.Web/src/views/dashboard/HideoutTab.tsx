@@ -71,6 +71,16 @@ function formatHideoutReqKind(kind: string, t: Translator): string {
       return t("reward.skill");
     case "area":
       return t("objectiveType.hideout");
+    case "prestigelevel":
+    case "prestige":
+      return t("hideout.reqKindPrestigeLevel");
+    case "hasitem":
+      return t("hideout.reqKindHasItem");
+    case "globalvariable":
+    case "globalvariablevalue":
+      return t("hideout.reqKindGlobalVariable");
+    case "gameversion":
+      return t("hideout.reqKindGameVersion");
     default:
       return kind;
   }

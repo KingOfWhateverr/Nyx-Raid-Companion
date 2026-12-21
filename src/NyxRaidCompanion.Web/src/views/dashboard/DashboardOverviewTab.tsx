@@ -12,7 +12,7 @@ import { parseHideoutPinKey } from "../../domain/hideoutIntel";
 import type { PostRaidRecapEvent } from "../../domain/liveLoadout";
 import {
   buildXpMilestoneForecast,
-  computeKappaRemainingTaskIds,
+  computeKappaReadiness,
   formatUnlockCountdown,
 } from "../../domain/progressionIntel";
 import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
@@ -156,6 +156,18 @@ export function DashboardOverviewTab({
     return { traderStatsById: map, tasksByTraderId: qMap };
   }, [taskIndex, statusMaps]);
 
+  const kappaReadiness = useMemo(
+    () =>
+      computeKappaReadiness(
+        taskIndex,
+        statusMaps,
+        state.traderStatusById,
+        playerLevel,
+        effectiveInventoryStacks
+      ),
+    [taskIndex, statusMaps, state.traderStatusById, playerLevel, effectiveInventoryStacks]
+  );
+
   const summary = useMemo(() => {
     let total = 0;
     let complete = 0;
@@ -173,21 +185,17 @@ export function DashboardOverviewTab({
       }
     }
 
-    const kappaTotal = taskIndex.kappaRequiredIds.size;
-    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
-    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
-
     return {
       total,
       complete,
       active,
       available,
       overallPct: clampPercent(complete, total),
-      kappaTotal,
-      kappaComplete,
-      kappaPct: clampPercent(kappaComplete, kappaTotal),
+      kappaTotal: kappaReadiness.totalCriteria,
+      kappaComplete: kappaReadiness.totalCriteriaMet,
+      kappaPct: kappaReadiness.progressPercent,
     };
-  }, [taskIndex, statusMaps]);
+  }, [taskIndex, statusMaps, kappaReadiness]);
 
   const achSummary = achievementsProgress?.summary ?? {
     total: 0,
@@ -378,6 +386,20 @@ export function DashboardOverviewTab({
           <div class="nrc-progress-track">
             <div class="nrc-progress-fill is-gold" style={{ width: `${summary.kappaPct}%` }} />
           </div>
+          {kappaReadiness.isModernCollector && (
+            <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+              <span>
+                {t("dashboard.collectorCriteriaSummary", {
+                  tasksDone: kappaReadiness.completedTaskCount,
+                  tasksTotal: kappaReadiness.totalTaskCount,
+                  tradersDone: kappaReadiness.traderRequirements.filter((tr) => tr.isMet).length,
+                  tradersTotal: kappaReadiness.traderRequirements.length,
+                  itemsReady: kappaReadiness.collectorItems.readyOrCompleted,
+                  itemsTotal: kappaReadiness.collectorItems.total,
+                })}
+              </span>
+            </div>
+          )}
           <div class="nrc-kpi-actions">
             {taskIndex.taskById.has(taskIndex.collectorTaskId) && (
               <button

@@ -11,7 +11,7 @@ import { parseHideoutPinKey } from "../../domain/hideoutIntel";
 import { buildItemLabelsByTpl, type PostRaidRecapEvent } from "../../domain/liveLoadout";
 import {
   buildXpMilestoneForecast,
-  computeKappaRemainingTaskIds,
+  computeKappaReadiness,
   formatUnlockCountdown,
 } from "../../domain/progressionIntel";
 import { evaluateRepeatableTasksTriage } from "../../domain/repeatableTriage";
@@ -109,7 +109,12 @@ export function OverviewTab({
   const effectiveRecapEvents = recapEvents ?? state.recapEvents;
   const prestige = effectiveProfile?.prestige;
   const prestigeLevel = effectiveProfile?.prestigeLevel ?? prestige?.currentLevel ?? 0;
+  const prestigeMaxLevel = prestige?.maxLevel ?? prestige?.allTiers?.length ?? 0;
   const nextTier = prestige?.nextTier;
+  const prestigeAllTiers = useMemo(
+    () => [...(prestige?.allTiers ?? [])].sort((a, b) => a.level - b.level),
+    [prestige?.allTiers]
+  );
   const prestigeBadge = (
     <span class="nrc-tag nrc-gold-text">
       {prestige?.currentIconUrl ? (
@@ -117,9 +122,28 @@ export function OverviewTab({
       ) : (
         "★"
       )}{" "}
-      Prestige {prestigeLevel}
+      {prestigeMaxLevel > 0
+        ? t("overview.prestigeLevelOfMax", { level: prestigeLevel, max: prestigeMaxLevel })
+        : t("overview.prestigeLevel", { level: prestigeLevel })}
     </span>
   );
+  const leagueRankBadge =
+    effectiveProfile?.leagueRank != null ? (
+      <span class="nrc-tag nrc-tag-kappa nrc-mono nrc-league-rank-pill">
+        {effectiveProfile.leagueRankName?.trim()
+          ? effectiveProfile.leagueMaxRank != null
+            ? `${effectiveProfile.leagueRankName.trim()} (${formatNumber(effectiveProfile.leagueRank, locale)}/${formatNumber(effectiveProfile.leagueMaxRank, locale)})`
+            : `${effectiveProfile.leagueRankName.trim()} (#${formatNumber(effectiveProfile.leagueRank, locale)})`
+          : effectiveProfile.leagueMaxRank != null
+            ? t("overview.leagueRankOfMax", {
+                rank: formatNumber(effectiveProfile.leagueRank, locale),
+                max: formatNumber(effectiveProfile.leagueMaxRank, locale),
+              })
+            : t("overview.leagueRank", {
+                rank: formatNumber(effectiveProfile.leagueRank, locale),
+              })}
+      </span>
+    ) : null;
   const skills = useMemo(() => {
     const cards = skillGroups.map((group) => ({
       name: group.skillName,
@@ -174,6 +198,24 @@ export function OverviewTab({
     return () => window.clearInterval(timer);
   }, [hasRepeatableExpiryTimer]);
 
+  const kappaReadiness = useMemo(
+    () =>
+      computeKappaReadiness(
+        taskIndex,
+        statusMaps,
+        state.traderStatusById,
+        effectiveProfile?.level ?? 1,
+        effectiveInventoryStacks
+      ),
+    [
+      taskIndex,
+      statusMaps,
+      state.traderStatusById,
+      effectiveProfile?.level,
+      effectiveInventoryStacks,
+    ]
+  );
+
   const summary = useMemo(() => {
     let total = 0;
     let complete = 0;
@@ -191,21 +233,17 @@ export function OverviewTab({
       }
     }
 
-    const kappaTotal = taskIndex.kappaRequiredIds.size;
-    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
-    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
-
     return {
       total,
       complete,
       active,
       available,
       overallPct: clampPercent(complete, total),
-      kappaTotal,
-      kappaComplete,
-      kappaPct: clampPercent(kappaComplete, kappaTotal),
+      kappaTotal: kappaReadiness.totalCriteria,
+      kappaComplete: kappaReadiness.totalCriteriaMet,
+      kappaPct: kappaReadiness.progressPercent,
     };
-  }, [taskIndex, statusMaps]);
+  }, [taskIndex, statusMaps, kappaReadiness]);
 
   const achSummary = achievementsProgress?.summary ?? {
     total: 0,
@@ -423,6 +461,20 @@ export function OverviewTab({
           <div class="nrc-progress-track">
             <div class="nrc-progress-fill is-gold" style={{ width: `${summary.kappaPct}%` }} />
           </div>
+          {kappaReadiness.isModernCollector && (
+            <div class="nrc-kpi-submeta nrc-mono nrc-text-xs nrc-text-muted">
+              <span>
+                {t("dashboard.collectorCriteriaSummary", {
+                  tasksDone: kappaReadiness.completedTaskCount,
+                  tasksTotal: kappaReadiness.totalTaskCount,
+                  tradersDone: kappaReadiness.traderRequirements.filter((tr) => tr.isMet).length,
+                  tradersTotal: kappaReadiness.traderRequirements.length,
+                  itemsReady: kappaReadiness.collectorItems.readyOrCompleted,
+                  itemsTotal: kappaReadiness.collectorItems.total,
+                })}
+              </span>
+            </div>
+          )}
           <div class="nrc-kpi-actions">
             {taskIndex.taskById.has(taskIndex.collectorTaskId) && (
               <button
@@ -512,8 +564,11 @@ export function OverviewTab({
           <h3 class="nrc-section-heading">{t("dashboard.xpForecastTitle")}</h3>
         </div>
         <div class="nrc-forecast-head nrc-mono">
-          <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
-          {prestigeLevel > 0 && prestigeBadge}
+          <div class="nrc-tag-row">
+            <strong>{t("common.levelShort", { level: xpForecast.currentLevel })}</strong>
+            {prestigeLevel > 0 && prestigeBadge}
+            {leagueRankBadge}
+          </div>
           <span>
             {formatNumber(xpForecast.currentExperience, locale)}{" "}
             {xpForecast.xpToNextLevel > 0
@@ -572,7 +627,7 @@ export function OverviewTab({
         )}
       </section>
 
-      {prestige && prestige.maxLevel > 0 && (
+      {prestige && prestigeMaxLevel > 0 && (
         <section class="nrc-forecast-card nrc-prestige-card">
           <div class="nrc-forecast-head">
             <h3 class="nrc-section-heading">
@@ -598,7 +653,88 @@ export function OverviewTab({
                   </span>
                 </div>
               ))}
+              {nextTier.rewards && nextTier.rewards.length > 0 && (
+                <div class="nrc-prestige-rewards">
+                  <span class="nrc-text-muted nrc-text-xs">
+                    {t("overview.prestigeRewardsHeading")}
+                  </span>
+                  <div class="nrc-tag-row">
+                    {nextTier.rewards.map((reward, idx) => (
+                      <span
+                        key={`${nextTier.id}-reward-${idx}`}
+                        class="nrc-tag nrc-tag-kappa is-compact"
+                      >
+                        {reward.amount && reward.amount > 1
+                          ? `${formatNumber(reward.amount, locale)}× `
+                          : ""}
+                        {reward.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
+          )}
+          {prestigeAllTiers.length > 0 && (
+            <div class="nrc-prestige-ladder">
+              <div class="nrc-tag-row nrc-mono">
+                {prestigeAllTiers.map((tier) => {
+                  const isEarned = tier.level <= prestigeLevel;
+                  const isNext = tier.level === prestigeLevel + 1;
+                  return (
+                    <span
+                      key={tier.id}
+                      class={`nrc-tag is-compact ${
+                        isEarned ? "nrc-tag-synergy" : isNext ? "nrc-tag-kappa" : ""
+                      }`}
+                    >
+                      {tier.iconUrl && <img src={tier.iconUrl} width={14} height={14} alt="" />}
+                      {isEarned ? "✓ " : ""}
+                      {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                    </span>
+                  );
+                })}
+              </div>
+              <details class="nrc-prestige-ladder-details">
+                <summary class="nrc-prestige-ladder-summary nrc-text-xs nrc-text-secondary">
+                  {t("overview.prestigeAllTiersToggle", { count: prestigeAllTiers.length })}
+                </summary>
+                <div class="nrc-prestige-tier-list">
+                  {prestigeAllTiers.map((tier) => {
+                    const isEarned = tier.level <= prestigeLevel;
+                    return (
+                      <div key={`detail-${tier.id}`} class="nrc-prestige-tier-row">
+                        <div class="nrc-forecast-head nrc-text-sm">
+                          <span class={isEarned ? "nrc-ok-text" : ""}>
+                            {isEarned ? "✓ " : "○ "}
+                            <strong>
+                              {tier.title || t("overview.prestigeLevel", { level: tier.level })}
+                            </strong>
+                          </span>
+                          <span class="nrc-mono nrc-text-xs nrc-text-muted">
+                            {t("overview.prestigeConditionCount", {
+                              count: formatNumber(tier.conditionCount, locale),
+                            })}
+                          </span>
+                        </div>
+                        {tier.rewards && tier.rewards.length > 0 && (
+                          <div class="nrc-tag-row">
+                            {tier.rewards.map((reward, rIdx) => (
+                              <span key={`${tier.id}-r-${rIdx}`} class="nrc-tag is-compact">
+                                {reward.amount && reward.amount > 1
+                                  ? `${formatNumber(reward.amount, locale)}× `
+                                  : ""}
+                                {reward.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            </div>
           )}
         </section>
       )}

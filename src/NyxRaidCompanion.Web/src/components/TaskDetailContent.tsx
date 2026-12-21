@@ -545,6 +545,23 @@ const BOSS_TARGET_ALIASES: Record<string, string> = {
   sectantwarrior: "cultists",
   raider: "raiders",
   rogue: "rogues",
+  bosstagillaagro: "shadowoftagilla",
+  tagillaagro: "shadowoftagilla",
+  shadowoftagilla: "shadowoftagilla",
+  bosskillaagro: "vengefulkilla",
+  killaagro: "vengefulkilla",
+  vengefulkilla: "vengefulkilla",
+  blackdivision: "blackdivision",
+  bossblackdivision: "blackdivision",
+  followerblackdivision: "blackdivision",
+  pmcblackdivision: "blackdivision",
+  wedge: "wedge",
+  bosswedge: "wedge",
+  followerwedge: "wedge",
+  ruaf: "ruaf",
+  bossruaf: "ruaf",
+  followerruaf: "ruaf",
+  ruafsoldier: "ruaf",
 };
 
 function normalizeBossTarget(target: string): string {
@@ -1081,7 +1098,7 @@ export function TaskDetailContent({
               title={tr(
                 t,
                 "detail.wikiTooltip",
-                "Open on Escape from Tarkov Wiki (note: live wiki may differ slightly from SPT 4.1 or mod overrides)"
+                "Open on Escape from Tarkov Wiki (note: live wiki may differ slightly from SPT 5.0 or mod overrides)"
               )}
             >
               {tr(t, "detail.wikiLink", "Wiki ↗")}

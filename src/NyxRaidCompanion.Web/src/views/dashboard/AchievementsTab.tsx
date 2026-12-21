@@ -16,14 +16,21 @@ export interface AchievementsTabProps {
 }
 
 type AchievementStatusFilter = "all" | "in_progress" | "unlocked" | "locked";
-type AchievementRarityFilter = "all" | "common" | "rare" | "legendary";
+type AchievementRarityFilter = string;
 type AchievementSortMode = "default" | "progress_desc";
 
-function normalizeRarity(raw: string | null | undefined): "common" | "rare" | "legendary" {
+const CLASSIC_RARITIES = new Set(["common", "rare", "legendary"]);
+
+function normalizeRarity(raw: string | null | undefined): string {
   const norm = (raw ?? "").trim().toLowerCase();
-  if (norm === "legendary") return "legendary";
-  if (norm === "rare") return "rare";
-  return "common";
+  if (!norm) return "common";
+  return norm;
+}
+
+function formatCustomRarityDisplay(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
 function isAchievementInProgress(ach: AchievementEntryDto): boolean {
@@ -209,14 +216,29 @@ export function AchievementsTab({
     card?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [highlightedId, highlightTrigger, filteredAchievements.length]);
 
-  const rarityLabel = (rarity: "common" | "rare" | "legendary"): string => {
-    switch (rarity) {
+  const extraRarities = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ach of allAchievements) {
+      const key = normalizeRarity(ach.rarity);
+      if (!CLASSIC_RARITIES.has(key) && !map.has(key)) {
+        map.set(key, formatCustomRarityDisplay(ach.rarity || key));
+      }
+    }
+    return Array.from(map.entries())
+      .map(([key, display]) => ({ key, display }))
+      .sort((a, b) => a.display.localeCompare(b.display));
+  }, [allAchievements]);
+
+  const rarityLabel = (rarityKey: string, rawRarity?: string | null): string => {
+    switch (rarityKey) {
       case "legendary":
         return t("achievements.rarityLegendary");
       case "rare":
         return t("achievements.rarityRare");
-      default:
+      case "common":
         return t("achievements.rarityCommon");
+      default:
+        return formatCustomRarityDisplay(rawRarity || rarityKey);
     }
   };
 
@@ -318,6 +340,11 @@ export function AchievementsTab({
           <option value="common">{t("achievements.rarityCommon")}</option>
           <option value="rare">{t("achievements.rarityRare")}</option>
           <option value="legendary">{t("achievements.rarityLegendary")}</option>
+          {extraRarities.map((r) => (
+            <option key={r.key} value={r.key}>
+              {r.display}
+            </option>
+          ))}
         </select>
 
         <div class="nrc-segmented" role="group" aria-label={t("achievements.sortLabel")}>
@@ -440,7 +467,11 @@ export function AchievementsTab({
                       <strong class="nrc-ach-title">{displayTitle}</strong>
                     </div>
                     <div class="nrc-tag-row">
-                      <span class={`nrc-rarity-badge is-${rarity}`}>{rarityLabel(rarity)}</span>
+                      <span
+                        class={`nrc-rarity-badge is-${CLASSIC_RARITIES.has(rarity) ? rarity : "other"}`}
+                      >
+                        {rarityLabel(rarity, ach.rarity)}
+                      </span>
                       {ach.hidden && <span class="nrc-tag is-compact">Hidden</span>}
                       {ach.isCustom && (
                         <span class="nrc-tag nrc-tag-modded">{t("achievements.customBadge")}</span>

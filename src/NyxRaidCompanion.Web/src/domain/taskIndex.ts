@@ -73,6 +73,12 @@ const KNOWN_TRADER_COLORS: Record<string, string> = {
   lightkeeper: "#14b8a6",
   "btr-driver": "#ef4444",
   ref: "#84cc16",
+  "mr-kerman": "#f59e0b",
+  voevoda: "#10b981",
+  taran: "#6366f1",
+  survivor: "#38bdf8",
+  "radio-station": "#fb7185",
+  story: "#d8b56c",
 };
 
 const MODDED_TRADER_PALETTE = [
@@ -119,8 +125,11 @@ export function normalizeMapBucketId(mapId: string | null | undefined): string |
   if (lower === "factory4_night" || lower === "factory4_day") {
     return "factory4_day";
   }
-  if (lower === "sandbox_high" || lower === "sandbox") {
+  if (lower === "sandbox_high" || lower === "sandbox_start" || lower === "sandbox") {
     return "sandbox";
+  }
+  if (lower === "laboratory_dark" || lower === "laboratory") {
+    return "laboratory";
   }
   return trimmed;
 }
@@ -268,6 +277,26 @@ function buildTraderFallbackList(tree: TaskTreeIndexResponseDto): RaidBoardMetaT
   });
 }
 
+const LIGHTKEEPER_UNLOCK_TITLE_RE = /^to\s+the\s+light$/i;
+
+function isLightkeeperUnlockTask(task: TaskBranchDto, lkTraderId: string | null): boolean {
+  const lkIdLower = (lkTraderId ?? LIGHTKEEPER_TRADER_ID).toLowerCase();
+  const hasTraderUnlock = (task.rewards ?? []).some((reward) => {
+    if (reward.type.trim().toLowerCase() !== "traderunlock") return false;
+    const rewardTargetId = reward.targetTraderId?.trim().toLowerCase();
+    if (rewardTargetId) {
+      return rewardTargetId === lkIdLower;
+    }
+    return (reward.label ?? "").toLowerCase().includes("lightkeeper");
+  });
+  if (hasTraderUnlock) {
+    return true;
+  }
+  const invariantName = task.taskName?.trim() ?? "";
+  const title = getTaskDisplayTitle(task);
+  return LIGHTKEEPER_UNLOCK_TITLE_RE.test(invariantName) || LIGHTKEEPER_UNLOCK_TITLE_RE.test(title);
+}
+
 function detectLightkeeperInfo(
   traders: RaidBoardMetaTraderDto[],
   taskById: Map<string, TaskBranchDto>,
@@ -283,7 +312,33 @@ function detectLightkeeperInfo(
     traders.find((t) => t.name.toLowerCase() === "lightkeeper") ??
     null;
 
-  if (!lkTrader) {
+  const lkTraderId = lkTrader?.traderId ?? null;
+  const unlockTasks = allTasks.filter(
+    (q) => q.traderId !== lkTraderId && isLightkeeperUnlockTask(q, lkTraderId)
+  );
+
+  let bestUnlockTask: TaskBranchDto | null = null;
+  let bestUnlockChainSize = -1;
+  for (const candidate of unlockTasks) {
+    const isToTheLight =
+      LIGHTKEEPER_UNLOCK_TITLE_RE.test(candidate.taskName?.trim() ?? "") ||
+      LIGHTKEEPER_UNLOCK_TITLE_RE.test(getTaskDisplayTitle(candidate));
+    const chainSize = collectAncestorSet([candidate.taskId], taskById, true).size;
+    const prevIsToTheLight =
+      bestUnlockTask !== null &&
+      (LIGHTKEEPER_UNLOCK_TITLE_RE.test(bestUnlockTask.taskName?.trim() ?? "") ||
+        LIGHTKEEPER_UNLOCK_TITLE_RE.test(getTaskDisplayTitle(bestUnlockTask)));
+    if (
+      !bestUnlockTask ||
+      (isToTheLight && !prevIsToTheLight) ||
+      (isToTheLight === prevIsToTheLight && chainSize > bestUnlockChainSize)
+    ) {
+      bestUnlockTask = candidate;
+      bestUnlockChainSize = chainSize;
+    }
+  }
+
+  if (!lkTrader && !bestUnlockTask) {
     return {
       lightkeeperTraderId: null,
       lightkeeperUnlockTaskId: null,
@@ -291,12 +346,14 @@ function detectLightkeeperInfo(
     };
   }
 
-  const lkTasks = allTasks.filter((q) => q.traderId === lkTrader.traderId);
+  const lkTasks = lkTrader ? allTasks.filter((q) => q.traderId === lkTrader.traderId) : [];
+  const unlockSeedIds = unlockTasks.map((q) => q.taskId);
+
   if (lkTasks.length === 0) {
     return {
-      lightkeeperTraderId: lkTrader.traderId,
-      lightkeeperUnlockTaskId: null,
-      lightkeeperChainIds: new Set<string>(),
+      lightkeeperTraderId: lkTrader?.traderId ?? null,
+      lightkeeperUnlockTaskId: bestUnlockTask?.taskId ?? null,
+      lightkeeperChainIds: collectAncestorSet(unlockSeedIds, taskById, true),
     };
   }
 
@@ -329,14 +386,19 @@ function detectLightkeeperInfo(
   }
 
   const fullLkChain = collectAncestorSet(
-    lkTasks.map((q) => q.taskId),
+    [...lkTasks.map((q) => q.taskId), ...unlockSeedIds],
     taskById,
     true
   );
 
+  // In EFT 1.0, Lightkeeper tasks may not carry direct task prerequisites back to
+  // the unlock chain ("To the Light"); prefer the explicit unlock task when bestRoot is unlinked.
+  const unlockTaskId =
+    bestChain.size <= 1 && bestUnlockTask ? bestUnlockTask.taskId : bestRoot.taskId;
+
   return {
-    lightkeeperTraderId: lkTrader.traderId,
-    lightkeeperUnlockTaskId: bestRoot.taskId,
+    lightkeeperTraderId: lkTrader?.traderId ?? null,
+    lightkeeperUnlockTaskId: unlockTaskId,
     lightkeeperChainIds: fullLkChain,
   };
 }
@@ -978,109 +1040,150 @@ export function isInactiveBtrChoiceTask(
   return false;
 }
 
+export type GunsmithGroup = "gunsmith" | "gunsmith_master" | "other";
+
 export interface GunsmithTaskEntry {
   task: TaskBranchDto;
   title: string;
   partNumber: number | null;
+  group: GunsmithGroup;
   objectives: TaskConditionNodeDto[];
 }
 
 export function extractGunsmithTasks(index: BuiltTaskIndex): GunsmithTaskEntry[] {
   const raw: GunsmithTaskEntry[] = [];
-  const gunsmithPartRe = /^gunsmith\s*-\s*part\s*(\d+)/i;
+  const gunsmithWordRe = /\bgunsmith\b/i;
+  const gunsmithMasterRe = /\bgunsmith\s+master\b/i;
+  const partNumberRe = /\bpart\s*(\d+)\b/i;
 
   for (const task of index.allTasks) {
     const invariantName = task.taskName?.trim() ?? "";
     const title = getTaskDisplayTitle(task);
-    const matchesInvariant = invariantName.toLowerCase().startsWith("gunsmith - ");
-    const matchesTitle = title.toLowerCase().startsWith("gunsmith - ");
-    if (!matchesInvariant && !matchesTitle) {
+    const flat =
+      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
+
+    const isWeaponAssemblyType = (task.taskType ?? "").trim().toLowerCase() === "weaponassembly";
+    const hasWeaponAssemblyObj = flat.some(({ node }) => node.weaponAssembly != null);
+    const matchesGunsmithName = gunsmithWordRe.test(invariantName) || gunsmithWordRe.test(title);
+
+    if (!isWeaponAssemblyType && !hasWeaponAssemblyObj && !matchesGunsmithName) {
       continue;
     }
 
-    const match = gunsmithPartRe.exec(invariantName) ?? gunsmithPartRe.exec(title);
+    const isMaster = gunsmithMasterRe.test(invariantName) || gunsmithMasterRe.test(title);
+    const group: GunsmithGroup = isMaster
+      ? "gunsmith_master"
+      : matchesGunsmithName
+        ? "gunsmith"
+        : "other";
+
+    const match = partNumberRe.exec(invariantName) ?? partNumberRe.exec(title);
     const partNumber = match ? Number.parseInt(match[1], 10) : null;
-    const flat =
-      index.flattenedObjectivesByTaskId.get(task.taskId) ?? flattenObjectives(task.objectives);
     raw.push({
       task,
       title,
       partNumber: Number.isFinite(partNumber) ? partNumber : null,
+      group,
       objectives: getTrackableObjectives(flat),
     });
   }
 
-  // Sort topologically by Gunsmith prerequisites, tie-breaking by minLevel then partNumber
-  const entryMap = new Map(raw.map((e) => [e.task.taskId, e]));
-  const inDegree = new Map<string, number>();
-  const children = new Map<string, string[]>();
-  for (const e of raw) {
-    inDegree.set(e.task.taskId, 0);
-    children.set(e.task.taskId, []);
-  }
+  const sortBucket = (
+    bucket: GunsmithTaskEntry[],
+    preferPartNumberFirst: boolean
+  ): GunsmithTaskEntry[] => {
+    if (bucket.length <= 1) return bucket;
+    const entryMap = new Map(bucket.map((e) => [e.task.taskId, e]));
+    const inDegree = new Map<string, number>();
+    const children = new Map<string, string[]>();
+    for (const e of bucket) {
+      inDegree.set(e.task.taskId, 0);
+      children.set(e.task.taskId, []);
+    }
 
-  for (const e of raw) {
-    const seen = new Set<string>();
-    const stack = [...(e.task.prerequisiteTaskIds ?? [])];
-    const visited = new Set<string>();
-    while (stack.length > 0) {
-      const pid = stack.pop();
-      if (!pid || visited.has(pid)) continue;
-      visited.add(pid);
-      if (pid !== e.task.taskId && entryMap.has(pid) && !seen.has(pid)) {
-        seen.add(pid);
-        inDegree.set(e.task.taskId, (inDegree.get(e.task.taskId) ?? 0) + 1);
-        children.get(pid)?.push(e.task.taskId);
-      }
-      const parent = index.taskById.get(pid);
-      if (parent) {
-        for (const grand of parent.prerequisiteTaskIds ?? []) {
-          stack.push(grand);
+    for (const e of bucket) {
+      const seen = new Set<string>();
+      const stack = [...(e.task.prerequisiteTaskIds ?? [])];
+      const visited = new Set<string>();
+      while (stack.length > 0) {
+        const pid = stack.pop();
+        if (!pid || visited.has(pid)) continue;
+        visited.add(pid);
+        if (pid !== e.task.taskId && entryMap.has(pid) && !seen.has(pid)) {
+          seen.add(pid);
+          inDegree.set(e.task.taskId, (inDegree.get(e.task.taskId) ?? 0) + 1);
+          children.get(pid)?.push(e.task.taskId);
+        }
+        const parent = index.taskById.get(pid);
+        if (parent) {
+          for (const grand of parent.prerequisiteTaskIds ?? []) {
+            stack.push(grand);
+          }
         }
       }
     }
-  }
 
-  const compareEntries = (a: GunsmithTaskEntry, b: GunsmithTaskEntry): number => {
-    const lvlA = a.task.minLevel ?? Number.MAX_SAFE_INTEGER;
-    const lvlB = b.task.minLevel ?? Number.MAX_SAFE_INTEGER;
-    if (lvlA !== lvlB) return lvlA - lvlB;
-    const pA = a.partNumber ?? Number.MAX_SAFE_INTEGER;
-    const pB = b.partNumber ?? Number.MAX_SAFE_INTEGER;
-    if (pA !== pB) return pA - pB;
-    return a.title.localeCompare(b.title);
-  };
+    const compareEntries = (a: GunsmithTaskEntry, b: GunsmithTaskEntry): number => {
+      const lvlA = a.task.minLevel ?? Number.MAX_SAFE_INTEGER;
+      const lvlB = b.task.minLevel ?? Number.MAX_SAFE_INTEGER;
+      const pA = a.partNumber ?? Number.MAX_SAFE_INTEGER;
+      const pB = b.partNumber ?? Number.MAX_SAFE_INTEGER;
+      if (preferPartNumberFirst) {
+        if (pA !== pB) return pA - pB;
+        if (lvlA !== lvlB) return lvlA - lvlB;
+      } else {
+        if (lvlA !== lvlB) return lvlA - lvlB;
+        if (pA !== pB) return pA - pB;
+      }
+      return a.title.localeCompare(b.title);
+    };
 
-  const remaining = new Set(raw.map((e) => e.task.taskId));
-  const ordered: GunsmithTaskEntry[] = [];
+    const remaining = new Set(bucket.map((e) => e.task.taskId));
+    const ordered: GunsmithTaskEntry[] = [];
 
-  while (remaining.size > 0) {
-    const ready = Array.from(remaining)
-      .filter((id) => (inDegree.get(id) ?? 0) === 0)
-      .map((id) => entryMap.get(id))
-      .filter((e): e is GunsmithTaskEntry => e !== undefined)
-      .sort(compareEntries);
+    while (remaining.size > 0) {
+      const ready = Array.from(remaining)
+        .filter((id) => (inDegree.get(id) ?? 0) === 0)
+        .map((id) => entryMap.get(id))
+        .filter((e): e is GunsmithTaskEntry => e !== undefined)
+        .sort(compareEntries);
 
-    const next =
-      ready.length > 0
-        ? ready[0]
-        : Array.from(remaining)
-            .map((id) => entryMap.get(id))
-            .filter((e): e is GunsmithTaskEntry => e !== undefined)
-            .sort(compareEntries)[0];
-    if (!next) break;
+      const next =
+        ready.length > 0
+          ? ready[0]
+          : Array.from(remaining)
+              .map((id) => entryMap.get(id))
+              .filter((e): e is GunsmithTaskEntry => e !== undefined)
+              .sort(compareEntries)[0];
+      if (!next) break;
 
-    remaining.delete(next.task.taskId);
-    ordered.push(next);
+      remaining.delete(next.task.taskId);
+      ordered.push(next);
 
-    for (const childId of children.get(next.task.taskId) ?? []) {
-      if (remaining.has(childId)) {
-        inDegree.set(childId, Math.max(0, (inDegree.get(childId) ?? 0) - 1));
+      for (const childId of children.get(next.task.taskId) ?? []) {
+        if (remaining.has(childId)) {
+          inDegree.set(childId, Math.max(0, (inDegree.get(childId) ?? 0) - 1));
+        }
       }
     }
-  }
 
-  return ordered;
+    return ordered;
+  };
+
+  return [
+    ...sortBucket(
+      raw.filter((e) => e.group === "gunsmith"),
+      false
+    ),
+    ...sortBucket(
+      raw.filter((e) => e.group === "gunsmith_master"),
+      true
+    ),
+    ...sortBucket(
+      raw.filter((e) => e.group === "other"),
+      false
+    ),
+  ];
 }
 
 export function dedupeLinks(links: readonly TaskLinkDtoV2[] | null | undefined): TaskLinkDtoV2[] {

@@ -2,13 +2,14 @@ import { t } from "../i18n";
 import type {
   AchievementProgressResponseDto,
   RepeatableTaskDto,
+  RequiredItemInventoryStackDto,
   TaskBranchDto,
   TaskFailRuleDto,
   TaskRewardDto,
   TaskStatusTraderInfoDto,
   TraderLoyaltyThresholdDto,
 } from "../types/api";
-import { TaskStatus } from "../types/api";
+import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import {
   BTR_DRIVER_TRADER_ID,
   type BuiltTaskIndex,
@@ -18,6 +19,7 @@ import {
   flattenObjectives,
   getTaskDisplayTitle,
   getTaskStatus,
+  getTrackableObjectives,
   isRepeatableTaskExpired,
   isTaskActiveStatus,
   isTaskAvailableStatus,
@@ -206,6 +208,8 @@ const PRIMARY_UNLOCK_REWARD_TYPES = new Set([
   "customizationoffer",
   "customization",
   "traderunlock",
+  "locationunlock",
+  "traderdialogueunlock",
   "pockets",
   "skill",
   "achievement",
@@ -1239,6 +1243,294 @@ export function isKappaPrerequisiteRemaining(
     return false;
   }
   return computeKappaRemainingTaskIds(taskIndex, statusMaps).has(taskId);
+}
+
+export interface KappaTraderRequirement {
+  traderId: string;
+  traderName: string;
+  kind: "loyalty" | "standing";
+  compareMethod: string;
+  requiredValue: number;
+  currentValue: number;
+  isMet: boolean;
+}
+
+export interface KappaCollectorItemsSummary {
+  total: number;
+  completed: number;
+  ownedFir: number;
+  readyOrCompleted: number;
+}
+
+export interface KappaReadinessSummary {
+  collectorTaskId: string;
+  collectorCompleted: boolean;
+  isModernCollector: boolean;
+  levelRequired: number | null;
+  playerLevel: number;
+  levelMet: boolean;
+  traderRequirements: KappaTraderRequirement[];
+  remainingTaskIds: Set<string>;
+  totalTaskCount: number;
+  completedTaskCount: number;
+  collectorItems: KappaCollectorItemsSummary;
+  totalCriteriaMet: number;
+  totalCriteria: number;
+  progressPercent: number;
+}
+
+export type KappaInventoryInput =
+  | ReadonlyMap<string, { total: number; fir: number } | number>
+  | readonly RequiredItemInventoryStackDto[]
+  | null
+  | undefined;
+
+const COLLECTOR_HANDOVER_TYPES = new Set([
+  "handoveritem",
+  "handover",
+  "itemhandover",
+  "itemdelivery",
+]);
+
+function buildFirCountByTpl(inventoryByTpl: KappaInventoryInput): Map<string, number> {
+  const firByTpl = new Map<string, number>();
+  if (!inventoryByTpl) {
+    return firByTpl;
+  }
+  if (Array.isArray(inventoryByTpl)) {
+    for (const stack of inventoryByTpl as readonly RequiredItemInventoryStackDto[]) {
+      const tpl = stack.templateId?.trim().toLowerCase();
+      if (!tpl || !stack.foundInRaid || stack.count <= 0) continue;
+      firByTpl.set(tpl, (firByTpl.get(tpl) ?? 0) + stack.count);
+    }
+    return firByTpl;
+  }
+  for (const [rawTpl, val] of (
+    inventoryByTpl as ReadonlyMap<string, { total: number; fir: number } | number>
+  ).entries()) {
+    const tpl = rawTpl.trim().toLowerCase();
+    if (!tpl) continue;
+    const firCount = typeof val === "number" ? val : (val?.fir ?? val?.total ?? 0);
+    if (Number.isFinite(firCount) && firCount > 0) {
+      firByTpl.set(tpl, (firByTpl.get(tpl) ?? 0) + firCount);
+    }
+  }
+  return firByTpl;
+}
+
+function lookupTraderStatus(
+  traderId: string,
+  traderStatusById: ReadonlyMap<string, TaskStatusTraderInfoDto> | null | undefined
+): TaskStatusTraderInfoDto | undefined {
+  if (!traderStatusById || traderStatusById.size === 0) return undefined;
+  const direct = traderStatusById.get(traderId);
+  if (direct) return direct;
+  const norm = traderId.trim().toLowerCase();
+  for (const info of traderStatusById.values()) {
+    if (info.traderId.trim().toLowerCase() === norm) {
+      return info;
+    }
+  }
+  return undefined;
+}
+
+export function computeKappaReadiness(
+  taskIndex: BuiltTaskIndex,
+  statusMaps: LiveStatusMaps | null | undefined,
+  traderStatusById?: ReadonlyMap<string, TaskStatusTraderInfoDto> | null,
+  playerLevel = 1,
+  inventoryByTpl?: KappaInventoryInput
+): KappaReadinessSummary {
+  const collectorTaskId = taskIndex.collectorTaskId;
+  const collector = taskIndex.taskById.get(collectorTaskId) ?? null;
+  const collectorCompleted =
+    collector !== null && getTaskStatus(collectorTaskId, statusMaps) === TaskStatus.Success;
+
+  const remainingTaskIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
+  const totalTaskCount = taskIndex.kappaRequiredIds.size;
+  const completedTaskCount = Math.max(0, totalTaskCount - remainingTaskIds.size);
+
+  let levelRequired: number | null =
+    collector && typeof collector.minLevel === "number" && collector.minLevel > 0
+      ? collector.minLevel
+      : null;
+  let levelCompareMethod = ">=";
+
+  const traderReqByKey = new Map<string, KappaTraderRequirement>();
+  for (const req of collector?.startRequirements ?? []) {
+    const kindLower = req.kind.trim().toLowerCase();
+    if (kindLower === "level" && typeof req.value === "number" && Number.isFinite(req.value)) {
+      if (levelRequired === null || req.value > levelRequired) {
+        levelRequired = req.value;
+        levelCompareMethod = req.compareMethod ?? ">=";
+      }
+      continue;
+    }
+    if (
+      (kindLower === "traderloyalty" || kindLower === "traderstanding") &&
+      typeof req.value === "number" &&
+      Number.isFinite(req.value)
+    ) {
+      const traderId = req.traderId?.trim() || req.targetId?.trim() || "";
+      if (!traderId) continue;
+      const reqKind: "loyalty" | "standing" =
+        kindLower === "traderloyalty" ? "loyalty" : "standing";
+      const traderInfo = lookupTraderStatus(traderId, traderStatusById);
+      const currentValue =
+        reqKind === "loyalty" ? (traderInfo?.loyaltyLevel ?? 0) : (traderInfo?.standing ?? 0);
+      const compareMethod = req.compareMethod ?? ">=";
+      const isMet =
+        collectorCompleted || isNumericRequirementMet(currentValue, compareMethod, req.value);
+      const traderName =
+        taskIndex.traderById.get(traderId)?.name ??
+        taskIndex.traders.find((tr) => tr.traderId.toLowerCase() === traderId.toLowerCase())
+          ?.name ??
+        req.label?.trim() ??
+        traderId;
+      const key = `${traderId.toLowerCase()}|${reqKind}`;
+      const existing = traderReqByKey.get(key);
+      if (!existing || req.value > existing.requiredValue) {
+        traderReqByKey.set(key, {
+          traderId,
+          traderName,
+          kind: reqKind,
+          compareMethod,
+          requiredValue: req.value,
+          currentValue,
+          isMet,
+        });
+      }
+    }
+  }
+
+  const traderRequirements = Array.from(traderReqByKey.values()).sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "loyalty" ? -1 : 1;
+    const ordA = taskIndex.traderById.get(a.traderId)?.order ?? 999;
+    const ordB = taskIndex.traderById.get(b.traderId)?.order ?? 999;
+    if (ordA !== ordB) return ordA - ordB;
+    return a.traderName.localeCompare(b.traderName);
+  });
+
+  const isModernCollector = traderRequirements.length > 0;
+  const effectivePlayerLevel = Math.max(1, playerLevel || 1);
+  const levelMet =
+    collectorCompleted ||
+    levelRequired === null ||
+    isNumericRequirementMet(effectivePlayerLevel, levelCompareMethod, levelRequired);
+
+  // Compute Collector FIR handover items summary
+  let itemsTotal = 0;
+  let itemsCompleted = 0;
+  let itemsOwnedFir = 0;
+
+  if (collector) {
+    const flat =
+      taskIndex.flattenedObjectivesByTaskId.get(collector.taskId) ??
+      flattenObjectives(collector.objectives);
+    const trackable = getTrackableObjectives(flat);
+    const handoverObjs = trackable.filter(
+      (obj) =>
+        COLLECTOR_HANDOVER_TYPES.has((obj.taskType ?? "").trim().toLowerCase()) &&
+        (obj.requiredItems?.length ?? 0) > 0
+    );
+    const itemObjs =
+      handoverObjs.length > 0
+        ? handoverObjs
+        : trackable.filter((obj) => (obj.requiredItems ?? []).some((req) => req.foundInRaid));
+
+    const firRemainingByTpl = buildFirCountByTpl(inventoryByTpl);
+    const completedConds = statusMaps?.completedConditionIdsByTaskId.get(collector.taskId);
+
+    for (const obj of itemObjs) {
+      const reqs = obj.requiredItems ?? [];
+      if (reqs.length === 0) continue;
+      const qty = Math.max(
+        1,
+        reqs.reduce((sum, r) => sum + Math.max(1, r.quantity || 1), 0)
+      );
+      itemsTotal += qty;
+
+      const liveObj = statusMaps?.objectiveById.get(obj.objectiveId);
+      const isObjDone =
+        collectorCompleted ||
+        liveObj?.state === ObjectiveProgressState.Complete ||
+        (Boolean(obj.conditionId) && Boolean(completedConds?.has(obj.conditionId)));
+
+      if (isObjDone) {
+        itemsCompleted += qty;
+        continue;
+      }
+
+      const partialDone = Math.min(
+        qty,
+        Math.max(0, liveObj?.quantity?.current ?? liveObj?.progress?.current ?? 0)
+      );
+      itemsCompleted += partialDone;
+      let stillNeeded = Math.max(0, qty - partialDone);
+
+      for (const req of reqs) {
+        if (stillNeeded <= 0) break;
+        const reqQty = Math.min(stillNeeded, Math.max(1, req.quantity || 1));
+        let coveredForReq = 0;
+        for (const rawTpl of req.targetItemTpls ?? []) {
+          if (coveredForReq >= reqQty) break;
+          const tpl = rawTpl.trim().toLowerCase();
+          if (!tpl) continue;
+          const avail = firRemainingByTpl.get(tpl) ?? 0;
+          if (avail <= 0) continue;
+          const take = Math.min(avail, reqQty - coveredForReq);
+          coveredForReq += take;
+          firRemainingByTpl.set(tpl, avail - take);
+        }
+        itemsOwnedFir += coveredForReq;
+        stillNeeded -= coveredForReq;
+      }
+    }
+  }
+
+  const collectorItems: KappaCollectorItemsSummary = {
+    total: itemsTotal,
+    completed: itemsCompleted,
+    ownedFir: itemsOwnedFir,
+    readyOrCompleted: Math.min(itemsTotal, itemsCompleted + itemsOwnedFir),
+  };
+
+  let totalCriteria: number;
+  let totalCriteriaMet: number;
+
+  if (isModernCollector) {
+    const hasLevelCriterion = levelRequired !== null && levelRequired > 0;
+    const metTraderCount = traderRequirements.filter((tr) => tr.isMet).length;
+    totalCriteria = totalTaskCount + traderRequirements.length + (hasLevelCriterion ? 1 : 0);
+    totalCriteriaMet = collectorCompleted
+      ? totalCriteria
+      : completedTaskCount + metTraderCount + (hasLevelCriterion && levelMet ? 1 : 0);
+  } else {
+    totalCriteria = totalTaskCount;
+    totalCriteriaMet = completedTaskCount;
+  }
+
+  const progressPercent =
+    totalCriteria > 0
+      ? Math.max(0, Math.min(100, Math.round((totalCriteriaMet / totalCriteria) * 100)))
+      : 0;
+
+  return {
+    collectorTaskId,
+    collectorCompleted,
+    isModernCollector,
+    levelRequired,
+    playerLevel: effectivePlayerLevel,
+    levelMet,
+    traderRequirements,
+    remainingTaskIds,
+    totalTaskCount,
+    completedTaskCount,
+    collectorItems,
+    totalCriteriaMet,
+    totalCriteria,
+    progressPercent,
+  };
 }
 
 function collectRemainingPrerequisiteNodes(

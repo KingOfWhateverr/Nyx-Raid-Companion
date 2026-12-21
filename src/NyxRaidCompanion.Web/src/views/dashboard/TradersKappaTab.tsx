@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { IconLock } from "../../components/Icons";
 import { PinTaskButton, TaskStatusBadge } from "../../components/StatusViews";
 import { describeTraderAccess, TraderAvatar } from "../../components/TraderBadge";
-import { computeKappaRemainingTaskIds } from "../../domain/progressionIntel";
+import { computeKappaReadiness } from "../../domain/progressionIntel";
 import {
   type BuiltTaskIndex,
   getTaskDisplayTitle,
@@ -84,10 +84,27 @@ export function TradersKappaTab({
     return { byTrader: map, tasksByTraderId: qMap, kappaTotal: kappaCount };
   }, [taskIndex, statusMaps]);
 
-  const kappaRemainingIds = useMemo(
-    () => computeKappaRemainingTaskIds(taskIndex, statusMaps),
-    [taskIndex, statusMaps]
+  const kappaReadiness = useMemo(
+    () =>
+      computeKappaReadiness(
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        playerLevel,
+        state.inventoryStacks
+      ),
+    [taskIndex, statusMaps, traderStatusById, playerLevel, state.inventoryStacks]
   );
+
+  const kappaRemainingIds = kappaReadiness.remainingTaskIds;
+  const fenceCollectorStandingReq = useMemo(() => {
+    const match = kappaReadiness.traderRequirements.find(
+      (req) => req.traderId.toLowerCase() === "579dc571d53a0658a154fbec" && req.kind === "standing"
+    );
+    return match?.requiredValue ?? 3.0;
+  }, [kappaReadiness.traderRequirements]);
+  const showCollectorRequirementsCard =
+    kappaReadiness.isModernCollector || kappaReadiness.levelRequired !== null;
 
   const collectorTasks = useMemo(
     () =>
@@ -263,7 +280,20 @@ export function TradersKappaTab({
                   />
                 </div>
                 {trader.traderId === "579dc571d53a0658a154fbec" ? (
-                  <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">Max Rep: 6.00</div>
+                  <div class="nrc-trader-ll-gap nrc-mono nrc-text-xs">
+                    <span
+                      class={
+                        info && info.standing >= fenceCollectorStandingReq - 1e-6
+                          ? "nrc-ok-text"
+                          : "nrc-gold-text"
+                      }
+                    >
+                      {t("dashboard.collectorFenceNote", {
+                        required: fenceCollectorStandingReq.toFixed(2),
+                        max: "6.00",
+                      })}
+                    </span>
+                  </div>
                 ) : (
                   loyaltyGap &&
                   info && (
@@ -336,6 +366,81 @@ export function TradersKappaTab({
           })}
         </div>
       </section>
+
+      {/* Collector Requirements Checklist (EFT 1.0+ non-task requirements) */}
+      {showCollectorRequirementsCard && (
+        <section class="nrc-forecast-card nrc-collector-reqs-card">
+          <div class="nrc-forecast-head">
+            <h3 class="nrc-section-heading">{t("dashboard.collectorRequirementsTitle")}</h3>
+            <span class="nrc-mono nrc-text-sm">
+              {kappaReadiness.totalCriteriaMet} / {kappaReadiness.totalCriteria}{" "}
+              <span class="nrc-text-muted">({kappaReadiness.progressPercent}%)</span>
+            </span>
+          </div>
+          <div class="nrc-progress-track is-thin">
+            <div
+              class={`nrc-progress-fill ${kappaReadiness.progressPercent === 100 ? "is-complete" : "is-gold"}`}
+              style={{ width: `${kappaReadiness.progressPercent}%` }}
+            />
+          </div>
+          <div class="nrc-tag-row nrc-collector-reqs-chips">
+            {kappaReadiness.levelRequired !== null && (
+              <span
+                class={`nrc-tag nrc-mono ${kappaReadiness.levelMet ? "nrc-tag-synergy" : "nrc-tag-timegate"}`}
+              >
+                {kappaReadiness.levelMet ? "✓ " : "○ "}
+                {kappaReadiness.levelMet
+                  ? t("dashboard.collectorLevelMet", {
+                      required: kappaReadiness.levelRequired,
+                    })
+                  : t("dashboard.collectorLevelReq", {
+                      current: kappaReadiness.playerLevel,
+                      required: kappaReadiness.levelRequired,
+                    })}
+              </span>
+            )}
+            {kappaReadiness.traderRequirements.map((req) => (
+              <span
+                key={`${req.traderId}-${req.kind}`}
+                class={`nrc-tag nrc-mono ${req.isMet ? "nrc-tag-synergy" : "nrc-tag-timegate"}`}
+              >
+                {req.isMet ? "✓ " : "○ "}
+                {req.kind === "loyalty"
+                  ? req.isMet
+                    ? t("dashboard.collectorTraderLlMet", {
+                        trader: req.traderName,
+                        required: req.requiredValue,
+                      })
+                    : t("dashboard.collectorTraderLlReq", {
+                        trader: req.traderName,
+                        current: req.currentValue,
+                        required: req.requiredValue,
+                      })
+                  : t("dashboard.collectorTraderRepReq", {
+                      trader: req.traderName,
+                      current: req.currentValue.toFixed(2),
+                      required: req.requiredValue.toFixed(2),
+                    })}
+              </span>
+            ))}
+            {kappaReadiness.collectorItems.total > 0 && (
+              <span
+                class={`nrc-tag nrc-mono ${
+                  kappaReadiness.collectorItems.readyOrCompleted >=
+                  kappaReadiness.collectorItems.total
+                    ? "nrc-tag-synergy"
+                    : "nrc-tag-kappa"
+                }`}
+              >
+                {t("dashboard.collectorItemsCount", {
+                  ready: kappaReadiness.collectorItems.readyOrCompleted,
+                  total: kappaReadiness.collectorItems.total,
+                })}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Collector Checklist */}
       <section class="nrc-section-block">

@@ -776,7 +776,7 @@ internal static class RaidBoardUiMetadataHelper
         return null;
     }
 
-    private static string GetImageContentType(string path)
+    internal static string GetImageContentType(string path)
     {
         var ext = Path.GetExtension(path)?.ToLowerInvariant();
         return ext switch

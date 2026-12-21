@@ -1395,6 +1395,11 @@
   background: var(--nrc-gold-dim);
   border-color: var(--nrc-gold-border);
 }
+.nrc-rarity-badge.is-other {
+  color: var(--nrc-status-active-fg);
+  background: var(--nrc-status-active-bg);
+  border-color: var(--nrc-status-active-border);
+}
 .nrc-ach-conds {
   display: grid;
   gap: 6px;

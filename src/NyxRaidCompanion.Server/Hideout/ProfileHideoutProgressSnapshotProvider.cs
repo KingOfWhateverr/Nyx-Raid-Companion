@@ -9,6 +9,7 @@ using System.Text.Json;
 using NyxRaidCompanion.Core;
 using NyxRaidCompanion.Core.Hashing;
 using NyxRaidCompanion.Core.Models;
+using NyxRaidCompanion.Core.Status;
 using NyxRaidCompanion.Server.Indexing;
 using NyxRaidCompanion.Server.Localization;
 using NyxRaidCompanion.Server.Skills;
@@ -153,7 +154,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         TaskTreeIndexResponseDto? tree = null)
     {
         var pmc = resolved.PmcData;
-        var profile = resolved.ProfileWithoutExperience;
+        var profile = resolved.ProfileWithoutExperience with
+        {
+            PrestigeLevel = ProfileValueReader.GetInt(ProfileValueReader.GetObject(pmc, "Info"), "PrestigeLevel")
+        };
         var definitions = _db.LoadPlayerFacingAreas(out var catalogVersion);
         var areaStateByType = ExtractAreaStates(pmc);
         var (traderLoyaltyById, traderStandingById) = PmcProfileReader.ExtractTraderProgress(pmc);
@@ -298,7 +302,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                         firByTpl,
                         prepared.CompletedTaskIds,
                         prepared.TraderUnlockedById,
-                        prepared.Tree),
+                        prepared.Tree, prepared.Version.Profile.PrestigeLevel, prepared.ProfileEdition),
                     ConstructionTimeSeconds: stage.ConstructionTimeSeconds));
             }
 
@@ -410,6 +414,11 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         Add(profile.Side ?? string.Empty);
         Add("|");
         Add(profile.Level.ToString(CultureInfo.InvariantCulture));
+        if (profile.PrestigeLevel > 0)
+        {
+            Add("|prestige|");
+            Add(profile.PrestigeLevel.ToString(CultureInfo.InvariantCulture));
+        }
         Add("|");
 
         Add("E|");
@@ -642,7 +651,27 @@ public sealed class ProfileHideoutProgressSnapshotProvider
     private static string HashCanonical(StringBuilder canonical)
         => Sha256Hex.Compute(canonical.ToString());
 
-    private IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
+    private static IEnumerable<string> ReadTokens(JsonElement payload, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (!TaskIndexJsonElementReader.TryGetPropertyIgnoreCase(payload, key, out var value)) continue;
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in value.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String && entry.GetString()?.Trim() is { Length: > 0 } token)
+                        yield return token;
+                }
+            }
+            else if (value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text)
+            {
+                yield return text;
+            }
+        }
+    }
+
+    internal IReadOnlyList<HideoutRequirementDto> EvaluateRequirements(
         IReadOnlyList<HideoutRequirementRaw> raws,
         IReadOnlyDictionary<int, (int Level, bool IsConstructing, long? CompleteTimeUnix)> areaStateByType,
         IReadOnlyDictionary<string, int> traderLoyaltyById,
@@ -651,7 +680,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
         IReadOnlyDictionary<string, int> firByTpl,
         IReadOnlySet<string>? completedTaskIds = null,
         IReadOnlySet<string>? traderUnlockedById = null,
-        TaskTreeIndexResponseDto? tree = null)
+        TaskTreeIndexResponseDto? tree = null, int prestigeLevel = 0, string? edition = null)
     {
         var activeLocale = _display.ActiveLocaleCode;
         var list = new List<HideoutRequirementDto>(raws.Count);
@@ -665,7 +694,7 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             if (kind.Equals("Area", StringComparison.OrdinalIgnoreCase))
             {
-                var areaType = ProfileValueReader.GetInt(raw.Payload, "areaType");
+                var areaType = HideoutCatalogFileService.TryGetInt(raw.Payload, "areaType");
                 var requiredLevel = ProfileValueReader.GetInt(raw.Payload, "requiredLevel");
                 if (areaType is null || requiredLevel is null)
                 {
@@ -685,10 +714,29 @@ public sealed class ProfileHideoutProgressSnapshotProvider
                 continue;
             }
 
-            if (kind.Equals("Item", StringComparison.OrdinalIgnoreCase))
+            if (kind.Equals("PrestigeLevel", StringComparison.OrdinalIgnoreCase))
             {
-                var tpl = (ProfileValueReader.GetString(raw.Payload, "templateId") ?? string.Empty).Trim();
-                var required = ProfileValueReader.GetInt(raw.Payload, "count") ?? 0;
+                var required = ProfileValueReader.GetInt(raw.Payload, "value", "requiredLevel", "prestigeLevel");
+                var met = required.HasValue && TaskLiveProgress.Evaluate(prestigeLevel, required.Value,
+                    ProfileValueReader.GetString(raw.Payload, "compareMethod")).IsComplete;
+                list.Add(new HideoutRequirementDto(kind, "Prestige level", required, prestigeLevel, met, false));
+                continue;
+            }
+
+            if (kind.Equals("GameVersion", StringComparison.OrdinalIgnoreCase))
+            {
+                var versions = ReadTokens(raw.Payload, "gameVersions", "gameVersion", "target", "value").ToArray();
+                var met = !string.IsNullOrWhiteSpace(edition) && versions.Any(version => string.Equals(edition,
+                    HideoutProductionCatalogFileService.NormalizeEdition(version), StringComparison.OrdinalIgnoreCase));
+                list.Add(new HideoutRequirementDto(kind, $"Game edition {string.Join(", ", versions)}".Trim(), null, null, met, false));
+                continue;
+            }
+
+            if (kind.Equals("Item", StringComparison.OrdinalIgnoreCase) || kind.Equals("HasItem", StringComparison.OrdinalIgnoreCase))
+            {
+                var tpl = ReadTokens(raw.Payload, "templateId", "target").FirstOrDefault() ?? string.Empty;
+                var required = ProfileValueReader.GetInt(raw.Payload, "count", "value")
+                    ?? (kind.Equals("HasItem", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
                 var requiresFir = ProfileValueReader.GetBool(
                     raw.Payload,
                     "isSpawnedInSession",
@@ -1491,13 +1539,10 @@ public sealed class ProfileHideoutProgressSnapshotProvider
 
             var stageInputs = definitions.SelectMany(static area => area.Stages.Values)
                 .SelectMany(static stage => stage.Requirements)
-                .Select(static requirement => requirement.Payload);
+                .SelectMany(static requirement => ReadTokens(requirement.Payload, "templateId", "target"));
             var craftReqs = (recipes ?? []).SelectMany(static recipe => recipe.Requirements).ToArray();
-            var craftInputs = craftReqs.Select(static requirement => requirement.Payload);
+            var craftInputs = craftReqs.SelectMany(static requirement => ReadTokens(requirement.Payload, "templateId"));
             var ids = stageInputs.Concat(craftInputs)
-                .Select(static payload => ProfileValueReader.GetString(payload, "templateId")?.Trim())
-                .OfType<string>()
-                .Where(static id => id.Length > 0)
                 .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
             var functionalIds = craftReqs
                 .Where(static req => string.Equals(req.Kind, "Item", StringComparison.OrdinalIgnoreCase)

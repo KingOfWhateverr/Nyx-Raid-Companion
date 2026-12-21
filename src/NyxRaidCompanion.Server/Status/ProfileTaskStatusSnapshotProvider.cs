@@ -52,6 +52,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private readonly ISptLogger<NyxRaidCompanionMod>? _logger;
     private readonly ServerPhraseCatalog? _phraseCatalog;
     private readonly SptPrestigeCatalog? _prestigeCatalog;
+    private readonly TemplateTable? _templates;
     private readonly TradersTable? _tradersTable;
 
     public ProfileTaskStatusSnapshotProvider(
@@ -68,7 +69,8 @@ public sealed class ProfileTaskStatusSnapshotProvider
         ISptLogger<NyxRaidCompanionMod>? logger = null,
         ServerPhraseCatalog? phraseCatalog = null,
         TradersTable? tradersTable = null,
-        SptPrestigeCatalog? prestigeCatalog = null)
+        SptPrestigeCatalog? prestigeCatalog = null,
+        TemplateTable? templates = null)
     {
         _profileResolver = profileResolver;
         _taskIndexProvider = taskIndexProvider;
@@ -82,6 +84,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
         _mapLocaleResolver = mapLocaleResolver;
         _logger = logger;
         _phraseCatalog = phraseCatalog;
+        _templates = templates;
         _tradersTable = tradersTable;
         _prestigeCatalog = prestigeCatalog;
     }
@@ -118,11 +121,11 @@ public sealed class ProfileTaskStatusSnapshotProvider
     {
         var versionKeys = _statusVersionCache.GetOrCreateVersionKeys(tree);
         var progress = BuildProfileProgress(resolved, versionKeys.TaskLookup);
-        var liveState = new PmcLiveConditionState(resolved, progress.TraderInfos, progress.TaskStatusById);
+        var liveState = new PmcLiveConditionState(resolved, progress.TraderInfos, progress.TaskStatusById, _templates);
         var liveProgress = BuildLiveProgress(tree, liveState);
         var info = ProfileValueReader.GetObject(resolved.PmcData, "Info");
         var prestigeLevel = Math.Max(0, ProfileValueReader.GetInt(info, "PrestigeLevel"));
-        var profile = resolved.Profile with
+        var profile = ReadProgression(resolved, _templates, _displayNameResolver) with
         {
             PrestigeLevel = prestigeLevel,
             Prestige = _prestigeCatalog?.Build(resolved, liveState, prestigeLevel, _displayNameResolver)
@@ -154,6 +157,38 @@ public sealed class ProfileTaskStatusSnapshotProvider
             Profile: profile);
 
         return new PreparedStatusSnapshot(progress, tree, version, liveProgress);
+    }
+
+    internal static TaskStatusProfileDto ReadProgression(SelectedPmcProfileResult resolved, TemplateTable? templates, SptDisplayNameResolver? names)
+    {
+        var pmc = resolved.PmcData;
+        var rank = ProfileValueReader.TryGetInt(pmc, "LeagueRank");
+        string? rankName = null;
+        if (rank is > 0 && templates?.LeagueRanks is { } ranks && rank <= ranks.Count
+            && ranks[rank.Value - 1]?.Name is { Length: > 0 } key)
+        {
+            if (names is not null && (names.TryGetGlobalLocaleValue($"{key} name", out var localized)
+                || names.TryGetGlobalLocaleValue(key, out localized)
+                || names.TryGetEnglishGlobalLocaleValue($"{key} name", out localized)))
+            {
+                rankName = localized;
+            }
+            else if (!key.StartsWith("league_rank_", StringComparison.OrdinalIgnoreCase))
+            {
+                rankName = key;
+            }
+        }
+
+        var locations = ProfileValueReader.GetObject(pmc, "UnlockedLocations") as IEnumerable<string>;
+        return resolved.Profile with
+        {
+            LeagueRank = rank,
+            LeagueMaxRank = ProfileValueReader.TryGetInt(pmc, "LeagueMaxRank"),
+            LeagueRankName = rankName,
+            UnlockedLocations = locations?.Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => MapIdentityRegistry.TryResolveCanonicalId(id) ?? id.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray()
+        };
     }
 
     internal static TaskStatusVersionResponseDto BuildStatusVersion(PreparedStatusSnapshot prepared)
@@ -308,10 +343,10 @@ public sealed class ProfileTaskStatusSnapshotProvider
             traders[trader.TraderId] = trader;
         }
 
-        // Some SPT tables mark Lightkeeper as default even while the profile has him locked.
+        var lockedByDefault = GetTraderIdsByDefaultAccess(false);
         foreach (var trader in profileTraders)
         {
-            if (!trader.Unlocked && GatedTraderIds.Contains(trader.TraderId))
+            if (!trader.Unlocked && lockedByDefault.Contains(trader.TraderId))
             {
                 traders.Remove(trader.TraderId);
             }
@@ -319,7 +354,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
 
         foreach (var task in taskLookup.Values)
         {
-            if (!taskStatusById.ContainsKey(task.TaskId) && CanStartRoot(task, profile, traders))
+            if (!taskStatusById.ContainsKey(task.TaskId) && CanStartRoot(task, profile, traders, lockedByDefault))
             {
                 taskStatusById[task.TaskId] = TaskStatus.AvailableForStart;
             }
@@ -354,10 +389,10 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private static bool CanStartRoot(
         TaskBranchDto task,
         TaskStatusProfileDto profile,
-        IReadOnlyDictionary<string, TaskStatusTraderInfoDto> traders)
+        IReadOnlyDictionary<string, TaskStatusTraderInfoDto> traders, IReadOnlySet<string> lockedByDefault)
     {
         // SPT can mark gated traders unlocked before their quests are offered.
-        if (GatedTraderIds.Contains(task.TraderId))
+        if (lockedByDefault.Contains(task.TraderId))
         {
             return false;
         }
@@ -389,17 +424,17 @@ public sealed class ProfileTaskStatusSnapshotProvider
         return true;
     }
 
-    private HashSet<string> GetUnlockedByDefaultTraderIds()
+    internal HashSet<string> GetTraderIdsByDefaultAccess(bool unlocked)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (_tradersTable is null)
         {
-            return result;
+            return unlocked ? result : new HashSet<string>(GatedTraderIds, StringComparer.OrdinalIgnoreCase);
         }
 
         foreach (var (traderKey, trader) in _tradersTable)
         {
-            if (trader?.Base?.UnlockedByDefault != true)
+            if (trader?.Base?.UnlockedByDefault != unlocked)
             {
                 continue;
             }
@@ -423,7 +458,7 @@ public sealed class ProfileTaskStatusSnapshotProvider
     private IReadOnlyList<TaskStatusTraderInfoDto> MergeUnlockedByDefaultTraders(
         IReadOnlyList<TaskStatusTraderInfoDto> extracted)
     {
-        var unlockedByDefault = GetUnlockedByDefaultTraderIds();
+        var unlockedByDefault = GetTraderIdsByDefaultAccess(true);
         if (unlockedByDefault.Count == 0)
         {
             return extracted;
@@ -1109,6 +1144,11 @@ public sealed class ProfileTaskStatusSnapshotProvider
             canonical.Append(s);
         }
 
+        if (profile is not null && (profile.LeagueRank.HasValue || profile.LeagueMaxRank.HasValue
+            || profile.LeagueRankName is not null || profile.UnlockedLocations is not null))
+        {
+            Add(JsonSerializer.Serialize(new { profile.LeagueRank, profile.LeagueMaxRank, profile.LeagueRankName, profile.UnlockedLocations }));
+        }
         if (profile is not null && (profile.PrestigeLevel != 0 || profile.Prestige is not null))
         {
             canonical.Append("prestige|").Append(profile.PrestigeLevel).Append('|')
@@ -1304,12 +1344,17 @@ internal sealed class PmcLiveConditionState
     private readonly IReadOnlyDictionary<string, TaskStatus> _tasks;
     private readonly Dictionary<int, int> _hideoutLevels = [];
     private Dictionary<string, double>? _skillLevels;
+    private readonly TemplateTable? _templates;
+    private Dictionary<string, double>? _variables;
+    private Dictionary<string, double>? _completed;
+    private Dictionary<string, double>? _stash;
 
     internal PmcLiveConditionState(
         SelectedPmcProfileResult profile,
         IReadOnlyList<TaskStatusTraderInfoDto> traders,
-        IReadOnlyDictionary<string, TaskStatus> tasks)
+        IReadOnlyDictionary<string, TaskStatus> tasks, TemplateTable? templates = null)
     {
+        _templates = templates;
         _profile = profile;
         _tasks = tasks;
         _traders = new Dictionary<string, TaskStatusTraderInfoDto>(StringComparer.OrdinalIgnoreCase);
@@ -1342,7 +1387,7 @@ internal sealed class PmcLiveConditionState
             return new TaskLiveProgress(complete ? 1d : 0d, 1d, complete);
         }
 
-        if (condition.Value is not double target || (type != "LEVEL" && string.IsNullOrWhiteSpace(targetId)))
+        if (condition.Value is not double target || (type is not ("LEVEL" or "PRESTIGELEVEL") && string.IsNullOrWhiteSpace(targetId)))
         {
             return null;
         }
@@ -1350,6 +1395,10 @@ internal sealed class PmcLiveConditionState
         double? current = type switch
         {
             "LEVEL" => _profile.Profile.Level,
+            "PRESTIGELEVEL" => ProfileValueReader.GetInt(ProfileValueReader.GetObject(_profile.PmcData, "Info"), "PrestigeLevel"),
+            "GLOBALVARIABLEVALUE" => VariableValue(targetId!),
+            "COMPLETABLEITEM" => (_completed ??= ReadValues("CompletableItems")).GetValueOrDefault(targetId!),
+            "HASITEM" => (_stash ??= ReadStash()).GetValueOrDefault(targetId!),
             "SKILL" => (_skillLevels ??= ReadSkillLevels(_profile.PmcData)).GetValueOrDefault(targetId!),
             "TRADERLOYALTY" => _traders.TryGetValue(targetId!, out var trader) ? trader.LoyaltyLevel : 0d,
             "TRADERSTANDING" => _traders.TryGetValue(targetId!, out var trader) ? trader.Standing : 0d,
@@ -1357,6 +1406,31 @@ internal sealed class PmcLiveConditionState
             _ => null,
         };
         return current.HasValue ? TaskLiveProgress.Evaluate(current.Value, target, condition.CompareMethod) : null;
+    }
+
+    private Dictionary<string, double> ReadValues(string property)
+    {
+        var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, value) in ProfileValueReader.EnumerateKeyValuePairs(ProfileValueReader.GetObject(_profile.PmcData, property)))
+        {
+            values[id] = value switch { true => 1, int number => number, _ => 0 };
+        }
+        return values;
+    }
+
+    private double VariableValue(string id)
+    {
+        _variables ??= ReadValues("Variables");
+        var group = _templates?.VariableGroups?.FirstOrDefault(g => string.Equals(g.Id.ToString(), id, StringComparison.OrdinalIgnoreCase));
+        return group?.Variables?.Sum(member => _variables.GetValueOrDefault(member.ToString())) ?? _variables.GetValueOrDefault(id);
+    }
+
+    private Dictionary<string, double> ReadStash()
+    {
+        var inventory = _profile.GetInventory();
+        return inventory.Items.Where(item => inventory.GetGeneralLocation(item) == InventoryLocation.Stash)
+            .GroupBy(item => item.TemplateId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Sum(item => (double)item.StackCount), StringComparer.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, double> ReadSkillLevels(object? pmc)

@@ -102,6 +102,8 @@ const REWARD_TYPE_KEYS: Record<string, TranslationKey> = {
   traderstandingrestore: "reward.traderStandingRestore",
   traderstandingreset: "reward.traderStandingReset",
   traderunlock: "reward.traderUnlock",
+  locationunlock: "reward.locationUnlock",
+  traderdialogueunlock: "reward.traderDialogueUnlock",
   customizationunlock: "reward.customizationUnlock",
   customizationdirect: "objectiveType.hideout",
   pockets: "reward.pockets",
@@ -190,6 +192,12 @@ const OBJECTIVE_TYPE_KEYS: Record<string, TranslationKey> = {
   shots: "objectiveType.shots",
   hideout: "objectiveType.hideout",
   hideoutarea: "objectiveType.hideout",
+  completableitem: "objectiveType.completableItem",
+  locationtrigger: "objectiveType.locationTrigger",
+  hasitem: "objectiveType.hasItem",
+  searchanddestroy: "objectiveType.searchAndDestroy",
+  prestigelevel: "objectiveType.prestigeLevel",
+  globalvariablevalue: "objectiveType.globalVariable",
 };
 
 export function formatObjectiveTypeLabel(

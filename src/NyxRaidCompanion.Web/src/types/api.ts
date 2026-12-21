@@ -117,6 +117,9 @@ export interface TaskBranchDto {
   isModded?: boolean;
   requiredKeys?: TaskKeyRequirementDto[] | null;
   description?: string | null;
+  taskType?: string | null;
+  chainId?: string | null;
+  chainName?: string | null;
 }
 
 export interface TaskKeyRequirementDto {
@@ -218,6 +221,8 @@ export interface TaskStartRequirementDto {
   statuses?: number[] | null;
   availableAfterSecondsMin?: number | null;
   availableAfterSecondsMax?: number | null;
+  targetId?: string | null;
+  label?: string | null;
 }
 
 export interface TaskFailRuleDto {
@@ -331,6 +336,9 @@ export interface MapExfilDto {
   requirementTip?: string | null;
   eligibleForPmc?: boolean | null;
   requirements?: MapExfilRequirementDto[] | null;
+  isTransit?: boolean;
+  targetMapId?: string | null;
+  targetMapName?: string | null;
 }
 
 export interface RaidBoardMetaMapDto {
@@ -468,6 +476,21 @@ export interface PrestigeConditionProgressDto {
   isMet: boolean;
 }
 
+export interface PrestigeRewardDto {
+  type: string;
+  label: string;
+  amount?: number | null;
+}
+
+export interface PrestigeTierSummaryDto {
+  level: number;
+  id: string;
+  title: string;
+  iconUrl: string | null;
+  conditionCount: number;
+  rewards?: PrestigeRewardDto[] | null;
+}
+
 export interface PrestigeTierDto {
   level: number;
   id: string;
@@ -476,6 +499,7 @@ export interface PrestigeTierDto {
   conditions: PrestigeConditionProgressDto[];
   metCount: number;
   totalCount: number;
+  rewards?: PrestigeRewardDto[] | null;
 }
 
 export interface ProfilePrestigeSummaryDto {
@@ -483,6 +507,7 @@ export interface ProfilePrestigeSummaryDto {
   currentIconUrl: string | null;
   nextTier: PrestigeTierDto | null;
   maxLevel: number;
+  allTiers?: PrestigeTierSummaryDto[] | null;
 }
 
 export interface TaskStatusProfileDto {
@@ -493,6 +518,10 @@ export interface TaskStatusProfileDto {
   side: string;
   level: number;
   experience?: number;
+  leagueRank?: number | null;
+  leagueMaxRank?: number | null;
+  leagueRankName?: string | null;
+  unlockedLocations?: string[] | null;
 }
 
 export interface TaskStatusStatsDto {

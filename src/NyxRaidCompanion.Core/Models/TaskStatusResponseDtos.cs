@@ -47,7 +47,11 @@ public sealed record TaskStatusProfileDto(
     [property: JsonPropertyName("level")] int Level,
     [property: JsonPropertyName("experience")] long Experience = 0,
     [property: JsonPropertyName("prestigeLevel")] int PrestigeLevel = 0,
-    [property: JsonPropertyName("prestige")] ProfilePrestigeSummaryDto? Prestige = null
+    [property: JsonPropertyName("prestige")] ProfilePrestigeSummaryDto? Prestige = null,
+    [property: JsonPropertyName("leagueRank"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LeagueRank = null,
+    [property: JsonPropertyName("leagueMaxRank"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LeagueMaxRank = null,
+    [property: JsonPropertyName("leagueRankName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LeagueRankName = null,
+    [property: JsonPropertyName("unlockedLocations"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? UnlockedLocations = null
 );
 
 public sealed record TaskStatusTraderInfoDto(

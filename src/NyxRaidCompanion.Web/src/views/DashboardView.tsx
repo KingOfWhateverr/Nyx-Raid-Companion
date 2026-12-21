@@ -5,7 +5,7 @@ import { IconAlert, IconClose } from "../components/Icons";
 import { formatTaskInventoryActionLabel } from "../components/LiveAlertsBar";
 import { RaidPrepPanel } from "../components/RaidPrepPanel";
 import { analyzeTaskInventory, findHandInReadyObjectives } from "../domain/liveLoadout";
-import { buildXpMilestoneForecast, computeKappaRemainingTaskIds } from "../domain/progressionIntel";
+import { buildXpMilestoneForecast, computeKappaReadiness } from "../domain/progressionIntel";
 import { rankRecommendedRaidMaps } from "../domain/raidPrep";
 import {
   type BuiltTaskIndex,
@@ -88,18 +88,22 @@ export function DashboardView({
       }
     }
 
-    const kappaTotal = taskIndex.kappaRequiredIds.size;
-    const kappaRemainingIds = computeKappaRemainingTaskIds(taskIndex, statusMaps);
-    const kappaComplete = Math.max(0, kappaTotal - kappaRemainingIds.size);
+    const kappaReadiness = computeKappaReadiness(
+      taskIndex,
+      statusMaps,
+      traderStatusById,
+      state.activeProfile?.level ?? 1,
+      inventoryStacks
+    );
 
     return {
       activeCount,
       readyTurnInCount: readyStoryTasks.length,
       readyStoryTasks,
-      kappaTotal,
-      kappaComplete,
+      kappaTotal: kappaReadiness.totalCriteria,
+      kappaComplete: kappaReadiness.totalCriteriaMet,
     };
-  }, [taskIndex, statusMaps]);
+  }, [taskIndex, statusMaps, traderStatusById, state.activeProfile?.level, inventoryStacks]);
 
   const xpForecast = useMemo(
     () =>
