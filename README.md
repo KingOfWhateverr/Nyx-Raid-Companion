@@ -220,7 +220,7 @@ GitHub Actions runs CI for pull requests and pushes targeting `main` and `4.1`.
 
 Pushing a tag that matches `v*` triggers `.github/workflows/release.yml`. It verifies that the commit belongs to
 `main` or `4.1` and that the tag matches the mod version. It builds `dist/*.zip` and `.sha256` checksums and creates a
-GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v1.1.0-pre.1`, are prereleases. See
+GitHub Release via `softprops/action-gh-release@v2`. Tags containing `-`, such as `v2.0.0-pre.1`, are prereleases. See
 [CHANGELOG.md](./CHANGELOG.md) for release notes.
 
 ## Future Roadmap (Tabled)

@@ -4,11 +4,13 @@ on:
   pull_request:
     branches:
       - main
-      - 4.1
+      - spt-4.1
+      - development-5.0
   push:
     branches:
       - main
-      - 4.1
+      - spt-4.1
+      - development-5.0
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
