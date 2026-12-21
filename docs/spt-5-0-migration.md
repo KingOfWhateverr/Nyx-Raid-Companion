@@ -1,13 +1,13 @@
 # SPT 5.0 Migration Notes (`development-5.0`)
 
 This document tracks the differences between SPT `4.1.x` (branch `4.1`) and the SPT 5.0 prerelease SDK
-(`SPTushonka.*` `5.0.0-pre.202612031808` on branch `development-5.0`) so merges between branches preserve compatibility.
+(`SPTushonka.*` `5.0.0-pre.202612181427` on branch `development-5.0`) so merges between branches preserve compatibility.
 
 ## Package and namespace details
 
 - NuGet package IDs use `SPTushonka.Common`, `SPTushonka.DI`, `SPTushonka.Server.Core`, and `SPTushonka.Server.Web` on
   `nuget.org`.
-- Both `4.1.6` and `5.0.0-pre.202612031808` continue to ship `SPTarkov.*` assemblies and C# namespaces.
+- Both `4.1.6` and `5.0.0-pre.202612181427` continue to ship `SPTarkov.*` assemblies and C# namespaces.
 - **`packages.lock.json` per branch:** Each branch maintains its own `packages.lock.json` files because SPT 5.0
   packages resolve a different transitive dependency graph than SPT 4.1.6. After merging `4.1` into `development-5.0`,
   re-evaluate the 5.0 lockfiles instead of keeping 4.1 lockfile entries:

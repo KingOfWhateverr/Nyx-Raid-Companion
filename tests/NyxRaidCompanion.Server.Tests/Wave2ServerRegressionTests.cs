@@ -2974,6 +2974,7 @@ public sealed class Wave2ServerRegressionTests
             null!,
             questConfig,
             null!,
+            null!,
             null!);
 
     private static TaskIndexTaskDto CreateSimpleIndexTask(
