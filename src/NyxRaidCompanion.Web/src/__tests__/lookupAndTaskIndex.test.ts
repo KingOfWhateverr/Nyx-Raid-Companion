@@ -9,7 +9,11 @@ import {
   BTR_DRIVER_TRADER_ID,
   type BuiltTaskIndex,
   buildLiveStatusMaps,
+  classifyEdgeTrigger,
+  dedupeLinks,
   extractGunsmithTasks,
+  flattenObjectives,
+  formatDurationRangeSeconds,
   getIncomingFailRulesByTargetTaskId,
   getRecoveryTaskIdsByTraderId,
   getTaskStatus,
@@ -18,6 +22,7 @@ import {
   isInactiveBtrChoiceTask,
   LIGHTKEEPER_TRADER_ID,
   normalizeMapBucketId,
+  resolveBtrActiveFamilyMember,
 } from "../domain/taskIndex";
 import type {
   TaskBranchDto,
@@ -571,5 +576,170 @@ describe("BuiltTaskIndex reverse indices & task indexing", () => {
     expect(mechanicAccess.kind).toBe("trader_locked");
     expect(mechanicAccess.storyUnlock?.chapterId).toBe("tour");
     expect(mechanicAccess.storyUnlock?.stepTitle).toBe("Visit Customs Factory Zone");
+  });
+
+  it("resolves BTR active family members by status priority and collapses ties/locked states", () => {
+    const family = {
+      familyKey: "btr::hot wheels",
+      taskName: "Hot Wheels",
+      normalizedName: "hot wheels",
+      taskIds: ["btr-v1", "btr-v2", "btr-v3"],
+      summaryTaskId: "btr-v1",
+    };
+
+    // All locked -> null
+    expect(resolveBtrActiveFamilyMember(family, buildLiveStatusMaps([]))).toBeNull();
+
+    // Started beats AvailableForFinish and Success
+    expect(
+      resolveBtrActiveFamilyMember(
+        family,
+        buildLiveStatusMaps([
+          {
+            taskId: "btr-v1",
+            status: TaskStatus.Success,
+            completedConditionIds: [],
+            objectives: [],
+          },
+          {
+            taskId: "btr-v2",
+            status: TaskStatus.AvailableForFinish,
+            completedConditionIds: [],
+            objectives: [],
+          },
+          {
+            taskId: "btr-v3",
+            status: TaskStatus.Started,
+            completedConditionIds: [],
+            objectives: [],
+          },
+        ])
+      )
+    ).toBe("btr-v3");
+
+    // Two variants tied at AvailableForStart -> ambiguous -> null
+    expect(
+      resolveBtrActiveFamilyMember(
+        family,
+        buildLiveStatusMaps([
+          {
+            taskId: "btr-v1",
+            status: TaskStatus.AvailableForStart,
+            completedConditionIds: [],
+            objectives: [],
+          },
+          {
+            taskId: "btr-v2",
+            status: TaskStatus.AvailableForStart,
+            completedConditionIds: [],
+            objectives: [],
+          },
+        ])
+      )
+    ).toBeNull();
+
+    // Single Failed variant (< rank 30) -> null
+    expect(
+      resolveBtrActiveFamilyMember(
+        family,
+        buildLiveStatusMaps([
+          { taskId: "btr-v1", status: TaskStatus.Fail, completedConditionIds: [], objectives: [] },
+        ])
+      )
+    ).toBeNull();
+  });
+
+  it("deduplicates links, classifies edge triggers, flattens nested objectives, and formats duration ranges", () => {
+    // 1. dedupeLinks
+    expect(dedupeLinks(null)).toEqual([]);
+    expect(
+      dedupeLinks([
+        {
+          sourceTaskId: "a",
+          targetTaskId: "b",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Success],
+          trigger: "OnComplete",
+        },
+        {
+          sourceTaskId: "a",
+          targetTaskId: "b",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Started],
+          trigger: "OnAccept",
+        },
+        {
+          sourceTaskId: "",
+          targetTaskId: "b",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Success],
+          trigger: "OnComplete",
+        },
+        {
+          sourceTaskId: "b",
+          targetTaskId: "c",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Fail],
+          trigger: "OnFail",
+        },
+      ])
+    ).toEqual([
+      {
+        sourceTaskId: "a",
+        targetTaskId: "b",
+        targetTraderId: TEST_TRADER_IDS.PRAPOR,
+        targetStatuses: [TaskStatus.Success],
+        trigger: "OnComplete",
+      },
+      {
+        sourceTaskId: "b",
+        targetTaskId: "c",
+        targetTraderId: TEST_TRADER_IDS.PRAPOR,
+        targetStatuses: [TaskStatus.Fail],
+        trigger: "OnFail",
+      },
+    ]);
+
+    // 2. classifyEdgeTrigger (explicit strings & derived from targetStatuses)
+    expect(classifyEdgeTrigger("OnAccept")).toBe("accept");
+    expect(classifyEdgeTrigger("OnFail")).toBe("fail");
+    expect(classifyEdgeTrigger("OnAcceptOrComplete")).toBe("mixed");
+    expect(classifyEdgeTrigger("OnCompleteOrFail")).toBe("mixed");
+    expect(classifyEdgeTrigger("OnAcceptCompleteOrFail")).toBe("mixed");
+    expect(classifyEdgeTrigger("OnComplete")).toBe("complete");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Started])).toBe("accept");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Fail])).toBe("fail");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Started, TaskStatus.Success])).toBe("mixed");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Success, TaskStatus.Fail])).toBe("mixed");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Started, TaskStatus.Fail])).toBe("mixed");
+    expect(classifyEdgeTrigger(null, [TaskStatus.Success])).toBe("complete");
+
+    // 3. flattenObjectives with 3-level hierarchy
+    const grandChild = makeObjective({ objectiveId: "o-gc", conditionId: "c-gc" });
+    const child = makeObjective({
+      objectiveId: "o-c",
+      conditionId: "c-c",
+      children: [grandChild],
+    });
+    const root = makeObjective({
+      objectiveId: "o-r",
+      conditionId: "c-r",
+      children: [child],
+    });
+    const flat = flattenObjectives([root]);
+    expect(flat.map((f) => [f.node.objectiveId, f.depth, f.isLeaf])).toEqual([
+      ["o-r", 0, false],
+      ["o-c", 1, false],
+      ["o-gc", 2, true],
+    ]);
+    expect(flattenObjectives([])).toEqual([]);
+
+    // 4. formatDurationRangeSeconds
+    expect(formatDurationRangeSeconds(3600, 7200)).toBe("1h–2h");
+    expect(formatDurationRangeSeconds(3600, 3600)).toBe("1h");
+    expect(formatDurationRangeSeconds(0, 1800)).toBe("30m");
+    expect(formatDurationRangeSeconds(90, null)).toBe("1m 30s");
+    expect(formatDurationRangeSeconds(0, 0)).toBe("");
+    expect(formatDurationRangeSeconds(Number.NaN, undefined)).toBe("");
   });
 });

@@ -203,4 +203,77 @@ describe("settingsBackup schema & compatibility", () => {
     expect(parsed.data.pins.pinnedCraftIds).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
     expect(parsed.data.pins.pinnedCraftIds[0]).toBe("dup-c");
   });
+
+  it("handles adversarial inputs: pinnedItemTpls cap, malformed hideout targets, prototype-pollution keys in notes, long notes, and forward versions", () => {
+    const base = {
+      schema: BACKUP_SCHEMA,
+      version: BACKUP_VERSION,
+      exportedAtUtc: EXPORTED_AT,
+      profileId: "pmc-sec",
+      pins: {
+        pinnedTaskIds: [] as string[],
+        pinnedHideoutTargets: ["not-a-key", "-1:2", "10:0", "10:abc", "  ", "10:2", "10:02"],
+        pinnedCraftIds: [] as string[],
+        pinnedItemTpls: Array.from({ length: MAX_BACKUP_PINS_PER_LIST + 25 }, (_, i) => `tpl-${i}`),
+      },
+      preferences: {
+        allocationPriority: "tasks_first" as const,
+        includeRepeatablesInItems: true,
+      },
+    };
+
+    // Craft raw JSON with prototype-pollution keys in notes and an oversized >1000 char note
+    const longNote = "x".repeat(1250);
+    const rawWithProtoKeys = JSON.stringify(base).replace(
+      /\}$/,
+      `,"notes":{"__proto__":"polluted_val","constructor":"ctor_val","prototype":"proto_val","q-long":"${longNote}","q-blank":"   "}}`
+    );
+
+    const parsed = parseSettingsBackupJson(rawWithProtoKeys);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    // Prototype chain must NOT be polluted
+    expect(({} as Record<string, unknown>).polluted_val).toBeUndefined();
+    expect(Object.getPrototypeOf(parsed.data.notes)).toBe(Object.prototype);
+    expect(Object.hasOwn(parsed.data.notes ?? {}, "__proto__")).toBe(false);
+
+    // Malformed hideout targets are stripped, valid ones deduplicated, item pins capped at MAX_BACKUP_PINS_PER_LIST
+    expect(parsed.data.pins.pinnedHideoutTargets).toEqual(["10:2"]);
+    expect(parsed.data.pins.pinnedItemTpls).toHaveLength(MAX_BACKUP_PINS_PER_LIST);
+
+    // Note length clamped to 1000 chars and blank notes removed
+    expect(parsed.data.notes?.["q-long"]).toHaveLength(1000);
+    expect(parsed.data.notes?.["q-blank"]).toBeUndefined();
+
+    // Exact MAX_BACKUP_PINS_PER_LIST notes passes, +1 fails with invalid_payload
+    const maxNotes: Record<string, string> = {};
+    for (let i = 0; i < MAX_BACKUP_PINS_PER_LIST; i++) {
+      maxNotes[`q-${i}`] = `note ${i}`;
+    }
+    expect(parseSettingsBackupJson(JSON.stringify({ ...base, notes: maxNotes })).ok).toBe(true);
+    expect(
+      parseSettingsBackupJson(
+        JSON.stringify({ ...base, notes: { ...maxNotes, "q-overflow": "one too many" } })
+      )
+    ).toEqual({ ok: false, error: "invalid_payload" });
+
+    // Non-string hideout target & forward/invalid versions rejected
+    expect(
+      parseSettingsBackupJson(
+        JSON.stringify({
+          ...base,
+          pins: { ...base.pins, pinnedHideoutTargets: ["10:2", 99] },
+        })
+      )
+    ).toEqual({ ok: false, error: "invalid_payload" });
+
+    for (const badVer of [BACKUP_VERSION + 1, 99, 0, -1]) {
+      expect(parseSettingsBackupJson(JSON.stringify({ ...base, version: badVer }))).toEqual({
+        ok: false,
+        error: "unsupported_version",
+      });
+    }
+    expect(parseSettingsBackupJson("")).toEqual({ ok: false, error: "invalid_json" });
+  });
 });

@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
 
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskDetailDrawer } from "../components/TaskDetailDrawer";
 import { buildLiveStatusMaps } from "../domain/taskIndex";
 import { appStore, useAppStore } from "../state/store";
+import { TaskStatus } from "../types/api";
 import { TaskTreeView } from "../views/TaskTreeView";
-import { makeTask, makeTestIndex, TEST_TRADER_IDS } from "./helpers/fixtures";
-import { cleanupMountedComponents, renderWithStore } from "./helpers/render";
+import { makeTask, makeTestIndex, makeTrader, TEST_TRADER_IDS } from "./helpers/fixtures";
+import {
+  cleanupMountedComponents,
+  findButtonByText,
+  findCheckboxByLabel,
+  mustQuery,
+  renderWithStore,
+} from "./helpers/render";
 
 describe("TaskTreeView", () => {
   beforeEach(() => {
@@ -95,5 +102,291 @@ describe("TaskTreeView", () => {
     expect(focusMount.container.querySelectorAll(".nrc-dag-node")).toHaveLength(2);
     expect(focusMount.container.textContent).toContain("Checking");
     focusMount.unmount();
+  });
+
+  it("suppresses accidental TaskDrawer open when drag-panning exceeds drag threshold", () => {
+    const qDebut = makeTask({
+      taskId: "q-debut",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qDebut]);
+    const statusMaps = buildLiveStatusMaps([]);
+    const openDrawerSpy = vi.spyOn(appStore, "openTaskDrawer");
+
+    const { container } = renderWithStore(
+      <TaskTreeView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+        focusTaskId={null}
+        selectedDrawerTaskId={null}
+        onOpenSearch={() => {}}
+      />,
+      { meta, taskIndex, statusMaps },
+      { reset: true }
+    );
+
+    const viewport = mustQuery<HTMLDivElement>(container, ".nrc-tree-viewport");
+    const node = mustQuery<HTMLDivElement>(container, ".nrc-dag-node");
+
+    // Drag > 5px across the node -> activates panning and suppresses click opening drawer
+    act(() => {
+      node.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: "mouse",
+          button: 0,
+          buttons: 1,
+          clientX: 40,
+          clientY: 40,
+        })
+      );
+      viewport.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: "mouse",
+          buttons: 1,
+          clientX: 70,
+          clientY: 65,
+        })
+      );
+    });
+
+    expect(viewport.classList.contains("is-panning")).toBe(true);
+
+    act(() => {
+      viewport.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          pointerId: 7,
+          pointerType: "mouse",
+          clientX: 70,
+          clientY: 65,
+        })
+      );
+      node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(viewport.classList.contains("is-panning")).toBe(false);
+    expect(openDrawerSpy).not.toHaveBeenCalled();
+
+    // Subsequent clean short click (< 5px) opens the task drawer
+    act(() => {
+      node.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerId: 8,
+          pointerType: "mouse",
+          button: 0,
+          buttons: 1,
+          clientX: 40,
+          clientY: 40,
+        })
+      );
+      viewport.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          pointerId: 8,
+          pointerType: "mouse",
+          buttons: 1,
+          clientX: 42,
+          clientY: 42,
+        })
+      );
+      viewport.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          pointerId: 8,
+          pointerType: "mouse",
+          clientX: 42,
+          clientY: 42,
+        })
+      );
+      node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(openDrawerSpy).toHaveBeenCalledWith("q-debut");
+  });
+
+  it("supports milestone preset chips (Kappa, Lightkeeper, Gunsmith, BTR, Pinned), keyboard canvas controls, and focusScope/includeDownstream toggles", () => {
+    const collectorId = "5c51aac186f77432ea65c552";
+    const qRoot = makeTask({
+      taskId: "q-root",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const qMid = makeTask({
+      taskId: "q-mid",
+      title: "Checking",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      prerequisiteTaskIds: ["q-root"],
+    });
+    const qDownstream = makeTask({
+      taskId: "q-downstream",
+      title: "BP Depot",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      prerequisiteTaskIds: ["q-mid"],
+    });
+    const qGunsmith = makeTask({
+      taskId: "q-gunsmith-1",
+      title: "Gunsmith - Part 1",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      chainName: "Gunsmith",
+    });
+    const qBtr = makeTask({
+      taskId: "q-btr-1",
+      title: "Shipping Delay",
+      traderId: TEST_TRADER_IDS.BTR_DRIVER,
+    });
+    const qLkUnlock = makeTask({
+      taskId: "q-lk-unlock",
+      title: "Knock-Knock",
+      traderId: TEST_TRADER_IDS.MECHANIC,
+      rewards: [
+        {
+          type: "TraderUnlock",
+          label: "Lightkeeper",
+          amount: null,
+          targetTraderId: TEST_TRADER_IDS.LIGHTKEEPER,
+        },
+      ],
+    });
+    const qCollector = makeTask({
+      taskId: collectorId,
+      title: "Collector",
+      traderId: TEST_TRADER_IDS.FENCE,
+      prerequisiteTaskIds: ["q-mid"],
+    });
+
+    const { built: taskIndex, meta } = makeTestIndex(
+      [qRoot, qMid, qDownstream, qGunsmith, qBtr, qLkUnlock, qCollector],
+      {
+        meta: {
+          collectorTaskId: collectorId,
+          traders: [
+            makeTrader({ traderId: TEST_TRADER_IDS.PRAPOR, name: "Prapor", order: 0 }),
+            makeTrader({ traderId: TEST_TRADER_IDS.MECHANIC, name: "Mechanic", order: 1 }),
+            makeTrader({ traderId: TEST_TRADER_IDS.FENCE, name: "Fence", order: 2 }),
+            makeTrader({ traderId: TEST_TRADER_IDS.BTR_DRIVER, name: "BTR Driver", order: 3 }),
+            makeTrader({ traderId: TEST_TRADER_IDS.LIGHTKEEPER, name: "Lightkeeper", order: 4 }),
+          ],
+        },
+      }
+    );
+
+    const statusMaps = buildLiveStatusMaps([
+      { taskId: "q-root", status: TaskStatus.Success, completedConditionIds: [], objectives: [] },
+      { taskId: "q-mid", status: TaskStatus.Started, completedConditionIds: [], objectives: [] },
+      {
+        taskId: "q-downstream",
+        status: TaskStatus.Locked,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      { taskId: collectorId, status: TaskStatus.Locked, completedConditionIds: [], objectives: [] },
+    ]);
+
+    function ReactiveTree() {
+      const s = useAppStore();
+      return (
+        <TaskTreeView
+          taskIndex={taskIndex}
+          statusMaps={statusMaps}
+          selectedTraderId={s.route.trader ?? TEST_TRADER_IDS.PRAPOR}
+          focusTaskId={s.route.focus}
+          selectedDrawerTaskId={s.route.task}
+          onOpenSearch={() => {}}
+        />
+      );
+    }
+
+    const { container } = renderWithStore(
+      <ReactiveTree />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        pinnedTaskIds: new Set(["q-mid"]),
+      },
+      { reset: true }
+    );
+
+    // Give viewport non-zero dimensions so Fit (F) and Center (C) compute transforms
+    const viewport = mustQuery<HTMLDivElement>(container, ".nrc-tree-viewport");
+    Object.defineProperty(viewport, "clientWidth", { configurable: true, value: 1000 });
+    Object.defineProperty(viewport, "clientHeight", { configurable: true, value: 700 });
+
+    const readZoom = () =>
+      Number.parseInt(mustQuery(container, ".nrc-zoom-readout").textContent ?? "0", 10);
+
+    // Keyboard controls: +, -, F, C
+    const initialZoom = readZoom();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
+    });
+    const zoomedIn = readZoom();
+    expect(zoomedIn).toBeGreaterThan(initialZoom);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true }));
+    });
+    expect(readZoom()).toBeLessThan(zoomedIn);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true }));
+    });
+    expect(readZoom()).toBeGreaterThan(0);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }));
+    });
+    expect(readZoom()).toBeGreaterThan(0);
+
+    // Milestone presets: Gunsmith -> navigates to Mechanic; BTR -> navigates to BTR Driver
+    const presetStrip = mustQuery(container, ".nrc-preset-strip");
+    act(() => findButtonByText(presetStrip, /Gunsmith/i).click());
+    expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.MECHANIC);
+
+    act(() => findButtonByText(presetStrip, /BTR/i).click());
+    expect(appStore.getState().route.trader).toBe(TEST_TRADER_IDS.BTR_DRIVER);
+
+    // Lightkeeper preset focuses lightkeeperUnlockTaskId
+    act(() => findButtonByText(presetStrip, /Lightkeeper/i).click());
+    expect(appStore.getState().route.focus).toBe("q-lk-unlock");
+
+    // Kappa preset focuses Collector
+    act(() => findButtonByText(presetStrip, /Kappa/i).click());
+    expect(appStore.getState().route.focus).toBe(collectorId);
+
+    // Pinned preset switches to multi-focus subgraph on pinned task(s)
+    act(() => findButtonByText(presetStrip, /Pinned/i).click());
+    expect(appStore.getState().route.focus).toBeNull();
+    // In remaining scope, completed ancestor q-root is excluded (only q-mid shown)
+    expect(
+      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
+    ).toEqual(["Checking"]);
+
+    // Toggle focusScope to "All" -> completed ancestor q-root appears
+    const allBtn = findButtonByText(container, /^All\s*\(/i);
+    act(() => allBtn.click());
+    expect(
+      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
+    ).toEqual(expect.arrayContaining(["Debut", "Checking"]));
+
+    // Toggle includeDownstream -> downstream task BP Depot appears
+    const downstreamChk = findCheckboxByLabel(container, "Downstream");
+    act(() => downstreamChk.click());
+    expect(
+      Array.from(container.querySelectorAll(".nrc-dag-node-title"), (el) => el.textContent)
+    ).toContain("BP Depot");
+
+    // Escape exits focus mode
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(appStore.getState().route.focus).toBeNull();
   });
 });

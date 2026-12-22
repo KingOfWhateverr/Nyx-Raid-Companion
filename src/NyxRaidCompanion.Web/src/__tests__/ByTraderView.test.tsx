@@ -507,4 +507,192 @@ describe("ByTraderView, TopBar, PostRaidRecapPopover & TarkovClockPill", () => {
     expect(appStore.getState().taskNotes["q-debut"]).toBe("First wipe note");
     expect(appMount.container.querySelector(".nrc-onboarding-banner")).toBeNull();
   });
+
+  it("auto-clears conflicting filters for same-trader prerequisites vs opens TaskDrawer for cross-trader prerequisites", () => {
+    const qPraporPre = makeTask({
+      taskId: "q-prapor-pre",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const qTherapistPre = makeTask({
+      taskId: "q-therapist-pre",
+      title: "Shortage",
+      traderId: TEST_TRADER_IDS.THERAPIST,
+    });
+    const qMain = makeTask({
+      taskId: "q-prapor-main",
+      title: "Checking",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      prerequisiteTaskIds: ["q-prapor-pre", "q-therapist-pre"],
+      unlockedBy: [
+        {
+          sourceTaskId: "q-prapor-pre",
+          targetTaskId: "q-prapor-main",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Success],
+          trigger: "OnComplete",
+        },
+        {
+          sourceTaskId: "q-therapist-pre",
+          targetTaskId: "q-prapor-main",
+          targetTraderId: TEST_TRADER_IDS.PRAPOR,
+          targetStatuses: [TaskStatus.Success],
+          trigger: "OnComplete",
+        },
+      ],
+    });
+
+    const { built: taskIndex, meta } = makeTestIndex([qPraporPre, qTherapistPre, qMain]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-prapor-pre",
+        status: TaskStatus.Success,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-therapist-pre",
+        status: TaskStatus.Success,
+        completedConditionIds: [],
+        objectives: [],
+      },
+      {
+        taskId: "q-prapor-main",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new Map([
+      [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR)],
+      [TEST_TRADER_IDS.THERAPIST, makeTraderStatus(TEST_TRADER_IDS.THERAPIST)],
+    ]);
+
+    const openDrawerSpy = vi.spyOn(appStore, "openTaskDrawer");
+
+    const { container } = renderWithStore(
+      <ByTraderView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={traderStatusById}
+        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        taskNotes: { "q-prapor-main": "Bring machinery key" },
+      },
+      { reset: true }
+    );
+
+    // Apply conflicting filters: search="Checking" + Has Note + default hideCompleted=true
+    const searchInput = mustQuery<HTMLInputElement>(
+      container,
+      '.nrc-filter-bar input[type="search"]'
+    );
+    act(() => {
+      searchInput.value = "Checking";
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const hasNoteLabel = Array.from(container.querySelectorAll("label.nrc-toggle-chip")).find(
+      (lbl) => lbl.textContent?.includes("Has Note")
+    )!;
+    act(() => hasNoteLabel.querySelector<HTMLInputElement>("input")?.click());
+
+    // Initially only "Checking" is visible (completed "Debut" is hidden by hideCompleted + search + hasNote)
+    expect(container.querySelectorAll(".nrc-task-row")).toHaveLength(1);
+    const detailPane = mustQuery(container, ".nrc-detail-pane");
+    expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Checking");
+
+    // 1. Clicking cross-trader prerequisite ("Shortage", Therapist) opens TaskDrawer instead of switching detail pane
+    const crossTraderBtn = findButtonByText(detailPane, /Shortage/);
+    act(() => crossTraderBtn.click());
+    expect(openDrawerSpy).toHaveBeenCalledWith("q-therapist-pre");
+
+    // 2. Clicking same-trader prerequisite ("Debut", Prapor) auto-clears conflicting filters & selects it in detail pane
+    openDrawerSpy.mockClear();
+    const sameTraderBtn = findButtonByText(detailPane, /Debut/);
+    act(() => sameTraderBtn.click());
+    expect(openDrawerSpy).not.toHaveBeenCalled();
+    expect(searchInput.value).toBe("");
+    expect(detailPane.querySelector(".nrc-detail-title")?.textContent).toContain("Debut");
+    expect(container.querySelectorAll(".nrc-task-row")).toHaveLength(2);
+  });
+
+  it("auto-clears conflicting filters when deep-linking to an operational task via selectedOperationalTaskId", () => {
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const qNormal = makeTask({
+      taskId: "q-prapor-1",
+      title: "Debut",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+    });
+    const { built: taskIndex, meta } = makeTestIndex([qNormal]);
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-prapor-1",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const traderStatusById = new Map([
+      [TEST_TRADER_IDS.PRAPOR, makeTraderStatus(TEST_TRADER_IDS.PRAPOR)],
+    ]);
+    const rqDone = makeRepeatableTask({
+      taskId: "op-completed-1",
+      title: "Completed Scav Patrol",
+      traderId: TEST_TRADER_IDS.PRAPOR,
+      status: TaskStatus.Success,
+      endTimeUnix: nowUnix + 7200,
+    });
+
+    if (!HTMLElement.prototype.scrollIntoView) {
+      HTMLElement.prototype.scrollIntoView = () => {};
+    }
+
+    const { container } = renderWithStore(
+      <ByTraderView
+        taskIndex={taskIndex}
+        statusMaps={statusMaps}
+        traderStatusById={traderStatusById}
+        selectedTraderId={TEST_TRADER_IDS.PRAPOR}
+      />,
+      {
+        meta,
+        taskIndex,
+        statusMaps,
+        traderStatusById,
+        repeatableTasks: [rqDone],
+      },
+      { reset: true }
+    );
+
+    // Enable Kappa + search filters (and default hideCompleted hides Success repeatables)
+    const searchInput = mustQuery<HTMLInputElement>(
+      container,
+      '.nrc-filter-bar input[type="search"]'
+    );
+    act(() => {
+      searchInput.value = "Debut";
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const kappaLabel = Array.from(container.querySelectorAll("label.nrc-toggle-chip")).find((lbl) =>
+      lbl.textContent?.includes("Kappa")
+    )!;
+    act(() => kappaLabel.querySelector<HTMLInputElement>("input")?.click());
+    expect(container.querySelectorAll(".nrc-repeatable-card")).toHaveLength(0);
+
+    // Deep-link to the hidden completed operational task -> ByTraderView clears conflicting filters & reveals it
+    act(() => {
+      appStore.openOperationalTask(TEST_TRADER_IDS.PRAPOR, "op-completed-1");
+    });
+
+    expect(searchInput.value).toBe("");
+    const repCards = Array.from(container.querySelectorAll(".nrc-repeatable-card"));
+    expect(repCards).toHaveLength(1);
+    expect(repCards[0].textContent).toContain("Completed Scav Patrol");
+    expect(appStore.getState().selectedOperationalTaskId).toBeNull();
+  });
 });

@@ -294,4 +294,181 @@ describe("SettingsView", () => {
     expect(rebuildSpy).toHaveBeenCalledTimes(1);
     expect(api.requests.length).toBeGreaterThan(0);
   });
+
+  it("checks Japanese (jp) and Russian (ru) have zero English section headings", () => {
+    const englishHeadings = [
+      "Appearance & General",
+      "Task Visibility",
+      "Backup & Pins",
+      "Advanced & Diagnostics",
+    ];
+    for (const code of ["ru", "jp"] as const) {
+      appStore.resetForTest({
+        localeSettings: {
+          ok: true,
+          currentLocaleCode: code,
+          availableLocaleCodes: ["en", code],
+          enabledLocaleCodes: ["en", code],
+        },
+      });
+      const mounted = mountComponent(<SettingsView state={appStore.getState()} />);
+      const headingTexts = Array.from(
+        mounted.container.querySelectorAll(".nrc-settings-title"),
+        (el) => el.textContent?.trim() ?? ""
+      );
+      expect(headingTexts.length).toBe(4);
+      for (const eng of englishHeadings) {
+        expect(headingTexts).not.toContain(eng);
+      }
+      expect(mounted.container.textContent ?? "").not.toMatch(LEAKED_I18N_KEY_RE);
+      mounted.unmount();
+    }
+  });
+
+  it("shows cross-profile backup warning modal with cancel and confirm flows", async () => {
+    installMockRaidBoardApi();
+    await appStore.bootstrap();
+
+    function SettingsHarness() {
+      const state = useAppStore();
+      return <SettingsView state={state} />;
+    }
+
+    const { container } = mountComponent(<SettingsHarness />);
+    const foreignBackupJson = JSON.stringify(
+      buildSettingsBackupPayload({
+        selectedProfileId: "pmc-other-profile",
+        activeProfile: { profileId: "pmc-other-profile", nickname: "OtherPMC" },
+        pinnedTaskIds: ["q-foreign-1"],
+        pinnedHideoutTargets: [],
+        pinnedCraftIds: [],
+        taskNotes: { "q-foreign-1": "Foreign note" },
+        allocationPriority: "tasks_first",
+        includeRepeatablesInItems: true,
+        taskVisibility: null,
+      })
+    );
+
+    const fileInput = mustQuery<HTMLInputElement>(container, 'input[type="file"]');
+    const foreignFile = {
+      name: "foreign-backup.json",
+      text: async () => foreignBackupJson,
+    } as unknown as File;
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [foreignFile] });
+
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks(12);
+    });
+
+    // Cross-profile warning alert appears and does NOT apply pins yet
+    const warningAlert = mustQuery(container, '.nrc-backup-feedback.is-error[role="alert"]');
+    expect(warningAlert.textContent).toContain("OtherPMC");
+    expect(warningAlert.textContent).toContain("NyxTester");
+    expect(appStore.getState().pinnedTaskIds.has("q-foreign-1")).toBe(false);
+
+    // Cancel dismisses the warning without importing
+    act(() => findButtonByText(warningAlert, "Cancel").click());
+    expect(container.querySelector('.nrc-backup-feedback.is-error[role="alert"]')).toBeNull();
+    expect(appStore.getState().pinnedTaskIds.has("q-foreign-1")).toBe(false);
+
+    // Re-trigger and confirm imports the foreign backup into the active profile
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [foreignFile] });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks(12);
+    });
+    const confirmAlert = mustQuery(container, '.nrc-backup-feedback.is-error[role="alert"]');
+    await act(async () => {
+      findButtonByText(confirmAlert, "Import Backup").click();
+      await flushMicrotasks(12);
+    });
+
+    expect(container.querySelector('.nrc-backup-feedback.is-error[role="alert"]')).toBeNull();
+    expect(appStore.getState().pinnedTaskIds.has("q-foreign-1")).toBe(true);
+    expect(appStore.getState().taskNotes["q-foreign-1"]).toBe("Foreign note");
+    expect(mustQuery(container, ".nrc-backup-feedback.is-success").textContent).toContain(
+      "1 notes"
+    );
+  });
+
+  it("exports backup with sanitized filename, falls back to execCommand copy, and surfaces visibility errors", async () => {
+    vi.useFakeTimers();
+    try {
+      appStore.resetForTest({
+        selectedProfileId: "pmc-test-1",
+        activeProfile: {
+          profileId: "pmc-test-1",
+          nickname: "Nyx / Test!* 01",
+          side: "Usec",
+          level: 20,
+          experience: 300000,
+        },
+        pinnedTaskIds: new Set(["q-1"]),
+      });
+
+      const createObjectUrlSpy = vi
+        .spyOn(URL, "createObjectURL")
+        .mockReturnValue("blob:nrc-test-backup");
+      const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+      const createdDownloads: string[] = [];
+      const origCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+        const el = origCreateElement(tagName);
+        if (tagName.toLowerCase() === "a") {
+          vi.spyOn(el as HTMLAnchorElement, "click").mockImplementation(() => {
+            createdDownloads.push((el as HTMLAnchorElement).download);
+          });
+        }
+        return el;
+      }) as typeof document.createElement);
+
+      // Force Clipboard API failure so copyTextToClipboard falls back to document.execCommand("copy")
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new Error("Clipboard blocked")) },
+        configurable: true,
+      });
+      const execCommandMock = vi.fn().mockReturnValue(true);
+      Object.defineProperty(document, "execCommand", {
+        value: execCommandMock,
+        configurable: true,
+      });
+
+      vi.spyOn(appStore, "saveTaskVisibility").mockRejectedValue(
+        new Error("visibility_save_denied")
+      );
+
+      const { container } = mountComponent(<SettingsView state={appStore.getState()} />);
+
+      // 1. Export backup triggers download with sanitized filename
+      act(() => findButtonByText(container, "Export Backup").click());
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+      expect(createdDownloads).toHaveLength(1);
+      expect(createdDownloads[0]).toMatch(
+        /^nyx-raid-companion-backup-Nyx-Test-01-\d{4}-\d{2}-\d{2}\.json$/
+      );
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:nrc-test-backup");
+
+      // 2. Copy Diagnostics falls back to document.execCommand("copy")
+      await act(async () => {
+        findButtonByText(container, "Copy Diagnostics").click();
+        await flushMicrotasks();
+      });
+      expect(execCommandMock).toHaveBeenCalledWith("copy");
+      expect(container.textContent).toContain("Diagnostics copied to clipboard.");
+
+      // 3. Task Visibility save failure shows error alert banner
+      const christmasSelect = mustQuery<HTMLSelectElement>(container, "#nrc-vis-christmasMode");
+      await act(async () => {
+        christmasSelect.value = "show";
+        christmasSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        await flushMicrotasks();
+      });
+      const visAlert = mustQuery(container, '.nrc-backup-feedback.is-error[role="alert"]');
+      expect(visAlert.textContent).toContain("visibility_save_denied");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

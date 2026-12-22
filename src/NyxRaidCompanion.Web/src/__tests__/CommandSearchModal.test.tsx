@@ -12,7 +12,10 @@ import type { RequiredItemInventoryStackDto, TraderItemOfferDto } from "../types
 import { ObjectiveProgressState, TaskStatus } from "../types/api";
 import { RequiredItemsTab } from "../views/dashboard/RequiredItemsTab";
 import {
+  makeAchievementEntry,
+  makeAchievementsSnapshot,
   makeHandoverObjective,
+  makeHideoutArea,
   makeHideoutSnapshot,
   makeObjective,
   makeRepeatableTask,
@@ -516,5 +519,184 @@ describe("CommandSearchModal & global overlay keyboard layering", () => {
     expect(searchOpen).toBe(false);
     expect(appStore.getState().route.task).toBe("q-customs-raid");
     coord.unmount();
+  });
+
+  it("wraps ArrowDown/ArrowUp across promoted Items -> Tasks, handles Shift+Enter vs Enter, activates operational/hideout/unlock/nav-skills entries, and keeps WatchItemButton isolated", () => {
+    const quartzTpl = "tpl-quartz-item";
+    const qQuartz = makeTask({
+      taskId: "q-quartz-mention",
+      title: "Radar Calibration",
+      objectives: [
+        makeObjective({
+          objectiveId: "o-q",
+          conditionId: "c-q",
+          taskId: "q-quartz-mention",
+          conditionText: "Locate quartz sensor array on Woods",
+        }),
+      ],
+      rewards: [
+        {
+          type: "AssortmentUnlock",
+          label: "Titanium Scope Mount",
+          amount: null,
+          stage: "Success",
+        },
+      ],
+    });
+    const {
+      built: taskIndex,
+      meta,
+      index,
+    } = makeTestIndex([qQuartz], {
+      meta: {
+        itemHandbook: { [quartzTpl]: { priceRub: 12_000, icon: null, iconUrl: null } },
+        traderOffers: {
+          "tpl-barter-target": [
+            {
+              assortId: "off-quartz",
+              traderId: TEST_TRADER_IDS.PRAPOR,
+              traderName: "Prapor",
+              itemTpl: "tpl-barter-target",
+              loyaltyLevel: 1,
+              isBarter: true,
+              costs: [{ templateId: quartzTpl, label: "Quartz", count: 1, isCurrency: false }],
+            },
+          ],
+        },
+      },
+    });
+    const statusMaps = buildLiveStatusMaps([
+      {
+        taskId: "q-quartz-mention",
+        status: TaskStatus.Started,
+        completedConditionIds: [],
+        objectives: [],
+      },
+    ]);
+    const repeatableTasks = [
+      makeRepeatableTask({
+        taskId: "op-daily-bunker",
+        title: "Bunker Sweep Daily",
+        traderId: TEST_TRADER_IDS.PRAPOR,
+        traderName: "Prapor",
+        endTimeUnix: 4_102_444_800,
+        objectives: [],
+      }),
+    ];
+    const hideoutProgress = makeHideoutSnapshot({
+      areas: [makeHideoutArea({ type: 10, name: "Workbench", currentLevel: 1, maxLevel: 3 })],
+    });
+    const achievementsProgress = makeAchievementsSnapshot([
+      makeAchievementEntry({
+        achievementId: "ach-zenith",
+        name: "Zenith Mastery",
+        rarity: "Legendary",
+        rewards: [{ type: "CustomizationUnlock", label: "Zenith Uniform", amount: null }],
+      }),
+    ]);
+
+    const onClose = vi.fn();
+    const openDrawerSpy = vi.spyOn(appStore, "openTaskDrawer");
+    const focusPathSpy = vi.spyOn(appStore, "focusTaskPath");
+    const openOpSpy = vi.spyOn(appStore, "openOperationalTask");
+    const openHideoutSpy = vi.spyOn(appStore, "openHideoutStation");
+    const openAchSpy = vi.spyOn(appStore, "openAchievementInDossier");
+    const openItemSpy = vi.spyOn(appStore, "openItemInStash");
+
+    const togglePinItemSpy = vi.spyOn(appStore, "togglePinnedItem").mockImplementation(() => {});
+
+    const { container } = renderWithStore(
+      <CommandSearchModal open taskIndex={taskIndex} statusMaps={statusMaps} onClose={onClose} />,
+      {
+        meta,
+        tree: index,
+        taskIndex,
+        statusMaps,
+        repeatableTasks,
+        hideoutProgress,
+        achievementsProgress,
+        selectedProfileId: "pmc-test-1",
+        profiles: [{ profileId: "pmc-test-1", nickname: "NyxTester", side: "Usec", level: 15 }],
+        inventoryStacks: [{ templateId: quartzTpl, count: 1, foundInRaid: true }],
+      },
+      { reset: true }
+    );
+
+    const input = mustQuery<HTMLInputElement>(container, ".nrc-command-input");
+    const setQuery = (q: string) =>
+      act(() => {
+        input.value = q;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const pressInputKey = (key: string, shiftKey = false) =>
+      act(() => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })
+        );
+      });
+
+    // 1. promoteItemsFirst: "Quartz" promotes Item (0) ahead of Task (1), ArrowUp wraps 0 -> 1, ArrowDown wraps 1 -> 0
+    setQuery("Quartz");
+    const options = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options).toHaveLength(2);
+    expect(options[0].textContent).toContain("Quartz");
+    expect(options[1].textContent).toContain("Radar Calibration");
+    expect(input.getAttribute("aria-activedescendant")).toBe("nrc-command-option-0");
+
+    // Clicking WatchItemButton inside the item row pins the item WITHOUT opening stash or closing modal
+    const watchBtn = mustQuery<HTMLButtonElement>(options[0], ".nrc-pin-btn");
+    act(() => watchBtn.click());
+    expect(togglePinItemSpy).toHaveBeenCalledWith(quartzTpl);
+    expect(openItemSpy).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // ArrowUp wraps from 0 to last option (index 1: Task)
+    pressInputKey("ArrowUp");
+    expect(input.getAttribute("aria-activedescendant")).toBe("nrc-command-option-1");
+
+    // Shift+Enter on Task calls focusTaskPath (not openTaskDrawer)
+    pressInputKey("Enter", true);
+    expect(focusPathSpy).toHaveBeenCalledWith("q-quartz-mention");
+    expect(openDrawerSpy).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // ArrowDown from last wraps back to 0, then ArrowDown -> 1, plain Enter opens TaskDrawer
+    onClose.mockClear();
+    pressInputKey("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("nrc-command-option-0");
+    pressInputKey("ArrowDown");
+    expect(input.getAttribute("aria-activedescendant")).toBe("nrc-command-option-1");
+    pressInputKey("Enter", false);
+    expect(openDrawerSpy).toHaveBeenCalledWith("q-quartz-mention");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // 2. Enter on operational entry
+    onClose.mockClear();
+    setQuery("Bunker Sweep Daily");
+    pressInputKey("Enter");
+    expect(openOpSpy).toHaveBeenCalledWith(TEST_TRADER_IDS.PRAPOR, "op-daily-bunker");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // 3. Enter on hideout station entry
+    onClose.mockClear();
+    setQuery("Workbench");
+    pressInputKey("Enter");
+    expect(openHideoutSpy).toHaveBeenCalledWith(10);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // 4. Enter on achievement unlock entry
+    onClose.mockClear();
+    setQuery("Zenith Uniform");
+    pressInputKey("Enter");
+    expect(openAchSpy).toHaveBeenCalledWith("ach-zenith");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    // 5. Enter on legacy nav-skills entry normalizes route to dossier overview
+    onClose.mockClear();
+    setQuery("skills");
+    pressInputKey("Enter");
+    expect(appStore.getState().route.view).toBe("dossier");
+    expect(appStore.getState().route.tab).toBe("overview");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

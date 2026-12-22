@@ -12,7 +12,12 @@ import {
   RECAP_FEED_PREFIX,
   STORY_INDEX_CACHE_PREFIX,
 } from "../state/storageVersions";
-import { appStore, normalizeAllocationPriority, readCachedStoryIndex } from "../state/store";
+import {
+  appStore,
+  createAppStore,
+  normalizeAllocationPriority,
+  readCachedStoryIndex,
+} from "../state/store";
 import type { RaidBoardVersionsResponseDto, StoryIndexResponseDto } from "../types/api";
 import {
   makeStoryFixture,
@@ -1398,5 +1403,186 @@ describe("Store concurrency, rollback, caching & active raid navigation", () => 
     appStore.setRaidPrepMode("pmc");
     appStore.applyTestState({ inRaid: true });
     expect(appStore.getState().raidPrepMode).toBe("pmc");
+  });
+
+  it("handles selectLocale with kicked rebuild, saveTaskVisibility optimistic update + rollback + kicked rebuild, and Building->Failed rebuild polling", async () => {
+    let rebuildPhase: "Building" | "Ready" | "Failed" = "Building";
+    let failVisPost = false;
+    let visKicked = true;
+
+    const api = installMockRaidBoardApi({
+      state: {
+        localeSettings: {
+          ok: true,
+          currentLocaleCode: "en",
+          availableLocaleCodes: ["en", "ru"],
+          enabledLocaleCodes: ["en", "ru"],
+        },
+      },
+      routes: {
+        "POST settings/locale": (req: MockApiRequestRecord) => {
+          const body = req.body as { localeCode: string };
+          api.state.localeSettings = {
+            ...api.state.localeSettings,
+            currentLocaleCode: body.localeCode,
+          };
+          return { ok: true, localeCode: body.localeCode, kicked: true };
+        },
+        "POST settings/task-visibility": (req: MockApiRequestRecord) => {
+          if (failVisPost) {
+            return { status: 500, body: { ok: false, error: "vis_error" } };
+          }
+          const body = req.body as Record<string, unknown>;
+          api.state.taskVisibility = {
+            ...api.state.taskVisibility,
+            ...body,
+          };
+          return { ok: true, kicked: visKicked, settings: api.state.taskVisibility };
+        },
+        "POST admin/rebuild": {
+          ok: true,
+          started: true,
+          state: {
+            state: "Building",
+            startedUtc: "2026-12-22T12:00:00Z",
+            completedUtc: null,
+            lastError: null,
+          },
+        },
+        "GET admin/rebuild/status": () => ({
+          ok: true,
+          state: {
+            state: rebuildPhase,
+            startedUtc: "2026-12-22T12:00:00Z",
+            completedUtc: rebuildPhase === "Ready" ? "2026-12-22T12:00:02Z" : null,
+            lastError: rebuildPhase === "Failed" ? "index_corrupt" : null,
+          },
+        }),
+      },
+    });
+
+    const isolated = createAppStore();
+    try {
+      const ready = waitForStoreCondition((s) => s.bootPhase === "ready", isolated);
+      isolated.start();
+      await ready;
+
+      // 1. selectLocale with kicked=true enters Building and polls until Ready
+      await isolated.selectLocale("ru");
+      expect(isolated.getState().localeSettings?.currentLocaleCode).toBe("ru");
+      expect(isolated.getState().rebuildState?.state).toBe("Building");
+
+      // First poll sees Building -> schedules 900ms follow-up
+      await vi.advanceTimersByTimeAsync(700);
+      await flushMicrotasks(8);
+      expect(isolated.getState().rebuildState?.state).toBe("Building");
+
+      // Second poll sees Ready -> refreshes all snapshots and restores syncHealth="live"
+      rebuildPhase = "Ready";
+      await vi.advanceTimersByTimeAsync(900);
+      await flushMicrotasks(16);
+      expect(isolated.getState().rebuildState?.state).toBe("Ready");
+      expect(isolated.getState().syncHealth).toBe("live");
+
+      // 2. saveTaskVisibility error rolls back optimistic state and rethrows
+      failVisPost = true;
+      await expect(isolated.saveTaskVisibility({ christmasMode: "show" })).rejects.toThrow();
+      expect(isolated.getState().taskVisibility?.christmasMode).toBe("auto");
+      failVisPost = false;
+
+      // 3. saveTaskVisibility with kicked=true triggers rebuild polling (Building -> Failed)
+      visKicked = true;
+      rebuildPhase = "Building";
+      await isolated.saveTaskVisibility({ halloweenMode: "hide" });
+      expect(isolated.getState().taskVisibility?.halloweenMode).toBe("hide");
+      expect(isolated.getState().rebuildState?.state).toBe("Building");
+
+      // Transition to Failed during polling -> sets syncHealth="retrying" when syncing and stops rebuild poll
+      isolated.applyTestState({ syncHealth: "syncing" });
+      rebuildPhase = "Failed";
+      await vi.advanceTimersByTimeAsync(700);
+      await flushMicrotasks(12);
+      expect(isolated.getState().rebuildState?.state).toBe("Failed");
+      expect(isolated.getState().rebuildState?.lastError).toBe("index_corrupt");
+      expect(isolated.getState().syncHealth).toBe("retrying");
+
+      // Normal polling resumes after Failed rebuild
+      api.clearRequests();
+      await vi.advanceTimersByTimeAsync(3500);
+      await flushMicrotasks(12);
+      expect(api.requests.some((r) => r.routeKey === "versions")).toBe(true);
+    } finally {
+      isolated.destroy();
+    }
+  });
+
+  it("handles importSettingsBackup partial failures (notes save failure and taskVisibility save failure)", async () => {
+    let failNotesPost = true;
+    let failVisibilityPost = false;
+
+    installMockRaidBoardApi({
+      routes: {
+        "POST settings/notes": (req: MockApiRequestRecord) => {
+          if (failNotesPost) {
+            return { status: 500, body: { ok: false, error: "notes_io_error" } };
+          }
+          const body = req.body as { notes?: Record<string, string> };
+          return {
+            ok: true,
+            profileId: "pmc-test-1",
+            initialized: true,
+            notes: body.notes ?? {},
+          };
+        },
+        "POST settings/task-visibility": () => {
+          if (failVisibilityPost) {
+            return { status: 500, body: { ok: false, error: "vis_io_error" } };
+          }
+          return {
+            ok: true,
+            kicked: false,
+            settings: {
+              christmasMode: "show",
+              halloweenMode: "auto",
+              mortarStrikesMode: "auto",
+              otherEventsMode: "auto",
+              showArenaTasks: false,
+            },
+          };
+        },
+      },
+    });
+
+    await startReady();
+
+    const backupWithNotesAndVis = buildSettingsBackupPayload({
+      selectedProfileId: "pmc-test-1",
+      pinnedTaskIds: ["q-partial-1"],
+      pinnedHideoutTargets: [],
+      pinnedCraftIds: [],
+      allocationPriority: "hideout_first",
+      includeRepeatablesInItems: false,
+      taskNotes: { "q-partial-1": "Must survive" },
+      taskVisibility: {
+        christmasMode: "show",
+        showArenaTasks: false,
+      },
+    });
+
+    // Case 1: pins save succeeds, notes replace fails -> returns save_failed, syncHealth="retrying", pins applied, notes unchanged
+    const notesFail = await appStore.importSettingsBackup(backupWithNotesAndVis, "pmc-test-1");
+    expect(notesFail).toEqual({ ok: false, error: "save_failed" });
+    expect(appStore.getState().syncHealth).toBe("retrying");
+    expect(appStore.getState().pinnedTaskIds.has("q-partial-1")).toBe(true);
+    expect(appStore.getState().taskNotes["q-partial-1"]).toBeUndefined();
+
+    // Case 2: pins & notes succeed, taskVisibility save fails -> returns save_failed, syncHealth="retrying", notes applied
+    failNotesPost = false;
+    failVisibilityPost = true;
+    const visFail = await appStore.importSettingsBackup(backupWithNotesAndVis, "pmc-test-1");
+    expect(visFail).toEqual({ ok: false, error: "save_failed" });
+    expect(appStore.getState().syncHealth).toBe("retrying");
+    expect(appStore.getState().taskNotes["q-partial-1"]).toBe("Must survive");
+    expect(appStore.getState().allocationPriority).toBe("hideout_first");
   });
 });
